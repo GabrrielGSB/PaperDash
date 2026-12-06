@@ -144,6 +144,16 @@ const BoardEditor = {
     { id: "solid", label: "Liso" }
   ],
   SNAP_STEP: 24,
+  RESIZE_HANDLES: [
+    { dir: "nw", style: "left:-6px; top:-6px; cursor:nwse-resize;" },
+    { dir: "n", style: "left:calc(50% - 5.5px); top:-6px; cursor:ns-resize;" },
+    { dir: "ne", style: "right:-6px; top:-6px; cursor:nesw-resize;" },
+    { dir: "e", style: "right:-6px; top:calc(50% - 5.5px); cursor:ew-resize;" },
+    { dir: "se", style: "right:-6px; bottom:-6px; cursor:nwse-resize;" },
+    { dir: "s", style: "left:calc(50% - 5.5px); bottom:-6px; cursor:ns-resize;" },
+    { dir: "sw", style: "left:-6px; bottom:-6px; cursor:nesw-resize;" },
+    { dir: "w", style: "left:-6px; top:calc(50% - 5.5px); cursor:ew-resize;" }
+  ],
   ANCHOR_RADIUS_PX: 22,
   zoomLocked: false,
   snapEnabled: false,
@@ -1669,7 +1679,7 @@ const BoardEditor = {
     const prevSelected = [...this.selectedItems];
     if (prevSelected.length) {
       this.clearSelection();
-      this.renderNodesAndSvg();
+      this.syncSelectionDOMClasses();
     }
 
     let stage = null;
@@ -1696,7 +1706,7 @@ const BoardEditor = {
       const exportH = Math.max(scope ? 120 : 240, Math.ceil(maxY - minY + pad * 2));
 
       stage = document.createElement("div");
-      stage.className = "board-viewport";
+      stage.className = "board-viewport board-export-stage";
       stage.setAttribute("data-board-bg", this.bgStyle || "dots");
       stage.style.cssText = `position:fixed; left:-99999px; top:0; width:${exportW}px; height:${exportH}px; overflow:hidden; pointer-events:none; background-size:24px 24px; background-position:${-originX}px ${-originY}px;`;
 
@@ -1774,7 +1784,7 @@ const BoardEditor = {
       if (stage) stage.remove();
       if (prevSelected.length) {
         this.selectedItems = prevSelected;
-        this.renderNodesAndSvg();
+        this.syncSelectionDOMClasses();
       }
     }
   },
@@ -2881,7 +2891,7 @@ const BoardEditor = {
     // Clique em área vazia com ferramenta Selecionar: região de seleção (azul da direita->esquerda, amarela da esquerda->direita)
     if (!e.shiftKey && this.selectedItems.length) {
       this.clearSelection();
-      this.renderNodesAndSvg();
+      this.syncSelectionDOMClasses();
     }
     const wp = this.screenToWorld(e.clientX, e.clientY);
     this.interaction = {
@@ -2908,11 +2918,14 @@ const BoardEditor = {
       } else {
         this.selectedItems = this.expandGroupSelection([...this.selectedItems, ...unit]);
       }
-      this.renderNodesAndSvg();
+      this.syncSelectionDOMClasses();
       if (!this.isItemSelected(kind, id)) return;
-    } else if (!this.isItemSelected(kind, id) || this.selectedItems.length <= 1) {
-      this.selectedItems = unit;
-      this.renderNodesAndSvg();
+    } else {
+      const alreadyExact = this.selectedItems.length === unit.length && unit.every(u => this.isItemSelected(u.kind, u.id));
+      if (!alreadyExact && (!this.isItemSelected(kind, id) || this.selectedItems.length <= 1)) {
+        this.selectedItems = unit;
+        this.syncSelectionDOMClasses();
+      }
     }
 
     const origNodes = [];
@@ -2992,10 +3005,39 @@ const BoardEditor = {
   },
 
   syncSelectionDOMClasses() {
+    const single = this.getSingleSelected();
+    const handleNodeId = single?.kind === "node" && this.editingNodeId !== single.id ? single.id : null;
+
     document.querySelectorAll("#board-nodes [data-node-id]").forEach(el => {
-      el.classList.toggle("is-selected", this.isItemSelected("node", el.dataset.nodeId));
+      const id = el.dataset.nodeId;
+      const isSel = this.isItemSelected("node", id);
+      el.classList.toggle("is-selected", isSel);
+
+      const shouldHaveHandles = id === handleNodeId;
+      const existingHandles = el.querySelectorAll(".board-resize-handle");
+      if (shouldHaveHandles && existingHandles.length === 0) {
+        const frag = document.createDocumentFragment();
+        for (const h of this.RESIZE_HANDLES) {
+          const hd = document.createElement("div");
+          hd.setAttribute("data-resize-handle", h.dir);
+          hd.setAttribute("data-node-id", id);
+          hd.setAttribute("style", h.style);
+          hd.className = "board-resize-handle";
+          frag.appendChild(hd);
+        }
+        el.appendChild(frag);
+      } else if (!shouldHaveHandles && existingHandles.length > 0) {
+        existingHandles.forEach(h => h.remove());
+      }
     });
+
+    const emptyHint = document.getElementById("board-empty-hint");
+    if (emptyHint && this.board) {
+      const isEmpty = !this.board.nodes.length && !this.board.arrows.length && !this.board.strokes.length;
+      emptyHint.classList.toggle("hidden", !isEmpty);
+    }
     this.renderSvgLayer();
+    this.renderContextBar();
   },
 
   onViewportPointerMove(e) {
@@ -3110,14 +3152,6 @@ const BoardEditor = {
         this.selectedItems = hits;
       }
       this.syncSelectionDOMClasses();
-      return;
-    }
-
-    if (it.mode === "scroll-node") {
-      this._nodeScrollMap.set(it.nodeId, {
-        top: it.contentEl.scrollTop,
-        left: it.contentEl.scrollLeft
-      });
       return;
     }
 
@@ -3378,19 +3412,6 @@ const BoardEditor = {
     this.interaction = null;
     this.updateViewportCursor();
 
-    if (it.mode === "scroll-node") {
-      const dx = e.clientX - it.startX;
-      const dy = e.clientY - it.startY;
-      if (Math.hypot(dx, dy) > 4) it.moved = true;
-      if (it.canScrollY) it.contentEl.scrollTop = it.origScrollTop - dy / zoom;
-      if (it.canScrollX) it.contentEl.scrollLeft = it.origScrollLeft - dx / zoom;
-      this._nodeScrollMap.set(it.nodeId, {
-        top: it.contentEl.scrollTop,
-        left: it.contentEl.scrollLeft
-      });
-      return;
-    }
-
     if (it.mode === "pan") {
       if (it.isRightClick && !it.moved) {
         const single = this.getSingleSelected();
@@ -3425,7 +3446,7 @@ const BoardEditor = {
           points: it.points.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
         });
         this.scheduleSave();
-        this.renderNodesAndSvg();
+        this.syncSelectionDOMClasses();
       }
       return;
     }
@@ -3455,7 +3476,7 @@ const BoardEditor = {
         this.board.arrows.push(arrow);
         this.setSingleSelected("arrow", arrow.id);
         this.scheduleSave();
-        this.renderNodesAndSvg();
+        this.syncSelectionDOMClasses();
       }
       return;
     }
@@ -3465,7 +3486,7 @@ const BoardEditor = {
       if (!it.moved && !it.additive) {
         this.clearSelection();
       }
-      this.renderNodesAndSvg();
+      this.syncSelectionDOMClasses();
       return;
     }
 
@@ -3628,16 +3649,7 @@ const BoardEditor = {
     this.renderSvgLayer();
 
     const single = this.getSingleSelected();
-    const handles = [
-      { dir: "nw", style: "left:-6px; top:-6px; cursor:nwse-resize;" },
-      { dir: "n", style: "left:calc(50% - 5.5px); top:-6px; cursor:ns-resize;" },
-      { dir: "ne", style: "right:-6px; top:-6px; cursor:nesw-resize;" },
-      { dir: "e", style: "right:-6px; top:calc(50% - 5.5px); cursor:ew-resize;" },
-      { dir: "se", style: "right:-6px; bottom:-6px; cursor:nwse-resize;" },
-      { dir: "s", style: "left:calc(50% - 5.5px); bottom:-6px; cursor:ns-resize;" },
-      { dir: "sw", style: "left:-6px; bottom:-6px; cursor:nesw-resize;" },
-      { dir: "w", style: "left:-6px; top:calc(50% - 5.5px); cursor:ew-resize;" }
-    ];
+    const handles = this.RESIZE_HANDLES;
 
     nodesHost.querySelectorAll("[data-node-id]").forEach(el => {
       const c = el.querySelector(".board-node-content");

@@ -663,6 +663,7 @@ html.dark [data-board-bg="solid"] {
   box-sizing: border-box;
   user-select: none;
   -webkit-user-select: none;
+  contain: layout style;
 }
 
 .board-node.is-selected {
@@ -677,6 +678,13 @@ html.dark [data-board-bg="solid"] {
   word-break: break-word;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+.board-export-stage .board-node-content {
+  content-visibility: visible !important;
 }
 
 .board-node-content .katex-display {

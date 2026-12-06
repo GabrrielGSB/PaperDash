@@ -336,16 +336,27 @@ function getBoardMarkedInstance() {
   return _boardMarkedInstance;
 }
 
+const _mdRenderCache = new Map();
+const MD_RENDER_CACHE_MAX = 120;
+
 function renderMarkdownRichText(text) {
   if (!text) return "";
+  const str = String(text);
   const parser = getBoardMarkedInstance();
   if (!parser || !window.DOMPurify || typeof window.DOMPurify.sanitize !== "function") {
-    return renderRichText(text, false);
+    return renderRichText(str, false);
+  }
+
+  if (_mdRenderCache.has(str)) {
+    const cached = _mdRenderCache.get(str);
+    _mdRenderCache.delete(str);
+    _mdRenderCache.set(str, cached);
+    return cached;
   }
 
   const mathTokens = [];
   const salt = Math.random().toString(36).slice(2, 8);
-  const normalized = String(text).replace(/\r\n?/g, "\n");
+  const normalized = str.replace(/\r\n?/g, "\n");
   const protectedInput = normalized.replace(
     /(```[\s\S]*?```|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,
     (full, codeSpan, displayExpr, inlineExpr) => {
@@ -377,6 +388,12 @@ function renderMarkdownRichText(text) {
     const rendered = renderLatexExpr(tok.expr, tok.display);
     html = html.replace(`PDMATH${salt}Q${i}END`, () => rendered);
   }
+
+  if (_mdRenderCache.size >= MD_RENDER_CACHE_MAX) {
+    const oldestKey = _mdRenderCache.keys().next().value;
+    _mdRenderCache.delete(oldestKey);
+  }
+  _mdRenderCache.set(str, html);
 
   return html;
 }
