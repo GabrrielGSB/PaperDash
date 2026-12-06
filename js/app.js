@@ -274,6 +274,113 @@ function renderRichText(text, enableGlossaryLinks = true) {
   return processed.replace(/\n/g, "<br>");
 }
 
+let _boardMarkedInstance = null;
+let _currentMdSlugCounts = null;
+
+function slugifyMarkdownHeading(rawText) {
+  const plain = String(rawText || "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+  return plain
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/\s+/g, "-");
+}
+
+function getBoardMarkedInstance() {
+  if (_boardMarkedInstance) return _boardMarkedInstance;
+  if (!window.marked || typeof window.marked.Marked !== "function") return null;
+
+  const renderer = new window.marked.Renderer();
+  renderer.html = (html) => escapeHtml(html || "");
+  renderer.heading = (text, level, raw) => {
+    const base = slugifyMarkdownHeading(text || raw) || `secao-${level}`;
+    let slug = base;
+    if (_currentMdSlugCounts) {
+      const count = _currentMdSlugCounts.get(base) || 0;
+      if (count > 0) slug = `${base}-${count}`;
+      _currentMdSlugCounts.set(base, count + 1);
+    }
+    return `<h${level} data-md-slug="${escapeHtml(slug)}">${text}</h${level}>\n`;
+  };
+  renderer.link = (href, title, text) => {
+    const rawHref = String(href || "").trim();
+    if (!/^(https?:|mailto:|#|\/)/i.test(rawHref)) {
+      return text || escapeHtml(rawHref);
+    }
+    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+    if (rawHref.startsWith("#")) {
+      return `<a href="${escapeHtml(rawHref)}"${titleAttr}>${text}</a>`;
+    }
+    return `<a href="${escapeHtml(rawHref)}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
+  };
+  renderer.image = (href, title, text) => {
+    const rawHref = String(href || "").trim();
+    if (!/^(https?:|\/)/i.test(rawHref)) {
+      return escapeHtml(text || rawHref);
+    }
+    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+    return `<img src="${escapeHtml(rawHref)}" alt="${escapeHtml(text || "")}"${titleAttr} loading="lazy" />`;
+  };
+
+  _boardMarkedInstance = new window.marked.Marked({
+    gfm: true,
+    breaks: true,
+    renderer
+  });
+  return _boardMarkedInstance;
+}
+
+function renderMarkdownRichText(text) {
+  if (!text) return "";
+  const parser = getBoardMarkedInstance();
+  if (!parser || !window.DOMPurify || typeof window.DOMPurify.sanitize !== "function") {
+    return renderRichText(text, false);
+  }
+
+  const mathTokens = [];
+  const salt = Math.random().toString(36).slice(2, 8);
+  const normalized = String(text).replace(/\r\n?/g, "\n");
+  const protectedInput = normalized.replace(
+    /(```[\s\S]*?```|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,
+    (full, codeSpan, displayExpr, inlineExpr) => {
+      if (codeSpan !== undefined) return codeSpan;
+      const expr = (displayExpr !== undefined ? displayExpr : inlineExpr || "").trim();
+      if (!expr) return full;
+      const idx = mathTokens.length;
+      mathTokens.push({ expr, display: displayExpr !== undefined });
+      return `PDMATH${salt}Q${idx}END`;
+    }
+  );
+
+  let html = "";
+  _currentMdSlugCounts = new Map();
+  try {
+    html = parser.parse(protectedInput);
+  } finally {
+    _currentMdSlugCounts = null;
+  }
+
+  html = window.DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true },
+    ADD_ATTR: ["target", "rel", "data-md-slug"],
+    FORBID_TAGS: ["form", "button", "textarea", "select"]
+  });
+
+  for (let i = 0; i < mathTokens.length; i++) {
+    const tok = mathTokens[i];
+    const rendered = renderLatexExpr(tok.expr, tok.display);
+    html = html.replace(`PDMATH${salt}Q${i}END`, () => rendered);
+  }
+
+  return html;
+}
+
 async function renderMermaidDiagram(containerId, code) {
   const el = document.getElementById(containerId);
   if (!el || !code) return;

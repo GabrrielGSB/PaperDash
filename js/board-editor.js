@@ -12,12 +12,12 @@ const BoardEditor = {
       placeholder: "Post-it... ($E = mc^2$)"
     },
     text: {
-      label: "Texto / LaTeX",
+      label: "Texto / Markdown",
       defaultW: 240,
       defaultH: 100,
       defaultColor: "neutral",
       defaultText: "",
-      placeholder: "Texto ou $$\\int_a^b f(x)\\,dx$$"
+      placeholder: "Markdown (.md) ou $$\\int_a^b f(x)\\,dx$$"
     },
     rect: {
       label: "Retângulo",
@@ -134,6 +134,7 @@ const BoardEditor = {
   radialPinchPointers: new Map(),
   radialPinchState: null,
   _suppressRadialOutsideCloseUntil: 0,
+  _nodeScrollMap: new Map(),
   BACKGROUND_OPTIONS: [
     { id: "dots", label: "Pontilhado" },
     { id: "grid", label: "Quadriculado" },
@@ -1212,6 +1213,7 @@ const BoardEditor = {
           onchange="BoardEditor.handleImageFileInput(event)" />
         <div id="board-viewport" data-board-bg="${escapeHtml(this.bgStyle || 'dots')}" class="board-viewport flex-1 min-w-0 min-h-0"
           onpointerdown="BoardEditor.onViewportPointerDown(event)"
+          onclick="BoardEditor.onViewportClick(event)"
           onwheel="BoardEditor.onViewportWheel(event)"
           ondragover="BoardEditor.onViewportDragOver(event)"
           ondragleave="BoardEditor.onViewportDragLeave(event)"
@@ -1938,7 +1940,7 @@ const BoardEditor = {
     } else if (this.contextMenuPage === "shapes") {
       raw = [
         { id: "shape:postit", dragShape: "postit", label: "Post-it (arraste)", icon: `<rect x="4" y="4" width="16" height="16" rx="2.5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8"/><path d="M14 20v-4a1 1 0 011-1h5" stroke="#ca8a04" stroke-width="1.5" fill="none"/>` },
-        { id: "shape:text", dragShape: "text", label: "Texto / LaTeX (arraste)", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M12 6v12m-4 0h8"/>` },
+        { id: "shape:text", dragShape: "text", label: "Texto / Markdown (arraste)", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M12 6v12m-4 0h8"/>` },
         { id: "shape:rect", dragShape: "rect", label: "Retângulo (arraste)", icon: `<rect x="3" y="5" width="18" height="14" rx="3"/>` },
         { id: "shape:ellipse", dragShape: "ellipse", label: "Elipse (arraste)", icon: `<ellipse cx="12" cy="12" rx="8.5" ry="7"/>` },
         { id: "shape:diamond", dragShape: "diamond", label: "Losango (arraste)", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
@@ -2370,7 +2372,88 @@ const BoardEditor = {
     }
   },
 
+  getScrollableSelectedNodeContent(target) {
+    const contentEl = target?.closest?.(".board-node-content");
+    if (!contentEl) return null;
+    const nodeEl = contentEl.closest("[data-node-id]");
+    const nodeId = nodeEl?.dataset?.nodeId;
+    if (!nodeId || !this.isItemSelected("node", nodeId)) return null;
+    const canScrollY = contentEl.scrollHeight > contentEl.clientHeight + 2;
+    const canScrollX = contentEl.scrollWidth > contentEl.clientWidth + 2;
+    if (!canScrollY && !canScrollX) return null;
+    return { contentEl, nodeId, canScrollY, canScrollX };
+  },
+
+  isPointOnContentScrollbar(e, contentEl) {
+    if (!contentEl) return false;
+    const zoom = this.board?.viewport?.zoom || 1;
+    const rect = contentEl.getBoundingClientRect();
+    const localX = (e.clientX - rect.left) / zoom;
+    const localY = (e.clientY - rect.top) / zoom;
+    const hasVScroll = contentEl.scrollHeight > contentEl.clientHeight + 2;
+    const hasHScroll = contentEl.scrollWidth > contentEl.clientWidth + 2;
+    if (hasVScroll && (localX >= contentEl.clientWidth || localX < 0)) return true;
+    if (hasHScroll && (localY >= contentEl.clientHeight || localY < 0)) return true;
+    return false;
+  },
+
+  onViewportClick(e) {
+    const anchor = e.target.closest('.board-md a[href^="#"]');
+    if (!anchor) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const rawHash = anchor.getAttribute("href") || "";
+    let targetSlug = rawHash.slice(1);
+    try { targetSlug = decodeURIComponent(targetSlug); } catch (_) { }
+    targetSlug = targetSlug.trim().toLowerCase();
+    if (!targetSlug) return;
+
+    const contentEl = anchor.closest(".board-node-content");
+    const nodeEl = anchor.closest("[data-node-id]");
+    if (!contentEl) return;
+
+    const headings = Array.from(contentEl.querySelectorAll("[data-md-slug]"));
+    const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/-+/g, "-");
+    const targetHeading =
+      headings.find(h => (h.dataset.mdSlug || "").toLowerCase() === targetSlug) ||
+      headings.find(h => norm((h.dataset.mdSlug || "").toLowerCase()) === norm(targetSlug));
+
+    if (targetHeading) {
+      const zoom = this.board?.viewport?.zoom || 1;
+      const cRect = contentEl.getBoundingClientRect();
+      const hRect = targetHeading.getBoundingClientRect();
+      const nextTop = Math.max(0, contentEl.scrollTop + (hRect.top - cRect.top) / zoom - 8);
+      contentEl.scrollTo({ top: nextTop, behavior: "smooth" });
+      if (nodeEl?.dataset?.nodeId) {
+        this._nodeScrollMap.set(nodeEl.dataset.nodeId, {
+          top: nextTop,
+          left: contentEl.scrollLeft
+        });
+      }
+    }
+  },
+
   onViewportWheel(e) {
+    const scrollable = this.getScrollableSelectedNodeContent(e.target);
+    if (scrollable) {
+      e.preventDefault();
+      const zoom = this.board?.viewport?.zoom || 1;
+      const stepY = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaMode === 2 ? e.deltaY * scrollable.contentEl.clientHeight : e.deltaY;
+      const stepX = e.deltaMode === 1 ? e.deltaX * 24 : e.deltaMode === 2 ? e.deltaX * scrollable.contentEl.clientWidth : e.deltaX;
+      const scale = Math.max(0.4, Math.min(2, zoom));
+      if (scrollable.canScrollY && stepY) {
+        scrollable.contentEl.scrollTop += stepY / scale;
+      }
+      if (scrollable.canScrollX && stepX) {
+        scrollable.contentEl.scrollLeft += stepX / scale;
+      }
+      this._nodeScrollMap.set(scrollable.nodeId, {
+        top: scrollable.contentEl.scrollTop,
+        left: scrollable.contentEl.scrollLeft
+      });
+      return;
+    }
     e.preventDefault();
     if (!this.board || this.zoomLocked) return;
     const factor = e.deltaY < 0 ? 1.1 : 0.91;
@@ -2488,6 +2571,12 @@ const BoardEditor = {
     if (this.canRadialPinch() && e.pointerType !== "mouse") return;
     if (e.target.closest("#board-context-bar")) return;
     if (e.target.closest("textarea") || e.target.closest("[data-node-editor-controls]")) return;
+    if (e.target.closest(".board-md a[href]")) return;
+
+    const scrollableHit = this.getScrollableSelectedNodeContent(e.target);
+    if (e.pointerType === "mouse" && e.button === 0 && scrollableHit && this.isPointOnContentScrollbar(e, scrollableHit.contentEl)) {
+      return;
+    }
 
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.activePointers.size === 1) {
@@ -2536,6 +2625,25 @@ const BoardEditor = {
 
     if (this.editingNodeId && !e.target.closest(`[data-node-id="${this.editingNodeId}"]`)) {
       this.commitNodeEdit(this.editingNodeId);
+    }
+
+    if (e.pointerType !== "mouse" && scrollableHit && this.activePointers.size === 1 &&
+        !this.spaceHeld && this.activeTool !== "draw" && this.activeTool !== "arrow" &&
+        !e.target.closest("[data-resize-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]")) {
+      this.interaction = {
+        mode: "scroll-node",
+        pointerId: e.pointerId,
+        nodeId: scrollableHit.nodeId,
+        contentEl: scrollableHit.contentEl,
+        startX: e.clientX,
+        startY: e.clientY,
+        origScrollTop: scrollableHit.contentEl.scrollTop,
+        origScrollLeft: scrollableHit.contentEl.scrollLeft,
+        canScrollY: scrollableHit.canScrollY,
+        canScrollX: scrollableHit.canScrollX,
+        moved: false
+      };
+      return;
     }
 
     const hasSelection = this.selectedItems.length > 0;
@@ -2927,6 +3035,19 @@ const BoardEditor = {
     if (!it || e.pointerId !== it.pointerId) return;
     const zoom = this.board.viewport.zoom;
 
+    if (it.mode === "scroll-node") {
+      const dx = e.clientX - it.startX;
+      const dy = e.clientY - it.startY;
+      if (Math.hypot(dx, dy) > 4) it.moved = true;
+      if (it.canScrollY) it.contentEl.scrollTop = it.origScrollTop - dy / zoom;
+      if (it.canScrollX) it.contentEl.scrollLeft = it.origScrollLeft - dx / zoom;
+      this._nodeScrollMap.set(it.nodeId, {
+        top: it.contentEl.scrollTop,
+        left: it.contentEl.scrollLeft
+      });
+      return;
+    }
+
     if (it.mode === "pan") {
       const dx = e.clientX - it.startX;
       const dy = e.clientY - it.startY;
@@ -2989,6 +3110,14 @@ const BoardEditor = {
         this.selectedItems = hits;
       }
       this.syncSelectionDOMClasses();
+      return;
+    }
+
+    if (it.mode === "scroll-node") {
+      this._nodeScrollMap.set(it.nodeId, {
+        top: it.contentEl.scrollTop,
+        left: it.contentEl.scrollLeft
+      });
       return;
     }
 
@@ -3249,6 +3378,19 @@ const BoardEditor = {
     this.interaction = null;
     this.updateViewportCursor();
 
+    if (it.mode === "scroll-node") {
+      const dx = e.clientX - it.startX;
+      const dy = e.clientY - it.startY;
+      if (Math.hypot(dx, dy) > 4) it.moved = true;
+      if (it.canScrollY) it.contentEl.scrollTop = it.origScrollTop - dy / zoom;
+      if (it.canScrollX) it.contentEl.scrollLeft = it.origScrollLeft - dx / zoom;
+      this._nodeScrollMap.set(it.nodeId, {
+        top: it.contentEl.scrollTop,
+        left: it.contentEl.scrollLeft
+      });
+      return;
+    }
+
     if (it.mode === "pan") {
       if (it.isRightClick && !it.moved) {
         const single = this.getSingleSelected();
@@ -3324,6 +3466,14 @@ const BoardEditor = {
         this.clearSelection();
       }
       this.renderNodesAndSvg();
+      return;
+    }
+
+    if (it.mode === "scroll-node") {
+      this._nodeScrollMap.set(it.nodeId, {
+        top: it.contentEl.scrollTop,
+        left: it.contentEl.scrollLeft
+      });
       return;
     }
 
@@ -3489,6 +3639,13 @@ const BoardEditor = {
       { dir: "w", style: "left:-6px; top:calc(50% - 5.5px); cursor:ew-resize;" }
     ];
 
+    nodesHost.querySelectorAll("[data-node-id]").forEach(el => {
+      const c = el.querySelector(".board-node-content");
+      if (c && (c.scrollTop || c.scrollLeft)) {
+        this._nodeScrollMap.set(el.dataset.nodeId, { top: c.scrollTop, left: c.scrollLeft });
+      }
+    });
+
     nodesHost.innerHTML = this.board.nodes.map(n => {
       const isSel = this.isItemSelected("node", n.id);
       const showHandles = single?.kind === "node" && single.id === n.id;
@@ -3514,8 +3671,9 @@ const BoardEditor = {
       }
 
       const hasText = !!(n.text && n.text.trim());
+      const isMdNode = n.type === "text";
       const renderedContent = hasText
-        ? renderRichText(n.text, false)
+        ? (isMdNode ? renderMarkdownRichText(n.text) : renderRichText(n.text, false))
         : `<span class="opacity-45 italic text-xs">${escapeHtml(def.placeholder || "Duplo clique para editar")}</span>`;
 
       let shapeStyles = `background:${pal.bg}; border:2px solid ${pal.border}; color:${pal.text}; border-radius:14px;`;
@@ -3586,10 +3744,10 @@ const BoardEditor = {
             <div class="relative z-10 w-full h-full flex flex-col p-2 gap-1.5" data-node-editor-controls="1">
               <textarea id="board-node-textarea-${n.id}"
                 onkeydown="BoardEditor.onEditorKeyDown(event, '${n.id}')"
-                placeholder="Escreva texto ou LaTeX ($...$ / $$...$$)"
+                placeholder="${isMdNode ? "Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)" : "Escreva texto ou LaTeX ($...$ / $$...$$)"}"
                 class="w-full flex-1 min-h-0 resize-none rounded-lg bg-white/85 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 p-2 text-xs leading-relaxed border border-brand-400 focus:outline-none">${escapeHtml(n.text || "")}</textarea>
               <div class="flex items-center justify-between gap-1 shrink-0">
-                <span class="text-[10px] opacity-75 font-mono">$LaTeX$</span>
+                <span class="text-[10px] opacity-75 font-mono">${isMdNode ? "MD • $LaTeX$" : "$LaTeX$"}</span>
                 <button type="button" onclick="BoardEditor.commitNodeEdit('${n.id}')"
                   class="px-2 py-0.5 rounded-md bg-brand-600 text-white text-[11px] font-semibold">Concluir</button>
               </div>
@@ -3597,7 +3755,7 @@ const BoardEditor = {
           ` : `
             <div class="relative z-10 board-node-content ${contentPadding} leading-relaxed"
               style="display:flex; flex-direction:column; justify-content:${justifyMap[valign] || "flex-start"}; text-align:${align}; font-size:${fontSize}px;">
-              <div class="w-full" style="margin-top:${mt}; margin-bottom:${mb};">${renderedContent}</div>
+              <div class="w-full${hasText && isMdNode ? " board-md" : ""}" style="margin-top:${mt}; margin-bottom:${mb};">${renderedContent}</div>
             </div>
           `}
           ${showHandles && !isEditing ? handles.map(h => `
@@ -3614,6 +3772,14 @@ const BoardEditor = {
         ta.setSelectionRange(ta.value.length, ta.value.length);
       }
     }
+
+    this._nodeScrollMap.forEach((pos, id) => {
+      const c = nodesHost.querySelector(`[data-node-id="${id}"] .board-node-content`);
+      if (c) {
+        c.scrollTop = pos.top;
+        c.scrollLeft = pos.left;
+      }
+    });
 
     this.renderContextBar();
   },

@@ -1,4 +1,4 @@
-const CACHE_NAME = "paperdash-pwa-v8";
+const CACHE_NAME = "paperdash-pwa-v11";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -27,6 +27,7 @@ const PRECACHE_ASSETS = [
   "./vendor/fonts/font-8.woff2",
   "./vendor/fonts/font-9.woff2",
   "./vendor/fonts/fonts.css",
+  "./vendor/dompurify/purify.min.js",
   "./vendor/html2canvas/html2canvas.min.js",
   "./vendor/katex/katex.min.css",
   "./vendor/katex/katex.min.js",
@@ -50,6 +51,7 @@ const PRECACHE_ASSETS = [
   "./vendor/katex/fonts/KaTeX_Size3-Regular.woff2",
   "./vendor/katex/fonts/KaTeX_Size4-Regular.woff2",
   "./vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2",
+  "./vendor/marked/marked.min.js",
   "./vendor/mermaid/mermaid.min.js",
   "./vendor/pdfjs/pdf.min.js",
   "./vendor/pdfjs/pdf.worker.min.js"
