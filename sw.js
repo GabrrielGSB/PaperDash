@@ -1,4 +1,4 @@
-const CACHE_NAME = "paperdash-pwa-v5";
+const CACHE_NAME = "paperdash-pwa-v8";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",

@@ -126,6 +126,8 @@ const BoardEditor = {
   pinchState: null,
   lastTouchTap: null,
   _pendingTapCandidate: null,
+  lastMouseClick: null,
+  _pendingMouseClick: null,
   _suppressNextNodeDblClickUntil: 0,
   contextMenuPage: "main",
   contextMenuHoverId: null,
@@ -1275,7 +1277,7 @@ const BoardEditor = {
     this.eventsBound = true;
 
     window.addEventListener("pointerdown", (e) => {
-      if (!this.canRadialPinchWidth() || e.pointerType === "mouse") return;
+      if (!this.canRadialPinch() || e.pointerType === "mouse") return;
       this.radialPinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.radialPinchPointers.size >= 2) {
         this._pendingTapCandidate = null;
@@ -1286,9 +1288,13 @@ const BoardEditor = {
         }
         this.interaction = null;
         const pts = Array.from(this.radialPinchPointers.values());
+        const isNodeSize = this.canRadialPinchNodeSize();
+        const node = isNodeSize ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
         this.radialPinchState = {
+          mode: isNodeSize ? "node-size" : "draw-width",
           startDist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
-          startWidth: this.drawWidth
+          startValue: isNodeSize ? (node?.fontSize || 13) : this.drawWidth,
+          historyPushed: false
         };
         this._suppressRadialOutsideCloseUntil = Date.now() + 500;
       }
@@ -1298,16 +1304,30 @@ const BoardEditor = {
       if (this.radialPinchPointers.has(e.pointerId)) {
         this.radialPinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (this.radialPinchState && this.radialPinchPointers.size >= 2) {
-          if (!this.canRadialPinchWidth()) {
+          if (!this.canRadialPinch()) {
             this.radialPinchState = null;
           } else {
             const pts = Array.from(this.radialPinchPointers.values());
             const newDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
             const deltaPx = newDist - this.radialPinchState.startDist;
-            const rawNext = this.radialPinchState.startWidth + deltaPx / 14;
-            const next = Math.min(24, Math.max(0.25, Math.round(rawNext * 4) / 4));
-            if (next !== this.drawWidth) {
-              this.applyDrawWidthUI(next, "gesto de pinça");
+            if (this.radialPinchState.mode === "node-size") {
+              const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+              if (node) {
+                const next = Math.min(72, Math.max(8, Math.round(this.radialPinchState.startValue + deltaPx / 8)));
+                if (next !== (node.fontSize || 13)) {
+                  if (!this.radialPinchState.historyPushed) {
+                    this.pushHistory();
+                    this.radialPinchState.historyPushed = true;
+                  }
+                  this.applyNodeFontSizeUI(node, next, "gesto de pinça");
+                }
+              }
+            } else {
+              const rawNext = this.radialPinchState.startValue + deltaPx / 14;
+              const next = Math.min(24, Math.max(0.25, Math.round(rawNext * 4) / 4));
+              if (next !== this.drawWidth) {
+                this.applyDrawWidthUI(next, "gesto de pinça");
+              }
             }
             this._suppressRadialOutsideCloseUntil = Date.now() + 350;
             return;
@@ -1367,7 +1387,7 @@ const BoardEditor = {
 
     window.addEventListener("pointerdown", (e) => {
       if (APP.activeTab === "board") {
-        if (!e.target.closest("#board-context-menu") && !(this.canRadialPinchWidth() && e.pointerType !== "mouse")) {
+        if (!e.target.closest("#board-context-menu") && !(this.canRadialPinch() && e.pointerType !== "mouse")) {
           this.closeRadialMenu();
         }
         if (!e.target.closest("#board-settings-popover") && !e.target.closest("#board-settings-fab")) {
@@ -1811,6 +1831,55 @@ const BoardEditor = {
         swatch: c.swatch,
         active: this.drawColorId === c.id
       }));
+    } else if (this.contextMenuPage === "node-text-edit") {
+      const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+      const { align, valign, fontSize } = this.getNodeTextProps(node);
+      const fsText = `${fontSize}px`;
+      raw = [
+        {
+          id: "node-size",
+          label: `Tamanho do texto • ${fsText} (role o mouse)`,
+          active: true,
+          sizeBadge: fsText,
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5h16v2M12 5v14m-3 0h6"/>`
+        },
+        {
+          id: "node-align:right",
+          label: "Alinhar texto à direita",
+          active: align === "right",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M10 10h10M6 14h14M12 18h8"/>`
+        },
+        {
+          id: "node-valign:top",
+          label: "Alinhar texto ao topo",
+          active: valign === "top",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16M8 9h8M10 13h4"/>`
+        },
+        {
+          id: "node-valign:bottom",
+          label: "Alinhar texto embaixo",
+          active: valign === "bottom",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M10 11h4M8 15h8M4 19h16"/>`
+        },
+        {
+          id: "node-valign:middle",
+          label: "Centralizar verticalmente",
+          active: valign === "middle",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 12h16M8 7h8M8 17h8"/>`
+        },
+        {
+          id: "node-align:center",
+          label: "Centralizar texto",
+          active: align === "center",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M7 10h10M5 14h14M8 18h8"/>`
+        },
+        {
+          id: "node-align:left",
+          label: "Alinhar texto à esquerda",
+          active: align === "left",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h10M4 14h14M4 18h8"/>`
+        }
+      ];
     } else if (this.contextMenuPage === "arrow-edit") {
       const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
       const isDashed = !!(arr && (arr.dashed || arr.style === "dashed"));
@@ -1936,13 +2005,24 @@ const BoardEditor = {
         this.contextMenuPage = "shapes";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
-      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit") {
+      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit") {
         this.contextMenuPage = "main";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
       } else {
         this.closeRadialMenu();
       }
+      return;
+    }
+    if (itemId === "node-size") {
+      return;
+    }
+    if (itemId.startsWith("node-align:")) {
+      this.setContextNodeTextProp("textAlign", itemId.slice(11));
+      return;
+    }
+    if (itemId.startsWith("node-valign:")) {
+      this.setContextNodeTextProp("textValign", itemId.slice(12));
       return;
     }
     if (itemId === "arrow-add-point") {
@@ -2050,6 +2130,88 @@ const BoardEditor = {
     return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "main" && this.activeTool === "draw";
   },
 
+  canRadialPinchNodeSize() {
+    return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "node-text-edit" && !!this.contextNodeId;
+  },
+
+  canRadialPinch() {
+    return this.canRadialPinchWidth() || this.canRadialPinchNodeSize();
+  },
+
+  getNodeTextProps(node) {
+    const centeredTypes = ["ellipse", "pill", "diamond", "parallelogram", "document", "database", "hexagon"];
+    const isCentered = node && centeredTypes.includes(node.type);
+    return {
+      align: node?.textAlign || (isCentered ? "center" : "left"),
+      valign: node?.textValign || (isCentered ? "middle" : "top"),
+      fontSize: typeof node?.fontSize === "number" ? node.fontSize : 13
+    };
+  },
+
+  isPointInNodeBox(wp, node) {
+    if (!wp || !node) return false;
+    return wp.x >= node.x && wp.x <= node.x + node.w && wp.y >= node.y && wp.y <= node.y + node.h;
+  },
+
+  findTopNodeAt(wp) {
+    if (!this.board?.nodes?.length || !wp) return null;
+    for (let i = this.board.nodes.length - 1; i >= 0; i--) {
+      const n = this.board.nodes[i];
+      if (this.isPointInNodeBox(wp, n)) return n;
+    }
+    return null;
+  },
+
+  setContextNodeTextProp(prop, value) {
+    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    if (!node || node.type === "image") return;
+    if (node[prop] === value) return;
+    this.pushHistory();
+    node[prop] = value;
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.renderRadialMenu();
+  },
+
+  applyNodeFontSizeUI(node, nextSize, captionHint = "role o mouse") {
+    node.fontSize = nextSize;
+    this.scheduleSave();
+    const contentEl = document.querySelector(`[data-node-id="${node.id}"] .board-node-content`);
+    if (contentEl) contentEl.style.fontSize = `${nextSize}px`;
+    const fsText = `${nextSize}px`;
+    const label = `Tamanho do texto • ${fsText} (${captionHint})`;
+    const btn = document.querySelector('#board-context-menu [data-item-id="node-size"]');
+    if (btn) {
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      const badgeEl = btn.querySelector("[data-draw-width-badge]");
+      if (badgeEl) badgeEl.textContent = fsText;
+    }
+    const cap = document.querySelector("#board-context-menu .pdf-radial-caption");
+    if (cap && (this.contextMenuHoverId === "node-size" || captionHint === "gesto de pinça")) {
+      cap.textContent = label;
+      cap.setAttribute("data-visible", "true");
+    }
+  },
+
+  onNodeFontSizeWheel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    if (!node || node.type === "image") return;
+    const cur = typeof node.fontSize === "number" ? node.fontSize : 13;
+    const delta = e.deltaY < 0 ? 1 : -1;
+    const next = Math.min(72, Math.max(8, cur + delta));
+    if (next === cur) return;
+    if (this._nodeWheelHistoryId !== node.id) {
+      this.pushHistory();
+      this._nodeWheelHistoryId = node.id;
+    }
+    clearTimeout(this._nodeWheelHistoryTimer);
+    this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
+    this.applyNodeFontSizeUI(node, next, "role o mouse");
+  },
+
   applyDrawWidthUI(next, captionHint = "role o mouse") {
     this.drawWidth = next;
     this.activeTool = "draw";
@@ -2087,7 +2249,7 @@ const BoardEditor = {
     const items = this.getRadialMenuItems();
     const radius = 78;
     const hoverShift = 8;
-    const isSub = this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit";
+    const isSub = this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit";
     const hubIcon = isSub
       ? `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M15.5 19l-7-7 7-7v14z"/></svg>`
       : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
@@ -2110,6 +2272,7 @@ const BoardEditor = {
           ${it.disabled ? "disabled" : ""}
           ${it.dragShape ? `onpointerdown="BoardEditor.startPaletteDrag(event, '${it.dragShape}')"` : ""}
           ${it.id === "tool:draw" ? `onwheel="BoardEditor.onDynamicWidthWheel(event)"` : ""}
+          ${it.id === "node-size" ? `onwheel="BoardEditor.onNodeFontSizeWheel(event)"` : ""}
           onmouseenter="BoardEditor.updateRadialHoverUI('${it.id}')"
           onclick="event.stopPropagation(); ${it.dragShape ? "" : `BoardEditor.handleRadialItemClick('${it.id}')`}"
           title="${escapeHtml(it.label)}" aria-label="${escapeHtml(it.label)}"
@@ -2322,7 +2485,7 @@ const BoardEditor = {
   /* -------------------- INTERAÇÕES NA LOUSA (POINTERS) -------------------- */
   onViewportPointerDown(e) {
     if (!this.board) return;
-    if (this.canRadialPinchWidth() && e.pointerType !== "mouse") return;
+    if (this.canRadialPinch() && e.pointerType !== "mouse") return;
     if (e.target.closest("#board-context-bar")) return;
     if (e.target.closest("textarea") || e.target.closest("[data-node-editor-controls]")) return;
 
@@ -2348,7 +2511,7 @@ const BoardEditor = {
       return;
     }
 
-    // No tablet/toque, dois cliques rápidos abrem o menu circular (sem pressionar longo)
+    // No tablet/toque, dois cliques rápidos abrem o menu circular (ou edição de texto em blocos)
     if (e.pointerType !== "mouse" && this.activePointers.size === 1 && !e.target.closest("[data-resize-handle], [data-arrow-endpoint]")) {
       this._pendingTapCandidate = {
         pointerId: e.pointerId,
@@ -2358,6 +2521,17 @@ const BoardEditor = {
       };
     } else {
       this._pendingTapCandidate = null;
+    }
+
+    if (e.pointerType === "mouse" && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.target.closest("[data-resize-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]")) {
+      this._pendingMouseClick = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        time: Date.now()
+      };
+    } else {
+      this._pendingMouseClick = null;
     }
 
     if (this.editingNodeId && !e.target.closest(`[data-node-id="${this.editingNodeId}"]`)) {
@@ -2394,6 +2568,7 @@ const BoardEditor = {
         origPanY: this.board.viewport.panY,
         isRightClick: e.button === 2,
         rightClickArrowId: e.button === 2 ? (e.target.closest("[data-arrow-id]")?.dataset.arrowId || null) : null,
+        rightClickNodeId: e.button === 2 ? (e.target.closest("[data-node-id]")?.dataset.nodeId || null) : null,
         moved: false
       };
       this.updateViewportCursor();
@@ -3029,14 +3204,45 @@ const BoardEditor = {
       const wp = this.screenToWorld(e.clientX, e.clientY);
       const zoom = this.board.viewport?.zoom || 1;
       const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
+      const hitNode = this.findTopNodeAt(wp);
       if (selArrow && this.isPointNearArrow(wp, selArrow, 24 / zoom)) {
         this.contextArrowId = selArrow.id;
         this.contextWorldPos = wp;
         this.openRadialMenuAt(e.clientX, e.clientY, "arrow-edit");
+      } else if (hitNode && hitNode.type !== "image") {
+        this.closeRadialMenu();
+        this.beginNodeEdit(hitNode.id, true);
       } else {
         this.openRadialMenuAt(e.clientX, e.clientY, "main");
       }
       return;
+    }
+
+    const mouseCand = this._pendingMouseClick;
+    if (e.pointerType === "mouse" && mouseCand && mouseCand.pointerId === e.pointerId) {
+      this._pendingMouseClick = null;
+      const now = Date.now();
+      const movedDist = Math.hypot(e.clientX - mouseCand.x, e.clientY - mouseCand.y);
+      if (e.button === 0 && movedDist <= 6 && (!it || !it.moved) && (this.activeTool === "select" || this.activeTool === "pan")) {
+        if (this.lastMouseClick && (now - this.lastMouseClick.time) <= 380 && Math.hypot(e.clientX - this.lastMouseClick.x, e.clientY - this.lastMouseClick.y) <= 10) {
+          this.lastMouseClick = null;
+          const wp = this.screenToWorld(e.clientX, e.clientY);
+          const hitNode = this.findTopNodeAt(wp);
+          if (hitNode && hitNode.type !== "image") {
+            if (it?.mode === "move-selection" && this.history.length) this.history.pop();
+            this.interaction = null;
+            this.updateViewportCursor();
+            this._suppressNextNodeDblClickUntil = now + 450;
+            this.closeRadialMenu();
+            this.beginNodeEdit(hitNode.id, true);
+            return;
+          }
+        } else {
+          this.lastMouseClick = { time: now, x: e.clientX, y: e.clientY };
+        }
+      } else {
+        this.lastMouseClick = null;
+      }
     }
 
     if (!it || e.pointerId !== it.pointerId) return;
@@ -3049,10 +3255,14 @@ const BoardEditor = {
         const wp = this.screenToWorld(e.clientX, e.clientY);
         const zoom = this.board.viewport?.zoom || 1;
         const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
+        const selNode = single?.kind === "node" ? this.board.nodes.find(n => n.id === single.id) : null;
         if (selArrow && (it.rightClickArrowId === selArrow.id || this.isPointNearArrow(wp, selArrow, 24 / zoom))) {
           this.contextArrowId = selArrow.id;
           this.contextWorldPos = wp;
           this.openRadialMenuAt(e.clientX, e.clientY, "arrow-edit");
+        } else if (selNode && selNode.type !== "image" && (it.rightClickNodeId === selNode.id || this.isPointInNodeBox(wp, selNode))) {
+          this.contextNodeId = selNode.id;
+          this.openRadialMenuAt(e.clientX, e.clientY, "node-text-edit");
         } else {
           this.openRadialMenuAt(e.clientX, e.clientY, "main");
         }
@@ -3361,7 +3571,10 @@ const BoardEditor = {
           </svg>`;
       }
 
-      const centeredTypes = ["ellipse", "pill", "diamond", "parallelogram", "document", "database", "hexagon"];
+      const { align, valign, fontSize } = this.getNodeTextProps(n);
+      const justifyMap = { top: "flex-start", middle: "center", bottom: "flex-end" };
+      const mt = valign === "middle" || valign === "bottom" ? "auto" : "0";
+      const mb = valign === "middle" || valign === "top" ? "auto" : "0";
 
       return `
         <div data-node-id="${n.id}"
@@ -3382,8 +3595,9 @@ const BoardEditor = {
               </div>
             </div>
           ` : `
-            <div class="relative z-10 board-node-content ${contentPadding} text-xs sm:text-[13px] leading-relaxed ${centeredTypes.includes(n.type) ? "" : "text-left"}">
-              <div class="w-full">${renderedContent}</div>
+            <div class="relative z-10 board-node-content ${contentPadding} leading-relaxed"
+              style="display:flex; flex-direction:column; justify-content:${justifyMap[valign] || "flex-start"}; text-align:${align}; font-size:${fontSize}px;">
+              <div class="w-full" style="margin-top:${mt}; margin-bottom:${mb};">${renderedContent}</div>
             </div>
           `}
           ${showHandles && !isEditing ? handles.map(h => `
@@ -3404,8 +3618,8 @@ const BoardEditor = {
     this.renderContextBar();
   },
 
-  beginNodeEdit(nodeId) {
-    if (Date.now() < (this._suppressNextNodeDblClickUntil || 0)) return;
+  beginNodeEdit(nodeId, force = false) {
+    if (!force && Date.now() < (this._suppressNextNodeDblClickUntil || 0)) return;
     const node = this.board?.nodes.find(n => n.id === nodeId);
     if (!node || node.type === "image") return;
     this.setSingleSelected("node", nodeId);
