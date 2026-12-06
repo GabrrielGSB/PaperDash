@@ -1,0 +1,101 @@
+const CACHE_NAME = "paperdash-pwa-v3";
+const PRECACHE_ASSETS = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./manifest.webmanifest",
+  "./js/tutorial-data.js",
+  "./js/app.js",
+  "./js/pdf-viewer.js",
+  "./js/board-editor.js",
+  "./icons/icon-180.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512-maskable.png",
+  "./icons/icon-512.png",
+  "./vendor/tailwind.min.css",
+  "./vendor/fonts/font-1.woff2",
+  "./vendor/fonts/font-10.woff2",
+  "./vendor/fonts/font-11.woff2",
+  "./vendor/fonts/font-12.woff2",
+  "./vendor/fonts/font-13.woff2",
+  "./vendor/fonts/font-2.woff2",
+  "./vendor/fonts/font-3.woff2",
+  "./vendor/fonts/font-4.woff2",
+  "./vendor/fonts/font-5.woff2",
+  "./vendor/fonts/font-6.woff2",
+  "./vendor/fonts/font-7.woff2",
+  "./vendor/fonts/font-8.woff2",
+  "./vendor/fonts/font-9.woff2",
+  "./vendor/fonts/fonts.css",
+  "./vendor/html2canvas/html2canvas.min.js",
+  "./vendor/katex/katex.min.css",
+  "./vendor/katex/katex.min.js",
+  "./vendor/katex/fonts/KaTeX_AMS-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Caligraphic-Bold.woff2",
+  "./vendor/katex/fonts/KaTeX_Caligraphic-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Fraktur-Bold.woff2",
+  "./vendor/katex/fonts/KaTeX_Fraktur-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Main-Bold.woff2",
+  "./vendor/katex/fonts/KaTeX_Main-BoldItalic.woff2",
+  "./vendor/katex/fonts/KaTeX_Main-Italic.woff2",
+  "./vendor/katex/fonts/KaTeX_Main-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Math-BoldItalic.woff2",
+  "./vendor/katex/fonts/KaTeX_Math-Italic.woff2",
+  "./vendor/katex/fonts/KaTeX_SansSerif-Bold.woff2",
+  "./vendor/katex/fonts/KaTeX_SansSerif-Italic.woff2",
+  "./vendor/katex/fonts/KaTeX_SansSerif-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Script-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Size1-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Size2-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Size3-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Size4-Regular.woff2",
+  "./vendor/katex/fonts/KaTeX_Typewriter-Regular.woff2",
+  "./vendor/mermaid/mermaid.min.js",
+  "./vendor/pdfjs/pdf.min.js",
+  "./vendor/pdfjs/pdf.worker.min.js"
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  event.respondWith(
+    caches.match(req, { ignoreSearch: true }).then((cached) => {
+      if (cached) return cached;
+
+      return fetch(req).then((networkRes) => {
+        if (networkRes && networkRes.ok) {
+          const copy = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return networkRes;
+      }).catch(() => {
+        if (req.mode === "navigate") {
+          return caches.match("./index.html");
+        }
+        return new Response("Offline", { status: 503, statusText: "Offline" });
+      });
+    })
+  );
+});

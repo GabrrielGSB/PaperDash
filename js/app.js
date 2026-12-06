@@ -1,0 +1,3307 @@
+/* =========================================================================
+   2. CAMADA DE PERSISTÊNCIA OFFLINE (IndexedDB — PaperDashDB v2)
+========================================================================= */
+const DB = {
+  db: null,
+  available: true,
+  open() {
+    return new Promise((resolve, reject) => {
+      if (this.db) return resolve(this.db);
+      const req = indexedDB.open("PaperDashDB", 5);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains("papers")) {
+          db.createObjectStore("papers", { keyPath: "paper_id" });
+        }
+        if (!db.objectStoreNames.contains("user_states")) {
+          db.createObjectStore("user_states", { keyPath: "paper_id" });
+        }
+        if (!db.objectStoreNames.contains("pdfs")) {
+          db.createObjectStore("pdfs", { keyPath: "slot_id" });
+        }
+        if (!db.objectStoreNames.contains("pdf_annotations")) {
+          db.createObjectStore("pdf_annotations", { keyPath: "pdf_key" });
+        }
+        if (!db.objectStoreNames.contains("boards")) {
+          db.createObjectStore("boards", { keyPath: "board_id" });
+        }
+        if (!db.objectStoreNames.contains("board_assets")) {
+          db.createObjectStore("board_assets", { keyPath: "asset_id" });
+        }
+      };
+      req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
+      req.onerror = (e) => reject(e.target.error);
+    });
+  },
+  async _tx(storeName, mode, fn) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(storeName, mode);
+      const store = tx.objectStore(storeName);
+      const req = fn(store);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  },
+  getAllPapers() { return this._tx("papers", "readonly", s => s.getAll()); },
+  getPaper(id) { return this._tx("papers", "readonly", s => s.get(id)); },
+  savePaper(paper) { return this._tx("papers", "readwrite", s => s.put(paper)); },
+  deletePaper(id) { return this._tx("papers", "readwrite", s => s.delete(id)); },
+  getUserState(id) { return this._tx("user_states", "readonly", s => s.get(id)); },
+  saveUserState(state) { return this._tx("user_states", "readwrite", s => s.put(state)); },
+  deleteUserState(id) { return this._tx("user_states", "readwrite", s => s.delete(id)); },
+  getActivePdf() { return this._tx("pdfs", "readonly", s => s.get("active")); },
+  async saveActivePdf(record) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("pdfs", "readwrite");
+      const store = tx.objectStore("pdfs");
+      store.clear();
+      store.put({ ...record, slot_id: "active" });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+  clearActivePdf() { return this._tx("pdfs", "readwrite", s => s.clear()); },
+  getPdfAnnotations(pdfKey) { return this._tx("pdf_annotations", "readonly", s => s.get(pdfKey)); },
+  savePdfAnnotations(record) { return this._tx("pdf_annotations", "readwrite", s => s.put(record)); },
+  getBoard(boardId) { return this._tx("boards", "readonly", s => s.get(boardId)); },
+  saveBoard(record) { return this._tx("boards", "readwrite", s => s.put(record)); },
+  getBoardAsset(assetId) { return this._tx("board_assets", "readonly", s => s.get(assetId)); },
+  saveBoardAsset(record) { return this._tx("board_assets", "readwrite", s => s.put(record)); }
+};
+
+/* =========================================================================
+   3. ESTADO DA APLICAÇÃO
+========================================================================= */
+const APP = {
+  currentPaper: null,
+  currentUserState: null,
+  activeTab: "overview",
+  overviewLayer: "all",
+  showMermaidCode: false,
+  glossarySearch: "",
+  glossaryKind: "all",
+  glossaryHideDetails: false,
+  glossaryShowArchived: false,
+  glossaryGroup: "all",
+  glossaryGroupModalEditId: null,
+  glossaryGroupModalSelectedIds: new Set(),
+  vaultKind: "all",
+  vaultSection: "all",
+  vaultModes: {},
+  vaultHideDetails: false,
+  resultsSearch: "",
+  activeStudySubtab: "flashcards",
+  fcLevel: "all",
+  fcStatus: "all",
+  fcRevealed: {},
+  qaSearch: "",
+  qaSection: "all",
+  openSections: {},
+  openDeepDives: {},
+  editingSectionId: null,
+  sectionEditActiveField: "section-edit-summary",
+  highlightVaultId: null,
+  noteSaveTimers: {},
+  sidebarCollapsed: false,
+  headerCollapsed: false,
+  pdfSplitOpen: false,
+  lastStudyTab: "overview",
+  currentPdfRecord: null,
+  pdfZoom: 1.0,
+  pdfFitWidth: true,
+  pdfViewMode: "scroll",
+  pdfSearchQuery: "",
+  pdfMarkMode: false,
+  pdfMarkTool: "text",
+  pdfDrawStyle: "highlighter",
+  pdfHighlighterWidth: 14,
+  pdfPenWidth: 2.4,
+  pdfHighlightColor: "yellow",
+  currentPdfAnnotations: [],
+  pendingPdfSelection: null,
+  editingHighlightId: null,
+  editingHighlightColor: "yellow",
+  boardMemory: {},
+  progressAnim: {
+    rafId: null,
+    paperId: null,
+    currentPct: 0,
+    leadPct: 0,
+    targetPct: 0,
+    understood: 0,
+    total: 0
+  }
+};
+
+const MODULES = [
+  {
+    id: "overview",
+    label: "Visão Geral",
+    short: "Visão",
+    icon: `<path stroke="none" d="M5 10.5L12 4.5l7 6V19a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 19v-8.5z" fill="currentColor" fill-opacity="0.18"/><path stroke="none" d="M12 4.5l7 6V19a1.5 1.5 0 01-1.5 1.5H12V4.5z" fill="currentColor" fill-opacity="0.14"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v9a1 1 0 001 1h3m10-10l2 2m-2-2v9a1 1 0 01-1 1h-3"/><path d="M9.5 20v-4.5a1.5 1.5 0 011.5-1.5h2a1.5 1.5 0 011.5 1.5V20" fill="currentColor" fill-opacity="0.28" stroke-linecap="round" stroke-linejoin="round"/>`
+  },
+  {
+    id: "sections",
+    label: "Trilha de Seções",
+    short: "Seções",
+    icon: `<rect stroke="none" x="6" y="4.5" width="13" height="16" rx="2" fill="currentColor" fill-opacity="0.14"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect stroke="none" x="9" y="3" width="6" height="3.5" rx="1.2" fill="currentColor" fill-opacity="0.32"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 14l2.2 2.2 4.8-4.8"/>`
+  },
+  {
+    id: "glossary",
+    label: "Glossário & Notação",
+    short: "Glossário",
+    icon: `<path stroke="none" d="M3 6.5C5.2 5.2 9 5 12 6.5v12.5c-3-1.4-6.8-1.2-9 0V6.5z" fill="currentColor" fill-opacity="0.18"/><path stroke="none" d="M21 6.5C18.8 5.2 15 5 12 6.5v12.5c3-1.4 6.8-1.2 9 0V6.5z" fill="currentColor" fill-opacity="0.32"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.3v12.7m0-12.7C10.8 5.5 9.2 5 7.5 5S4.2 5.5 3 6.3v12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.4 4.5 1.2m0-12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.5 4.5 1.3v12.7c-1.2-.8-2.8-1.3-4.5-1.3s-3.3.5-4.5 1.3"/>`
+  },
+  {
+    id: "vault",
+    label: "Cofre Técnico",
+    short: "Cofre",
+    icon: `<rect stroke="none" x="5" y="3" width="14" height="18" rx="2.5" fill="currentColor" fill-opacity="0.16"/><rect stroke="none" x="8" y="6" width="8" height="3.5" rx="1" fill="currentColor" fill-opacity="0.34"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h.01M12 13h.01M15 13h.01M9 16.5h.01M12 16.5h.01M15 16.5h.01"/>`
+  },
+  {
+    id: "results",
+    label: "Resultados & Crítica",
+    short: "Resultados",
+    icon: `<rect stroke="none" x="3.5" y="13" width="4" height="7" rx="1" fill="currentColor" fill-opacity="0.22"/><rect stroke="none" x="10" y="9" width="4" height="11" rx="1" fill="currentColor" fill-opacity="0.32"/><rect stroke="none" x="16.5" y="5" width="4" height="15" rx="1" fill="currentColor" fill-opacity="0.45"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 20V14a1 1 0 011-1h2a1 1 0 011 1v6m2.5 0V10a1 1 0 011-1h2a1 1 0 011 1v10m2.5 0V6a1 1 0 011-1h2a1 1 0 011 1v14"/>`
+  },
+  {
+    id: "study",
+    label: "Estudo Ativo & Q&A",
+    short: "Estudo",
+    icon: `<circle stroke="none" cx="12" cy="11" r="4.5" fill="currentColor" fill-opacity="0.24"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.7 17h4.6M12 3v1m6.4 1.6l-.7.7M21 12h-1M4 12H3m3.3-5.7l-.7-.7m2.8 9.9a5 5 0 117.1 0l-.5.5a3.4 3.4 0 00-1 2.4V19a2 2 0 11-4 0v-.5c0-.9-.4-1.8-1-2.4l-.5-.5z"/>`
+  },
+  {
+    id: "board",
+    label: "Lousa",
+    short: "Lousa",
+    icon: `<rect stroke="none" x="4" y="4" width="7" height="7" rx="1.5" fill="currentColor" fill-opacity="0.26"/><rect stroke="none" x="14" y="13" width="6" height="7" rx="1.5" fill="currentColor" fill-opacity="0.4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h5a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 13a1 1 0 011-1h4a1 1 0 011 1v6a1 1 0 01-1 1h-4a1 1 0 01-1-1v-6zM11 7h4a2 2 0 012 2v3"/>`
+  },
+  {
+    id: "pdf",
+    label: "Leitor de PDF",
+    short: "PDF",
+    icon: `<path stroke="none" d="M5 4.5A1.5 1.5 0 016.5 3H13l5 5v11.5a1.5 1.5 0 01-1.5 1.5h-10A1.5 1.5 0 015 19.5v-15z" fill="currentColor" fill-opacity="0.18"/><path stroke="none" d="M13 3v4a1 1 0 001 1h4l-5-5z" fill="currentColor" fill-opacity="0.38"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.4a1 1 0 00-.3-.7l-5.4-5.4a1 1 0 00-.7-.3H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h6M9 17h4"/>`
+  }
+];
+
+function defaultUserState(paperId) {
+  return {
+    paper_id: paperId,
+    section_status: {},
+    section_notes: {},
+    flashcard_progress: {},
+    archived_glossary: {},
+    glossary_groups: [],
+    glossary_item_groups: {}
+  };
+}
+
+async function persistUserState(state) {
+  if (!DB.available) return;
+  try { await DB.saveUserState(state); } catch (e) { console.warn(e); }
+}
+
+/* =========================================================================
+   4. UTILITÁRIOS DE RENDERIZAÇÃO (LaTeX, Mermaid, Glossário Inline)
+========================================================================= */
+function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderLatexExpr(latex, displayMode = false) {
+  if (!latex) return "";
+  if (window.katex && typeof window.katex.renderToString === "function") {
+    try {
+      return window.katex.renderToString(latex, {
+        displayMode,
+        throwOnError: false,
+        strict: false
+      });
+    } catch (e) { }
+  }
+  const cls = displayMode ? "latex-fallback latex-fallback-block" : "latex-fallback";
+  return `<span class="${cls}">${escapeHtml(latex)}</span>`;
+}
+
+function renderRichText(text, enableGlossaryLinks = true) {
+  if (!text) return "";
+  const mathTokens = [];
+  let processed = String(text).replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+    const idx = mathTokens.length;
+    mathTokens.push({ expr: expr.trim(), display: true });
+    return `@@MATH_${idx}@@`;
+  });
+  processed = processed.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+    const idx = mathTokens.length;
+    mathTokens.push({ expr: expr.trim(), display: false });
+    return `@@MATH_${idx}@@`;
+  });
+
+  processed = escapeHtml(processed);
+
+  if (enableGlossaryLinks && APP.currentPaper && Array.isArray(APP.currentPaper.glossary)) {
+    const candidates = APP.currentPaper.glossary
+      .filter(g => (g.kind === "acronym" || g.kind === "concept") && g.term && g.term.length >= 2)
+      .sort((a, b) => b.term.length - a.term.length);
+
+    const termTokens = [];
+    candidates.forEach(item => {
+      const escapedTerm = item.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(`(?<![\\wÀ-ÿ])(${escapedTerm})(?![\\wÀ-ÿ])`, "g");
+      processed = processed.replace(regex, (match) => {
+        const tIdx = termTokens.length;
+        termTokens.push(`<span class="glossary-term-inline" onclick="showGlossaryPopover(event, '${escapeHtml(item.id)}')">${match}</span>`);
+        return `@@TERM_${tIdx}@@`;
+      });
+    });
+    termTokens.forEach((html, i) => {
+      processed = processed.replace(`@@TERM_${i}@@`, html);
+    });
+  }
+
+  mathTokens.forEach((tok, i) => {
+    processed = processed.replace(`@@MATH_${i}@@`, renderLatexExpr(tok.expr, tok.display));
+  });
+
+  return processed.replace(/\n/g, "<br>");
+}
+
+async function renderMermaidDiagram(containerId, code) {
+  const el = document.getElementById(containerId);
+  if (!el || !code) return;
+
+  if (window.mermaid) {
+    try {
+      const isDark = document.documentElement.classList.contains("dark");
+      window.mermaid.initialize({
+        startOnLoad: false,
+        theme: isDark ? "dark" : "default",
+        securityLevel: "loose",
+        fontFamily: "Inter, sans-serif"
+      });
+      const uniqueId = "mmd_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
+      const { svg } = await window.mermaid.render(uniqueId, code);
+      el.innerHTML = `<div class="overflow-x-auto flex justify-center py-2">${svg}</div>`;
+      return;
+    } catch (err) {
+      console.warn("Mermaid fallback:", err);
+    }
+  }
+
+  const lines = code.split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("flowchart") && !l.startsWith("graph"));
+  el.innerHTML = `
+    <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+      <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">Modo Offline — Estrutura do Fluxograma:</div>
+      <div class="space-y-1.5 font-mono text-xs text-slate-700 dark:text-slate-300">
+        ${lines.map(l => `<div class="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">${escapeHtml(l)}</div>`).join("")}
+      </div>
+    </div>
+  `;
+}
+
+/* =========================================================================
+   5. TUTORIAL, IMPORTAÇÃO & MERGE IDEMPOTENTE
+========================================================================= */
+async function loadTutorial() {
+  const tutorialClone = JSON.parse(JSON.stringify(TUTORIAL_PAPER));
+  APP.activeTab = "overview";
+  APP.overviewLayer = "all";
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(tutorialClone);
+      const existingState = await DB.getUserState(tutorialClone.paper_id);
+      if (!existingState) {
+        await DB.saveUserState(defaultUserState(tutorialClone.paper_id));
+      }
+      await loadPaperById(tutorialClone.paper_id);
+    } catch (err) {
+      console.warn("Fallback em memória para tutorial:", err);
+      APP.currentPaper = tutorialClone;
+      APP.currentUserState = defaultUserState(tutorialClone.paper_id);
+      renderHeader();
+      renderNavigation();
+      renderActiveModule();
+    }
+  } else {
+    APP.currentPaper = tutorialClone;
+    APP.currentUserState = defaultUserState(tutorialClone.paper_id);
+    renderHeader();
+    renderNavigation();
+    renderActiveModule();
+  }
+
+  showToastSequence([
+    "Tutorial interativo carregado",
+    `+${tutorialClone.sections.length} seções explicativas`,
+    `+${tutorialClone.glossary.length} termos clicáveis no Glossário`,
+    `+${tutorialClone.technical_vault.length} exemplos no Cofre Técnico`,
+    `+${tutorialClone.flashcards.length} flashcards de demonstração`
+  ], "success");
+}
+
+function autoEscapeLatexInJson(raw) {
+  return raw.replace(/\\(?!["\\/bfnrtu])/g, "\\\\");
+}
+
+function applyAutoEscapeLatex() {
+  const ta = document.getElementById("import-textarea");
+  ta.value = autoEscapeLatexInJson(ta.value);
+  clearImportError();
+  showToast("Barras invertidas de LaTeX escapadas automaticamente. Clique em Importar/Mesclar.", "info");
+}
+
+function applyPatchToPaper(paper, patchObj) {
+  const ops = patchObj.operations || {};
+  const stats = [];
+  const clone = JSON.parse(JSON.stringify(paper));
+
+  if (Array.isArray(ops.glossary_upsert) && ops.glossary_upsert.length) {
+    clone.glossary = clone.glossary || [];
+    let added = 0, updated = 0;
+    ops.glossary_upsert.forEach(item => {
+      const idx = clone.glossary.findIndex(g => g.id === item.id);
+      if (idx >= 0) { clone.glossary[idx] = { ...clone.glossary[idx], ...item }; updated++; }
+      else { clone.glossary.push(item); added++; }
+    });
+    if (added) stats.push(`+${added} termo(s) no Glossário`);
+    if (updated) stats.push(`${updated} termo(s) atualizado(s)`);
+  }
+
+  if (Array.isArray(ops.sections_upsert) && ops.sections_upsert.length) {
+    clone.sections = clone.sections || [];
+    let added = 0, updated = 0;
+    ops.sections_upsert.forEach(item => {
+      const targetId = item?.id || item?.section_id;
+      if (!targetId) return;
+      const idx = clone.sections.findIndex(s => s.id === targetId);
+      if (idx >= 0) {
+        const prev = clone.sections[idx];
+        const next = { ...prev, ...item, id: targetId };
+        delete next.section_id;
+        if (!Array.isArray(item.deep_dive)) next.deep_dive = prev.deep_dive || [];
+        if (!Array.isArray(item.key_points)) next.key_points = prev.key_points || [];
+        if (JSON.stringify(prev) !== JSON.stringify(next)) {
+          clone.sections[idx] = next;
+          updated++;
+        }
+      } else {
+        const next = {
+          ...item,
+          id: targetId,
+          order: typeof item.order === "number" ? item.order : clone.sections.length + 1,
+          key_points: Array.isArray(item.key_points) ? item.key_points : [],
+          deep_dive: Array.isArray(item.deep_dive) ? item.deep_dive : []
+        };
+        delete next.section_id;
+        clone.sections.push(next);
+        added++;
+      }
+    });
+    if (added) stats.push(`+${added} seção(ões) adicionada(s)`);
+    if (updated) stats.push(`${updated} seção(ões) atualizada(s)`);
+  }
+
+  if (Array.isArray(ops.sections_deep_dive_append) && ops.sections_deep_dive_append.length) {
+    clone.sections = clone.sections || [];
+    let added = 0;
+    ops.sections_deep_dive_append.forEach(op => {
+      const sec = clone.sections.find(s => s.id === op.section_id);
+      if (sec && op.entry) {
+        sec.deep_dive = sec.deep_dive || [];
+        if (!sec.deep_dive.some(d => d.id === op.entry.id)) {
+          sec.deep_dive.push(op.entry);
+          added++;
+        }
+      }
+    });
+    if (added) stats.push(`+${added} aprofundamento(s) em Seções`);
+  }
+
+  if (Array.isArray(ops.technical_vault_upsert) && ops.technical_vault_upsert.length) {
+    clone.technical_vault = clone.technical_vault || [];
+    let added = 0, updated = 0;
+    ops.technical_vault_upsert.forEach(item => {
+      const idx = clone.technical_vault.findIndex(v => v.id === item.id);
+      if (idx >= 0) { clone.technical_vault[idx] = { ...clone.technical_vault[idx], ...item }; updated++; }
+      else { clone.technical_vault.push(item); added++; }
+    });
+    if (added) stats.push(`+${added} item(ns) no Cofre Técnico`);
+    if (updated) stats.push(`${updated} item(ns) técnico(s) atualizado(s)`);
+  }
+
+  if (Array.isArray(ops.technical_vault_proof_upsert) && ops.technical_vault_proof_upsert.length) {
+    clone.technical_vault = clone.technical_vault || [];
+    let added = 0, updated = 0;
+    ops.technical_vault_proof_upsert.forEach(entry => {
+      const targetId = entry?.vault_id || entry?.id;
+      const proofPayload = entry?.proof ?? (entry?.steps ? entry : null);
+      if (!targetId || !proofPayload) return;
+      const idx = clone.technical_vault.findIndex(v => v.id === targetId);
+      if (idx < 0) return;
+      const existing = clone.technical_vault[idx].proof;
+      if (!existing) {
+        clone.technical_vault[idx].proof = proofPayload;
+        added++;
+      } else if (JSON.stringify(existing) !== JSON.stringify(proofPayload)) {
+        clone.technical_vault[idx].proof = proofPayload;
+        updated++;
+      }
+    });
+    if (added) stats.push(`+${added} prova(s) no Cofre Técnico`);
+    if (updated) stats.push(`${updated} prova(s) atualizada(s)`);
+  }
+
+  if (Array.isArray(ops.qa_log_add) && ops.qa_log_add.length) {
+    clone.qa_log = clone.qa_log || [];
+    let added = 0;
+    ops.qa_log_add.forEach(item => {
+      if (!clone.qa_log.some(q => q.id === item.id)) {
+        clone.qa_log.push(item);
+        added++;
+      }
+    });
+    if (added) stats.push(`+${added} dúvida(s) no Q&A`);
+  }
+
+  if (Array.isArray(ops.flashcards_upsert) && ops.flashcards_upsert.length) {
+    clone.flashcards = clone.flashcards || [];
+    let added = 0, updated = 0;
+    ops.flashcards_upsert.forEach(item => {
+      const idx = clone.flashcards.findIndex(f => f.id === item.id);
+      if (idx >= 0) { clone.flashcards[idx] = { ...clone.flashcards[idx], ...item }; updated++; }
+      else { clone.flashcards.push(item); added++; }
+    });
+    if (added) stats.push(`+${added} flashcard(s)`);
+    if (updated) stats.push(`${updated} flashcard(s) atualizado(s)`);
+  }
+
+  if (ops.overview_append && typeof ops.overview_append === "object") {
+    clone.overview = clone.overview || {};
+    ["contributions", "assumptions", "limitations"].forEach(field => {
+      const incoming = ops.overview_append[field];
+      if (Array.isArray(incoming) && incoming.length) {
+        clone.overview[field] = clone.overview[field] || [];
+        let added = 0;
+        incoming.forEach(str => {
+          if (str && !clone.overview[field].includes(str)) {
+            clone.overview[field].push(str);
+            added++;
+          }
+        });
+        if (added) {
+          const labelMap = { contributions: "contribuição(ões)", assumptions: "premissa(s)", limitations: "limitação(ões)" };
+          stats.push(`+${added} ${labelMap[field]}`);
+        }
+      }
+    });
+  }
+
+  return { updatedPaper: clone, stats };
+}
+
+async function processImport() {
+  const raw = document.getElementById("import-textarea").value.trim();
+  clearImportError();
+  if (!raw) {
+    showImportError("Campo vazio", "Cole um JSON válido ou carregue um arquivo .json.", false);
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    const maybeLatex = /\\[^"\\/bfnrtu]/.test(raw);
+    showImportError(
+      "Erro de sintaxe JSON",
+      `${err.message}. ${maybeLatex ? "Detectamos barras invertidas simples (comum em LaTeX como \\Delta em vez de \\\\Delta). Use o botão abaixo para corrigir automaticamente." : "Verifique vírgulas, aspas ou chaves faltando."}`,
+      maybeLatex
+    );
+    return;
+  }
+
+  if (!parsed || typeof parsed !== "object" || !parsed.type) {
+    showImportError("Formato não reconhecido", 'O JSON precisa conter o campo "type" com valor "init", "patch" ou "backup".', false);
+    return;
+  }
+
+  try {
+    if (parsed.type === "init") {
+      if (!parsed.paper_id) throw new Error('Campo "paper_id" é obrigatório em type: "init".');
+      if (APP.activeTab === "pdf") APP.activeTab = "overview";
+      if (DB.available) {
+        await DB.savePaper(parsed);
+        const existingState = await DB.getUserState(parsed.paper_id);
+        if (!existingState) {
+          await DB.saveUserState(defaultUserState(parsed.paper_id));
+        }
+        await loadPaperById(parsed.paper_id);
+      } else {
+        APP.currentPaper = parsed;
+        APP.currentUserState = defaultUserState(parsed.paper_id);
+        renderHeader();
+        renderNavigation();
+        renderActiveModule();
+      }
+      closeModal("import-modal");
+
+      const initItems = [`"${parsed.meta?.title || parsed.paper_id}" importado`];
+      if ((parsed.sections || []).length) initItems.push(`+${parsed.sections.length} seção(ões) estruturada(s)`);
+      if ((parsed.glossary || []).length) initItems.push(`+${parsed.glossary.length} termo(s) no Glossário`);
+      if ((parsed.technical_vault || []).length) initItems.push(`+${parsed.technical_vault.length} item(ns) no Cofre Técnico`);
+      if ((parsed.flashcards || []).length) initItems.push(`+${parsed.flashcards.length} flashcard(s) de revisão`);
+      showToastSequence(initItems, "success");
+    }
+    else if (parsed.type === "patch") {
+      if (!parsed.paper_id) throw new Error('Campo "paper_id" é obrigatório em type: "patch".');
+      let target = DB.available ? await DB.getPaper(parsed.paper_id) : (APP.currentPaper?.paper_id === parsed.paper_id ? APP.currentPaper : null);
+      if (!target) {
+        throw new Error(`Documento com paper_id "${parsed.paper_id}" não encontrado na biblioteca local. Carregue o documento inicial (ou o Tutorial) primeiro.`);
+      }
+      const { updatedPaper, stats } = applyPatchToPaper(target, parsed);
+      if (DB.available) {
+        await DB.savePaper(updatedPaper);
+        await loadPaperById(updatedPaper.paper_id);
+      } else {
+        APP.currentPaper = updatedPaper;
+        renderHeader();
+        renderNavigation();
+        renderActiveModule();
+      }
+      closeModal("import-modal");
+
+      if (stats.length) {
+        showToastSequence([...stats, "Notas pessoais preservadas"], "success");
+      } else {
+        showToast("Patch processado: todos os itens já estavam presentes (merge idempotente).", "info");
+      }
+    }
+    else if (parsed.type === "backup") {
+      if (!parsed.paper_data || !parsed.paper_data.paper_id) {
+        throw new Error('Backup inválido: faltando "paper_data.paper_id".');
+      }
+      const paperId = parsed.paper_data.paper_id;
+      const boardId = `paper:${paperId}`;
+      const restoredItems = [
+        `Backup "${parsed.paper_data.meta?.title || paperId}" restaurado`,
+        "Conteúdo do documento carregado",
+        "Progresso e anotações locais restaurados"
+      ];
+
+      if (Array.isArray(parsed.board_assets) && parsed.board_assets.length) {
+        for (const asset of parsed.board_assets) {
+          if (!asset?.asset_id || !asset?.data_url) continue;
+          BoardEditor.assetCache.set(asset.asset_id, asset.data_url);
+          if (DB.available) {
+            await DB.saveBoardAsset({
+              asset_id: asset.asset_id,
+              data_url: asset.data_url,
+              mime: asset.mime || "image/png",
+              created_at: asset.created_at || new Date().toISOString()
+            });
+          }
+        }
+      }
+
+      if (parsed.board && typeof parsed.board === "object") {
+        const boardRecord = {
+          board_id: boardId,
+          updated_at: parsed.board.updated_at || new Date().toISOString(),
+          viewport: { panX: 120, panY: 80, zoom: 1, ...(parsed.board.viewport || {}) },
+          nodes: Array.isArray(parsed.board.nodes) ? parsed.board.nodes : [],
+          arrows: Array.isArray(parsed.board.arrows) ? parsed.board.arrows : [],
+          strokes: Array.isArray(parsed.board.strokes) ? parsed.board.strokes : []
+        };
+        APP.boardMemory[boardId] = boardRecord;
+        if (DB.available) {
+          await DB.saveBoard(boardRecord);
+        }
+        if (boardRecord.nodes.length || boardRecord.arrows.length || boardRecord.strokes.length) {
+          restoredItems.push("Lousa do documento restaurada");
+        }
+      }
+
+      const pdfAnnList = Array.isArray(parsed.pdf_annotations)
+        ? parsed.pdf_annotations
+        : (parsed.pdf_annotations && typeof parsed.pdf_annotations === "object" ? [parsed.pdf_annotations] : []);
+      let restoredPdfAnnCount = 0;
+      const activePdfKey = PDFViewer.getPdfKey();
+      for (const rec of pdfAnnList) {
+        if (!rec?.pdf_key || !Array.isArray(rec.items)) continue;
+        const normalizedRec = {
+          pdf_key: rec.pdf_key,
+          updatedAt: rec.updatedAt || new Date().toISOString(),
+          items: rec.items
+        };
+        if (DB.available) {
+          await DB.savePdfAnnotations(normalizedRec);
+        }
+        if (activePdfKey && rec.pdf_key === activePdfKey) {
+          APP.currentPdfAnnotations = JSON.parse(JSON.stringify(rec.items));
+          PDFViewer.refreshAllAnnotations();
+        }
+        if (rec.items.length) restoredPdfAnnCount += rec.items.length;
+      }
+      if (restoredPdfAnnCount > 0) {
+        restoredItems.push(`${restoredPdfAnnCount} marcação(ões) do PDF restaurada(s)`);
+      }
+
+      if (APP.activeTab === "pdf") APP.activeTab = "overview";
+      if (DB.available) {
+        await DB.savePaper(parsed.paper_data);
+        await DB.saveUserState(parsed.user_state || defaultUserState(paperId));
+        await loadPaperById(paperId);
+      } else {
+        APP.currentPaper = parsed.paper_data;
+        APP.currentUserState = parsed.user_state || defaultUserState(paperId);
+        await BoardEditor.loadForCurrentContext();
+        renderHeader();
+        renderNavigation();
+        renderActiveModule();
+      }
+      closeModal("import-modal");
+
+      showToastSequence(restoredItems, "success");
+    }
+    else {
+      throw new Error(`Tipo "${parsed.type}" não suportado. Use "init", "patch" ou "backup".`);
+    }
+  } catch (e) {
+    showImportError("Falha ao importar", e.message, false);
+  }
+}
+
+function showImportError(title, msg, showEscapeBtn) {
+  document.getElementById("import-error-title").textContent = title;
+  document.getElementById("import-error-msg").textContent = msg;
+  document.getElementById("import-error-box").classList.remove("hidden");
+  document.getElementById("import-escape-action").classList.toggle("hidden", !showEscapeBtn);
+}
+
+function clearImportError() {
+  document.getElementById("import-error-box").classList.add("hidden");
+}
+
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    document.getElementById("import-textarea").value = ev.target.result;
+    clearImportError();
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+}
+
+function fillTutorialPatch() {
+  document.getElementById("import-textarea").value = JSON.stringify(TUTORIAL_PATCH, null, 2);
+  clearImportError();
+}
+
+/* =========================================================================
+   6. EXPORTAR BACKUP & BIBLIOTECA
+========================================================================= */
+async function exportCurrentBackup() {
+  if (!APP.currentPaper) {
+    showToast("Nenhum documento aberto para exportar backup.", "info");
+    return;
+  }
+  const paperId = APP.currentPaper.paper_id;
+  const boardId = `paper:${paperId}`;
+  const payload = {
+    type: "backup",
+    schema_version: "1.0",
+    exported_at: new Date().toISOString(),
+    paper_data: APP.currentPaper,
+    user_state: APP.currentUserState || defaultUserState(paperId)
+  };
+
+  let boardRec = BoardEditor.board?.board_id === boardId
+    ? BoardEditor.board
+    : (APP.boardMemory[boardId] || null);
+  if (!boardRec && DB.available) {
+    try {
+      boardRec = await DB.getBoard(boardId);
+    } catch (err) {
+      console.warn("Aviso ao ler lousa para backup:", err);
+    }
+  }
+
+  const hasBoardContent = !!(boardRec && (
+    (boardRec.nodes && boardRec.nodes.length) ||
+    (boardRec.arrows && boardRec.arrows.length) ||
+    (boardRec.strokes && boardRec.strokes.length)
+  ));
+
+  if (hasBoardContent) {
+    payload.board = JSON.parse(JSON.stringify(boardRec));
+    const assetIds = [...new Set(
+      (boardRec.nodes || [])
+        .filter(n => n.type === "image" && n.assetId)
+        .map(n => n.assetId)
+    )];
+    if (assetIds.length) {
+      const boardAssets = [];
+      for (const assetId of assetIds) {
+        let assetRec = null;
+        if (DB.available) {
+          try {
+            assetRec = await DB.getBoardAsset(assetId);
+          } catch (err) {
+            console.warn("Aviso ao ler imagem da lousa para backup:", err);
+          }
+        }
+        const cachedUrl = BoardEditor.assetCache.get(assetId);
+        if (assetRec?.data_url) {
+          boardAssets.push(assetRec);
+        } else if (cachedUrl) {
+          boardAssets.push({
+            asset_id: assetId,
+            data_url: cachedUrl,
+            mime: "image/png",
+            created_at: new Date().toISOString()
+          });
+        }
+      }
+      if (boardAssets.length) payload.board_assets = boardAssets;
+    }
+  }
+
+  const activePdfKey = PDFViewer.getPdfKey();
+  if (activePdfKey && Array.isArray(APP.currentPdfAnnotations) && APP.currentPdfAnnotations.length) {
+    payload.pdf_annotations = [
+      {
+        pdf_key: activePdfKey,
+        updatedAt: new Date().toISOString(),
+        items: JSON.parse(JSON.stringify(APP.currentPdfAnnotations))
+      }
+    ];
+  }
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `paperdash-backup-${paperId}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+
+  const extras = ["documento", "seu progresso"];
+  if (hasBoardContent) extras.push("lousa");
+  if (payload.pdf_annotations?.length) extras.push("marcações do PDF");
+  showToast(`Backup .json exportado (${extras.join(", ")}).`, "success");
+}
+
+async function openLibraryModal() {
+  const papers = DB.available ? await DB.getAllPapers() : (APP.currentPaper ? [APP.currentPaper] : []);
+  const container = document.getElementById("library-list");
+
+  if (!papers.length) {
+    container.innerHTML = `
+      <div class="text-center py-10 space-y-2">
+        <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">Sua biblioteca está vazia</div>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Importe um JSON gerado pela sua IA ou abra o Tutorial para conhecer a interface.</p>
+      </div>
+    `;
+  } else {
+    const itemsHtml = await Promise.all(papers.map(async p => {
+      const st = DB.available ? await DB.getUserState(p.paper_id) : APP.currentUserState;
+      const totalSec = (p.sections || []).length;
+      const doneSec = totalSec ? (p.sections || []).filter(s => st?.section_status?.[s.id] === "understood").length : 0;
+      const pct = totalSec ? Math.round((doneSec / totalSec) * 100) : 0;
+      const isCurrent = APP.currentPaper && APP.currentPaper.paper_id === p.paper_id;
+
+      return `
+        <div class="p-4 rounded-xl border ${isCurrent ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-2">
+              ${isCurrent ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-600 text-white">ABERTO</span>' : ''}
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(p.meta?.title || p.paper_id)}</h3>
+            </div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">
+              ${escapeHtml((p.meta?.authors || []).join(", "))} • ${escapeHtml(p.meta?.year || "")} • Progresso: <strong class="text-slate-700 dark:text-slate-200">${pct}%</strong>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            ${!isCurrent ? `<button onclick="selectPaperFromLibrary('${escapeHtml(p.paper_id)}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Abrir</button>` : ''}
+            <button onclick="confirmDeletePaper('${escapeHtml(p.paper_id)}', '${escapeHtml((p.meta?.title || p.paper_id).replace(/'/g, ""))}')" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition" title="Excluir documento">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+          </div>
+        </div>
+      `;
+    }));
+    container.innerHTML = itemsHtml.join("");
+  }
+
+  openModal("library-modal");
+}
+
+async function selectPaperFromLibrary(paperId) {
+  if (APP.activeTab === "pdf") APP.activeTab = "overview";
+  await loadPaperById(paperId);
+  closeModal("library-modal");
+}
+
+function setEmptyWorkspace() {
+  APP.currentPaper = null;
+  APP.currentUserState = null;
+  localStorage.removeItem("paperdash-last-paper");
+  BoardEditor.loadForCurrentContext();
+  renderHeader();
+  renderNavigation();
+  renderActiveModule();
+}
+
+function confirmDeletePaper(paperId, title) {
+  document.getElementById("confirm-modal-text").textContent = `Tem certeza que deseja excluir "${title}" e todas as suas anotações locais deste dispositivo?`;
+  const btn = document.getElementById("confirm-modal-btn");
+  btn.onclick = async () => {
+    if (DB.available) {
+      await DB.deletePaper(paperId);
+      await DB.deleteUserState(paperId);
+      closeModal("confirm-modal");
+      const remaining = await DB.getAllPapers();
+      if (remaining.length) {
+        await loadPaperById(remaining[0].paper_id);
+      } else {
+        setEmptyWorkspace();
+        showToast("Biblioteca vazia. Importe um JSON ou clique em Tutorial.", "info");
+      }
+    } else {
+      closeModal("confirm-modal");
+      setEmptyWorkspace();
+    }
+    openLibraryModal();
+  };
+  openModal("confirm-modal");
+}
+
+/* =========================================================================
+   7. RENDERIZAÇÃO DA INTERFACE (CABEÇALHO, NAVEGAÇÃO, ESTADO VAZIO & 6 MÓDULOS)
+========================================================================= */
+function getHiddenNavTabs() {
+  try {
+    const raw = localStorage.getItem("paperdash-hidden-nav-tabs");
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    const validIds = new Set(MODULES.map(m => m.id));
+    return parsed.filter(id => validIds.has(id));
+  } catch (e) {
+    return [];
+  }
+}
+
+function isNavTabHidden(tabId) {
+  return getHiddenNavTabs().includes(tabId);
+}
+
+function toggleHiddenNavTab(tabId) {
+  const hidden = new Set(getHiddenNavTabs());
+  if (hidden.has(tabId)) {
+    hidden.delete(tabId);
+  } else {
+    const remainingVisible = MODULES.filter(m => m.id !== tabId && !hidden.has(m.id));
+    if (!remainingVisible.length) {
+      showToast("Mantenha pelo menos um ícone visível na barra lateral.", "info");
+      return;
+    }
+    hidden.add(tabId);
+  }
+  try {
+    localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(Array.from(hidden)));
+  } catch (e) { }
+
+  const visibleModules = MODULES.filter(m => !hidden.has(m.id));
+  if (hidden.has(APP.lastStudyTab)) {
+    const fallbackStudy = visibleModules.find(m => m.id !== "pdf") || visibleModules[0];
+    if (fallbackStudy) APP.lastStudyTab = fallbackStudy.id;
+  }
+  if (hidden.has(APP.activeTab) && visibleModules.length) {
+    switchTab(visibleModules[0].id);
+  } else {
+    renderNavigation();
+  }
+  renderAppSettingsOptions();
+}
+
+function renderNavigation() {
+  const desktop = document.getElementById("desktop-nav");
+  const mobile = document.getElementById("mobile-nav");
+  const hasPaper = !!APP.currentPaper;
+  const visibleModules = MODULES.filter(m => !isNavTabHidden(m.id));
+
+  desktop.innerHTML = visibleModules.map(m => {
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board";
+    const active = enabled && APP.activeTab === m.id;
+    return `
+      <button onclick="switchTab('${m.id}')" title="${m.label}" aria-label="${m.label}" class="relative w-full flex items-center px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
+        <span class="nav-icon-3d" data-active="${active ? 'true' : 'false'}">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
+        </span>
+        <span class="sidebar-label truncate">${m.label}</span>
+      </button>
+    `;
+  }).join("");
+
+  if (mobile) {
+    mobile.style.gridTemplateColumns = `repeat(${Math.max(1, visibleModules.length)}, minmax(0, 1fr))`;
+  }
+
+  mobile.innerHTML = visibleModules.map(m => {
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board";
+    const active = enabled && APP.activeTab === m.id;
+    return `
+      <button onclick="switchTab('${m.id}')" class="flex flex-col items-center justify-center py-1 rounded-lg transition-all duration-200 ${active ? 'text-brand-600 dark:text-brand-400 font-semibold' : enabled ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-600'}">
+        <span class="nav-icon-3d mb-0.5 !w-7 !h-7" data-active="${active ? 'true' : 'false'}">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
+        </span>
+        <span class="text-[10px] leading-tight truncate max-w-full">${m.short}</span>
+      </button>
+    `;
+  }).join("");
+}
+
+function setProgressVisuals(leadPct, darkPct, displayPct, understood, total) {
+  const leadEl = document.getElementById("reading-progress-lead");
+  const barEl = document.getElementById("reading-progress-bar");
+  const textEl = document.getElementById("reading-progress-text");
+  if (leadEl) leadEl.style.width = `${leadPct.toFixed(2)}%`;
+  if (barEl) barEl.style.width = `${darkPct.toFixed(2)}%`;
+  if (textEl) textEl.textContent = `${Math.round(displayPct)}% (${understood}/${total})`;
+}
+
+function animateReadingProgress(paperId, targetPct, understood, total) {
+  const anim = APP.progressAnim;
+  const isNewPaper = anim.paperId !== paperId;
+  anim.understood = understood;
+  anim.total = total;
+
+  if (isNewPaper) {
+    if (anim.rafId) cancelAnimationFrame(anim.rafId);
+    anim.rafId = null;
+    anim.paperId = paperId;
+    anim.currentPct = 0;
+    anim.leadPct = 0;
+    anim.targetPct = 0;
+    setProgressVisuals(0, 0, 0, anim.understood, anim.total);
+  }
+
+  if (!isNewPaper && anim.targetPct === targetPct) {
+    if (!anim.rafId) {
+      setProgressVisuals(targetPct, targetPct, targetPct, anim.understood, anim.total);
+    }
+    return;
+  }
+
+  if (anim.rafId) cancelAnimationFrame(anim.rafId);
+  anim.targetPct = targetPct;
+
+  const startDark = anim.currentPct;
+  const startLead = anim.leadPct;
+  const startText = anim.currentPct;
+
+  if (startDark === targetPct && startLead === targetPct) {
+    anim.rafId = null;
+    setProgressVisuals(targetPct, targetPct, targetPct, anim.understood, anim.total);
+    return;
+  }
+
+  const durationMs = 1000;
+  const startTime = performance.now();
+  const increasing = targetPct >= startDark;
+  const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+  const easeInOutCubic = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+
+  const step = (now) => {
+    const elapsed = now - startTime;
+    const t = Math.min(1, Math.max(0, elapsed / durationMs));
+
+    const fastProgress = easeOutCubic(Math.min(1, t / 0.55));
+    const delayedT = Math.max(0, Math.min(1, (t - 0.14) / 0.86));
+    const followProgress = easeInOutCubic(delayedT);
+    const textProgress = easeInOutCubic(t);
+
+    const nextLead = increasing
+      ? startLead + (targetPct - startLead) * fastProgress
+      : startLead + (targetPct - startLead) * followProgress;
+
+    const nextDark = increasing
+      ? startDark + (targetPct - startDark) * followProgress
+      : startDark + (targetPct - startDark) * fastProgress;
+
+    const nextText = startText + (targetPct - startText) * textProgress;
+
+    anim.leadPct = nextLead;
+    anim.currentPct = nextDark;
+    setProgressVisuals(nextLead, nextDark, nextText, anim.understood, anim.total);
+
+    if (t < 1) {
+      anim.rafId = requestAnimationFrame(step);
+    } else {
+      anim.rafId = null;
+      anim.leadPct = targetPct;
+      anim.currentPct = targetPct;
+      setProgressVisuals(targetPct, targetPct, targetPct, anim.understood, anim.total);
+    }
+  };
+
+  anim.rafId = requestAnimationFrame(step);
+}
+
+function renderHeader() {
+  const p = APP.currentPaper;
+  const backupBtn = document.getElementById("backup-btn");
+
+  if (!p) {
+    document.getElementById("header-paper-title").textContent = "PaperDash";
+    document.getElementById("header-paper-meta").textContent = "Espaço vazio — importe um JSON ou clique em Tutorial";
+    if (APP.progressAnim.rafId) cancelAnimationFrame(APP.progressAnim.rafId);
+    APP.progressAnim = { rafId: null, paperId: null, currentPct: 0, leadPct: 0, targetPct: 0, understood: 0, total: 0 };
+    setProgressVisuals(0, 0, 0, 0, 0);
+    if (backupBtn) backupBtn.classList.add("opacity-50");
+    return;
+  }
+
+  if (backupBtn) backupBtn.classList.remove("opacity-50");
+  document.getElementById("header-paper-title").textContent = p.meta?.title || p.paper_id;
+  const authors = (p.meta?.authors || []).join(", ");
+  const venueYear = [p.meta?.venue, p.meta?.year].filter(Boolean).join(" • ");
+  document.getElementById("header-paper-meta").textContent = [authors, venueYear].filter(Boolean).join(" — ");
+
+  const sections = p.sections || [];
+  const st = APP.currentUserState?.section_status || {};
+  const understood = sections.filter(s => st[s.id] === "understood").length;
+  const pct = sections.length ? Math.round((understood / sections.length) * 100) : 0;
+  animateReadingProgress(p.paper_id, pct, understood, sections.length);
+}
+
+function triggerTabEnterAnim(el) {
+  if (!el) return;
+  el.classList.remove("tab-panel-leave", "tab-panel-enter");
+  void el.offsetWidth;
+  el.classList.add("tab-panel-enter");
+  clearTimeout(el._tabEnterTimer);
+  el._tabEnterTimer = setTimeout(() => el.classList.remove("tab-panel-enter"), 380);
+}
+
+function switchTab(tabId) {
+  if (isNavTabHidden(tabId)) {
+    showToast("Esta aba está oculta nas Configurações.", "info");
+    return;
+  }
+  if (tabId === APP.activeTab) return;
+  const prevTab = APP.activeTab;
+  if (tabId !== "pdf") APP.lastStudyTab = tabId;
+  APP.activeTab = tabId;
+  hideGlossaryPopover();
+  renderNavigation();
+
+  const main = document.getElementById("main-content");
+  const panel = document.getElementById("pdf-panel");
+  const outgoing = prevTab === "pdf" ? panel : main;
+
+  clearTimeout(APP._tabSwitchTimer);
+  if (main) main.classList.remove("tab-panel-enter");
+  if (panel) panel.classList.remove("tab-panel-enter");
+
+  if (outgoing && !outgoing.classList.contains("hidden")) {
+    outgoing.classList.add("tab-panel-leave");
+  }
+
+  APP._tabSwitchTimer = setTimeout(() => {
+    if (main) main.classList.remove("tab-panel-leave");
+    if (panel) panel.classList.remove("tab-panel-leave");
+    renderActiveModule();
+    const incoming = APP.activeTab === "pdf" ? panel : main;
+    triggerTabEnterAnim(incoming);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, 140);
+}
+
+function buildEmptyStateHTML() {
+  return `
+    <div class="min-h-[62vh] flex items-center justify-center">
+      <div class="max-w-md w-full text-center p-8 rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 shadow-sm space-y-5">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 flex items-center justify-center">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+        </div>
+        <div class="space-y-1.5">
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Nenhum documento carregado</h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+            A interface está vazia e pronta para uso. Importe um arquivo JSON, carregue um PDF ou abra o tutorial interativo para conhecer todos os módulos.
+          </p>
+        </div>
+        <div class="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5 pt-1">
+          <button onclick="openImportModal()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
+            Importar JSON
+          </button>
+          <button onclick="loadTutorial()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
+            Abrir Tutorial
+          </button>
+          <button onclick="switchTab('pdf')" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+            Carregar PDF
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderActiveModule() {
+  const main = document.getElementById("main-content");
+  if (APP.activeTab === "pdf") {
+    syncPdfLayout();
+    return;
+  }
+
+  if (APP.activeTab === "board") {
+    syncPdfLayout();
+    BoardEditor.renderWorkspace();
+    return;
+  }
+
+  if (!APP.currentPaper) {
+    main.innerHTML = buildEmptyStateHTML();
+    syncPdfLayout();
+    return;
+  }
+
+  switch (APP.activeTab) {
+    case "overview": main.innerHTML = buildOverviewHTML(); postRenderOverview(); break;
+    case "glossary": main.innerHTML = buildGlossaryHTML(); break;
+    case "sections": main.innerHTML = buildSectionsHTML(); break;
+    case "vault": main.innerHTML = buildVaultHTML(); break;
+    case "results": main.innerHTML = buildResultsHTML(); break;
+    case "study": main.innerHTML = buildStudyHTML(); break;
+  }
+  syncPdfLayout();
+}
+
+/* -------------------------------------------------------------------------
+   MÓDULO 1: VISÃO GERAL & MAPA
+------------------------------------------------------------------------- */
+function buildOverviewHTML() {
+  const ov = APP.currentPaper.overview || {};
+  const layers = [
+    { id: "all", label: "Tudo" },
+    { id: "tldr", label: "Resumo" },
+    { id: "problem", label: "Problema" },
+    { id: "core_idea", label: "Ideia Central" },
+    { id: "contributions", label: "Contribuições" },
+    { id: "assumptions", label: "Premissas" },
+    { id: "limitations", label: "Limitações" }
+  ];
+
+  const show = (id) => APP.overviewLayer === "all" || APP.overviewLayer === id;
+
+  return `
+    <div class="space-y-6">
+      <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        ${layers.map(l => `
+          <button onclick="APP.overviewLayer='${l.id}'; renderActiveModule();" class="px-3 py-1.5 rounded-xl text-xs font-medium transition ${APP.overviewLayer === l.id ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            ${l.label}
+          </button>
+        `).join("")}
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        ${show("tldr") ? `
+          <div class="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-2">Resumo</div>
+            <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(ov.tldr)}</p>
+          </div>
+        ` : ""}
+
+        ${show("problem") ? `
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2">Problema Atacado</div>
+            <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(ov.problem)}</p>
+          </div>
+        ` : ""}
+
+        ${show("core_idea") ? `
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-2">Ideia Central</div>
+            <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(ov.core_idea)}</p>
+          </div>
+        ` : ""}
+
+        ${show("contributions") ? `
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-3">Contribuições (${(ov.contributions || []).length})</div>
+            <ul class="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+              ${(ov.contributions || []).map(c => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-1">•</span><span>${renderRichText(c)}</span></li>`).join("")}
+            </ul>
+          </div>
+        ` : ""}
+
+        ${show("assumptions") ? `
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div class="text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 mb-3">Premissas Estruturais (${(ov.assumptions || []).length})</div>
+            <ul class="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+              ${(ov.assumptions || []).map(a => `<li class="flex items-start gap-2"><span class="text-sky-500 mt-1">•</span><span>${renderRichText(a)}</span></li>`).join("")}
+            </ul>
+          </div>
+        ` : ""}
+
+        ${show("limitations") ? `
+          <div class="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200/80 dark:border-rose-900/50 shadow-sm">
+            <div class="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-3">Limitações & Restrições (${(ov.limitations || []).length})</div>
+            <ul class="space-y-2 text-sm text-slate-700 dark:text-slate-300">
+              ${(ov.limitations || []).map(l => `<li class="flex items-start gap-2"><span class="text-rose-500 mt-1">•</span><span>${renderRichText(l)}</span></li>`).join("")}
+            </ul>
+          </div>
+        ` : ""}
+      </div>
+
+      ${ov.argument_map_mermaid ? `
+        <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white">Mapa do Argumento</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Fluxo lógico sintetizado em diagrama interativo.</p>
+            </div>
+            <button onclick="APP.showMermaidCode = !APP.showMermaidCode; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              ${APP.showMermaidCode ? "Ver Diagrama" : "Ver Código"}
+            </button>
+          </div>
+          ${APP.showMermaidCode
+        ? `<pre class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono overflow-x-auto text-slate-700 dark:text-slate-300">${escapeHtml(ov.argument_map_mermaid)}</pre>`
+        : `<div id="mermaid-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-400">Renderizando fluxograma...</div>`
+      }
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+function postRenderOverview() {
+  const code = APP.currentPaper?.overview?.argument_map_mermaid;
+  if (code && !APP.showMermaidCode) {
+    renderMermaidDiagram("mermaid-target", code);
+  }
+}
+
+/* -------------------------------------------------------------------------
+   MÓDULO 2: GLOSSÁRIO & NOTAÇÃO
+------------------------------------------------------------------------- */
+function isGlossaryArchived(id) {
+  return !!(APP.currentUserState?.archived_glossary?.[id]);
+}
+
+function getArchivedGlossaryCount() {
+  const list = APP.currentPaper?.glossary || [];
+  return list.reduce((acc, g) => acc + (isGlossaryArchived(g.id) ? 1 : 0), 0);
+}
+
+async function toggleGlossaryArchive(id) {
+  if (!APP.currentPaper || !id) return;
+  if (!APP.currentUserState) APP.currentUserState = defaultUserState(APP.currentPaper.paper_id);
+  if (!APP.currentUserState.archived_glossary) APP.currentUserState.archived_glossary = {};
+
+  const wasArchived = !!APP.currentUserState.archived_glossary[id];
+  if (wasArchived) {
+    delete APP.currentUserState.archived_glossary[id];
+  } else {
+    APP.currentUserState.archived_glossary[id] = true;
+  }
+
+  if (APP.glossaryShowArchived && getArchivedGlossaryCount() === 0) {
+    APP.glossaryShowArchived = false;
+  }
+
+  await persistUserState(APP.currentUserState);
+  renderActiveModule();
+  showToast(wasArchived ? "Definição reativada no glossário." : "Definição arquivada.", "info");
+}
+
+function toggleGlossaryArchivedView() {
+  APP.glossaryShowArchived = !APP.glossaryShowArchived;
+  renderActiveModule();
+}
+
+function getGlossaryGroups() {
+  const groups = APP.currentUserState?.glossary_groups;
+  return Array.isArray(groups) ? groups : [];
+}
+
+function getGlossaryItemGroupIds(id) {
+  const map = APP.currentUserState?.glossary_item_groups;
+  return Array.isArray(map?.[id]) ? map[id] : [];
+}
+
+function setGlossaryGroupFilter(groupId) {
+  APP.glossaryGroup = groupId || "all";
+  renderActiveModule();
+}
+
+function openGlossaryGroupModal(groupId = null) {
+  if (!APP.currentPaper) return;
+  const groups = getGlossaryGroups();
+  const existing = groupId ? groups.find(g => g.id === groupId) : null;
+  APP.glossaryGroupModalEditId = existing ? existing.id : null;
+  APP.glossaryGroupModalSelectedIds = new Set();
+
+  const list = APP.currentPaper.glossary || [];
+  if (existing) {
+    list.forEach(item => {
+      if (getGlossaryItemGroupIds(item.id).includes(existing.id)) {
+        APP.glossaryGroupModalSelectedIds.add(item.id);
+      }
+    });
+  }
+
+  const titleEl = document.getElementById("glossary-group-modal-title");
+  const nameInput = document.getElementById("glossary-group-name-input");
+  const filterInput = document.getElementById("glossary-group-filter-input");
+  const deleteBtn = document.getElementById("glossary-group-delete-btn");
+
+  if (titleEl) titleEl.textContent = existing ? "Editar Grupo do Glossário" : "Novo Grupo do Glossário";
+  if (nameInput) nameInput.value = existing ? existing.name : "";
+  if (filterInput) filterInput.value = "";
+  if (deleteBtn) deleteBtn.classList.toggle("hidden", !existing);
+
+  renderGlossaryGroupModalItems();
+  openModal("glossary-group-modal");
+  setTimeout(() => nameInput?.focus(), 40);
+}
+
+function renderGlossaryGroupModalItems() {
+  const container = document.getElementById("glossary-group-items-list");
+  if (!container || !APP.currentPaper) return;
+  const q = (document.getElementById("glossary-group-filter-input")?.value || "").trim().toLowerCase();
+  const list = (APP.currentPaper.glossary || []).filter(g => {
+    if (!q) return true;
+    return (g.term || "").toLowerCase().includes(q)
+      || (g.display || "").toLowerCase().includes(q)
+      || (g.meaning || "").toLowerCase().includes(q);
+  });
+
+  if (!list.length) {
+    container.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Nenhuma definição encontrada.</div>`;
+    return;
+  }
+
+  container.innerHTML = list.map(g => {
+    const checked = APP.glossaryGroupModalSelectedIds.has(g.id);
+    const archived = isGlossaryArchived(g.id);
+    return `
+      <label class="flex items-center gap-2.5 p-2 rounded-xl border cursor-pointer transition ${checked
+        ? 'border-brand-400 bg-brand-50/70 dark:bg-brand-950/30 dark:border-brand-700'
+        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+        <input type="checkbox" ${checked ? "checked" : ""}
+          onchange="toggleGlossaryGroupModalItem('${escapeHtml(g.id)}', this.checked)"
+          class="rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(g.display || g.term || g.id)}</span>
+            ${archived ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-300">Arquivada</span>` : ""}
+          </div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(g.meaning || "")}</div>
+        </div>
+      </label>
+    `;
+  }).join("");
+}
+
+function toggleGlossaryGroupModalItem(id, checked) {
+  if (checked) APP.glossaryGroupModalSelectedIds.add(id);
+  else APP.glossaryGroupModalSelectedIds.delete(id);
+  renderGlossaryGroupModalItems();
+}
+
+async function saveGlossaryGroupModal() {
+  if (!APP.currentPaper) return;
+  const nameInput = document.getElementById("glossary-group-name-input");
+  const name = (nameInput?.value || "").trim();
+  if (!name) {
+    showToast("Digite um nome para o grupo.", "error");
+    nameInput?.focus();
+    return;
+  }
+
+  if (!APP.currentUserState) APP.currentUserState = defaultUserState(APP.currentPaper.paper_id);
+  if (!Array.isArray(APP.currentUserState.glossary_groups)) APP.currentUserState.glossary_groups = [];
+  if (!APP.currentUserState.glossary_item_groups) APP.currentUserState.glossary_item_groups = {};
+
+  let groupId = APP.glossaryGroupModalEditId;
+  const isNew = !groupId;
+  if (isNew) {
+    groupId = "ggrp_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    APP.currentUserState.glossary_groups.push({ id: groupId, name });
+  } else {
+    const grp = APP.currentUserState.glossary_groups.find(g => g.id === groupId);
+    if (grp) grp.name = name;
+  }
+
+  const list = APP.currentPaper.glossary || [];
+  list.forEach(item => {
+    const cur = Array.isArray(APP.currentUserState.glossary_item_groups[item.id])
+      ? APP.currentUserState.glossary_item_groups[item.id].filter(gid => gid !== groupId)
+      : [];
+    if (APP.glossaryGroupModalSelectedIds.has(item.id)) {
+      cur.push(groupId);
+    }
+    if (cur.length) APP.currentUserState.glossary_item_groups[item.id] = cur;
+    else delete APP.currentUserState.glossary_item_groups[item.id];
+  });
+
+  APP.glossaryGroup = groupId;
+  await persistUserState(APP.currentUserState);
+  closeModal("glossary-group-modal");
+  renderActiveModule();
+  showToast(isNew ? `Grupo "${name}" criado.` : `Grupo "${name}" atualizado.`, "success");
+}
+
+async function deleteEditingGlossaryGroup() {
+  const groupId = APP.glossaryGroupModalEditId;
+  if (!groupId || !APP.currentUserState) return;
+  APP.currentUserState.glossary_groups = getGlossaryGroups().filter(g => g.id !== groupId);
+  const map = APP.currentUserState.glossary_item_groups || {};
+  Object.keys(map).forEach(itemId => {
+    const next = (map[itemId] || []).filter(gid => gid !== groupId);
+    if (next.length) map[itemId] = next;
+    else delete map[itemId];
+  });
+  if (APP.glossaryGroup === groupId) APP.glossaryGroup = "all";
+  await persistUserState(APP.currentUserState);
+  closeModal("glossary-group-modal");
+  renderActiveModule();
+  showToast("Grupo removido.", "info");
+}
+
+async function toggleGlossaryItemGroup(itemId, groupId) {
+  if (!APP.currentPaper || !itemId || !groupId) return;
+  if (!APP.currentUserState) APP.currentUserState = defaultUserState(APP.currentPaper.paper_id);
+  if (!APP.currentUserState.glossary_item_groups) APP.currentUserState.glossary_item_groups = {};
+  const cur = getGlossaryItemGroupIds(itemId);
+  const exists = cur.includes(groupId);
+  const next = exists ? cur.filter(gid => gid !== groupId) : [...cur, groupId];
+  if (next.length) APP.currentUserState.glossary_item_groups[itemId] = next;
+  else delete APP.currentUserState.glossary_item_groups[itemId];
+  await persistUserState(APP.currentUserState);
+  renderActiveModule();
+}
+
+function toggleGlossaryCardGroupMenu(event, itemId) {
+  event.stopPropagation();
+  const menu = document.getElementById(`glossary-card-group-menu-${itemId}`);
+  if (!menu) return;
+  const willOpen = menu.classList.contains("hidden");
+  document.querySelectorAll("[data-glossary-group-menu]").forEach(el => el.classList.add("hidden"));
+  if (willOpen) menu.classList.remove("hidden");
+}
+
+function buildGlossaryCardsHTML() {
+  const list = APP.currentPaper.glossary || [];
+  const showArchived = !!APP.glossaryShowArchived;
+  const groups = getGlossaryGroups();
+  if (APP.glossaryGroup !== "all" && !groups.some(gr => gr.id === APP.glossaryGroup)) {
+    APP.glossaryGroup = "all";
+  }
+  const activeGroupFilter = APP.glossaryGroup;
+  const q = APP.glossarySearch.toLowerCase();
+  const filtered = list.filter(g => {
+    const archived = isGlossaryArchived(g.id);
+    if (showArchived ? !archived : archived) return false;
+    const matchGroup = activeGroupFilter === "all" || getGlossaryItemGroupIds(g.id).includes(activeGroupFilter);
+    const matchKind = APP.glossaryKind === "all" || g.kind === APP.glossaryKind;
+    const matchQ = !q || (g.term || "").toLowerCase().includes(q) || (g.display || "").toLowerCase().includes(q) || (g.meaning || "").toLowerCase().includes(q);
+    return matchGroup && matchKind && matchQ;
+  });
+
+  const kindLabels = { all: "Todos", symbol: "Símbolo", acronym: "Sigla", concept: "Conceito" };
+  const kindBadge = {
+    symbol: "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300",
+    acronym: "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300",
+    concept: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+  };
+
+  const emptyMsg = showArchived
+    ? "Nenhuma definição arquivada."
+    : (activeGroupFilter !== "all" ? "Nenhuma definição neste grupo." : "Nenhum termo encontrado.");
+
+  return filtered.length ? filtered.map(g => {
+    const termHtml = g.kind === "symbol" ? renderLatexExpr(g.term, false) : escapeHtml(g.term);
+    const sec = (APP.currentPaper.sections || []).find(s => s.id === g.first_seen);
+    const archived = isGlossaryArchived(g.id);
+    const itemGroupIds = getGlossaryItemGroupIds(g.id);
+    const itemGroups = groups.filter(gr => itemGroupIds.includes(gr.id));
+    return `
+      <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border ${archived ? 'border-dashed border-slate-300 dark:border-slate-700 opacity-90' : 'border-slate-200 dark:border-slate-800'} shadow-sm flex flex-col justify-between gap-3">
+        <div class="space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-base text-slate-900 dark:text-white shrink-0">${termHtml}</span>
+              <div class="min-w-0">
+                <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(g.display || "")}</div>
+                <div class="flex flex-wrap items-center gap-1 mt-0.5">
+                  <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${kindBadge[g.kind] || 'bg-slate-100 text-slate-600'}">${kindLabels[g.kind] || g.kind}</span>
+                  ${itemGroups.map(gr => `
+                    <button type="button" onclick="setGlossaryGroupFilter('${escapeHtml(gr.id)}')"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 hover:bg-brand-100 dark:hover:bg-brand-900/60 transition">
+                      ${escapeHtml(gr.name)}
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0 relative">
+              ${groups.length ? `
+                <button type="button" onclick="toggleGlossaryCardGroupMenu(event, '${escapeHtml(g.id)}')"
+                  title="Colocar em grupo" aria-label="Colocar em grupo"
+                  class="p-1 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+                  </svg>
+                </button>
+                <div id="glossary-card-group-menu-${escapeHtml(g.id)}" data-glossary-group-menu
+                  onclick="event.stopPropagation()"
+                  class="hidden absolute right-0 top-7 z-30 w-44 p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl space-y-1">
+                  <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Grupos</div>
+                  ${groups.map(gr => {
+      const inGrp = itemGroupIds.includes(gr.id);
+      return `
+                      <button type="button" onclick="toggleGlossaryItemGroup('${escapeHtml(g.id)}', '${escapeHtml(gr.id)}')"
+                        class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-left transition ${inGrp
+          ? 'bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 font-semibold'
+          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                        <span class="truncate">${escapeHtml(gr.name)}</span>
+                        ${inGrp ? `<span>✓</span>` : ""}
+                      </button>
+                    `;
+    }).join("")}
+                </div>
+              ` : ""}
+              <button type="button" onclick="toggleGlossaryArchive('${escapeHtml(g.id)}')"
+                title="${archived ? 'Reativar definição' : 'Arquivar definição'}"
+                aria-label="${archived ? 'Reativar definição' : 'Arquivar definição'}"
+                class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition ${archived
+        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60'
+        : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                ${archived
+        ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg><span>Ativar</span>`
+        : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>`}
+              </button>
+            </div>
+          </div>
+          ${APP.glossaryHideDetails ? "" : `<p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">${renderRichText(g.meaning, false)}</p>`}
+        </div>
+        ${g.first_seen ? `
+          <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+            <span class="text-slate-400">Primeira aparição:</span>
+            <button onclick="jumpToSection('${escapeHtml(g.first_seen)}')" class="text-brand-600 dark:text-brand-400 hover:underline font-medium">
+              ${escapeHtml(sec ? sec.title : g.first_seen)} →
+            </button>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }).join("") : `<div class="col-span-full p-8 text-center text-sm text-slate-500">${emptyMsg}</div>`;
+}
+
+function updateGlossaryList() {
+  const container = document.getElementById("glossary-results");
+  if (container) container.innerHTML = buildGlossaryCardsHTML();
+}
+
+function toggleGlossaryDetails() {
+  APP.glossaryHideDetails = !APP.glossaryHideDetails;
+  const btn = document.getElementById("glossary-details-toggle");
+  if (btn) {
+    const hidden = APP.glossaryHideDetails;
+    const label = hidden ? "Mostrar descrições" : "Ocultar descrições";
+    btn.className = `p-2.5 rounded-xl border flex items-center justify-center transition shrink-0 ${hidden ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.innerHTML = getDetailsToggleInnerHTML(hidden, true);
+  }
+  updateGlossaryList();
+}
+
+function getDetailsToggleInnerHTML(hidden, iconOnly = false) {
+  const icon = hidden
+    ? `<path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>`
+    : `<path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>`;
+  const svg = `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${icon}</svg>`;
+  return iconOnly ? svg : `${svg}<span>${hidden ? "Mostrar descrições" : "Ocultar descrições"}</span>`;
+}
+
+function buildGlossaryHTML() {
+  const kindLabels = { all: "Todos", symbol: "Símbolo", acronym: "Sigla", concept: "Conceito" };
+  const hidden = APP.glossaryHideDetails;
+  const toggleLabel = hidden ? "Mostrar descrições" : "Ocultar descrições";
+  const archivedCount = getArchivedGlossaryCount();
+  const showArchived = !!APP.glossaryShowArchived;
+  const groups = getGlossaryGroups();
+  if (APP.glossaryGroup !== "all" && !groups.some(gr => gr.id === APP.glossaryGroup)) {
+    APP.glossaryGroup = "all";
+  }
+  const list = APP.currentPaper?.glossary || [];
+
+  return `
+    <div class="space-y-4" onclick="document.querySelectorAll('[data-glossary-group-menu]').forEach(el => el.classList.add('hidden'))">
+      <div class="flex flex-col lg:flex-row gap-3">
+        <input type="text" value="${escapeHtml(APP.glossarySearch)}" oninput="APP.glossarySearch=this.value; updateGlossaryList();" placeholder="Buscar símbolo, sigla ou significado..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm focus:ring-2 focus:ring-brand-500 outline-none" />
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
+            ${Object.entries(kindLabels).map(([k, lbl]) => `
+              <button onclick="APP.glossaryKind='${k}'; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium transition ${APP.glossaryKind === k ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">${lbl}</button>
+            `).join("")}
+          </div>
+          <button id="glossary-details-toggle" onclick="toggleGlossaryDetails()" title="${toggleLabel}" aria-label="${toggleLabel}" class="p-2.5 rounded-xl border flex items-center justify-center transition shrink-0 ${hidden ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            ${getDetailsToggleInnerHTML(hidden, true)}
+          </button>
+          <button id="glossary-archived-toggle" onclick="toggleGlossaryArchivedView()"
+            title="${showArchived ? 'Voltar às definições ativas' : `Ver definições arquivadas${archivedCount ? ` (${archivedCount})` : ''}`}"
+            aria-label="${showArchived ? 'Voltar às definições ativas' : 'Ver definições arquivadas'}"
+            class="p-2.5 rounded-xl border flex items-center justify-center transition shrink-0 ${showArchived
+      ? 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700'
+      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border-transparent'}">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" onclick="openGlossaryGroupModal()"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Novo grupo</span>
+        </button>
+
+        ${groups.length ? `
+          <button type="button" onclick="setGlossaryGroupFilter('all')"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium transition border ${APP.glossaryGroup === 'all'
+        ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            Todos os grupos
+          </button>
+          ${groups.map(gr => {
+          const count = list.filter(g => !isGlossaryArchived(g.id) && getGlossaryItemGroupIds(g.id).includes(gr.id)).length;
+          const active = APP.glossaryGroup === gr.id;
+          return `
+              <div class="inline-flex items-center rounded-xl border overflow-hidden transition ${active
+              ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'}">
+                <button type="button" onclick="setGlossaryGroupFilter('${escapeHtml(gr.id)}')"
+                  class="px-3 py-1.5 text-xs font-medium flex items-center gap-1.5">
+                  <span>${escapeHtml(gr.name)}</span>
+                  <span class="text-[10px] opacity-80">(${count})</span>
+                </button>
+                <button type="button" onclick="openGlossaryGroupModal('${escapeHtml(gr.id)}')"
+                  title="Editar grupo" aria-label="Editar grupo ${escapeHtml(gr.name)}"
+                  class="pr-2 pl-1 py-1.5 opacity-75 hover:opacity-100 transition">
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
+                  </svg>
+                </button>
+              </div>
+            `;
+        }).join("")}
+        ` : ""}
+      </div>
+
+      ${showArchived ? `
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300">
+          <span>Exibindo definições arquivadas (${archivedCount}). Clique em <strong>Ativar</strong> para restaurá-las.</span>
+          <button type="button" onclick="toggleGlossaryArchivedView()" class="text-brand-600 dark:text-brand-400 font-semibold hover:underline">Voltar</button>
+        </div>
+      ` : ""}
+
+      <div id="glossary-results" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        ${buildGlossaryCardsHTML()}
+      </div>
+    </div>
+  `;
+}
+
+/* -------------------------------------------------------------------------
+   MÓDULO 3: TRILHA DE SEÇÕES
+------------------------------------------------------------------------- */
+function applySectionCardOpenUI(secId, isOpen) {
+  const wrap = document.getElementById(`section-collapse-${secId}`);
+  const hdr = document.getElementById(`section-header-${secId}`);
+  const chev = document.getElementById(`section-chevron-${secId}`);
+  const btn = document.getElementById(`section-toggle-btn-${secId}`);
+  if (wrap) wrap.setAttribute("data-open", isOpen ? "true" : "false");
+  if (hdr) hdr.classList.toggle("border-b", isOpen);
+  if (chev) chev.classList.toggle("rotate-90", isOpen);
+  if (btn) btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+}
+
+function updateToggleAllSectionsButton() {
+  const btn = document.getElementById("sections-toggle-all-btn");
+  if (!btn) return;
+  const sections = APP.currentPaper?.sections || [];
+  const anyOpen = sections.some(s => APP.openSections[s.id] !== false);
+  const collapseIcon = anyOpen
+    ? `<path stroke-linecap="round" stroke-linejoin="round" d="M4 14h16M4 10h16M8 6l4 4 4-4M8 18l4-4 4 4"/>`
+    : `<path stroke-linecap="round" stroke-linejoin="round" d="M4 8l4-4 4 4M4 16l4 4 4-4M16 4v16"/>`;
+  btn.className = `px-3 py-2 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition shrink-0 ${!anyOpen ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
+  btn.innerHTML = `<svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${collapseIcon}</svg><span>${anyOpen ? "Recolher tudo" : "Expandir tudo"}</span>`;
+}
+
+function toggleSectionOpen(secId) {
+  const currentlyOpen = APP.openSections[secId] !== false;
+  const nextOpen = !currentlyOpen;
+  APP.openSections[secId] = nextOpen;
+  applySectionCardOpenUI(secId, nextOpen);
+  updateToggleAllSectionsButton();
+}
+
+function toggleAllSections() {
+  const sections = APP.currentPaper?.sections || [];
+  const anyOpen = sections.some(s => APP.openSections[s.id] !== false);
+  const nextOpen = !anyOpen;
+  sections.forEach(s => {
+    APP.openSections[s.id] = nextOpen;
+    applySectionCardOpenUI(s.id, nextOpen);
+  });
+  updateToggleAllSectionsButton();
+}
+
+function buildSectionsHTML() {
+  const sections = [...(APP.currentPaper.sections || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const anyOpen = sections.some(s => APP.openSections[s.id] !== false);
+  const statusMap = {
+    todo: { label: "A ler", cls: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" },
+    reading: { label: "Lendo", cls: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300" },
+    understood: { label: "Entendido", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300" },
+    review: { label: "Revisar", cls: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300" }
+  };
+
+  const collapseIcon = anyOpen
+    ? `<path stroke-linecap="round" stroke-linejoin="round" d="M4 14h16M4 10h16M8 6l4 4 4-4M8 18l4-4 4 4"/>`
+    : `<path stroke-linecap="round" stroke-linejoin="round" d="M4 8l4-4 4 4M4 16l4 4 4-4M16 4v16"/>`;
+
+  return `
+    <div class="space-y-4">
+      ${sections.length ? `
+        <div class="flex items-center justify-end gap-3">
+          <button id="sections-toggle-all-btn" onclick="toggleAllSections()" class="px-3 py-2 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition shrink-0 ${!anyOpen ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${collapseIcon}</svg>
+            <span>${anyOpen ? "Recolher tudo" : "Expandir tudo"}</span>
+          </button>
+        </div>
+      ` : ""}
+      ${sections.map(sec => {
+    const st = APP.currentUserState?.section_status?.[sec.id] || "todo";
+    const note = APP.currentUserState?.section_notes?.[sec.id] || "";
+    const isOpen = APP.openSections[sec.id] !== false;
+    const vaultCount = (APP.currentPaper.technical_vault || []).filter(v => v.section_ref === sec.id).length;
+    const qaCount = (APP.currentPaper.qa_log || []).filter(q => q.section_ref === sec.id).length;
+    const deepDives = sec.deep_dive || [];
+
+    return `
+          <div id="section-card-${escapeHtml(sec.id)}" class="section-card-floating rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/70 overflow-hidden">
+            <div id="section-header-${escapeHtml(sec.id)}" class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-b from-white via-slate-50/80 to-slate-100/50 dark:from-slate-800/60 dark:via-slate-800/40 dark:to-slate-900/40 border-slate-200/70 dark:border-slate-800 ${isOpen ? 'border-b' : ''}">
+              <button id="section-toggle-btn-${escapeHtml(sec.id)}" onclick="toggleSectionOpen('${escapeHtml(sec.id)}')" aria-expanded="${isOpen ? 'true' : 'false'}" class="flex items-center gap-2.5 text-left min-w-0 flex-1">
+                <svg id="section-chevron-${escapeHtml(sec.id)}" class="w-4 h-4 text-slate-400 shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">${escapeHtml(sec.title)}</h3>
+              </button>
+
+              <div class="flex flex-wrap items-center gap-2">
+                ${sec.page ? `<button onclick="jumpToPdfPage(${Number(sec.page)})" title="Abrir página ${Number(sec.page)} no leitor de PDF" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-900/40 dark:hover:text-brand-300 transition">p. ${Number(sec.page)}</button>` : ""}
+                ${vaultCount ? `<button onclick="jumpToVaultBySection('${escapeHtml(sec.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition">${vaultCount} item(ns) técnico(s)</button>` : ""}
+                ${qaCount ? `<button onclick="jumpToQaBySection('${escapeHtml(sec.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 transition">${qaCount} dúvida(s)</button>` : ""}
+
+                <button onclick="openSectionEditModal('${escapeHtml(sec.id)}')" title="Editar texto da seção" aria-label="Editar texto da seção"
+                  class="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 dark:bg-slate-800 dark:hover:bg-brand-950/50 text-slate-700 hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-300 border border-slate-200/80 dark:border-slate-700 transition">
+                  <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                </button>
+
+                <select onchange="updateSectionStatus('${escapeHtml(sec.id)}', this.value)" class="px-2.5 py-1 rounded-lg text-xs font-semibold border-0 outline-none cursor-pointer ${statusMap[st].cls}">
+                  ${Object.entries(statusMap).map(([k, info]) => `<option value="${k}" ${st === k ? 'selected' : ''}>${info.label}</option>`).join("")}
+                </select>
+              </div>
+            </div>
+
+            <div id="section-collapse-${escapeHtml(sec.id)}" class="section-collapse-wrap" data-open="${isOpen ? 'true' : 'false'}">
+              <div class="section-collapse-inner">
+                <div class="p-4 sm:p-5 space-y-4">
+                  <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(sec.summary)}</p>
+
+                  ${(sec.key_points || []).length ? `
+                    <div class="space-y-1.5">
+                      <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Pontos-Chave</div>
+                      <ul class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+                        ${sec.key_points.map(kp => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-1">•</span><span>${renderRichText(kp)}</span></li>`).join("")}
+                      </ul>
+                    </div>
+                  ` : ""}
+
+                  <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Aprofundamentos (${deepDives.length})</span>
+                    </div>
+                    ${deepDives.length ? deepDives.map(dd => {
+      const ddOpen = !!APP.openDeepDives[dd.id];
+      return `
+                        <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                          <button onclick="APP.openDeepDives['${escapeHtml(dd.id)}'] = ${!ddOpen}; renderActiveModule();" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between text-left text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            <span>${escapeHtml(dd.title)}</span>
+                            <span class="text-brand-600 dark:text-brand-400">${ddOpen ? "Ocultar" : "Expandir"}</span>
+                          </button>
+                          ${ddOpen ? `<div class="p-3.5 text-sm text-slate-700 dark:text-slate-300 leading-relaxed bg-white dark:bg-slate-900">${renderRichText(dd.content)}</div>` : ""}
+                        </div>
+                      `;
+    }).join("") : `<div class="text-xs text-slate-400 italic">Nenhum aprofundamento ainda. Use um patch no chat para adicionar detalhes desta seção.</div>`}
+                  </div>
+
+                  <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                      <label class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Minhas Anotações da Seção</label>
+                      <span id="note-status-${escapeHtml(sec.id)}" class="text-[11px] text-emerald-600 dark:text-emerald-400 opacity-0 transition-opacity">Salvo</span>
+                    </div>
+                    <textarea rows="2" oninput="handleNoteInput('${escapeHtml(sec.id)}', this.value)" placeholder="Escreva suas dúvidas, críticas ou conexões pessoais com esta seção (salvo automaticamente)..." class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500 outline-none">${escapeHtml(note)}</textarea>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+  }).join("")}
+    </div>
+  `;
+}
+
+async function updateSectionStatus(secId, status) {
+  APP.currentUserState.section_status[secId] = status;
+  await persistUserState(APP.currentUserState);
+  renderHeader();
+  renderActiveModule();
+}
+
+function openSectionEditModal(secId) {
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === secId);
+  if (!sec) return;
+
+  APP.editingSectionId = sec.id;
+  APP.sectionEditActiveField = "section-edit-summary";
+
+  document.getElementById("section-edit-id-badge").textContent = sec.id;
+  document.getElementById("section-edit-title").value = sec.title || "";
+  document.getElementById("section-edit-summary").value = sec.summary || "";
+  document.getElementById("section-edit-keypoints").value = (sec.key_points || []).join("\n");
+
+  const glossaryTerms = (APP.currentPaper?.glossary || [])
+    .filter(g => (g.kind === "acronym" || g.kind === "concept") && g.term && g.term.length >= 2);
+  const wrap = document.getElementById("section-edit-glossary-wrap");
+  const chipsEl = document.getElementById("section-edit-glossary-chips");
+
+  if (glossaryTerms.length) {
+    wrap.classList.remove("hidden");
+    chipsEl.innerHTML = glossaryTerms.map(g => `
+      <button type="button" onclick="insertTextInSectionEditor(this.dataset.term)" data-term="${escapeHtml(g.term)}"
+        title="${escapeHtml(g.display || g.term)}"
+        class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800/70 hover:bg-brand-50 dark:hover:bg-brand-950/50 transition">
+        ${escapeHtml(g.term)}
+      </button>
+    `).join("");
+  } else {
+    wrap.classList.add("hidden");
+    chipsEl.innerHTML = "";
+  }
+
+  updateSectionEditPreview();
+  openModal("section-edit-modal");
+}
+
+function getActiveSectionEditorField() {
+  const id = APP.sectionEditActiveField || "section-edit-summary";
+  return document.getElementById(id) || document.getElementById("section-edit-summary");
+}
+
+function insertTextInSectionEditor(snippet) {
+  const el = getActiveSectionEditorField();
+  if (!el || !snippet) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  el.value = el.value.slice(0, start) + snippet + el.value.slice(end);
+  el.focus();
+  const pos = start + snippet.length;
+  el.setSelectionRange(pos, pos);
+  updateSectionEditPreview();
+}
+
+function insertLatexInSectionEditor(prefix, suffix, placeholder) {
+  const el = getActiveSectionEditorField();
+  if (!el) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  const selected = el.value.slice(start, end);
+  const inner = selected || placeholder || "";
+  const inserted = `${prefix}${inner}${suffix}`;
+  el.value = el.value.slice(0, start) + inserted + el.value.slice(end);
+  el.focus();
+  if (selected) {
+    const pos = start + inserted.length;
+    el.setSelectionRange(pos, pos);
+  } else {
+    const selStart = start + prefix.length;
+    el.setSelectionRange(selStart, selStart + inner.length);
+  }
+  updateSectionEditPreview();
+}
+
+function updateSectionEditPreview() {
+  const previewEl = document.getElementById("section-edit-preview");
+  if (!previewEl) return;
+  const summary = document.getElementById("section-edit-summary")?.value || "";
+  const rawPoints = document.getElementById("section-edit-keypoints")?.value || "";
+  const points = rawPoints.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+  if (!summary.trim() && !points.length) {
+    previewEl.innerHTML = `<span class="text-xs text-slate-400 italic">Nada para visualizar ainda.</span>`;
+    return;
+  }
+
+  previewEl.innerHTML = `
+    ${summary.trim() ? `<p>${renderRichText(summary)}</p>` : ""}
+    ${points.length ? `
+      <ul class="space-y-1.5">
+        ${points.map(kp => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-0.5">•</span><span>${renderRichText(kp)}</span></li>`).join("")}
+      </ul>
+    ` : ""}
+  `;
+}
+
+async function saveSectionEdit() {
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === APP.editingSectionId);
+  if (!sec) return;
+
+  const titleVal = document.getElementById("section-edit-title").value.trim();
+  const summaryVal = document.getElementById("section-edit-summary").value.trim();
+  const rawPoints = document.getElementById("section-edit-keypoints").value;
+  const pointsVal = rawPoints.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+  if (!titleVal) {
+    showToast("O título da seção não pode ficar vazio.", "error");
+    return;
+  }
+
+  sec.title = titleVal;
+  sec.summary = summaryVal;
+  sec.key_points = pointsVal;
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao salvar edição da seção no IndexedDB:", err);
+      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
+    }
+  }
+
+  closeModal("section-edit-modal");
+  APP.editingSectionId = null;
+  renderActiveModule();
+  showToast("Texto da seção atualizado.", "success");
+}
+
+function handleNoteInput(secId, val) {
+  APP.currentUserState.section_notes[secId] = val;
+  clearTimeout(APP.noteSaveTimers[secId]);
+  APP.noteSaveTimers[secId] = setTimeout(async () => {
+    await persistUserState(APP.currentUserState);
+    const ind = document.getElementById(`note-status-${secId}`);
+    if (ind) {
+      ind.classList.remove("opacity-0");
+      setTimeout(() => ind.classList.add("opacity-0"), 1500);
+    }
+  }, 450);
+}
+
+/* -------------------------------------------------------------------------
+   MÓDULO 4: COFRE TÉCNICO
+------------------------------------------------------------------------- */
+function toggleVaultDetails() {
+  APP.vaultHideDetails = !APP.vaultHideDetails;
+  renderActiveModule();
+}
+
+function buildVaultHTML() {
+  const items = APP.currentPaper.technical_vault || [];
+  const sections = APP.currentPaper.sections || [];
+  const kindLabels = { all: "Todos", equation: "Equação", theorem: "Teorema", algorithm: "Algoritmo", definition: "Definição" };
+  const kindColors = {
+    equation: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300",
+    theorem: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+    algorithm: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+    definition: "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300"
+  };
+  const hidden = APP.vaultHideDetails;
+
+  const filtered = items.filter(it => {
+    const mKind = APP.vaultKind === "all" || it.kind === APP.vaultKind;
+    const mSec = APP.vaultSection === "all" || it.section_ref === APP.vaultSection;
+    return mKind && mSec;
+  });
+
+  return `
+    <div class="space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
+          ${Object.entries(kindLabels).map(([k, lbl]) => `
+            <button onclick="APP.vaultKind='${k}'; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium transition ${APP.vaultKind === k ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">${lbl}</button>
+          `).join("")}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select onchange="APP.vaultSection=this.value; renderActiveModule();" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none">
+            <option value="all" ${APP.vaultSection === "all" ? "selected" : ""}>Todas as Seções</option>
+            ${sections.map(s => `<option value="${escapeHtml(s.id)}" ${APP.vaultSection === s.id ? "selected" : ""}>${escapeHtml(s.title)}</option>`).join("")}
+          </select>
+          <button onclick="toggleVaultDetails()" class="px-3 py-2 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition shrink-0 ${hidden ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            ${getDetailsToggleInnerHTML(hidden)}
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        ${filtered.length ? filtered.map(it => {
+    const mode = APP.vaultModes[it.id] || "both";
+    const sec = sections.find(s => s.id === it.section_ref);
+    const isHighlighted = APP.highlightVaultId === it.id;
+
+    return `
+            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border ${isHighlighted ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-slate-200 dark:border-slate-800'} shadow-sm space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase shrink-0 ${kindColors[it.kind] || 'bg-slate-100'}">${kindLabels[it.kind] || it.kind}</span>
+                  <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">${escapeHtml(it.label)}</h3>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  ${it.proof ? `
+                    <button onclick="openVaultProofModal('${escapeHtml(it.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
+                      <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                      <span>Ver Prova${Array.isArray(it.proof?.steps) && it.proof.steps.length ? ` (${it.proof.steps.length})` : ""}</span>
+                    </button>
+                  ` : `
+                    <button onclick="openVaultProofModal('${escapeHtml(it.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-brand-50 dark:bg-slate-800 dark:hover:bg-brand-950/50 text-slate-700 hover:text-brand-700 dark:text-slate-300 dark:hover:text-brand-300 border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-400 transition">
+                      <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                      <span>Adicionar Prova</span>
+                    </button>
+                  `}
+                  ${sec ? `<button onclick="jumpToSection('${escapeHtml(sec.id)}')" class="text-xs text-brand-600 dark:text-brand-400 hover:underline">${escapeHtml(sec.title)}</button>` : ""}
+                </div>
+              </div>
+
+              ${it.latex ? `
+                <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 overflow-x-auto text-center">
+                  ${renderLatexExpr(it.latex, true)}
+                </div>
+              ` : ""}
+
+              ${!hidden ? `
+                <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl w-fit">
+                  ${[["both", "Ambos"], ["intuition", "Intuição"], ["formal", "Formalismo & Premissas"]].map(([m, lbl]) => `
+                    <button onclick="APP.vaultModes['${escapeHtml(it.id)}']='${m}'; renderActiveModule();" class="px-2.5 py-1 rounded-lg text-xs font-medium transition ${mode === m ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'}">${lbl}</button>
+                  `).join("")}
+                </div>
+
+                <div class="grid grid-cols-1 ${mode === 'both' ? 'md:grid-cols-2' : ''} gap-3">
+                  ${(mode === "both" || mode === "intuition") ? `
+                    <div class="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40">
+                      <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1">Intuição</div>
+                      <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(it.intuition)}</p>
+                    </div>
+                  ` : ""}
+                  ${(mode === "both" || mode === "formal") ? `
+                    <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60">
+                      <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Formalismo & Premissas</div>
+                      <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(it.formal_notes)}</p>
+                    </div>
+                  ` : ""}
+                </div>
+              ` : ""}
+
+              ${(it.related_glossary_ids || []).length ? `
+                <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <span class="text-[11px] text-slate-400 mr-1">Variáveis / Termos:</span>
+                  ${it.related_glossary_ids.map(gid => {
+      const g = (APP.currentPaper.glossary || []).find(x => x.id === gid);
+      if (!g) return "";
+      const label = g.kind === "symbol" ? renderLatexExpr(g.term, false) : escapeHtml(g.term);
+      return `<button onclick="showGlossaryPopover(event, '${escapeHtml(g.id)}')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 transition">${label}</button>`;
+    }).join("")}
+                </div>
+              ` : ""}
+            </div>
+          `;
+  }).join("") : `<div class="p-8 text-center text-sm text-slate-500">Nenhum item técnico encontrado para este filtro.</div>`}
+      </div>
+    </div>
+  `;
+}
+
+function buildProofPromptText(item) {
+  const paperTitle = APP.currentPaper?.meta?.title || APP.currentPaper?.paper_id || "artigo atual";
+  const paperId = APP.currentPaper?.paper_id || "id-do-documento";
+  const kindLabels = { equation: "Equação", theorem: "Teorema", algorithm: "Algoritmo", definition: "Definição" };
+  const kindText = kindLabels[item.kind] || "Item";
+  const eqInfo = item.latex ? `\n${kindText} em LaTeX: ${item.latex}` : "";
+  return `Prove passo a passo de forma completa e bem estruturada o item "${item.label}" (vault_id: "${item.id}") do artigo "${paperTitle}" (paper_id: "${paperId}").${eqInfo}\n\nAo final da explicação, gere o patch especial do PaperDash usando "technical_vault_proof_upsert" para o vault_id "${item.id}" seguindo o paperDashSkill.md.`;
+}
+
+function openImportFromProofModal() {
+  closeModal("vault-proof-modal");
+  openImportModal();
+}
+
+async function copyProofPrompt(vaultId) {
+  const item = (APP.currentPaper?.technical_vault || []).find(v => v.id === vaultId);
+  if (!item) return;
+  const text = buildProofPromptText(item);
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.getElementById("proof-prompt-preview");
+      if (ta) {
+        ta.select();
+        document.execCommand("copy");
+      }
+    }
+    showToast("Prompt copiado! Cole no chat da IA para gerar o patch da prova.", "success");
+  } catch (err) {
+    showToast("Selecione e copie o prompt manualmente na caixa abaixo.", "info");
+  }
+}
+
+function openVaultProofModal(vaultId) {
+  const item = (APP.currentPaper?.technical_vault || []).find(v => v.id === vaultId);
+  if (!item) return;
+
+  const kindLabels = { equation: "Equação", theorem: "Teorema", algorithm: "Algoritmo", definition: "Definição" };
+  const kindColors = {
+    equation: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300",
+    theorem: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+    algorithm: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+    definition: "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300"
+  };
+
+  const kindEl = document.getElementById("proof-modal-kind");
+  const titleEl = document.getElementById("proof-modal-title");
+  const subEl = document.getElementById("proof-modal-subtitle");
+  const secBtn = document.getElementById("proof-modal-section-btn");
+  const bodyEl = document.getElementById("proof-modal-body");
+  const footerLeftEl = document.getElementById("proof-modal-footer-left");
+
+  kindEl.className = `px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase ${kindColors[item.kind] || "bg-slate-100 text-slate-600"}`;
+  kindEl.textContent = kindLabels[item.kind] || item.kind;
+
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === item.section_ref);
+  if (sec) {
+    secBtn.classList.remove("hidden");
+    secBtn.textContent = `${sec.title} →`;
+    secBtn.onclick = () => {
+      closeModal("vault-proof-modal");
+      jumpToSection(sec.id);
+    };
+  } else {
+    secBtn.classList.add("hidden");
+    secBtn.onclick = null;
+  }
+
+  const proof = item.proof;
+  if (!proof) {
+    const kindSubject = {
+      equation: "Esta equação",
+      theorem: "Este teorema",
+      algorithm: "Este algoritmo",
+      definition: "Esta definição"
+    }[item.kind] || "Este item";
+    titleEl.textContent = `Adicionar Prova — ${item.label}`;
+    subEl.textContent = "Peça a demonstração para a IA e cole o patch de atualização gerado.";
+    const promptText = buildProofPromptText(item);
+
+    bodyEl.innerHTML = `
+      ${item.latex ? `
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-x-auto text-center">
+          ${renderLatexExpr(item.latex, true)}
+        </div>
+      ` : ""}
+
+      <div class="p-4 rounded-2xl bg-brand-50/60 dark:bg-brand-950/20 border border-brand-200/80 dark:border-brand-900/50 space-y-3">
+        <div class="space-y-1">
+          <div class="text-xs font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">Como adicionar a prova</div>
+          <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+            ${kindSubject} ainda não possui uma demonstração vinculada. Copie o prompt abaixo, envie para a sua IA junto com o artigo e depois importe o JSON de patch retornado.
+          </p>
+        </div>
+        <textarea id="proof-prompt-preview" readonly rows="5"
+          class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3 font-mono text-xs text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-brand-500">${escapeHtml(promptText)}</textarea>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="copyProofPrompt('${escapeHtml(item.id)}')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
+            Copiar prompt para IA
+          </button>
+          <button onclick="openImportFromProofModal()"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Importar Patch JSON
+          </button>
+        </div>
+      </div>
+    `;
+    footerLeftEl.innerHTML = "";
+    openModal("vault-proof-modal");
+    return;
+  }
+
+  if (typeof proof === "string") {
+    titleEl.textContent = `Prova — ${item.label}`;
+    subEl.textContent = "Demonstração vinculada a este item do Cofre Técnico.";
+    bodyEl.innerHTML = `
+      ${item.latex ? `
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-x-auto text-center">
+          ${renderLatexExpr(item.latex, true)}
+        </div>
+      ` : ""}
+      <div class="p-4 rounded-xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+        ${renderRichText(proof)}
+      </div>
+    `;
+  } else {
+    titleEl.textContent = proof.title || `Prova — ${item.label}`;
+    subEl.textContent = proof.title ? item.label : "Demonstração estruturada passo a passo";
+
+    const assumptions = Array.isArray(proof.assumptions) ? proof.assumptions.filter(Boolean) : [];
+    const steps = Array.isArray(proof.steps) ? proof.steps : [];
+    const statementLatex = proof.statement && proof.statement !== item.latex ? proof.statement : "";
+
+    const relatedChips = (item.related_glossary_ids || []).map(gid => {
+      const g = (APP.currentPaper?.glossary || []).find(x => x.id === gid);
+      if (!g) return "";
+      const label = g.kind === "symbol" ? renderLatexExpr(g.term, false) : escapeHtml(g.term);
+      return `<button onclick="showGlossaryPopover(event, '${escapeHtml(g.id)}')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 transition">${label}</button>`;
+    }).filter(Boolean).join("");
+
+    bodyEl.innerHTML = `
+      ${(item.latex || statementLatex) ? `
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Enunciado / Alvo</div>
+          ${item.latex ? `<div class="overflow-x-auto text-center">${renderLatexExpr(item.latex, true)}</div>` : ""}
+          ${statementLatex ? `<div class="overflow-x-auto text-center pt-1 border-t border-slate-200/70 dark:border-slate-800">${renderLatexExpr(statementLatex, true)}</div>` : ""}
+        </div>
+      ` : ""}
+
+      ${proof.strategy ? `
+        <div class="p-4 rounded-xl bg-brand-50/60 dark:bg-brand-950/20 border border-brand-200/70 dark:border-brand-900/50">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300 mb-1">Estratégia da Prova</div>
+          <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(proof.strategy)}</p>
+        </div>
+      ` : ""}
+
+      ${assumptions.length ? `
+        <div class="p-4 rounded-xl bg-sky-50/60 dark:bg-sky-950/20 border border-sky-200/70 dark:border-sky-900/50">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300 mb-2">Hipóteses & Premissas (${assumptions.length})</div>
+          <ul class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+            ${assumptions.map(a => `<li class="flex items-start gap-2"><span class="text-sky-500 mt-1">•</span><span>${renderRichText(a)}</span></li>`).join("")}
+          </ul>
+        </div>
+      ` : ""}
+
+      ${steps.length ? `
+        <div class="space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Passos da Demonstração (${steps.length})</div>
+          <div class="space-y-3">
+            ${steps.map((st, idx) => {
+      const num = st.step_number || (idx + 1);
+      return `
+                <div class="p-4 rounded-xl bg-white dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">${escapeHtml(String(num))}</span>
+                      <h4 class="text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(st.title || `Passo ${num}`)}</h4>
+                    </div>
+                    ${st.justification ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60">${escapeHtml(st.justification)}</span>` : ""}
+                  </div>
+                  ${st.explanation ? `<p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(st.explanation)}</p>` : ""}
+                  ${st.latex ? `
+                    <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-x-auto text-center">
+                      ${renderLatexExpr(st.latex, true)}
+                    </div>
+                  ` : ""}
+                </div>
+              `;
+    }).join("")}
+          </div>
+        </div>
+      ` : ""}
+
+      ${proof.conclusion ? `
+        <div class="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900/50">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Conclusão</span>
+            <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400" title="Q.E.D.">∎ Q.E.D.</span>
+          </div>
+          <p class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">${renderRichText(proof.conclusion)}</p>
+        </div>
+      ` : ""}
+
+      ${proof.notes ? `
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Observações</div>
+          <p class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(proof.notes)}</p>
+        </div>
+      ` : ""}
+
+      ${relatedChips ? `
+        <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <span class="text-[11px] text-slate-400 mr-1">Variáveis / Termos:</span>
+          ${relatedChips}
+        </div>
+      ` : ""}
+    `;
+  }
+
+  footerLeftEl.innerHTML = `
+    <button onclick="openImportFromProofModal()"
+      class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+      Atualizar via Patch
+    </button>
+  `;
+
+  openModal("vault-proof-modal");
+}
+
+/* -------------------------------------------------------------------------
+   MÓDULO 5: RESULTADOS & CRÍTICA
+------------------------------------------------------------------------- */
+function buildResultsRowsHTML() {
+  const res = APP.currentPaper.results || {};
+  const q = APP.resultsSearch.toLowerCase();
+  const rows = (res.comparisons || []).filter(r =>
+    !q || (r.method || "").toLowerCase().includes(q) || (r.notes || "").toLowerCase().includes(q) || (r.value || "").toLowerCase().includes(q)
+  );
+  return rows.map((r, idx) => `
+    <tr class="${idx === 0 && !q ? 'bg-brand-50/40 dark:bg-brand-950/20' : ''}">
+      <td class="py-3 pr-4 font-semibold text-slate-900 dark:text-white">${escapeHtml(r.method)}</td>
+      <td class="py-3 px-4 text-slate-500 dark:text-slate-400">${escapeHtml(r.metric_name)}</td>
+      <td class="py-3 px-4 font-mono text-xs font-semibold text-brand-700 dark:text-brand-300">${escapeHtml(r.value)}</td>
+      <td class="py-3 pl-4 text-slate-600 dark:text-slate-300 text-xs sm:text-sm">${renderRichText(r.notes)}</td>
+    </tr>
+  `).join("");
+}
+
+function updateResultsRows() {
+  const tbody = document.getElementById("results-table-body");
+  if (tbody) tbody.innerHTML = buildResultsRowsHTML();
+}
+
+function buildResultsHTML() {
+  const res = APP.currentPaper.results || {};
+  const repro = APP.currentPaper.meta?.reproducibility || {};
+
+  return `
+    <div class="space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-2">Contexto & Comparação</div>
+          <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(res.setup)}</p>
+        </div>
+        <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Reprodutibilidade</div>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${repro.has_code ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'}">
+              ${repro.has_code ? "✓ Código Disponível" : "✕ Sem Código"}
+            </span>
+            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold ${repro.has_dataset ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'}">
+              ${repro.has_dataset ? "✓ Dataset Disponível" : "✕ Sem Dataset"}
+            </span>
+          </div>
+          ${repro.notes ? `<p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">${renderRichText(repro.notes)}</p>` : ""}
+        </div>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Tabela Comparativa</h3>
+          <input type="text" value="${escapeHtml(APP.resultsSearch)}" oninput="APP.resultsSearch=this.value; updateResultsRows();" placeholder="Filtrar item ou observação..." class="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+                <th class="py-2.5 pr-4">Item / Método</th>
+                <th class="py-2.5 px-4">Critério</th>
+                <th class="py-2.5 px-4">Valor</th>
+                <th class="py-2.5 pl-4">Observações</th>
+              </tr>
+            </thead>
+            <tbody id="results-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/80">
+              ${buildResultsRowsHTML()}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="p-5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 shadow-sm">
+          <div class="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 mb-2">Avaliação Crítica</div>
+          <p class="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">${renderRichText(res.critical_takeaway)}</p>
+        </div>
+        <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-2">Limitações Mapeadas</div>
+          <ul class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+            ${(APP.currentPaper.overview?.limitations || []).map(l => `<li class="flex items-start gap-2"><span class="text-rose-500 mt-1">•</span><span>${renderRichText(l)}</span></li>`).join("")}
+          </ul>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* -------------------------------------------------------------------------
+   MÓDULO 6: ESTUDO ATIVO (FLASHCARDS) & LOG DE DÚVIDAS (Q&A)
+------------------------------------------------------------------------- */
+function buildStudyHTML() {
+  const fcCount = (APP.currentPaper.flashcards || []).length;
+  const qaCount = (APP.currentPaper.qa_log || []).length;
+
+  return `
+    <div class="space-y-5">
+      <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <button onclick="APP.activeStudySubtab='flashcards'; renderActiveModule();" class="px-4 py-2 rounded-xl text-xs font-semibold transition ${APP.activeStudySubtab === 'flashcards' ? 'bg-brand-600 text-white shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'}">
+          Flashcards (${fcCount})
+        </button>
+        <button onclick="APP.activeStudySubtab='qa'; renderActiveModule();" class="px-4 py-2 rounded-xl text-xs font-semibold transition ${APP.activeStudySubtab === 'qa' ? 'bg-brand-600 text-white shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'}">
+          Log de Dúvidas Q&A (${qaCount})
+        </button>
+      </div>
+
+      ${APP.activeStudySubtab === "flashcards" ? buildFlashcardsSubtab() : buildQaSubtab()}
+    </div>
+  `;
+}
+
+function buildFlashcardsSubtab() {
+  const cards = APP.currentPaper.flashcards || [];
+  const prog = APP.currentUserState?.flashcard_progress || {};
+  const mastered = cards.filter(c => prog[c.id]?.rating === "dominei").length;
+  const pct = cards.length ? Math.round((mastered / cards.length) * 100) : 0;
+
+  const filtered = cards.filter(c => {
+    const mLvl = APP.fcLevel === "all" || c.level === APP.fcLevel;
+    const r = prog[c.id]?.rating || "novo";
+    const mSt = APP.fcStatus === "all" || r === APP.fcStatus;
+    return mLvl && mSt;
+  });
+
+  const levelColors = {
+    conceito: "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300",
+    aplicacao: "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300",
+    critica: "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+  };
+
+  return `
+    <div class="space-y-4">
+      <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex-1 space-y-1.5">
+          <div class="flex justify-between text-xs">
+            <span class="font-semibold text-slate-700 dark:text-slate-200">Domínio dos Flashcards</span>
+            <span class="font-bold text-emerald-600 dark:text-emerald-400">${pct}% (${mastered}/${cards.length})</span>
+          </div>
+          <div class="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width:${pct}%"></div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <select onchange="APP.fcLevel=this.value; renderActiveModule();" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs outline-none">
+            <option value="all" ${APP.fcLevel === 'all' ? 'selected' : ''}>Nível: Todos</option>
+            <option value="conceito" ${APP.fcLevel === 'conceito' ? 'selected' : ''}>Conceito</option>
+            <option value="aplicacao" ${APP.fcLevel === 'aplicacao' ? 'selected' : ''}>Aplicação</option>
+            <option value="critica" ${APP.fcLevel === 'critica' ? 'selected' : ''}>Crítica</option>
+          </select>
+          <select onchange="APP.fcStatus=this.value; renderActiveModule();" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs outline-none">
+            <option value="all" ${APP.fcStatus === 'all' ? 'selected' : ''}>Status: Todos</option>
+            <option value="novo" ${APP.fcStatus === 'novo' ? 'selected' : ''}>Não revisado</option>
+            <option value="errei" ${APP.fcStatus === 'errei' ? 'selected' : ''}>Errei</option>
+            <option value="quase" ${APP.fcStatus === 'quase' ? 'selected' : ''}>Quase</option>
+            <option value="dominei" ${APP.fcStatus === 'dominei' ? 'selected' : ''}>Dominei</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        ${filtered.length ? filtered.map(c => {
+    const revealed = !!APP.fcRevealed[c.id];
+    const p = prog[c.id];
+    return `
+            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4">
+              <div class="space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${levelColors[c.level] || 'bg-slate-100'}">${escapeHtml(c.level || "geral")}</span>
+                  <span class="text-[11px] text-slate-400">
+                    ${p ? `Revisões: ${p.reviews} • Último: <strong class="capitalize">${escapeHtml(p.rating)}</strong>` : "Novo"}
+                  </span>
+                </div>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white leading-relaxed">${renderRichText(c.question)}</p>
+
+                ${revealed ? `
+                  <div class="p-3.5 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200/70 dark:border-brand-900/50 text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                    ${renderRichText(c.answer)}
+                  </div>
+                ` : ""}
+              </div>
+
+              <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+                ${!revealed ? `
+                  <button onclick="APP.fcRevealed['${escapeHtml(c.id)}']=true; renderActiveModule();" class="w-full py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">
+                    Revelar Resposta
+                  </button>
+                ` : `
+                  <div class="grid grid-cols-3 gap-2">
+                    <button onclick="rateFlashcard('${escapeHtml(c.id)}', 'errei')" class="py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition">Errei</button>
+                    <button onclick="rateFlashcard('${escapeHtml(c.id)}', 'quase')" class="py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition">Quase</button>
+                    <button onclick="rateFlashcard('${escapeHtml(c.id)}', 'dominei')" class="py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">Dominei</button>
+                  </div>
+                `}
+              </div>
+            </div>
+          `;
+  }).join("") : `<div class="col-span-full p-8 text-center text-sm text-slate-500">Nenhum flashcard para este filtro.</div>`}
+      </div>
+    </div>
+  `;
+}
+
+async function rateFlashcard(fcId, rating) {
+  const prev = APP.currentUserState.flashcard_progress[fcId] || { reviews: 0 };
+  APP.currentUserState.flashcard_progress[fcId] = {
+    rating,
+    reviews: (prev.reviews || 0) + 1,
+    last_reviewed: new Date().toISOString().slice(0, 10)
+  };
+  APP.fcRevealed[fcId] = false;
+  await persistUserState(APP.currentUserState);
+  renderActiveModule();
+}
+
+function buildQaItemsHTML() {
+  const list = APP.currentPaper.qa_log || [];
+  const sections = APP.currentPaper.sections || [];
+  const vault = APP.currentPaper.technical_vault || [];
+  const q = APP.qaSearch.toLowerCase();
+
+  const filtered = list.filter(item => {
+    const mSec = APP.qaSection === "all" || item.section_ref === APP.qaSection;
+    const mQ = !q || (item.question || "").toLowerCase().includes(q) || (item.answer || "").toLowerCase().includes(q);
+    return mSec && mQ;
+  });
+
+  return filtered.length ? filtered.map(qa => {
+    const sec = sections.find(s => s.id === qa.section_ref);
+    const vItem = vault.find(v => v.id === qa.vault_ref);
+    return `
+      <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          ${sec ? `<button onclick="jumpToSection('${escapeHtml(sec.id)}')" class="px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-brand-600 transition">${escapeHtml(sec.title)}</button>` : ""}
+          ${vItem ? `<button onclick="jumpToVaultItem('${escapeHtml(vItem.id)}')" class="px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:underline">${escapeHtml(vItem.label)}</button>` : ""}
+        </div>
+        <h4 class="text-sm font-bold text-slate-900 dark:text-white">${renderRichText(qa.question)}</h4>
+        <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(qa.answer)}</p>
+      </div>
+    `;
+  }).join("") : `<div class="p-8 text-center text-sm text-slate-500">Nenhuma dúvida registrada para este filtro.</div>`;
+}
+
+function updateQaList() {
+  const container = document.getElementById("qa-results");
+  if (container) container.innerHTML = buildQaItemsHTML();
+}
+
+function buildQaSubtab() {
+  const sections = APP.currentPaper.sections || [];
+
+  return `
+    <div class="space-y-4">
+      <div class="flex flex-col sm:flex-row gap-3">
+        <input type="text" value="${escapeHtml(APP.qaSearch)}" oninput="APP.qaSearch=this.value; updateQaList();" placeholder="Buscar nas dúvidas resolvidas..." class="flex-1 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+        <select onchange="APP.qaSection=this.value; renderActiveModule();" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs outline-none">
+          <option value="all" ${APP.qaSection === 'all' ? 'selected' : ''}>Todas as Seções</option>
+          ${sections.map(s => `<option value="${escapeHtml(s.id)}" ${APP.qaSection === s.id ? 'selected' : ''}>${escapeHtml(s.title)}</option>`).join("")}
+        </select>
+      </div>
+
+      <div id="qa-results" class="space-y-3">
+        ${buildQaItemsHTML()}
+      </div>
+    </div>
+  `;
+}
+
+/* =========================================================================
+   8. NAVEGAÇÃO CRUZADA & POPOVER GLOBAL DO GLOSSÁRIO
+========================================================================= */
+function jumpToSection(secId) {
+  closeModal("section-edit-modal");
+  closeModal("vault-proof-modal");
+  APP.openSections[secId] = true;
+  switchTab("sections");
+  setTimeout(() => {
+    const el = document.getElementById(`section-card-${secId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 60);
+}
+
+function jumpToVaultBySection(secId) {
+  APP.vaultKind = "all";
+  APP.vaultSection = secId;
+  APP.highlightVaultId = null;
+  switchTab("vault");
+}
+
+function jumpToVaultItem(vaultId) {
+  APP.vaultKind = "all";
+  APP.vaultSection = "all";
+  APP.highlightVaultId = vaultId;
+  switchTab("vault");
+}
+
+function jumpToQaBySection(secId) {
+  APP.activeStudySubtab = "qa";
+  APP.qaSection = secId;
+  APP.qaSearch = "";
+  switchTab("study");
+}
+
+function showGlossaryPopover(event, glossaryId) {
+  event.stopPropagation();
+  const item = (APP.currentPaper?.glossary || []).find(g => g.id === glossaryId);
+  if (!item) return;
+
+  const pop = document.getElementById("glossary-popover");
+  const kindMap = {
+    symbol: { label: "Símbolo", cls: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300" },
+    acronym: { label: "Sigla", cls: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300" },
+    concept: { label: "Conceito", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" }
+  };
+  const kInfo = kindMap[item.kind] || { label: item.kind, cls: "bg-slate-100 text-slate-600" };
+
+  const kindEl = document.getElementById("pop-kind");
+  kindEl.textContent = kInfo.label;
+  kindEl.className = `inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide mb-1 ${kInfo.cls}`;
+
+  document.getElementById("pop-term").innerHTML = item.kind === "symbol" ? renderLatexExpr(item.term, false) : escapeHtml(item.term);
+  document.getElementById("pop-display").textContent = item.display || "";
+  document.getElementById("pop-meaning").innerHTML = renderRichText(item.meaning, false);
+
+  const footer = document.getElementById("pop-footer");
+  footer.innerHTML = item.first_seen
+    ? `<span class="text-slate-400">Origem:</span><button onclick="hideGlossaryPopover(); jumpToSection('${escapeHtml(item.first_seen)}')" class="text-brand-600 dark:text-brand-400 font-semibold hover:underline">Ir para seção →</button>`
+    : "";
+
+  pop.classList.remove("hidden");
+
+  const rect = event.currentTarget.getBoundingClientRect();
+  const popW = 288;
+  let left = rect.left;
+  if (left + popW > window.innerWidth - 16) left = window.innerWidth - popW - 16;
+  if (left < 16) left = 16;
+
+  let top = rect.bottom + 8;
+  if (top + 200 > window.innerHeight) top = Math.max(16, rect.top - 180);
+
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+function hideGlossaryPopover() {
+  document.getElementById("glossary-popover").classList.add("hidden");
+}
+
+document.addEventListener("click", (e) => {
+  const pop = document.getElementById("glossary-popover");
+  if (!pop.classList.contains("hidden") && !pop.contains(e.target)) {
+    hideGlossaryPopover();
+  }
+});
+
+/* =========================================================================
+   9. MODAIS, TOASTS EM CASCATA SEQUENCIAL & TEMA CLARO/ESCURO
+========================================================================= */
+const MODAL_HEADER_BTN_MAP = {
+  "library-modal": "header-library-btn",
+  "import-modal": "header-import-btn",
+  "app-settings-modal": "settings-btn"
+};
+
+function syncModalHeaderButton(id, isOpen) {
+  const btnId = MODAL_HEADER_BTN_MAP[id];
+  if (!btnId) return;
+  const btn = document.getElementById(btnId);
+  if (btn) btn.dataset.active = isOpen ? "true" : "false";
+}
+
+function openModal(id) {
+  const el = document.getElementById(id);
+  el.classList.remove("hidden");
+  el.classList.add("flex");
+  syncModalHeaderButton(id, true);
+}
+
+function closeModal(id) {
+  const el = document.getElementById(id);
+  el.classList.add("hidden");
+  el.classList.remove("flex");
+  syncModalHeaderButton(id, false);
+}
+
+function openImportModal() {
+  clearImportError();
+  document.getElementById("import-textarea").value = "";
+  openModal("import-modal");
+}
+
+const ToastManager = {
+  timer: null,
+  queue: [],
+  totalCount: 0,
+  shownCount: 0,
+  type: "success",
+  paused: false,
+  phase: "idle",
+  intervalMs: 500,
+  holdMs: 2800,
+  minOpacity: 0.40,
+
+  start(items, type = "success") {
+    clearTimeout(this.timer);
+    this.queue = Array.isArray(items) ? [...items] : [String(items)];
+    this.totalCount = this.queue.length;
+    this.shownCount = 0;
+    this.type = type;
+    this.paused = false;
+
+    const container = document.getElementById("toast-container");
+    Array.from(container.children).forEach(el => this._dismissElement(el));
+
+    this.phase = "entering";
+    this._tick();
+  },
+
+  pause() {
+    if (this.phase === "idle") return;
+    this.paused = true;
+    clearTimeout(this.timer);
+  },
+
+  resume() {
+    if (!this.paused || this.phase === "idle") return;
+    this.paused = false;
+    const delay = this.phase === "holding" ? 1200 : this.intervalMs;
+    this.timer = setTimeout(() => this._tick(), delay);
+  },
+
+  _applyStageStyle(card, stage) {
+    const opacity = Math.max(this.minOpacity, +(this.minOpacity + (1 - this.minOpacity) * Math.pow(0.62, stage)).toFixed(3));
+    const scale = Math.max(0.90, +(0.90 + 0.10 * Math.pow(0.75, stage)).toFixed(3));
+    const padY = stage === 0 ? 11 : stage === 1 ? 9 : 7;
+    const marginTop = stage === 0 ? 8 : stage === 1 ? 6 : 4;
+
+    card.dataset.stage = String(stage);
+    card.style.opacity = String(opacity);
+    card.style.transform = `translateY(0) scale(${scale})`;
+    card.style.maxHeight = "96px";
+    card.style.marginTop = `${marginTop}px`;
+    card.style.paddingTop = `${padY}px`;
+    card.style.paddingBottom = `${padY}px`;
+  },
+
+  _clearStageInlineStyles(el) {
+    el.style.opacity = "";
+    el.style.transform = "";
+    el.style.maxHeight = "";
+    el.style.marginTop = "";
+    el.style.paddingTop = "";
+    el.style.paddingBottom = "";
+  },
+
+  _tick() {
+    if (this.paused) return;
+
+    if (this.queue.length > 0) {
+      const text = this.queue.shift();
+      this.shownCount += 1;
+      this._pushCard(text, this.shownCount, this.totalCount, this.type);
+
+      if (this.queue.length > 0) {
+        this.phase = "entering";
+        this.timer = setTimeout(() => this._tick(), this.intervalMs);
+      } else {
+        this.phase = "holding";
+        this.timer = setTimeout(() => this._tick(), this.holdMs);
+      }
+      return;
+    }
+
+    const container = document.getElementById("toast-container");
+    const activeCards = Array.from(container.querySelectorAll('.toast-card:not([data-stage="exiting"])'));
+    if (activeCards.length > 0) {
+      this.phase = "exiting";
+      this._dismissElement(activeCards[0]);
+      this._shiftExistingUp();
+      this.timer = setTimeout(() => this._tick(), this.intervalMs);
+    } else {
+      this.phase = "idle";
+    }
+  },
+
+  _shiftExistingUp() {
+    const container = document.getElementById("toast-container");
+    const activeCards = Array.from(container.querySelectorAll('.toast-card:not([data-stage="exiting"])'));
+    activeCards.forEach(card => {
+      const currentStage = card.dataset.stage === "entering" ? 0 : parseInt(card.dataset.stage || "0", 10);
+      this._applyStageStyle(card, currentStage + 1);
+    });
+  },
+
+  _dismissElement(el) {
+    if (el.dataset.stage === "exiting") return;
+    this._clearStageInlineStyles(el);
+    el.dataset.stage = "exiting";
+    setTimeout(() => {
+      if (el.parentNode) el.remove();
+    }, 460);
+  },
+
+  _pushCard(message, index, total, type) {
+    const container = document.getElementById("toast-container");
+    this._shiftExistingUp();
+
+    const themes = {
+      success: {
+        card: "bg-emerald-600 text-white border border-emerald-400/50 shadow-xl shadow-emerald-950/20",
+        badge: "bg-emerald-500/50 text-emerald-50 border border-emerald-300/30",
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>`
+      },
+      error: {
+        card: "bg-rose-600 text-white border border-rose-400/50 shadow-xl shadow-rose-950/20",
+        badge: "bg-rose-500/50 text-rose-50 border border-rose-300/30",
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>`
+      },
+      info: {
+        card: "bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 border border-slate-700/60 dark:border-slate-300 shadow-xl",
+        badge: "bg-slate-700/70 dark:bg-slate-200 text-slate-200 dark:text-slate-700",
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>`
+      }
+    };
+
+    const style = themes[type] || themes.info;
+    const card = document.createElement("div");
+    card.className = `toast-card pointer-events-auto px-4 rounded-xl text-xs font-medium flex items-center justify-between gap-3 ${style.card}`;
+    card.dataset.stage = "entering";
+
+    card.innerHTML = `
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${style.badge}">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">${style.icon}</svg>
+        </span>
+        <span class="leading-snug truncate">${escapeHtml(message)}</span>
+      </div>
+      ${total > 1 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0 ${style.badge}">${index}/${total}</span>` : ""}
+    `;
+
+    container.appendChild(card);
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (card.dataset.stage === "entering") {
+          this._applyStageStyle(card, 0);
+        }
+      });
+    });
+  }
+};
+
+function showToastSequence(items, type = "success") {
+  ToastManager.start(items, type);
+}
+
+function showToast(message, type = "info") {
+  ToastManager.start([message], type);
+}
+
+function initTheme() {
+  const saved = localStorage.getItem("paperdash-theme");
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  if (saved === "dark" || (!saved && prefersDark)) {
+    document.documentElement.classList.add("dark");
+  }
+}
+
+function getCurrentTheme() {
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
+function setTheme(theme) {
+  if (theme !== "light" && theme !== "dark") return;
+  const isDark = theme === "dark";
+  document.documentElement.classList.toggle("dark", isDark);
+  localStorage.setItem("paperdash-theme", theme);
+  renderAppSettingsOptions();
+  if (APP.currentPaper && APP.activeTab === "overview") postRenderOverview();
+  if (APP.activeTab === "board") BoardEditor.renderNodesAndSvg();
+}
+
+function toggleTheme() {
+  setTheme(getCurrentTheme() === "dark" ? "light" : "dark");
+}
+
+function openSettingsModal() {
+  renderAppSettingsOptions();
+  openModal("app-settings-modal");
+}
+
+function renderAppSettingsOptions() {
+  const container = document.getElementById("app-theme-options");
+  if (!container) return;
+
+  const isDark = getCurrentTheme() === "dark";
+  const iconPath = isDark
+    ? `<path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>`
+    : `<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>`;
+
+  container.innerHTML = `
+    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isDark ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${iconPath}</svg>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Tema da Página</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Atual: ${isDark ? "Escuro" : "Claro"}</div>
+        </div>
+      </div>
+
+      <button type="button" role="switch" aria-checked="${isDark}" aria-label="Alternar tema claro e escuro" onclick="toggleTheme()"
+        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${isDark ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
+        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${isDark ? 'translate-x-5' : 'translate-x-0'}"></span>
+      </button>
+    </div>
+  `;
+
+  const boardContainer = document.getElementById("app-board-options");
+  if (boardContainer) {
+    if (typeof BoardEditor !== "undefined") BoardEditor.loadPrefs();
+    const snapStep = typeof BoardEditor !== "undefined" ? BoardEditor.SNAP_STEP : 24;
+    const presets = [8, 12, 16, 24, 32, 48];
+    boardContainer.innerHTML = `
+      <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16M8 4v16M16 4v16" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Tamanho do Snap (px)</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Passo da grade ao alinhar na lousa: <strong id="app-board-snap-label" class="text-slate-700 dark:text-slate-200">${snapStep}px</strong></div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <input id="app-board-snap-input" type="number" min="1" max="200" step="1" value="${snapStep}"
+              aria-label="Tamanho do snap da lousa em pixels"
+              onchange="setBoardSnapStepFromSettings(this.value)"
+              oninput="setBoardSnapStepFromSettings(this.value, true)"
+              class="w-16 px-2 py-1 rounded-lg text-xs font-semibold text-right bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">px</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${presets.map(px => `
+            <button type="button" onclick="setBoardSnapStepFromSettings(${px})"
+              class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition border ${snapStep === px
+        ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+              ${px}px
+            </button>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  const sidebarContainer = document.getElementById("app-sidebar-visibility-options");
+  if (sidebarContainer) {
+    const hiddenTabs = new Set(getHiddenNavTabs());
+    sidebarContainer.innerHTML = `
+      <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
+        <div class="text-[11px] text-slate-500 dark:text-slate-400">
+          Ícones desativados somem da barra lateral e não podem ser acessados.
+        </div>
+        <div class="space-y-1.5">
+          ${MODULES.map(m => {
+      const visible = !hiddenTabs.has(m.id);
+      return `
+              <div class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${visible ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200' : 'bg-slate-100/60 dark:bg-slate-800/40 text-slate-400 dark:text-slate-600'}">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
+                  </span>
+                  <span class="text-xs font-medium truncate ${visible ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500 line-through'}">${escapeHtml(m.label)}</span>
+                </div>
+                <button type="button" role="switch" aria-checked="${visible}" aria-label="${visible ? 'Ocultar' : 'Mostrar'} ${escapeHtml(m.label)}"
+                  onclick="toggleHiddenNavTab('${m.id}')"
+                  class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ${visible ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
+                  <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${visible ? 'translate-x-4' : 'translate-x-0'}"></span>
+                </button>
+              </div>
+            `;
+    }).join("")}
+        </div>
+      </div>
+    `;
+  }
+}
+
+function setBoardSnapStepFromSettings(rawValue, isTyping = false) {
+  if (typeof BoardEditor === "undefined") return;
+  const parsed = Math.round(Number(rawValue));
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    if (!isTyping) renderAppSettingsOptions();
+    return;
+  }
+  const clamped = BoardEditor.setSnapStep(parsed);
+  const label = document.getElementById("app-board-snap-label");
+  if (label) label.textContent = `${clamped}px`;
+  if (!isTyping) renderAppSettingsOptions();
+}
+
+function applySidebarState(collapsed) {
+  APP.sidebarCollapsed = !!collapsed;
+  const aside = document.getElementById("desktop-sidebar");
+  const btn = document.getElementById("sidebar-toggle-btn");
+  if (aside) aside.setAttribute("data-collapsed", APP.sidebarCollapsed ? "true" : "false");
+  if (btn) {
+    const label = APP.sidebarCollapsed ? "Expandir menu lateral" : "Recolher menu lateral";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-expanded", APP.sidebarCollapsed ? "false" : "true");
+  }
+}
+
+function initSidebar() {
+  const saved = localStorage.getItem("paperdash-sidebar-collapsed") === "true";
+  applySidebarState(saved);
+}
+
+function toggleSidebar() {
+  applySidebarState(!APP.sidebarCollapsed);
+  localStorage.setItem("paperdash-sidebar-collapsed", APP.sidebarCollapsed ? "true" : "false");
+}
+
+function applyHeaderState(collapsed) {
+  APP.headerCollapsed = !!collapsed;
+  const header = document.getElementById("app-header");
+  const btn = document.getElementById("header-toggle-btn");
+  if (header) header.setAttribute("data-collapsed", APP.headerCollapsed ? "true" : "false");
+  if (btn) {
+    const label = APP.headerCollapsed ? "Expandir cabeçalho" : "Recolher cabeçalho";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-expanded", APP.headerCollapsed ? "false" : "true");
+  }
+  syncPdfLayout();
+}
+
+function initHeaderCollapse() {
+  const saved = localStorage.getItem("paperdash-header-collapsed") === "true";
+  applyHeaderState(saved);
+}
+
+function toggleHeaderCollapse() {
+  applyHeaderState(!APP.headerCollapsed);
+  localStorage.setItem("paperdash-header-collapsed", APP.headerCollapsed ? "true" : "false");
+}
+
+function syncPdfLayout(forceRender = false) {
+  const main = document.getElementById("main-content");
+  const panel = document.getElementById("pdf-panel");
+  if (!main || !panel) return;
+
+  const isPdfTab = APP.activeTab === "pdf";
+  const isBoardTab = APP.activeTab === "board";
+  const isDesktopWide = window.innerWidth >= 1024;
+  const showSplit = !isPdfTab && APP.pdfSplitOpen && isDesktopWide;
+  const showPdf = isPdfTab || showSplit;
+
+  document.body.classList.toggle("board-fullscreen-lock", isBoardTab);
+  const bodyShell = document.getElementById("app-body-shell");
+  if (bodyShell) {
+    bodyShell.classList.toggle("overflow-hidden", isBoardTab);
+  }
+
+  if (isPdfTab) {
+    main.className = "hidden";
+    panel.className = `flex flex-col flex-none w-full min-w-0 min-h-0 overflow-hidden ${APP.headerCollapsed ? "pdf-tab-collapsed" : "pdf-tab-open"} bg-slate-100/70 dark:bg-slate-950/60`;
+  } else if (showSplit) {
+    main.className = isBoardTab
+      ? "w-full lg:w-1/2 p-0 pb-16 md:pb-0 min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden"
+      : `w-full lg:w-1/2 p-4 sm:p-6 pb-24 lg:pb-10 min-w-0 ${APP.headerCollapsed ? "lg:max-h-[calc(100dvh-0.5rem)]" : "lg:max-h-[calc(100dvh-5.75rem)]"} lg:overflow-y-auto`;
+    panel.className = `flex flex-col w-full lg:w-1/2 min-w-0 min-h-0 overflow-hidden bg-slate-100/70 dark:bg-slate-950/60 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 lg:sticky ${APP.headerCollapsed ? "lg:top-0 lg:h-[100dvh]" : "lg:top-[90px] lg:h-[calc(100dvh-5.65rem)]"}`;
+  } else {
+    main.className = isBoardTab
+      ? "flex-1 p-0 pb-16 md:pb-0 min-w-0 min-h-0 flex flex-col overflow-hidden"
+      : "flex-1 p-4 sm:p-6 pb-24 md:pb-10 min-w-0";
+    panel.className = "hidden flex-col min-w-0 bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800";
+  }
+
+  if (showPdf) {
+    PDFViewer.ensureRendered(forceRender);
+  } else {
+    PDFViewer.renderHeaderIndicator();
+  }
+}
+
+function togglePdfFromHeader() {
+  const isDesktopWide = window.innerWidth >= 1024;
+  if (isDesktopWide) {
+    if (APP.activeTab === "pdf") {
+      APP.pdfSplitOpen = true;
+      switchTab(APP.lastStudyTab || "overview");
+    } else {
+      APP.pdfSplitOpen = !APP.pdfSplitOpen;
+      syncPdfLayout();
+    }
+  } else {
+    if (APP.activeTab === "pdf") {
+      switchTab(APP.lastStudyTab || "overview");
+    } else {
+      switchTab("pdf");
+    }
+  }
+}
+
+function togglePdfMode() {
+  if (APP.activeTab === "pdf") {
+    APP.pdfSplitOpen = true;
+    switchTab(APP.lastStudyTab || "overview");
+  } else {
+    APP.pdfSplitOpen = false;
+    switchTab("pdf");
+  }
+}
+
+function closePdfSplit() {
+  APP.pdfSplitOpen = false;
+  syncPdfLayout();
+}
+
+async function jumpToPdfPage(pageNum) {
+  const p = Math.max(1, parseInt(pageNum, 10) || 1);
+  if (window.innerWidth >= 1024) {
+    if (APP.activeTab !== "pdf") APP.pdfSplitOpen = true;
+    syncPdfLayout();
+  } else if (APP.activeTab !== "pdf") {
+    switchTab("pdf");
+  }
+
+  if (!APP.currentPdfRecord) {
+    showToast(`Carregue um arquivo PDF para visualizar a página ${p}.`, "info");
+    return;
+  }
+
+  await PDFViewer.ensureRendered();
+  await PDFViewer.goToPage(p, true);
+}
+
+window.addEventListener("resize", () => {
+  syncPdfLayout();
+  PDFViewer.onViewportResized();
+});
+
+/* =========================================================================
+   10. INICIALIZAÇÃO (COMEÇA COMPLETAMENTE VAZIA QUANDO NÃO HÁ DADOS SALVOS)
+========================================================================= */
+async function loadPaperById(paperId) {
+  const paper = await DB.getPaper(paperId);
+  if (!paper) return;
+  let state = await DB.getUserState(paperId);
+  if (!state) {
+    state = defaultUserState(paperId);
+    await DB.saveUserState(state);
+  }
+  APP.currentPaper = paper;
+  APP.currentUserState = state;
+  localStorage.setItem("paperdash-last-paper", paperId);
+  await BoardEditor.loadForCurrentContext();
+  renderHeader();
+  renderNavigation();
+  renderActiveModule();
+}
+
+window.addEventListener("DOMContentLoaded", async () => {
+  initTheme();
+  initSidebar();
+  initHeaderCollapse();
+  if (isNavTabHidden(APP.activeTab)) {
+    const firstVisible = MODULES.find(m => !isNavTabHidden(m.id));
+    if (firstVisible) APP.activeTab = firstVisible.id;
+  }
+  const savedPdfMode = localStorage.getItem("paperdash-pdf-view-mode");
+  if (["scroll", "single", "double"].includes(savedPdfMode)) {
+    APP.pdfViewMode = savedPdfMode;
+  }
+  PDFViewer.bindGestures();
+  try {
+    await DB.open();
+    try {
+      const savedPdf = await DB.getActivePdf();
+      if (savedPdf && savedPdf.data) {
+        APP.currentPdfRecord = savedPdf;
+        await PDFViewer.loadAnnotationsForCurrentPdf();
+      }
+    } catch (pdfErr) {
+      console.warn("Aviso ao restaurar PDF ativo:", pdfErr);
+    }
+    PDFViewer.renderHeaderIndicator();
+
+    const papers = await DB.getAllPapers();
+    if (papers.length) {
+      const lastId = localStorage.getItem("paperdash-last-paper");
+      const initial = papers.find(p => p.paper_id === lastId) || papers[0];
+      await loadPaperById(initial.paper_id);
+    } else {
+      setEmptyWorkspace();
+    }
+  } catch (err) {
+    console.error("Erro ao iniciar IndexedDB:", err);
+    DB.available = false;
+    setEmptyWorkspace();
+    showToast("Rodando em memória (IndexedDB indisponível neste contexto).", "info");
+  }
+
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("./sw.js").catch((swErr) => {
+      console.warn("Aviso ao registrar Service Worker:", swErr);
+    });
+  }
+});

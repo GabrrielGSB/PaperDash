@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="antialiased">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PaperDash — Visualizador Interativo de Estudo</title>
+
+  <!-- PWA & Ícones -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="PaperDash" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+
+  <!-- Fontes locais (Inter + JetBrains Mono) -->
+  <link rel="stylesheet" href="./vendor/fonts/fonts.css" />
+
+  <!-- Tailwind CSS compilado localmente (100% offline) -->
+  <link rel="stylesheet" href="./vendor/tailwind.min.css" />
+
+  <!-- KaTeX local -->
+  <link rel="stylesheet" href="./vendor/katex/katex.min.css" />
+  <script defer src="./vendor/katex/katex.min.js"></script>
+
+  <!-- Mermaid.js local -->
+  <script defer src="./vendor/mermaid/mermaid.min.js"></script>
+
+  <!-- PDF.js local -->
+  <script defer src="./vendor/pdfjs/pdf.min.js"></script>
+
+  <!-- html2canvas local (exportação da Lousa em PNG) -->
+  <script defer src="./vendor/html2canvas/html2canvas.min.js"></script>
+
+
+  <!-- Estilos customizados locais -->
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body
+  class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans min-h-screen flex flex-col selection:bg-brand-500/20 selection:text-brand-700 dark:selection:text-brand-200">
+
+  <!-- ==================== CABEÇALHO FIXO ==================== -->
+  <header id="app-header" data-collapsed="false"
+    class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div id="header-collapsible"
+      class="w-full px-3 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
+      <!-- Esquerda: Logo + Título + Barra de Progresso -->
+      <div class="flex-1 min-w-0 flex flex-col gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div
+            class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0 shadow-sm font-bold text-sm tracking-tight">
+            PD
+          </div>
+          <div class="min-w-0">
+            <h1 id="header-paper-title" class="text-sm sm:text-base font-bold truncate text-slate-900 dark:text-white">
+              PaperDash
+            </h1>
+            <div id="header-paper-meta" class="text-xs text-slate-500 dark:text-slate-400 truncate">
+              Espaço vazio — importe um JSON ou clique em Tutorial
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra de Progresso de Leitura -->
+        <div class="flex items-center justify-between gap-4 text-xs">
+          <div class="flex items-center gap-2 flex-1 max-w-md">
+            <span class="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Progresso:</span>
+            <div class="relative flex-1 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div id="reading-progress-lead"
+                class="absolute inset-y-0 left-0 bg-indigo-300 dark:bg-brand-200/80 rounded-full" style="width: 0%">
+              </div>
+              <div id="reading-progress-bar"
+                class="absolute inset-y-0 left-0 bg-brand-600 dark:bg-brand-500 rounded-full" style="width: 0%">
+              </div>
+            </div>
+            <span id="reading-progress-text" class="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">0%
+              (0/0)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Direita (centralizada verticalmente): Ações Rápidas -->
+      <div class="flex items-center justify-end gap-2.5 sm:gap-3 shrink-0 self-end sm:self-center">
+        <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" class="hidden"
+          onchange="handlePdfFileSelect(event)" />
+
+        <button id="header-pdf-btn" onclick="togglePdfFromHeader()" title="Abrir Leitor de PDF (Split View)"
+          aria-label="Abrir Leitor de PDF" data-active="false" class="nav-icon-3d header-action-3d">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke="none" fill="currentColor" fill-opacity="0.18"
+              d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            <path stroke="none" fill="currentColor" fill-opacity="0.28" d="M13 3.5V9h5.5L13 3.5z" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 3.5V9h5.5M9 13h6M9 17h4" />
+          </svg>
+          <span id="header-pdf-dot"
+            class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"></span>
+        </button>
+
+        <button id="header-library-btn" onclick="openLibraryModal()" title="Biblioteca Local"
+          aria-label="Biblioteca Local" data-active="false" class="nav-icon-3d header-action-3d">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke="none" fill="currentColor" fill-opacity="0.18"
+              d="M12 6.253v13C10.832 18.477 9.246 18 7.5 18s-3.332.477-4.5 1.253v-13C4.168 5.477 5.754 5 7.5 5s3.332.477 4.5 1.253z" />
+            <path stroke="none" fill="currentColor" fill-opacity="0.12"
+              d="M12 6.253v13c1.168-.776 2.754-1.253 4.5-1.253 1.747 0 3.332.477 4.5 1.253v-13C19.832 5.477 18.247 5 16.5 5c-1.746 0-3.332.477-4.5 1.253z" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </button>
+
+        <button id="header-import-btn" onclick="openImportModal()" title="Importar ou Mesclar JSON"
+          aria-label="Importar ou Mesclar JSON" data-active="false" class="nav-icon-3d header-action-3d">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" />
+          </svg>
+        </button>
+
+        <button id="backup-btn" onclick="exportCurrentBackup()" title="Exportar Backup (.json)"
+          aria-label="Exportar Backup (.json)" data-active="false" class="nav-icon-3d header-action-3d">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1H4z" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+        </button>
+
+        <button onclick="openSettingsModal()" id="settings-btn" title="Configurações" aria-label="Configurações"
+          data-active="false" class="nav-icon-3d header-action-3d">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke="none" fill="currentColor" fill-opacity="0.16"
+              d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <button id="header-toggle-btn" onclick="toggleHeaderCollapse()" title="Recolher cabeçalho"
+      aria-label="Recolher cabeçalho" aria-expanded="true"
+      class="absolute left-1/2 -translate-x-1/2 top-full px-3 h-4 rounded-b-lg bg-white/95 dark:bg-slate-900/95 border border-t-0 border-slate-200 dark:border-slate-800 text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 shadow-sm flex items-center justify-center transition">
+      <svg id="header-collapse-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5"
+        viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+      </svg>
+    </button>
+  </header>
+
+  <!-- ==================== CORPO PRINCIPAL (SIDEBAR + CONTEÚDO) ==================== -->
+  <div id="app-body-shell" class="flex-1 w-full flex flex-col md:flex-row min-h-0">
+
+    <!-- Menu Lateral (Desktop) -->
+    <aside id="desktop-sidebar" data-collapsed="false"
+      class="hidden md:flex md:flex-col shrink-0 border-r border-slate-200 dark:border-slate-800 p-4 gap-1.5 bg-white/50 dark:bg-slate-900/30">
+      <div class="flex items-center justify-end mb-1">
+        <button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="Recolher menu lateral"
+          aria-label="Recolher menu lateral" aria-expanded="true"
+          class="w-10 h-9 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition">
+          <svg id="sidebar-collapse-icon" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
+            viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7M18 19l-7-7 7-7" />
+          </svg>
+        </button>
+      </div>
+      <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
+    </aside>
+
+    <!-- Área Dinâmica + Split View PDF -->
+    <div id="workspace-split" class="flex-1 flex flex-col lg:flex-row min-w-0 min-h-0">
+      <main id="main-content" class="flex-1 p-4 sm:p-6 pb-24 md:pb-10 min-w-0">
+        <!-- Renderizado via JS -->
+      </main>
+
+      <section id="pdf-panel"
+        class="hidden flex-col min-w-0 bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800">
+        <div id="pdf-toolbar"
+          class="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex flex-wrap items-center justify-between gap-2 shrink-0">
+        </div>
+        <div class="relative flex-1 min-h-0 flex flex-col">
+          <div id="pdf-viewport"
+            style="touch-action: pan-x pan-y; overflow-anchor: none; -webkit-overflow-scrolling: touch;"
+            class="flex-1 min-h-0 overflow-y-auto overflow-x-auto p-3 sm:p-4 pb-6 space-y-4">
+          </div>
+          <div id="pdf-tap-left"
+            class="pointer-events-none opacity-0 transition-opacity duration-200 absolute left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/70 dark:bg-slate-100/80 text-white dark:text-slate-900 flex items-center justify-center shadow-lg z-20">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </div>
+          <div id="pdf-tap-right"
+            class="pointer-events-none opacity-0 transition-opacity duration-200 absolute right-2.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-slate-900/70 dark:bg-slate-100/80 text-white dark:text-slate-900 flex items-center justify-center shadow-lg z-20">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ==================== POPOVER FLUTUANTE DE SELEÇÃO NO PDF ==================== -->
+  <div id="pdf-selection-popover" onmousedown="event.preventDefault()"
+    class="fixed z-40 hidden items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-xl">
+  </div>
+
+  <!-- ==================== MENU RADIAL DE CONTEXTO (MODO MARCAÇÃO) ==================== -->
+  <div id="pdf-context-menu" data-open="false" onmousedown="event.stopPropagation()"
+    ontouchstart="event.stopPropagation()" class="fixed z-50 hidden">
+  </div>
+  <div id="board-context-menu" data-open="false" onpointerdown="event.stopPropagation()" style="touch-action: none;"
+    class="fixed z-50 hidden touch-none">
+  </div>
+
+  <!-- ==================== NAVEGAÇÃO INFERIOR (MOBILE) ==================== -->
+  <nav id="mobile-nav"
+    class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-8 px-1 py-1.5 shadow-lg">
+    <!-- Renderizado via JS -->
+  </nav>
+
+  <!-- ==================== MODAL: IMPORTAR / MESCLAR JSON ==================== -->
+  <div id="import-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Importar / Mesclar JSON</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Detecta automaticamente <code
+              class="font-mono">init</code>, <code class="font-mono">patch</code> ou <code
+              class="font-mono">backup</code>.</p>
+        </div>
+        <button onclick="closeModal('import-modal')"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <!-- Botões de atalho -->
+        <div class="flex flex-wrap items-center gap-2">
+          <label
+            class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            Carregar arquivo .json
+            <input type="file" accept=".json,application/json" class="hidden" onchange="handleFileUpload(event)" />
+          </label>
+
+          <button onclick="fillTutorialPatch()"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 inline-flex items-center gap-1.5 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            Carregar Patch do Tutorial
+          </button>
+
+          <button onclick="document.getElementById('import-textarea').value=''; clearImportError();"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition">
+            Limpar
+          </button>
+        </div>
+
+        <textarea id="import-textarea" rows="11"
+          placeholder='Cole aqui o bloco JSON gerado pela IA (type: "init", "patch" ou "backup")...'
+          class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none"></textarea>
+
+        <!-- Alerta de erro com botão Auto-escapar LaTeX -->
+        <div id="import-error-box"
+          class="hidden p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 space-y-2">
+          <div class="font-semibold flex items-center gap-1.5">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="import-error-title">Erro ao ler JSON</span>
+          </div>
+          <p id="import-error-msg" class="leading-relaxed"></p>
+          <div id="import-escape-action" class="hidden pt-1">
+            <button onclick="applyAutoEscapeLatex()"
+              class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs transition">
+              Auto-escapar LaTeX (\\) e validar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-2">
+        <button onclick="closeModal('import-modal')"
+          class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+        <button onclick="processImport()"
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Importar
+          / Mesclar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: BIBLIOTECA ==================== -->
+  <div id="library-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Biblioteca Local</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Documentos salvos no IndexedDB deste dispositivo.</p>
+        </div>
+        <button onclick="closeModal('library-modal')"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="library-list" class="p-5 overflow-y-auto space-y-3 flex-1">
+        <!-- Renderizado via JS -->
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button onclick="closeModal('library-modal'); openImportModal();"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">
+            + Importar JSON
+          </button>
+          <button onclick="closeModal('library-modal'); loadTutorial();"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
+            Abrir Tutorial
+          </button>
+        </div>
+        <button onclick="closeModal('library-modal')"
+          class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRMAÇÃO DE EXCLUSÃO ==================== -->
+  <div id="confirm-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+      <h3 class="text-base font-bold text-slate-900 dark:text-white">Excluir documento?</h3>
+      <p id="confirm-modal-text" class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed"></p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('confirm-modal')"
+          class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancelar</button>
+        <button id="confirm-modal-btn"
+          class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition">Excluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIGURAÇÕES DO LEITOR DE PDF ==================== -->
+  <div id="pdf-settings-modal" onclick="if(event.target===this) closeModal('pdf-settings-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Configurações do PDF</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Escolha como as páginas são exibidas no leitor.</p>
+        </div>
+        <button onclick="closeModal('pdf-settings-modal')"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Modo de visualização</div>
+        <div id="pdf-view-mode-options" class="space-y-2.5"></div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end">
+        <button onclick="closeModal('pdf-settings-modal')"
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Concluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: MARCAÇÃO E COMENTÁRIO NO PDF ==================== -->
+  <div id="pdf-highlight-modal" onclick="if(event.target===this) closeModal('pdf-highlight-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 id="pdf-hl-modal-title" class="text-base font-bold text-slate-900 dark:text-white">Marcação no PDF</h2>
+          <p id="pdf-hl-modal-meta" class="text-xs text-slate-500 dark:text-slate-400"></p>
+        </div>
+        <button onclick="closeModal('pdf-highlight-modal')" aria-label="Fechar marcação"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Trecho marcado</div>
+          <p id="pdf-hl-quote"
+            class="text-xs text-slate-700 dark:text-slate-300 italic leading-relaxed max-h-24 overflow-y-auto"></p>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Cor do grifo</div>
+          <div id="pdf-hl-color-picker" class="flex items-center gap-2"></div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="pdf-hl-comment" class="text-xs font-bold uppercase tracking-wider text-slate-400">Comentário
+            (opcional)</label>
+          <textarea id="pdf-hl-comment" rows="3"
+            placeholder="Escreva sua observação, dúvida ou resumo sobre este trecho..."
+            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2">
+        <button id="pdf-hl-delete-btn" onclick="PDFViewer.deleteEditingHighlight()"
+          class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">Excluir</button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button onclick="closeModal('pdf-highlight-modal')"
+            class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+          <button onclick="PDFViewer.saveHighlightModal()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIGURAÇÕES GERAIS ==================== -->
+  <div id="app-settings-modal" onclick="if(event.target===this) closeModal('app-settings-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Configurações</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Personalize a aparência e preferências do PaperDash.</p>
+        </div>
+        <button onclick="closeModal('app-settings-modal')" aria-label="Fechar configurações"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto flex-1">
+        <div class="space-y-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Tema da página</div>
+          <div id="app-theme-options" class="space-y-2.5"></div>
+        </div>
+        <div class="space-y-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Lousa</div>
+          <div id="app-board-options" class="space-y-2.5"></div>
+        </div>
+        <div class="space-y-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Barra lateral esquerda</div>
+          <div id="app-sidebar-visibility-options" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end shrink-0">
+        <button onclick="closeModal('app-settings-modal')"
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Concluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: GRUPOS DO GLOSSÁRIO ==================== -->
+  <div id="glossary-group-modal" onclick="if(event.target===this) closeModal('glossary-group-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 id="glossary-group-modal-title" class="text-base font-bold text-slate-900 dark:text-white">Novo Grupo do
+            Glossário</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Defina o nome do grupo e escolha quais definições
+            pertencem a ele.</p>
+        </div>
+        <button onclick="closeModal('glossary-group-modal')" aria-label="Fechar modal de grupo"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto flex-1">
+        <div class="space-y-1.5">
+          <label for="glossary-group-name-input"
+            class="block text-xs font-bold uppercase tracking-wider text-slate-400">Nome do grupo</label>
+          <input id="glossary-group-name-input" type="text" placeholder="Ex.: Álgebra Linear, Arquitetura, Métricas..."
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none" />
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Definições neste grupo</span>
+            <input id="glossary-group-filter-input" type="text" oninput="renderGlossaryGroupModalItems()"
+              placeholder="Filtrar termos..."
+              class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div id="glossary-group-items-list" class="max-h-60 overflow-y-auto space-y-1.5 pr-1"></div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2">
+        <button id="glossary-group-delete-btn" type="button" onclick="deleteEditingGlossaryGroup()"
+          class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+          Excluir grupo
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('glossary-group-modal')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+          <button type="button" onclick="saveGlossaryGroupModal()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Salvar
+            grupo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PROVA / DEMONSTRAÇÃO DO COFRE TÉCNICO ==================== -->
+  <div id="vault-proof-modal" onclick="if(event.target===this) closeModal('vault-proof-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0 space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="proof-modal-kind" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase"></span>
+            <button id="proof-modal-section-btn" type="button"
+              class="hidden text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline"></button>
+          </div>
+          <h2 id="proof-modal-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Demonstração
+          </h2>
+          <p id="proof-modal-subtitle" class="text-xs text-slate-500 dark:text-slate-400 truncate"></p>
+        </div>
+        <button onclick="closeModal('vault-proof-modal')" aria-label="Fechar prova"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="proof-modal-body" class="p-5 overflow-y-auto space-y-4 flex-1"></div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0">
+        <div id="proof-modal-footer-left" class="flex items-center gap-2"></div>
+        <button onclick="closeModal('vault-proof-modal')"
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EDITAR SEÇÃO ==================== -->
+  <div id="section-edit-modal" onclick="if(event.target===this) closeModal('section-edit-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0 space-y-1">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Editar Seção</h2>
+            <span id="section-edit-id-badge"
+              class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300"></span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Edite o texto mantendo links do glossário e suporte a
+            equações/símbolos em LaTeX (<code class="font-mono">$...$</code> ou <code class="font-mono">$$...$$</code>).
+          </p>
+        </div>
+        <button onclick="closeModal('section-edit-modal')" aria-label="Fechar editor de seção"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div class="space-y-1.5">
+          <label for="section-edit-title"
+            class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Título da
+            Seção</label>
+          <input id="section-edit-title" type="text"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+
+        <div
+          class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX no cursor</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="insertLatexInSectionEditor('$', '$', 'x')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
+              <button type="button" onclick="insertLatexInSectionEditor('$$', '$$', '\\sum_{i=1}^{n} x_i')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$$...$$</button>
+              <button type="button" onclick="insertLatexInSectionEditor('$\\frac{', '}{b}$', 'a')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\frac</button>
+              <button type="button" onclick="insertLatexInSectionEditor('$\\alpha$', '', '')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\alpha</button>
+              <button type="button" onclick="insertLatexInSectionEditor('$\\mathbb{R}^{', '}$', 'd')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\mathbb{R}</button>
+            </div>
+          </div>
+          <div id="section-edit-glossary-wrap"
+            class="hidden pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Termos com explicação ligada (clique para
+              inserir com a grafia exata):</div>
+            <div id="section-edit-glossary-chips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="section-edit-summary"
+            class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Resumo da
+            Seção</label>
+          <textarea id="section-edit-summary" rows="5" onfocus="APP.sectionEditActiveField='section-edit-summary'"
+            oninput="updateSectionEditPreview()"
+            placeholder="Escreva o resumo da seção. Use $...$ para fórmulas na linha ou $$...$$ para blocos..."
+            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="section-edit-keypoints"
+              class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pontos-Chave (um por
+              linha)</label>
+          </div>
+          <textarea id="section-edit-keypoints" rows="4" onfocus="APP.sectionEditActiveField='section-edit-keypoints'"
+            oninput="updateSectionEditPreview()"
+            placeholder="Cada linha vira um ponto-chave. Também aceita LaTeX ($...$) e termos do glossário..."
+            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+        </div>
+
+        <div
+          class="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
+            Pré-visualização (LaTeX & Glossário)</div>
+          <div id="section-edit-preview" class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed space-y-3">
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end gap-2 shrink-0">
+        <button onclick="closeModal('section-edit-modal')"
+          class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+        <button onclick="saveSectionEdit()"
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar
+          alterações</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POPOVER GLOBAL DO GLOSSÁRIO ==================== -->
+  <div id="glossary-popover"
+    class="fixed z-[60] hidden max-w-xs w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-4 space-y-2">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <span id="pop-kind"
+          class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide mb-1"></span>
+        <div id="pop-term" class="font-bold text-sm text-slate-900 dark:text-white"></div>
+        <div id="pop-display" class="text-xs text-slate-500 dark:text-slate-400"></div>
+      </div>
+      <button onclick="hideGlossaryPopover()"
+        class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <p id="pop-meaning" class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed"></p>
+    <div id="pop-footer"
+      class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]"></div>
+  </div>
+
+  <!-- ==================== CONTAINER DE TOASTS EM CASCATA ==================== -->
+  <div id="toast-container" aria-live="polite" onmouseenter="ToastManager.pause()" onmouseleave="ToastManager.resume()"
+    class="fixed bottom-20 md:bottom-5 right-4 z-[60] flex flex-col items-end max-w-sm w-[calc(100vw-2rem)] pointer-events-none">
+  </div>
+
+
+  <!-- ==================== SCRIPTS MODULARES ==================== -->
+  <script defer src="./js/tutorial-data.js"></script>
+  <script defer src="./js/app.js"></script>
+  <script defer src="./js/pdf-viewer.js"></script>
+  <script defer src="./js/board-editor.js"></script>
+</body>
+
+</html>

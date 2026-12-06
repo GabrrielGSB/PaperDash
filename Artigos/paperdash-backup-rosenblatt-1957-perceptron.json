@@ -1,0 +1,501 @@
+{
+  "type": "backup",
+  "schema_version": "1.0",
+  "exported_at": "2026-12-05T15:47:02.667Z",
+  "paper_data": {
+    "schema_version": "1.0",
+    "type": "init",
+    "paper_id": "rosenblatt-1957-perceptron",
+    "meta": {
+      "title": "The Perceptron: A Perceiving and Recognizing Automaton (Project PARA)",
+      "authors": [
+        "Frank Rosenblatt"
+      ],
+      "year": 1957,
+      "venue": "Cornell Aeronautical Laboratory, Inc. — Report No. 85-460-1",
+      "tags": [
+        "perceptron",
+        "photoperceptron",
+        "reconhecimento-de-padroes",
+        "aprendizado-estatistico",
+        "redes-neurais-classicas"
+      ],
+      "reproducibility": {
+        "has_code": false,
+        "has_dataset": false,
+        "notes": "Relatório técnico de viabilidade de 1957 propondo a construção de um protótipo eletrônico/eletromecânico (Project PARA); não disponibiliza código-fonte nem dataset digital. Observação sobre a fonte: o PDF digitalizado não possui camada de texto OCR indexável nas páginas finais, portanto valores numéricos da Tabela 1 e derivações completas do Apêndice I não foram inferidos."
+      }
+    },
+    "overview": {
+      "tldr": "O relatório introduz o conceito do perceptron (com foco no photoperceptron de estímulo momentâneo), um autômato baseado em princípios probabilísticos capaz de aprender a reconhecer e generalizar padrões visuais sem armazenar uma biblioteca exaustiva de gabaritos. A arquitetura organiza-se em pontos sensoriais (S-points), unidades de associação (A-units) com conexões excitatórias e inibitórias, e unidades de resposta (R-units) treinadas por reforço seletivo sob resposta forçada.",
+      "problem": "Computadores digitais e analógicos determinísticos dependiam de procedimentos analíticos rígidos ou de grandes bibliotecas de figuras de referência para reconhecer um mesmo objeto sob diferentes posições, tamanhos, orientações e fundos, o que se tornava economicamente inviável em memória e incapaz de generalizar pela experiência.",
+      "core_idea": "Substituir regras determinísticas por uma rede estocástica de larga população onde subconjuntos sobrepostos de A-units conectam padrões de entrada a respostas; cada coocorrência entre um estímulo e uma resposta incrementa o valor agregado do subconjunto ativo, elevando a probabilidade futura da resposta correta.",
+      "contributions": [
+        "Proposta formal do perceptron como sistema probabilístico de percepção, associação e generalização de estímulos inspirado no cérebro biológico.",
+        "Especificação arquitetural de um photoperceptron em três camadas (S-points, A-units e R-units) com matrizes de conexão estruturadas (Fig. 4) e distinção entre perceptrons de estímulo momentâneo e de padrão temporal.",
+        "Justificativa conceitual do papel indispensável das conexões negativas (inibitórias) de S-points para A-units para distinguir partes e todos de padrões complexos e tamanhos de áreas iluminadas.",
+        "Introdução de critérios probabilísticos de desempenho e análise de sobreposição $P$ entre populações de A-units ativadas por estímulos distintos."
+      ],
+      "assumptions": [
+        "Os conjuntos de A-units que transmitem impulsos às respostas são grandes o suficiente para garantir um subconjunto não nulo ativo para qualquer padrão de estímulo apresentado.",
+        "Amostras aleatórias de um conjunto de transposição $T$ apresentadas durante o treinamento por resposta forçada são representativas das transformações futuras do mesmo conceito.",
+        "A confiabilidade emerge estatisticamente da média sobre grandes populações de elementos, aceitando uma probabilidade intrínseca de erro em casos individuais."
+      ],
+      "limitations": [
+        "Aceita explicitamente uma penalidade inerente aos métodos estatísticos: sempre há probabilidade não nula de resposta incorreta em um caso particular.",
+        "A conectividade de S-points para A-units é fixa e não adaptativa, limitando a capacidade de aprender características hierárquicas arbitrárias em comparação com redes multicamadas treinadas fim a fim.",
+        "O foco do relatório restringe-se ao photoperceptron de estímulo momentâneo, deixando sequências temporais apenas como distinção conceitual.",
+        "Não apresenta experimentos empíricos completos em hardware já construído, tratando-se de estudo teórico e de viabilidade técnica e econômica para guiar a construção do protótipo.",
+        "O reforço seletivo baseado apenas em coocorrência positiva sofre interferência estatística (crosstalk) proporcional à comunalidade $P_c$ entre subconjuntos de A-units e não aplica penalização direcional por erro como os algoritmos modernos de gradiente.",
+        "Matematicamente limitado a decisões linearmente separáveis em camada adaptativa única (incapaz de computar XOR, paridade ou propriedades topológicas globais como conectividade com campos receptivos finitos, conforme demonstrado por Minsky e Papert em 1969)."
+      ],
+      "argument_map_mermaid": "flowchart TD\n  A[\"1. Estímulo óptico na câmera de TV (S-points)\"] --> B[\"2. Matriz S-A com conexões +1, -1 e 0\"]\n  B --> C[\"3. Subconjunto ativo de A-units (populações sobrepostas)\"]\n  C --> D[\"4. Matriz A-R com excitação (1) e inibição R-A (x)\"]\n  D --> E[\"5. R-units medem valor médio das A-units ativas\"]\n  E --> F[\"6. Resposta forçada gera reforço seletivo no treino\"]\n  F --> C"
+    },
+    "glossary": [
+      {
+        "id": "g_para",
+        "kind": "acronym",
+        "term": "PARA",
+        "display": "Project PARA (Perceiving and Recognizing Automaton)",
+        "meaning": "Projeto de pesquisa interna do Cornell Aeronautical Laboratory que originou a proposta técnica e econômica do perceptron em 1957.",
+        "first_seen": "sec_1"
+      },
+      {
+        "id": "g_photoperceptron",
+        "kind": "concept",
+        "term": "photoperceptron",
+        "display": "Photoperceptron",
+        "meaning": "Variante de perceptron projetada especificamente para receber padrões ópticos ou visuais como entrada, por exemplo via câmera de TV.",
+        "first_seen": "sec_1"
+      },
+      {
+        "id": "g_transposition_set",
+        "kind": "symbol",
+        "term": "T",
+        "display": "Conjunto de transposição",
+        "meaning": "Classe de equivalência que reúne todos os padrões de estímulo no raster óptico (S-points) correspondentes a um mesmo objeto ou conceito sob transformações como translação 2D, mudança de escala, rotação 3D e variações de fundo.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_s_point",
+        "kind": "acronym",
+        "term": "S-points",
+        "display": "Sensory Points (Pontos Sensoriais)",
+        "meaning": "Elementos de entrada no raster óptico que captam pontos iluminados do estímulo e enviam sinais excitatórios (+1) ou inibitórios (-1) às A-units.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_a_unit",
+        "kind": "acronym",
+        "term": "A-units",
+        "display": "Association Units (Unidades de Associação)",
+        "meaning": "Unidades intermediárias organizadas em conjuntos (A-sets) cujo valor agregado é reforçado quando um estímulo e uma resposta ocorrem simultaneamente.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_r_unit",
+        "kind": "acronym",
+        "term": "R-units",
+        "display": "Response Units (Unidades de Resposta)",
+        "meaning": "Unidades de saída que medem o valor médio (ou soma) das A-units ativas conectadas a elas para emitir o sinal de reconhecimento e enviar inibição de retorno (x) às A-units fora de seu subconjunto.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_overlap_p",
+        "kind": "symbol",
+        "term": "P",
+        "display": "Proporção de sobreposição de A-units",
+        "meaning": "Fração de elementos de associação que respondem a um estímulo e que também respondem a um segundo estímulo (por exemplo, $P = 0.5$ para dois estímulos independentes que ativam 50% das A-units cada).",
+        "first_seen": "sec_3"
+      },
+      {
+        "id": "g_na",
+        "kind": "symbol",
+        "term": "N_A",
+        "display": "Número de A-units por R-unit",
+        "meaning": "Quantidade de unidades de associação conectadas a cada unidade de resposta, parâmetro usado no cálculo probabilístico de desempenho $P_a$ no Apêndice I.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_v_value",
+        "kind": "symbol",
+        "term": "v",
+        "display": "Variável estocástica de valor de saída",
+        "meaning": "Variável estocástica que representa o valor de saída (peso/estado acumulado) de uma unidade de associação quando excitada acima de seu limiar.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_conjunto_transposicao",
+        "kind": "concept",
+        "term": "conjunto de transposição",
+        "display": "Conjunto de transposição (T)",
+        "meaning": "Conjunto de todas as configurações sensoriais equivalentes de uma mesma classe perceptiva (ex.: todas as projeções possíveis de um quadrado no campo visual) que devem acionar a mesma R-unit.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_asr",
+        "kind": "symbol",
+        "term": "A_{s.r}",
+        "display": "Subconjunto de A-units estímulo-resposta",
+        "meaning": "Subconjunto de unidades de associação ativadas pelo padrão de estímulo $s$ e conectadas à unidade de resposta $r$ (por exemplo, $A_{1.2}$ conecta o estímulo $S_1$ à resposta $R_2$, enquanto $A_{1,2.2}$ representa a interseção ativada por $S_1$ e $S_2$ ligada a $R_2$).",
+        "first_seen": "sec_3"
+      },
+      {
+        "id": "g_reforco_seletivo",
+        "kind": "concept",
+        "term": "reforço seletivo",
+        "display": "Reforço seletivo (Selective Reinforcement)",
+        "meaning": "Mecanismo de aprendizado no qual apenas o subconjunto de A-units que permanece ativo após a supressão competitiva (efeito flip-flop) recebe incremento em seu valor de saída $v$, deixando inalteradas as unidades suprimidas.",
+        "first_seen": "sec_3"
+      },
+      {
+        "id": "g_pc",
+        "kind": "symbol",
+        "term": "P_c",
+        "display": "Comunalidade (sobreposição entre conjuntos A)",
+        "meaning": "Proporção de elementos de associação ativados por um estímulo que também respondem a um segundo estímulo (por exemplo, $P_c = 0.5$ quando dois estímulos independentes ativam 50% das A-units cada), governando a interação estatística entre associações.",
+        "first_seen": "sec_3"
+      }
+    ],
+    "sections": [
+      {
+        "id": "sec_1",
+        "order": 1,
+        "page": 4,
+        "title": "I. Introduction",
+        "summary": "Apresenta o desafio de construir máquinas capazes de percepção, formação de conceitos e generalização a partir da experiência, contrapondo a abordagem probabilística do perceptron aos métodos determinísticos tradicionais.",
+        "key_points": [
+          "Define o requisito central de associação e generalização de estímulos sob mudanças de orientação, tamanho, cor, transformação e fundo.",
+          "Argumenta que a memória deve ter muito menos unidades funcionais do que o número de formas armazenadas e categorizar objetos diretamente sem varrer bibliotecas de referência.",
+          "Introduz os termos perceptron, photoperceptron e a distinção entre perceptrons de estímulo momentâneo e de padrão temporal.",
+          "Propõe a construção de um protótipo de photoperceptron de estímulo momentâneo no âmbito do projeto PARA para validar a viabilidade técnica e servir como ferramenta de pesquisa."
+        ],
+        "deep_dive": []
+      },
+      {
+        "id": "sec_2",
+        "order": 2,
+        "page": 6,
+        "title": "II. General Description of a Photoperceptron",
+        "summary": "Descreve o photoperceptron primeiro como caixa-preta (câmera de TV na entrada e luzes de sinal ou impressora na saída) e depois detalha sua organização interna em matrizes de conexão S-A e A-R.",
+        "key_points": [
+          "Formaliza o conceito de conjunto de transposição $T$, reunindo todos os padrões iluminados no raster considerados equivalentes para um mesmo percepto (como quadrado ou círculo).",
+          "Explica o treinamento supervisionado por resposta forçada: apresenta-se uma amostra aleatória de transformações de cada forma enquanto se mantém ligada a luz da resposta correspondente.",
+          "Reconhece que o preço dos princípios estatísticos é uma probabilidade intrínseca de erro em qualquer caso individual.",
+          "Define as regras das matrizes S-A e A-R: igual número de entradas positivas e negativas por coluna em S-A, permutações únicas por coluna/linha, e preenchimento dos elementos não excitatórios em A-R com inibição absoluta $x$ de R para A.",
+          "Observa que a rede de entrada das R-units pode somar ou tirar a média dos impulsos recebidos, sendo o cálculo de média preferível."
+        ],
+        "deep_dive": [
+          {
+            "id": "dd_sec2_1",
+            "title": "Análise da Fig. 4 — Matriz de Conexões (p. -8-)",
+            "content": "A Fig. 4 exemplifica um perceptron com três conjuntos binários de resposta ($R_I$, $R_{II}$ e $R_{III}$, cada um com estados 0 e 1), 10 S-points e três blocos de 6 A-units ($A_I$, $A_{II}$ e $A_{III}$).\n\nCada coluna da matriz S-A possui exatamente 3 conexões positivas (+1) e 3 negativas (-1), com zeros nas demais posições. Cada conjunto de A-units conecta-se exclusivamente ao seu respectivo conjunto de R-units.\n\nNas submatrizes A-R, exatamente 4 A-units enviam conexões excitatórias (1) para cada unidade de resposta, enquanto as 2 posições restantes recebem o símbolo x, indicando inibição absoluta de retorno da R-unit para aquelas A-units."
+          },
+          {
+            "id": "dd_sec2_2",
+            "title": "Aprofundamento — O Conjunto de Transposição T e o Paralelo com o SOTA",
+            "content": "1) O problema geométrico da percepção: um mesmo objeto físico (como um quadrado ou círculo) gera padrões de ativação completamente diferentes nos S-points conforme sua posição no raster, tamanho, ângulo de rotação ou fundo. Rosenblatt define o conjunto de transposição $T$ como a coleção de todos esses padrões ópticos que devem ser considerados equivalentes para uma dada resposta.\n\n2) Aprendizado por amostragem estatística: em vez de armazenar todos os elementos de $T$ em uma biblioteca determinística de gabaritos, o photoperceptron recebe uma amostra aleatória de padrões de $T$ durante o treino com resposta forçada. Como transformações vizinhas ativam subconjuntos parcialmente sobrepostos de A-units, o reforço seletivo eleva a probabilidade de a R-unit correta disparar mesmo diante de elementos de $T$ nunca vistos.\n\n3) Paralelo com o SOTA atual: a definição de $T$ como classe de equivalência sob transformações continua válida e corresponde hoje às órbitas de grupos de simetria e variedades invariantes no espaço de entrada. Contudo, o mecanismo mudou: em vez de depender apenas de sobreposição estatística em conexões S-A fixas (que falha quando um objeto pequeno se desloca para regiões disjuntas da tela), modelos modernos combinam Data Augmentation (amostragem explícita de transformações de $T$) com equivariância estrutural (como compartilhamento de pesos em CNNs) e aprendizado autossupervisionado em espaço latente (como DINOv2 e I-JEPA)."
+          }
+        ]
+      },
+      {
+        "id": "sec_3",
+        "order": 3,
+        "page": 15,
+        "title": "III. Principles of Stimulus Discrimination",
+        "summary": "Explica a lógica estocástica de operação do sistema de associação, o papel das conexões inibitórias na discriminação entre partes e todos, e a mecânica de sobreposição entre subconjuntos de A-units.",
+        "key_points": [
+          "Cada coocorrência de um padrão de estímulo e uma resposta incrementa o valor agregado do subconjunto de A-units que os conecta (reforço seletivo).",
+          "O sistema de associação funciona como populações sobrepostas de pontos cujas médias dos elementos ativos são medidas pelas R-units.",
+          "Sem impulsos negativos dos S-points, um padrão grande e complexo sempre ativaria todas as A-units de seus subpadrões internos, inviabilizando associações independentes entre parte e todo ou discriminação de tamanho.",
+          "Ilustra o cálculo de sobreposição $P$ com dois estímulos não relacionados que ativam 50% das A-units cada ($P = 0.5$), mostrando como o reforço seletivo aumenta a probabilidade de repetição da resposta associada."
+        ],
+        "deep_dive": [
+          {
+            "id": "dd_sec3_1",
+            "title": "Por que conexões inibitórias S-A são essenciais?",
+            "content": "Se existissem apenas conexões excitatórias dos S-points para as A-units, qualquer padrão óptico maior que contivesse um subpadrão menor ativaria inevitavelmente todo o conjunto de A-units ativado pela parte.\n\nAo incluir impulsos negativos (inibitórios), pontos adicionais iluminados no padrão maior podem suprimir unidades que disparavam para a parte isolada. Assim, o conjunto de A-units da parte contém membros inibidos quando o todo é apresentado, permitindo ao sistema aprender respostas independentes para partes, todos e áreas de diferentes tamanhos."
+          },
+          {
+            "id": "dd_sec3_2",
+            "title": "Aprofundamento — Mecânica do Reforço Seletivo e Efeito Flip-Flop (pp. -13- a -14-)",
+            "content": "1) Notação de subconjuntos $A_{s.r}$: Rosenblatt denota por $A_{s.r}$ o conjunto de A-units ativadas pelo estímulo $s$ que transmitem impulsos à resposta $r$. Subscritos compostos indicam interseções: em um sistema com 2 estímulos aleatórios (cada um ativando 50% das A-units) e 2 respostas, subconjuntos como $A_{1.2}$ cobrem 25% das unidades, enquanto interseções como $A_{1,2.1}$ e $A_{1,2.2}$ cobrem 12.5% cada, gerando comunalidade $P_c = 0.5$.\n\n2) Competição flip-flop e supressão: quando $S_1$ é apresentado, tanto $A_{1.1}$ quanto $A_{1.2}$ enviam sinais a $R_1$ e $R_2$. Graças à realimentação inibitória absoluta das R-units, o sistema opera como um flip-flop: se $A_{1.2}$ tiver valor médio maior (ou se $R_2$ for forçada), $R_2$ torna-se dominante, suprime $R_1$ e silencia todas as A-units que não contribuem para $R_2$.\n\n3) Atualização seletiva e interação estatística: enquanto $R_2$ domina, apenas as unidades ativas em $A_{1.2}$ (incluindo $A_{1,2.2}$, $A_{1.1,2}$ e $A_{1,2.1,2}$) acumulam incremento em seu valor $v$, enquanto os subconjuntos suprimidos ficam intactos. Como efeito colateral, quando $S_2$ é apresentado depois, ele reativa as unidades compartilhadas $A_{1,2.2}$, carregando parte do ganho para $A_{2.2}$ e criando interação estatística entre associações (quantificada na Equação 5 do Apêndice I)."
+          },
+          {
+            "id": "dd_sec3_3",
+            "title": "Comparativo Histórico — Limites Formais e Evolução para o Deep Learning",
+            "content": "1) O que foi provado matematicamente contra o modelo clássico: a inferioridade expressiva do Perceptron de camada única adaptativa não é apenas empírica, mas formal. Minsky e Papert (1969) provaram que um único hiperplano não resolve funções não linearmente separáveis como XOR e paridade, e que predicados topológicos globais (como verificar se uma figura na retina é conexa ou desconexa) exigem unidades com campos receptivos ilimitados conforme a imagem cresce. Além disso, o aprendizado iterativo pode exigir número exponencial de passos no pior caso, e no photoperceptron de 1957 as conexões S-A são fixas, impedindo a aprendizagem de extratores de características intermediárias.\n\n2) Por que os métodos atuais são superiores na prática: arquiteturas contemporâneas empilham múltiplas camadas com não linearidades diferenciáveis treinadas fim a fim por backpropagation e otimizadores baseados em gradiente (como AdamW), garantindo aproximação universal e aprendizado de representações hierárquicas. Somam-se a isso vieses indutivos estruturais — como equivariância espacial em CNNs, autoatenção em Transformers e modelos de espaço de estado (SSMs) — que resolvem tarefas complexas de visão e linguagem intratáveis para o autômato de 1957.\n\n3) Onde os princípios de 1957 permanecem válidos no SOTA: em problemas linearmente separáveis de baixa dimensão, classificadores lineares convergem com custo computacional e energético muito menor que redes profundas. Estruturalmente, cada unidade densa de um MLP ou Transformer preserva a soma ponderada linear de Rosenblatt, enquanto a combinação de projeções fixas esparsas com saída treinável sobrevive em Random Features e Reservoir Computing, e pesos ternários $\\{-1, 0, +1\\}$ inspiram quantização sub-byte e hardware neuromórfico."
+          }
+        ]
+      },
+      {
+        "id": "sec_4",
+        "order": 4,
+        "title": "Appendix I — Equações Básicas e Avaliação Probabilística (Escopo Parcial)",
+        "summary": "Seção referenciada na Seção III que reúne as equações matemáticas fundamentais do modelo probabilístico, incluindo o cálculo de $P_a$ em função de $N_A$ (Equação 5 e Tabela 1).",
+        "key_points": [
+          "A Seção III delega explicitamente todas as derivações algébricas das equações básicas ao Apêndice I.",
+          "Define o limiar de ativação como a soma algébrica dos pulsos de entrada necessária para evocar uma saída e a variável estocástica $v$ como o valor de saída da unidade.",
+          "Utiliza a Equação 5 para computar probabilidades $P_a$ em função do número $N_A$ de A-units conectadas a cada R-unit (resultados tabulados na Tabela 1 do relatório original, cujas páginas digitalizadas não puderam ser lidas integralmente neste carregamento)."
+        ],
+        "deep_dive": []
+      }
+    ],
+    "technical_vault": [
+      {
+        "id": "def_connection_matrix",
+        "kind": "definition",
+        "label": "Definição — Matriz de Conexões S-A e A-R (Fig. 4)",
+        "section_ref": "sec_2",
+        "latex": "w_{S \\to A} \\in \\{-1, 0, +1\\}, \\quad w_{A \\leftrightarrow R} \\in \\{0, 1, x\\}",
+        "intuition": "A rede separa o papel de extração fixa de características (onde cada A-unit combina igual número de pontos iluminados excitatórios e inibitórios) do papel de decisão e competição entre respostas (onde cada R-unit recebe sinais de seu conjunto de A-units e inibe absolutamente as unidades associadas às respostas concorrentes).",
+        "formal_notes": "Formalização direta da legenda da Fig. 4 (p. -8-): 1 indica conexão positiva (S para A ou A para R), -1 indica conexão negativa (S para A), x indica conexão inibitória absoluta (R para A) e 0 indica ausência de conexão. Cada A-unit tem número igual de entradas positivas e negativas (3 e 3 no exemplo), com permutações únicas por coluna em S-A e por linha em A-R.",
+        "related_glossary_ids": [
+          "g_s_point",
+          "g_a_unit",
+          "g_r_unit"
+        ]
+      },
+      {
+        "id": "alg_forced_learning",
+        "kind": "algorithm",
+        "label": "Protocolo — Aprendizado por Resposta Forçada e Reforço Seletivo",
+        "section_ref": "sec_2",
+        "intuition": "Para ensinar conceitos como quadrado e círculo, mostra-se ao photoperceptron uma sequência de variações de cada forma enquanto se força a saída correta; cada apresentação aumenta o peso coletivo das A-units coincidentemente ativas, fazendo com que novas instâncias da mesma classe ativem a resposta certa com alta probabilidade.",
+        "formal_notes": "1) Amostrar aleatoriamente um padrão do conjunto de transposição $T$ associado à classe alvo. 2) Apresentar o estímulo aos S-points enquanto se força a R-unit desejada (ex.: manter a Luz 1 acesa para quadrados). 3) Incrementar o valor agregado (variável estocástica $v$) do subconjunto de A-units que conectam simultaneamente aquele estímulo àquela resposta. 4) Na fase de teste, apresentar um novo estímulo e deixar vencer a R-unit com maior valor médio nas A-units ativas conectadas a ela.",
+        "related_glossary_ids": [
+          "g_photoperceptron",
+          "g_transposition_set",
+          "g_a_unit",
+          "g_r_unit",
+          "g_v_value"
+        ]
+      },
+      {
+        "id": "def_inhibitory_discrimination",
+        "kind": "definition",
+        "label": "Princípio — Inibição S-para-A na Discriminação Parte vs. Todo",
+        "section_ref": "sec_3",
+        "intuition": "Se a rede só somasse sinais positivos, ver uma figura grande acionaria obrigatoriamente tudo o que uma peça pequena acionaria, confundindo tamanhos e partes com o todo. Conexões negativas garantem que iluminar mais pontos possa desligar unidades específicas da parte, criando assinaturas neurais distintas.",
+        "formal_notes": "Estabelecido na Seção III (p. -12-): a inclusão de uma proporção de impulsos inibitórios (-1) a partir dos S-points garante que o subconjunto de A-units que responde a uma parte contenha membros inibidos quando o todo maior é apresentado, preservando a capacidade de formar associações independentes.",
+        "related_glossary_ids": [
+          "g_s_point",
+          "g_a_unit"
+        ]
+      },
+      {
+        "id": "def_overlap_stochastic",
+        "kind": "definition",
+        "label": "Critério — Sobreposição P e Média de Populações Ativas",
+        "section_ref": "sec_3",
+        "latex": "P = 0.5 \\quad (\\text{dois estímulos independentes ativando } 50\\% \\text{ das A-units})",
+        "intuition": "Dois padrões diferentes compartilham algumas A-units por acaso (sobreposição $P$), mas cada padrão também ativa unidades exclusivas. Como cada R-unit mede a média das unidades ativas ligadas a ela, o reforço seletivo desloca a média do subconjunto reforçado acima da média global do sistema.",
+        "formal_notes": "No exemplo da Seção III (p. -13-), para um sistema binário com dois estímulos aleatórios não relacionados ativando 50% das A-units cada, a proporção de sobreposição é $P = 0.5$. O cálculo analítico de probabilidade de acerto $P_a$ depende do número $N_A$ de A-units conectadas a cada R-unit via Equação 5 do Apêndice I.",
+        "related_glossary_ids": [
+          "g_a_unit",
+          "g_r_unit",
+          "g_overlap_p",
+          "g_na"
+        ]
+      },
+      {
+        "id": "def_transposition_set",
+        "kind": "definition",
+        "label": "Definição — Conjunto de Transposição T (Seção II)",
+        "section_ref": "sec_2",
+        "latex": "T = \\{ S^{(1)}, S^{(2)}, \\dots \\} \\mapsto R_j",
+        "intuition": "Um conceito visual como quadrado não é um único desenho fixo na retina, mas uma família inteira de variações (deslocadas, ampliadas ou rotacionadas). O conjunto $T$ agrupa todas essas variantes que devem produzir o mesmo rótulo de saída $R_j$.",
+        "formal_notes": "Definido na Seção II como o conjunto de padrões iluminados no raster de S-points tratados como equivalentes para um percepto. O treinamento ocorre por amostragem aleatória de elementos de $T$ sob resposta forçada da unidade $R_j$, generalizando por sobreposição de populações de A-units ativas.",
+        "related_glossary_ids": [
+          "g_transposition_set",
+          "g_conjunto_transposicao",
+          "g_s_point",
+          "g_a_unit",
+          "g_r_unit"
+        ]
+      },
+      {
+        "id": "alg_selective_reinforcement",
+        "kind": "algorithm",
+        "label": "Mecanismo — Reforço Seletivo por Efeito Flip-Flop (Seção III)",
+        "section_ref": "sec_3",
+        "latex": "A_{1.2} \\text{ dominante} \\implies A_{1.1} \\text{ suprimido} \\implies \\Delta v(A_{1.2}) > 0, \\quad \\Delta v(A_{1.1}) = 0",
+        "intuition": "O aprendizado não altera a rede inteira de uma vez: primeiro as respostas competem até que uma vença e apague as vias concorrentes; em seguida, apenas a ponte neural que permaneceu acesa entre o estímulo atual e a resposta vencedora tem seu peso reforçado.",
+        "formal_notes": "Descrito na Seção III (pp. -13- e -14-): dado $S_1$, ativam-se $A_{1.1}$ e $A_{1.2}$. Prevalecendo $R_2$, apenas o subconjunto $A_{1.2}$ (contendo $A_{1,2.2}$, $A_{1.1,2}$ e $A_{1,2.1,2}$) permanece ativo e acumula incrementos em $v$, elevando a probabilidade futura de $R_2$ diante de $S_1$, mas também enviesando $A_{2.2}$ via interseção $A_{1,2.2}$.",
+        "related_glossary_ids": [
+          "g_asr",
+          "g_reforco_seletivo",
+          "g_pc",
+          "g_a_unit",
+          "g_r_unit",
+          "g_v_value"
+        ]
+      },
+      {
+        "id": "eq_discrimination_pd",
+        "kind": "equation",
+        "label": "Equação 5 — Probabilidade de Discriminação Correta (Apêndice I)",
+        "section_ref": "sec_3",
+        "latex": "Z = \\frac{1 - P_c}{\\sigma_d}, \\qquad \\sigma_d = \\sqrt{\\frac{2 N_s}{N_d}(P_a^3 - P_a^4)}",
+        "intuition": "Quanto menor a sobreposição $P_c$ entre as populações de A-units ativadas por dois estímulos e maior o número $N_d$ de unidades no subconjunto reforçado, maior é o escore normal $Z$ e mais confiável se torna a discriminação entre as duas respostas.",
+        "formal_notes": "Equação 5 do Apêndice I (p. -22-): $P_d$ é a área sob a curva normal de $-\\infty$ até $+Z$, onde $P_c$ é a comunalidade entre os dois conjuntos A discriminados, $P_a$ é a proporção esperada de A-units ativadas por estímulos aleatórios (Equações 1 e 2), $N_d$ é o tamanho do subconjunto ativo conectado à resposta e $N_s$ é o número de estímulos associados a cada resposta.",
+        "related_glossary_ids": [
+          "g_pc",
+          "g_a_unit",
+          "g_r_unit"
+        ]
+      }
+    ],
+    "results": {
+      "setup": "Estudo teórico e de viabilidade (Project PARA) sem resultados experimentais de hardware construído. A avaliação no relatório combina análise qualitativa frente a procedimentos analíticos em computadores convencionais e cálculos analíticos de probabilidade $P_a$ em função de $N_A$ (Tabela 1, computada pela Equação 5 do Apêndice I).",
+      "comparisons": [
+        {
+          "method": "Photoperceptron (Proposto — Project PARA)",
+          "metric_name": "Abordagem de Generalização",
+          "value": "Estocástica / Associativa",
+          "notes": "Aprende classes de transposição $T$ por reforço seletivo em populações de A-units, exigindo menos unidades funcionais do que o total de formas reconhecíveis, ao custo de probabilidade intrínseca de erro."
+        },
+        {
+          "method": "Computadores Digitais/Analógicos Determinísticos",
+          "metric_name": "Abordagem de Generalização",
+          "value": "Analítica / Biblioteca de Referência",
+          "notes": "Citados na Seção I como limitados para reconhecer objetos sob ângulos e posturas arbitrários sem armazenar bibliotecas extensas de figuras de referência."
+        }
+      ],
+      "critical_takeaway": "O relatório é um marco conceitual ao propor aprendizado estatístico e generalização distribuída, mas apresenta apenas argumentos probabilísticos sob hipóteses de independência e grande população (sem resultados empíricos em dados reais no texto avaliado). Além disso, manter a camada S-A fixa e usar reforço puramente correlacional impede o sistema de aprender características intermediárias complexas — limitação que só seria superada décadas depois por redes multicamadas treinadas por backpropagation."
+    },
+    "flashcards": [
+      {
+        "id": "fc_1",
+        "level": "conceito",
+        "section_ref": "sec_2",
+        "question": "O que é o conjunto de transposição $T$ no photoperceptron e qual penalidade Rosenblatt reconhece ao usar princípios estatísticos para reconhecê-lo?",
+        "answer": "O conjunto de transposição $T$ é o conjunto de todos os padrões de estímulo no raster que representam formas equivalentes de um mesmo conceito (ex.: translações ou rotações de uma figura). A penalidade assumida pelo design estatístico é a existência de uma probabilidade intrínseca de emitir uma resposta errada em qualquer caso particular."
+      },
+      {
+        "id": "fc_2",
+        "level": "conceito",
+        "section_ref": "sec_3",
+        "question": "Por que o photoperceptron exige conexões negativas (inibitórias) dos S-points para as A-units?",
+        "answer": "Sem conexões inibitórias, um padrão visual complexo e grande sempre ativaria todas as A-units ativadas por seus subpadrões internos. A inibição garante que unidades responsivas a uma parte possam ser silenciadas na presença do todo, permitindo discriminar tamanhos e associar partes e todos de forma independente."
+      },
+      {
+        "id": "fc_3",
+        "level": "aplicacao",
+        "section_ref": "sec_2",
+        "question": "Na Matriz de Conexões da Fig. 4 (p. -8-), qual a diferença funcional entre o valor -1 e o símbolo x?",
+        "answer": "O valor -1 representa uma conexão inibitória fixa na direção S-points para A-units (entrando na soma algébrica comparada ao limiar da A-unit). Já o símbolo x aparece nas submatrizes A-R e representa uma conexão inibitória absoluta de retorno das R-units para as A-units do mesmo conjunto que não enviam excitação para aquela resposta."
+      },
+      {
+        "id": "fc_4",
+        "level": "critica",
+        "section_ref": "sec_3",
+        "question": "Quais limitações estruturais da arquitetura S-A-R de 1957 tornam o photoperceptron insuficiente frente ao Deep Learning moderno?",
+        "answer": "Primeiro, as conexões S-A são fixas (não aprendidas por gradiente), impedindo a descoberta automática de representações hierárquicas. Segundo, o aprendizado baseia-se em reforço correlacional estocástico sem correção global de erro em múltiplas camadas, e a competição entre respostas usa inibição absoluta rígida (x) em vez de funções diferenciáveis."
+      },
+      {
+        "id": "fc_5",
+        "level": "conceito",
+        "section_ref": "sec_2",
+        "question": "De que maneira o photoperceptron consegue generalizar para elementos inéditos do conjunto de transposição $T$ sem armazenar todos eles na memória?",
+        "answer": "Treinando com uma amostra aleatória de padrões de $T$ sob resposta forçada: cada exemplo reforça um subconjunto de A-units, e como variações próximas de $T$ compartilham A-units sobrepostas, o valor médio dessas populações sobe o suficiente para acionar a R-unit correta em instâncias não vistas."
+      },
+      {
+        "id": "fc_6",
+        "level": "critica",
+        "section_ref": "sec_2",
+        "question": "Por que a estratégia de generalização sobre o conjunto de transposição $T$ do photoperceptron de 1957 é mais frágil do que a de uma CNN moderna?",
+        "answer": "Porque o photoperceptron usa conexões S-A fixas sem compartilhamento espacial de pesos e depende da sobreposição estatística direta entre padrões no raster; se um objeto pequeno aparecer em uma região da tela sem sobreposição com os exemplos de treino, não há equivariância estrutural garantida como nas convoluções modernas."
+      },
+      {
+        "id": "fc_7",
+        "level": "conceito",
+        "section_ref": "sec_3",
+        "question": "Na notação da Seção III do relatório de 1957, o que representa o subconjunto $A_{1,2.2}$ e qual seu papel na interação entre estímulos?",
+        "answer": "$A_{1,2.2}$ é o subconjunto de A-units ativadas tanto pelo estímulo $S_1$ quanto pelo estímulo $S_2$ e que enviam impulsos para a resposta $R_2$. Quando $A_{1.2}$ é reforçado seletivamente, o ganho em $A_{1,2.2}$ transfere um viés estatístico para $A_{2.2}$ quando $S_2$ é apresentado."
+      },
+      {
+        "id": "fc_8",
+        "level": "aplicacao",
+        "section_ref": "sec_3",
+        "question": "De acordo com a Equação 5 do Apêndice I ($Z = (1 - P_c)/\\sigma_d$), o que acontece com a probabilidade de discriminação correta $P_d$ à medida que a comunalidade $P_c$ se aproxima de 1?",
+        "answer": "À medida que $P_c$ se aproxima de 1 (sobreposição quase total entre as A-units ativadas pelos dois estímulos), o numerador $1 - P_c$ tende a zero, fazendo $Z \\to 0$ e reduzindo $P_d$ a 0.5 (escolha puramente aleatória)."
+      },
+      {
+        "id": "fc_9",
+        "level": "critica",
+        "section_ref": "sec_3",
+        "question": "Qual a principal fraqueza algorítmica da regra de incremento do reforço seletivo (p. -14-) em comparação com algoritmos modernos baseados em gradiente?",
+        "answer": "O reforço seletivo incrementa apenas positivamente o subconjunto vencedor com base na coocorrência ativa, sem um termo de penalização ou correção proporcional ao erro de saída e sem ajustar as conexões de entrada S-A para reduzir a sobreposição $P_c$."
+      },
+      {
+        "id": "fc_10",
+        "level": "critica",
+        "section_ref": "sec_3",
+        "question": "Quais duas limitações matemáticas fundamentais foram provadas por Minsky e Papert (1969) para perceptrons de camada única adaptativa?",
+        "answer": "Primeiro, a incapacidade de resolver problemas não linearmente separáveis como XOR e paridade com um único hiperplano. Segundo, a impossibilidade de decidir propriedades topológicas globais — como a conectividade de uma figura na retina — usando unidades de associação com campos receptivos locais de tamanho limitado."
+      },
+      {
+        "id": "fc_11",
+        "level": "aplicacao",
+        "section_ref": "sec_3",
+        "question": "Em quais técnicas modernas de aprendizado de máquina e hardware reaparecem a camada S-A fixa e os pesos ternários $\\{-1, 0, +1\\}$ do relatório de 1957?",
+        "answer": "Projeções aleatórias fixas combinadas com uma camada de leitura treinável reaparecem em Random Features e Reservoir Computing, enquanto pesos restritos a $\\{-1, 0, +1\\}$ são explorados na quantização extrema (redes ternárias de 1.58-bit) e em chips neuromórficos de baixo consumo energético."
+      }
+    ],
+    "qa_log": [
+      {
+        "id": "qa_1",
+        "section_ref": "sec_2",
+        "vault_ref": "def_connection_matrix",
+        "question": "O photoperceptron de 1957 é igual ao classificador linear de um único neurônio geralmente chamado de Perceptron nos livros atuais?",
+        "answer": "Não exatamente. O modelo descrito no relatório de 1957 (Project PARA) é uma rede completa de três estágios (S-points, A-units e R-units) com projeção aleatória/estruturada fixa na camada S-A, realimentação inibitória absoluta (x) de R para A e reforço probabilístico nas A-units. A formulação minimalista de um único hiperplano linear com pesos contínuos ajustados por erro popularizou-se na formalização matemática posterior (especialmente após Rosenblatt 1958/1962 e a análise geométrica de Minsky e Papert em 1969)."
+      },
+      {
+        "id": "qa_2",
+        "section_ref": "sec_3",
+        "vault_ref": "def_inhibitory_discrimination",
+        "question": "A justificativa de Rosenblatt sobre inibição para separar parte e todo ainda se mantém no estado da arte atual?",
+        "answer": "Sim. Matematicamente, uma camada restrita a pesos não negativos produz ativações monotônicas em relação à intensidade da entrada, não conseguindo distinguir subpadrões contidos em padrões maiores. No Deep Learning atual, filtros convolucionais e projeções de atenção usam pesos positivos e negativos justamente para criar seletividade a bordas, contrastes e padrões compostos, embora treinados via backpropagation em vez de conexões aleatórias fixas."
+      },
+      {
+        "id": "qa_3",
+        "section_ref": "sec_2",
+        "vault_ref": "def_transposition_set",
+        "question": "Como o conjunto de transposição T se relaciona com Data Augmentation e invariância em redes neurais atuais?",
+        "answer": "O conceito de conjunto de transposição $T$ permanece matematicamente válido: ele descreve a classe de equivalência de todas as transformações (translação, escala, rotação) de um mesmo objeto. No treino moderno, amostrar variações aleatórias de $T$ corresponde diretamente ao Data Augmentation. A grande evolução do SOTA é que, enquanto o photoperceptron de 1957 dependia de sobreposição bruta de pixels e projeções aleatórias S-A fixas para generalizar em $T$, arquiteturas atuais garantem equivariância à translação por construção (CNNs) e aprendem representações invariantes a $T$ em espaços latentes profundos (como em Vision Transformers treinados com DINOv2 ou I-JEPA)."
+      },
+      {
+        "id": "qa_4",
+        "section_ref": "sec_3",
+        "vault_ref": "alg_selective_reinforcement",
+        "question": "Por que o reforço seletivo no photoperceptron pode gerar erros em estímulos diferentes mesmo após o treino?",
+        "answer": "Porque estímulos distintos ativam populações parcialmente sobrepostas de A-units (comunalidade $P_c$). No exemplo da Seção III (pp. -13- e -14-), reforçar $A_{1.2}$ incrementa também a interseção $A_{1,2.2}$ (12.5% das A-units). Quando $S_2$ é apresentado depois, ele ativa $A_{1,2.2}$ e herda parte do aumento de valor de $A_{1.2}$, enviesando a rede para $R_2$ — fenômeno análogo à interferência de gradientes e superposição de representações em redes neurais modernas."
+      },
+      {
+        "id": "qa_5",
+        "section_ref": "sec_3",
+        "vault_ref": "alg_selective_reinforcement",
+        "question": "Qual a diferença entre o reforço seletivo de 1957 e a atualização de pesos em arquiteturas Mixture-of-Experts (MoE) atuais?",
+        "answer": "Ambos atualizam apenas a sub-rede que permaneceu ativa para a entrada atual (roteamento esparso). A diferença fundamental é que o photoperceptron usa incremento correlacional positivo sem penalizar explicitamente o erro, enquanto modelos MoE modernos treinados com backpropagation aplicam gradientes direcionais da função de perda aos especialistas selecionados, aumentando ou reduzindo pesos conforme o erro da previsão."
+      },
+      {
+        "id": "qa_6",
+        "section_ref": "sec_3",
+        "vault_ref": "def_connection_matrix",
+        "question": "O método apresentado no relatório de 1957 foi comprovadamente testado como inferior aos métodos atuais de implementações de redes neurais?",
+        "answer": "Sim, tanto matematicamente quanto empiricamente como arquitetura completa de percepção. Formalmente, Minsky e Papert (1969) demonstraram que modelos restritos a uma camada adaptativa não computam funções não linearmente separáveis (como XOR e paridade) nem propriedades topológicas globais (como conectividade) com campos receptivos finitos, além de o photoperceptron de 1957 manter a camada S-A fixa sem aprender representações hierárquicas. Empiricamente, redes profundas treinadas com backpropagation, CNNs, Transformers e SSMs superam amplamente essa arquitetura. Contudo, o modelo de Rosenblatt permanece competitivo em eficiência para dados linearmente separáveis e forneceu o bloco básico (soma ponderada) e ideias de projeções aleatórias esparsas e pesos ternários $\\{-1, 0, +1\\}$ reutilizadas hoje."
+      }
+    ]
+  },
+  "user_state": {
+    "paper_id": "rosenblatt-1957-perceptron",
+    "section_status": {
+      "sec_1": "understood",
+      "sec_2": "understood",
+      "sec_3": "understood"
+    },
+    "section_notes": {},
+    "flashcard_progress": {}
+  }
+}

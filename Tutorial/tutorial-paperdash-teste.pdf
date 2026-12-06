@@ -1,0 +1,143 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 7 0 R 9 0 R 11 0 R 13 0 R ] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 1786 >>
+stream
+0.31 0.27 0.90 rg
+48 784 499 2 re f
+BT /F2 10 Tf 0.31 0.27 0.90 rg 48 796 Td (PAPERDASH - PDF DE TESTE DO TUTORIAL) Tj ET
+BT /F1 10 Tf 0.45 0.48 0.55 rg 465 796 Td (Pag. 1 / 4) Tj ET
+BT /F2 18 Tf 0.08 0.10 0.16 rg 48 750 Td (1. Vis\343o Geral e Arquitetura Offline-First) Tj ET
+BT /F1 11 Tf 0.35 0.39 0.46 rg 48 730 Td (Guia pr\341tico de leitura no PaperDash \(P\341gina 1\)) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 695 Td (Objetivo deste PDF de teste) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 675 Td (Este documento foi criado especificamente para testar o leitor PDF.js embutido no) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 659 Td (PaperDash junto ao exemplo Tutorial. Use-o para experimentar o modo Split View,) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 643 Td (a Aba Dedicada, o zoom, a sele\347\343o de texto e o armazenamento local no IndexedDB.) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 613 Td (Fluxo H\355brido: Visualizador Fixo + JSON) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 593 Td (1. A interface HTML permanece fixa e responsiva para PC, tablet e celular.) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 577 Td (2. O conte\372do de estudo entra via arquivos JSON \(Init, Patch e Backup\).) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 561 Td (3. O arquivo PDF fica salvo localmente na store 'pdfs' do PaperDashDB.) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 545 Td (4. O limite de 1 PDF garante que apenas o PDF atual permane\347a armazenado.) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 515 Td (Termos-chave desta p\341gina) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 495 Td (JSON \(JavaScript Object Notation\), Offline-First e IndexedDB.) Tj ET
+0.85 0.87 0.91 rg
+48 54 499 1 re f
+BT /F1 9 Tf 0.45 0.48 0.55 rg 48 38 Td (Arquivo de teste gerado para validacao do leitor PDF.js no PaperDash.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 1684 >>
+stream
+0.31 0.27 0.90 rg
+48 784 499 2 re f
+BT /F2 10 Tf 0.31 0.27 0.90 rg 48 796 Td (PAPERDASH - PDF DE TESTE DO TUTORIAL) Tj ET
+BT /F1 10 Tf 0.45 0.48 0.55 rg 465 796 Td (Pag. 2 / 4) Tj ET
+BT /F2 18 Tf 0.08 0.10 0.16 rg 48 750 Td (2. Gloss\341rio Interativo e Links Cruzados) Tj ET
+BT /F1 11 Tf 0.35 0.39 0.46 rg 48 730 Td (Testando busca de texto e leitura lado a lado \(P\341gina 2\)) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 695 Td (Leitura em duas colunas \(Split View\)) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 675 Td (No computador, voc\352 pode manter a Trilha de Se\347\365es ou o Gloss\341rio abertos \340) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 659 Td (esquerda enquanto consulta as p\341ginas originais do artigo \340 direita.) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 643 Td (Se preferir leitura focada, alterne para a Aba Dedicada pelo bot\343o do leitor.) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 613 Td (Navega\347\343o por P\341gina) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 593 Td (Cada card do PaperDash pode referenciar uma p\341gina do PDF \(ex.: p\341g. 1, 2, 3, 4\).) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 577 Td (Ao clicar no indicador de p\341gina em um card, o leitor salta diretamente para o) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 561 Td (trecho correspondente sem perder o seu progresso de leitura.) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 531 Td (Exemplo de busca no PDF) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 511 Td (Experimente buscar a palavra 'Idempotente' ou 'Delta' na barra de busca do leitor.) Tj ET
+0.85 0.87 0.91 rg
+48 54 499 1 re f
+BT /F1 9 Tf 0.45 0.48 0.55 rg 48 38 Td (Arquivo de teste gerado para validacao do leitor PDF.js no PaperDash.) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Length 1414 >>
+stream
+0.31 0.27 0.90 rg
+48 784 499 2 re f
+BT /F2 10 Tf 0.31 0.27 0.90 rg 48 796 Td (PAPERDASH - PDF DE TESTE DO TUTORIAL) Tj ET
+BT /F1 10 Tf 0.45 0.48 0.55 rg 465 796 Td (Pag. 3 / 4) Tj ET
+BT /F2 18 Tf 0.08 0.10 0.16 rg 48 750 Td (3. Cofre T\351cnico, F\363rmulas e Progresso) Tj ET
+BT /F1 11 Tf 0.35 0.39 0.46 rg 48 730 Td (Comparando formalismo matem\341tico com o documento original \(P\341gina 3\)) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 695 Td (C\341lculo de Progresso de Leitura) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 675 Td (O progresso exibido no cabe\347alho acompanha as se\347\365es marcadas como 'Entendido':) Tj ET
+BT /F3 10 Tf 0.22 0.25 0.33 rg 48 659 Td (P = \(S_entendidas / S_total\) * 100%) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 643 Td (Ao atualizar o status na Trilha de Se\347\365es, a barra dupla anima por 1 segundo.) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 613 Td (Isolamento de Estado) Tj ET
+BT /F3 10 Tf 0.22 0.25 0.33 rg 48 593 Td (Estudo = paper_data U user_state) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 577 Td (Os dados importados \(papers\) e suas anota\347\365es \(user_states\) nunca se misturam.) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 561 Td (Trocar o PDF atual tamb\351m n\343o altera nem apaga suas notas ou flashcards.) Tj ET
+0.85 0.87 0.91 rg
+48 54 499 1 re f
+BT /F1 9 Tf 0.45 0.48 0.55 rg 48 38 Td (Arquivo de teste gerado para validacao do leitor PDF.js no PaperDash.) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 10 0 R >>
+endobj
+12 0 obj
+<< /Length 1447 >>
+stream
+0.31 0.27 0.90 rg
+48 784 499 2 re f
+BT /F2 10 Tf 0.31 0.27 0.90 rg 48 796 Td (PAPERDASH - PDF DE TESTE DO TUTORIAL) Tj ET
+BT /F1 10 Tf 0.45 0.48 0.55 rg 465 796 Td (Pag. 4 / 4) Tj ET
+BT /F2 18 Tf 0.08 0.10 0.16 rg 48 750 Td (4. Patches Incrementais e Backup Port\341til) Tj ET
+BT /F1 11 Tf 0.35 0.39 0.46 rg 48 730 Td (Ciclo completo de estudo ativo e revis\343o \(P\341gina 4\)) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 695 Td (Merge Idempotente por IDs Sem\342nticos) Tj ET
+BT /F3 10 Tf 0.22 0.25 0.33 rg 48 675 Td (Merge\(D, Delta\) = Merge\(Merge\(D, Delta\), Delta\)) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 659 Td (Importar o mesmo Patch duas vezes n\343o duplica termos, equa\347\365es ou d\372vidas.) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 643 Td (Novos blocos de aprofundamento aparecem vinculados \340 se\347\343o correspondente.) Tj ET
+BT /F2 12 Tf 0.12 0.15 0.22 rg 48 613 Td (Troca e Limite de PDF) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 593 Td (Apenas um PDF fica salvo por vez no navegador. Quando voc\352 carrega um novo) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 577 Td (arquivo .pdf, ele substitui o anterior automaticamente como o PDF ativo atual,) Tj ET
+BT /F1 11 Tf 0.20 0.23 0.30 rg 48 561 Td (mantendo todo o conte\372do da dashboard e suas anota\347\365es intactos.) Tj ET
+0.85 0.87 0.91 rg
+48 54 499 1 re f
+BT /F1 9 Tf 0.45 0.48 0.55 rg 48 38 Td (Arquivo de teste gerado para validacao do leitor PDF.js no PaperDash.) Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 12 0 R >>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000143 00000 n 
+0000000240 00000 n 
+0000000342 00000 n 
+0000000437 00000 n 
+0000002275 00000 n 
+0000002421 00000 n 
+0000004157 00000 n 
+0000004303 00000 n 
+0000005770 00000 n 
+0000005918 00000 n 
+0000007418 00000 n 
+trailer
+<< /Size 14 /Root 1 0 R >>
+startxref
+7566
+%%EOF

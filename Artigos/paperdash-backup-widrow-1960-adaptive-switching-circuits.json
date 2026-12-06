@@ -1,0 +1,719 @@
+{
+  "type": "backup",
+  "schema_version": "1.0",
+  "exported_at": "2026-12-05T15:44:39.720Z",
+  "paper_data": {
+    "schema_version": "1.0",
+    "type": "init",
+    "paper_id": "widrow-1960-adaptive-switching-circuits",
+    "meta": {
+      "title": "Adaptive Switching Circuits",
+      "authors": [
+        "Bernard Widrow",
+        "Marcian E. Hoff"
+      ],
+      "year": 1960,
+      "venue": "IRE WESCON Convention Record, Part 4, pp. 96-104",
+      "tags": [
+        "Adaline",
+        "LMS",
+        "circuitos-adaptativos",
+        "gradiente-estocastico",
+        "separabilidade-linear"
+      ],
+      "reproducibility": {
+        "has_code": false,
+        "has_dataset": false,
+        "notes": "Artigo experimental de 1960 baseado em hardware analógico físico (Adaline 4x4 e experimentos com padrões binários 3x3 com 10% de ruído) sem código-fonte ou dataset digital disponibilizados."
+      }
+    },
+    "overview": {
+      "tldr": "Widrow e Hoff propõem circuitos lógicos adaptativos baseados em um neurônio linear com limiar (Adaline) que aprende mapeamentos de entrada-saída diretamente a partir de exemplos, sem construir tabelas-verdade explícitas. Ao minimizar o erro quadrático médio medido antes do quantizador binário via gradiente instantâneo (regra LMS), o trabalho estabelece a análise estatística da convergência e do desajuste em função do número de padrões e pesos.",
+      "problem": "Na síntese clássica de circuitos lógicos (Shannon, 1938), o projetista precisa preencher tabelas-verdade exaustivas, o que se torna intratável quando o número de entradas cresce (por exemplo, $2^{24}$ entradas para sequências de 24 bits) ou quando o problema envolve ruído estatístico e exige minimizar o número médio de erros.",
+      "core_idea": "Substituir o projeto lógico manual por um elemento neurônio com ganhos ajustáveis $a_0, a_1, \\dots, a_n$ treinado iterativamente por realimentação de desempenho, ajustando os pesos na direção oposta ao gradiente do erro quadrático medido $\\epsilon^2(k)$ antes da quantização binária.",
+      "contributions": [
+        "Definição do elemento neurônio adaptativo e construção do classificador físico Adaline (matriz 4x4 com 17 ganhos ajustáveis).",
+        "Derivação da regra de gradiente instantâneo baseada no erro pré-quantização $\\frac{\\partial \\epsilon^2(k)}{\\partial a_j} = -2 s_j(k) \\epsilon(k)$, origem histórica do algoritmo LMS.",
+        "Teoria estatística do desajuste $M$, relacionando o excesso de erro ao número de entradas $n$, ao tamanho da amostra $N$ e à constante de tempo $T$ da adaptação.",
+        "Esquema de combinação de múltiplos Adalines com atribuição automática de responsabilidade para padrões não linearmente separáveis e propostas de votadores adaptativos tolerantes a falhas e memórias associativas paralelas."
+      ],
+      "assumptions": [
+        "Os sinais de entrada e saída desejados são codificados de forma bipolar em $\\{+1, -1\\}$, com um ganho de limiar $a_0$ conectado permanentemente a $+1$.",
+        "A minimização do erro quadrático médio linear $\\overline{\\epsilon^2}$ antes do quantizador é monotonicamente relacionada à minimização da probabilidade de erro do neurônio pós-quantização $\\overline{\\epsilon_n^2}$.",
+        "Os padrões de entrada são estacionários e estatisticamente representativos da distribuição de teste."
+      ],
+      "limitations": [
+        "Um único neurônio Adaline realiza apenas funções booleanas com separabilidade linear, fração que se torna evanescente à medida que o número de entradas cresce.",
+        "A versão física demonstrada exigia ajuste manual dos potenciômetros por um operador humano, e a automação completa ainda dependia do desenvolvimento de dispositivos de estado sólido como núcleos magnéticos MAD.",
+        "O método de combinação de múltiplos Adalines não possui propagação geral de erro por múltiplas camadas (backpropagation), usando heurísticas de responsabilidade que não escalam para redes profundas modernas.",
+        "A regra prática de desajuste $M = (n+1)/N$ assume o regime clássico subparametrizado e não captura o comportamento de redes profundas superparametrizadas do SOTA atual (double descent e regularização implícita)."
+      ],
+      "argument_map_mermaid": "flowchart TD\n  A[\"1. Problema: tabelas-verdade exponenciais e dados ruidosos\"] --> B[\"2. Neurônio Linear com Limiar (Adaline): soma ponderada + quantizador\"]\n  B --> C[\"3. Erro medido antes do quantizador: epsilon(k)\"]\n  C --> D[\"4. Busca por gradiente instantâneo: ajuste proporcional a s_j(k) * epsilon(k)\"]\n  D --> E[\"5. Teoria estatística do desajuste: M = (n+1)/N\"]\n  E --> F[\"6. Extensões: redes de Adalines, hardware MAD, votação adaptativa e memória associativa\"]"
+    },
+    "glossary": [
+      {
+        "id": "g_adaline",
+        "kind": "acronym",
+        "term": "Adaline",
+        "display": "Adaptive Linear Element",
+        "meaning": "Máquina classificadora de padrões adaptativa construída pelos autores (do tamanho de uma lancheira), composta por uma grade de 4x4 chaves binárias, 17 ganhos ajustáveis e medidor analógico de saída e erro.",
+        "first_seen": "sec_3"
+      },
+      {
+        "id": "g_weights",
+        "kind": "symbol",
+        "term": "a_j",
+        "display": "Ganhos (pesos) ajustáveis do neurônio",
+        "meaning": "Pesos positivos ou negativos atribuídos a cada linha de entrada ($j = 1, \\dots, n$), acompanhados do ganho de limiar $a_0$ conectado a uma fonte fixa de $+1$.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_measured_error",
+        "kind": "symbol",
+        "term": "\\epsilon(k)",
+        "display": "Erro medido (pré-quantização)",
+        "meaning": "Diferença entre a saída desejada $d(k)$ e a combinação linear das entradas antes do quantizador no padrão $k$. É o sinal contínuo usado para atualizar os pesos na regra LMS.",
+        "first_seen": "sec_5"
+      },
+      {
+        "id": "g_neuron_error",
+        "kind": "symbol",
+        "term": "\\epsilon_n",
+        "display": "Erro do neurônio (pós-quantização)",
+        "meaning": "Diferença entre a saída desejada e a saída binária quantizada ($+1$ ou $-1$) do neurônio, usada para avaliar a taxa real de erro de classificação.",
+        "first_seen": "sec_5"
+      },
+      {
+        "id": "g_misadjustment",
+        "kind": "symbol",
+        "term": "M",
+        "display": "Desajuste (Misadjustment)",
+        "meaning": "Aumento percentual relativo no erro quadrático médio (ou na taxa de erro) após o término dos transientes de adaptação, em comparação ao sistema ótimo teórico, causado pelo ruído de amostragem finita.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_time_constant",
+        "kind": "symbol",
+        "term": "T",
+        "display": "Constante de tempo de adaptação",
+        "meaning": "Número de iterações ou padrões necessários para que o erro transitório de ajuste decaia por um fator $1/e$; no ajuste que zera o erro a cada padrão, $T = n + 1$.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_separabilidade_linear",
+        "kind": "concept",
+        "term": "separabilidade linear",
+        "display": "Separabilidade linear",
+        "meaning": "Propriedade das funções de verdade que podem ser implementadas por uma única combinação linear seguida de limiar; representa uma fração cada vez menor das $2^{2^n}$ funções booleanas possíveis.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_mad",
+        "kind": "acronym",
+        "term": "MAD",
+        "display": "Multi-Aperture Magnetic Cores",
+        "meaning": "Núcleos magnéticos de múltiplas aberturas propostos para implementar os pesos eletronicamente com armazenamento multinível, leitura contínua não destrutiva e alteração controlada de carga magnética.",
+        "first_seen": "sec_7"
+      },
+      {
+        "id": "g_funcao_booleana",
+        "kind": "concept",
+        "term": "função booleana",
+        "display": "Função booleana (mapeamento binário)",
+        "meaning": "Mapeamento de todas as $2^n$ combinações binárias de entrada em $\\{0, 1\\}^n$ (ou $\\{-1, +1\\}^n$) para uma saída binária única; existem $2^{(2^n)}$ funções distintas para $n$ variáveis.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_hipercubo",
+        "kind": "concept",
+        "term": "hipercubo",
+        "display": "Hipercubo n-dimensional",
+        "meaning": "Representação geométrica do espaço de entradas binárias cujos $2^n$ vértices correspondem a todas as combinações possíveis das $n$ entradas do neurônio.",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_funcoes_limiar",
+        "kind": "symbol",
+        "term": "T(2^n, n)",
+        "display": "Número de funções de limiar",
+        "meaning": "Quantidade de funções booleanas de $n$ variáveis que são linearmente separáveis e, portanto, computáveis por um único neurônio com limiar (como o Adaline).",
+        "first_seen": "sec_2"
+      },
+      {
+        "id": "g_linha_atraso",
+        "kind": "concept",
+        "term": "linha de atraso",
+        "display": "Linha de atraso (Tapped Delay Line)",
+        "meaning": "Estrutura que armazena versões atrasadas no tempo de um sinal de entrada ($x_{t-1}, x_{t-2}, \\dots, x_{t-n}$) para que um preditor linear combine amostras passadas e estime o próximo valor.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_superficie_erro",
+        "kind": "concept",
+        "term": "superfície de erro",
+        "display": "Superfície de erro quadrático",
+        "meaning": "Gráfico multidimensional do erro quadrático médio em função dos pesos ajustáveis; em sistemas lineares, assume o formato convexo de uma parábola ou paraboloide com mínimo global único.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_ruido_estimativa",
+        "kind": "concept",
+        "term": "ruído de estimativa",
+        "display": "Ruído na estimativa do gradiente",
+        "meaning": "Imprecisão inevitável ao medir a inclinação (derivada) da superfície de erro usando uma amostra finita de $N$ exemplos em vez da distribuição completa, causando oscilações dos pesos em torno do ponto ótimo e gerando o desajuste $M$.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_ganho_adaptacao",
+        "kind": "symbol",
+        "term": "k",
+        "display": "Ganho de realimentação (passo de adaptação)",
+        "meaning": "Constante negativa que multiplica a derivada estimada na atualização $x(i+1) = x(i) + k(dy/dx)$, controlando a velocidade e a estabilidade da descida na superfície parabólica ($k = -\\eta$ na notação moderna de learning rate).",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_curvatura_parabola",
+        "kind": "symbol",
+        "term": "a",
+        "display": "Coeficiente de curvatura da parábola",
+        "meaning": "Parâmetro positivo na curva de erro $y = a(x - b)^2 + c$ que determina quão fechada e íngreme é a superfície quadrática; relaciona-se à segunda derivada por $d^2y/dx^2 = 2a$.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_fator_contracao",
+        "kind": "concept",
+        "term": "fator de contração",
+        "display": "Fator de contração (1 + 2ak)",
+        "meaning": "Razão da progressão geométrica $x(i+1) - b = (1 + 2ak)(x(i) - b)$ que governa quanto o erro até o peso ótimo $b$ encolhe ou oscila a cada iteração.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_autocorrelacao",
+        "kind": "symbol",
+        "term": "\\phi_{ff}(j)",
+        "display": "Função de autocorrelação discreta",
+        "meaning": "Média do produto entre o sinal no instante $m$ e sua própria cópia atrasada em $j$ passos, $\\phi_{ff}(j) = \\overline{f(m)f(m-j)}$, medindo o grau de semelhança e previsibilidade linear do sinal ao longo do tempo.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_pesos_preditor",
+        "kind": "symbol",
+        "term": "h_1, h_2",
+        "display": "Pesos da resposta ao impulso do preditor",
+        "meaning": "Coeficientes ajustáveis que multiplicam as amostras atrasadas $f(m-1)$ e $f(m-2)$ no preditor linear com linha de atraso da Seção D.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_filtro_wiener",
+        "kind": "concept",
+        "term": "filtro de Wiener",
+        "display": "Filtro ótimo de Wiener (equações normais)",
+        "meaning": "Solução analítica obtida ao igualar a zero as derivadas parciais do erro quadrático médio em relação aos pesos $h_j$, equivalente a encontrar o mínimo global do paraboloide de erro.",
+        "first_seen": "sec_4"
+      },
+      {
+        "id": "g_lag",
+        "kind": "symbol",
+        "term": "j",
+        "display": "Atraso temporal (Lag)",
+        "meaning": "Número inteiro de passos discretos de tempo pelos quais o sinal $f(m - j)$ é deslocado para trás ao calcular sua autocorrelação $\\phi_{ff}(j)$ com o instante atual $m$.",
+        "first_seen": "sec_4"
+      }
+    ],
+    "sections": [
+      {
+        "id": "sec_1",
+        "order": 1,
+        "page": 1,
+        "title": "A. Introdução",
+        "summary": "Contrasta a teoria clássica de comutação determinística (baseada em tabelas-verdade exatas sem tolerância a falhas) com problemas estatísticos onde erros são inevitáveis e busca-se minimizar o erro médio por meio de síntese adaptativa baseada em exemplos.",
+        "key_points": [
+          "Circuitos determinísticos (como controle ferroviário e unidades aritméticas) exigem fidelidade absoluta à tabela-verdade.",
+          "Na predição de sequências estocásticas (ex.: 25 bits), preencher e sintetizar uma tabela com $2^{24}$ entradas é impraticável a partir de amostras pequenas.",
+          "O artigo propõe treinar o circuito por realimentação de desempenho com pares entrada-saída desejada, vinculando diretamente a competência do sistema à quantidade de experiência."
+        ],
+        "deep_dive": []
+      },
+      {
+        "id": "sec_2",
+        "order": 2,
+        "page": 1,
+        "title": "B. Um Elemento Neurônio",
+        "summary": "Apresenta o circuito lógico combinacional básico inspirado no modelo de neurônio de von Neumann, operando com entradas bipolares $\\{+1, -1\\}$, ganhos ponderados $a_1, \\dots, a_n$ e limiar controlado por $a_0$.",
+        "key_points": [
+          "As entradas assumem $+1$ ou $-1$ (em vez de $1$ ou $0$), e a saída é $+1$ se a soma ponderada exceder o limiar definido por $a_0$, e $-1$ caso contrário.",
+          "Para 5 entradas existem $2^{2^5}$ funções booleanas possíveis, mas apenas o subconjunto com separabilidade linear é realizável por um único neurônio.",
+          "Apesar de ser uma fração pequena do total de funções lógicas, esse subconjunto é buscável iterativamente sem testar exaustivamente todas as funções."
+        ],
+        "deep_dive": [
+          {
+            "id": "dd_sec2_1",
+            "title": "Aprofundamento — Origem do 2^(2^5) e o Colapso da Separabilidade Linear",
+            "content": "1) Passo 1 — Número de entradas distintas ($2^n$): cada uma das $n$ entradas binárias assume 2 estados ($+1$ ou $-1$ no Adaline). Pelo princípio multiplicativo, há $2^n$ linhas na tabela-verdade, correspondentes aos $2^n$ vértices de um hipercubo $n$-dimensional. Para $n = 5$, existem $2^5 = 32$ vetores de entrada distintos.\n\n2) Passo 2 — Número de funções booleanas ($2^{(2^n)}$): definir uma função booleana equivale a escolher livremente entre 2 saídas possíveis para cada uma das $2^n$ linhas da tabela-verdade. Multiplicando 2 opções por cada uma das $2^n$ linhas, obtém-se $2^{(2^n)}$. Para $n = 5$, isso resulta em $2^{32} = 4.294.967.296$ funções (cerca de $4.3 \\times 10^9$).\n\n3) Contraste com o poder de um único neurônio: um único Adaline realiza apenas cortes por um hiperplano no hipercubo. Enquanto o total de funções cresce como $2^{(2^n)}$, o número de funções de limiar $T(2^n, n)$ cresce muito mais lentamente: 4 de 4 ($n=1$), 14 de 16 ($n=2$), 104 de 256 ($n=3$), 1.882 de 65.536 ($n=4$) e apenas 94.572 de $4.294.967.296$ ($n=5$, cerca de 0.0022%).\n\n4) Paralelo com o SOTA atual: a contagem combinatória continua exatamente válida, mas o Deep Learning moderno mudou a interpretação prática desse fato. Primeiro, redes profundas com múltiplas camadas e não linearidades (ReLU, GELU, SwiGLU) compõem hiperplanos para criar regiões de decisão exponenciais com a profundidade. Segundo, como quase todas as $2^{(2^n)}$ funções são ruído puro, a teoria de generalização (dimensão VC e viés indutivo) mostra que cobrir apenas um subconjunto estruturado e compacto — alinhado aos dados reais via convoluções e autoatenção — é essencial para generalizar em vez de memorizar."
+          }
+        ]
+      },
+      {
+        "id": "sec_3",
+        "order": 3,
+        "page": 2,
+        "title": "C. Um Classificador de Padrões Adaptativo (Adaline)",
+        "summary": "Descreve a máquina física Adaline com grade 4x4, o procedimento manual de ajuste de pesos para zerar o erro de cada padrão apresentado e o experimento de classificação de letras geométricas T, G e F.",
+        "key_points": [
+          "O Adaline utiliza 16 entradas binárias mais o controle de limiar $a_0$ (17 ganhos ajustáveis) e suporta quantização multinível pela escala do medidor de saída.",
+          "Ao apresentar cada padrão, cada um dos 17 ganhos é ajustado na direção que reduz a magnitude do erro medido em $1/17$, zerando o erro instantâneo do padrão atual.",
+          "No experimento com 6 padrões das letras T (+60), G (0) e F (-60) iniciando com pesos nulos, a soma dos erros quadráticos $\\Sigma \\epsilon^2$ decai rapidamente conforme novos padrões são apresentados."
+        ],
+        "deep_dive": []
+      },
+      {
+        "id": "sec_4",
+        "order": 4,
+        "page": 2,
+        "title": "D. Teoria Estatística de Adaptação para Sistemas Amostrados",
+        "summary": "Resume a teoria de adaptação de Widrow para preditores lineares com linha de atraso, modelando o erro quadrático médio como uma superfície parabólica (quadrática) otimizada por descida de gradiente sob ruído de estimativa.",
+        "key_points": [
+          "A superfície de erro quadrático médio em função dos pesos é quadrática (paraboloide com mínimo único), permitindo busca iterativa por descida mais íngreme.",
+          "Na busca unidimensional $y = a(x - b)^2 + c$, o processo iterativo é estável para $-1/a < k < 0$ e converge em um passo para $k = -1/(2a)$.",
+          "O ruído na medição das derivadas com amostra finita de $N$ pontos gera desajuste $M = \\frac{1}{2NT}$ (por dimensão) quando os dados são repetidos para estimar derivadas."
+        ],
+        "deep_dive": [
+          {
+            "id": "dd_sec4_1",
+            "title": "Reescrita Clara — Preditor Linear, Superfície Parabólica e Ruído de Estimativa",
+            "content": "Resumo reescrito da Seção D: apresenta a teoria de Widrow para sistemas que preveem o próximo valor de um sinal combinando linearmente suas amostras passadas (guardadas em uma linha de atraso). Nesse modelo, o erro quadrático médio em função dos pesos tem o formato de uma tigela suave com um único fundo (uma superfície de erro parabólica). O sistema encontra os pesos ideais descendo passo a passo pela inclinação mais íngreme (descida de gradiente), mesmo quando essa inclinação é calculada com ruído de estimativa por usar apenas uma amostra finita de dados.\n\n1) O papel da linha de atraso: transforma o histórico temporal de um sinal em um vetor de entradas simultâneas multiplicadas por pesos ajustáveis.\n\n2) Por que a forma parabólica importa: como o erro é quadrático nos pesos, a superfície de erro não possui mínimos locais falsos; a busca unidimensional $y = a(x - b)^2 + c$ (Fig. 8a) garante convergência ao ponto estacionário $b$ sempre que o passo satisfaz $-1/a < k < 0$.\n\n3) Efeito do ruído de estimativa: na Fig. 8b, o ruído somado à medição de $dy/dx$ impede que o peso pare exatamente em $b$, mantendo uma oscilação residual ao redor do mínimo que explica matematicamente o desajuste $M$.\n\n4) Paralelo com o SOTA atual: a otimização por gradiente sob ruído de estimativa permanece como a base exata do SGD com mini-batches, e a forma parabólica continua válida para modelos lineares com MSE. Porém, em redes neurais profundas não lineares a superfície de erro deixa de ser uma tigela convexa (passando a ter pontos de sela e múltiplos mínimos), o ruído de estimativa passou a ser valorizado por gerar regularização implícita em favor de mínimos mais planos, e a linha de atraso fixa evoluiu para convoluções 1D, SSMs (como Mamba) e Transformers."
+          },
+          {
+            "id": "dd_sec4_2",
+            "title": "Derivação Passo a Passo — Estabilidade (-1/a < k < 0) e Salto Único (k = -1/(2a))",
+            "content": "1) Derivada da curva quadrática: dada a parábola $y = a(x - b)^2 + c$ com $a > 0$ e mínimo em $x = b$, a inclinação em qualquer ponto $x$ é $dy/dx = 2a(x - b)$.\n\n2) Equação de recorrência do erro: substituindo a derivada na regra iterativa $x(i+1) = x(i) + k(dy/dx)(i)$ e subtraindo $b$ de ambos os lados, obtemos $x(i+1) - b = (1 + 2ak)(x(i) - b)$. Após $m$ passos, o erro segue a progressão geométrica $x(m) - b = (1 + 2ak)^m (x(0) - b)$.\n\n3) Faixa de estabilidade (-1/a < k < 0): para o erro convergir a zero sem divergir, exige-se $|1 + 2ak| < 1$, ou seja, $-1 < 1 + 2ak < 1$. Subtraindo 1 e dividindo por $2a > 0$, chega-se a $-1/a < k < 0$. Entre $-1/(2a)$ e $0$, a descida é monotônica ($0 < 1 + 2ak < 1$); entre $-1/a$ e $-1/(2a)$, o peso oscila cruzando o fundo com amplitude decrescente ($-1 < 1 + 2ak < 0$).\n\n4) Convergência em um passo (k = -1/(2a)): no ponto médio da faixa estável, o fator de contração anula-se ($1 + 2a(-1/(2a)) = 0$), fazendo $x(1) - b = 0$ logo na primeira iteração. Isso equivale ao Método de Newton 1D, pois $\\eta = -k = 1/(2a) = 1/y''$.\n\n5) Paralelo com o SOTA atual: a condição $-1/a < k < 0$ generaliza-se para $\\eta < 2/\\lambda_{\\max}$ na Hessiana multidimensional, e $k = -1/(2a)$ sobrevive nos métodos de segunda ordem e pré-condicionadores (como K-FAC e Muon). Contudo, no Deep Learning moderno, bilhões de direções têm curvaturas distintas (exigindo passos adaptativos por parâmetro como AdamW), o ruído dos mini-batches exige decaimento do learning rate (cosine decay) em vez de um salto único agressivo, e redes não lineares frequentemente operam no regime de Edge of Stability ($\\lambda_{\\max} \\approx 2/\\eta$)."
+          },
+          {
+            "id": "dd_sec4_4",
+            "title": "Aprofundamento — Expansão do Erro Quadrático Médio e Equações de Wiener (Eq. 1, p. 97)",
+            "content": "1) Expansão algébrica da Equação (1): partindo do erro instantâneo $\\epsilon(m) = f(m) - h_1 f(m-1) - h_2 f(m-2)$, eleva-se a expressão ao quadrado e aplica-se a média temporal sob estacionariedade ($\\overline{f^2(m-k)} = \\phi_{ff}(0)$, $\\overline{f(m)f(m-1)} = \\phi_{ff}(1)$ e $\\overline{f(m)f(m-2)} = \\phi_{ff}(2)$). Isso gera o polinômio quadrático $\\overline{\\epsilon^2(m)} = \\phi_{ff}(0)h_1^2 + \\phi_{ff}(0)h_2^2 - 2\\phi_{ff}(1)h_1 - 2\\phi_{ff}(2)h_2 + 2\\phi_{ff}(1)h_1 h_2 + \\phi_{ff}(0)$. (Observação: na impressão original de 1960, o segundo termo aparece com um erro tipográfico como $h_1^2$ repetido em vez de $h_2^2$.)\n\n2) Papel do termo cruzado $2\\phi_{ff}(1)h_1 h_2$: como $h_1$ e $h_2$ aparecem no máximo em grau 2, a superfície de erro é um paraboloide convexo único. Entretanto, quando amostras consecutivas do sinal são correlacionadas ($\\phi_{ff}(1) \\neq 0$), o termo cruzado acopla os dois pesos e alonga as elipses de nível, explicando por que ajustar $h_1$ altera o valor ótimo de $h_2$.\n\n3) Conexão com o filtro de Wiener: zerar as derivadas parciais em relação a $h_1$ e $h_2$ produz as equações normais discretas de Wiener-Hopf. Widrow substitui a inversão matricial explícita pela busca iterativa por descida de gradiente diretamente sobre essa superfície.\n\n4) Paralelo com o SOTA atual: a forma matricial $\\mathbf{h}^T R_{ff}\\mathbf{h} - 2\\mathbf{p}^T\\mathbf{h} + \\phi_{ff}(0)$ permanece exata em filtros adaptativos modernos e regressão linear, e o acoplamento via $\\phi_{ff}(1)$ corresponde ao condicionamento da Hessiana (mitigado no SOTA por LayerNorm, RMSNorm e pré-condicionadores como AdamW e Muon). Já a tarefa de prever $f(m)$ a partir do passado antecipou o paradigma autorregressivo de next-token prediction, hoje realizado de forma não linear e dinâmica pela Self-Attention dos Transformers."
+          },
+          {
+            "id": "dd_sec4_5",
+            "title": "Intuição e Exemplo Prático — O que é Autocorrelação phi_ff(j)",
+            "content": "1) Significado intuitivo: a autocorrelação $\\phi_{ff}(j) = \\overline{f(m)f(m-j)}$ mede o quanto um sinal se parece consigo mesmo quando deslocado em $j$ passos (lags) no tempo. Para $j = 0$, $\\phi_{ff}(0) = \\overline{f^2(m)}$ fornece a potência média do sinal; para $j \\ge 1$, valores positivos indicam persistência, valores negativos indicam alternância e zero indica ausência de correlação linear.\n\n2) Exemplo numérico passo a passo: considere o sinal bipolar periódico $f = [+1, +1, -1, -1]$. Para $j = 0$, $\\phi_{ff}(0) = (1 + 1 + 1 + 1)/4 = +1$. Para $j = 1$ (comparando $[+1, +1, -1, -1]$ com $[-1, +1, +1, -1]$), $\\phi_{ff}(1) = (-1 + 1 - 1 + 1)/4 = 0$. Para $j = 2$ (comparando $[+1, +1, -1, -1]$ com $[-1, -1, +1, +1]$), $\\phi_{ff}(2) = (-1 - 1 - 1 - 1)/4 = -1$. Esse resultado $\\phi_{ff}(2) = -1$ revela que $f(m) = -f(m-2)$, permitindo ao preditor linear acertar com erro zero usando $h_1 = 0$ e $h_2 = -1$.\n\n3) Paralelo com o SOTA atual: a autocorrelação e o Teorema de Wiener-Khinchin permanecem exatos no processamento digital de sinais e séries temporais (ARIMA), e o princípio de que prever exige dependência estatística no passado continua universal. Contudo, o Deep Learning moderno superou a restrição a correlações lineares par-a-par estacionárias: Transformers usam Self-Attention ($QK^T / \\sqrt{d_k}$) para calcular matrizes de correlação dinâmicas, não lineares e dependentes do contexto em toda a janela de entrada."
+          }
+        ]
+      },
+      {
+        "id": "sec_5",
+        "order": 5,
+        "page": 4,
+        "title": "E. Teoria Estatística de Adaptação para o Neurônio Adaptativo",
+        "summary": "Aplica a teoria de superfície de erro ao Adaline usando o erro pré-quantização $\\epsilon(k)$, deriva o gradiente instantâneo para amostra unitária e valida experimentalmente a fórmula de desajuste $M = (n+1)/N$ em padrões 3x3 ruidosos.",
+        "key_points": [
+          "Minimizar o erro quadrático medido $\\overline{\\epsilon^2}$ antes do quantizador equivale a minimizar o erro do neurônio $\\overline{\\epsilon_n^2}$ e a probabilidade de erro de classificação (Fig. 9).",
+          "Para uma única amostra, a derivada parcial do erro quadrático reduz-se a $-2 s_j(k) \\epsilon(k)$, dispensando elevação ao quadrado, médias explícitas e armazenamento de dados passados.",
+          "Zerar o erro $\\epsilon(k)$ a cada padrão corresponde à constante de tempo $T = n + 1$ padrões (cerca de 17 padrões no Adaline 4x4).",
+          "Em 4 testes treinando com $N = 10$ padrões 3x3 ruidosos ($n = 9$), o desajuste médio medido foi de 91.5%, próximo ao valor teórico $M = (9+1)/10 = 100\\%$."
+        ],
+        "deep_dive": [
+          {
+            "id": "dd_sec5_1",
+            "title": "Paralelo com o SOTA — Da Regra LMS (1960) ao SGD, AdamW e Double Descent",
+            "content": "1) O que permanece integralmente válido no SOTA: a sacada central de Widrow e Hoff — otimizar uma perda contínua e diferenciável sobre a saída pré-ativação usando o gradiente instantâneo de um único exemplo (amostra unitária) — é a base matemática do Stochastic Gradient Descent (SGD) moderno. A constatação de que não é necessário armazenar o histórico completo de entradas porque a experiência fica acumulada nos pesos continua definindo o aprendizado paramétrico.\n\n2) O que mudou na função de perda e no otimizador: na classificação moderna, o erro quadrático médio (MSE) foi amplamente substituído por Cross-Entropy combinada com Softmax ou Sigmoide, que fornece gradientes melhores para probabilidades e evita saturação indevida. Além disso, o passo fixo $k = 1/(2(n+1))$ foi superado por otimizadores com momento e taxa adaptativa por parâmetro (como AdamW e Muon) operando sobre superfícies altamente não convexas.\n\n3) Revisão da lei de desajuste $M = (n+1)/N$: a regra prática de Widrow e Hoff (exigir cerca de 5 vezes mais padrões do que entradas para obter $M = 20\\%$) continua exata para regressão linear clássica sem regularização. Contudo, em redes profundas modernas com bilhões de parâmetros ($n \\gg N$), o fenômeno de Double Descent mostra que sobreparametrização aliada à regularização implícita do SGD e weight decay permite excelente generalização fora do regime previsto por $M = (n+1)/N$."
+          }
+        ]
+      },
+      {
+        "id": "sec_6",
+        "order": 6,
+        "page": 5,
+        "title": "F. Redes de Neurônios Adaptativos",
+        "summary": "Mostra como combinar múltiplos Adalines para melhorar a generalidade em padrões não linearmente separáveis e como multiplexar neurônios em paralelo para resolver múltiplas classificações simultaneamente.",
+        "key_points": [
+          "Dois Adalines podem ser combinados por lógica OR na saída: quando a saída desejada é $-1$, ambos se adaptam; quando é $+1$, apenas o Adaline com menor erro medido $\\epsilon$ se adapta.",
+          "Esse procedimento atribui responsabilidade automaticamente ao neurônio que assume o padrão com menor esforço, sem intervenção externa de um professor.",
+          "Múltiplos neurônios compartilhando as mesmas entradas podem classificar atributos independentes em paralelo (ex.: cor da gravata e estampa da camisa em uma imagem)."
+        ],
+        "deep_dive": []
+      },
+      {
+        "id": "sec_7",
+        "order": 7,
+        "page": 5,
+        "title": "G. Sistemas Microeletrônicos Adaptativos",
+        "summary": "Apresenta o projeto de um Adaline totalmente eletrônico e automático de estado sólido, destacando o desafio de armazenar e atualizar ganhos positivos e negativos via núcleos magnéticos MAD e filmes ferromagnéticos finos.",
+        "key_points": [
+          "O dispositivo alvo possui linha de entrada de sinal, entrada de saída desejada (usada apenas no treino), saída e alimentação, voltado à produção em massa com poucos componentes.",
+          "Núcleos magnéticos de múltiplas aberturas (MAD) permitem armazenamento analógico multinível com leitura contínua não destrutiva e atualização incremental controlada.",
+          "Os autores projetam a miniaturização futura desses neurônios adaptativos por meio de filmes ferromagnéticos finos."
+        ],
+        "deep_dive": [
+          {
+            "id": "dd_sec7_1",
+            "title": "Paralelo com o SOTA — Dos Núcleos MAD (1960) às GPUs, TPUs e Memristores",
+            "content": "1) Por que a aposta analógica de 1960 não dominou o mainstream: embora núcleos MAD (e posteriormente o memistor eletroquímico de Widrow) fossem engenhosos, a lei de Moore e a precisão digital levaram a IA moderna a rodar em aceleradores digitais massivamente paralelos (GPUs e TPUs) com aritmética de ponto flutuante reduzida (BF16, FP8, FP4).\n\n2) Onde a visão de Widrow e Hoff renasceu no SOTA atual: o gargalo energético de mover pesos entre memória e processador (gargalo de von Neumann) reacendeu exatamente a busca da Seção G por elementos de estado sólido que armazenem pesos analógicos multinível e executem soma ponderada no mesmo local. Hoje esse campo é representado por hardware neuromórfico, Compute-in-Memory (CiM) e matrizes crossbar de memristores (ReRAM, PCM e memórias ferroelétricas)."
+          }
+        ]
+      },
+      {
+        "id": "sec_8",
+        "order": 8,
+        "page": 5,
+        "title": "H. Aplicações para Elementos Lógicos Adaptativos",
+        "summary": "Discute aplicações de alto nível para circuitos adaptativos: síntese de computadores complexos por treinamento, votação majoritária ponderada para sistemas autorreparáveis e memórias associativas paralelas endereçáveis por similaridade.",
+        "key_points": [
+          "Treinar por exemplos reduz a complexidade de projeto à medida que sistemas digitais crescem em escala.",
+          "Ao tornar ajustáveis os pesos de um votador de redundância (estendendo Shannon, Moore e von Neumann), o neurônio atenua automaticamente máquinas com defeito e cria roteamento autorreparável.",
+          "Em máquinas resolvedoras de problemas (como xadrez e damas), registradores equipados com Adalines permitiriam busca paralela por associação e similaridade, não apenas por endereço exato."
+        ],
+        "deep_dive": []
+      }
+    ],
+    "technical_vault": [
+      {
+        "id": "eq_measured_error",
+        "kind": "equation",
+        "label": "Equação 9 — Erro Medido Pré-Quantização do Adaline",
+        "section_ref": "sec_5",
+        "latex": "\\epsilon(k) = d(k) - a_0 - a_1 s_1(k) - a_2 s_2(k) - \\dots - a_n s_n(k)",
+        "intuition": "Em vez de esperar a decisão binária abrupta (+1 ou -1), o Adaline mede o quanto a soma ponderada contínua ficou distante da resposta desejada $d(k)$. Isso fornece um sinal suave de erro que indica tanto a direção quanto a intensidade necessária de correção.",
+        "formal_notes": "Aqui $k$ indexa o padrão apresentado, $d(k) \\in \\{+1, -1\\}$ é a saída desejada, $s_j(k) \\in \\{+1, -1\\}$ são os sinais de entrada e $a_0, \\dots, a_n$ são os ganhos ajustáveis. Diferencia-se do erro pós-quantização $\\epsilon_n$ ilustrado na Fig. 9.",
+        "related_glossary_ids": [
+          "g_measured_error",
+          "g_weights",
+          "g_adaline"
+        ]
+      },
+      {
+        "id": "eq_lms_gradient",
+        "kind": "equation",
+        "label": "Equação 13 — Gradiente Instantâneo da Regra LMS",
+        "section_ref": "sec_5",
+        "latex": "\\frac{\\partial \\epsilon^2(k)}{\\partial a_j} = -2 s_j(k) \\epsilon(k)",
+        "intuition": "Para saber como ajustar cada peso $a_j$ usando apenas o exemplo atual, basta multiplicar o erro medido $\\epsilon(k)$ pelo sinal da respectiva entrada $s_j(k)$. Como $s_j(k)$ vale apenas $+1$ ou $-1$, todas as derivadas parciais têm a mesma magnitude e mudam apenas de sinal.",
+        "formal_notes": "Obtida diferenciando $\\epsilon^2(k)$ (erro quadrático para amostra de tamanho 1) em relação a $a_j$. Zerar $\\epsilon(k)$ a cada padrão corresponde a um ganho de adaptação $k = \\frac{1}{2(n+1)}$ e constante de tempo $T = n + 1$ padrões (17 padrões no Adaline 4x4).",
+        "related_glossary_ids": [
+          "g_measured_error",
+          "g_weights",
+          "g_time_constant"
+        ]
+      },
+      {
+        "id": "eq_misadjustment",
+        "kind": "equation",
+        "label": "Fórmula de Desajuste — Adaptação em Amostra Finita",
+        "section_ref": "sec_5",
+        "latex": "M = \\frac{n + 1}{N}",
+        "intuition": "Quanto mais parâmetros livres ($n+1$) o neurônio precisa ajustar e menos exemplos ($N$) ele vê, mais os pesos oscilam por ruído amostral em torno do ponto ótimo. Para manter esse desperdício de desempenho em 20%, basta treinar com cerca de 5 vezes mais padrões do que o número de entradas.",
+        "formal_notes": "Aplicada na Seção E (p. 100 do anais / p. 5 do PDF) quando uma coleção fixa de $N$ padrões é repetida por várias constantes de tempo $T$. No cenário contínuo de fluxo de dados, o artigo relaciona o desajuste à constante de tempo via $M \\propto 1/(NT)$ (Equações 7 e 8).",
+        "related_glossary_ids": [
+          "g_misadjustment",
+          "g_time_constant"
+        ]
+      },
+      {
+        "id": "alg_two_adalines",
+        "kind": "algorithm",
+        "label": "Algoritmo — Atribuição de Responsabilidade em Dois Adalines",
+        "section_ref": "sec_6",
+        "latex": "\\text{Se } d = -1:\\ \\text{adapta ambos};\\quad \\text{Se } d = +1:\\ \\text{adapta apenas } \\arg\\min_{m \\in \\{1,2\\}} |\\epsilon_m|",
+        "intuition": "Para lidar com padrões mais difíceis que um único hiperplano não separa, dois Adalines dividem o trabalho automaticamente: quando a classe desejada é positiva, apenas o neurônio que já está mais perto de acertar é treinado para assumir aquele padrão.",
+        "formal_notes": "A saída combinada atua como uma porta OR: resulta em $+1$ se qualquer um dos Adalines (ou ambos) disparar $+1$, e em $-1$ apenas se ambos produzirem $-1$. Esse mecanismo antecipa a arquitetura MADALINE e a ideia de especialização competitiva.",
+        "related_glossary_ids": [
+          "g_adaline",
+          "g_measured_error",
+          "g_separabilidade_linear"
+        ]
+      },
+      {
+        "id": "eq_boolean_count",
+        "kind": "equation",
+        "label": "Contagem Combinatória — Total de Funções Booleanas de n Entradas",
+        "section_ref": "sec_2",
+        "latex": "|\\mathcal{F}_n| = 2^{(2^n)}, \\qquad \\lim_{n \\to \\infty} \\frac{T(2^n, n)}{2^{(2^n)}} = 0",
+        "intuition": "Uma tabela-verdade de $n$ variáveis tem $2^n$ linhas e cada linha pode receber 2 rótulos independentes, gerando $2^{(2^n)}$ tabelas possíveis. Como um único hiperplano só consegue fatiar o hipercubo de formas muito restritas, a fração de funções que um único Adaline consegue aprender tende rapidamente a zero conforme $n$ cresce.",
+        "formal_notes": "Para $n = 5$, o domínio possui $2^5 = 32$ vértices no hipercubo e o espaço funcional completo contém $2^{32} = 4.294.967.296$ funções, das quais apenas $T(32, 5) = 94.572$ possuem separabilidade linear (limitadas superiormente pelo número de regiões de hiperplanos $R(2^n, n) = 2 \\sum_{i=0}^{n-1} \\binom{2^n - 1}{i}$). A notação $2^{2^n}$ é associativa à direita: $2^{(2^n)}$, e não $(2^2)^n$.",
+        "related_glossary_ids": [
+          "g_funcao_booleana",
+          "g_hipercubo",
+          "g_separabilidade_linear",
+          "g_funcoes_limiar"
+        ]
+      },
+      {
+        "id": "eq_parabolic_search",
+        "kind": "equation",
+        "label": "Fig. 8 — Busca em Superfície Parabólica sob Ruído de Estimativa",
+        "section_ref": "sec_4",
+        "latex": "y = a(x - b)^2 + c, \\qquad x(i+1) = x(i) + k\\left(\\frac{dy}{dx}(i) + \\text{ruído}\\right)",
+        "intuition": "Imagine uma bola rolando dentro de uma tigela parabólica cujo fundo fica em $b$. A cada passo $i$, medimos a inclinação $dy/dx$ com alguma imprecisão (ruído de estimativa) e movemos o peso $x$ na direção de descida; se o ganho $k$ estiver na faixa estável, $x$ desce rapidamente até oscilar bem perto do fundo.",
+        "formal_notes": "Representa o diagrama de fluxo da Fig. 8 (p. 103 do anais): a derivada exata é $\\frac{dy}{dx}(i) = 2a(x(i) - b)$, realimentada com ganho $k$ através de um atraso unitário $z^{-1}$. Sem ruído, o processo é estável para $-1/a < k < 0$ e atinge o mínimo em um único passo quando $k = -1/(2a)$. Com ruído de estimativa proveniente de amostras finitas, o sistema converge em média mas mantém variância residual em torno de $b$, originando o desajuste $M$.",
+        "related_glossary_ids": [
+          "g_linha_atraso",
+          "g_superficie_erro",
+          "g_ruido_estimativa",
+          "g_misadjustment",
+          "g_time_constant"
+        ]
+      },
+      {
+        "id": "thm_parabolic_stability",
+        "kind": "theorem",
+        "label": "Critério — Estabilidade e Convergência em 1 Passo na Parábola (Seção D)",
+        "section_ref": "sec_4",
+        "latex": "x(m) - b = (1 + 2ak)^m (x(0) - b), \\qquad |1 + 2ak| < 1 \\iff -\\frac{1}{a} < k < 0",
+        "intuition": "A distância até o fundo $b$ da parábola é multiplicada por $(1 + 2ak)$ a cada passo. Enquanto esse multiplicador ficar entre -1 e +1, o peso se aproxima do fundo; se escolhermos $k = -1/(2a)$, o multiplicador vira exatamente zero e o peso cai no fundo em um único salto.",
+        "formal_notes": "Válido para a busca unidimensional sem ruído $y = a(x - b)^2 + c$ ($a > 0$) ilustrada na Fig. 8a. O ganho $k = -1/(2a)$ corresponde a $\\eta = -k = 1/(y'')$, coincidindo com o passo exato de Newton-Raphson em 1D. Na presença de ruído de estimativa (Fig. 8b), valores de $|k|$ próximos de $1/(2a)$ reduzem a constante de tempo $T$ mas amplificam a variância estacionária (desajuste $M$).",
+        "related_glossary_ids": [
+          "g_ganho_adaptacao",
+          "g_curvatura_parabola",
+          "g_fator_contracao",
+          "g_superficie_erro"
+        ]
+      },
+      {
+        "id": "eq_predictor_mse",
+        "kind": "equation",
+        "label": "Equação 1 — Erro Quadrático Médio do Preditor Linear de 2 Atrasos",
+        "section_ref": "sec_4",
+        "latex": "\\overline{\\epsilon^2(m)} = \\phi_{ff}(0)h_1^2 + \\phi_{ff}(0)h_2^2 - 2\\phi_{ff}(1)h_1 - 2\\phi_{ff}(2)h_2 + 2\\phi_{ff}(1)h_1 h_2 + \\phi_{ff}(0)",
+        "intuition": "Ao expandir o quadrado do erro de predição e tirar a média, os pesos $h_1$ e $h_2$ aparecem formando uma equação de segundo grau (um paraboloide). Os termos quadráticos garantem o formato de tigela com mínimo único, enquanto o produto cruzado $2\\phi_{ff}(1)h_1 h_2$ mostra que os pesos interagem sempre que o sinal possui correlação temporal.",
+        "formal_notes": "Obtida na Seção D (p. 97) a partir de $\\epsilon(m) = f(m) - h_1 f(m-1) - h_2 f(m-2)$ assumindo estacionariedade com autocorrelação $\\phi_{ff}(j) = \\overline{f(m)f(m-j)}$. Na impressão original de 1960 há um erro tipográfico no segundo termo ($\\phi_{ff}(0)h_1^2$ em vez de $\\phi_{ff}(0)h_2^2$). Igualar $\\partial \\overline{\\epsilon^2}/\\partial h_1 = 0$ e $\\partial \\overline{\\epsilon^2}/\\partial h_2 = 0$ fornece o sistema linear ótimo de Wiener-Hopf.",
+        "related_glossary_ids": [
+          "g_autocorrelacao",
+          "g_pesos_preditor",
+          "g_filtro_wiener",
+          "g_linha_atraso",
+          "g_superficie_erro"
+        ]
+      },
+      {
+        "id": "def_autocorrelation",
+        "kind": "definition",
+        "label": "Definição — Função de Autocorrelação Discreta (Seção D)",
+        "section_ref": "sec_4",
+        "latex": "\\phi_{ff}(j) = \\overline{f(m)\\,f(m - j)}",
+        "intuition": "Quantifica a memória linear de um sinal comparando seu valor presente $f(m)$ com seu valor $j$ passos atrás $f(m-j)$. Se $\\phi_{ff}(j)$ for diferente de zero, o passado carrega informação aproveitável para prever o presente.",
+        "formal_notes": "Utilizada na Equação (1) da Seção D (p. 97) sob hipótese de estacionariedade ampla, em que $\\overline{f(m-a)f(m-b)}$ depende apenas da diferença $|a - b| = j$. Para $j = 0$, $\\phi_{ff}(0) \\ge |\\phi_{ff}(j)|$ representa a potência média do sinal.",
+        "related_glossary_ids": [
+          "g_autocorrelacao",
+          "g_lag",
+          "g_linha_atraso",
+          "g_pesos_preditor",
+          "g_filtro_wiener"
+        ]
+      }
+    ],
+    "results": {
+      "setup": "Dois experimentos principais: (1) Classificação de 6 padrões geométricos 4x4 (letras T, G e F) no Adaline físico com 17 ganhos iniciados em zero, acompanhando a queda de $\\Sigma \\epsilon^2$; (2) Quatro repetições de adaptação sobre subconjuntos de $N = 10$ padrões 3x3 ruidosos ($n = 9$ entradas, 10% de ruído sobre as letras X, T, C, J) avaliados em um conjunto completo de 100 padrões para validar a fórmula teórica $M = (n+1)/N$.",
+      "comparisons": [
+        {
+          "method": "Adaline treinado em N=10 padrões ruidosos (Média de 4 rodadas)",
+          "metric_name": "Desajuste M / Erros em 100",
+          "value": "91.5% / 23.0 erros",
+          "notes": "As 4 execuções individuais produziram 25, 19, 20 e 28 erros (desajustes de 108%, 58%, 67% e 133%), validando de perto a previsão teórica."
+        },
+        {
+          "method": "Previsão Teórica do Artigo (M = (n+1)/N)",
+          "metric_name": "Desajuste M teórico",
+          "value": "100.0%",
+          "notes": "Calculada diretamente para $n = 9$ linhas de entrada mais o limiar $a_0$ ($n+1=10$) e $N = 10$ padrões de treinamento."
+        },
+        {
+          "method": "Melhor Neurônio Ótimo (Baseline ideal no conjunto de 100)",
+          "metric_name": "Erros em 100 padrões",
+          "value": "12 erros (M = 0%)",
+          "notes": "Referência ótima usada no denominador de $M = (\\text{erros} - 12)/12$ para quantificar o excesso de erro causado pelo treino com amostra finita."
+        }
+      ],
+      "critical_takeaway": "Os experimentos validam de forma elegante a relação entre complexidade paramétrica e erro de amostra finita em um classificador linear convexo, mostrando convergência rápida em poucas dezenas de padrões. Entretanto, os testes limitam-se a grades minúsculas (3x3 e 4x4) e apenas 4 repetições com alta variância (M variando de 58% a 133%), sem avaliação quantitativa de redes multicamadas nem comparação empírica direta com o Perceptron de Rosenblatt."
+    },
+    "flashcards": [
+      {
+        "id": "fc_1",
+        "level": "conceito",
+        "section_ref": "sec_5",
+        "question": "Por que Widrow e Hoff calculam o erro $\\epsilon(k)$ antes do quantizador binário em vez de usar apenas o erro pós-quantização $\\epsilon_n$ para adaptar o Adaline?",
+        "answer": "Porque o erro medido $\\epsilon(k)$ antes do quantizador gera uma superfície quadrática contínua e diferenciável em função dos pesos, permitindo calcular gradientes exatos por amostra ($\\frac{\\partial \\epsilon^2}{\\partial a_j} = -2 s_j \\epsilon$). Além disso, os autores mostram (Fig. 9) que minimizar $\\overline{\\epsilon^2}$ é monotonicamente equivalente a minimizar a probabilidade de erro do neurônio."
+      },
+      {
+        "id": "fc_2",
+        "level": "conceito",
+        "section_ref": "sec_2",
+        "question": "Qual o papel do ganho $a_0$ no elemento neurônio de Widrow e Hoff e qual limitação estrutural permanece em um único Adaline?",
+        "answer": "O ganho $a_0$ está permanentemente ligado a uma entrada constante $+1$ e ajusta o nível de limiar (bias) somado à combinação linear das entradas. Mesmo variando todos os ganhos $a_0, \\dots, a_n$, um único neurônio só implementa funções com separabilidade linear, que formam uma fração mínima das $2^{2^n}$ funções lógicas possíveis."
+      },
+      {
+        "id": "fc_3",
+        "level": "aplicacao",
+        "section_ref": "sec_5",
+        "question": "Segundo a fórmula de desajuste $M = (n+1)/N$ do artigo, quantos padrões de treinamento seriam necessários para atingir um desajuste de 20% em um Adaline com $n = 16$ entradas?",
+        "answer": "Aplicando $M = (n+1)/N = 0.20$ com $n+1 = 17$ ganhos ajustáveis, obtém-se $N = 17 / 0.20 = 85$ padrões — em linha com a regra prática do artigo de fornecer cerca de 5 vezes o número de linhas de entrada."
+      },
+      {
+        "id": "fc_4",
+        "level": "aplicacao",
+        "section_ref": "sec_6",
+        "question": "Na arquitetura de dois Adalines combinados por lógica OR, como o algoritmo decide qual neurônio adaptar quando a saída desejada é $+1$?",
+        "answer": "Ele adapta apenas o Adaline que apresentar o menor erro medido $|\\epsilon|$ para aquele padrão, deixando o outro inalterado. Assim, cada neurônio assume automaticamente responsabilidade pelos padrões mais próximos da sua fronteira de decisão."
+      },
+      {
+        "id": "fc_5",
+        "level": "critica",
+        "section_ref": "sec_5",
+        "question": "Como a fórmula de desajuste $M = (n+1)/N$ de Widrow e Hoff (1960) se compara ao comportamento de generalização de redes neurais profundas do estado da arte atual?",
+        "answer": "A fórmula continua correta para modelos lineares clássicos subparametrizados sem regularização (onde mais parâmetros exigem proporcionalmente mais dados). No SOTA atual, porém, redes profundas altamente superparametrizadas ($n \\gg N$) operam no regime de Double Descent, alcançando baixa perda de teste graças à regularização implícita do SGD/AdamW, weight decay e vieses indutivos arquiteturais."
+      },
+      {
+        "id": "fc_6",
+        "level": "conceito",
+        "section_ref": "sec_2",
+        "question": "Por que o número total de funções booleanas de $n$ entradas binárias é $2^{(2^n)}$ e não $2^n$?",
+        "answer": "Porque $2^n$ conta apenas o número de combinações distintas de entrada (linhas da tabela-verdade ou vértices do hipercubo). Como uma função booleana escolhe independentemente entre 2 saídas para cada uma dessas $2^n$ linhas, o total de funções possíveis é $2$ multiplicado por si mesmo $2^n$ vezes, isto é, $2^{(2^n)}$."
+      },
+      {
+        "id": "fc_7",
+        "level": "critica",
+        "section_ref": "sec_2",
+        "question": "Se a fração de funções realizáveis por uma rede restrita tende a zero frente a $2^{(2^n)}$, por que o Deep Learning moderno não busca arquiteturas que cubram arbitrariamente todas as funções possíveis sem viés?",
+        "answer": "Porque a imensa maioria das $2^{(2^n)}$ funções corresponde a rotulações aleatórias sem estrutura. Um modelo sem restrições (capacidade/dimensão VC irrestrita) memorizaria ruído sem conseguir generalizar; o sucesso do SOTA depende de vieses indutivos arquiteturais e regularização que alinhem um subconjunto compacto de funções aos padrões reais dos dados."
+      },
+      {
+        "id": "fc_8",
+        "level": "conceito",
+        "section_ref": "sec_4",
+        "question": "Na teoria de adaptação de Widrow (Seção D e Fig. 8), por que o fato de a superfície de erro ser parabólica simplifica a otimização e qual é o papel do ruído de estimativa?",
+        "answer": "Ser parabólica (quadrática e convexa) garante um único mínimo global sem vales falsos, permitindo descer de forma confiável pela inclinação (gradiente). Já o ruído de estimativa surge por calcular essa inclinação com amostras finitas, impedindo parada exata no mínimo e causando oscilações residuais medidas pelo desajuste $M$."
+      },
+      {
+        "id": "fc_9",
+        "level": "critica",
+        "section_ref": "sec_4",
+        "question": "Como a interpretação do ruído de estimativa do gradiente e da geometria da superfície de erro mudou da teoria de Widrow (1960) para o Deep Learning atual?",
+        "answer": "Em 1960, a superfície de erro era um paraboloide convexo único e o ruído de estimativa era apenas uma fonte de erro excessivo (desajuste $M$). No Deep Learning moderno, a superfície é altamente não convexa (cheia de pontos de sela e múltiplos mínimos) e o ruído do gradiente estocástico nos mini-batches ajuda a escapar de pontos de sela e encontrar mínimos mais planos com melhor generalização."
+      },
+      {
+        "id": "fc_10",
+        "level": "conceito",
+        "section_ref": "sec_4",
+        "question": "Na busca iterativa sobre a parábola $y = a(x - b)^2 + c$, qual é o fator que multiplica o erro $(x(i) - b)$ a cada passo e que condição ele deve satisfazer para haver estabilidade?",
+        "answer": "O fator de contração é $(1 + 2ak)$. Para que o erro convirja a zero, é necessário que $|1 + 2ak| < 1$, o que resulta na faixa de estabilidade $-1/a < k < 0$ (para $a > 0$)."
+      },
+      {
+        "id": "fc_11",
+        "level": "aplicacao",
+        "section_ref": "sec_4",
+        "question": "Para a curva de erro $y = 4(x - 3)^2 + 1$, qual é a faixa de ganhos $k$ estáveis, qual valor de $k$ converge em 1 passo e o que ocorre se escolhermos $k = -0.2$?",
+        "answer": "Como $a = 4$, a faixa estável é $-1/4 < k < 0$ ($-0.25 < k < 0$) e a convergência em 1 passo ocorre em $k = -1/(2 \\cdot 4) = -0.125$. Com $k = -0.2$, o processo ainda é estável, mas entra no regime oscilatório ($1 + 2(4)(-0.2) = -0.6$), cruzando $x = 3$ a cada passo com amplitude reduzida em 40% por iteração."
+      },
+      {
+        "id": "fc_12",
+        "level": "critica",
+        "section_ref": "sec_4",
+        "question": "Por que o treinamento de redes neurais profundas no SOTA atual não usa simplesmente o equivalente ao passo ótimo de 1 salto $k = -1/(2a)$ de Widrow?",
+        "answer": "Por três razões: (1) redes profundas têm bilhões de parâmetros com curvaturas $\\lambda_j$ muito diferentes entre direções, exigindo passos adaptativos por coordenada (como AdamW) ou pré-condicionamento (como Muon); (2) sob ruído de mini-batch, passos grandes amplificam a variância estacionária (desajuste $M$), exigindo decaimento gradual do learning rate; e (3) a paisagem de perda é não convexa, não uma parábola única."
+      },
+      {
+        "id": "fc_16",
+        "level": "conceito",
+        "section_ref": "sec_4",
+        "question": "Na Equação (1) da Seção D, o que representa a função $\\phi_{ff}(j)$ e por que o termo $2\\phi_{ff}(1)h_1 h_2$ dificulta o ajuste independente dos pesos $h_1$ e $h_2$?",
+        "answer": "$\\phi_{ff}(j) = \\overline{f(m)f(m-j)}$ é a autocorrelação discreta do sinal de entrada com atraso de $j$ passos. Quando amostras vizinhas são correlacionadas ($\\phi_{ff}(1) \\neq 0$), o termo cruzado $2\\phi_{ff}(1)h_1 h_2$ acopla os dois pesos e inclina os eixos do paraboloide, fazendo o valor ótimo de um peso depender do valor do outro."
+      },
+      {
+        "id": "fc_17",
+        "level": "aplicacao",
+        "section_ref": "sec_4",
+        "question": "A partir da Equação (1) $\\overline{\\epsilon^2(m)} = \\phi_{ff}(0)(h_1^2 + h_2^2) - 2\\phi_{ff}(1)h_1 - 2\\phi_{ff}(2)h_2 + 2\\phi_{ff}(1)h_1 h_2 + \\phi_{ff}(0)$, qual sistema linear determina os pesos ótimos de Wiener $h_1^*$ e $h_2^*$?",
+        "answer": "Igualando as derivadas parciais em relação a $h_1$ e $h_2$ a zero, obtém-se as equações normais de Wiener-Hopf: $\\phi_{ff}(0)h_1^* + \\phi_{ff}(1)h_2^* = \\phi_{ff}(1)$ e $\\phi_{ff}(1)h_1^* + \\phi_{ff}(0)h_2^* = \\phi_{ff}(2)$."
+      },
+      {
+        "id": "fc_18",
+        "level": "critica",
+        "section_ref": "sec_4",
+        "question": "Como o Deep Learning moderno lida com o problema de acoplamento entre parâmetros análogo ao termo $2\\phi_{ff}(1)h_1 h_2$ da Equação (1) de Widrow?",
+        "answer": "Em vez de depender apenas de sinais brutos correlacionados e gradiente escalar simples, o SOTA aplica camadas de normalização (como LayerNorm e RMSNorm) para reescalar ativações e usa otimizadores adaptativos ou pré-condicionadores (como AdamW e Muon) que ajustam o passo conforme a curvatura e correlação local dos gradientes."
+      },
+      {
+        "id": "fc_19",
+        "level": "conceito",
+        "section_ref": "sec_4",
+        "question": "O que a função de autocorrelação discreta $\\phi_{ff}(j) = \\overline{f(m)f(m-j)}$ mede fisicamente para $j = 0$ e para $j \\ge 1$?",
+        "answer": "Para $j = 0$, $\\phi_{ff}(0) = \\overline{f^2(m)}$ mede a potência média (ou variância, se média zero) do sinal. Para $j \\ge 1$, $\\phi_{ff}(j)$ mede a correlação linear entre o instante atual e $j$ passos no passado, indicando quanta informação o histórico fornece para prever o presente."
+      },
+      {
+        "id": "fc_20",
+        "level": "aplicacao",
+        "section_ref": "sec_4",
+        "question": "Para o sinal bipolar periódico $f = [+1, +1, -1, -1]$, quais são os valores de $\\phi_{ff}(0)$, $\\phi_{ff}(1)$ e $\\phi_{ff}(2)$, e quais pesos $(h_1, h_2)$ zeram o erro de predição?",
+        "answer": "Calculando as médias dos produtos deslocados, obtém-se $\\phi_{ff}(0) = +1$, $\\phi_{ff}(1) = 0$ e $\\phi_{ff}(2) = -1$. Como $\\phi_{ff}(2) = -1$ indica que $f(m) = -f(m-2)$, os pesos ótimos são $h_1 = 0$ e $h_2 = -1$, zerando completamente o erro quadrático médio."
+      },
+      {
+        "id": "fc_21",
+        "level": "critica",
+        "section_ref": "sec_4",
+        "question": "Por que a autocorrelação $\\phi_{ff}(j)$ usada por Widrow (1960) é insuficiente para modelar linguagem natural ou vídeo no SOTA atual?",
+        "answer": "Porque $\\phi_{ff}(j)$ captura apenas dependências lineares de segunda ordem entre pares de instantes em sinais estacionários. Dados como texto e vídeo exigem capturar interações não lineares de ordem superior e dinâmicas dependentes do contexto, resolvidas hoje por arquiteturas profundas com Self-Attention."
+      }
+    ],
+    "qa_log": [
+      {
+        "id": "qa_1",
+        "section_ref": "sec_5",
+        "vault_ref": "eq_lms_gradient",
+        "question": "Qual a diferença fundamental entre a regra de aprendizado do Adaline (1960) e o algoritmo de aprendizado do Perceptron de Rosenblatt (1957)?",
+        "answer": "Enquanto o Perceptron atualiza pesos com base na saída já discretizada (ou por reforço seletivo no photoperceptron de 1957), o Adaline usa o erro contínuo $\\epsilon(k)$ medido antes do quantizador para descer o gradiente da superfície quadrática de erro (regra LMS). Por isso, o Adaline continua ajustando pesos mesmo quando o sinal binário já está correto para empurrar o padrão para longe da fronteira de decisão, antecipando diretamente o SGD moderno com funções de perda contínuas."
+      },
+      {
+        "id": "qa_2",
+        "section_ref": "sec_5",
+        "vault_ref": "eq_misadjustment",
+        "question": "O conceito de desajuste M e o votador adaptativo de 1960 ainda têm relevância nas arquiteturas de IA atuais?",
+        "answer": "Sim, ambos os conceitos evoluíram diretamente para pilares atuais. O desajuste $M$ formaliza o trade-off entre velocidade de adaptação (constante de tempo $T$) e ruído de gradiente estocástico, hoje controlado por agendamentos de learning rate (como cosine decay) e tamanho de mini-batch. Já o votador adaptativo da Seção H — que pondera mais máquinas confiáveis e atenua as falhas — corresponde hoje a técnicas de Ensembling ponderado, Mixture of Experts (MoE) e roteamento tolerante a falhas em sistemas distribuídos."
+      },
+      {
+        "id": "qa_3",
+        "section_ref": "sec_2",
+        "vault_ref": "eq_boolean_count",
+        "question": "Como se chega ao total de $2^{2^5}$ funções booleanas para 5 entradas e o que isso significa em comparação com o SOTA atual?",
+        "answer": "Com $n = 5$ entradas binárias, existem $2^5 = 32$ combinações possíveis na tabela-verdade (os 32 vértices do hipercubo 5D). Como cada uma dessas 32 linhas pode receber independentemente uma de 2 saídas possíveis, o número total de funções distintas é $2^{32} = 4.294.967.296$. Um único Adaline só implementa as $94.572$ funções com separabilidade linear (~0.0022% do total). No SOTA atual, essa matemática permanece idêntica, mas redes profundas superam a barreira de um único hiperplano via composição multicamadas e exploram deliberadamente vieses indutivos (como CNNs e Transformers) para buscar apenas o subconjunto estruturado de funções relevantes ao mundo real, já que quase todas as $2^{(2^n)}$ funções são ruído aleatório."
+      },
+      {
+        "id": "qa_4",
+        "section_ref": "sec_4",
+        "vault_ref": "eq_parabolic_search",
+        "question": "O que significa modelar o erro quadrático médio como uma superfície parabólica otimizada por descida de gradiente sob ruído de estimativa, e o que mudou no SOTA atual?",
+        "answer": "Significa que, em um preditor linear com linha de atraso, o erro médio ao quadrado em função dos pesos tem formato de tigela convexa com um único mínimo global ($y = a(x-b)^2 + c$ em 1D). O algoritmo busca esse fundo ajustando os pesos na direção da inclinação mais íngreme, mas como a derivada é estimada com poucos dados (ruído de estimativa), os pesos ficam oscilando levemente em torno do ponto ótimo, gerando o desajuste $M$. No SOTA atual, a descida por gradiente ruidoso segue viva no SGD com mini-batches, mas redes profundas não lineares não têm mais superfície parabólica convexa, o ruído estocástico passou a ser visto também como aliado na generalização (regularização implícita), e a linha de atraso estática foi superada por CNNs 1D, SSMs e Transformers."
+      },
+      {
+        "id": "qa_5",
+        "section_ref": "sec_4",
+        "vault_ref": "thm_parabolic_stability",
+        "question": "Como se demonstra matematicamente que a busca em $y = a(x - b)^2 + c$ é estável para $-1/a < k < 0$ e converge em um passo para $k = -1/(2a)$, e como isso se relaciona ao SOTA atual?",
+        "answer": "Derivando $y = a(x - b)^2 + c$, obtém-se $dy/dx = 2a(x - b)$. Substituindo na regra $x(i+1) = x(i) + k(dy/dx)(i)$ e subtraindo $b$, chega-se à recorrência $x(i+1) - b = (1 + 2ak)(x(i) - b)$. A estabilidade exige $|1 + 2ak| < 1$, que para $a > 0$ resolve-se como $-1/a < k < 0$. Quando $k = -1/(2a)$, o fator $1 + 2ak$ torna-se zero e $x(1) = b$ em um único passo (equivalente ao Método de Newton 1D, $\\eta = 1/y''$). No SOTA atual, essa análise fundamenta o limite de estabilidade $\\eta < 2/\\lambda_{\\max}$ da Hessiana, mas redes profundas têm bilhões de direções com curvaturas desiguais (motivando AdamW e Muon), usam agendamentos de learning rate para amortecer o ruído dos mini-batches e operam frequentemente na borda da estabilidade (Edge of Stability)."
+      },
+      {
+        "id": "qa_7",
+        "section_ref": "sec_4",
+        "vault_ref": "eq_predictor_mse",
+        "question": "Como se deriva a Equação (1) da Seção D ($\\overline{\\epsilon^2(m)}$), o que significa o termo cruzado $2\\phi_{ff}(1)h_1 h_2$ e como isso se conecta ao SOTA atual?",
+        "answer": "Elevando $\\epsilon(m) = f(m) - h_1 f(m-1) - h_2 f(m-2)$ ao quadrado e aplicando a média sob estacionariedade ($\\phi_{ff}(j) = \\overline{f(m)f(m-j)}$), obtém-se o polinômio quadrático $\\phi_{ff}(0)h_1^2 + \\phi_{ff}(0)h_2^2 - 2\\phi_{ff}(1)h_1 - 2\\phi_{ff}(2)h_2 + 2\\phi_{ff}(1)h_1 h_2 + \\phi_{ff}(0)$ (corrigindo o erro tipográfico $h_1^2$ no segundo termo da impressão de 1960). O termo cruzado $2\\phi_{ff}(1)h_1 h_2$ mostra que entradas correlacionadas acoplam os pesos e alongam os eixos do paraboloide, levando às equações normais de Wiener quando derivamos e igualamos a zero. No SOTA atual, essa estrutura quadrática continua exata para filtros lineares e regressão, o acoplamento via correlação é mitigado por normalizações (LayerNorm/RMSNorm) e otimizadores adaptativos (AdamW/Muon), e a predição autorregressiva evoluiu para a Self-Attention dos Transformers."
+      },
+      {
+        "id": "qa_8",
+        "section_ref": "sec_4",
+        "vault_ref": "def_autocorrelation",
+        "question": "O que é a autocorrelação $\\phi_{ff}(j)$ na Seção D, como calculá-la em um exemplo simples e como ela se relaciona com os modelos atuais?",
+        "answer": "A autocorrelação $\\phi_{ff}(j) = \\overline{f(m)f(m-j)}$ mede a semelhança média entre um sinal e uma cópia dele mesmo deslocada em $j$ passos. No exemplo periódico $f = [+1, +1, -1, -1]$, temos $\\phi_{ff}(0) = +1$, $\\phi_{ff}(1) = 0$ e $\\phi_{ff}(2) = -1$, o que mostra que o sinal se inverte exatamente a cada 2 passos ($f(m) = -f(m-2)$) e permite ao preditor atingir erro zero com $h_1 = 0$ e $h_2 = -1$. No SOTA atual, essa definição continua válida em sinais e séries temporais, mas os Transformers substituíram a autocorrelação linear fixa por matrizes de Self-Attention dinâmicas e não lineares que capturam dependências contextuais complexas."
+      }
+    ]
+  },
+  "user_state": {
+    "paper_id": "widrow-1960-adaptive-switching-circuits",
+    "section_status": {
+      "sec_1": "understood",
+      "sec_2": "understood",
+      "sec_3": "understood",
+      "sec_4": "reading"
+    },
+    "section_notes": {},
+    "flashcard_progress": {}
+  }
+}
