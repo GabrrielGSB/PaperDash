@@ -43,6 +43,46 @@ const BoardEditor = {
       defaultText: "",
       placeholder: "Decisão?"
     },
+    pill: {
+      label: "Início / Fim",
+      defaultW: 180,
+      defaultH: 68,
+      defaultColor: "rose",
+      defaultText: "",
+      placeholder: "Início / Fim"
+    },
+    parallelogram: {
+      label: "Entrada / Saída",
+      defaultW: 200,
+      defaultH: 100,
+      defaultColor: "blue",
+      defaultText: "",
+      placeholder: "Entrada / Saída"
+    },
+    document: {
+      label: "Documento",
+      defaultW: 190,
+      defaultH: 115,
+      defaultColor: "yellow",
+      defaultText: "",
+      placeholder: "Documento..."
+    },
+    database: {
+      label: "Banco de Dados",
+      defaultW: 150,
+      defaultH: 140,
+      defaultColor: "violet",
+      defaultText: "",
+      placeholder: "Base / Dados"
+    },
+    hexagon: {
+      label: "Preparação / Loop",
+      defaultW: 190,
+      defaultH: 104,
+      defaultColor: "green",
+      defaultText: "",
+      placeholder: "Preparação..."
+    },
     arrow: {
       label: "Seta",
       defaultW: 180,
@@ -196,6 +236,56 @@ const BoardEditor = {
         { rx: 0.26, ry: 0.74 },
         { rx: 0.02, ry: 0.5 },
         { rx: 0.26, ry: 0.26 }
+      ],
+      pill: [
+        { rx: 0.5, ry: 0 },
+        { rx: 0.85, ry: 0.14 },
+        { rx: 1, ry: 0.5 },
+        { rx: 0.85, ry: 0.86 },
+        { rx: 0.5, ry: 1 },
+        { rx: 0.15, ry: 0.86 },
+        { rx: 0, ry: 0.5 },
+        { rx: 0.15, ry: 0.14 }
+      ],
+      parallelogram: [
+        { rx: 0.16, ry: 0.02 },
+        { rx: 0.57, ry: 0.02 },
+        { rx: 0.98, ry: 0.02 },
+        { rx: 0.91, ry: 0.5 },
+        { rx: 0.84, ry: 0.98 },
+        { rx: 0.43, ry: 0.98 },
+        { rx: 0.02, ry: 0.98 },
+        { rx: 0.09, ry: 0.5 }
+      ],
+      document: [
+        { rx: 0.02, ry: 0.02 },
+        { rx: 0.5, ry: 0.02 },
+        { rx: 0.98, ry: 0.02 },
+        { rx: 0.98, ry: 0.45 },
+        { rx: 0.98, ry: 0.82 },
+        { rx: 0.5, ry: 0.86 },
+        { rx: 0.02, ry: 0.88 },
+        { rx: 0.02, ry: 0.45 }
+      ],
+      database: [
+        { rx: 0.5, ry: 0.02 },
+        { rx: 0.98, ry: 0.16 },
+        { rx: 0.98, ry: 0.5 },
+        { rx: 0.98, ry: 0.84 },
+        { rx: 0.5, ry: 0.98 },
+        { rx: 0.02, ry: 0.84 },
+        { rx: 0.02, ry: 0.5 },
+        { rx: 0.02, ry: 0.16 }
+      ],
+      hexagon: [
+        { rx: 0.14, ry: 0.02 },
+        { rx: 0.5, ry: 0.02 },
+        { rx: 0.86, ry: 0.02 },
+        { rx: 0.98, ry: 0.5 },
+        { rx: 0.86, ry: 0.98 },
+        { rx: 0.5, ry: 0.98 },
+        { rx: 0.14, ry: 0.98 },
+        { rx: 0.02, ry: 0.5 }
       ]
     };
   })(),
@@ -1783,7 +1873,18 @@ const BoardEditor = {
         { id: "shape:rect", dragShape: "rect", label: "Retângulo (arraste)", icon: `<rect x="3" y="5" width="18" height="14" rx="3"/>` },
         { id: "shape:ellipse", dragShape: "ellipse", label: "Elipse (arraste)", icon: `<ellipse cx="12" cy="12" rx="8.5" ry="7"/>` },
         { id: "shape:diamond", dragShape: "diamond", label: "Losango (arraste)", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
+        { id: "page:flowchart", label: "Fluxograma (mais formas)", icon: `<rect x="3" y="3" width="7" height="5" rx="2.5"/><polygon points="17,10 22,14 17,18 12,14"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 8v6h5.5M17 18v3"/>` },
         { id: "shape-action:image", label: "Imagem (selecionar arquivo)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"/>` }
+      ];
+    } else if (this.contextMenuPage === "flowchart") {
+      raw = [
+        { id: "shape:pill", dragShape: "pill", label: "Início / Fim (arraste)", icon: `<rect x="3" y="7" width="18" height="10" rx="5"/>` },
+        { id: "shape:rect", dragShape: "rect", label: "Processo (arraste)", icon: `<rect x="3" y="5" width="18" height="14" rx="2.5"/>` },
+        { id: "shape:diamond", dragShape: "diamond", label: "Decisão (arraste)", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
+        { id: "shape:parallelogram", dragShape: "parallelogram", label: "Entrada / Saída (arraste)", icon: `<polygon points="6,5 21,5 18,19 3,19"/>` },
+        { id: "shape:document", dragShape: "document", label: "Documento (arraste)", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v13q-4 3-8 0t-8 1Z"/>` },
+        { id: "shape:database", dragShape: "database", label: "Banco de Dados (arraste)", icon: `<ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 6.5v11c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-11"/>` },
+        { id: "shape:hexagon", dragShape: "hexagon", label: "Preparação / Loop (arraste)", icon: `<polygon points="6.5,5 17.5,5 21.5,12 17.5,19 6.5,19 2.5,12"/>` }
       ];
     } else {
       const wText = `${this.formatDrawWidth(this.drawWidth)}px`;
@@ -1831,7 +1932,11 @@ const BoardEditor = {
 
   handleRadialItemClick(itemId) {
     if (itemId === "hub") {
-      if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit") {
+      if (this.contextMenuPage === "flowchart") {
+        this.contextMenuPage = "shapes";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit") {
         this.contextMenuPage = "main";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
@@ -1901,6 +2006,12 @@ const BoardEditor = {
     }
     if (itemId === "page:shapes") {
       this.contextMenuPage = "shapes";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "page:flowchart") {
+      this.contextMenuPage = "flowchart";
       this.contextMenuHoverId = null;
       this.renderRadialMenu();
       return;
@@ -3209,6 +3320,9 @@ const BoardEditor = {
       } else if (n.type === "ellipse") {
         shapeStyles = `background:${pal.bg}; border:2px solid ${pal.border}; color:${pal.text}; border-radius:9999px;`;
         contentPadding = "p-5 flex items-center justify-center text-center";
+      } else if (n.type === "pill") {
+        shapeStyles = `background:${pal.bg}; border:2px solid ${pal.border}; color:${pal.text}; border-radius:9999px;`;
+        contentPadding = "px-6 py-3 flex items-center justify-center text-center";
       } else if (n.type === "diamond") {
         shapeStyles = `background:transparent; border:none; color:${pal.text};`;
         contentPadding = "p-7 flex items-center justify-center text-center";
@@ -3216,7 +3330,38 @@ const BoardEditor = {
           <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
             <polygon points="50,2 98,50 50,98 2,50" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" vector-effect="non-scaling-stroke" />
           </svg>`;
+      } else if (n.type === "parallelogram") {
+        shapeStyles = `background:transparent; border:none; color:${pal.text};`;
+        contentPadding = "px-7 py-3 flex items-center justify-center text-center";
+        shapeBgSvg = `
+          <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polygon points="16,2 98,2 84,98 2,98" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" vector-effect="non-scaling-stroke" />
+          </svg>`;
+      } else if (n.type === "document") {
+        shapeStyles = `background:transparent; border:none; color:${pal.text};`;
+        contentPadding = "px-4 pt-3 pb-6 flex items-center justify-center text-center";
+        shapeBgSvg = `
+          <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <path d="M2,2 H98 V82 Q74,97 50,85 T2,88 Z" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+          </svg>`;
+      } else if (n.type === "database") {
+        shapeStyles = `background:transparent; border:none; color:${pal.text};`;
+        contentPadding = "px-4 pt-9 pb-5 flex items-center justify-center text-center";
+        shapeBgSvg = `
+          <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <path d="M2,16 A48,14 0 0,1 98,16 V84 A48,14 0 0,1 2,84 Z" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <ellipse cx="50" cy="16" rx="48" ry="14" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" vector-effect="non-scaling-stroke" />
+          </svg>`;
+      } else if (n.type === "hexagon") {
+        shapeStyles = `background:transparent; border:none; color:${pal.text};`;
+        contentPadding = "px-7 py-3 flex items-center justify-center text-center";
+        shapeBgSvg = `
+          <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polygon points="14,2 86,2 98,50 86,98 14,98 2,50" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+          </svg>`;
       }
+
+      const centeredTypes = ["ellipse", "pill", "diamond", "parallelogram", "document", "database", "hexagon"];
 
       return `
         <div data-node-id="${n.id}"
@@ -3237,7 +3382,7 @@ const BoardEditor = {
               </div>
             </div>
           ` : `
-            <div class="relative z-10 board-node-content ${contentPadding} text-xs sm:text-[13px] leading-relaxed ${n.type === "ellipse" || n.type === "diamond" ? "" : "text-left"}">
+            <div class="relative z-10 board-node-content ${contentPadding} text-xs sm:text-[13px] leading-relaxed ${centeredTypes.includes(n.type) ? "" : "text-left"}">
               <div class="w-full">${renderedContent}</div>
             </div>
           `}
