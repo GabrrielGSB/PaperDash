@@ -1783,7 +1783,6 @@ const BoardEditor = {
         { id: "shape:rect", dragShape: "rect", label: "Retângulo (arraste)", icon: `<rect x="3" y="5" width="18" height="14" rx="3"/>` },
         { id: "shape:ellipse", dragShape: "ellipse", label: "Elipse (arraste)", icon: `<ellipse cx="12" cy="12" rx="8.5" ry="7"/>` },
         { id: "shape:diamond", dragShape: "diamond", label: "Losango (arraste)", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
-        { id: "shape:arrow", dragShape: "arrow", label: "Seta simples (arraste)", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 12h15m0 0l-5-5m5 5l-5 5"/>` },
         { id: "shape-action:image", label: "Imagem (selecionar arquivo)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"/>` }
       ];
     } else {
