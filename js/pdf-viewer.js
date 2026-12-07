@@ -10,7 +10,11 @@ const PDFViewer = {
   renderingPages: new Set(),
   observer: null,
   searchOpen: false,
+  searchOptionsOpen: false,
+  searchCaseSensitive: false,
+  searchHighlightColor: "yellow",
   searchMatches: [],
+  searchOccurrences: [],
   searchMatchIdx: -1,
   renderedKey: null,
   page1Size: null,
@@ -982,6 +986,8 @@ const PDFViewer = {
 
     this.currentPage = 1;
     this.searchMatches = [];
+    this.searchOccurrences = [];
+    this.searchOptionsOpen = false;
     this.searchMatchIdx = -1;
     APP.pdfSearchQuery = "";
     this.renderedKey = null;
@@ -1015,6 +1021,8 @@ const PDFViewer = {
     this.renderedKey = null;
     this.page1Size = null;
     this.searchMatches = [];
+    this.searchOccurrences = [];
+    this.searchOptionsOpen = false;
     this.searchMatchIdx = -1;
     APP.currentPdfRecord = null;
     APP.pdfSearchQuery = "";
@@ -1060,114 +1068,195 @@ const PDFViewer = {
     const tb = document.getElementById("pdf-toolbar");
     if (!tb) return;
 
+    let mainBar = tb.querySelector("#pdf-toolbar-main");
+    let searchWrap = tb.querySelector("#pdf-search-wrap");
+    let searchInner = tb.querySelector("#pdf-search-inner");
+    if (!mainBar || !searchWrap || !searchInner) {
+      tb.innerHTML = `
+        <div id="pdf-toolbar-main" class="w-full"></div>
+        <div id="pdf-search-wrap" class="section-collapse-wrap w-full" data-open="false">
+          <div id="pdf-search-inner" class="section-collapse-inner"></div>
+        </div>
+      `;
+      mainBar = tb.querySelector("#pdf-toolbar-main");
+      searchWrap = tb.querySelector("#pdf-search-wrap");
+      searchInner = tb.querySelector("#pdf-search-inner");
+    }
+
     const isDedicatedTab = APP.activeTab === "pdf";
     const isDesktopWide = window.innerWidth >= 1024;
     const rec = APP.currentPdfRecord;
 
     if (!rec) {
-      tb.innerHTML = `
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">Leitor de PDF</span>
-          <span class="text-[11px] text-slate-400 hidden sm:inline">• Limite: 1 arquivo ativo no IndexedDB</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <button onclick="openPdfSettingsModal()" title="Configurações do leitor de PDF" aria-label="Configurações do leitor de PDF" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          </button>
-          ${isDedicatedTab && isDesktopWide ? `
-            <button onclick="togglePdfMode()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Split View</button>
-          ` : !isDedicatedTab ? `
-            <button onclick="switchTab('pdf')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Aba Dedicada</button>
-            <button onclick="closePdfSplit()" title="Fechar Split View" aria-label="Fechar Split View" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      mainBar.innerHTML = `
+        <div class="w-full flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">Leitor de PDF</span>
+            <span class="text-[11px] text-slate-400 hidden sm:inline">• Limite: 1 arquivo ativo no IndexedDB</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="openPdfSettingsModal()" title="Configurações do leitor de PDF" aria-label="Configurações do leitor de PDF" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             </button>
-          ` : ""}
+            ${isDedicatedTab && isDesktopWide ? `
+              <button onclick="togglePdfMode()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Split View</button>
+            ` : !isDedicatedTab ? `
+              <button onclick="switchTab('pdf')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Aba Dedicada</button>
+              <button onclick="closePdfSplit()" title="Fechar Split View" aria-label="Fechar Split View" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            ` : ""}
+          </div>
         </div>
       `;
+      searchWrap.setAttribute("data-open", "false");
+      this.renderAnnotationsSidebar();
       return;
     }
 
     const zoomPct = Math.round(APP.pdfZoom * 100);
-    const matchLabel = APP.pdfSearchQuery
-      ? (this.searchMatches.length ? `${this.searchMatchIdx + 1}/${this.searchMatches.length}` : "0/0")
-      : "";
     const visiblePages = this.getVisiblePagesForMode();
     const displayPageVal = APP.pdfViewMode === "double" && visiblePages.length ? visiblePages[0] : this.currentPage;
     const pageSuffix = APP.pdfViewMode === "double" && visiblePages.length === 2
       ? `–${visiblePages[1]} / ${this.numPages || "?"}`
       : `/ ${this.numPages || "?"}`;
 
-    tb.innerHTML = `
+    mainBar.innerHTML = `
       <div class="w-full flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0 max-w-[200px] sm:max-w-[240px]">
-          <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-          <span class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(rec.fileName)} (${this.formatBytes(rec.size)})">${escapeHtml(rec.fileName)}</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="PDFViewer.toggleSearchBar()" title="Buscar no PDF" aria-label="Buscar no PDF" class="h-7 w-7 inline-flex items-center justify-center rounded-lg ${this.searchOpen ? 'bg-brand-600 text-white' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'} transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
+          </button>
+        </div>
+
+        <div class="flex-1 min-w-0 flex items-center justify-center px-1">
+          <div class="flex items-center gap-2 min-w-0 max-w-full h-7">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <span class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(rec.fileName)} (${this.formatBytes(rec.size)})">${escapeHtml(rec.fileName)}</span>
+          </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-1">
-          <button onclick="PDFViewer.stepPage(-1)" title="Página anterior" class="px-2 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">&lsaquo;</button>
-          <div class="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
-            <input id="pdf-page-input" type="number" min="1" max="${Math.max(1, this.numPages)}" value="${displayPageVal}" onchange="PDFViewer.goToPage(parseInt(this.value || '1', 10))" class="w-11 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-center text-xs tabular-nums outline-none focus:ring-2 focus:ring-brand-500" />
+          <button onclick="PDFViewer.stepPage(-1)" title="Página anterior" class="h-7 px-2 inline-flex items-center justify-center rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">&lsaquo;</button>
+          <div class="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300 h-7">
+            <input id="pdf-page-input" type="number" min="1" max="${Math.max(1, this.numPages)}" value="${displayPageVal}" onchange="PDFViewer.goToPage(parseInt(this.value || '1', 10))" class="w-11 h-7 px-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-center text-xs tabular-nums outline-none focus:ring-2 focus:ring-brand-500" />
             <span class="tabular-nums text-slate-400">${pageSuffix}</span>
           </div>
-          <button onclick="PDFViewer.stepPage(1)" title="Próxima página" class="px-2 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">&rsaquo;</button>
+          <button onclick="PDFViewer.stepPage(1)" title="Próxima página" class="h-7 px-2 inline-flex items-center justify-center rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">&rsaquo;</button>
 
           <span class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5"></span>
 
-          <button onclick="PDFViewer.changeZoom(-0.15)" title="Diminuir zoom" class="px-2 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">-</button>
-          <button id="pdf-zoom-btn" onclick="PDFViewer.fitWidth()" title="Ajustar à largura" class="px-1.5 py-1 rounded-lg text-[11px] font-medium tabular-nums ${APP.pdfFitWidth ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'} transition">${zoomPct}%</button>
-          <button onclick="PDFViewer.changeZoom(0.15)" title="Aumentar zoom" class="px-2 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">+</button>
+          <button onclick="PDFViewer.changeZoom(-0.15)" title="Diminuir zoom" class="h-7 px-2 inline-flex items-center justify-center rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">-</button>
+          <button id="pdf-zoom-btn" onclick="PDFViewer.fitWidth()" title="Ajustar à largura" class="h-7 px-1.5 inline-flex items-center justify-center rounded-lg text-[11px] font-medium tabular-nums ${APP.pdfFitWidth ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'} transition">${zoomPct}%</button>
+          <button onclick="PDFViewer.changeZoom(0.15)" title="Aumentar zoom" class="h-7 px-2 inline-flex items-center justify-center rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">+</button>
 
           <span class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5"></span>
 
-          <button onclick="PDFViewer.toggleSearchBar()" title="Buscar no PDF" class="p-1.5 rounded-lg ${this.searchOpen ? 'bg-brand-600 text-white' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'} transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
-          </button>
-
-          <button onclick="PDFViewer.toggleMarkMode()" title="${APP.pdfMarkMode ? 'Desativar modo de marcação (ou duplo clique no centro)' : 'Ativar modo de marcação (ou duplo clique no centro)'}" aria-label="Modo de marcação" class="relative p-1.5 rounded-lg ${APP.pdfMarkMode ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'} transition">
+          <button onclick="PDFViewer.toggleMarkMode()" title="${APP.pdfMarkMode ? 'Desativar modo de marcação (ou duplo clique no centro)' : 'Ativar modo de marcação (ou duplo clique no centro)'}" aria-label="Modo de marcação" class="relative h-7 w-7 inline-flex items-center justify-center rounded-lg ${APP.pdfMarkMode ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'} transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
             ${(APP.currentPdfAnnotations || []).length ? `<span class="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-brand-600 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">${APP.currentPdfAnnotations.length}</span>` : ""}
           </button>
 
-          <button onclick="openPdfSettingsModal()" title="Configurações do leitor de PDF" aria-label="Configurações do leitor de PDF" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+          <button onclick="openPdfSettingsModal()" title="Configurações do leitor de PDF" aria-label="Configurações do leitor de PDF" class="h-7 w-7 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           </button>
 
           ${isDesktopWide ? `
-            <button onclick="togglePdfMode()" title="${isDedicatedTab ? "Abrir em Split View" : "Abrir em Aba Dedicada"}" aria-label="${isDedicatedTab ? "Abrir em Split View" : "Abrir em Aba Dedicada"}" class="p-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/60 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 transition">
+            <button onclick="togglePdfMode()" title="${isDedicatedTab ? "Abrir em Split View" : "Abrir em Aba Dedicada"}" aria-label="${isDedicatedTab ? "Abrir em Split View" : "Abrir em Aba Dedicada"}" class="h-7 w-7 inline-flex items-center justify-center rounded-lg bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/60 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 transition">
               ${isDedicatedTab
-                ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M12 4v16"/></svg>`
-                : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>`}
+          ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M12 4v16"/></svg>`
+          : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>`}
             </button>
           ` : ""}
 
-          <button onclick="triggerPdfUpload()" title="Trocar PDF (substitui o PDF atual mantendo suas notas)" aria-label="Trocar PDF" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+          <button onclick="triggerPdfUpload()" title="Trocar PDF (substitui o PDF atual mantendo suas notas)" aria-label="Trocar PDF" class="h-7 w-7 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
             </svg>
           </button>
 
-          <button onclick="PDFViewer.removeActivePdf()" title="Remover PDF" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">
+          <button onclick="PDFViewer.removeActivePdf()" title="Remover PDF" class="h-7 w-7 inline-flex items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
           </button>
 
           ${!isDedicatedTab ? `
-            <button onclick="closePdfSplit()" title="Fechar Split View" aria-label="Fechar Split View" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <button onclick="closePdfSplit()" title="Fechar Split View" aria-label="Fechar Split View" class="h-7 w-7 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
           ` : ""}
         </div>
       </div>
 
-      ${this.searchOpen ? `
-        <div class="w-full flex items-center gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800">
-          <input id="pdf-search-input" type="text" value="${escapeHtml(APP.pdfSearchQuery)}" placeholder="Buscar palavra ou termo no PDF..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); PDFViewer.runSearch(this.value, event.shiftKey ? -1 : 1); }" oninput="PDFViewer.scheduleSearch(this.value)" class="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs outline-none focus:ring-2 focus:ring-brand-500" />
-          ${matchLabel ? `<span class="text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400 px-1">${matchLabel}</span>` : ""}
-          <button onclick="PDFViewer.stepSearch(-1)" title="Ocorrência anterior" class="px-2 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">&lsaquo;</button>
-          <button onclick="PDFViewer.stepSearch(1)" title="Próxima ocorrência" class="px-2 py-1 rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">&rsaquo;</button>
-        </div>
-      ` : ""}
     `;
+
+    if (this.searchOpen) {
+      const hasQuery = !!APP.pdfSearchQuery.trim();
+      const totalOcc = this.searchOccurrences.length;
+      const occText = totalOcc === 0
+        ? "0 ocorrências"
+        : `${this.searchMatchIdx + 1} de ${totalOcc} ${totalOcc === 1 ? "ocorrência" : "ocorrências"}`;
+      const hlCfg = this.HIGHLIGHT_COLORS[this.searchHighlightColor] || this.HIGHLIGHT_COLORS.yellow;
+      const wasClosed = searchWrap.getAttribute("data-open") !== "true";
+      searchInner.innerHTML = `
+        <div style="padding: 6px 10px 4px 27px;" class="relative w-full flex flex-col items-start gap-1.5">
+          <svg class="pdf-search-connector" viewBox="0 0 28 24" aria-hidden="true">
+            <path d="M 14 0 L 14 13 Q 14 19.5 20.5 19.5 L 27 19.5" />
+          </svg>
+          <div style="width: 12%; min-width: 220px; max-width: 100%;" class="pdf-search-bar-reveal flex items-center gap-1.5">
+            <div class="pdf-search-input-shell flex-1 min-w-0 flex">
+              <input id="pdf-search-input" type="text" value="${escapeHtml(APP.pdfSearchQuery)}" placeholder="Buscar no PDF..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); PDFViewer.runSearch(this.value, event.shiftKey ? -1 : 1); }" oninput="PDFViewer.scheduleSearch(this.value)" class="w-full min-w-0 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 text-xs outline-none" />
+            </div>
+            ${hasQuery ? `
+              <button type="button" onclick="PDFViewer.toggleSearchOptions()" title="${this.searchOptionsOpen ? 'Ocultar opções de busca' : 'Mais opções de busca'}" aria-label="Mais opções de busca"
+                class="p-1.5 rounded-lg border ${this.searchOptionsOpen ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300' : 'border-slate-200 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'} transition shrink-0">
+                <svg class="w-3.5 h-3.5 transition-transform" style="${this.searchOptionsOpen ? 'transform: rotate(180deg);' : ''}" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+            ` : ""}
+          </div>
+          ${hasQuery && this.searchOptionsOpen ? `
+            <div style="width: 12%; min-width: 260px; max-width: 100%;" class="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/80 space-y-2 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-300">${occText}</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="PDFViewer.stepSearch(-1)" ${!totalOcc ? 'disabled' : ''} title="Ocorrência anterior" class="px-2 py-0.5 rounded-md text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40">&lsaquo;</button>
+                  <button type="button" onclick="PDFViewer.stepSearch(1)" ${!totalOcc ? 'disabled' : ''} title="Próxima ocorrência" class="px-2 py-0.5 rounded-md text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40">&rsaquo;</button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-800">
+                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                  <button type="button" onclick="PDFViewer.cycleSearchHighlightColor()" title="Trocar cor da marcação (atual: ${hlCfg.label})" aria-label="Trocar cor da marcação"
+                    class="w-4 h-4 rounded-full shrink-0 border border-black/20 dark:border-white/30 shadow-sm transition hover:scale-110"
+                    style="background:${hlCfg.swatch};"></button>
+                  <button type="button" onclick="PDFViewer.autoHighlightCurrentSearchResult()" ${!totalOcc ? 'disabled' : ''} title="Marcar apenas a ocorrência selecionada"
+                    class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400 dark:hover:border-brand-500 disabled:opacity-40 transition">
+                    Marcar atual
+                  </button>
+                  <button type="button" onclick="PDFViewer.autoHighlightSearchResults()" ${!totalOcc ? 'disabled' : ''} title="Marcar todas as ocorrências encontradas"
+                    class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400 dark:hover:border-brand-500 disabled:opacity-40 transition">
+                    Marcar todas
+                  </button>
+                </div>
+                <button type="button" onclick="PDFViewer.toggleSearchCaseSensitive()" title="Pesquisar respeitando maiúsculas e minúsculas"
+                  class="px-2 py-1 rounded-lg text-[11px] font-semibold border transition shrink-0 ${this.searchCaseSensitive ? 'border-brand-500 bg-brand-600 text-white' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}">
+                  Aa
+                </button>
+              </div>
+            </div>
+          ` : ""}
+        </div>
+      `;
+      if (wasClosed) {
+        searchWrap.setAttribute("data-open", "false");
+        void searchWrap.offsetWidth;
+        requestAnimationFrame(() => searchWrap.setAttribute("data-open", "true"));
+      } else {
+        searchWrap.setAttribute("data-open", "true");
+      }
+    } else {
+      searchWrap.setAttribute("data-open", "false");
+    }
     this.renderAnnotationsSidebar();
   },
 
@@ -2378,8 +2467,88 @@ const PDFViewer = {
     } else {
       APP.pdfSearchQuery = "";
       this.searchMatches = [];
+      this.searchOccurrences = [];
+      this.searchOptionsOpen = false;
       this.searchMatchIdx = -1;
       this.refreshAllHighlights();
+    }
+  },
+
+  toggleSearchOptions() {
+    this.searchOptionsOpen = !this.searchOptionsOpen;
+    this.renderToolbar();
+  },
+
+  cycleSearchHighlightColor() {
+    const order = ["yellow", "green", "blue", "pink"];
+    const idx = order.indexOf(this.searchHighlightColor);
+    this.searchHighlightColor = order[(idx + 1) % order.length];
+    this.renderToolbar();
+  },
+
+  async toggleSearchCaseSensitive() {
+    this.searchCaseSensitive = !this.searchCaseSensitive;
+    await this.runSearch(APP.pdfSearchQuery, 1);
+  },
+
+  addSearchOccurrenceHighlight(occ, color) {
+    if (!occ?.rects?.length) return false;
+    if (!Array.isArray(APP.currentPdfAnnotations)) APP.currentPdfAnnotations = [];
+    const firstR = occ.rects[0];
+    const dup = APP.currentPdfAnnotations.some(a =>
+      a.kind !== "stroke" &&
+      a.page === occ.page &&
+      Array.isArray(a.rects) &&
+      a.rects[0] &&
+      Math.abs(a.rects[0].x - firstR.x) < 0.004 &&
+      Math.abs(a.rects[0].y - firstR.y) < 0.004 &&
+      Math.abs(a.rects[0].w - firstR.w) < 0.004
+    );
+    if (dup) return false;
+
+    APP.currentPdfAnnotations.push({
+      id: `hl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      kind: "highlight",
+      page: occ.page,
+      rects: occ.rects.map(r => ({ ...r })),
+      text: occ.text,
+      color,
+      comment: "",
+      createdAt: new Date().toISOString()
+    });
+    return true;
+  },
+
+  async autoHighlightCurrentSearchResult() {
+    const occ = this.searchOccurrences[this.searchMatchIdx];
+    if (!this.pdfDoc || !occ) return;
+    const color = this.HIGHLIGHT_COLORS[this.searchHighlightColor] ? this.searchHighlightColor : "yellow";
+    if (this.addSearchOccurrenceHighlight(occ, color)) {
+      await this.persistCurrentPdfAnnotations();
+      this.refreshAllAnnotations();
+      this.renderToolbar();
+      showToast("Ocorrência selecionada marcada.", "success");
+    } else {
+      showToast("Esta ocorrência já está marcada.", "info");
+    }
+  },
+
+  async autoHighlightSearchResults() {
+    if (!this.pdfDoc || !this.searchOccurrences.length) return;
+    const color = this.HIGHLIGHT_COLORS[this.searchHighlightColor] ? this.searchHighlightColor : "yellow";
+    let added = 0;
+
+    for (const occ of this.searchOccurrences) {
+      if (this.addSearchOccurrenceHighlight(occ, color)) added++;
+    }
+
+    if (added > 0) {
+      await this.persistCurrentPdfAnnotations();
+      this.refreshAllAnnotations();
+      this.renderToolbar();
+      showToast(`${added} marcação(ões) adicionada(s).`, "success");
+    } else {
+      showToast("Todas as ocorrências encontradas já estão marcadas.", "info");
     }
   },
 
@@ -2391,30 +2560,99 @@ const PDFViewer = {
 
   async runSearch(query, dir = 1) {
     APP.pdfSearchQuery = query || "";
-    const term = APP.pdfSearchQuery.trim().toLowerCase();
+    const rawTerm = APP.pdfSearchQuery.trim();
+    const term = this.searchCaseSensitive ? rawTerm : rawTerm.toLowerCase();
     this.searchMatches = [];
+    this.searchOccurrences = [];
     this.searchMatchIdx = -1;
 
     if (!term || !this.pdfDoc) {
-      this.refreshAllHighlights();
+      if (!rawTerm) this.searchOptionsOpen = false;
+      await this.refreshAllHighlights();
       this.renderToolbar();
       return;
     }
 
+    const ctx = this.getSearchMeasureCtx();
+    let occCounter = 0;
+
     for (let p = 1; p <= this.numPages; p++) {
       const page = await this.pdfDoc.getPage(p);
       const tc = await page.getTextContent();
-      const fullText = tc.items.map(it => it.str).join(" ").toLowerCase();
-      if (fullText.includes(term)) {
-        this.searchMatches.push(p);
+      const { fullStr, rawStr, chunks, styles } = this.buildSearchTextData(tc, this.searchCaseSensitive);
+      if (!fullStr.includes(term)) continue;
+
+      const viewport = page.getViewport({ scale: 1 });
+      const pageW = viewport.width || 1;
+      const pageH = viewport.height || 1;
+      let pos = 0;
+
+      while (pos <= fullStr.length - term.length) {
+        const idx = fullStr.indexOf(term, pos);
+        if (idx === -1) break;
+        const matchEnd = idx + term.length;
+        const rects = [];
+
+        for (let i = 0; i < chunks.length; i++) {
+          const ch = chunks[i];
+          if (ch.end <= idx) continue;
+          if (ch.start >= matchEnd) break;
+
+          const localStart = Math.max(0, idx - ch.start);
+          const localEnd = Math.min(ch.end - ch.start, matchEnd - ch.start);
+          if (localEnd <= localStart) continue;
+
+          const it = ch.item;
+          const tr = window.pdfjsLib.Util.transform(viewport.transform, it.transform || [1, 0, 0, 1, 0, 0]);
+          const fontH = Math.hypot(tr[2], tr[3]) || it.height || 12;
+          const itemW = it.width || 0;
+          const ff = styles[it.fontName]?.fontFamily || "sans-serif";
+
+          let ratioStart = localStart / it.str.length;
+          let ratioWidth = (localEnd - localStart) / it.str.length;
+          if (ctx) {
+            ctx.font = `${fontH}px ${ff}`;
+            const totalW = ctx.measureText(it.str).width;
+            if (totalW > 0) {
+              const prefixW = localStart > 0 ? ctx.measureText(it.str.slice(0, localStart)).width : 0;
+              const matchW = ctx.measureText(it.str.slice(localStart, localEnd)).width;
+              ratioStart = prefixW / totalW;
+              ratioWidth = matchW / totalW;
+            }
+          }
+
+          const rectX = tr[4] + ratioStart * itemW;
+          const rectW = Math.max(1.5, ratioWidth * itemW);
+          const rectY = tr[5] - fontH * 0.88;
+          const rectH = fontH * 1.15;
+
+          rects.push({
+            x: +(rectX / pageW).toFixed(5),
+            y: +(rectY / pageH).toFixed(5),
+            w: +(rectW / pageW).toFixed(5),
+            h: +(rectH / pageH).toFixed(5)
+          });
+        }
+
+        if (rects.length) {
+          this.searchOccurrences.push({
+            occIdx: occCounter++,
+            page: p,
+            text: rawStr.slice(idx, matchEnd),
+            rects
+          });
+        }
+        pos = idx + Math.max(1, term.length);
       }
     }
 
+    this.searchMatches = this.searchOccurrences;
     if (this.searchMatches.length > 0) {
       this.searchMatchIdx = dir >= 0 ? 0 : this.searchMatches.length - 1;
-      await this.goToPage(this.searchMatches[this.searchMatchIdx], true);
+      await this.goToPage(this.searchMatches[this.searchMatchIdx].page, true);
     }
-    this.refreshAllHighlights();
+    await this.refreshAllHighlights();
+    this.scrollToActiveSearchHit();
     this.renderToolbar();
     const inp = document.getElementById("pdf-search-input");
     if (inp) {
@@ -2429,31 +2667,123 @@ const PDFViewer = {
       return;
     }
     this.searchMatchIdx = (this.searchMatchIdx + dir + this.searchMatches.length) % this.searchMatches.length;
-    await this.goToPage(this.searchMatches[this.searchMatchIdx], true);
-    this.refreshAllHighlights();
+    await this.goToPage(this.searchMatches[this.searchMatchIdx].page, true);
+    await this.refreshAllHighlights();
+    this.scrollToActiveSearchHit();
     this.renderToolbar();
   },
 
-  highlightPageText(textLayerDiv, pageNum) {
-    const term = APP.pdfSearchQuery.trim().toLowerCase();
-    const isActivePage = this.searchMatches[this.searchMatchIdx] === pageNum;
-    textLayerDiv.querySelectorAll("span").forEach(sp => {
-      sp.classList.remove("pdf-search-hit", "active-hit");
-      if (term && sp.textContent.toLowerCase().includes(term)) {
-        sp.classList.add("pdf-search-hit");
-        if (isActivePage) sp.classList.add("active-hit");
-      }
-    });
+  scrollToActiveSearchHit() {
+    const vp = document.getElementById("pdf-viewport");
+    const activeOcc = this.searchOccurrences[this.searchMatchIdx];
+    if (!vp || !activeOcc) return;
+    const hit = vp.querySelector(`.pdf-page-wrap[data-page="${activeOcc.page}"] .pdf-search-rect.active-hit`);
+    if (hit) {
+      hit.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+    }
   },
 
-  refreshAllHighlights() {
+  buildSearchTextData(tc, caseSensitive = false) {
+    const items = tc?.items || [];
+    const chunks = [];
+    let fullStr = "";
+    let rawStr = "";
+    let prevEndX = null;
+    let prevY = null;
+    let prevH = 12;
+    let prevStr = "";
+    let prevHasEOL = false;
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it || typeof it.str !== "string" || it.str.length === 0) {
+        if (it?.hasEOL) prevHasEOL = true;
+        continue;
+      }
+      const tr = it.transform || [1, 0, 0, 1, 0, 0];
+      const curX = tr[4];
+      const curY = tr[5];
+      const curH = Math.hypot(tr[2], tr[3]) || it.height || 12;
+
+      if (chunks.length > 0 && !/\s$/.test(prevStr) && !/^\s/.test(it.str)) {
+        const lineChanged = prevHasEOL || (prevY !== null && Math.abs(curY - prevY) > Math.max(2, prevH * 0.45));
+        const wordGap = prevEndX !== null && (curX - prevEndX) >= Math.max(1.2, prevH * 0.14);
+        if (lineChanged || wordGap) {
+          fullStr += " ";
+          rawStr += " ";
+        }
+      }
+
+      const start = fullStr.length;
+      fullStr += caseSensitive ? it.str : it.str.toLowerCase();
+      rawStr += it.str;
+      chunks.push({ item: it, start, end: fullStr.length });
+      prevEndX = curX + (it.width || 0);
+      prevY = curY;
+      prevH = curH;
+      prevStr = it.str;
+      prevHasEOL = !!it.hasEOL;
+    }
+
+    return { fullStr, rawStr, chunks, styles: tc?.styles || {} };
+  },
+
+  getSearchMeasureCtx() {
+    if (!this._searchMeasureCtx) {
+      const c = document.createElement("canvas");
+      this._searchMeasureCtx = c.getContext("2d");
+    }
+    return this._searchMeasureCtx;
+  },
+
+  async highlightPageText(textLayerDiv, pageNum) {
+    const wrap = textLayerDiv?.closest(".pdf-page-wrap");
+    if (!wrap || !this.pdfDoc) return;
+
+    let searchLayer = wrap.querySelector(".pdf-search-layer");
+    const term = APP.pdfSearchQuery.trim();
+    if (!term) {
+      if (searchLayer) searchLayer.innerHTML = "";
+      return;
+    }
+
+    if (!searchLayer) {
+      searchLayer = document.createElement("div");
+      searchLayer.className = "pdf-search-layer";
+      wrap.insertBefore(searchLayer, textLayerDiv);
+    }
+
+    searchLayer.innerHTML = "";
+    const pageOccurrences = this.searchOccurrences.filter(o => o.page === pageNum);
+    if (!pageOccurrences.length) return;
+
+    const frag = document.createDocumentFragment();
+    for (const occ of pageOccurrences) {
+      const isActive = occ.occIdx === this.searchMatchIdx;
+      for (const r of occ.rects) {
+        const box = document.createElement("div");
+        box.className = `pdf-search-rect${isActive ? " active-hit" : ""}`;
+        box.style.left = `${(r.x * 100).toFixed(3)}%`;
+        box.style.top = `${(r.y * 100).toFixed(3)}%`;
+        box.style.width = `${(r.w * 100).toFixed(3)}%`;
+        box.style.height = `${(r.h * 100).toFixed(3)}%`;
+        frag.appendChild(box);
+      }
+    }
+
+    searchLayer.appendChild(frag);
+  },
+
+  async refreshAllHighlights() {
     const vp = document.getElementById("pdf-viewport");
     if (!vp) return;
+    const tasks = [];
     vp.querySelectorAll(".pdf-page-wrap").forEach(wrap => {
       const pageNum = parseInt(wrap.dataset.page, 10);
       const tl = wrap.querySelector(".textLayer");
-      if (tl) this.highlightPageText(tl, pageNum);
+      if (tl && Number.isFinite(pageNum)) tasks.push(this.highlightPageText(tl, pageNum));
     });
+    await Promise.all(tasks);
   },
 
   refreshAllAnnotations() {
