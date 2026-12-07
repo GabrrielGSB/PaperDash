@@ -1310,12 +1310,282 @@ function renderActiveModule() {
   switch (APP.activeTab) {
     case "overview": main.innerHTML = buildOverviewHTML(); postRenderOverview(); break;
     case "glossary": main.innerHTML = buildGlossaryHTML(); break;
-    case "sections": main.innerHTML = buildSectionsHTML(); break;
+    case "sections": main.innerHTML = buildSectionsHTML(); initTypingRiseMirrors(main); break;
     case "vault": main.innerHTML = buildVaultHTML(); break;
     case "results": main.innerHTML = buildResultsHTML(); break;
     case "study": main.innerHTML = buildStudyHTML(); break;
   }
   syncPdfLayout();
+}
+
+function syncTypingRiseGeometry(el) {
+  const st = el?._typingRiseState;
+  if (!st || !el.isConnected) return;
+  const { mirror, isSingle } = st;
+  const cs = window.getComputedStyle(el);
+  mirror.style.left = `${el.clientLeft}px`;
+  mirror.style.top = `${el.clientTop}px`;
+  mirror.style.width = `${el.clientWidth}px`;
+  mirror.style.height = `${el.clientHeight}px`;
+  mirror.style.paddingTop = cs.paddingTop;
+  mirror.style.paddingRight = cs.paddingRight;
+  mirror.style.paddingBottom = cs.paddingBottom;
+  mirror.style.paddingLeft = cs.paddingLeft;
+  mirror.style.fontFamily = cs.fontFamily;
+  mirror.style.fontSize = cs.fontSize;
+  mirror.style.fontWeight = cs.fontWeight;
+  mirror.style.fontStyle = cs.fontStyle;
+  mirror.style.letterSpacing = cs.letterSpacing;
+  mirror.style.lineHeight = cs.lineHeight;
+  mirror.style.textAlign = cs.textAlign;
+  if (isSingle) {
+    mirror.style.display = "flex";
+    mirror.style.alignItems = "center";
+  }
+  mirror.scrollTop = el.scrollTop;
+  mirror.scrollLeft = el.scrollLeft;
+}
+
+function computeLatexHighlightMask(val) {
+  const len = val.length;
+  const mask = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    if (val[i] === "\\" && val[i + 1] === "$") {
+      i++;
+      continue;
+    }
+    if (val[i] !== "$") continue;
+
+    if (val[i + 1] === "$") {
+      let closeIdx = -1;
+      for (let j = i + 2; j < len - 1; j++) {
+        if (val[j] === "\\" && val[j + 1] === "$") { j++; continue; }
+        if (val[j] === "$" && val[j + 1] === "$") {
+          closeIdx = j;
+          break;
+        }
+      }
+      if (closeIdx !== -1 && closeIdx > i + 2) {
+        mask[i] = 1;
+        mask[i + 1] = 1;
+        for (let k = i + 2; k < closeIdx; k++) mask[k] = 2;
+        mask[closeIdx] = 1;
+        mask[closeIdx + 1] = 1;
+        i = closeIdx + 1;
+      } else {
+        mask[i] = 1;
+        mask[i + 1] = 1;
+        i++;
+      }
+    } else {
+      let closeIdx = -1;
+      for (let j = i + 1; j < len; j++) {
+        if (val[j] === "\n") break;
+        if (val[j] === "\\" && val[j + 1] === "$") { j++; continue; }
+        if (val[j] === "$") {
+          if (val[j + 1] === "$") break;
+          closeIdx = j;
+          break;
+        }
+      }
+      if (closeIdx !== -1 && closeIdx > i + 1) {
+        mask[i] = 1;
+        for (let k = i + 1; k < closeIdx; k++) mask[k] = 2;
+        mask[closeIdx] = 1;
+        i = closeIdx;
+      } else {
+        mask[i] = 1;
+      }
+    }
+  }
+  return mask;
+}
+
+function spawnCharExitGhosts(shell, mirror, startIdx, removeCount, tailNode = null) {
+  if (!shell || !mirror || removeCount <= 0) return;
+  const shellRect = shell.getBoundingClientRect();
+  if (!shellRect.width || !shellRect.height) return;
+
+  const scaleX = shell.offsetWidth > 0 ? (shellRect.width / shell.offsetWidth) : 1;
+  const scaleY = shell.offsetHeight > 0 ? (shellRect.height / shell.offsetHeight) : 1;
+  const mirrorCs = window.getComputedStyle(mirror);
+  const range = document.createRange();
+  const maxGhosts = 120;
+  const items = [];
+
+  for (let i = 0; i < removeCount && items.length < maxGhosts; i++) {
+    const node = mirror.childNodes[startIdx + i];
+    if (!node || node === tailNode) continue;
+    const ch = node.textContent;
+    if (!ch || ch === "\n") continue;
+
+    range.selectNodeContents(node);
+    const cRect = range.getBoundingClientRect();
+    if (cRect.width <= 0 || cRect.height <= 0) continue;
+    if (cRect.right < shellRect.left || cRect.left > shellRect.right || cRect.bottom < shellRect.top || cRect.top > shellRect.bottom) {
+      continue;
+    }
+
+    items.push({
+      ch,
+      left: (cRect.left - shellRect.left) / scaleX,
+      top: (cRect.top - shellRect.top) / scaleY,
+      color: window.getComputedStyle(node).color || mirrorCs.color
+    });
+  }
+
+  const frag = document.createDocumentFragment();
+  const useStagger = items.length > 1;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const ghost = document.createElement("span");
+    ghost.className = "typing-char-exit";
+    ghost.textContent = it.ch;
+    ghost.style.left = `${it.left}px`;
+    ghost.style.top = `${it.top}px`;
+    ghost.style.fontFamily = mirrorCs.fontFamily;
+    ghost.style.fontSize = mirrorCs.fontSize;
+    ghost.style.fontWeight = mirrorCs.fontWeight;
+    ghost.style.lineHeight = mirrorCs.lineHeight;
+    ghost.style.color = it.color;
+    const delayMs = useStagger ? Math.min(i * 3, 45) : 0;
+    if (delayMs > 0) ghost.style.animationDelay = `${delayMs}ms`;
+    ghost.addEventListener("animationend", () => ghost.remove(), { once: true });
+    setTimeout(() => ghost.remove(), 240 + delayMs);
+    frag.appendChild(ghost);
+  }
+  shell.appendChild(frag);
+}
+
+function syncTypingRiseMirror(el, skipAnim = false) {
+  const st = el?._typingRiseState;
+  if (!st) return;
+  syncTypingRiseGeometry(el);
+
+  const { mirror, tailNode } = st;
+  const val = el.value || "";
+  const prev = st.prevVal || "";
+  if (val === prev && (mirror.childNodes.length - 1) === val.length) {
+    mirror.scrollTop = el.scrollTop;
+    mirror.scrollLeft = el.scrollLeft;
+    return;
+  }
+
+  let p = 0;
+  const minLen = Math.min(prev.length, val.length);
+  while (p < minLen && prev[p] === val[p]) p++;
+
+  let s = 0;
+  while (s < (minLen - p) && prev[prev.length - 1 - s] === val[val.length - 1 - s]) s++;
+
+  const removeCount = prev.length - p - s;
+  if (!skipAnim && !st.composing && removeCount > 0) {
+    spawnCharExitGhosts(st.shell, mirror, p, removeCount, tailNode);
+  }
+
+  for (let i = 0; i < removeCount; i++) {
+    const node = mirror.childNodes[p];
+    if (node && node !== tailNode) mirror.removeChild(node);
+  }
+
+  const insertCount = val.length - p - s;
+  const animateChars = !skipAnim && !st.composing && insertCount > 0 && insertCount <= 8;
+  const refNode = mirror.childNodes[p] || tailNode;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < insertCount; i++) {
+    const ch = val[p + i];
+    const sp = document.createElement("span");
+    sp.className = animateChars ? "typing-rise-char-enter" : "typing-rise-char";
+    sp.textContent = ch;
+    frag.appendChild(sp);
+  }
+  mirror.insertBefore(frag, refNode);
+
+  if (st.syntaxHighlight) {
+    const mask = computeLatexHighlightMask(val);
+    for (let i = 0; i < val.length; i++) {
+      const node = mirror.childNodes[i];
+      if (!node || node === tailNode) break;
+      const m = mask[i];
+      node.classList.toggle("typing-sym-purple", m === 1);
+      node.classList.toggle("typing-sym-math", m === 2);
+    }
+  }
+
+  st.prevVal = val;
+  mirror.scrollTop = el.scrollTop;
+  mirror.scrollLeft = el.scrollLeft;
+}
+
+function attachTypingRiseMirror(el) {
+  if (!el || el._typingRiseState) return;
+  const isSingle = el.tagName === "INPUT";
+  const isFlexFill = el.classList.contains("flex-1");
+  const isBoardStyle = el.classList.contains("rounded-lg");
+  const shell = document.createElement("div");
+  shell.className = `typing-rise-shell ${isBoardStyle ? "rounded-lg bg-white/85 dark:bg-slate-900/85" : "rounded-xl bg-slate-50 dark:bg-slate-950"} ${isFlexFill ? "flex-1 min-h-0 flex flex-col" : ""}`;
+  el.parentNode.insertBefore(shell, el);
+
+  const mirror = document.createElement("div");
+  mirror.setAttribute("aria-hidden", "true");
+  mirror.className = `typing-rise-mirror ${isSingle ? "is-single-line text-slate-900 dark:text-white font-semibold" : "text-slate-800 dark:text-slate-200"}`;
+
+  const tailNode = document.createElement("span");
+  tailNode.setAttribute("data-typing-tail", "1");
+  tailNode.textContent = "\u200b";
+  mirror.appendChild(tailNode);
+
+  shell.appendChild(mirror);
+  shell.appendChild(el);
+  el.classList.add("typing-rise-input");
+  if (isFlexFill) el.classList.add("h-full");
+
+  el._typingRiseState = {
+    shell,
+    mirror,
+    tailNode,
+    isSingle,
+    syntaxHighlight: el.dataset.typingSyntax === "1",
+    prevVal: "",
+    composing: false
+  };
+
+  el.addEventListener("compositionstart", () => {
+    if (el._typingRiseState) el._typingRiseState.composing = true;
+  });
+  el.addEventListener("compositionend", () => {
+    if (el._typingRiseState) {
+      el._typingRiseState.composing = false;
+      syncTypingRiseMirror(el, false);
+    }
+  });
+  el.addEventListener("input", () => syncTypingRiseMirror(el, false));
+  el.addEventListener("scroll", () => {
+    mirror.scrollTop = el.scrollTop;
+    mirror.scrollLeft = el.scrollLeft;
+  });
+
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => syncTypingRiseGeometry(el));
+    ro.observe(el);
+  }
+
+  syncTypingRiseMirror(el, true);
+}
+
+function initTypingRiseMirrors(root = document) {
+  if (!root) return;
+  root.querySelectorAll("[data-typing-rise='1']").forEach(el => {
+    if (!el._typingRiseState) attachTypingRiseMirror(el);
+    else syncTypingRiseMirror(el, true);
+  });
+}
+
+function syncAllTypingRiseMirrors(root = document) {
+  if (!root) return;
+  root.querySelectorAll("[data-typing-rise='1']").forEach(el => {
+    if (el._typingRiseState) syncTypingRiseGeometry(el);
+  });
 }
 
 /* -------------------------------------------------------------------------
@@ -1869,7 +2139,10 @@ function applySectionCardOpenUI(secId, isOpen) {
   const hdr = document.getElementById(`section-header-${secId}`);
   const chev = document.getElementById(`section-chevron-${secId}`);
   const btn = document.getElementById(`section-toggle-btn-${secId}`);
-  if (wrap) wrap.setAttribute("data-open", isOpen ? "true" : "false");
+  if (wrap) {
+    wrap.setAttribute("data-open", isOpen ? "true" : "false");
+    if (isOpen) requestAnimationFrame(() => syncAllTypingRiseMirrors(wrap));
+  }
   if (hdr) hdr.classList.toggle("border-b", isOpen);
   if (chev) chev.classList.toggle("rotate-90", isOpen);
   if (btn) btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
@@ -1999,7 +2272,7 @@ function buildSectionsHTML() {
                       <label class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Minhas Anotações da Seção</label>
                       <span id="note-status-${escapeHtml(sec.id)}" class="text-[11px] text-emerald-600 dark:text-emerald-400 opacity-0 transition-opacity">Salvo</span>
                     </div>
-                    <textarea rows="2" oninput="handleNoteInput('${escapeHtml(sec.id)}', this.value)" placeholder="Escreva suas dúvidas, críticas ou conexões pessoais com esta seção (salvo automaticamente)..." class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500 outline-none">${escapeHtml(note)}</textarea>
+                    <textarea rows="2" data-typing-rise="1" oninput="handleNoteInput('${escapeHtml(sec.id)}', this.value)" placeholder="Escreva suas dúvidas, críticas ou conexões pessoais com esta seção (salvo automaticamente)..." class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500 outline-none">${escapeHtml(note)}</textarea>
                   </div>
                 </div>
               </div>
@@ -2051,6 +2324,10 @@ function openSectionEditModal(secId) {
 
   updateSectionEditPreview();
   openModal("section-edit-modal");
+  requestAnimationFrame(() => {
+    const modal = document.getElementById("section-edit-modal");
+    initTypingRiseMirrors(modal);
+  });
 }
 
 function getActiveSectionEditorField() {
@@ -2067,6 +2344,7 @@ function insertTextInSectionEditor(snippet) {
   el.focus();
   const pos = start + snippet.length;
   el.setSelectionRange(pos, pos);
+  syncTypingRiseMirror(el, false);
   updateSectionEditPreview();
 }
 
@@ -2087,6 +2365,7 @@ function insertLatexInSectionEditor(prefix, suffix, placeholder) {
     const selStart = start + prefix.length;
     el.setSelectionRange(selStart, selStart + inner.length);
   }
+  syncTypingRiseMirror(el, false);
   updateSectionEditPreview();
 }
 

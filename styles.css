@@ -348,6 +348,114 @@ html.dark .pdf-search-mirror {
   animation: pdfSearchCharRise 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.typing-rise-shell {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.typing-rise-mirror {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  box-sizing: border-box;
+  font-variant-ligatures: none;
+  font-kerning: none;
+}
+
+.typing-rise-mirror.is-single-line {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+@keyframes typingCharRiseInline {
+  from {
+    opacity: 0;
+    top: 6px;
+  }
+  to {
+    opacity: 1;
+    top: 0;
+  }
+}
+
+.typing-rise-char {
+  display: inline;
+}
+
+.typing-rise-char-enter {
+  display: inline;
+  position: relative;
+  animation: typingCharRiseInline 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes typingCharExit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+}
+
+.typing-char-exit {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  white-space: pre;
+  font-variant-ligatures: none;
+  font-kerning: none;
+  animation: typingCharExit 0.16s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.typing-sym-purple {
+  color: #7c3aed;
+}
+
+html.dark .typing-sym-purple {
+  color: #c084fc;
+}
+
+.typing-sym-math {
+  background-color: rgba(139, 92, 246, 0.10);
+  color: #5b21b6;
+  border-radius: 2px;
+}
+
+html.dark .typing-sym-math {
+  background-color: rgba(167, 139, 250, 0.14);
+  color: #e9d5ff;
+}
+
+.typing-rise-input {
+  position: relative;
+  z-index: 2;
+  background-color: transparent !important;
+  color: transparent !important;
+  caret-color: #1e293b;
+  font-variant-ligatures: none;
+  font-kerning: none;
+}
+
+html.dark .typing-rise-input {
+  caret-color: #f8fafc;
+}
+
+.typing-rise-input::placeholder {
+  color: #94a3b8;
+}
+
+.typing-rise-input::selection {
+  background: rgba(99, 102, 241, 0.28);
+  color: transparent;
+}
+
 #pdf-search-input {
   position: relative;
   z-index: 2;

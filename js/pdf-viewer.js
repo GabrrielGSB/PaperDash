@@ -2613,6 +2613,12 @@ const PDFViewer = {
     while (s < (minLen - p) && prev[prev.length - 1 - s] === val[val.length - 1 - s]) s++;
 
     const removeCount = prev.length - p - s;
+    const shell = mirror.parentElement;
+
+    if (!skipAnim && !this._searchComposing && removeCount > 0 && typeof spawnCharExitGhosts === "function") {
+      spawnCharExitGhosts(shell, mirror, p, removeCount);
+    }
+
     for (let i = 0; i < removeCount; i++) {
       if (mirror.childNodes[p]) mirror.removeChild(mirror.childNodes[p]);
     }

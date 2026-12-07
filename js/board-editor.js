@@ -3754,7 +3754,7 @@ const BoardEditor = {
           ${shapeBgSvg}
           ${isEditing ? `
             <div class="relative z-10 w-full h-full flex flex-col p-2 gap-1.5" data-node-editor-controls="1">
-              <textarea id="board-node-textarea-${n.id}"
+              <textarea id="board-node-textarea-${n.id}" data-typing-rise="1" data-typing-syntax="1"
                 onkeydown="BoardEditor.onEditorKeyDown(event, '${n.id}')"
                 placeholder="${isMdNode ? "Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)" : "Escreva texto ou LaTeX ($...$ / $$...$$)"}"
                 class="w-full flex-1 min-h-0 resize-none rounded-lg bg-white/85 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 p-2 text-xs leading-relaxed border border-brand-400 focus:outline-none">${escapeHtml(n.text || "")}</textarea>
@@ -3782,6 +3782,9 @@ const BoardEditor = {
       if (ta) {
         ta.focus();
         ta.setSelectionRange(ta.value.length, ta.value.length);
+        if (typeof initTypingRiseMirrors === "function") {
+          initTypingRiseMirrors(ta.parentElement);
+        }
       }
     }
 
