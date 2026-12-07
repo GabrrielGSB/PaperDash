@@ -1197,56 +1197,84 @@ const PDFViewer = {
         : `${this.searchMatchIdx + 1} de ${totalOcc} ${totalOcc === 1 ? "ocorrência" : "ocorrências"}`;
       const hlCfg = this.HIGHLIGHT_COLORS[this.searchHighlightColor] || this.HIGHLIGHT_COLORS.yellow;
       const wasClosed = searchWrap.getAttribute("data-open") !== "true";
-      searchInner.innerHTML = `
-        <div style="padding: 6px 10px 4px 27px;" class="relative w-full flex flex-col items-start gap-1.5">
-          <svg class="pdf-search-connector" viewBox="0 0 28 24" aria-hidden="true">
-            <path d="M 14 0 L 14 13 Q 14 19.5 20.5 19.5 L 27 19.5" />
+
+      const arrowHtml = hasQuery ? `
+        <button type="button" onclick="PDFViewer.toggleSearchOptions()" title="${this.searchOptionsOpen ? 'Ocultar opções de busca' : 'Mais opções de busca'}" aria-label="Mais opções de busca"
+          class="p-1.5 rounded-lg border ${this.searchOptionsOpen ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300' : 'border-slate-200 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'} transition shrink-0">
+          <svg class="w-3.5 h-3.5 transition-transform" style="${this.searchOptionsOpen ? 'transform: rotate(180deg);' : ''}" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
           </svg>
-          <div style="width: 12%; min-width: 220px; max-width: 100%;" class="pdf-search-bar-reveal flex items-center gap-1.5">
-            <div class="pdf-search-input-shell flex-1 min-w-0 flex">
-              <input id="pdf-search-input" type="text" value="${escapeHtml(APP.pdfSearchQuery)}" placeholder="Buscar no PDF..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); PDFViewer.runSearch(this.value, event.shiftKey ? -1 : 1); }" oninput="PDFViewer.scheduleSearch(this.value)" class="w-full min-w-0 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 text-xs outline-none" />
+        </button>
+      ` : "";
+
+      const optionsHtml = hasQuery && this.searchOptionsOpen ? `
+        <div style="width: 12%; min-width: 260px; max-width: 100%;" class="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/80 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-300">${occText}</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="PDFViewer.stepSearch(-1)" ${!totalOcc ? 'disabled' : ''} title="Ocorrência anterior" class="px-2 py-0.5 rounded-md text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40">&lsaquo;</button>
+              <button type="button" onclick="PDFViewer.stepSearch(1)" ${!totalOcc ? 'disabled' : ''} title="Próxima ocorrência" class="px-2 py-0.5 rounded-md text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40">&rsaquo;</button>
             </div>
-            ${hasQuery ? `
-              <button type="button" onclick="PDFViewer.toggleSearchOptions()" title="${this.searchOptionsOpen ? 'Ocultar opções de busca' : 'Mais opções de busca'}" aria-label="Mais opções de busca"
-                class="p-1.5 rounded-lg border ${this.searchOptionsOpen ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300' : 'border-slate-200 dark:border-slate-700 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'} transition shrink-0">
-                <svg class="w-3.5 h-3.5 transition-transform" style="${this.searchOptionsOpen ? 'transform: rotate(180deg);' : ''}" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-            ` : ""}
           </div>
-          ${hasQuery && this.searchOptionsOpen ? `
-            <div style="width: 12%; min-width: 260px; max-width: 100%;" class="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/80 space-y-2 text-xs">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-300">${occText}</span>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" onclick="PDFViewer.stepSearch(-1)" ${!totalOcc ? 'disabled' : ''} title="Ocorrência anterior" class="px-2 py-0.5 rounded-md text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40">&lsaquo;</button>
-                  <button type="button" onclick="PDFViewer.stepSearch(1)" ${!totalOcc ? 'disabled' : ''} title="Próxima ocorrência" class="px-2 py-0.5 rounded-md text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40">&rsaquo;</button>
-                </div>
-              </div>
-              <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-800">
-                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
-                  <button type="button" onclick="PDFViewer.cycleSearchHighlightColor()" title="Trocar cor da marcação (atual: ${hlCfg.label})" aria-label="Trocar cor da marcação"
-                    class="w-4 h-4 rounded-full shrink-0 border border-black/20 dark:border-white/30 shadow-sm transition hover:scale-110"
-                    style="background:${hlCfg.swatch};"></button>
-                  <button type="button" onclick="PDFViewer.autoHighlightCurrentSearchResult()" ${!totalOcc ? 'disabled' : ''} title="Marcar apenas a ocorrência selecionada"
-                    class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400 dark:hover:border-brand-500 disabled:opacity-40 transition">
-                    Marcar atual
-                  </button>
-                  <button type="button" onclick="PDFViewer.autoHighlightSearchResults()" ${!totalOcc ? 'disabled' : ''} title="Marcar todas as ocorrências encontradas"
-                    class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400 dark:hover:border-brand-500 disabled:opacity-40 transition">
-                    Marcar todas
-                  </button>
-                </div>
-                <button type="button" onclick="PDFViewer.toggleSearchCaseSensitive()" title="Pesquisar respeitando maiúsculas e minúsculas"
-                  class="px-2 py-1 rounded-lg text-[11px] font-semibold border transition shrink-0 ${this.searchCaseSensitive ? 'border-brand-500 bg-brand-600 text-white' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}">
-                  Aa
-                </button>
-              </div>
+          <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-800">
+            <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+              <button type="button" onclick="PDFViewer.cycleSearchHighlightColor()" title="Trocar cor da marcação (atual: ${hlCfg.label})" aria-label="Trocar cor da marcação"
+                class="w-4 h-4 rounded-full shrink-0 border border-black/20 dark:border-white/30 shadow-sm transition hover:scale-110"
+                style="background:${hlCfg.swatch};"></button>
+              <button type="button" onclick="PDFViewer.autoHighlightCurrentSearchResult()" ${!totalOcc ? 'disabled' : ''} title="Marcar apenas a ocorrência selecionada"
+                class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400 dark:hover:border-brand-500 disabled:opacity-40 transition">
+                Marcar atual
+              </button>
+              <button type="button" onclick="PDFViewer.autoHighlightSearchResults()" ${!totalOcc ? 'disabled' : ''} title="Marcar todas as ocorrências encontradas"
+                class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-400 dark:hover:border-brand-500 disabled:opacity-40 transition">
+                Marcar todas
+              </button>
             </div>
-          ` : ""}
+            <button type="button" onclick="PDFViewer.toggleSearchCaseSensitive()" title="Pesquisar respeitando maiúsculas e minúsculas"
+              class="px-2 py-1 rounded-lg text-[11px] font-semibold border transition shrink-0 ${this.searchCaseSensitive ? 'border-brand-500 bg-brand-600 text-white' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}">
+              Aa
+            </button>
+          </div>
         </div>
-      `;
+      ` : "";
+
+      const existingInput = searchInner.querySelector("#pdf-search-input");
+      const existingArrowSlot = searchInner.querySelector("#pdf-search-arrow-slot");
+      const existingOptionsSlot = searchInner.querySelector("#pdf-search-options-slot");
+
+      if (!wasClosed && existingInput && existingArrowSlot && existingOptionsSlot) {
+        if (existingInput.value !== APP.pdfSearchQuery) {
+          existingInput.value = APP.pdfSearchQuery;
+          this.syncSearchInputMirror(false, true);
+        }
+        existingArrowSlot.innerHTML = arrowHtml;
+        existingOptionsSlot.innerHTML = optionsHtml;
+      } else {
+        searchInner.innerHTML = `
+          <div style="padding: 6px 10px 4px 27px;" class="relative w-full flex flex-col items-start gap-1.5">
+            <svg class="pdf-search-connector" viewBox="0 0 28 24" aria-hidden="true">
+              <path d="M 14 0 L 14 13 Q 14 19.5 20.5 19.5 L 27 19.5" />
+            </svg>
+            <div style="width: 12%; min-width: 220px; max-width: 100%;" class="pdf-search-bar-reveal flex items-center gap-1.5">
+              <div class="pdf-search-input-shell flex-1 min-w-0 flex">
+                <div id="pdf-search-mirror" aria-hidden="true" class="pdf-search-mirror px-2.5 py-1 text-xs"></div>
+                <input id="pdf-search-input" type="text" value="${escapeHtml(APP.pdfSearchQuery)}" placeholder="Buscar no PDF..."
+                  onkeydown="if(event.key==='Enter'){ event.preventDefault(); PDFViewer.runSearch(this.value, event.shiftKey ? -1 : 1); }"
+                  oncompositionstart="PDFViewer._searchComposing = true"
+                  oncompositionend="PDFViewer._searchComposing = false; PDFViewer.syncSearchInputMirror(true, false)"
+                  onscroll="PDFViewer.syncSearchMirrorScroll()"
+                  oninput="PDFViewer.onSearchInputChange(this.value)"
+                  class="w-full min-w-0 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 text-xs outline-none" />
+              </div>
+              <span id="pdf-search-arrow-slot" class="shrink-0">${arrowHtml}</span>
+            </div>
+            <div id="pdf-search-options-slot" class="w-full">${optionsHtml}</div>
+          </div>
+        `;
+        this._searchMirrorPrevVal = "";
+        this.syncSearchInputMirror(false, true);
+      }
+
       if (wasClosed) {
         searchWrap.setAttribute("data-open", "false");
         void searchWrap.offsetWidth;
@@ -2552,6 +2580,59 @@ const PDFViewer = {
     }
   },
 
+  onSearchInputChange(q) {
+    this.syncSearchInputMirror(false, false);
+    this.scheduleSearch(q);
+  },
+
+  syncSearchMirrorScroll() {
+    const inp = document.getElementById("pdf-search-input");
+    const mirror = document.getElementById("pdf-search-mirror");
+    if (inp && mirror) {
+      mirror.scrollLeft = inp.scrollLeft;
+    }
+  },
+
+  syncSearchInputMirror(fromComposition = false, skipAnim = false) {
+    const inp = document.getElementById("pdf-search-input");
+    const mirror = document.getElementById("pdf-search-mirror");
+    if (!inp || !mirror) return;
+
+    const val = inp.value || "";
+    const prev = this._searchMirrorPrevVal || "";
+    if (val === prev && mirror.childNodes.length === val.length) {
+      this.syncSearchMirrorScroll();
+      return;
+    }
+
+    let p = 0;
+    const minLen = Math.min(prev.length, val.length);
+    while (p < minLen && prev[p] === val[p]) p++;
+
+    let s = 0;
+    while (s < (minLen - p) && prev[prev.length - 1 - s] === val[val.length - 1 - s]) s++;
+
+    const removeCount = prev.length - p - s;
+    for (let i = 0; i < removeCount; i++) {
+      if (mirror.childNodes[p]) mirror.removeChild(mirror.childNodes[p]);
+    }
+
+    const insertCount = val.length - p - s;
+    const animateChars = !skipAnim && !this._searchComposing && insertCount > 0 && insertCount <= 6;
+    const refNode = mirror.childNodes[p] || null;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < insertCount; i++) {
+      const sp = document.createElement("span");
+      sp.className = animateChars ? "pdf-search-char-enter" : "pdf-search-char";
+      sp.textContent = val[p + i];
+      frag.appendChild(sp);
+    }
+    mirror.insertBefore(frag, refNode);
+
+    this._searchMirrorPrevVal = val;
+    this.syncSearchMirrorScroll();
+  },
+
   scheduleSearch(q) {
     APP.pdfSearchQuery = q;
     clearTimeout(this._searchDebounce);
@@ -2655,7 +2736,7 @@ const PDFViewer = {
     this.scrollToActiveSearchHit();
     this.renderToolbar();
     const inp = document.getElementById("pdf-search-input");
-    if (inp) {
+    if (inp && document.activeElement !== inp) {
       inp.focus();
       inp.setSelectionRange(inp.value.length, inp.value.length);
     }
