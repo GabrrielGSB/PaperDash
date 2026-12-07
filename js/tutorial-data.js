@@ -141,7 +141,7 @@ const TUTORIAL_PAPER = {
       "key_points": [
         "Clique nos selos de página (como p. 1, p. 2...) no topo de cada seção para saltar direto à página correspondente no Leitor de PDF.",
         "Use o ícone de lápis no cabeçalho da seção para editar título, resumo e pontos-chave com atalhos de LaTeX, chips do glossário e pré-visualização em tempo real.",
-        "Tudo o que você escreve em Minhas Anotações da Seção é salvo automaticamente e permanece protegido mesmo quando você importa atualizações futuras."
+        "Nos aprofundamentos de cada seção, você pode criar, editar em Markdown + LaTeX ou excluir blocos diretamente pelo cartão."
       ],
       "deep_dive": []
     },
@@ -312,8 +312,8 @@ const TUTORIAL_PAPER = {
       "id": "qa_tut_1",
       "section_ref": "sec_4",
       "vault_ref": "def_1",
-      "question": "Se eu carregar outro arquivo PDF no leitor, vou perder minhas anotações das seções ou os itens da Lousa?",
-      "answer": "Não. Trocar o PDF substitui apenas o arquivo PDF ativo no leitor; seus resumos, anotações das seções, Flashcards, grupos do glossário e a Lousa continuam intactos."
+      "question": "Se eu carregar outro arquivo PDF no leitor, vou perder os itens da Lousa ou meu progresso?",
+      "answer": "Não. Trocar o PDF substitui apenas o arquivo PDF ativo no leitor; seus resumos, aprofundamentos, Flashcards, grupos do glossário e a Lousa continuam intactos."
     },
     {
       "id": "qa_tut_2",

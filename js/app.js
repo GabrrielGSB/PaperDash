@@ -402,6 +402,76 @@ function renderMarkdownRichText(text) {
   return html;
 }
 
+function linkifyHtmlGlossaryTerms(html) {
+  if (!html || !APP.currentPaper || !Array.isArray(APP.currentPaper.glossary)) return html;
+  const candidates = APP.currentPaper.glossary
+    .filter(g => (g.kind === "acronym" || g.kind === "concept") && g.term && g.term.length >= 2)
+    .sort((a, b) => b.term.length - a.term.length);
+  if (!candidates.length) return html;
+
+  const termToItem = new Map();
+  candidates.forEach(item => {
+    if (!termToItem.has(item.term)) termToItem.set(item.term, item);
+  });
+  const pattern = candidates
+    .map(g => g.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  if (!pattern) return html;
+  const regex = new RegExp(`(?<![\\wÀ-ÿ])(${pattern})(?![\\wÀ-ÿ])`, "g");
+
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const skipSelector = "code, pre, a, script, style, .katex, .katex-display, .glossary-term-inline";
+  const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  while (walker.nextNode()) {
+    const tn = walker.currentNode;
+    if (!tn.data || !tn.parentElement || tn.parentElement.closest(skipSelector)) continue;
+    textNodes.push(tn);
+  }
+
+  for (let i = 0; i < textNodes.length; i++) {
+    const tn = textNodes[i];
+    const str = tn.data;
+    regex.lastIndex = 0;
+    let m = regex.exec(str);
+    if (!m) continue;
+    const frag = document.createDocumentFragment();
+    let lastIdx = 0;
+    while (m) {
+      if (m.index > lastIdx) {
+        frag.appendChild(document.createTextNode(str.slice(lastIdx, m.index)));
+      }
+      const matched = m[1];
+      const item = termToItem.get(matched);
+      if (item) {
+        const sp = document.createElement("span");
+        sp.className = "glossary-term-inline";
+        sp.textContent = matched;
+        sp.setAttribute("onclick", `showGlossaryPopover(event, '${escapeHtml(item.id)}')`);
+        frag.appendChild(sp);
+      } else {
+        frag.appendChild(document.createTextNode(matched));
+      }
+      lastIdx = m.index + matched.length;
+      m = regex.exec(str);
+    }
+    if (lastIdx < str.length) {
+      frag.appendChild(document.createTextNode(str.slice(lastIdx)));
+    }
+    tn.replaceWith(frag);
+  }
+  return tpl.innerHTML;
+}
+
+function renderDeepDiveContent(text) {
+  if (!text) return "";
+  if (typeof getBoardMarkedInstance === "function" && getBoardMarkedInstance() && window.DOMPurify) {
+    return linkifyHtmlGlossaryTerms(renderMarkdownRichText(text));
+  }
+  return renderRichText(text, true);
+}
+
 async function renderMermaidDiagram(containerId, code) {
   const el = document.getElementById(containerId);
   if (!el || !code) return;
@@ -538,20 +608,80 @@ function applyPatchToPaper(paper, patchObj) {
     if (updated) stats.push(`${updated} seção(ões) atualizada(s)`);
   }
 
+  const applyDeepDiveUpsertOp = (op) => {
+    const rawEntry = op?.entry ? { ...op.entry } : { ...op };
+    delete rawEntry.section_id;
+    const targetId = rawEntry.id || rawEntry.deep_dive_id;
+    delete rawEntry.deep_dive_id;
+    if (!targetId) return { added: 0, updated: 0 };
+    rawEntry.id = targetId;
+
+    let sec = op?.section_id ? clone.sections.find(s => s.id === op.section_id) : null;
+    if (!sec) {
+      sec = clone.sections.find(s => Array.isArray(s.deep_dive) && s.deep_dive.some(d => d.id === targetId));
+    }
+    if (!sec) return { added: 0, updated: 0 };
+
+    sec.deep_dive = sec.deep_dive || [];
+    const idx = sec.deep_dive.findIndex(d => d.id === targetId);
+    if (idx >= 0) {
+      const prev = sec.deep_dive[idx];
+      const next = { ...prev, ...rawEntry, id: targetId };
+      if (JSON.stringify(prev) !== JSON.stringify(next)) {
+        sec.deep_dive[idx] = next;
+        return { added: 0, updated: 1 };
+      }
+      return { added: 0, updated: 0 };
+    }
+    sec.deep_dive.push({
+      id: targetId,
+      title: rawEntry.title || "Tópico",
+      content: rawEntry.content || ""
+    });
+    return { added: 1, updated: 0 };
+  };
+
   if (Array.isArray(ops.sections_deep_dive_append) && ops.sections_deep_dive_append.length) {
     clone.sections = clone.sections || [];
-    let added = 0;
+    let added = 0, updated = 0;
     ops.sections_deep_dive_append.forEach(op => {
-      const sec = clone.sections.find(s => s.id === op.section_id);
-      if (sec && op.entry) {
-        sec.deep_dive = sec.deep_dive || [];
-        if (!sec.deep_dive.some(d => d.id === op.entry.id)) {
-          sec.deep_dive.push(op.entry);
-          added++;
-        }
-      }
+      const res = applyDeepDiveUpsertOp(op);
+      added += res.added;
+      updated += res.updated;
     });
     if (added) stats.push(`+${added} aprofundamento(s) em Seções`);
+    if (updated) stats.push(`${updated} aprofundamento(s) atualizado(s)`);
+  }
+
+  if (Array.isArray(ops.sections_deep_dive_upsert) && ops.sections_deep_dive_upsert.length) {
+    clone.sections = clone.sections || [];
+    let added = 0, updated = 0;
+    ops.sections_deep_dive_upsert.forEach(op => {
+      const res = applyDeepDiveUpsertOp(op);
+      added += res.added;
+      updated += res.updated;
+    });
+    if (added) stats.push(`+${added} aprofundamento(s) adicionado(s)`);
+    if (updated) stats.push(`${updated} aprofundamento(s) atualizado(s)`);
+  }
+
+  if (Array.isArray(ops.sections_deep_dive_delete) && ops.sections_deep_dive_delete.length) {
+    clone.sections = clone.sections || [];
+    let removed = 0;
+    ops.sections_deep_dive_delete.forEach(op => {
+      const targetId = typeof op === "string" ? op : (op?.id || op?.deep_dive_id);
+      if (!targetId) return;
+      const targetSecs = op?.section_id
+        ? clone.sections.filter(s => s.id === op.section_id)
+        : clone.sections;
+      targetSecs.forEach(sec => {
+        if (!Array.isArray(sec.deep_dive)) return;
+        const before = sec.deep_dive.length;
+        sec.deep_dive = sec.deep_dive.filter(d => d.id !== targetId);
+        removed += (before - sec.deep_dive.length);
+      });
+    });
+    if (removed) stats.push(`-${removed} aprofundamento(s) removido(s)`);
   }
 
   if (Array.isArray(ops.technical_vault_upsert) && ops.technical_vault_upsert.length) {
@@ -2841,6 +2971,21 @@ function toggleSectionOpen(secId) {
   updateToggleAllSectionsButton();
 }
 
+function toggleDeepDiveOpen(ddId) {
+  const nextOpen = !APP.openDeepDives[ddId];
+  APP.openDeepDives[ddId] = nextOpen;
+  const wrap = document.getElementById(`dd-collapse-${ddId}`);
+  const chev = document.getElementById(`dd-chevron-${ddId}`);
+  const btn = document.getElementById(`dd-toggle-btn-${ddId}`);
+  if (wrap) wrap.setAttribute("data-open", nextOpen ? "true" : "false");
+  if (chev) chev.style.transform = nextOpen ? "rotate(180deg)" : "";
+  if (btn) {
+    btn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+    btn.setAttribute("title", nextOpen ? "Recolher" : "Expandir");
+    btn.setAttribute("aria-label", nextOpen ? "Recolher" : "Expandir");
+  }
+}
+
 function toggleAllSections() {
   const sections = APP.currentPaper?.sections || [];
   const anyOpen = sections.some(s => APP.openSections[s.id] !== false);
@@ -2878,7 +3023,6 @@ function buildSectionsHTML() {
       ` : ""}
       ${sections.map(sec => {
     const st = APP.currentUserState?.section_status?.[sec.id] || "todo";
-    const note = APP.currentUserState?.section_notes?.[sec.id] || "";
     const isOpen = APP.openSections[sec.id] !== false;
     const vaultCount = (APP.currentPaper.technical_vault || []).filter(v => v.section_ref === sec.id).length;
     const qaCount = (APP.currentPaper.qa_log || []).filter(q => q.section_ref === sec.id).length;
@@ -2923,29 +3067,57 @@ function buildSectionsHTML() {
                   ` : ""}
 
                   <div class="space-y-2">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2">
                       <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Aprofundamentos (${deepDives.length})</span>
+                      <button type="button" onclick="openDeepDiveEditModal('${escapeHtml(sec.id)}', null)"
+                        class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 dark:bg-slate-800 dark:hover:bg-brand-950/50 text-slate-700 hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-300 border border-slate-200/80 dark:border-slate-700 transition">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                        <span>Novo</span>
+                      </button>
                     </div>
-                    ${deepDives.length ? deepDives.map(dd => {
+                    ${deepDives.length ? deepDives.map((dd, ddIdx) => {
       const ddOpen = !!APP.openDeepDives[dd.id];
+      const canReorder = deepDives.length > 1;
       return `
-                        <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-                          <button onclick="APP.openDeepDives['${escapeHtml(dd.id)}'] = ${!ddOpen}; renderActiveModule();" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between text-left text-xs font-semibold text-slate-800 dark:text-slate-200">
-                            <span>${escapeHtml(dd.title)}</span>
-                            <span class="text-brand-600 dark:text-brand-400">${ddOpen ? "Ocultar" : "Expandir"}</span>
-                          </button>
-                          ${ddOpen ? `<div class="p-3.5 text-sm text-slate-700 dark:text-slate-300 leading-relaxed bg-white dark:bg-slate-900">${renderRichText(dd.content)}</div>` : ""}
+                        <div data-dd-card="${escapeHtml(dd.id)}" class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden transition"
+                          ${canReorder ? `draggable="true" ondragstart="onDeepDiveDragStart(event, '${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}')" ondragover="onDeepDiveDragOver(event, '${escapeHtml(sec.id)}')" ondragleave="onDeepDiveDragLeave(event)" ondrop="onDeepDiveDrop(event, '${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}')" ondragend="onDeepDiveDragEnd()"` : ""}>
+                          <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-2">
+                            <button type="button" onclick="toggleDeepDiveOpen('${escapeHtml(dd.id)}')" class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-800 dark:text-slate-200 py-0.5">
+                              <span class="truncate">${escapeHtml(dd.title)}</span>
+                            </button>
+                            <div class="flex items-center gap-1 shrink-0">
+                              ${canReorder ? `
+                                <button type="button" onclick="moveSectionDeepDive('${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}', -1)" ${ddIdx === 0 ? "disabled" : ""} style="${ddIdx === 0 ? "opacity:0.3;pointer-events:none;" : ""}" title="Mover para cima" aria-label="Mover para cima"
+                                  class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition">
+                                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
+                                </button>
+                                <button type="button" onclick="moveSectionDeepDive('${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}', 1)" ${ddIdx === deepDives.length - 1 ? "disabled" : ""} style="${ddIdx === deepDives.length - 1 ? "opacity:0.3;pointer-events:none;" : ""}" title="Mover para baixo" aria-label="Mover para baixo"
+                                  class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition">
+                                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                                </button>
+                              ` : ""}
+                              <button type="button" onclick="openDeepDiveEditModal('${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}')" title="Editar aprofundamento" aria-label="Editar aprofundamento"
+                                class="p-1 rounded-md text-slate-500 hover:text-brand-600 dark:text-slate-400 dark:hover:text-brand-400 hover:bg-white dark:hover:bg-slate-800 transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                              </button>
+                              <button type="button" onclick="deleteSectionDeepDive('${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}')" title="Excluir aprofundamento" aria-label="Excluir aprofundamento"
+                                class="p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-slate-800 transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                              </button>
+                              <button id="dd-toggle-btn-${escapeHtml(dd.id)}" type="button" onclick="toggleDeepDiveOpen('${escapeHtml(dd.id)}')" title="${ddOpen ? 'Recolher' : 'Expandir'}" aria-label="${ddOpen ? 'Recolher' : 'Expandir'}" aria-expanded="${ddOpen ? 'true' : 'false'}"
+                                class="p-1 rounded-md text-brand-600 dark:text-brand-400 hover:bg-white dark:hover:bg-slate-800 transition">
+                                <svg id="dd-chevron-${escapeHtml(dd.id)}" class="w-4 h-4 transition-transform duration-200" style="${ddOpen ? 'transform:rotate(180deg);' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                              </button>
+                            </div>
+                          </div>
+                          <div id="dd-collapse-${escapeHtml(dd.id)}" class="section-collapse-wrap" data-open="${ddOpen ? 'true' : 'false'}">
+                            <div class="section-collapse-inner">
+                              <div class="p-4 bg-white dark:bg-slate-900 border-t border-slate-200/70 dark:border-slate-800 board-md text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderDeepDiveContent(dd.content)}</div>
+                            </div>
+                          </div>
                         </div>
                       `;
-    }).join("") : `<div class="text-xs text-slate-400 italic">Nenhum aprofundamento ainda. Use um patch no chat para adicionar detalhes desta seção.</div>`}
-                  </div>
-
-                  <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                    <div class="flex items-center justify-between">
-                      <label class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Minhas Anotações da Seção</label>
-                      <span id="note-status-${escapeHtml(sec.id)}" class="text-[11px] text-emerald-600 dark:text-emerald-400 opacity-0 transition-opacity">Salvo</span>
-                    </div>
-                    <textarea rows="2" data-typing-rise="1" oninput="handleNoteInput('${escapeHtml(sec.id)}', this.value)" placeholder="Escreva suas dúvidas, críticas ou conexões pessoais com esta seção (salvo automaticamente)..." class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500 outline-none">${escapeHtml(note)}</textarea>
+    }).join("") : `<div class="text-xs text-slate-400 italic">Nenhum aprofundamento ainda. Clique em "+ Novo" ou use um patch no chat para adicionar detalhes desta seção.</div>`}
                   </div>
                 </div>
               </div>
@@ -3097,17 +3269,325 @@ async function saveSectionEdit() {
   showToast("Texto da seção atualizado.", "success");
 }
 
-function handleNoteInput(secId, val) {
-  APP.currentUserState.section_notes[secId] = val;
-  clearTimeout(APP.noteSaveTimers[secId]);
-  APP.noteSaveTimers[secId] = setTimeout(async () => {
-    await persistUserState(APP.currentUserState);
-    const ind = document.getElementById(`note-status-${secId}`);
-    if (ind) {
-      ind.classList.remove("opacity-0");
-      setTimeout(() => ind.classList.add("opacity-0"), 1500);
+let _ddPreviewTimer = null;
+
+function openDeepDiveEditModal(secId, ddId = null) {
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === secId);
+  if (!sec) return;
+  const deepDives = sec.deep_dive || [];
+  const existing = ddId ? deepDives.find(d => d.id === ddId) : null;
+
+  APP.editingDeepDiveSecId = sec.id;
+  APP.editingDeepDiveId = existing ? existing.id : null;
+
+  const headingEl = document.getElementById("dd-edit-modal-heading");
+  const badgeEl = document.getElementById("dd-edit-id-badge");
+  const titleEl = document.getElementById("dd-edit-title");
+  const contentEl = document.getElementById("dd-edit-content");
+  const delBtn = document.getElementById("dd-edit-delete-btn");
+
+  if (headingEl) headingEl.textContent = existing ? "Editar Aprofundamento" : "Novo Aprofundamento";
+  if (badgeEl) badgeEl.textContent = existing ? `${sec.id} / ${existing.id}` : `${sec.id} / novo`;
+  if (titleEl) titleEl.value = existing ? (existing.title || "") : "";
+  if (contentEl) contentEl.value = existing ? (existing.content || "") : "";
+  if (delBtn) delBtn.classList.toggle("hidden", !existing);
+
+  const glossaryTerms = (APP.currentPaper?.glossary || [])
+    .filter(g => (g.kind === "acronym" || g.kind === "concept") && g.term && g.term.length >= 2);
+  const wrap = document.getElementById("dd-edit-glossary-wrap");
+  const chipsEl = document.getElementById("dd-edit-glossary-chips");
+  if (wrap && chipsEl) {
+    if (glossaryTerms.length) {
+      wrap.classList.remove("hidden");
+      chipsEl.innerHTML = glossaryTerms.map(g => `
+        <button type="button" onclick="insertTextInDeepDiveEditor(this.dataset.term)" data-term="${escapeHtml(g.term)}"
+          title="${escapeHtml(g.display || g.term)}"
+          class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800/70 hover:bg-brand-50 dark:hover:bg-brand-950/50 transition">
+          ${escapeHtml(g.term)}
+        </button>
+      `).join("");
+    } else {
+      wrap.classList.add("hidden");
+      chipsEl.innerHTML = "";
     }
-  }, 450);
+  }
+
+  updateDeepDiveEditPreview();
+  openModal("deep-dive-edit-modal");
+  requestAnimationFrame(() => {
+    const modal = document.getElementById("deep-dive-edit-modal");
+    initTypingRiseMirrors(modal);
+    if (contentEl && typeof syncTypingRiseMirror === "function") {
+      syncTypingRiseMirror(contentEl, true);
+    }
+  });
+}
+
+function insertTextInDeepDiveEditor(snippet) {
+  const el = document.getElementById("dd-edit-content");
+  if (!el || !snippet) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  el.value = el.value.slice(0, start) + snippet + el.value.slice(end);
+  el.focus();
+  const pos = start + snippet.length;
+  el.setSelectionRange(pos, pos);
+  syncTypingRiseMirror(el, false);
+  updateDeepDiveEditPreview();
+}
+
+function insertLatexInDeepDiveEditor(prefix, suffix, placeholder) {
+  const el = document.getElementById("dd-edit-content");
+  if (!el) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  const selected = el.value.slice(start, end);
+  const inner = selected || placeholder || "";
+  const inserted = `${prefix}${inner}${suffix}`;
+  el.value = el.value.slice(0, start) + inserted + el.value.slice(end);
+  el.focus();
+  if (selected) {
+    const pos = start + inserted.length;
+    el.setSelectionRange(pos, pos);
+  } else {
+    const selStart = start + prefix.length;
+    el.setSelectionRange(selStart, selStart + inner.length);
+  }
+  syncTypingRiseMirror(el, false);
+  updateDeepDiveEditPreview();
+}
+
+function scheduleDeepDiveEditPreview() {
+  clearTimeout(_ddPreviewTimer);
+  _ddPreviewTimer = setTimeout(updateDeepDiveEditPreview, 140);
+}
+
+function updateDeepDiveEditPreview() {
+  const previewEl = document.getElementById("dd-edit-preview");
+  if (!previewEl) return;
+  const content = document.getElementById("dd-edit-content")?.value || "";
+  if (!content.trim()) {
+    previewEl.innerHTML = `<span class="text-xs text-slate-400 italic">Nada para visualizar ainda.</span>`;
+    return;
+  }
+  previewEl.innerHTML = renderDeepDiveContent(content);
+}
+
+async function saveDeepDiveEdit() {
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === APP.editingDeepDiveSecId);
+  if (!sec) return;
+  const titleVal = (document.getElementById("dd-edit-title")?.value || "").trim();
+  const contentVal = (document.getElementById("dd-edit-content")?.value || "").trim();
+  if (!titleVal) {
+    showToast("O título do tópico não pode ficar vazio.", "error");
+    return;
+  }
+
+  sec.deep_dive = sec.deep_dive || [];
+  let savedId = APP.editingDeepDiveId;
+  if (savedId) {
+    const idx = sec.deep_dive.findIndex(d => d.id === savedId);
+    if (idx >= 0) {
+      sec.deep_dive[idx] = { ...sec.deep_dive[idx], title: titleVal, content: contentVal };
+    } else {
+      sec.deep_dive.push({ id: savedId, title: titleVal, content: contentVal });
+    }
+  } else {
+    savedId = `dd_${Date.now().toString(36)}`;
+    sec.deep_dive.push({ id: savedId, title: titleVal, content: contentVal });
+  }
+  APP.openDeepDives[savedId] = true;
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao salvar aprofundamento no IndexedDB:", err);
+      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
+    }
+  }
+
+  closeModal("deep-dive-edit-modal");
+  APP.editingDeepDiveSecId = null;
+  APP.editingDeepDiveId = null;
+  renderActiveModule();
+  showToast("Aprofundamento salvo.", "success");
+}
+
+async function executeDeleteSectionDeepDive(secId, ddId, fromModal = false) {
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === secId);
+  if (!sec || !Array.isArray(sec.deep_dive)) return;
+
+  sec.deep_dive = sec.deep_dive.filter(d => d.id !== ddId);
+  delete APP.openDeepDives[ddId];
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao excluir aprofundamento no IndexedDB:", err);
+      showToast("Excluído em memória (erro ao gravar no IndexedDB).", "info");
+    }
+  }
+
+  if (fromModal) {
+    closeModal("deep-dive-edit-modal");
+    APP.editingDeepDiveSecId = null;
+    APP.editingDeepDiveId = null;
+  }
+  renderActiveModule();
+  showToast("Aprofundamento excluído.", "info");
+}
+
+function promptDeleteSectionDeepDive(secId, ddId, fromModal = false) {
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === secId);
+  if (!sec || !Array.isArray(sec.deep_dive)) return;
+  const target = sec.deep_dive.find(d => d.id === ddId);
+  if (!target) return;
+
+  const textEl = document.getElementById("confirm-modal-text");
+  const btn = document.getElementById("confirm-modal-btn");
+  if (textEl && btn) {
+    textEl.textContent = `Tem certeza que deseja excluir "${target.title || ddId}"?`;
+    btn.onclick = async () => {
+      closeModal("confirm-modal");
+      await executeDeleteSectionDeepDive(secId, ddId, fromModal);
+    };
+    openModal("confirm-modal");
+  } else {
+    executeDeleteSectionDeepDive(secId, ddId, fromModal);
+  }
+}
+
+function deleteSectionDeepDive(secId, ddId) {
+  promptDeleteSectionDeepDive(secId, ddId, false);
+}
+
+function deleteCurrentDeepDiveFromModal() {
+  if (!APP.editingDeepDiveSecId || !APP.editingDeepDiveId) return;
+  promptDeleteSectionDeepDive(APP.editingDeepDiveSecId, APP.editingDeepDiveId, true);
+}
+
+function captureDeepDivePositions(secId) {
+  const map = new Map();
+  const secCard = document.getElementById(`section-card-${secId}`);
+  if (!secCard) return map;
+  secCard.querySelectorAll("[data-dd-card]").forEach(el => {
+    map.set(el.dataset.ddCard, el.getBoundingClientRect().top);
+  });
+  return map;
+}
+
+function animateDeepDiveReorder(secId, prevTops, movedDdId) {
+  if (!prevTops || !prevTops.size) return;
+  const secCard = document.getElementById(`section-card-${secId}`);
+  if (!secCard) return;
+  const animated = [];
+  secCard.querySelectorAll("[data-dd-card]").forEach(el => {
+    const id = el.dataset.ddCard;
+    const prevTop = prevTops.get(id);
+    if (prevTop === undefined) return;
+    const dy = prevTop - el.getBoundingClientRect().top;
+    if (Math.abs(dy) < 1) return;
+    el.style.transition = "none";
+    el.style.transform = `translateY(${dy}px)`;
+    if (id === movedDdId) {
+      el.style.position = "relative";
+      el.style.zIndex = "5";
+    }
+    animated.push(el);
+  });
+  if (!animated.length) return;
+  void secCard.offsetHeight;
+  requestAnimationFrame(() => {
+    animated.forEach(el => {
+      el.style.transition = "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transform = "translateY(0)";
+      const cleanup = () => {
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.position = "";
+        el.style.zIndex = "";
+      };
+      el.addEventListener("transitionend", cleanup, { once: true });
+      setTimeout(cleanup, 320);
+    });
+  });
+}
+
+async function moveSectionDeepDive(secId, ddId, delta) {
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === secId);
+  if (!sec || !Array.isArray(sec.deep_dive) || sec.deep_dive.length < 2) return;
+  const idx = sec.deep_dive.findIndex(d => d.id === ddId);
+  const nextIdx = idx + delta;
+  if (idx < 0 || nextIdx < 0 || nextIdx >= sec.deep_dive.length) return;
+
+  const prevTops = captureDeepDivePositions(secId);
+  const [item] = sec.deep_dive.splice(idx, 1);
+  sec.deep_dive.splice(nextIdx, 0, item);
+
+  renderActiveModule();
+  animateDeepDiveReorder(secId, prevTops, ddId);
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao salvar ordem dos aprofundamentos no IndexedDB:", err);
+    }
+  }
+}
+
+function onDeepDiveDragStart(e, secId, ddId) {
+  APP._draggingDeepDive = { secId, ddId };
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", ddId);
+  }
+}
+
+function onDeepDiveDragOver(e, secId) {
+  if (!APP._draggingDeepDive || APP._draggingDeepDive.secId !== secId) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+  e.currentTarget.classList.add("ring-2", "ring-brand-500");
+}
+
+function onDeepDiveDragLeave(e) {
+  e.currentTarget.classList.remove("ring-2", "ring-brand-500");
+}
+
+async function onDeepDiveDrop(e, secId, targetDdId) {
+  e.preventDefault();
+  e.currentTarget.classList.remove("ring-2", "ring-brand-500");
+  const drag = APP._draggingDeepDive;
+  APP._draggingDeepDive = null;
+  if (!drag || drag.secId !== secId || drag.ddId === targetDdId) return;
+
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === secId);
+  if (!sec || !Array.isArray(sec.deep_dive)) return;
+  const fromIdx = sec.deep_dive.findIndex(d => d.id === drag.ddId);
+  const toIdx = sec.deep_dive.findIndex(d => d.id === targetDdId);
+  if (fromIdx < 0 || toIdx < 0) return;
+
+  const prevTops = captureDeepDivePositions(secId);
+  const [item] = sec.deep_dive.splice(fromIdx, 1);
+  sec.deep_dive.splice(toIdx, 0, item);
+
+  renderActiveModule();
+  animateDeepDiveReorder(secId, prevTops, drag.ddId);
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao reordenar aprofundamentos no IndexedDB:", err);
+    }
+  }
+}
+
+function onDeepDiveDragEnd() {
+  APP._draggingDeepDive = null;
 }
 
 /* -------------------------------------------------------------------------
@@ -3737,6 +4217,7 @@ function buildQaSubtab() {
 ========================================================================= */
 function jumpToSection(secId) {
   closeModal("section-edit-modal");
+  closeModal("deep-dive-edit-modal");
   closeModal("vault-proof-modal");
   APP.openSections[secId] = true;
   switchTab("sections");

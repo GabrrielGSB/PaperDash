@@ -36,7 +36,7 @@ Use sempre após o `init`, quando o usuário fizer perguntas no chat, pedir apro
 3. **Nunca** reenvie o `init` completo quando um `patch` resolver.
 4. Gere IDs novos e únicos para cada adição (`dd_*`, `qa_*`, `fc_*`, `g_*`, `eq_*`, etc.). Se o usuário pedir para corrigir ou melhorar um item já existente em `glossary`, `sections`, `technical_vault` ou `flashcards`, reutilize exatamente o mesmo `id` no respectivo array `*_upsert` para atualizá-lo no lugar sem duplicar.
 5. **Para provar/demonstrar um item do Cofre Técnico (equação, teorema, algoritmo ou definição):** use a operação especial `technical_vault_proof_upsert` referenciando o `vault_id` do item alvo (sem precisar reenviar `label`, `latex`, `intuition` ou `formal_notes` já existentes). Estruture a demonstração passo a passo em `proof.steps[]` com justificativas claras, premissas e conclusão.
-6. **Para editar ou complementar o conteúdo de uma seção (`sections_upsert`):** você pode atualizar `summary`, `key_points`, `title`, `order` ou `page` de uma seção existente (ou adicionar uma seção que tenha ficado faltando) sem apagar os `deep_dive` já existentes (basta omitir o campo `deep_dive`). **Regra obrigatória de concisão:** o conteúdo principal da seção (`summary` e `key_points`) existe **apenas como um resumo enxuto e objetivo** do que está naquela seção do artigo — **não** se estenda ali com explicações longas, derivações detalhadas ou comentários extensos no mesmo nível de um aprofundamento. Sempre que precisar explicar em profundidade, coloque o detalhamento em `sections_deep_dive_append`.
+6. **Para editar ou complementar o conteúdo de uma seção (`sections_upsert`, `sections_deep_dive_append`, `sections_deep_dive_upsert`):** você pode atualizar `summary`, `key_points`, `title`, `order` ou `page` de uma seção existente (ou adicionar uma seção que tenha ficado faltando) sem apagar os `deep_dive` já existentes (basta omitir o campo `deep_dive`). **Regra obrigatória de concisão:** o conteúdo principal da seção (`summary` e `key_points`) existe **apenas como um resumo enxuto e objetivo** do que está naquela seção do artigo — **não** se estenda ali com explicações longas, derivações detalhadas ou comentários extensos no mesmo nível de um aprofundamento. Sempre que precisar explicar em profundidade, coloque o detalhamento em `sections_deep_dive_append` (novo item) ou em **`sections_deep_dive_upsert`** (para **modificar/melhorar apenas um aprofundamento específico já existente**, reutilizando exatamente o `id` `dd_...` dele; para remover um item específico, use `sections_deep_dive_delete`). **Nunca coloque a palavra `"Aprofundamento"` no `title`** do bloco (ex.: não use `"Aprofundamento: ..."` nem `"Aprofundamento sobre ..."`), use apenas um título curto e direto sobre o tema.
 
 ### Modo 3 — Reconstrução (`type: "init"` atualizado)
 Use **apenas** se o usuário pedir explicitamente para alterar campos que não possuem operação de `patch`: `meta`, `results`, ou reescrever `overview.tldr`, `overview.problem`, `overview.core_idea` ou `overview.argument_map_mermaid`.
@@ -110,8 +110,8 @@ Use **apenas** se o usuário pedir explicitamente para alterar campos que não p
       "deep_dive": [                // pode iniciar como [] ou com 1 bloco importante
         {
           "id": string,             // prefixo recomendado: "dd_..."
-          "title": string,          // título curto (texto puro)
-          "content": string         // explicação detalhada (aceita $...$ e $$...$$)
+          "title": string,          // título curto e direto do tema (texto puro; NÃO colocar "Aprofundamento" no nome)
+          "content": string         // formato LIVRE: Markdown completo (títulos, listas, tabelas, citações, código) + $...$ / $$...$$ + glossário
         }
       ]
     }
@@ -191,14 +191,30 @@ Todas as chaves dentro de `operations` são opcionais: inclua apenas o que foi g
         "key_points": string[]      // opcional; pontos-chave concisos da seção (aceita $...$)
       }
     ],
-    "sections_deep_dive_append": [  // adiciona bloco se entry.id ainda não existir na seção
+    "sections_deep_dive_append": [  // adiciona novo bloco ou atualiza existente se entry.id já existir na seção
       {
         "section_id": string,       // ID válido existente em sections[]
         "entry": {
           "id": string,
-          "title": string,
-          "content": string
+          "title": string,          // título curto e direto do tema (texto puro; NÃO colocar "Aprofundamento" no nome)
+          "content": string         // formato LIVRE: Markdown completo + $...$ / $$...$$
         }
+      }
+    ],
+    "sections_deep_dive_upsert": [  // ideal para modificar/melhorar apenas 1 aprofundamento específico pelo entry.id ("dd_...")
+      {
+        "section_id": string,       // ID da seção (opcional ao atualizar item existente se entry.id já existir nela)
+        "entry": {
+          "id": string,             // ID do aprofundamento alvo (ex.: "dd_metodo_tau")
+          "title": string,          // opcional ao atualizar; título curto e direto (NÃO colocar "Aprofundamento" no nome)
+          "content": string         // formato LIVRE: Markdown completo + $...$ / $$...$$
+        }
+      }
+    ],
+    "sections_deep_dive_delete": [  // opcional: remove aprofundamento(s) específico(s)
+      {
+        "section_id": string,       // opcional se id for único
+        "id": string                // ID do aprofundamento a excluir
       }
     ],
     "technical_vault_upsert": [     // adiciona novo ID ou atualiza item existente com mesmo ID
@@ -264,7 +280,7 @@ Todas as chaves dentro de `operations` são opcionais: inclua apenas o que foi g
 
 ### 4.3 Integridade Referencial Obrigatória
 
-- Todo `glossary[].first_seen`, `technical_vault[].section_ref`, `flashcards[].section_ref`, `qa_log[].section_ref` e `sections_deep_dive_append[].section_id` **deve** corresponder a um `id` existente em `sections[]` (já presente no `init` ou criado em `sections_upsert` no mesmo `patch`).
+- Todo `glossary[].first_seen`, `technical_vault[].section_ref`, `flashcards[].section_ref`, `qa_log[].section_ref`, `sections_deep_dive_append[].section_id` e `sections_deep_dive_upsert[].section_id` (quando criando um item novo) **deve** corresponder a um `id` existente em `sections[]` (já presente no `init` ou criado em `sections_upsert` no mesmo `patch`). Ao atualizar um `deep_dive` existente via `sections_deep_dive_upsert`, reutilize exatamente o `entry.id` (`dd_...`) alvo para alterar apenas ele.
 - Todo `qa_log[].vault_ref` (quando informado) e todo `technical_vault_proof_upsert[].vault_id` **deve** corresponder a um `id` existente em `technical_vault[]` (já presente no `init` ou adicionado em `technical_vault_upsert` no mesmo `patch`). Se não houver item técnico associado em `qa_log`, omita `vault_ref`.
 - Todo ID em `technical_vault[].related_glossary_ids` **deve** existir em `glossary[]` (já presente no `init` ou adicionado em `glossary_upsert` no mesmo `patch`).
 
@@ -274,10 +290,9 @@ Todas as chaves dentro de `operations` são opcionais: inclua apenas o que foi g
 
 O comportamento abaixo vem diretamente do renderizador do `paperDash.html`. Seguir estas regras evita quebras visuais e erros de importação:
 
-### 5.1 Proibido usar Markdown dentro das strings JSON
-A função `renderRichText()` executa `escapeHtml()` e converte apenas fórmulas `$...$`/`$$...$$`, links do glossário e `\n` em `<br>`. Ela **não** interpreta Markdown:
-- **NÃO** use `**negrito**`, `*itálico*`, `### títulos`, `` `código` `` ou marcadores `- ` / `* ` dentro dos valores string do JSON (eles aparecerão literalmente com asteriscos e crases na interface).
-- Para organizar múltiplos pontos dentro de um único texto longo (como `deep_dive[].content` ou `qa_log[].answer`), use parágrafos separados por `\n\n` ou numeração simples em texto (`1) ...`, `2) ...`).
+### 5.1 Onde é proibido usar Markdown vs. Onde o formato é LIVRE (`deep_dive[].content`)
+- **Regra geral (`renderRichText()`):** para quase todos os campos de texto do JSON (`overview.*`, `glossary[].meaning`, `sections[].summary`, `sections[].key_points[]`, `technical_vault[].intuition`, `technical_vault[].formal_notes`, `proof.*`, `results.*`, `flashcards.*`, `qa_log.*`), o PaperDash executa `escapeHtml()` e converte apenas fórmulas `$...$`/`$$...$$`, links do glossário e `\n` em `<br>`. Nesses campos **não** use `**negrito**`, `### títulos`, `` `código` `` ou marcadores `- `; para organizar pontos neles (como `qa_log[].answer`), use `\n\n` ou `1) ...`, `2) ...`.
+- **Exceção sem limitadores — `sections[].deep_dive[].content`:** os blocos de `deep_dive` usam um renderizador completo (`Markdown + LaTeX + Glossário`) **sem limitadores de formato**. Estruture equações e explicações da melhor forma didática possível: use livremente **Markdown completo** (subtítulos `##`/`###`, **negrito**, *itálico*, listas numeradas ou com `-`, listas de tarefas `- [ ]`, citações/destaques `>`, tabelas GFM, código inline `` `...` ``, blocos de código ```` ``` ```` e separadores `---`), combinados com **LaTeX completo** (`$...$` inline e `$$...$$` em bloco com multi-linhas como `\begin{aligned}...\end{aligned}` ou `\begin{cases}...\end{cases}`), além de termos do glossário com grafia exata para auto-link.
 
 ### 5.2 Escape duplo obrigatório para LaTeX no JSON
 Em strings JSON, a barra invertida `\` inicia sequências de escape. Toda barra invertida de comandos LaTeX **precisa ser duplicada (`\\`)**:
@@ -289,17 +304,19 @@ Em strings JSON, a barra invertida `\` inicia sequências de escape. Toda barra 
 1. **LaTeX PURO (SEM delimitadores `$` ou `$$`):**
    - `glossary[].term` **quando `kind === "symbol"`** (ex.: `"\\theta"`, `"\\mathcal{L}_{\\text{CE}}"`). O PaperDash chama `renderLatexExpr(g.term, false)` diretamente; colocar `$` aqui gera erro visual.
    - `technical_vault[].latex`, `technical_vault_proof_upsert[].proof.statement` e `technical_vault_proof_upsert[].proof.steps[].latex` (ex.: `"y = W x + b"`). O PaperDash chama `renderLatexExpr(..., true)` em modo display; nunca envolva em `$` ou `$$`.
-2. **Texto rico (aceita `$...$` inline de 1 linha e `$$...$$` em bloco):**
+2. **Texto rico padrão (`$...$` inline de 1 linha e `$$...$$` em bloco, sem Markdown):**
    - `overview.tldr`, `overview.problem`, `overview.core_idea`, `overview.contributions[]`, `overview.assumptions[]`, `overview.limitations[]`
    - `glossary[].meaning`
-   - `sections[].summary`, `sections[].key_points[]`, `sections[].deep_dive[].content`
+   - `sections[].summary`, `sections[].key_points[]`
    - `technical_vault[].intuition`, `technical_vault[].formal_notes`
    - `technical_vault_proof_upsert[].proof.strategy`, `proof.assumptions[]`, `proof.steps[].explanation`, `proof.conclusion`, `proof.notes`
    - `results.setup`, `results.comparisons[].notes`, `results.critical_takeaway`
    - `flashcards[].question`, `flashcards[].answer`
    - `qa_log[].question`, `qa_log[].answer`
    - *Atenção:* fórmulas inline `$...$` **não** podem conter `\n` dentro do par `$...$` (a regex exige uma única linha). Use `$$...$$` para blocos multi-linha ou equações em destaque.
-3. **Texto PURO (NÃO usar `$...$` nem LaTeX — usar texto simples ou Unicode como `α`, `λ`, `≤`, `→`):**
+3. **Formato LIVRE (Markdown completo + `$...$` inline + `$$...$$` multi-linha + Glossário):**
+   - `sections[].deep_dive[].content` (aqui não há restrição de Markdown: combine títulos, listas, tabelas, blocos de destaque, código e equações livremente).
+4. **Texto PURO (NÃO usar `$...$` nem LaTeX — usar texto simples ou Unicode como `α`, `λ`, `≤`, `→`):**
    - `meta.title`, `meta.authors[]`, `meta.venue`, `meta.tags[]`, `meta.reproducibility.notes`
    - `glossary[].display`, e `glossary[].term` quando `kind` for `"acronym"` ou `"concept"`
    - `sections[].title`, `sections[].deep_dive[].title`
