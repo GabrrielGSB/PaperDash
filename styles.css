@@ -383,6 +383,10 @@ html.dark .pdf-search-mirror {
   }
 }
 
+.typing-mirror-chunk {
+  display: inline;
+}
+
 .typing-rise-char {
   display: inline;
 }
@@ -433,6 +437,116 @@ html.dark .typing-sym-math {
   color: #e9d5ff;
 }
 
+.typing-md-heading-hash {
+  background-color: rgba(79, 70, 229, 0.12);
+  color: #4f46e5;
+  border-radius: 2px;
+}
+
+html.dark .typing-md-heading-hash {
+  background-color: rgba(99, 102, 241, 0.18);
+  color: #818cf8;
+}
+
+.typing-md-heading-line {
+  background-color: rgba(79, 70, 229, 0.09);
+  color: #312e81;
+  border-radius: 2px;
+}
+
+html.dark .typing-md-heading-line {
+  background-color: rgba(99, 102, 241, 0.16);
+  color: #e0e7ff;
+}
+
+.typing-md-quote-mark {
+  background-color: rgba(20, 184, 166, 0.14);
+  color: #0d9488;
+  border-radius: 2px;
+}
+
+html.dark .typing-md-quote-mark {
+  background-color: rgba(45, 212, 191, 0.18);
+  color: #2dd4bf;
+}
+
+.typing-md-quote-line {
+  background-color: rgba(20, 184, 166, 0.08);
+  color: #115e59;
+  border-radius: 2px;
+}
+
+html.dark .typing-md-quote-line {
+  background-color: rgba(45, 212, 191, 0.12);
+  color: #ccfbf1;
+}
+
+.typing-md-list-mark {
+  color: #0284c7;
+}
+
+html.dark .typing-md-list-mark {
+  color: #38bdf8;
+}
+
+.typing-md-code {
+  background-color: rgba(100, 116, 139, 0.14);
+  color: #334155;
+  border-radius: 2px;
+}
+
+html.dark .typing-md-code {
+  background-color: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+}
+
+.typing-md-delim {
+  color: #94a3b8;
+}
+
+html.dark .typing-md-delim {
+  color: #64748b;
+}
+
+.typing-md-bold {
+  color: #b45309;
+}
+
+html.dark .typing-md-bold {
+  color: #fbbf24;
+}
+
+.typing-md-italic {
+  color: #0369a1;
+}
+
+html.dark .typing-md-italic {
+  color: #7dd3fc;
+}
+
+.typing-md-strike {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.typing-md-link-text {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+html.dark .typing-md-link-text {
+  color: #60a5fa;
+}
+
+.typing-md-link-url {
+  color: #0d9488;
+  opacity: 0.85;
+}
+
+html.dark .typing-md-link-url {
+  color: #5eead4;
+}
+
 .typing-rise-input {
   position: relative;
   z-index: 2;
@@ -441,6 +555,12 @@ html.dark .typing-sym-math {
   caret-color: #1e293b;
   font-variant-ligatures: none;
   font-kerning: none;
+}
+
+textarea.typing-rise-input {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 html.dark .typing-rise-input {
@@ -1381,4 +1501,70 @@ html.dark .section-card-floating:hover {
     0 28px 54px -12px rgba(0, 0, 0, 0.78),
     0 12px 24px -6px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.flex-row {
+  flex-direction: row;
+}
+
+.cursor-col-resize {
+  cursor: col-resize;
+}
+
+.cursor-row-resize {
+  cursor: row-resize;
+}
+
+#workspace-split-resizer {
+  background-color: rgba(203, 213, 225, 0.85);
+  transition: background-color 0.15s ease;
+  overflow: visible;
+}
+
+#workspace-split-resizer:hover {
+  background-color: rgba(99, 102, 241, 0.5);
+}
+
+html.dark #workspace-split-resizer {
+  background-color: rgba(30, 41, 59, 0.95);
+}
+
+html.dark #workspace-split-resizer:hover {
+  background-color: rgba(99, 102, 241, 0.6);
+}
+
+.board-split-resizer {
+  background-color: rgba(203, 213, 225, 0.85);
+  border-radius: 9999px;
+  transition: background-color 0.15s ease;
+  overflow: visible;
+}
+
+.board-split-resizer:hover {
+  background-color: rgba(99, 102, 241, 0.5);
+}
+
+html.dark .board-split-resizer {
+  background-color: rgba(51, 65, 85, 0.9);
+}
+
+html.dark .board-split-resizer:hover {
+  background-color: rgba(99, 102, 241, 0.6);
+}
+
+.board-md > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
+
+#board-md-fs-preview,
+[data-md-preview-scroll] > .board-node-content {
+  height: auto;
+  overflow: visible;
+  content-visibility: visible;
+}
+
+#board-md-fs-preview-wrap,
+#board-md-fs-editor-pane {
+  contain: layout style;
 }

@@ -115,6 +115,18 @@ const BoardEditor = {
   drawWidth: 3,
   selectedItems: [], // Array<{ kind: 'node' | 'arrow' | 'stroke', id: string }>
   editingNodeId: null,
+  editingSplitView: false,
+  editingFullscreen: false,
+  fullscreenSplitView: false,
+  splitOrientation: localStorage.getItem("paperdash-board-split-orientation") || "horizontal",
+  splitRatio: Math.min(80, Math.max(20, Number(localStorage.getItem("paperdash-board-split-ratio")) || 50)),
+  splitScrollSync: localStorage.getItem("paperdash-board-split-scroll-sync") === "1",
+  _isSyncingScroll: false,
+  _splitResizerBound: false,
+  _editingDraftId: null,
+  _editingDraftText: null,
+  _mdPreviewTimer: null,
+  _fsMdPreviewTimer: null,
   paletteOpen: true,
   spaceHeld: false,
   history: [],
@@ -1287,6 +1299,7 @@ const BoardEditor = {
   bindGlobalEventsOnce() {
     if (this.eventsBound) return;
     this.eventsBound = true;
+    this.bindBoardSplitResizerOnce();
 
     window.addEventListener("pointerdown", (e) => {
       if (!this.canRadialPinch() || e.pointerType === "mouse") return;
@@ -2407,44 +2420,65 @@ const BoardEditor = {
     return false;
   },
 
+  scrollMdPreviewToHash(anchor) {
+    if (!anchor) return false;
+    const rawHash = anchor.getAttribute("href") || "";
+    let targetSlug = rawHash.slice(1);
+    try { targetSlug = decodeURIComponent(targetSlug); } catch (_) { }
+    targetSlug = targetSlug.trim().toLowerCase();
+    if (!targetSlug) return false;
+
+    const contentEl = anchor.closest(".board-node-content");
+    if (!contentEl) return false;
+
+    const headings = Array.from(contentEl.querySelectorAll("h1, h2, h3, h4, h5, h6, [data-md-slug]"));
+    const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/-+/g, "-").replace(/^-|-$/g, "");
+    const targetNorm = norm(targetSlug);
+    const targetNoNum = targetNorm.replace(/^\d+-/, "");
+    const getSlug = (h) => (h.dataset.mdSlug || (typeof slugifyMarkdownHeading === "function" ? slugifyMarkdownHeading(h.textContent) : "")).toLowerCase();
+
+    const targetHeading =
+      headings.find(h => getSlug(h) === targetSlug) ||
+      headings.find(h => norm(getSlug(h)) === targetNorm) ||
+      (targetNoNum ? headings.find(h => norm(getSlug(h)).replace(/^\d+-/, "") === targetNoNum) : null);
+    if (!targetHeading) return false;
+
+    const fsWrap = contentEl.closest("#board-md-fs-preview-wrap");
+    const inlinePreviewWrap = contentEl.closest("[data-md-preview-scroll]");
+    if (fsWrap || inlinePreviewWrap) {
+      targetHeading.scrollIntoView({ behavior: "smooth", block: "start" });
+      return true;
+    }
+
+    const scrollEl = contentEl;
+    const zoom = this.board?.viewport?.zoom || 1;
+    const sRect = scrollEl.getBoundingClientRect();
+    const hRect = targetHeading.getBoundingClientRect();
+    const nextTop = Math.max(0, scrollEl.scrollTop + (hRect.top - sRect.top) / zoom - 8);
+    scrollEl.scrollTo({ top: nextTop, behavior: "smooth" });
+
+    const nodeEl = anchor.closest("[data-node-id]");
+    if (nodeEl?.dataset?.nodeId) {
+      this._nodeScrollMap.set(nodeEl.dataset.nodeId, {
+        top: nextTop,
+        left: scrollEl.scrollLeft
+      });
+    }
+    return true;
+  },
+
   onViewportClick(e) {
     const anchor = e.target.closest('.board-md a[href^="#"]');
     if (!anchor) return;
     e.preventDefault();
     e.stopPropagation();
-
-    const rawHash = anchor.getAttribute("href") || "";
-    let targetSlug = rawHash.slice(1);
-    try { targetSlug = decodeURIComponent(targetSlug); } catch (_) { }
-    targetSlug = targetSlug.trim().toLowerCase();
-    if (!targetSlug) return;
-
-    const contentEl = anchor.closest(".board-node-content");
-    const nodeEl = anchor.closest("[data-node-id]");
-    if (!contentEl) return;
-
-    const headings = Array.from(contentEl.querySelectorAll("[data-md-slug]"));
-    const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/-+/g, "-");
-    const targetHeading =
-      headings.find(h => (h.dataset.mdSlug || "").toLowerCase() === targetSlug) ||
-      headings.find(h => norm((h.dataset.mdSlug || "").toLowerCase()) === norm(targetSlug));
-
-    if (targetHeading) {
-      const zoom = this.board?.viewport?.zoom || 1;
-      const cRect = contentEl.getBoundingClientRect();
-      const hRect = targetHeading.getBoundingClientRect();
-      const nextTop = Math.max(0, contentEl.scrollTop + (hRect.top - cRect.top) / zoom - 8);
-      contentEl.scrollTo({ top: nextTop, behavior: "smooth" });
-      if (nodeEl?.dataset?.nodeId) {
-        this._nodeScrollMap.set(nodeEl.dataset.nodeId, {
-          top: nextTop,
-          left: contentEl.scrollLeft
-        });
-      }
-    }
+    this.scrollMdPreviewToHash(anchor);
   },
 
   onViewportWheel(e) {
+    if (e.target.closest?.("textarea") || e.target.closest?.("[data-md-preview-scroll]")) {
+      return;
+    }
     const scrollable = this.getScrollableSelectedNodeContent(e.target);
     if (scrollable) {
       e.preventDefault();
@@ -3745,23 +3779,77 @@ const BoardEditor = {
       const justifyMap = { top: "flex-start", middle: "center", bottom: "flex-end" };
       const mt = valign === "middle" || valign === "bottom" ? "auto" : "0";
       const mb = valign === "middle" || valign === "top" ? "auto" : "0";
+      const useInlineSplit = isEditing && isMdNode && this.editingSplitView;
+      const isSplitVert = this.splitOrientation === "vertical";
+      const splitRatio = Math.min(80, Math.max(20, Number(this.splitRatio) || 50));
+      const editW = useInlineSplit ? (isSplitVert ? Math.max(n.w, 340) : Math.max(n.w, 520)) : n.w;
+      const editH = useInlineSplit ? (isSplitVert ? Math.max(n.h, 340) : Math.max(n.h, 240)) : n.h;
+      const draftVal = (isEditing && this._editingDraftId === n.id && typeof this._editingDraftText === "string")
+        ? this._editingDraftText
+        : (n.text || "");
 
       return `
         <div data-node-id="${n.id}"
           ondblclick="BoardEditor.beginNodeEdit('${n.id}')"
-          style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; ${isEditing ? 'z-index:20;' : ''} ${shapeStyles}"
+          style="left:${n.x}px; top:${n.y}px; width:${editW}px; height:${editH}px; ${isEditing ? 'z-index:20;' : ''} ${shapeStyles}"
           class="board-node ${isSel ? "is-selected" : ""}">
           ${shapeBgSvg}
           ${isEditing ? `
             <div class="relative z-10 w-full h-full flex flex-col p-2 gap-1.5" data-node-editor-controls="1">
-              <textarea id="board-node-textarea-${n.id}" data-typing-rise="1" data-typing-syntax="1"
-                onkeydown="BoardEditor.onEditorKeyDown(event, '${n.id}')"
-                placeholder="${isMdNode ? "Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)" : "Escreva texto ou LaTeX ($...$ / $$...$$)"}"
-                class="w-full flex-1 min-h-0 resize-none rounded-lg bg-white/85 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 p-2 text-xs leading-relaxed border border-brand-400 focus:outline-none">${escapeHtml(n.text || "")}</textarea>
+              <div id="board-node-split-container-${n.id}" class="flex-1 min-h-0 flex ${useInlineSplit ? (isSplitVert ? 'flex-col' : 'flex-row') : 'flex-col'}">
+                <div ${useInlineSplit ? `id="board-node-editor-pane-${n.id}" style="${isSplitVert ? `height:${splitRatio}%; width:100%;` : `width:${splitRatio}%; height:100%;`} flex:0 0 auto;"` : ''} class="${useInlineSplit ? 'min-w-0 min-h-0 flex flex-col shrink-0' : 'flex-1 min-w-0 min-h-0 flex flex-col'}">
+                  <textarea id="board-node-textarea-${n.id}" data-typing-rise="1" data-typing-syntax="1" data-typing-md="${isMdNode ? "1" : "0"}"
+                    onkeydown="BoardEditor.onEditorKeyDown(event, '${n.id}')"
+                    oninput="BoardEditor.onInlineMdInput('${n.id}', this.value)"
+                    placeholder="${isMdNode ? "Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)" : "Escreva texto ou LaTeX ($...$ / $$...$$)"}"
+                    class="w-full flex-1 min-h-0 resize-none rounded-lg bg-white/85 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 p-2 text-xs leading-relaxed border border-brand-400 focus:outline-none">${escapeHtml(draftVal)}</textarea>
+                </div>
+                ${useInlineSplit ? `
+                  <div id="board-node-split-resizer-${n.id}" data-board-split-resizer="inline" data-node-id="${n.id}" style="touch-action:none;"
+                    title="Arraste para redimensionar (duplo clique para 50/50)"
+                    class="board-split-resizer shrink-0 flex items-center justify-center relative z-20 select-none ${isSplitVert ? 'w-full h-2 cursor-row-resize my-1' : 'h-full w-2 cursor-col-resize mx-1'}">
+                    <button type="button" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); BoardEditor.toggleSplitOrientation();"
+                      title="${isSplitVert ? 'Split View: Lado a lado' : 'Split View: Cima e baixo'}"
+                      aria-label="Alternar orientação do Split View"
+                      class="p-1 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-400 shadow-sm transition relative z-30">
+                      <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div data-md-preview-scroll="1" class="flex-1 min-w-0 min-h-0 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/80 p-2 overflow-y-auto">
+                    <div id="board-node-md-preview-${n.id}" class="board-node-content board-md text-xs leading-relaxed"></div>
+                  </div>
+                ` : ""}
+              </div>
               <div class="flex items-center justify-between gap-1 shrink-0">
                 <span class="text-[10px] opacity-75 font-mono">${isMdNode ? "MD • $LaTeX$" : "$LaTeX$"}</span>
-                <button type="button" onclick="BoardEditor.commitNodeEdit('${n.id}')"
-                  class="px-2 py-0.5 rounded-md bg-brand-600 text-white text-[11px] font-semibold">Concluir</button>
+                <div class="flex items-center gap-1">
+                  ${isMdNode ? `
+                    <button type="button" onclick="BoardEditor.toggleInlineSplit('${n.id}')" title="Split View (Markdown ao vivo)" aria-label="Split View"
+                      class="p-1 rounded-md border transition ${this.editingSplitView ? 'border-brand-500 bg-brand-600 text-white' : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M12 4v16"/></svg>
+                    </button>
+                    ${this.editingSplitView ? `
+                      <button type="button" onclick="BoardEditor.toggleSplitOrientation()" title="${isSplitVert ? 'Split View: Lado a lado' : 'Split View: Cima e baixo'}" aria-label="Alternar orientação do Split View"
+                        class="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+                        ${isSplitVert
+                          ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M12 4v16"/></svg>`
+                          : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 12h18"/></svg>`}
+                      </button>
+                      <button type="button" onclick="BoardEditor.toggleSplitScrollSync()" title="${this.splitScrollSync ? 'Rolagem sincronizada: Ligada' : 'Sincronizar rolagem no Split View'}" aria-label="Sincronizar rolagem no Split View" aria-pressed="${this.splitScrollSync ? 'true' : 'false'}"
+                        class="p-1 rounded-md border transition ${this.splitScrollSync ? 'border-brand-500 bg-brand-600 text-white' : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                      </button>
+                    ` : ""}
+                    <button type="button" onclick="BoardEditor.openNodeFullscreen('${n.id}')" title="Editar em tela cheia" aria-label="Editar em tela cheia"
+                      class="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>
+                    </button>
+                  ` : ""}
+                  <button type="button" onclick="BoardEditor.commitNodeEdit('${n.id}')"
+                    class="px-2 py-0.5 rounded-md bg-brand-600 text-white text-[11px] font-semibold">Concluir</button>
+                </div>
               </div>
             </div>
           ` : `
@@ -3777,7 +3865,7 @@ const BoardEditor = {
       `;
     }).join("");
 
-    if (this.editingNodeId) {
+    if (this.editingNodeId && !this.editingFullscreen) {
       const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
       if (ta) {
         ta.focus();
@@ -3785,6 +3873,10 @@ const BoardEditor = {
         if (typeof initTypingRiseMirrors === "function") {
           initTypingRiseMirrors(ta.parentElement);
         }
+      }
+      const pv = document.getElementById(`board-node-md-preview-${this.editingNodeId}`);
+      if (pv && ta && typeof renderMarkdownRichText === "function") {
+        pv.innerHTML = renderMarkdownRichText(ta.value);
       }
     }
 
@@ -3805,6 +3897,429 @@ const BoardEditor = {
     if (!node || node.type === "image") return;
     this.setSingleSelected("node", nodeId);
     this.editingNodeId = nodeId;
+    this.editingFullscreen = false;
+    this._editingDraftId = nodeId;
+    this._editingDraftText = node.text || "";
+    this.renderNodesAndSvg();
+  },
+
+  onInlineMdInput(nodeId, val) {
+    this._editingDraftId = nodeId;
+    this._editingDraftText = val;
+    if (!this.editingSplitView) return;
+    clearTimeout(this._mdPreviewTimer);
+    if (this._mdPreviewIdleId && typeof cancelIdleCallback === "function") {
+      cancelIdleCallback(this._mdPreviewIdleId);
+      this._mdPreviewIdleId = 0;
+    }
+    const len = val ? val.length : 0;
+    const delay = len > 20000 ? 520 : len > 5000 ? 340 : 120;
+    this._mdPreviewTimer = setTimeout(() => {
+      const renderPreview = () => {
+        this._mdPreviewIdleId = 0;
+        const pv = document.getElementById(`board-node-md-preview-${nodeId}`);
+        if (pv && typeof renderMarkdownRichText === "function") {
+          pv.innerHTML = renderMarkdownRichText(val);
+        }
+      };
+      if (len > 15000 && typeof requestIdleCallback === "function") {
+        this._mdPreviewIdleId = requestIdleCallback(renderPreview, { timeout: 600 });
+      } else {
+        renderPreview();
+      }
+    }, delay);
+  },
+
+  bindBoardSplitResizerOnce() {
+    if (this._splitResizerBound) return;
+    this._splitResizerBound = true;
+    let dragState = null;
+
+    document.addEventListener("pointerdown", (e) => {
+      const resizer = e.target.closest?.("[data-board-split-resizer]");
+      if (!resizer || e.target.closest("button")) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const mode = resizer.dataset.boardSplitResizer;
+      const nodeId = resizer.dataset.nodeId || "";
+      const container = mode === "fullscreen"
+        ? document.getElementById("board-md-fs-grid")
+        : document.getElementById(`board-node-split-container-${nodeId}`);
+      const pane = mode === "fullscreen"
+        ? document.getElementById("board-md-fs-editor-pane")
+        : document.getElementById(`board-node-editor-pane-${nodeId}`);
+      if (!container || !pane) return;
+      dragState = {
+        pointerId: e.pointerId,
+        mode,
+        nodeId,
+        container,
+        pane,
+        resizer,
+        rect: container.getBoundingClientRect(),
+        vertical: this.splitOrientation === "vertical",
+        rafId: 0,
+        pendingRatio: null
+      };
+      try { resizer.setPointerCapture(e.pointerId); } catch (_) { }
+      document.body.classList.add("select-none");
+    });
+
+    document.addEventListener("pointermove", (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const rect = dragState.rect;
+      if (!rect || !rect.width || !rect.height) return;
+      const rawPct = dragState.vertical
+        ? ((e.clientY - rect.top) / rect.height) * 100
+        : ((e.clientX - rect.left) / rect.width) * 100;
+      const clamped = Math.min(80, Math.max(20, Math.round(rawPct * 10) / 10));
+      this.splitRatio = clamped;
+      dragState.pendingRatio = clamped;
+      if (dragState.rafId) return;
+      const st = dragState;
+      st.rafId = requestAnimationFrame(() => {
+        st.rafId = 0;
+        if (st.pendingRatio == null) return;
+        const pct = st.pendingRatio;
+        if (st.vertical) {
+          st.pane.style.height = `${pct}%`;
+          st.pane.style.width = "100%";
+        } else {
+          st.pane.style.width = `${pct}%`;
+          st.pane.style.height = "100%";
+        }
+      });
+    });
+
+    const finishDrag = (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      if (dragState.rafId) {
+        cancelAnimationFrame(dragState.rafId);
+        dragState.rafId = 0;
+        if (dragState.pendingRatio != null) {
+          if (dragState.vertical) {
+            dragState.pane.style.height = `${dragState.pendingRatio}%`;
+            dragState.pane.style.width = "100%";
+          } else {
+            dragState.pane.style.width = `${dragState.pendingRatio}%`;
+            dragState.pane.style.height = "100%";
+          }
+        }
+      }
+      const { mode, nodeId } = dragState;
+      dragState = null;
+      document.body.classList.remove("select-none");
+      localStorage.setItem("paperdash-board-split-ratio", String(Math.round(this.splitRatio)));
+      const ta = mode === "fullscreen"
+        ? document.getElementById("board-md-fs-textarea")
+        : document.getElementById(`board-node-textarea-${nodeId}`);
+      if (ta && typeof syncTypingRiseGeometry === "function") {
+        syncTypingRiseGeometry(ta);
+      }
+    };
+
+    document.addEventListener("pointerup", finishDrag);
+    document.addEventListener("pointercancel", finishDrag);
+
+    document.addEventListener("click", (e) => {
+      const anchor = e.target.closest?.('#board-md-fs-preview a[href^="#"], [data-md-preview-scroll] a[href^="#"]');
+      if (!anchor) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.scrollMdPreviewToHash(anchor);
+    });
+
+    document.addEventListener("scroll", (e) => {
+      if (!this.splitScrollSync || this._isSyncingScroll) return;
+      const t = e.target;
+      if (!(t instanceof HTMLElement)) return;
+
+      if (this.editingFullscreen && this.fullscreenSplitView) {
+        const fsTa = document.getElementById("board-md-fs-textarea");
+        const previewWrap = document.getElementById("board-md-fs-preview-wrap");
+        if (t === fsTa && previewWrap) {
+          this._syncSplitScroll(fsTa, previewWrap);
+        } else if (t === previewWrap && fsTa) {
+          this._syncSplitScroll(previewWrap, fsTa);
+        }
+        return;
+      }
+
+      if (this.editingNodeId && this.editingSplitView) {
+        const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
+        const previewWrap = document.querySelector(`#board-node-split-container-${this.editingNodeId} [data-md-preview-scroll]`);
+        if (t === ta && previewWrap) {
+          this._syncSplitScroll(ta, previewWrap);
+        } else if (t === previewWrap && ta) {
+          this._syncSplitScroll(previewWrap, ta);
+        }
+      }
+    }, true);
+
+    document.addEventListener("dblclick", (e) => {
+      const resizer = e.target.closest?.("[data-board-split-resizer]");
+      if (!resizer || e.target.closest("button")) return;
+      e.stopPropagation();
+      this.splitRatio = 50;
+      localStorage.setItem("paperdash-board-split-ratio", "50");
+      if (this.editingFullscreen) {
+        this.syncFullscreenEditorUI();
+      } else if (this.editingNodeId) {
+        const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
+        if (ta) {
+          this._editingDraftId = this.editingNodeId;
+          this._editingDraftText = ta.value;
+        }
+        this.renderNodesAndSvg();
+      }
+    });
+  },
+
+  _syncSplitScroll(src, dst) {
+    if (!src || !dst || this._isSyncingScroll) return;
+    const srcMax = src.scrollHeight - src.clientHeight;
+    const dstMax = dst.scrollHeight - dst.clientHeight;
+    if (srcMax <= 0 || dstMax <= 0) return;
+    this._isSyncingScroll = true;
+    const ratio = Math.min(1, Math.max(0, src.scrollTop / srcMax));
+    dst.scrollTop = ratio * dstMax;
+    if (dst._typingRiseState?.mirror) {
+      dst._typingRiseState.mirror.scrollTop = dst.scrollTop;
+    }
+    requestAnimationFrame(() => {
+      this._isSyncingScroll = false;
+    });
+  },
+
+  toggleSplitScrollSync() {
+    if (this.editingNodeId && !this.editingFullscreen) {
+      const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
+      if (ta) {
+        this._editingDraftId = this.editingNodeId;
+        this._editingDraftText = ta.value;
+      }
+    }
+    this.splitScrollSync = !this.splitScrollSync;
+    localStorage.setItem("paperdash-board-split-scroll-sync", this.splitScrollSync ? "1" : "0");
+    if (this.editingFullscreen) {
+      this.syncFullscreenEditorUI();
+      if (this.splitScrollSync && this.fullscreenSplitView) {
+        const fsTa = document.getElementById("board-md-fs-textarea");
+        const previewWrap = document.getElementById("board-md-fs-preview-wrap");
+        if (fsTa && previewWrap) this._syncSplitScroll(fsTa, previewWrap);
+      }
+    } else if (this.editingNodeId) {
+      this.renderNodesAndSvg();
+      if (this.splitScrollSync && this.editingSplitView) {
+        const nodeId = this.editingNodeId;
+        requestAnimationFrame(() => {
+          const ta = document.getElementById(`board-node-textarea-${nodeId}`);
+          const previewWrap = document.querySelector(`#board-node-split-container-${nodeId} [data-md-preview-scroll]`);
+          if (ta && previewWrap) this._syncSplitScroll(ta, previewWrap);
+        });
+      }
+    }
+  },
+
+  toggleSplitOrientation() {
+    if (this.editingNodeId && !this.editingFullscreen) {
+      const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
+      if (ta) {
+        this._editingDraftId = this.editingNodeId;
+        this._editingDraftText = ta.value;
+      }
+    }
+    this.splitOrientation = this.splitOrientation === "vertical" ? "horizontal" : "vertical";
+    localStorage.setItem("paperdash-board-split-orientation", this.splitOrientation);
+    if (this.editingFullscreen) {
+      this.syncFullscreenEditorUI();
+      requestAnimationFrame(() => {
+        const fsTa = document.getElementById("board-md-fs-textarea");
+        if (fsTa && typeof syncTypingRiseGeometry === "function") {
+          syncTypingRiseGeometry(fsTa);
+        }
+      });
+    } else if (this.editingNodeId) {
+      this.renderNodesAndSvg();
+      if (this.splitScrollSync && this.editingSplitView) {
+        const nodeId = this.editingNodeId;
+        requestAnimationFrame(() => {
+          const ta = document.getElementById(`board-node-textarea-${nodeId}`);
+          const previewWrap = document.querySelector(`#board-node-split-container-${nodeId} [data-md-preview-scroll]`);
+          if (ta && previewWrap) this._syncSplitScroll(ta, previewWrap);
+        });
+      }
+    }
+  },
+
+  toggleInlineSplit(nodeId) {
+    this.bindBoardSplitResizerOnce();
+    const ta = document.getElementById(`board-node-textarea-${nodeId}`);
+    if (ta) {
+      this._editingDraftId = nodeId;
+      this._editingDraftText = ta.value;
+    }
+    this.editingSplitView = !this.editingSplitView;
+    this.renderNodesAndSvg();
+  },
+
+  openNodeFullscreen(nodeId) {
+    this.bindBoardSplitResizerOnce();
+    const node = this.board?.nodes.find(n => n.id === nodeId);
+    if (!node || node.type !== "text") return;
+    const inlineTa = document.getElementById(`board-node-textarea-${nodeId}`);
+    const draft = inlineTa ? inlineTa.value : (this._editingDraftId === nodeId && typeof this._editingDraftText === "string" ? this._editingDraftText : (node.text || ""));
+    this._editingDraftId = nodeId;
+    this._editingDraftText = draft;
+    this.editingFullscreen = true;
+
+    const overlay = document.getElementById("board-md-fullscreen-overlay");
+    const fsTa = document.getElementById("board-md-fs-textarea");
+    if (!overlay || !fsTa) return;
+
+    fsTa.value = draft;
+    overlay.classList.remove("hidden");
+    this.syncFullscreenEditorUI();
+
+    requestAnimationFrame(() => {
+      if (typeof initTypingRiseMirrors === "function") {
+        initTypingRiseMirrors(overlay);
+      }
+      if (typeof syncTypingRiseMirror === "function") {
+        syncTypingRiseMirror(fsTa, true);
+      }
+      fsTa.focus();
+      fsTa.setSelectionRange(fsTa.value.length, fsTa.value.length);
+    });
+  },
+
+  syncFullscreenEditorUI() {
+    const grid = document.getElementById("board-md-fs-grid");
+    const editorPane = document.getElementById("board-md-fs-editor-pane");
+    const resizer = document.getElementById("board-md-fs-resizer");
+    const previewWrap = document.getElementById("board-md-fs-preview-wrap");
+    const previewEl = document.getElementById("board-md-fs-preview");
+    const splitBtn = document.getElementById("board-md-fs-split-btn");
+    const orientBtn = document.getElementById("board-md-fs-orient-btn");
+    const scrollSyncBtn = document.getElementById("board-md-fs-scroll-sync-btn");
+    const fsTa = document.getElementById("board-md-fs-textarea");
+    const isSplit = !!this.fullscreenSplitView;
+    const isVertical = this.splitOrientation === "vertical";
+    const ratio = Math.min(80, Math.max(20, Number(this.splitRatio) || 50));
+
+    if (grid) {
+      grid.className = `flex-1 min-h-0 p-3 sm:p-4 flex ${isSplit && !isVertical ? "flex-row" : "flex-col"} overflow-hidden`;
+    }
+    if (editorPane) {
+      if (!isSplit) {
+        editorPane.style.width = "";
+        editorPane.style.height = "";
+        editorPane.style.flex = "1 1 0%";
+      } else {
+        editorPane.style.flex = "0 0 auto";
+        if (isVertical) {
+          editorPane.style.width = "100%";
+          editorPane.style.height = `${ratio}%`;
+        } else {
+          editorPane.style.height = "100%";
+          editorPane.style.width = `${ratio}%`;
+        }
+      }
+    }
+    if (resizer) {
+      if (!isSplit) {
+        resizer.style.display = "none";
+        resizer.className = "hidden board-split-resizer shrink-0 items-center justify-center relative z-20 select-none";
+      } else {
+        resizer.style.display = "flex";
+        resizer.className = `board-split-resizer shrink-0 flex items-center justify-center relative z-20 select-none ${isVertical ? "w-full h-2 cursor-row-resize my-1" : "h-full w-2 cursor-col-resize mx-1"}`;
+      }
+    }
+    if (previewWrap) {
+      previewWrap.classList.toggle("hidden", !isSplit);
+      previewWrap.style.flex = "1 1 0%";
+    }
+    if (orientBtn) {
+      orientBtn.classList.toggle("hidden", !isSplit);
+      orientBtn.title = isVertical ? "Split View: Lado a lado" : "Split View: Cima e baixo";
+      orientBtn.innerHTML = isVertical
+        ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M12 4v16"/></svg>`
+        : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 12h18"/></svg>`;
+    }
+    if (scrollSyncBtn) {
+      scrollSyncBtn.className = `${isSplit ? "inline-flex" : "hidden"} p-1.5 rounded-lg border transition ${this.splitScrollSync
+        ? "border-brand-500 bg-brand-600 text-white"
+        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"}`;
+      scrollSyncBtn.title = this.splitScrollSync ? "Rolagem sincronizada: Ligada" : "Sincronizar rolagem no Split View";
+      scrollSyncBtn.setAttribute("aria-pressed", this.splitScrollSync ? "true" : "false");
+    }
+    if (splitBtn) {
+      splitBtn.className = `px-2.5 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition ${isSplit
+        ? "border-brand-500 bg-brand-600 text-white"
+        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"}`;
+    }
+    if (isSplit && previewEl && fsTa && typeof renderMarkdownRichText === "function") {
+      previewEl.innerHTML = renderMarkdownRichText(fsTa.value);
+    }
+  },
+
+  toggleFullscreenSplit() {
+    this.fullscreenSplitView = !this.fullscreenSplitView;
+    this.syncFullscreenEditorUI();
+    requestAnimationFrame(() => {
+      const fsTa = document.getElementById("board-md-fs-textarea");
+      if (fsTa && typeof syncTypingRiseGeometry === "function") {
+        syncTypingRiseGeometry(fsTa);
+      }
+    });
+  },
+
+  onFullscreenMdInput(val) {
+    this._editingDraftId = this.editingNodeId;
+    this._editingDraftText = val;
+    if (!this.fullscreenSplitView) return;
+    clearTimeout(this._fsMdPreviewTimer);
+    if (this._fsMdPreviewIdleId && typeof cancelIdleCallback === "function") {
+      cancelIdleCallback(this._fsMdPreviewIdleId);
+      this._fsMdPreviewIdleId = 0;
+    }
+    const len = val ? val.length : 0;
+    const delay = len > 20000 ? 520 : len > 5000 ? 340 : 120;
+    this._fsMdPreviewTimer = setTimeout(() => {
+      const renderPreview = () => {
+        this._fsMdPreviewIdleId = 0;
+        const pv = document.getElementById("board-md-fs-preview");
+        if (pv && typeof renderMarkdownRichText === "function") {
+          pv.innerHTML = renderMarkdownRichText(val);
+        }
+      };
+      if (len > 15000 && typeof requestIdleCallback === "function") {
+        this._fsMdPreviewIdleId = requestIdleCallback(renderPreview, { timeout: 600 });
+      } else {
+        renderPreview();
+      }
+    }, delay);
+  },
+
+  onFullscreenKeyDown(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      this.commitNodeEdit(this.editingNodeId);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      this.exitNodeFullscreen();
+    }
+  },
+
+  exitNodeFullscreen() {
+    const fsTa = document.getElementById("board-md-fs-textarea");
+    if (fsTa && this.editingNodeId) {
+      this._editingDraftId = this.editingNodeId;
+      this._editingDraftText = fsTa.value;
+    }
+    this.editingFullscreen = false;
+    document.getElementById("board-md-fullscreen-overlay")?.classList.add("hidden");
     this.renderNodesAndSvg();
   },
 
@@ -3819,7 +4334,9 @@ const BoardEditor = {
   },
 
   commitNodeEdit(nodeId) {
-    const ta = document.getElementById(`board-node-textarea-${nodeId}`);
+    const ta = this.editingFullscreen
+      ? document.getElementById("board-md-fs-textarea")
+      : document.getElementById(`board-node-textarea-${nodeId}`);
     const node = this.board?.nodes.find(n => n.id === nodeId);
     if (node && ta) {
       const next = ta.value;
@@ -3830,6 +4347,10 @@ const BoardEditor = {
       }
     }
     this.editingNodeId = null;
+    this.editingFullscreen = false;
+    this._editingDraftId = null;
+    this._editingDraftText = null;
+    document.getElementById("board-md-fullscreen-overlay")?.classList.add("hidden");
     this.renderNodesAndSvg();
   },
 

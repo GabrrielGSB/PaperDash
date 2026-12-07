@@ -1169,6 +1169,14 @@ const PDFViewer = {
             </button>
           ` : ""}
 
+          ${isDesktopWide && !isDedicatedTab ? `
+            <button onclick="toggleSplitOrientation()" title="${APP.splitOrientation === "vertical" ? "Split View: Lado a lado" : "Split View: Cima e baixo"}" aria-label="Alternar orientação do Split View" class="h-7 w-7 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              ${APP.splitOrientation === "vertical"
+          ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M12 4v16"/></svg>`
+          : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 12h18"/></svg>`}
+            </button>
+          ` : ""}
+
           <button onclick="triggerPdfUpload()" title="Trocar PDF (substitui o PDF atual mantendo suas notas)" aria-label="Trocar PDF" class="h-7 w-7 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />

@@ -181,6 +181,20 @@
         <!-- Renderizado via JS -->
       </main>
 
+      <div id="workspace-split-resizer" style="touch-action: none;"
+        title="Arraste para redimensionar (duplo clique para 50/50)"
+        class="hidden shrink-0 relative z-20 items-center justify-center select-none">
+        <button id="workspace-split-flip-btn" type="button"
+          onclick="event.stopPropagation(); toggleSplitOrientation();"
+          title="Alternar Split View (Lado a lado / Cima e baixo)"
+          aria-label="Alternar orientação do Split View"
+          class="p-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-400 shadow-md transition relative z-30">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+          </svg>
+        </button>
+      </div>
+
       <section id="pdf-panel"
         class="hidden flex-col min-w-0 bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800">
         <div id="pdf-toolbar"
@@ -690,6 +704,80 @@
         <button onclick="saveSectionEdit()"
           class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar
           alterações</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== EDITOR EM TELA CHEIA (MARKDOWN / LATEX NA LOUSA) ==================== -->
+  <div id="board-md-fullscreen-overlay" style="z-index: 70;"
+    class="hidden fixed inset-0 bg-white dark:bg-slate-950 flex flex-col">
+    <div
+      class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">Editor de Texto</span>
+        <span class="text-[11px] font-mono text-slate-400 hidden sm:inline">MD • $LaTeX$</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="board-md-fs-split-btn" type="button" onclick="BoardEditor.toggleFullscreenSplit()"
+          title="Alternar Split View (Markdown ao vivo)"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path stroke-linecap="round" d="M12 4v16" />
+          </svg>
+          <span>Split View</span>
+        </button>
+        <button id="board-md-fs-orient-btn" type="button" onclick="BoardEditor.toggleSplitOrientation()"
+          title="Alternar Split View (Lado a lado / Cima e baixo)" aria-label="Alternar orientação do Split View"
+          class="hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path stroke-linecap="round" d="M3 12h18" />
+          </svg>
+        </button>
+        <button id="board-md-fs-scroll-sync-btn" type="button" onclick="BoardEditor.toggleSplitScrollSync()"
+          title="Sincronizar rolagem no Split View" aria-label="Sincronizar rolagem no Split View"
+          class="hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+        </button>
+        <button type="button" onclick="BoardEditor.exitNodeFullscreen()" title="Sair da tela cheia"
+          aria-label="Sair da tela cheia"
+          class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4H4M15 9V4h5M9 15v5H4M15 15v5h5" />
+          </svg>
+        </button>
+        <button type="button" onclick="BoardEditor.commitNodeEdit(BoardEditor.editingNodeId)"
+          class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition">Concluir</button>
+      </div>
+    </div>
+    <div id="board-md-fs-grid" class="flex-1 min-h-0 p-3 sm:p-4 flex flex-col overflow-hidden">
+      <div id="board-md-fs-editor-pane" class="min-w-0 min-h-0 flex flex-col flex-1">
+        <textarea id="board-md-fs-textarea" data-typing-rise="1" data-typing-syntax="1" data-typing-md="1"
+          onkeydown="BoardEditor.onFullscreenKeyDown(event)"
+          oninput="BoardEditor.onFullscreenMdInput(this.value)"
+          placeholder="Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)"
+          class="w-full flex-1 min-h-0 resize-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3.5 text-sm leading-relaxed text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+      </div>
+      <div id="board-md-fs-resizer" data-board-split-resizer="fullscreen" style="touch-action: none;"
+        title="Arraste para redimensionar (duplo clique para 50/50)"
+        class="hidden board-split-resizer shrink-0 items-center justify-center relative z-20 select-none">
+        <button id="board-md-fs-flip-btn" type="button"
+          onpointerdown="event.stopPropagation();"
+          onclick="event.stopPropagation(); BoardEditor.toggleSplitOrientation();"
+          title="Alternar Split View (Lado a lado / Cima e baixo)"
+          aria-label="Alternar orientação do Split View"
+          class="p-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-400 shadow-md transition relative z-30">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+          </svg>
+        </button>
+      </div>
+      <div id="board-md-fs-preview-wrap"
+        class="hidden flex-1 min-w-0 min-h-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-4 overflow-y-auto">
+        <div id="board-md-fs-preview" class="board-node-content board-md text-sm leading-relaxed text-slate-800 dark:text-slate-100"></div>
       </div>
     </div>
   </div>
