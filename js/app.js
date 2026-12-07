@@ -1872,7 +1872,7 @@ function spawnCharExitGhosts(shell, mirror, startIdx, removeCount, tailNode = nu
   shell.appendChild(frag);
 }
 
-const TYPING_MIRROR_GROUP_THRESHOLD = 1500;
+const TYPING_MIRROR_GROUP_THRESHOLD = 0;
 const TYPING_MIRROR_CHUNK_TARGET = 900;
 const TYPING_MIRROR_CHUNK_MAX = 1800;
 const MD_MASK_CLASSES = [
@@ -2068,19 +2068,33 @@ function updateGroupedSyntaxMirror(el, mirror, tailNode, val, prev, st, skipAnim
     }
   }
   st.activeEnters = nextEnters;
+  st._hasEnterNodes = nextEnters.length > 0;
+  clearTimeout(st._settleTimer);
+  if (st._hasEnterNodes) {
+    st._settleTimer = setTimeout(() => {
+      st._settleTimer = 0;
+      if (el.isConnected) syncTypingRiseMirror(el, true);
+    }, 220);
+  }
   const enterMap = nextEnters.length > 0 ? new Map(nextEnters.map(e => [e.index, e.startAt])) : null;
 
   // Atualização incremental apenas no(s) chunk(s) inline atingido(s) (~900 chars, preservando fluxo contínuo com textarea)
   if (st._groupedMode && Array.isArray(st.chunks) && st.chunks.length > 0) {
     const chunks = st.chunks;
-    const editOldEnd = p + removeCount;
+    let dirtyStart = p;
+    let dirtyEnd = p + removeCount;
+    for (let i = 0; i < prevEnters.length; i++) {
+      const idx = prevEnters[i].index;
+      if (idx < dirtyStart) dirtyStart = idx;
+      if (idx + 1 > dirtyEnd) dirtyEnd = idx + 1;
+    }
     let firstIdx = 0;
-    while (firstIdx < chunks.length - 1 && chunks[firstIdx].end <= p) firstIdx++;
-    if (firstIdx > 0 && p <= chunks[firstIdx].start + 1) firstIdx--;
+    while (firstIdx < chunks.length - 1 && chunks[firstIdx].end <= dirtyStart) firstIdx++;
+    if (firstIdx > 0 && dirtyStart <= chunks[firstIdx].start + 1) firstIdx--;
 
     let lastIdx = firstIdx;
-    while (lastIdx < chunks.length - 1 && chunks[lastIdx].end < editOldEnd) lastIdx++;
-    if (lastIdx < chunks.length - 1 && editOldEnd >= chunks[lastIdx].end - 1) lastIdx++;
+    while (lastIdx < chunks.length - 1 && chunks[lastIdx].end < dirtyEnd) lastIdx++;
+    if (lastIdx < chunks.length - 1 && dirtyEnd >= chunks[lastIdx].end - 1) lastIdx++;
 
     let crossBoundary = false;
     for (let c = firstIdx; c <= lastIdx; c++) {
@@ -2179,13 +2193,13 @@ function syncTypingRiseMirror(el, skipAnim = false) {
   const { mirror, tailNode } = st;
   const val = el.value || "";
   const prev = st.prevVal || "";
-  if (val === prev && (st._groupedMode || (mirror.childNodes.length - 1) === val.length)) {
+  if (val === prev && !st._hasEnterNodes && (st._groupedMode || (mirror.childNodes.length - 1) === val.length)) {
     mirror.scrollTop = el.scrollTop;
     mirror.scrollLeft = el.scrollLeft;
     return;
   }
 
-  if (val.length > TYPING_MIRROR_GROUP_THRESHOLD) {
+  if (!st.isSingle) {
     updateGroupedSyntaxMirror(el, mirror, tailNode, val, prev, st, skipAnim);
     return;
   }
@@ -2387,8 +2401,13 @@ function initTypingRiseMirrors(root = document) {
 function syncAllTypingRiseMirrors(root = document) {
   if (!root) return;
   root.querySelectorAll("[data-typing-rise='1']").forEach(el => {
-    if (el._typingRiseState) syncTypingRiseGeometry(el);
+    if (el._typingRiseState) syncTypingRiseGeometry(el, true);
   });
+}
+
+if (typeof document !== "undefined" && document.fonts) {
+  document.fonts.ready?.then?.(() => syncAllTypingRiseMirrors(document));
+  document.fonts.addEventListener?.("loadingdone", () => syncAllTypingRiseMirrors(document));
 }
 
 /* -------------------------------------------------------------------------

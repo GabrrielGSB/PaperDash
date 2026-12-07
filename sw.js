@@ -1,4 +1,4 @@
-const CACHE_NAME = "paperdash-pwa-v69";
+const CACHE_NAME = "paperdash-pwa-v70";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -60,7 +60,9 @@ const PRECACHE_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then((cache) => Promise.all(
+        PRECACHE_ASSETS.map((asset) => cache.add(new Request(asset, { cache: "reload" })))
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -75,12 +77,40 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function isAppShellRequest(req, url) {
+  if (req.mode === "navigate") return true;
+  const p = url.pathname || "";
+  if (p.endsWith("/") || p.endsWith(".html") || p.endsWith(".webmanifest")) return true;
+  if ((p.endsWith(".js") || p.endsWith(".css")) && !p.includes("/vendor/")) return true;
+  return false;
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // HTML/JS/CSS do app: Network-First para evitar versões antigas presas no GitHub Pages, com fallback offline no cache
+  if (isAppShellRequest(req, url)) {
+    event.respondWith(
+      fetch(req).then((networkRes) => {
+        if (networkRes && networkRes.ok) {
+          const copy = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return networkRes;
+      }).catch(() => {
+        return caches.match(req, { ignoreSearch: true }).then((cached) => {
+          if (cached) return cached;
+          if (req.mode === "navigate") return caches.match("./index.html");
+          return new Response("Offline", { status: 503, statusText: "Offline" });
+        });
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
