@@ -472,6 +472,33 @@
   height: calc(100vh - 3.75rem);
 }
 
+#pdf-annotations-sidebar {
+  min-height: 0;
+  max-height: 100%;
+}
+
+#pdf-annotations-sidebar.is-expanded {
+  width: 14rem;
+}
+
+@media (min-width: 640px) {
+  #pdf-annotations-sidebar.is-expanded {
+    width: 16rem;
+  }
+}
+
+#pdf-annotations-sidebar.is-collapsed {
+  width: 2.25rem;
+}
+
+.pdf-annot-comment-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
 @supports (height: 100dvh) {
   .pdf-tab-open {
     height: calc(100dvh - 9.5rem);

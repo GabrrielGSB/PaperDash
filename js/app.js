@@ -112,6 +112,8 @@ const APP = {
   pdfZoom: 1.0,
   pdfFitWidth: true,
   pdfViewMode: "scroll",
+  pdfAnnotsSidebarOpen: false,
+  pdfAnnotsSidebarCollapsed: false,
   pdfSearchQuery: "",
   pdfMarkMode: false,
   pdfMarkTool: "text",
@@ -3394,6 +3396,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   if (["scroll", "single", "double"].includes(savedPdfMode)) {
     APP.pdfViewMode = savedPdfMode;
   }
+  APP.pdfAnnotsSidebarOpen = localStorage.getItem("paperdash-pdf-annots-sidebar") === "1";
+  APP.pdfAnnotsSidebarCollapsed = localStorage.getItem("paperdash-pdf-annots-collapsed") === "1";
   PDFViewer.bindGestures();
   try {
     await DB.open();
