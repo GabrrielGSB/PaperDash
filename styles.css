@@ -90,9 +90,9 @@
 
 /* ==================== MENU LATERAL RETRÁTIL (DESKTOP) ==================== */
 #desktop-sidebar {
-  width: 240px;
+  width: 190px;
   transition:
-    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.8s cubic-bezier(0.22, 1, 0.36, 1),
     padding-left 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     padding-right 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
@@ -332,6 +332,7 @@ html.dark .pdf-search-mirror {
     opacity: 0;
     transform: translateY(6px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -377,6 +378,7 @@ html.dark .pdf-search-mirror {
     opacity: 0;
     top: 6px;
   }
+
   to {
     opacity: 1;
     top: 0;
@@ -402,6 +404,7 @@ html.dark .pdf-search-mirror {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
+
   to {
     opacity: 0;
     transform: translateY(6px) scale(0.9);
@@ -1552,13 +1555,13 @@ html.dark .board-split-resizer:hover {
   background-color: rgba(99, 102, 241, 0.6);
 }
 
-.board-md > * {
+.board-md>* {
   content-visibility: auto;
   contain-intrinsic-size: auto 48px;
 }
 
 #board-md-fs-preview,
-[data-md-preview-scroll] > .board-node-content {
+[data-md-preview-scroll]>.board-node-content {
   height: auto;
   overflow: visible;
   content-visibility: visible;
@@ -1939,43 +1942,127 @@ html.dark .kanban-cover-btn.is-active {
 }
 
 /* Paleta de capas e etiquetas Kanban */
-.kb-bg-indigo { background-color: #6366f1; border-color: #4f46e5; }
-.kb-bg-sky { background-color: #0ea5e9; border-color: #0284c7; }
-.kb-bg-emerald { background-color: #10b981; border-color: #059669; }
-.kb-bg-amber { background-color: #f59e0b; border-color: #d97706; }
-.kb-bg-rose { background-color: #f43f5e; border-color: #e11d48; }
-.kb-bg-purple { background-color: #a855f7; border-color: #9333ea; }
-.kb-bg-slate { background-color: #64748b; border-color: #475569; }
+.kb-bg-indigo {
+  background-color: #6366f1;
+  border-color: #4f46e5;
+}
 
-.kb-pill-indigo { background-color: #e0e7ff; color: #3730a3; }
-.kb-pill-sky { background-color: #e0f2fe; color: #075985; }
-.kb-pill-emerald { background-color: #d1fae5; color: #065f46; }
-.kb-pill-amber { background-color: #fef3c7; color: #92400e; }
-.kb-pill-rose { background-color: #ffe4e6; color: #9f1239; }
-.kb-pill-purple { background-color: #f3e8ff; color: #6b21a8; }
-.kb-pill-slate { background-color: #e2e8f0; color: #334155; }
+.kb-bg-sky {
+  background-color: #0ea5e9;
+  border-color: #0284c7;
+}
 
-html.dark .kb-pill-indigo { background-color: rgba(79, 70, 229, 0.28); color: #c7d2fe; }
-html.dark .kb-pill-sky { background-color: rgba(2, 132, 199, 0.28); color: #bae6fd; }
-html.dark .kb-pill-emerald { background-color: rgba(5, 150, 105, 0.28); color: #a7f3d0; }
-html.dark .kb-pill-amber { background-color: rgba(217, 119, 6, 0.28); color: #fde68a; }
-html.dark .kb-pill-rose { background-color: rgba(225, 29, 72, 0.28); color: #fecdd3; }
-html.dark .kb-pill-purple { background-color: rgba(147, 51, 234, 0.28); color: #e9d5ff; }
-html.dark .kb-pill-slate { background-color: rgba(71, 85, 105, 0.4); color: #cbd5e1; }
+.kb-bg-emerald {
+  background-color: #10b981;
+  border-color: #059669;
+}
+
+.kb-bg-amber {
+  background-color: #f59e0b;
+  border-color: #d97706;
+}
+
+.kb-bg-rose {
+  background-color: #f43f5e;
+  border-color: #e11d48;
+}
+
+.kb-bg-purple {
+  background-color: #a855f7;
+  border-color: #9333ea;
+}
+
+.kb-bg-slate {
+  background-color: #64748b;
+  border-color: #475569;
+}
+
+.kb-pill-indigo {
+  background-color: #e0e7ff;
+  color: #3730a3;
+}
+
+.kb-pill-sky {
+  background-color: #e0f2fe;
+  color: #075985;
+}
+
+.kb-pill-emerald {
+  background-color: #d1fae5;
+  color: #065f46;
+}
+
+.kb-pill-amber {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.kb-pill-rose {
+  background-color: #ffe4e6;
+  color: #9f1239;
+}
+
+.kb-pill-purple {
+  background-color: #f3e8ff;
+  color: #6b21a8;
+}
+
+.kb-pill-slate {
+  background-color: #e2e8f0;
+  color: #334155;
+}
+
+html.dark .kb-pill-indigo {
+  background-color: rgba(79, 70, 229, 0.28);
+  color: #c7d2fe;
+}
+
+html.dark .kb-pill-sky {
+  background-color: rgba(2, 132, 199, 0.28);
+  color: #bae6fd;
+}
+
+html.dark .kb-pill-emerald {
+  background-color: rgba(5, 150, 105, 0.28);
+  color: #a7f3d0;
+}
+
+html.dark .kb-pill-amber {
+  background-color: rgba(217, 119, 6, 0.28);
+  color: #fde68a;
+}
+
+html.dark .kb-pill-rose {
+  background-color: rgba(225, 29, 72, 0.28);
+  color: #fecdd3;
+}
+
+html.dark .kb-pill-purple {
+  background-color: rgba(147, 51, 234, 0.28);
+  color: #e9d5ff;
+}
+
+html.dark .kb-pill-slate {
+  background-color: rgba(71, 85, 105, 0.4);
+  color: #cbd5e1;
+}
 
 @media (max-width: 440px) {
   #mobile-nav {
     padding-left: 2px;
     padding-right: 2px;
   }
+
   #mobile-nav button {
     padding-left: 1px;
     padding-right: 1px;
   }
+
   #mobile-nav .nav-icon-3d {
     width: 1.55rem !important;
     height: 1.55rem !important;
   }
+
   #mobile-nav span:last-child {
     font-size: 9px;
   }
@@ -2060,6 +2147,7 @@ html.dark .kb-pill-slate { background-color: rgba(71, 85, 105, 0.4); color: #cbd
     opacity: 0;
     transform: translateY(-4px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);

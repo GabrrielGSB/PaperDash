@@ -58,13 +58,23 @@
             class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0 shadow-sm font-bold text-sm tracking-tight">
             PD
           </div>
-          <div class="min-w-0">
-            <h1 id="header-paper-title" class="text-sm sm:text-base font-bold truncate text-slate-900 dark:text-white">
+          <div class="min-w-0 flex-1">
+            <h1 id="header-paper-title" ondblclick="beginHeaderTitleEdit()"
+              class="text-sm sm:text-base font-bold truncate text-slate-900 dark:text-white">
               PaperDash
             </h1>
-            <div id="header-paper-meta" class="text-xs text-slate-500 dark:text-slate-400 truncate">
+            <input id="header-paper-title-input" type="text"
+              onkeydown="onHeaderTitleKeyDown(event)"
+              onblur="onHeaderTitleBlur()"
+              class="hidden w-full px-2 py-1 rounded-lg border border-brand-500 bg-white dark:bg-slate-950 text-sm sm:text-base font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+            <div id="header-paper-meta" ondblclick="beginHeaderMetaEdit()"
+              class="text-xs text-slate-500 dark:text-slate-400 truncate">
               Espaço vazio — importe um JSON ou clique em Tutorial
             </div>
+            <input id="header-paper-meta-input" type="text"
+              onkeydown="onHeaderMetaKeyDown(event)"
+              onblur="onHeaderMetaBlur()"
+              class="hidden w-full px-2 py-1 mt-0.5 rounded-lg border border-brand-500 bg-white dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
         </div>
 

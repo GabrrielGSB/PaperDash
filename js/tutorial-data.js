@@ -84,7 +84,7 @@ const TUTORIAL_PAPER = {
       "kind": "concept",
       "term": "Flashcards",
       "display": "Cartões de revisão ativa",
-      "meaning": "Cartões de pergunta e resposta na aba Estudo Ativo & Q&A para testar sua memória antes de revelar a solução e acompanhar seu nível de domínio.",
+      "meaning": "Cartões de pergunta e resposta na aba Estudo Ativo para testar sua memória antes de revelar a solução e acompanhar seu nível de domínio.",
       "first_seen": "sec_6"
     },
     {
@@ -189,7 +189,7 @@ const TUTORIAL_PAPER = {
       "order": 6,
       "page": 6,
       "title": "6. Estudo Ativo, Patches e Backup Completo",
-      "summary": "Na aba Estudo Ativo & Q&A, treine sua memória nos Flashcards e consulte o histórico de dúvidas. Para experimentar uma atualização agora mesmo, clique no botão + no topo, escolha Carregar Patch do Tutorial e depois Importar / Mesclar.",
+      "summary": "Na aba Estudo Ativo, treine sua memória nos Flashcards e consulte o histórico de dúvidas. Para experimentar uma atualização agora mesmo, clique no botão + no topo, escolha Carregar Patch do Tutorial e depois Importar / Mesclar.",
       "key_points": [
         "Nos Flashcards, tente lembrar a resposta antes de clicar em Revelar Resposta e marque Errei, Quase ou Dominei para atualizar sua barra de domínio.",
         "Um Patch adiciona novidades (termos, aprofundamentos, fórmulas, provas, dúvidas e cartões) sem apagar suas anotações pessoais e mostra cada novidade em notificações em cascata.",

@@ -187,7 +187,7 @@ const MODULES = [
   },
   {
     id: "study",
-    label: "Estudo Ativo & Q&A",
+    label: "Estudo Ativo",
     short: "Estudo",
     icon: `<circle stroke="none" cx="12" cy="11" r="4.5" fill="currentColor" fill-opacity="0.24"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.7 17h4.6M12 3v1m6.4 1.6l-.7.7M21 12h-1M4 12H3m3.3-5.7l-.7-.7m2.8 9.9a5 5 0 117.1 0l-.5.5a3.4 3.4 0 00-1 2.4V19a2 2 0 11-4 0v-.5c0-.9-.4-1.8-1-2.4l-.5-.5z"/>`
   },
@@ -960,7 +960,7 @@ async function processImport() {
         APP.currentPaper = parsed.paper_data;
         APP.currentUserState = parsed.user_state || defaultUserState(paperId);
         await BoardEditor.loadForCurrentContext();
-  if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
+        if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
         renderHeader();
         renderNavigation();
         renderActiveModule();
@@ -1383,13 +1383,43 @@ function animateReadingProgress(paperId, targetPct, understood, total) {
   anim.rafId = requestAnimationFrame(step);
 }
 
+function getHeaderMetaDisplayText(p) {
+  if (!p) return "Espaço vazio — importe um JSON ou clique em Tutorial";
+  if (typeof p.meta?.subtitle === "string" && p.meta.subtitle.trim()) {
+    return p.meta.subtitle.trim();
+  }
+  const authors = (p.meta?.authors || []).join(", ");
+  const venueYear = [p.meta?.venue, p.meta?.year].filter(Boolean).join(" • ");
+  return [authors, venueYear].filter(Boolean).join(" — ");
+}
+
 function renderHeader() {
   const p = APP.currentPaper;
   const backupBtn = document.getElementById("backup-btn");
+  const titleEl = document.getElementById("header-paper-title");
+  const titleInput = document.getElementById("header-paper-title-input");
+  const metaEl = document.getElementById("header-paper-meta");
+  const metaInput = document.getElementById("header-paper-meta-input");
+  if (titleInput && !titleInput.classList.contains("hidden")) {
+    titleInput.classList.add("hidden");
+  }
+  if (titleEl) titleEl.classList.remove("hidden");
+  if (metaInput && !metaInput.classList.contains("hidden")) {
+    metaInput.classList.add("hidden");
+  }
+  if (metaEl) metaEl.classList.remove("hidden");
 
   if (!p) {
-    document.getElementById("header-paper-title").textContent = "PaperDash";
-    document.getElementById("header-paper-meta").textContent = "Espaço vazio — importe um JSON ou clique em Tutorial";
+    if (titleEl) {
+      titleEl.textContent = "PaperDash";
+      titleEl.removeAttribute("title");
+      titleEl.style.cursor = "";
+    }
+    if (metaEl) {
+      metaEl.textContent = "Espaço vazio — importe um JSON ou clique em Tutorial";
+      metaEl.removeAttribute("title");
+      metaEl.style.cursor = "";
+    }
     if (APP.progressAnim.rafId) cancelAnimationFrame(APP.progressAnim.rafId);
     APP.progressAnim = { rafId: null, paperId: null, currentPct: 0, leadPct: 0, targetPct: 0, understood: 0, total: 0 };
     setProgressVisuals(0, 0, 0, 0, 0);
@@ -1398,16 +1428,182 @@ function renderHeader() {
   }
 
   if (backupBtn) backupBtn.classList.remove("opacity-50");
-  document.getElementById("header-paper-title").textContent = p.meta?.title || p.paper_id;
-  const authors = (p.meta?.authors || []).join(", ");
-  const venueYear = [p.meta?.venue, p.meta?.year].filter(Boolean).join(" • ");
-  document.getElementById("header-paper-meta").textContent = [authors, venueYear].filter(Boolean).join(" — ");
+  if (titleEl) {
+    titleEl.textContent = p.meta?.title || p.paper_id;
+    titleEl.title = "Duplo clique para editar o título";
+    titleEl.style.cursor = "text";
+  }
+  if (metaEl) {
+    metaEl.textContent = getHeaderMetaDisplayText(p);
+    metaEl.title = "Duplo clique para editar o subtítulo";
+    metaEl.style.cursor = "text";
+  }
 
   const sections = p.sections || [];
   const st = APP.currentUserState?.section_status || {};
   const understood = sections.filter(s => st[s.id] === "understood").length;
   const pct = sections.length ? Math.round((understood / sections.length) * 100) : 0;
   animateReadingProgress(p.paper_id, pct, understood, sections.length);
+}
+
+let _headerTitleEditGuard = false;
+
+function beginHeaderTitleEdit() {
+  if (!APP.currentPaper) return;
+  const titleEl = document.getElementById("header-paper-title");
+  const inputEl = document.getElementById("header-paper-title-input");
+  if (!titleEl || !inputEl) return;
+  _headerTitleEditGuard = false;
+  inputEl.value = APP.currentPaper.meta?.title || APP.currentPaper.paper_id || "";
+  titleEl.classList.add("hidden");
+  inputEl.classList.remove("hidden");
+  inputEl.focus();
+  inputEl.select();
+}
+
+function finishHeaderTitleEdit(restoreOnly = false) {
+  const titleEl = document.getElementById("header-paper-title");
+  const inputEl = document.getElementById("header-paper-title-input");
+  if (!titleEl || !inputEl) return;
+  inputEl.classList.add("hidden");
+  titleEl.classList.remove("hidden");
+  if (restoreOnly && APP.currentPaper) {
+    titleEl.textContent = APP.currentPaper.meta?.title || APP.currentPaper.paper_id;
+  }
+}
+
+function onHeaderTitleKeyDown(e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    _headerTitleEditGuard = true;
+    commitHeaderTitleEdit();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    _headerTitleEditGuard = true;
+    finishHeaderTitleEdit(true);
+  }
+}
+
+function onHeaderTitleBlur() {
+  if (_headerTitleEditGuard) {
+    _headerTitleEditGuard = false;
+    return;
+  }
+  commitHeaderTitleEdit();
+}
+
+async function commitHeaderTitleEdit() {
+  const p = APP.currentPaper;
+  const inputEl = document.getElementById("header-paper-title-input");
+  if (!p || !inputEl || inputEl.classList.contains("hidden")) {
+    finishHeaderTitleEdit(true);
+    return;
+  }
+  const newTitle = inputEl.value.trim();
+  const prevTitle = p.meta?.title || p.paper_id;
+  if (!newTitle) {
+    finishHeaderTitleEdit(true);
+    showToast("O título não pode ficar vazio.", "error");
+    return;
+  }
+  if (newTitle === prevTitle) {
+    finishHeaderTitleEdit(true);
+    return;
+  }
+  if (!p.meta || typeof p.meta !== "object") p.meta = {};
+  p.meta.title = newTitle;
+  finishHeaderTitleEdit(false);
+  document.getElementById("header-paper-title").textContent = newTitle;
+  if (DB.available) {
+    try {
+      await DB.savePaper(p);
+    } catch (err) {
+      console.warn("Erro ao salvar título no IndexedDB:", err);
+      showToast("Título atualizado em memória (erro ao gravar no IndexedDB).", "info");
+      return;
+    }
+  }
+  showToast("Título atualizado.", "success");
+}
+
+let _headerMetaEditGuard = false;
+
+function beginHeaderMetaEdit() {
+  if (!APP.currentPaper) return;
+  const metaEl = document.getElementById("header-paper-meta");
+  const inputEl = document.getElementById("header-paper-meta-input");
+  if (!metaEl || !inputEl) return;
+  _headerMetaEditGuard = false;
+  inputEl.value = getHeaderMetaDisplayText(APP.currentPaper);
+  metaEl.classList.add("hidden");
+  inputEl.classList.remove("hidden");
+  inputEl.focus();
+  inputEl.select();
+}
+
+function finishHeaderMetaEdit(restoreOnly = false) {
+  const metaEl = document.getElementById("header-paper-meta");
+  const inputEl = document.getElementById("header-paper-meta-input");
+  if (!metaEl || !inputEl) return;
+  inputEl.classList.add("hidden");
+  metaEl.classList.remove("hidden");
+  if (restoreOnly && APP.currentPaper) {
+    metaEl.textContent = getHeaderMetaDisplayText(APP.currentPaper);
+  }
+}
+
+function onHeaderMetaKeyDown(e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    _headerMetaEditGuard = true;
+    commitHeaderMetaEdit();
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    _headerMetaEditGuard = true;
+    finishHeaderMetaEdit(true);
+  }
+}
+
+function onHeaderMetaBlur() {
+  if (_headerMetaEditGuard) {
+    _headerMetaEditGuard = false;
+    return;
+  }
+  commitHeaderMetaEdit();
+}
+
+async function commitHeaderMetaEdit() {
+  const p = APP.currentPaper;
+  const inputEl = document.getElementById("header-paper-meta-input");
+  if (!p || !inputEl || inputEl.classList.contains("hidden")) {
+    finishHeaderMetaEdit(true);
+    return;
+  }
+  const newSubtitle = inputEl.value.trim();
+  const prevSubtitle = getHeaderMetaDisplayText(p);
+  if (!newSubtitle) {
+    finishHeaderMetaEdit(true);
+    showToast("O subtítulo não pode ficar vazio.", "error");
+    return;
+  }
+  if (newSubtitle === prevSubtitle) {
+    finishHeaderMetaEdit(true);
+    return;
+  }
+  if (!p.meta || typeof p.meta !== "object") p.meta = {};
+  p.meta.subtitle = newSubtitle;
+  finishHeaderMetaEdit(false);
+  document.getElementById("header-paper-meta").textContent = newSubtitle;
+  if (DB.available) {
+    try {
+      await DB.savePaper(p);
+    } catch (err) {
+      console.warn("Erro ao salvar subtítulo no IndexedDB:", err);
+      showToast("Subtítulo atualizado em memória (erro ao gravar no IndexedDB).", "info");
+      return;
+    }
+  }
+  showToast("Subtítulo atualizado.", "success");
 }
 
 function triggerTabEnterAnim(el) {
@@ -2825,8 +3021,8 @@ function renderGlossaryEditGroups() {
     return `
       <button type="button" onclick="toggleGlossaryEditGroup('${escapeHtml(gr.id)}')"
         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border transition ${active
-          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+        ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
         <span>${escapeHtml(gr.name)}</span>
         ${active ? `<span>✓</span>` : ""}
       </button>
@@ -4343,8 +4539,8 @@ function renderVaultEditGlossaryList() {
       <button type="button" onclick="toggleVaultEditGlossary('${escapeHtml(g.id)}')"
         title="${escapeHtml(g.display || g.term || '')}"
         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border transition ${active
-          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+        ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
         <span>${label}</span>
         ${active ? `<span>✓</span>` : ""}
       </button>
