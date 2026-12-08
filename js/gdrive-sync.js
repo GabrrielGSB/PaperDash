@@ -47,10 +47,8 @@ const GDriveSync = {
   },
 
   renderHeaderIndicator() {
-    const dot = document.getElementById("header-gdrive-dot");
     const btn = document.getElementById("header-gdrive-btn");
     const connected = this.isConnected();
-    if (dot) dot.classList.toggle("hidden", !connected);
     if (btn) {
       btn.dataset.connected = connected ? "true" : "false";
       btn.title = connected
