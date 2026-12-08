@@ -52,40 +52,73 @@
   white-space: pre-wrap;
 }
 
-/* ==================== ANIMAÇÃO DE TOAST EM CASCATA ==================== */
+/* ==================== ANIMAÇÃO DE TOAST CENTRALIZADO NA BASE ==================== */
+#toast-container {
+  bottom: 3.85rem;
+  max-width: 34rem;
+}
+
+@media (min-width: 768px) {
+  #toast-container {
+    bottom: 0;
+  }
+}
+
 .toast-card {
-  width: 100%;
-  overflow: hidden;
+  position: relative;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 0.95rem 0.95rem 0 0;
+  border-bottom-width: 0 !important;
+  padding-top: 0.72rem;
+  padding-bottom: 0.32rem;
+  padding-left: 1.15rem;
+  padding-right: 1.15rem;
+  overflow: visible;
   transform-origin: bottom center;
-  will-change: transform, opacity, max-height, margin-top;
+  will-change: transform, opacity, margin-bottom;
   transition:
-    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    max-height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    margin-top 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    padding-top 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    padding-bottom 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.42s ease;
+    transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-bottom 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.36s ease;
+}
+
+.toast-card[data-stage]:not([data-stage="0"]):not([data-stage="entering"]):not([data-stage="exiting"]) {
+  border-radius: 0.95rem;
+  border-bottom-width: 1px !important;
+}
+
+.toast-dock-badge {
+  position: absolute;
+  top: -1.18rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .toast-card[data-stage="entering"] {
   opacity: 0;
-  transform: translateY(18px) scale(0.94);
-  max-height: 0px;
-  margin-top: 0px;
-  padding-top: 0px;
-  padding-bottom: 0px;
-  border-width: 0px;
+  transform: translateY(calc(100% + 1.6rem)) scale(0.96);
+  margin-bottom: 0px;
+}
+
+.toast-card[data-stage="entering"] .toast-dock-badge {
+  transform: translateX(-50%) scale(0.75);
 }
 
 .toast-card[data-stage="exiting"] {
   opacity: 0;
-  transform: translateY(-10px) scale(0.88);
-  max-height: 0px;
-  margin-top: 0px;
-  padding-top: 0px;
-  padding-bottom: 0px;
-  border-width: 0px;
+  transform: translateY(calc(100% + 1.6rem)) scale(0.96);
+  margin-bottom: 0px;
 }
 
 /* ==================== MENU LATERAL RETRÁTIL (DESKTOP) ==================== */
