@@ -288,6 +288,7 @@ const KanbanBoard = {
         </div>
       </div>
     `;
+    if (typeof initCustomSelects === "function") initCustomSelects(main);
   },
 
   renderBoardColumns() {
@@ -836,6 +837,7 @@ const KanbanBoard = {
       `<option value="${i}">${i + 1}</option>`
     ).join("");
     posSel.value = String(Math.max(0, curIdx));
+    if (typeof refreshCustomSelect === "function") refreshCustomSelect(posSel);
   },
 
   onModalListChange() {

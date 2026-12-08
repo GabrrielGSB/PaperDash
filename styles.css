@@ -1980,3 +1980,194 @@ html.dark .kb-pill-slate { background-color: rgba(71, 85, 105, 0.4); color: #cbd
     font-size: 9px;
   }
 }
+
+/* ==================== DROPDOWN MODERNO PAPERDASH (.pd-select) ==================== */
+.pd-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.pd-select-wrap.is-full {
+  display: flex;
+  width: 100%;
+}
+
+.pd-select-native-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  pointer-events: none !important;
+}
+
+.pd-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.pd-select-trigger:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.45);
+}
+
+.pd-select-trigger[aria-expanded="true"] {
+  border-color: #6366f1 !important;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22);
+}
+
+.pd-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pd-select-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pd-select-chevron {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex-shrink: 0;
+  opacity: 0.7;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pd-select-trigger[aria-expanded="true"] .pd-select-chevron {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+
+@keyframes pdSelectPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+#pd-select-popover {
+  position: fixed;
+  z-index: 90;
+  padding: 0.35rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 18px 40px -10px rgba(15, 23, 42, 0.18), 0 6px 16px -4px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
+  animation: pdSelectPopIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark #pd-select-popover {
+  background: rgba(15, 23, 42, 0.97);
+  border-color: #334155;
+  box-shadow: 0 22px 46px -10px rgba(0, 0, 0, 0.65), 0 8px 18px -6px rgba(0, 0, 0, 0.45);
+  scrollbar-color: rgba(71, 85, 105, 0.75) transparent;
+}
+
+#pd-select-popover::-webkit-scrollbar {
+  width: 6px;
+}
+
+#pd-select-popover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.55);
+  border-radius: 9999px;
+}
+
+html.dark #pd-select-popover::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.75);
+}
+
+.pd-select-group-label {
+  padding: 0.45rem 0.6rem 0.2rem;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.pd-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-align: left;
+  color: #334155;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+html.dark .pd-select-option {
+  color: #cbd5e1;
+}
+
+.pd-select-option:hover,
+.pd-select-option.is-focused {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+html.dark .pd-select-option:hover,
+html.dark .pd-select-option.is-focused {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.pd-select-option.is-selected {
+  background: #eef2ff;
+  color: #4338ca;
+  font-weight: 600;
+}
+
+html.dark .pd-select-option.is-selected {
+  background: rgba(79, 70, 229, 0.28);
+  color: #c7d2fe;
+}
+
+.pd-select-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pd-select-check {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex-shrink: 0;
+  color: #4f46e5;
+}
+
+html.dark .pd-select-check {
+  color: #818cf8;
+}
