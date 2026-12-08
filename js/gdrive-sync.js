@@ -52,6 +52,7 @@ const GDriveSync = {
     const connected = this.isConnected();
     if (dot) dot.classList.toggle("hidden", !connected);
     if (btn) {
+      btn.dataset.connected = connected ? "true" : "false";
       btn.title = connected
         ? `Google Drive conectado${this.user?.emailAddress ? ` (${this.user.emailAddress})` : ""}`
         : "Google Drive — Backup e Restauração";

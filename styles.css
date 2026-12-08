@@ -2308,3 +2308,52 @@ html.dark .board-fullscreen-btn:hover {
   color: #f8fafc;
   border-color: rgba(129, 140, 248, 0.55);
 }
+
+/* ==================== BOTÃO GOOGLE DRIVE CONECTADO (CORES DO GOOGLE) ==================== */
+#header-gdrive-btn[data-connected="true"] {
+  background:
+    linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) padding-box,
+    linear-gradient(135deg, #4285F4 0%, #EA4335 34%, #FBBC05 68%, #34A853 100%) border-box;
+  border: 1.75px solid transparent;
+  box-shadow:
+    0 4px 12px rgba(66, 133, 244, 0.22),
+    0 2px 6px rgba(52, 168, 83, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html.dark #header-gdrive-btn[data-connected="true"] {
+  background:
+    linear-gradient(145deg, #1e293b 0%, #0f172a 100%) padding-box,
+    linear-gradient(135deg, #60a5fa 0%, #f87171 34%, #fbbf24 68%, #4ade80 100%) border-box;
+  border: 1.75px solid transparent;
+  box-shadow:
+    0 4px 14px rgba(66, 133, 244, 0.28),
+    0 2px 8px rgba(52, 168, 83, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+#header-gdrive-btn[data-connected="true"] .gdrive-ribbon-yellow {
+  fill: #FBBC05;
+  fill-opacity: 0.95;
+}
+
+#header-gdrive-btn[data-connected="true"] .gdrive-ribbon-green {
+  fill: #34A853;
+  fill-opacity: 0.95;
+}
+
+#header-gdrive-btn[data-connected="true"] .gdrive-ribbon-blue {
+  fill: #4285F4;
+  fill-opacity: 0.95;
+}
+
+#header-gdrive-btn[data-connected="true"] .gdrive-outline {
+  stroke: #1e293b;
+  stroke-opacity: 0.22;
+  stroke-width: 1.1;
+}
+
+html.dark #header-gdrive-btn[data-connected="true"] .gdrive-outline {
+  stroke: #ffffff;
+  stroke-opacity: 0.28;
+}
