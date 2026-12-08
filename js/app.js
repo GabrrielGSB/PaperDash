@@ -101,6 +101,14 @@ const APP = {
   openSections: {},
   openDeepDives: {},
   editingSectionId: null,
+  editingGlossaryId: null,
+  glossaryEditSelectedGroupIds: new Set(),
+  editingVaultId: null,
+  vaultEditActiveField: "vault-edit-intuition",
+  vaultEditSelectedGlossaryIds: new Set(),
+  vaultEditProofSteps: [],
+  editingFlashcardId: null,
+  flashcardEditActiveField: "flashcard-edit-question",
   sectionEditActiveField: "section-edit-summary",
   highlightVaultId: null,
   noteSaveTimers: {},
@@ -2725,6 +2733,265 @@ function toggleGlossaryCardGroupMenu(event, itemId) {
   if (willOpen) menu.classList.remove("hidden");
 }
 
+function updateGlossaryEditTermHint() {
+  const kind = document.getElementById("glossary-edit-kind")?.value || "concept";
+  const hintEl = document.getElementById("glossary-edit-term-hint");
+  if (!hintEl) return;
+  if (kind === "symbol") {
+    hintEl.textContent = "Para símbolos, use LaTeX puro sem $ (ex.: \\alpha, W_{ij}, \\mathbb{R}^d).";
+  } else if (kind === "acronym") {
+    hintEl.textContent = "Sigla exata como aparece no texto (ex.: MLP, SGD).";
+  } else {
+    hintEl.textContent = "Nome exato do conceito para destaque inline nos textos.";
+  }
+}
+
+function renderGlossaryEditGroups() {
+  const wrap = document.getElementById("glossary-edit-groups-wrap");
+  const listEl = document.getElementById("glossary-edit-groups-list");
+  if (!wrap || !listEl) return;
+  const groups = getGlossaryGroups();
+  if (!groups.length) {
+    wrap.classList.add("hidden");
+    listEl.innerHTML = "";
+    return;
+  }
+  wrap.classList.remove("hidden");
+  listEl.innerHTML = groups.map(gr => {
+    const active = APP.glossaryEditSelectedGroupIds.has(gr.id);
+    return `
+      <button type="button" onclick="toggleGlossaryEditGroup('${escapeHtml(gr.id)}')"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border transition ${active
+          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+        <span>${escapeHtml(gr.name)}</span>
+        ${active ? `<span>✓</span>` : ""}
+      </button>
+    `;
+  }).join("");
+}
+
+function toggleGlossaryEditGroup(groupId) {
+  if (!groupId) return;
+  if (APP.glossaryEditSelectedGroupIds.has(groupId)) {
+    APP.glossaryEditSelectedGroupIds.delete(groupId);
+  } else {
+    APP.glossaryEditSelectedGroupIds.add(groupId);
+  }
+  renderGlossaryEditGroups();
+}
+
+function openGlossaryEditModal(itemId = null) {
+  const isNew = !itemId;
+  const item = isNew ? null : (APP.currentPaper?.glossary || []).find(g => g.id === itemId);
+  if (!isNew && !item) return;
+
+  APP.editingGlossaryId = isNew ? null : item.id;
+  APP.glossaryEditSelectedGroupIds = new Set(
+    isNew
+      ? (APP.glossaryGroup && APP.glossaryGroup !== "all" ? [APP.glossaryGroup] : [])
+      : getGlossaryItemGroupIds(item.id)
+  );
+
+  const titleEl = document.getElementById("glossary-edit-modal-title");
+  if (titleEl) titleEl.textContent = isNew ? "Novo Item do Glossário" : "Editar Item do Glossário";
+  const delBtn = document.getElementById("glossary-edit-delete-btn");
+  if (delBtn) delBtn.classList.toggle("hidden", isNew);
+
+  const defaultKind = (isNew && APP.glossaryKind && APP.glossaryKind !== "all") ? APP.glossaryKind : "concept";
+  document.getElementById("glossary-edit-kind").value = isNew ? defaultKind : (item.kind || "concept");
+  document.getElementById("glossary-edit-term").value = isNew ? "" : (item.term || "");
+  document.getElementById("glossary-edit-display").value = isNew ? "" : (item.display || "");
+  document.getElementById("glossary-edit-meaning").value = isNew ? "" : (item.meaning || "");
+  document.getElementById("glossary-edit-archived").checked = isNew ? false : isGlossaryArchived(item.id);
+
+  const firstSeenEl = document.getElementById("glossary-edit-first-seen");
+  const sections = [...(APP.currentPaper?.sections || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const curFirstSeen = isNew ? "" : (item.first_seen || "");
+  const hasKnownSection = !curFirstSeen || sections.some(s => s.id === curFirstSeen);
+  firstSeenEl.innerHTML = [
+    `<option value="">Nenhuma</option>`,
+    ...sections.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title || s.id)}</option>`),
+    ...(!hasKnownSection ? [`<option value="${escapeHtml(curFirstSeen)}">${escapeHtml(curFirstSeen)}</option>`] : [])
+  ].join("");
+  firstSeenEl.value = curFirstSeen;
+
+  renderGlossaryEditGroups();
+  updateGlossaryEditTermHint();
+  updateGlossaryEditPreview();
+  openModal("glossary-edit-modal");
+  requestAnimationFrame(() => {
+    initTypingRiseMirrors(document.getElementById("glossary-edit-modal"));
+    if (isNew) document.getElementById("glossary-edit-term")?.focus();
+  });
+}
+
+function onGlossaryEditKindChange() {
+  updateGlossaryEditTermHint();
+  updateGlossaryEditPreview();
+}
+
+function insertLatexInGlossaryEditor(prefix, suffix, placeholder) {
+  const el = document.getElementById("glossary-edit-meaning");
+  if (!el) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  const selected = el.value.slice(start, end);
+  const inner = selected || placeholder || "";
+  const inserted = `${prefix}${inner}${suffix}`;
+  el.value = el.value.slice(0, start) + inserted + el.value.slice(end);
+  el.focus();
+  if (selected) {
+    const pos = start + inserted.length;
+    el.setSelectionRange(pos, pos);
+  } else {
+    const selStart = start + prefix.length;
+    el.setSelectionRange(selStart, selStart + inner.length);
+  }
+  syncTypingRiseMirror(el, false);
+  updateGlossaryEditPreview();
+}
+
+function updateGlossaryEditPreview() {
+  const previewEl = document.getElementById("glossary-edit-preview");
+  if (!previewEl) return;
+  const kind = document.getElementById("glossary-edit-kind")?.value || "concept";
+  const term = document.getElementById("glossary-edit-term")?.value || "";
+  const display = document.getElementById("glossary-edit-display")?.value || "";
+  const meaning = document.getElementById("glossary-edit-meaning")?.value || "";
+
+  const kindLabels = { symbol: "Símbolo", acronym: "Sigla", concept: "Conceito" };
+  const kindBadge = {
+    symbol: "bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300",
+    acronym: "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300",
+    concept: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+  };
+
+  const termHtml = term.trim()
+    ? (kind === "symbol" ? renderLatexExpr(term.trim(), false) : escapeHtml(term.trim()))
+    : `<span class="opacity-40 italic text-xs">Termo</span>`;
+
+  previewEl.innerHTML = `
+    <div class="flex items-center gap-2.5">
+      <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-sm text-slate-900 dark:text-white shrink-0">${termHtml}</span>
+      <div class="min-w-0">
+        <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(display.trim() || "—")}</div>
+        <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${kindBadge[kind] || 'bg-slate-100 text-slate-600'}">${kindLabels[kind] || kind}</span>
+      </div>
+    </div>
+    ${meaning.trim()
+      ? `<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${renderRichText(meaning, false)}</p>`
+      : `<p class="text-xs text-slate-400 italic">Nenhum significado informado ainda.</p>`}
+  `;
+}
+
+async function saveGlossaryEdit() {
+  if (!APP.currentPaper) return;
+  const isNew = !APP.editingGlossaryId;
+  let item = isNew ? null : (APP.currentPaper.glossary || []).find(g => g.id === APP.editingGlossaryId);
+  if (!isNew && !item) return;
+
+  const kind = document.getElementById("glossary-edit-kind").value;
+  const term = document.getElementById("glossary-edit-term").value.trim();
+  const display = document.getElementById("glossary-edit-display").value.trim();
+  const meaning = document.getElementById("glossary-edit-meaning").value.trim();
+  const firstSeen = document.getElementById("glossary-edit-first-seen").value.trim();
+  const archived = !!document.getElementById("glossary-edit-archived").checked;
+
+  if (!term) {
+    showToast("O termo / símbolo não pode ficar vazio.", "error");
+    document.getElementById("glossary-edit-term")?.focus();
+    return;
+  }
+  if (!meaning) {
+    showToast("O significado não pode ficar vazio.", "error");
+    document.getElementById("glossary-edit-meaning")?.focus();
+    return;
+  }
+
+  if (isNew) {
+    if (!Array.isArray(APP.currentPaper.glossary)) APP.currentPaper.glossary = [];
+    const newId = "g_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    item = { id: newId };
+    APP.currentPaper.glossary.push(item);
+  }
+
+  item.kind = kind;
+  item.term = term;
+  item.display = display || term;
+  item.meaning = meaning;
+  if (firstSeen) item.first_seen = firstSeen;
+  else delete item.first_seen;
+
+  if (!APP.currentUserState) APP.currentUserState = defaultUserState(APP.currentPaper.paper_id);
+  if (!APP.currentUserState.archived_glossary) APP.currentUserState.archived_glossary = {};
+  if (archived) APP.currentUserState.archived_glossary[item.id] = true;
+  else delete APP.currentUserState.archived_glossary[item.id];
+
+  if (!APP.currentUserState.glossary_item_groups) APP.currentUserState.glossary_item_groups = {};
+  const validGroupIds = new Set(getGlossaryGroups().map(gr => gr.id));
+  const nextGroupIds = Array.from(APP.glossaryEditSelectedGroupIds).filter(gid => validGroupIds.has(gid));
+  if (nextGroupIds.length) APP.currentUserState.glossary_item_groups[item.id] = nextGroupIds;
+  else delete APP.currentUserState.glossary_item_groups[item.id];
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao salvar edição do glossário no IndexedDB:", err);
+      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
+    }
+  }
+  await persistUserState(APP.currentUserState);
+
+  closeModal("glossary-edit-modal");
+  APP.editingGlossaryId = null;
+  renderActiveModule();
+  showToast(isNew ? "Item adicionado ao glossário." : "Item do glossário atualizado.", "success");
+}
+
+function promptDeleteEditingGlossaryItem() {
+  const item = (APP.currentPaper?.glossary || []).find(g => g.id === APP.editingGlossaryId);
+  if (!item) return;
+  const label = item.display || item.term || item.id;
+  const textEl = document.getElementById("confirm-modal-text");
+  const btn = document.getElementById("confirm-modal-btn");
+  if (textEl && btn) {
+    textEl.textContent = `Tem certeza que deseja excluir "${label}" do glossário?`;
+    btn.onclick = async () => {
+      closeModal("confirm-modal");
+      await executeDeleteGlossaryItem(item.id);
+    };
+    openModal("confirm-modal");
+  } else {
+    executeDeleteGlossaryItem(item.id);
+  }
+}
+
+async function executeDeleteGlossaryItem(itemId) {
+  if (!APP.currentPaper || !Array.isArray(APP.currentPaper.glossary)) return;
+  APP.currentPaper.glossary = APP.currentPaper.glossary.filter(g => g.id !== itemId);
+
+  if (APP.currentUserState) {
+    if (APP.currentUserState.archived_glossary) delete APP.currentUserState.archived_glossary[itemId];
+    if (APP.currentUserState.glossary_item_groups) delete APP.currentUserState.glossary_item_groups[itemId];
+    await persistUserState(APP.currentUserState);
+  }
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao excluir item do glossário no IndexedDB:", err);
+    }
+  }
+
+  closeModal("glossary-edit-modal");
+  APP.editingGlossaryId = null;
+  renderActiveModule();
+  showToast("Item removido do glossário.", "info");
+}
+
 function buildGlossaryCardsHTML() {
   const list = APP.currentPaper.glossary || [];
   const showArchived = !!APP.glossaryShowArchived;
@@ -2780,6 +3047,13 @@ function buildGlossaryCardsHTML() {
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0 relative">
+              <button type="button" onclick="openGlossaryEditModal('${escapeHtml(g.id)}')"
+                title="Editar item do glossário" aria-label="Editar ${escapeHtml(g.display || g.term || 'item')}"
+                class="p-1 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
+                </svg>
+              </button>
               ${groups.length ? `
                 <button type="button" onclick="toggleGlossaryCardGroupMenu(event, '${escapeHtml(g.id)}')"
                   title="Colocar em grupo" aria-label="Colocar em grupo"
@@ -2882,6 +3156,20 @@ function buildGlossaryHTML() {
               <button onclick="APP.glossaryKind='${k}'; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium transition ${APP.glossaryKind === k ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">${lbl}</button>
             `).join("")}
           </div>
+          <button type="button" onclick="openGlossaryEditModal(null)"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Novo termo</span>
+          </button>
+          <button type="button" onclick="openGlossaryGroupModal()"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300 transition shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Novo grupo</span>
+          </button>
           <button id="glossary-details-toggle" onclick="toggleGlossaryDetails()" title="${toggleLabel}" aria-label="${toggleLabel}" class="p-2.5 rounded-xl border flex items-center justify-center transition shrink-0 ${hidden ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
             ${getDetailsToggleInnerHTML(hidden, true)}
           </button>
@@ -2898,16 +3186,8 @@ function buildGlossaryHTML() {
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button type="button" onclick="openGlossaryGroupModal()"
-          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300 transition">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          <span>Novo grupo</span>
-        </button>
-
-        ${groups.length ? `
+      ${groups.length ? `
+        <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" onclick="setGlossaryGroupFilter('all')"
             class="px-3 py-1.5 rounded-xl text-xs font-medium transition border ${APP.glossaryGroup === 'all'
         ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
@@ -2936,8 +3216,8 @@ function buildGlossaryHTML() {
               </div>
             `;
         }).join("")}
-        ` : ""}
-      </div>
+        </div>
+      ` : ""}
 
       ${showArchived ? `
         <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300">
@@ -3628,6 +3908,7 @@ function buildVaultHTML() {
     definition: "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300"
   };
   const hidden = APP.vaultHideDetails;
+  const toggleLabel = hidden ? "Mostrar descrições" : "Ocultar descrições";
 
   const filtered = items.filter(it => {
     const mKind = APP.vaultKind === "all" || it.kind === APP.vaultKind;
@@ -3637,21 +3918,28 @@ function buildVaultHTML() {
 
   return `
     <div class="space-y-5">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
-          ${Object.entries(kindLabels).map(([k, lbl]) => `
-            <button onclick="APP.vaultKind='${k}'; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium transition ${APP.vaultKind === k ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">${lbl}</button>
-          `).join("")}
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <select onchange="APP.vaultSection=this.value; renderActiveModule();" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <select onchange="APP.vaultSection=this.value; renderActiveModule();" class="min-w-0 max-w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 outline-none">
             <option value="all" ${APP.vaultSection === "all" ? "selected" : ""}>Todas as Seções</option>
             ${sections.map(s => `<option value="${escapeHtml(s.id)}" ${APP.vaultSection === s.id ? "selected" : ""}>${escapeHtml(s.title)}</option>`).join("")}
           </select>
-          <button onclick="toggleVaultDetails()" class="px-3 py-2 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition shrink-0 ${hidden ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
-            ${getDetailsToggleInnerHTML(hidden)}
+          <button onclick="toggleVaultDetails()" title="${toggleLabel}" aria-label="${toggleLabel}" class="p-2.5 rounded-xl border flex items-center justify-center transition shrink-0 ${hidden ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            ${getDetailsToggleInnerHTML(hidden, true)}
           </button>
+          <button type="button" onclick="openVaultEditModal(null)"
+            class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Novo item</span>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0">
+          ${Object.entries(kindLabels).map(([k, lbl]) => `
+            <button onclick="APP.vaultKind='${k}'; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium transition ${APP.vaultKind === k ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">${lbl}</button>
+          `).join("")}
         </div>
       </div>
 
@@ -3669,6 +3957,13 @@ function buildVaultHTML() {
                   <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">${escapeHtml(it.label)}</h3>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="openVaultEditModal('${escapeHtml(it.id)}')"
+                    title="Editar item do Cofre Técnico" aria-label="Editar ${escapeHtml(it.label || 'item')}"
+                    class="p-1 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
+                    </svg>
+                  </button>
                   ${it.proof ? `
                     <button onclick="openVaultProofModal('${escapeHtml(it.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
                       <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -3958,9 +4253,350 @@ function openVaultProofModal(vaultId) {
       class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
       Atualizar via Patch
     </button>
+    <button type="button" onclick="closeModal('vault-proof-modal'); openVaultEditModal('${escapeHtml(item.id)}', true)"
+      class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/60 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 transition">
+      Editar Prova
+    </button>
   `;
 
   openModal("vault-proof-modal");
+}
+
+function renderVaultEditGlossaryList() {
+  const wrap = document.getElementById("vault-edit-glossary-wrap");
+  const listEl = document.getElementById("vault-edit-glossary-list");
+  if (!wrap || !listEl) return;
+  const glossary = APP.currentPaper?.glossary || [];
+  if (!glossary.length) {
+    wrap.classList.add("hidden");
+    listEl.innerHTML = "";
+    return;
+  }
+  wrap.classList.remove("hidden");
+  listEl.innerHTML = glossary.map(g => {
+    const active = APP.vaultEditSelectedGlossaryIds.has(g.id);
+    const label = g.kind === "symbol" ? renderLatexExpr(g.term, false) : escapeHtml(g.term);
+    return `
+      <button type="button" onclick="toggleVaultEditGlossary('${escapeHtml(g.id)}')"
+        title="${escapeHtml(g.display || g.term || '')}"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border transition ${active
+          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+        <span>${label}</span>
+        ${active ? `<span>✓</span>` : ""}
+      </button>
+    `;
+  }).join("");
+}
+
+function toggleVaultEditGlossary(gid) {
+  if (!gid) return;
+  if (APP.vaultEditSelectedGlossaryIds.has(gid)) {
+    APP.vaultEditSelectedGlossaryIds.delete(gid);
+  } else {
+    APP.vaultEditSelectedGlossaryIds.add(gid);
+  }
+  renderVaultEditGlossaryList();
+}
+
+function updateVaultEditLatexPreview() {
+  const latex = document.getElementById("vault-edit-latex")?.value || "";
+  const preview = document.getElementById("vault-edit-latex-preview");
+  if (!preview) return;
+  if (!latex.trim()) {
+    preview.classList.add("hidden");
+    preview.innerHTML = "";
+    return;
+  }
+  preview.classList.remove("hidden");
+  preview.innerHTML = renderLatexExpr(latex.trim(), true);
+}
+
+function updateVaultEditRichPreview() {
+  const preview = document.getElementById("vault-edit-rich-preview");
+  if (!preview) return;
+  const intuition = document.getElementById("vault-edit-intuition")?.value || "";
+  const formal = document.getElementById("vault-edit-formal")?.value || "";
+  if (!intuition.trim() && !formal.trim()) {
+    preview.innerHTML = `<span class="text-xs text-slate-400 italic">Nada para visualizar ainda.</span>`;
+    return;
+  }
+  preview.innerHTML = `
+    ${intuition.trim() ? `<div><div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-0.5">Intuição</div><p class="leading-relaxed">${renderRichText(intuition)}</p></div>` : ""}
+    ${formal.trim() ? `<div><div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5">Formalismo &amp; Premissas</div><p class="leading-relaxed">${renderRichText(formal)}</p></div>` : ""}
+  `;
+}
+
+function insertLatexInVaultEditor(prefix, suffix, placeholder) {
+  const fieldId = APP.vaultEditActiveField || "vault-edit-intuition";
+  const el = document.getElementById(fieldId) || document.getElementById("vault-edit-intuition");
+  if (!el) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  const selected = el.value.slice(start, end);
+  const inner = selected || placeholder || "";
+  const inserted = `${prefix}${inner}${suffix}`;
+  el.value = el.value.slice(0, start) + inserted + el.value.slice(end);
+  el.focus();
+  if (selected) {
+    const pos = start + inserted.length;
+    el.setSelectionRange(pos, pos);
+  } else {
+    const selStart = start + prefix.length;
+    el.setSelectionRange(selStart, selStart + inner.length);
+  }
+  syncTypingRiseMirror(el, false);
+  updateVaultEditRichPreview();
+}
+
+function toggleVaultEditProofSection() {
+  const checked = !!document.getElementById("vault-edit-has-proof")?.checked;
+  const box = document.getElementById("vault-edit-proof-fields");
+  if (box) box.classList.toggle("hidden", !checked);
+}
+
+function renderVaultEditProofSteps() {
+  const container = document.getElementById("vault-edit-proof-steps");
+  if (!container) return;
+  const steps = APP.vaultEditProofSteps || [];
+  if (!steps.length) {
+    container.innerHTML = `<div class="p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">Nenhum passo adicionado ainda.</div>`;
+    return;
+  }
+  container.innerHTML = steps.map((st, idx) => `
+    <div class="p-3 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-bold text-brand-600 dark:text-brand-400">Passo ${idx + 1}</span>
+        <button type="button" onclick="removeVaultEditProofStep(${idx})"
+          class="text-[11px] font-semibold text-rose-600 hover:underline">Remover</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <input type="text" value="${escapeHtml(st.title || '')}"
+          oninput="APP.vaultEditProofSteps[${idx}].title = this.value"
+          placeholder="Título do passo"
+          class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+        <input type="text" value="${escapeHtml(st.justification || '')}"
+          oninput="APP.vaultEditProofSteps[${idx}].justification = this.value"
+          placeholder="Justificativa (opcional)"
+          class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+      </div>
+      <textarea rows="2" oninput="APP.vaultEditProofSteps[${idx}].explanation = this.value"
+        placeholder="Explicação do passo (aceita $...$)"
+        class="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-2 text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500">${escapeHtml(st.explanation || '')}</textarea>
+      <input type="text" value="${escapeHtml(st.latex || '')}"
+        oninput="APP.vaultEditProofSteps[${idx}].latex = this.value"
+        placeholder="Equação LaTeX do passo (opcional, sem $)"
+        class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 font-mono text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500" />
+    </div>
+  `).join("");
+}
+
+function addVaultEditProofStep() {
+  if (!Array.isArray(APP.vaultEditProofSteps)) APP.vaultEditProofSteps = [];
+  APP.vaultEditProofSteps.push({ title: "", justification: "", explanation: "", latex: "" });
+  renderVaultEditProofSteps();
+}
+
+function removeVaultEditProofStep(idx) {
+  if (!Array.isArray(APP.vaultEditProofSteps)) return;
+  APP.vaultEditProofSteps.splice(idx, 1);
+  renderVaultEditProofSteps();
+}
+
+function openVaultEditModal(vaultId = null, focusProof = false) {
+  const isNew = !vaultId;
+  const item = isNew ? null : (APP.currentPaper?.technical_vault || []).find(v => v.id === vaultId);
+  if (!isNew && !item) return;
+
+  APP.editingVaultId = isNew ? null : item.id;
+  APP.vaultEditActiveField = "vault-edit-intuition";
+  APP.vaultEditSelectedGlossaryIds = new Set(
+    !isNew && Array.isArray(item.related_glossary_ids) ? item.related_glossary_ids : []
+  );
+
+  const titleEl = document.getElementById("vault-edit-modal-title");
+  if (titleEl) titleEl.textContent = isNew ? "Novo Item do Cofre Técnico" : "Editar Item do Cofre Técnico";
+  const delBtn = document.getElementById("vault-edit-delete-btn");
+  if (delBtn) delBtn.classList.toggle("hidden", isNew);
+
+  const defaultKind = (isNew && APP.vaultKind && APP.vaultKind !== "all") ? APP.vaultKind : "equation";
+  document.getElementById("vault-edit-kind").value = isNew ? defaultKind : (item.kind || "equation");
+  document.getElementById("vault-edit-label").value = isNew ? "" : (item.label || "");
+  document.getElementById("vault-edit-latex").value = isNew ? "" : (item.latex || "");
+  document.getElementById("vault-edit-intuition").value = isNew ? "" : (item.intuition || "");
+  document.getElementById("vault-edit-formal").value = isNew ? "" : (item.formal_notes || "");
+
+  const sectionEl = document.getElementById("vault-edit-section");
+  const sections = [...(APP.currentPaper?.sections || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const curSec = isNew ? (APP.vaultSection && APP.vaultSection !== "all" ? APP.vaultSection : "") : (item.section_ref || "");
+  const hasKnownSec = !curSec || sections.some(s => s.id === curSec);
+  sectionEl.innerHTML = [
+    `<option value="">Nenhuma</option>`,
+    ...sections.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title || s.id)}</option>`),
+    ...(!hasKnownSec ? [`<option value="${escapeHtml(curSec)}">${escapeHtml(curSec)}</option>`] : [])
+  ].join("");
+  sectionEl.value = curSec;
+
+  const hasProof = !isNew && !!item.proof;
+  document.getElementById("vault-edit-has-proof").checked = hasProof;
+  const p = (!isNew && item.proof && typeof item.proof === "object") ? item.proof : {};
+  const legacyText = (!isNew && typeof item.proof === "string") ? item.proof : "";
+  document.getElementById("vault-edit-proof-title").value = p.title || "";
+  document.getElementById("vault-edit-proof-statement").value = p.statement || "";
+  document.getElementById("vault-edit-proof-strategy").value = p.strategy || legacyText;
+  document.getElementById("vault-edit-proof-assumptions").value = Array.isArray(p.assumptions) ? p.assumptions.join("\n") : "";
+  document.getElementById("vault-edit-proof-conclusion").value = p.conclusion || "";
+  document.getElementById("vault-edit-proof-notes").value = p.notes || "";
+  APP.vaultEditProofSteps = Array.isArray(p.steps)
+    ? p.steps.map(st => ({
+      title: st.title || "",
+      justification: st.justification || "",
+      explanation: st.explanation || "",
+      latex: st.latex || ""
+    }))
+    : [];
+
+  toggleVaultEditProofSection();
+  renderVaultEditProofSteps();
+  renderVaultEditGlossaryList();
+  updateVaultEditLatexPreview();
+  updateVaultEditRichPreview();
+  openModal("vault-edit-modal");
+
+  requestAnimationFrame(() => {
+    const modal = document.getElementById("vault-edit-modal");
+    initTypingRiseMirrors(modal);
+    if (isNew) {
+      document.getElementById("vault-edit-label")?.focus();
+    } else if (focusProof) {
+      document.getElementById("vault-edit-has-proof")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+}
+
+async function saveVaultEdit() {
+  if (!APP.currentPaper) return;
+  const isNew = !APP.editingVaultId;
+  let item = isNew ? null : (APP.currentPaper.technical_vault || []).find(v => v.id === APP.editingVaultId);
+  if (!isNew && !item) return;
+
+  const kind = document.getElementById("vault-edit-kind").value;
+  const label = document.getElementById("vault-edit-label").value.trim();
+  const sectionRef = document.getElementById("vault-edit-section").value.trim();
+  const latex = document.getElementById("vault-edit-latex").value.trim();
+  const intuition = document.getElementById("vault-edit-intuition").value.trim();
+  const formal = document.getElementById("vault-edit-formal").value.trim();
+
+  if (!label) {
+    showToast("O rótulo / título não pode ficar vazio.", "error");
+    document.getElementById("vault-edit-label")?.focus();
+    return;
+  }
+
+  if (isNew) {
+    if (!Array.isArray(APP.currentPaper.technical_vault)) APP.currentPaper.technical_vault = [];
+    const prefixMap = { equation: "eq_", theorem: "thm_", algorithm: "alg_", definition: "def_" };
+    const prefix = prefixMap[kind] || "v_";
+    const newId = prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    item = { id: newId };
+    APP.currentPaper.technical_vault.push(item);
+  }
+
+  item.kind = kind;
+  item.label = label;
+  if (sectionRef) item.section_ref = sectionRef;
+  else delete item.section_ref;
+  if (latex) item.latex = latex;
+  else delete item.latex;
+  item.intuition = intuition;
+  item.formal_notes = formal;
+
+  const validGlossaryIds = new Set((APP.currentPaper?.glossary || []).map(g => g.id));
+  item.related_glossary_ids = Array.from(APP.vaultEditSelectedGlossaryIds).filter(gid => validGlossaryIds.has(gid));
+
+  const hasProof = !!document.getElementById("vault-edit-has-proof")?.checked;
+  if (hasProof) {
+    const pTitle = document.getElementById("vault-edit-proof-title").value.trim();
+    const pStatement = document.getElementById("vault-edit-proof-statement").value.trim();
+    const pStrategy = document.getElementById("vault-edit-proof-strategy").value.trim();
+    const pAssumptions = document.getElementById("vault-edit-proof-assumptions").value
+      .split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const pConclusion = document.getElementById("vault-edit-proof-conclusion").value.trim();
+    const pNotes = document.getElementById("vault-edit-proof-notes").value.trim();
+    const pSteps = (APP.vaultEditProofSteps || [])
+      .map((st, idx) => {
+        const out = { step_number: idx + 1 };
+        if (st.title?.trim()) out.title = st.title.trim();
+        if (st.justification?.trim()) out.justification = st.justification.trim();
+        if (st.explanation?.trim()) out.explanation = st.explanation.trim();
+        if (st.latex?.trim()) out.latex = st.latex.trim();
+        return out;
+      })
+      .filter(st => st.title || st.justification || st.explanation || st.latex);
+
+    const proofObj = {};
+    if (pTitle) proofObj.title = pTitle;
+    if (pStatement) proofObj.statement = pStatement;
+    if (pStrategy) proofObj.strategy = pStrategy;
+    if (pAssumptions.length) proofObj.assumptions = pAssumptions;
+    if (pSteps.length) proofObj.steps = pSteps;
+    if (pConclusion) proofObj.conclusion = pConclusion;
+    if (pNotes) proofObj.notes = pNotes;
+
+    if (Object.keys(proofObj).length) item.proof = proofObj;
+    else delete item.proof;
+  } else {
+    delete item.proof;
+  }
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao salvar edição do Cofre Técnico no IndexedDB:", err);
+      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
+    }
+  }
+
+  closeModal("vault-edit-modal");
+  APP.editingVaultId = null;
+  renderActiveModule();
+  showToast(isNew ? "Item adicionado ao Cofre Técnico." : "Item do Cofre Técnico atualizado.", "success");
+}
+
+function promptDeleteEditingVaultItem() {
+  const item = (APP.currentPaper?.technical_vault || []).find(v => v.id === APP.editingVaultId);
+  if (!item) return;
+  const textEl = document.getElementById("confirm-modal-text");
+  const btn = document.getElementById("confirm-modal-btn");
+  if (textEl && btn) {
+    textEl.textContent = `Tem certeza que deseja excluir "${item.label || item.id}" do Cofre Técnico?`;
+    btn.onclick = async () => {
+      closeModal("confirm-modal");
+      await executeDeleteVaultItem(item.id);
+    };
+    openModal("confirm-modal");
+  } else {
+    executeDeleteVaultItem(item.id);
+  }
+}
+
+async function executeDeleteVaultItem(vaultId) {
+  if (!APP.currentPaper || !Array.isArray(APP.currentPaper.technical_vault)) return;
+  APP.currentPaper.technical_vault = APP.currentPaper.technical_vault.filter(v => v.id !== vaultId);
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao excluir item do Cofre Técnico no IndexedDB:", err);
+    }
+  }
+
+  closeModal("vault-edit-modal");
+  APP.editingVaultId = null;
+  renderActiveModule();
+  showToast("Item removido do Cofre Técnico.", "info");
 }
 
 /* -------------------------------------------------------------------------
@@ -4120,6 +4756,13 @@ function buildFlashcardsSubtab() {
             <option value="quase" ${APP.fcStatus === 'quase' ? 'selected' : ''}>Quase</option>
             <option value="dominei" ${APP.fcStatus === 'dominei' ? 'selected' : ''}>Dominei</option>
           </select>
+          <button type="button" onclick="openFlashcardEditModal(null)"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Novo flashcard</span>
+          </button>
         </div>
       </div>
 
@@ -4132,9 +4775,18 @@ function buildFlashcardsSubtab() {
               <div class="space-y-3">
                 <div class="flex items-center justify-between gap-2">
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${levelColors[c.level] || 'bg-slate-100'}">${escapeHtml(c.level || "geral")}</span>
-                  <span class="text-[11px] text-slate-400">
-                    ${p ? `Revisões: ${p.reviews} • Último: <strong class="capitalize">${escapeHtml(p.rating)}</strong>` : "Novo"}
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[11px] text-slate-400">
+                      ${p ? `Revisões: ${p.reviews} • Último: <strong class="capitalize">${escapeHtml(p.rating)}</strong>` : "Novo"}
+                    </span>
+                    <button type="button" onclick="openFlashcardEditModal('${escapeHtml(c.id)}')"
+                      title="Editar flashcard" aria-label="Editar flashcard"
+                      class="p-1 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
                 <p class="text-sm font-semibold text-slate-900 dark:text-white leading-relaxed">${renderRichText(c.question)}</p>
 
@@ -4176,6 +4828,171 @@ async function rateFlashcard(fcId, rating) {
   APP.fcRevealed[fcId] = false;
   await persistUserState(APP.currentUserState);
   renderActiveModule();
+}
+
+function openFlashcardEditModal(fcId = null) {
+  const isNew = !fcId;
+  const card = isNew ? null : (APP.currentPaper?.flashcards || []).find(c => c.id === fcId);
+  if (!isNew && !card) return;
+
+  APP.editingFlashcardId = isNew ? null : card.id;
+  APP.flashcardEditActiveField = "flashcard-edit-question";
+
+  const titleEl = document.getElementById("flashcard-edit-modal-title");
+  if (titleEl) titleEl.textContent = isNew ? "Novo Flashcard" : "Editar Flashcard";
+  const delBtn = document.getElementById("flashcard-edit-delete-btn");
+  if (delBtn) delBtn.classList.toggle("hidden", isNew);
+
+  const defaultLevel = (isNew && APP.fcLevel && APP.fcLevel !== "all") ? APP.fcLevel : "conceito";
+  document.getElementById("flashcard-edit-level").value = isNew ? defaultLevel : (card.level || "conceito");
+  document.getElementById("flashcard-edit-question").value = isNew ? "" : (card.question || "");
+  document.getElementById("flashcard-edit-answer").value = isNew ? "" : (card.answer || "");
+
+  const sectionEl = document.getElementById("flashcard-edit-section");
+  const sections = [...(APP.currentPaper?.sections || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const curSec = isNew ? "" : (card.section_ref || "");
+  const hasKnownSec = !curSec || sections.some(s => s.id === curSec);
+  sectionEl.innerHTML = [
+    `<option value="">Nenhuma</option>`,
+    ...sections.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title || s.id)}</option>`),
+    ...(!hasKnownSec ? [`<option value="${escapeHtml(curSec)}">${escapeHtml(curSec)}</option>`] : [])
+  ].join("");
+  sectionEl.value = curSec;
+
+  updateFlashcardEditPreview();
+  openModal("flashcard-edit-modal");
+  requestAnimationFrame(() => {
+    initTypingRiseMirrors(document.getElementById("flashcard-edit-modal"));
+    if (isNew) document.getElementById("flashcard-edit-question")?.focus();
+  });
+}
+
+function insertLatexInFlashcardEditor(prefix, suffix, placeholder) {
+  const fieldId = APP.flashcardEditActiveField || "flashcard-edit-question";
+  const el = document.getElementById(fieldId) || document.getElementById("flashcard-edit-question");
+  if (!el) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  const selected = el.value.slice(start, end);
+  const inner = selected || placeholder || "";
+  const inserted = `${prefix}${inner}${suffix}`;
+  el.value = el.value.slice(0, start) + inserted + el.value.slice(end);
+  el.focus();
+  if (selected) {
+    const pos = start + inserted.length;
+    el.setSelectionRange(pos, pos);
+  } else {
+    const selStart = start + prefix.length;
+    el.setSelectionRange(selStart, selStart + inner.length);
+  }
+  syncTypingRiseMirror(el, false);
+  updateFlashcardEditPreview();
+}
+
+function updateFlashcardEditPreview() {
+  const previewEl = document.getElementById("flashcard-edit-preview");
+  if (!previewEl) return;
+  const question = document.getElementById("flashcard-edit-question")?.value || "";
+  const answer = document.getElementById("flashcard-edit-answer")?.value || "";
+  if (!question.trim() && !answer.trim()) {
+    previewEl.innerHTML = `<span class="text-xs text-slate-400 italic">Nada para visualizar ainda.</span>`;
+    return;
+  }
+  previewEl.innerHTML = `
+    ${question.trim() ? `<div><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Pergunta</div><p class="font-semibold text-slate-900 dark:text-white leading-relaxed">${renderRichText(question)}</p></div>` : ""}
+    ${answer.trim() ? `<div class="p-3 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200/70 dark:border-brand-900/50 text-slate-800 dark:text-slate-200 leading-relaxed"><div class="text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300 mb-0.5">Resposta</div>${renderRichText(answer)}</div>` : ""}
+  `;
+}
+
+async function saveFlashcardEdit() {
+  if (!APP.currentPaper) return;
+  const isNew = !APP.editingFlashcardId;
+  let card = isNew ? null : (APP.currentPaper.flashcards || []).find(c => c.id === APP.editingFlashcardId);
+  if (!isNew && !card) return;
+
+  const level = document.getElementById("flashcard-edit-level").value;
+  const sectionRef = document.getElementById("flashcard-edit-section").value.trim();
+  const question = document.getElementById("flashcard-edit-question").value.trim();
+  const answer = document.getElementById("flashcard-edit-answer").value.trim();
+
+  if (!question) {
+    showToast("A pergunta não pode ficar vazia.", "error");
+    document.getElementById("flashcard-edit-question")?.focus();
+    return;
+  }
+  if (!answer) {
+    showToast("A resposta não pode ficar vazia.", "error");
+    document.getElementById("flashcard-edit-answer")?.focus();
+    return;
+  }
+
+  if (isNew) {
+    if (!Array.isArray(APP.currentPaper.flashcards)) APP.currentPaper.flashcards = [];
+    const newId = "fc_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    card = { id: newId };
+    APP.currentPaper.flashcards.push(card);
+  }
+
+  card.level = level;
+  if (sectionRef) card.section_ref = sectionRef;
+  else delete card.section_ref;
+  card.question = question;
+  card.answer = answer;
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao salvar flashcard no IndexedDB:", err);
+      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
+    }
+  }
+
+  closeModal("flashcard-edit-modal");
+  APP.editingFlashcardId = null;
+  renderActiveModule();
+  showToast(isNew ? "Flashcard adicionado." : "Flashcard atualizado.", "success");
+}
+
+function promptDeleteEditingFlashcard() {
+  const card = (APP.currentPaper?.flashcards || []).find(c => c.id === APP.editingFlashcardId);
+  if (!card) return;
+  const textEl = document.getElementById("confirm-modal-text");
+  const btn = document.getElementById("confirm-modal-btn");
+  if (textEl && btn) {
+    textEl.textContent = "Tem certeza que deseja excluir este flashcard?";
+    btn.onclick = async () => {
+      closeModal("confirm-modal");
+      await executeDeleteFlashcard(card.id);
+    };
+    openModal("confirm-modal");
+  } else {
+    executeDeleteFlashcard(card.id);
+  }
+}
+
+async function executeDeleteFlashcard(fcId) {
+  if (!APP.currentPaper || !Array.isArray(APP.currentPaper.flashcards)) return;
+  APP.currentPaper.flashcards = APP.currentPaper.flashcards.filter(c => c.id !== fcId);
+  delete APP.fcRevealed[fcId];
+
+  if (APP.currentUserState?.flashcard_progress && APP.currentUserState.flashcard_progress[fcId]) {
+    delete APP.currentUserState.flashcard_progress[fcId];
+    await persistUserState(APP.currentUserState);
+  }
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao excluir flashcard no IndexedDB:", err);
+    }
+  }
+
+  closeModal("flashcard-edit-modal");
+  APP.editingFlashcardId = null;
+  renderActiveModule();
+  showToast("Flashcard removido.", "info");
 }
 
 function buildQaItemsHTML() {

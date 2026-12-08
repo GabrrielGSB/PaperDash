@@ -370,7 +370,7 @@
 
   <!-- ==================== MODAL: CONFIRMAÇÃO DE EXCLUSÃO ==================== -->
   <div id="confirm-modal"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
     <div
       class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
       <h3 class="text-base font-bold text-slate-900 dark:text-white">Excluir documento?</h3>
@@ -571,6 +571,137 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: EDITAR ITEM DO GLOSSÁRIO ==================== -->
+  <div id="glossary-edit-modal" onclick="if(event.target===this) closeModal('glossary-edit-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0 space-y-1">
+          <div class="flex items-center gap-2">
+            <h2 id="glossary-edit-modal-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Editar Item do Glossário</h2>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Edite tipo, termo, nome de exibição, significado (com
+            suporte a LaTeX), seção de origem e grupos.</p>
+        </div>
+        <button onclick="closeModal('glossary-edit-modal')" aria-label="Fechar editor do glossário"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div class="flex flex-col sm:flex-row gap-3">
+          <div class="space-y-1.5 shrink-0">
+            <label for="glossary-edit-kind"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tipo</label>
+            <select id="glossary-edit-kind" onchange="onGlossaryEditKindChange()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="symbol">Símbolo (LaTeX)</option>
+              <option value="acronym">Sigla</option>
+              <option value="concept">Conceito</option>
+            </select>
+          </div>
+
+          <div class="space-y-1.5 flex-1 min-w-0">
+            <label for="glossary-edit-term"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Termo /
+              Símbolo</label>
+            <input id="glossary-edit-term" type="text" oninput="updateGlossaryEditPreview()"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+            <p id="glossary-edit-term-hint" class="text-[11px] text-slate-400"></p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label for="glossary-edit-display"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Nome de
+              exibição</label>
+            <input id="glossary-edit-display" type="text" oninput="updateGlossaryEditPreview()"
+              placeholder="Ex.: Taxa de aprendizado"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="glossary-edit-first-seen"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Primeira
+              aparição</label>
+            <select id="glossary-edit-first-seen"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
+          </div>
+        </div>
+
+        <div
+          class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX no
+              significado</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="insertLatexInGlossaryEditor('$', '$', 'x')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
+              <button type="button" onclick="insertLatexInGlossaryEditor('$$', '$$', '\\sum_{i=1}^{n} x_i')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$$...$$</button>
+              <button type="button" onclick="insertLatexInGlossaryEditor('$\\frac{', '}{b}$', 'a')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\frac</button>
+              <button type="button" onclick="insertLatexInGlossaryEditor('$\\alpha$', '', '')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\alpha</button>
+              <button type="button" onclick="insertLatexInGlossaryEditor('$\\mathbb{R}^{', '}$', 'd')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\mathbb{R}^d</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="glossary-edit-meaning"
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Significado /
+            Explicação</label>
+          <textarea id="glossary-edit-meaning" rows="4" oninput="updateGlossaryEditPreview()"
+            placeholder="Explicação clara no contexto do artigo (aceita $...$ e $$...$$)"
+            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
+        </div>
+
+        <div id="glossary-edit-groups-wrap" class="hidden space-y-1.5">
+          <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Grupos</span>
+          <div id="glossary-edit-groups-list" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <label
+          class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 cursor-pointer">
+          <input id="glossary-edit-archived" type="checkbox"
+            class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 focus:ring-brand-500" />
+          <span class="text-xs font-medium text-slate-700 dark:text-slate-300">Arquivar este item do glossário</span>
+        </label>
+
+        <div class="space-y-1.5">
+          <span
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pré-visualização</span>
+          <div id="glossary-edit-preview"
+            class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2">
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0">
+        <button id="glossary-edit-delete-btn" type="button" onclick="promptDeleteEditingGlossaryItem()"
+          class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+          Excluir item
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('glossary-edit-modal')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+          <button type="button" onclick="saveGlossaryEdit()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar
+            alterações</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: PROVA / DEMONSTRAÇÃO DO COFRE TÉCNICO ==================== -->
   <div id="vault-proof-modal" onclick="if(event.target===this) closeModal('vault-proof-modal')"
     class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
@@ -603,6 +734,331 @@
         <div id="proof-modal-footer-left" class="flex items-center gap-2"></div>
         <button onclick="closeModal('vault-proof-modal')"
           class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EDITAR ITEM DO COFRE TÉCNICO ==================== -->
+  <div id="vault-edit-modal" onclick="if(event.target===this) closeModal('vault-edit-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0 space-y-1">
+          <h2 id="vault-edit-modal-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Editar Item do Cofre Técnico</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Edite tipo, rótulo, equação em LaTeX, intuição,
+            formalismo, termos vinculados e demonstração.</p>
+        </div>
+        <button onclick="closeModal('vault-edit-modal')" aria-label="Fechar editor do cofre técnico"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div class="flex flex-col sm:flex-row gap-3">
+          <div class="space-y-1.5 shrink-0">
+            <label for="vault-edit-kind"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tipo</label>
+            <select id="vault-edit-kind"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="equation">Equação</option>
+              <option value="theorem">Teorema</option>
+              <option value="algorithm">Algoritmo</option>
+              <option value="definition">Definição</option>
+            </select>
+          </div>
+
+          <div class="space-y-1.5 flex-1 min-w-0">
+            <label for="vault-edit-label"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Rótulo /
+              Título</label>
+            <input id="vault-edit-label" type="text" placeholder="Ex.: Equação 1 — Regra de Atualização"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="vault-edit-section"
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Seção
+            vinculada</label>
+          <select id="vault-edit-section"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="vault-edit-latex"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Expressão em
+              LaTeX (opcional)</label>
+            <span class="text-[11px] text-slate-400">LaTeX puro em bloco (sem $ ou $$)</span>
+          </div>
+          <textarea id="vault-edit-latex" rows="2" oninput="updateVaultEditLatexPreview()"
+            placeholder="Ex.: y = \operatorname{sgn}(w^\top x + b)"
+            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+          <div id="vault-edit-latex-preview"
+            class="hidden p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 overflow-x-auto text-center">
+          </div>
+        </div>
+
+        <div
+          class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX no cursor</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="insertLatexInVaultEditor('$', '$', 'x')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
+              <button type="button" onclick="insertLatexInVaultEditor('$$', '$$', '\\sum_{i=1}^{n} x_i')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$$...$$</button>
+              <button type="button" onclick="insertLatexInVaultEditor('$\\frac{', '}{b}$', 'a')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\frac</button>
+              <button type="button" onclick="insertLatexInVaultEditor('$\\alpha$', '', '')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\alpha</button>
+              <button type="button" onclick="insertLatexInVaultEditor('$\\mathbb{R}^{', '}$', 'd')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\mathbb{R}^d</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label for="vault-edit-intuition"
+              class="block text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Intuição</label>
+            <textarea id="vault-edit-intuition" rows="4"
+              onfocus="APP.vaultEditActiveField='vault-edit-intuition'"
+              oninput="updateVaultEditRichPreview()"
+              placeholder="Ideia conceitual/geométrica em linguagem acessível (aceita $...$)"
+              class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="vault-edit-formal"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Formalismo &amp;
+              Premissas</label>
+            <textarea id="vault-edit-formal" rows="4"
+              onfocus="APP.vaultEditActiveField='vault-edit-formal'"
+              oninput="updateVaultEditRichPreview()"
+              placeholder="Premissas, variáveis e rigor matemático (aceita $...$)"
+              class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <span
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pré-visualização
+            (Intuição &amp; Formalismo)</span>
+          <div id="vault-edit-rich-preview"
+            class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+          </div>
+        </div>
+
+        <div id="vault-edit-glossary-wrap" class="hidden space-y-1.5">
+          <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Variáveis /
+            Termos vinculados</span>
+          <div id="vault-edit-glossary-list" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+          <label
+            class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 cursor-pointer">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Prova /
+              Demonstração</span>
+            <input id="vault-edit-has-proof" type="checkbox" onchange="toggleVaultEditProofSection()"
+              class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 focus:ring-brand-500" />
+          </label>
+
+          <div id="vault-edit-proof-fields" class="hidden space-y-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="vault-edit-proof-title"
+                  class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Título
+                  da Prova</label>
+                <input id="vault-edit-proof-title" type="text" placeholder="Ex.: Demonstração de Convergência"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div class="space-y-1">
+                <label for="vault-edit-proof-statement"
+                  class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Enunciado
+                  LaTeX (opcional)</label>
+                <input id="vault-edit-proof-statement" type="text" placeholder="LaTeX puro sem $"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 font-mono text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label for="vault-edit-proof-strategy"
+                class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Estratégia
+                da Prova</label>
+              <textarea id="vault-edit-proof-strategy" rows="2"
+                placeholder="Ideia geral da demonstração (aceita $...$)"
+                class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+            </div>
+
+            <div class="space-y-1">
+              <label for="vault-edit-proof-assumptions"
+                class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hipóteses
+                &amp; Premissas (uma por linha)</label>
+              <textarea id="vault-edit-proof-assumptions" rows="2"
+                placeholder="Uma premissa por linha (aceita $...$)"
+                class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Passos
+                  da Demonstração</span>
+                <button type="button" onclick="addVaultEditProofStep()"
+                  class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 transition">
+                  + Adicionar passo
+                </button>
+              </div>
+              <div id="vault-edit-proof-steps" class="space-y-2.5"></div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="vault-edit-proof-conclusion"
+                  class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Conclusão</label>
+                <textarea id="vault-edit-proof-conclusion" rows="2"
+                  placeholder="Conclusão da prova (aceita $...$)"
+                  class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+              </div>
+              <div class="space-y-1">
+                <label for="vault-edit-proof-notes"
+                  class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Observações</label>
+                <textarea id="vault-edit-proof-notes" rows="2"
+                  placeholder="Observações extras (aceita $...$)"
+                  class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0">
+        <button id="vault-edit-delete-btn" type="button" onclick="promptDeleteEditingVaultItem()"
+          class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+          Excluir item
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('vault-edit-modal')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+          <button type="button" onclick="saveVaultEdit()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar
+            alterações</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EDITAR FLASHCARD ==================== -->
+  <div id="flashcard-edit-modal" onclick="if(event.target===this) closeModal('flashcard-edit-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0 space-y-1">
+          <h2 id="flashcard-edit-modal-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+            Editar Flashcard</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Edite nível, seção vinculada, pergunta e resposta (com
+            suporte a LaTeX).</p>
+        </div>
+        <button onclick="closeModal('flashcard-edit-modal')" aria-label="Fechar editor de flashcard"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label for="flashcard-edit-level"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Nível</label>
+            <select id="flashcard-edit-level"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="conceito">Conceito</option>
+              <option value="aplicacao">Aplicação</option>
+              <option value="critica">Crítica</option>
+            </select>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="flashcard-edit-section"
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Seção
+              vinculada</label>
+            <select id="flashcard-edit-section"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
+          </div>
+        </div>
+
+        <div
+          class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX no cursor</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="insertLatexInFlashcardEditor('$', '$', 'x')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
+              <button type="button" onclick="insertLatexInFlashcardEditor('$$', '$$', '\\sum_{i=1}^{n} x_i')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$$...$$</button>
+              <button type="button" onclick="insertLatexInFlashcardEditor('$\\frac{', '}{b}$', 'a')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\frac</button>
+              <button type="button" onclick="insertLatexInFlashcardEditor('$\\alpha$', '', '')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\alpha</button>
+              <button type="button" onclick="insertLatexInFlashcardEditor('$\\mathbb{R}^{', '}$', 'd')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\mathbb{R}^d</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="flashcard-edit-question"
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pergunta</label>
+          <textarea id="flashcard-edit-question" rows="3"
+            onfocus="APP.flashcardEditActiveField='flashcard-edit-question'"
+            oninput="updateFlashcardEditPreview()"
+            placeholder="Pergunta de recordação ativa (aceita $...$ e $$...$$)"
+            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="flashcard-edit-answer"
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Resposta</label>
+          <textarea id="flashcard-edit-answer" rows="4"
+            onfocus="APP.flashcardEditActiveField='flashcard-edit-answer'"
+            oninput="updateFlashcardEditPreview()"
+            placeholder="Resposta objetiva e completa (aceita $...$ e $$...$$)"
+            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
+        </div>
+
+        <div class="space-y-1.5">
+          <span
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pré-visualização</span>
+          <div id="flashcard-edit-preview"
+            class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5 text-xs sm:text-sm">
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0">
+        <button id="flashcard-edit-delete-btn" type="button" onclick="promptDeleteEditingFlashcard()"
+          class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+          Excluir flashcard
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('flashcard-edit-modal')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+          <button type="button" onclick="saveFlashcardEdit()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar
+            alterações</button>
+        </div>
       </div>
     </div>
   </div>
