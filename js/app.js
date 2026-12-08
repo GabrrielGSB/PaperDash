@@ -101,6 +101,7 @@ const APP = {
   activeStudySubtab: "flashcards",
   fcLevel: "all",
   fcStatus: "all",
+  fcShowArchived: false,
   fcRevealed: {},
   qaSearch: "",
   qaSection: "all",
@@ -217,6 +218,7 @@ function defaultUserState(paperId) {
     section_status: {},
     section_notes: {},
     flashcard_progress: {},
+    archived_flashcards: {},
     archived_glossary: {},
     glossary_groups: [],
     glossary_item_groups: {}
@@ -4979,7 +4981,8 @@ function buildResultsHTML() {
    MÓDULO 6: ESTUDO ATIVO (FLASHCARDS) & LOG DE DÚVIDAS (Q&A)
 ------------------------------------------------------------------------- */
 function buildStudyHTML() {
-  const fcCount = (APP.currentPaper.flashcards || []).length;
+  const allCards = APP.currentPaper.flashcards || [];
+  const fcCount = allCards.filter(c => !isFlashcardArchived(c.id)).length;
   const qaCount = (APP.currentPaper.qa_log || []).length;
 
   return `
@@ -4998,13 +5001,54 @@ function buildStudyHTML() {
   `;
 }
 
-function buildFlashcardsSubtab() {
-  const cards = APP.currentPaper.flashcards || [];
-  const prog = APP.currentUserState?.flashcard_progress || {};
-  const mastered = cards.filter(c => prog[c.id]?.rating === "dominei").length;
-  const pct = cards.length ? Math.round((mastered / cards.length) * 100) : 0;
+function isFlashcardArchived(id) {
+  return !!(APP.currentUserState?.archived_flashcards?.[id]);
+}
 
-  const filtered = cards.filter(c => {
+function getArchivedFlashcardsCount() {
+  const cards = APP.currentPaper?.flashcards || [];
+  return cards.reduce((acc, c) => acc + (isFlashcardArchived(c.id) ? 1 : 0), 0);
+}
+
+async function toggleFlashcardArchive(id) {
+  if (!APP.currentPaper || !id) return;
+  if (!APP.currentUserState) APP.currentUserState = defaultUserState(APP.currentPaper.paper_id);
+  if (!APP.currentUserState.archived_flashcards) APP.currentUserState.archived_flashcards = {};
+
+  const wasArchived = !!APP.currentUserState.archived_flashcards[id];
+  if (wasArchived) {
+    delete APP.currentUserState.archived_flashcards[id];
+  } else {
+    APP.currentUserState.archived_flashcards[id] = true;
+    delete APP.fcRevealed[id];
+  }
+
+  if (APP.fcShowArchived && getArchivedFlashcardsCount() === 0) {
+    APP.fcShowArchived = false;
+  }
+
+  await persistUserState(APP.currentUserState);
+  renderActiveModule();
+  showToast(wasArchived ? "Flashcard restaurado." : "Flashcard arquivado.", "info");
+}
+
+function toggleFlashcardsArchivedView() {
+  APP.fcShowArchived = !APP.fcShowArchived;
+  renderActiveModule();
+}
+
+function buildFlashcardsSubtab() {
+  const allCards = APP.currentPaper.flashcards || [];
+  const prog = APP.currentUserState?.flashcard_progress || {};
+  const showArchived = !!APP.fcShowArchived;
+  const archivedCount = getArchivedFlashcardsCount();
+  const activeCards = allCards.filter(c => !isFlashcardArchived(c.id));
+  const mastered = activeCards.filter(c => prog[c.id]?.rating === "dominei").length;
+  const pct = activeCards.length ? Math.round((mastered / activeCards.length) * 100) : 0;
+
+  const filtered = allCards.filter(c => {
+    const archived = isFlashcardArchived(c.id);
+    if (showArchived ? !archived : archived) return false;
     const mLvl = APP.fcLevel === "all" || c.level === APP.fcLevel;
     const r = prog[c.id]?.rating || "novo";
     const mSt = APP.fcStatus === "all" || r === APP.fcStatus;
@@ -5023,14 +5067,14 @@ function buildFlashcardsSubtab() {
         <div class="flex-1 space-y-1.5">
           <div class="flex justify-between text-xs">
             <span class="font-semibold text-slate-700 dark:text-slate-200">Domínio dos Flashcards</span>
-            <span class="font-bold text-emerald-600 dark:text-emerald-400">${pct}% (${mastered}/${cards.length})</span>
+            <span class="font-bold text-emerald-600 dark:text-emerald-400">${pct}% (${mastered}/${activeCards.length})</span>
           </div>
           <div class="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
             <div class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width:${pct}%"></div>
           </div>
         </div>
 
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <select onchange="APP.fcLevel=this.value; renderActiveModule();" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs outline-none">
             <option value="all" ${APP.fcLevel === 'all' ? 'selected' : ''}>Nível: Todos</option>
             <option value="conceito" ${APP.fcLevel === 'conceito' ? 'selected' : ''}>Conceito</option>
@@ -5051,20 +5095,39 @@ function buildFlashcardsSubtab() {
             </svg>
             <span>Novo flashcard</span>
           </button>
+          <button id="flashcards-archived-toggle" type="button" onclick="toggleFlashcardsArchivedView()"
+            title="${showArchived ? 'Voltar aos flashcards ativos' : `Ver flashcards arquivados${archivedCount ? ` (${archivedCount})` : ''}`}"
+            aria-label="${showArchived ? 'Voltar aos flashcards ativos' : 'Ver flashcards arquivados'}"
+            class="p-2 rounded-xl border flex items-center gap-1.5 justify-center transition shrink-0 ${showArchived
+      ? 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700'
+      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border-transparent'}">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+            </svg>
+            ${archivedCount ? `<span class="text-[11px] font-semibold tabular-nums">${archivedCount}</span>` : ""}
+          </button>
         </div>
       </div>
+
+      ${showArchived ? `
+        <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300">
+          <span>Exibindo flashcards arquivados (${archivedCount}). Você pode <strong>Restaurar</strong> ou <strong>Excluir</strong> permanentemente.</span>
+          <button type="button" onclick="toggleFlashcardsArchivedView()" class="text-brand-600 dark:text-brand-400 font-semibold hover:underline shrink-0">Voltar</button>
+        </div>
+      ` : ""}
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         ${filtered.length ? filtered.map(c => {
     const revealed = !!APP.fcRevealed[c.id];
     const p = prog[c.id];
+    const archived = isFlashcardArchived(c.id);
     return `
-            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4">
+            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border ${archived ? 'border-dashed border-slate-300 dark:border-slate-700 opacity-90' : 'border-slate-200 dark:border-slate-800'} shadow-sm flex flex-col justify-between gap-4">
               <div class="space-y-3">
                 <div class="flex items-center justify-between gap-2">
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${levelColors[c.level] || 'bg-slate-100'}">${escapeHtml(c.level || "geral")}</span>
-                  <div class="flex items-center gap-2">
-                    <span class="text-[11px] text-slate-400">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[11px] text-slate-400 mr-0.5">
                       ${p ? `Revisões: ${p.reviews} • Último: <strong class="capitalize">${escapeHtml(p.rating)}</strong>` : "Novo"}
                     </span>
                     <button type="button" onclick="openFlashcardEditModal('${escapeHtml(c.id)}')"
@@ -5074,11 +5137,19 @@ function buildFlashcardsSubtab() {
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
                       </svg>
                     </button>
+                    <button type="button" onclick="toggleFlashcardArchive('${escapeHtml(c.id)}')"
+                      title="${archived ? 'Restaurar flashcard' : 'Arquivar flashcard'}"
+                      aria-label="${archived ? 'Restaurar flashcard' : 'Arquivar flashcard'}"
+                      class="p-1 rounded-lg transition ${archived ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                      </svg>
+                    </button>
                   </div>
                 </div>
                 <p class="text-sm font-semibold text-slate-900 dark:text-white leading-relaxed">${renderRichText(c.question)}</p>
 
-                ${revealed ? `
+                ${(revealed || archived) ? `
                   <div class="p-3.5 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200/70 dark:border-brand-900/50 text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
                     ${renderRichText(c.answer)}
                   </div>
@@ -5086,7 +5157,18 @@ function buildFlashcardsSubtab() {
               </div>
 
               <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
-                ${!revealed ? `
+                ${archived ? `
+                  <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="toggleFlashcardArchive('${escapeHtml(c.id)}')"
+                      class="py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
+                      Restaurar
+                    </button>
+                    <button type="button" onclick="promptDeleteFlashcardPermanent('${escapeHtml(c.id)}')"
+                      class="py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition">
+                      Excluir
+                    </button>
+                  </div>
+                ` : (!revealed ? `
                   <button onclick="APP.fcRevealed['${escapeHtml(c.id)}']=true; renderActiveModule();" class="w-full py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">
                     Revelar Resposta
                   </button>
@@ -5096,11 +5178,11 @@ function buildFlashcardsSubtab() {
                     <button onclick="rateFlashcard('${escapeHtml(c.id)}', 'quase')" class="py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition">Quase</button>
                     <button onclick="rateFlashcard('${escapeHtml(c.id)}', 'dominei')" class="py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">Dominei</button>
                   </div>
-                `}
+                `)}
               </div>
             </div>
           `;
-  }).join("") : `<div class="col-span-full p-8 text-center text-sm text-slate-500">Nenhum flashcard para este filtro.</div>`}
+  }).join("") : `<div class="col-span-full p-8 text-center text-sm text-slate-500">${showArchived ? "Nenhum flashcard arquivado." : "Nenhum flashcard para este filtro."}</div>`}
       </div>
     </div>
   `;
@@ -5128,8 +5210,13 @@ function openFlashcardEditModal(fcId = null) {
 
   const titleEl = document.getElementById("flashcard-edit-modal-title");
   if (titleEl) titleEl.textContent = isNew ? "Novo Flashcard" : "Editar Flashcard";
-  const delBtn = document.getElementById("flashcard-edit-delete-btn");
-  if (delBtn) delBtn.classList.toggle("hidden", isNew);
+  const archBtn = document.getElementById("flashcard-edit-archive-btn");
+  if (archBtn) {
+    archBtn.classList.toggle("hidden", isNew);
+    if (!isNew) {
+      archBtn.textContent = isFlashcardArchived(card.id) ? "Desarquivar flashcard" : "Arquivar flashcard";
+    }
+  }
 
   const defaultLevel = (isNew && APP.fcLevel && APP.fcLevel !== "all") ? APP.fcLevel : "conceito";
   document.getElementById("flashcard-edit-level").value = isNew ? defaultLevel : (card.level || "conceito");
@@ -5242,13 +5329,21 @@ async function saveFlashcardEdit() {
   showToast(isNew ? "Flashcard adicionado." : "Flashcard atualizado.", "success");
 }
 
-function promptDeleteEditingFlashcard() {
-  const card = (APP.currentPaper?.flashcards || []).find(c => c.id === APP.editingFlashcardId);
+async function archiveEditingFlashcard() {
+  const fcId = APP.editingFlashcardId;
+  if (!fcId) return;
+  closeModal("flashcard-edit-modal");
+  APP.editingFlashcardId = null;
+  await toggleFlashcardArchive(fcId);
+}
+
+function promptDeleteFlashcardPermanent(fcId) {
+  const card = (APP.currentPaper?.flashcards || []).find(c => c.id === fcId);
   if (!card) return;
   const textEl = document.getElementById("confirm-modal-text");
   const btn = document.getElementById("confirm-modal-btn");
   if (textEl && btn) {
-    textEl.textContent = "Tem certeza que deseja excluir este flashcard?";
+    textEl.textContent = "Tem certeza que deseja excluir permanentemente este flashcard?";
     btn.onclick = async () => {
       closeModal("confirm-modal");
       await executeDeleteFlashcard(card.id);
@@ -5264,9 +5359,20 @@ async function executeDeleteFlashcard(fcId) {
   APP.currentPaper.flashcards = APP.currentPaper.flashcards.filter(c => c.id !== fcId);
   delete APP.fcRevealed[fcId];
 
+  let stateChanged = false;
   if (APP.currentUserState?.flashcard_progress && APP.currentUserState.flashcard_progress[fcId]) {
     delete APP.currentUserState.flashcard_progress[fcId];
+    stateChanged = true;
+  }
+  if (APP.currentUserState?.archived_flashcards && APP.currentUserState.archived_flashcards[fcId]) {
+    delete APP.currentUserState.archived_flashcards[fcId];
+    stateChanged = true;
+  }
+  if (stateChanged) {
     await persistUserState(APP.currentUserState);
+  }
+  if (APP.fcShowArchived && getArchivedFlashcardsCount() === 0) {
+    APP.fcShowArchived = false;
   }
 
   if (DB.available) {
@@ -5280,7 +5386,7 @@ async function executeDeleteFlashcard(fcId) {
   closeModal("flashcard-edit-modal");
   APP.editingFlashcardId = null;
   renderActiveModule();
-  showToast("Flashcard removido.", "info");
+  showToast("Flashcard excluído permanentemente.", "info");
 }
 
 function buildQaItemsHTML() {
