@@ -117,6 +117,7 @@ const BoardEditor = {
   editingNodeId: null,
   editingSplitView: false,
   editingFullscreen: false,
+  boardFullscreen: false,
   fullscreenSplitView: false,
   splitOrientation: localStorage.getItem("paperdash-board-split-orientation") || "horizontal",
   splitRatio: Math.min(80, Math.max(20, Number(localStorage.getItem("paperdash-board-split-ratio")) || 50)),
@@ -1229,7 +1230,7 @@ const BoardEditor = {
     const zoomPct = Math.round((this.board.viewport?.zoom || 1) * 100);
 
     main.innerHTML = `
-      <div id="board-shell" class="w-full h-full flex relative bg-slate-50 dark:bg-slate-950 select-none overflow-hidden">
+      <div id="board-shell" class="w-full h-full flex relative bg-slate-50 dark:bg-slate-950 select-none overflow-hidden${this.boardFullscreen ? ' is-board-fullscreen' : ''}">
         <!-- Lousa infinita -->
         <input type="file" id="board-image-input" accept="image/*" multiple class="hidden"
           onchange="BoardEditor.handleImageFileInput(event)" />
@@ -1266,25 +1267,36 @@ const BoardEditor = {
 
           <!-- Janela flutuante de configurações da Lousa -->
           <div id="board-settings-popover" onpointerdown="event.stopPropagation()"
-            class="hidden absolute bottom-20 right-4 z-40 w-72 sm:w-80 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+            style="bottom: 7.25rem;"
+            class="hidden absolute right-4 z-40 w-72 sm:w-80 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
           </div>
 
-          <!-- Botão flutuante de configurações da Lousa -->
-          <div class="absolute bottom-4 right-4 z-30 flex items-center gap-2" onpointerdown="event.stopPropagation()">
+          <!-- Botões flutuantes da Lousa (Tela cheia + Configurações) -->
+          <div class="absolute bottom-4 right-4 z-30 flex items-end gap-2" onpointerdown="event.stopPropagation()">
             <button type="button" id="board-zoom-label" onclick="BoardEditor.resetView()" title="Resetar zoom e centralizar"
+              style="margin-bottom: 0.65rem;"
               class="inline-flex items-center gap-1 cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-semibold tabular-nums bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 shadow-md backdrop-blur-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition">
               ${zoomPct}%
             </button>
-            <button type="button" id="board-settings-fab" onclick="BoardEditor.toggleSettingsPopover()"
-              title="Configurações da lousa"
-              aria-label="Configurações da lousa"
-              class="relative w-12 h-12 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-xl border-2 border-white/80 dark:border-slate-800 flex items-center justify-center transition-transform active:scale-95">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round"
-                  d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-            </button>
+            <div class="flex flex-col items-center gap-2">
+              <button type="button" id="board-fullscreen-btn" onclick="BoardEditor.toggleBoardFullscreen()"
+                title="${this.boardFullscreen ? 'Sair da tela cheia (Esc)' : 'Tela cheia da lousa'}"
+                aria-label="${this.boardFullscreen ? 'Sair da tela cheia' : 'Tela cheia da lousa'}"
+                aria-pressed="${this.boardFullscreen ? 'true' : 'false'}"
+                class="board-fullscreen-btn">
+                ${this.getFullscreenIconHtml()}
+              </button>
+              <button type="button" id="board-settings-fab" onclick="BoardEditor.toggleSettingsPopover()"
+                title="Configurações da lousa"
+                aria-label="Configurações da lousa"
+                class="relative w-12 h-12 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-xl border-2 border-white/80 dark:border-slate-800 flex items-center justify-center transition-transform active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1433,6 +1445,10 @@ const BoardEditor = {
           this.closeSettingsPopover();
           return;
         }
+        if (this.boardFullscreen && !this.editingFullscreen) {
+          this.toggleBoardFullscreen(false);
+          return;
+        }
       }
       const tag = (document.activeElement?.tagName || "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable) return;
@@ -1551,6 +1567,26 @@ const BoardEditor = {
   toggleSettingsPopover() {
     if (this.settingsOpen) this.closeSettingsPopover();
     else this.openSettingsPopover();
+  },
+
+  getFullscreenIconHtml() {
+    return this.boardFullscreen
+      ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4H4M15 9V4h5M9 15v5H4M15 15v5h5" /></svg>`
+      : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`;
+  },
+
+  toggleBoardFullscreen(forceState) {
+    this.boardFullscreen = typeof forceState === "boolean" ? forceState : !this.boardFullscreen;
+    const shell = document.getElementById("board-shell");
+    const btn = document.getElementById("board-fullscreen-btn");
+    if (shell) shell.classList.toggle("is-board-fullscreen", this.boardFullscreen);
+    if (btn) {
+      btn.innerHTML = this.getFullscreenIconHtml();
+      const lbl = this.boardFullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia da lousa";
+      btn.title = lbl;
+      btn.setAttribute("aria-label", this.boardFullscreen ? "Sair da tela cheia" : "Tela cheia da lousa");
+      btn.setAttribute("aria-pressed", this.boardFullscreen ? "true" : "false");
+    }
   },
 
   openSettingsPopover() {
