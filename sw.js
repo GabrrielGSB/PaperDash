@@ -1,4 +1,4 @@
-const CACHE_NAME = "paperdash-pwa-v71";
+const CACHE_NAME = "paperdash-pwa-v72";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const PRECACHE_ASSETS = [
   "./js/pdf-viewer.js",
   "./js/board-editor.js",
   "./js/kanban-board.js",
+  "./js/gdrive-sync.js",
   "./icons/icon-180.png",
   "./icons/icon-192.png",
   "./icons/icon-512-maskable.png",

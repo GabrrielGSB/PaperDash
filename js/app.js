@@ -865,108 +865,7 @@ async function processImport() {
       }
     }
     else if (parsed.type === "backup") {
-      if (!parsed.paper_data || !parsed.paper_data.paper_id) {
-        throw new Error('Backup inválido: faltando "paper_data.paper_id".');
-      }
-      const paperId = parsed.paper_data.paper_id;
-      const boardId = `paper:${paperId}`;
-      const restoredItems = [
-        `Backup "${parsed.paper_data.meta?.title || paperId}" restaurado`,
-        "Conteúdo do documento carregado",
-        "Progresso e anotações locais restaurados"
-      ];
-
-      if (Array.isArray(parsed.board_assets) && parsed.board_assets.length) {
-        for (const asset of parsed.board_assets) {
-          if (!asset?.asset_id || !asset?.data_url) continue;
-          BoardEditor.assetCache.set(asset.asset_id, asset.data_url);
-          if (DB.available) {
-            await DB.saveBoardAsset({
-              asset_id: asset.asset_id,
-              data_url: asset.data_url,
-              mime: asset.mime || "image/png",
-              created_at: asset.created_at || new Date().toISOString()
-            });
-          }
-        }
-      }
-
-      if (parsed.board && typeof parsed.board === "object") {
-        const boardRecord = {
-          board_id: boardId,
-          updated_at: parsed.board.updated_at || new Date().toISOString(),
-          viewport: { panX: 120, panY: 80, zoom: 1, ...(parsed.board.viewport || {}) },
-          nodes: Array.isArray(parsed.board.nodes) ? parsed.board.nodes : [],
-          arrows: Array.isArray(parsed.board.arrows) ? parsed.board.arrows : [],
-          strokes: Array.isArray(parsed.board.strokes) ? parsed.board.strokes : []
-        };
-        APP.boardMemory[boardId] = boardRecord;
-        if (DB.available) {
-          await DB.saveBoard(boardRecord);
-        }
-        if (boardRecord.nodes.length || boardRecord.arrows.length || boardRecord.strokes.length) {
-          restoredItems.push("Lousa do documento restaurada");
-        }
-      }
-
-      if (parsed.kanban && typeof parsed.kanban === "object") {
-        const kanbanRecord = {
-          kanban_id: boardId,
-          updated_at: parsed.kanban.updated_at || new Date().toISOString(),
-          labels: Array.isArray(parsed.kanban.labels) ? parsed.kanban.labels : [],
-          lists: Array.isArray(parsed.kanban.lists) ? parsed.kanban.lists : [],
-          cards: Array.isArray(parsed.kanban.cards) ? parsed.kanban.cards : []
-        };
-        APP.kanbanMemory[boardId] = kanbanRecord;
-        if (DB.available) {
-          await DB.saveKanban(kanbanRecord);
-        }
-        if (kanbanRecord.cards.length) {
-          restoredItems.push("Quadro do documento restaurado");
-        }
-      }
-
-      const pdfAnnList = Array.isArray(parsed.pdf_annotations)
-        ? parsed.pdf_annotations
-        : (parsed.pdf_annotations && typeof parsed.pdf_annotations === "object" ? [parsed.pdf_annotations] : []);
-      let restoredPdfAnnCount = 0;
-      const activePdfKey = PDFViewer.getPdfKey();
-      for (const rec of pdfAnnList) {
-        if (!rec?.pdf_key || !Array.isArray(rec.items)) continue;
-        const normalizedRec = {
-          pdf_key: rec.pdf_key,
-          updatedAt: rec.updatedAt || new Date().toISOString(),
-          items: rec.items
-        };
-        if (DB.available) {
-          await DB.savePdfAnnotations(normalizedRec);
-        }
-        if (activePdfKey && rec.pdf_key === activePdfKey) {
-          APP.currentPdfAnnotations = JSON.parse(JSON.stringify(rec.items));
-          PDFViewer.refreshAllAnnotations();
-        }
-        if (rec.items.length) restoredPdfAnnCount += rec.items.length;
-      }
-      if (restoredPdfAnnCount > 0) {
-        restoredItems.push(`${restoredPdfAnnCount} marcação(ões) do PDF restaurada(s)`);
-      }
-
-      if (APP.activeTab === "pdf") APP.activeTab = "overview";
-      if (DB.available) {
-        await DB.savePaper(parsed.paper_data);
-        await DB.saveUserState(parsed.user_state || defaultUserState(paperId));
-        await loadPaperById(paperId);
-      } else {
-        APP.currentPaper = parsed.paper_data;
-        APP.currentUserState = parsed.user_state || defaultUserState(paperId);
-        await BoardEditor.loadForCurrentContext();
-        if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
-        renderHeader();
-        renderNavigation();
-        renderActiveModule();
-      }
-      closeModal("import-modal");
-
+      const restoredItems = await restoreBackupPayload(parsed, { closeImportModal: true });
       showToastSequence(restoredItems, "success");
     }
     else {
@@ -1008,19 +907,134 @@ function fillTutorialPatch() {
 /* =========================================================================
    6. EXPORTAR BACKUP & BIBLIOTECA
 ========================================================================= */
-async function exportCurrentBackup() {
-  if (!APP.currentPaper) {
-    showToast("Nenhum documento aberto para exportar backup.", "info");
-    return;
+async function restoreBackupPayload(parsed, options = {}) {
+  const { closeImportModal = false } = options;
+  if (!parsed || parsed.type !== "backup" || !parsed.paper_data || !parsed.paper_data.paper_id) {
+    throw new Error('Backup inválido: faltando "paper_data.paper_id".');
   }
-  const paperId = APP.currentPaper.paper_id;
+  const paperId = parsed.paper_data.paper_id;
   const boardId = `paper:${paperId}`;
+  const restoredItems = [
+    `Backup "${parsed.paper_data.meta?.title || paperId}" restaurado`,
+    "Conteúdo do documento carregado",
+    "Progresso e anotações locais restaurados"
+  ];
+
+  if (Array.isArray(parsed.board_assets) && parsed.board_assets.length) {
+    for (const asset of parsed.board_assets) {
+      if (!asset?.asset_id || !asset?.data_url) continue;
+      BoardEditor.assetCache.set(asset.asset_id, asset.data_url);
+      if (DB.available) {
+        await DB.saveBoardAsset({
+          asset_id: asset.asset_id,
+          data_url: asset.data_url,
+          mime: asset.mime || "image/png",
+          created_at: asset.created_at || new Date().toISOString()
+        });
+      }
+    }
+  }
+
+  if (parsed.board && typeof parsed.board === "object") {
+    const boardRecord = {
+      board_id: boardId,
+      updated_at: parsed.board.updated_at || new Date().toISOString(),
+      viewport: { panX: 120, panY: 80, zoom: 1, ...(parsed.board.viewport || {}) },
+      nodes: Array.isArray(parsed.board.nodes) ? parsed.board.nodes : [],
+      arrows: Array.isArray(parsed.board.arrows) ? parsed.board.arrows : [],
+      strokes: Array.isArray(parsed.board.strokes) ? parsed.board.strokes : []
+    };
+    APP.boardMemory[boardId] = boardRecord;
+    if (DB.available) {
+      await DB.saveBoard(boardRecord);
+    }
+    if (boardRecord.nodes.length || boardRecord.arrows.length || boardRecord.strokes.length) {
+      restoredItems.push("Lousa do documento restaurada");
+    }
+  }
+
+  if (parsed.kanban && typeof parsed.kanban === "object") {
+    const kanbanRecord = {
+      kanban_id: boardId,
+      updated_at: parsed.kanban.updated_at || new Date().toISOString(),
+      labels: Array.isArray(parsed.kanban.labels) ? parsed.kanban.labels : [],
+      lists: Array.isArray(parsed.kanban.lists) ? parsed.kanban.lists : [],
+      cards: Array.isArray(parsed.kanban.cards) ? parsed.kanban.cards : []
+    };
+    APP.kanbanMemory[boardId] = kanbanRecord;
+    if (DB.available) {
+      await DB.saveKanban(kanbanRecord);
+    }
+    if (kanbanRecord.cards.length) {
+      restoredItems.push("Quadro do documento restaurado");
+    }
+  }
+
+  const pdfAnnList = Array.isArray(parsed.pdf_annotations)
+    ? parsed.pdf_annotations
+    : (parsed.pdf_annotations && typeof parsed.pdf_annotations === "object" ? [parsed.pdf_annotations] : []);
+  let restoredPdfAnnCount = 0;
+  const activePdfKey = PDFViewer.getPdfKey();
+  for (const rec of pdfAnnList) {
+    if (!rec?.pdf_key || !Array.isArray(rec.items)) continue;
+    const normalizedRec = {
+      pdf_key: rec.pdf_key,
+      updatedAt: rec.updatedAt || new Date().toISOString(),
+      items: rec.items
+    };
+    if (DB.available) {
+      await DB.savePdfAnnotations(normalizedRec);
+    }
+    if (activePdfKey && rec.pdf_key === activePdfKey) {
+      APP.currentPdfAnnotations = JSON.parse(JSON.stringify(rec.items));
+      PDFViewer.refreshAllAnnotations();
+    }
+    if (rec.items.length) restoredPdfAnnCount += rec.items.length;
+  }
+  if (restoredPdfAnnCount > 0) {
+    restoredItems.push(`${restoredPdfAnnCount} marcação(ões) do PDF restaurada(s)`);
+  }
+
+  if (APP.activeTab === "pdf") APP.activeTab = "overview";
+  if (DB.available) {
+    await DB.savePaper(parsed.paper_data);
+    await DB.saveUserState(parsed.user_state || defaultUserState(paperId));
+    await loadPaperById(paperId);
+  } else {
+    APP.currentPaper = parsed.paper_data;
+    APP.currentUserState = parsed.user_state || defaultUserState(paperId);
+    await BoardEditor.loadForCurrentContext();
+    if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
+    renderHeader();
+    renderNavigation();
+    renderActiveModule();
+  }
+  if (closeImportModal) closeModal("import-modal");
+  return restoredItems;
+}
+
+async function buildPaperBackupPayload(targetPaper = null) {
+  const paper = targetPaper || APP.currentPaper;
+  if (!paper) return null;
+  const paperId = paper.paper_id;
+  const boardId = `paper:${paperId}`;
+  const isCurrent = APP.currentPaper?.paper_id === paperId;
+
+  let userState = isCurrent ? APP.currentUserState : null;
+  if (!userState && DB.available) {
+    try {
+      userState = await DB.getUserState(paperId);
+    } catch (err) {
+      console.warn("Aviso ao ler user_state para backup:", err);
+    }
+  }
+
   const payload = {
     type: "backup",
     schema_version: "1.0",
     exported_at: new Date().toISOString(),
-    paper_data: APP.currentPaper,
-    user_state: APP.currentUserState || defaultUserState(paperId)
+    paper_data: paper,
+    user_state: userState || defaultUserState(paperId)
   };
 
   let boardRec = BoardEditor.board?.board_id === boardId
@@ -1074,15 +1088,17 @@ async function exportCurrentBackup() {
     }
   }
 
-  const activePdfKey = PDFViewer.getPdfKey();
-  if (activePdfKey && Array.isArray(APP.currentPdfAnnotations) && APP.currentPdfAnnotations.length) {
-    payload.pdf_annotations = [
-      {
-        pdf_key: activePdfKey,
-        updatedAt: new Date().toISOString(),
-        items: JSON.parse(JSON.stringify(APP.currentPdfAnnotations))
-      }
-    ];
+  if (isCurrent) {
+    const activePdfKey = PDFViewer.getPdfKey();
+    if (activePdfKey && Array.isArray(APP.currentPdfAnnotations) && APP.currentPdfAnnotations.length) {
+      payload.pdf_annotations = [
+        {
+          pdf_key: activePdfKey,
+          updatedAt: new Date().toISOString(),
+          items: JSON.parse(JSON.stringify(APP.currentPdfAnnotations))
+        }
+      ];
+    }
   }
 
   let kanbanRec = (typeof KanbanBoard !== "undefined" && KanbanBoard.kanban?.kanban_id === boardId)
@@ -1106,6 +1122,23 @@ async function exportCurrentBackup() {
     payload.kanban = JSON.parse(JSON.stringify(kanbanRec));
   }
 
+  const extras = ["documento", "seu progresso"];
+  if (hasBoardContent) extras.push("lousa");
+  if (hasKanbanContent) extras.push("quadro");
+  if (payload.pdf_annotations?.length) extras.push("marcações do PDF");
+  return { payload, extras };
+}
+
+async function exportCurrentBackup() {
+  if (!APP.currentPaper) {
+    showToast("Nenhum documento aberto para exportar backup.", "info");
+    return;
+  }
+  const paperId = APP.currentPaper.paper_id;
+  const result = await buildPaperBackupPayload(APP.currentPaper);
+  if (!result) return;
+  const { payload, extras } = result;
+
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1116,10 +1149,6 @@ async function exportCurrentBackup() {
   a.remove();
   URL.revokeObjectURL(url);
 
-  const extras = ["documento", "seu progresso"];
-  if (hasBoardContent) extras.push("lousa");
-  if (hasKanbanContent) extras.push("quadro");
-  if (payload.pdf_annotations?.length) extras.push("marcações do PDF");
   showToast(`Backup .json exportado (${extras.join(", ")}).`, "success");
 }
 
@@ -5401,6 +5430,7 @@ document.addEventListener("click", (e) => {
 const MODAL_HEADER_BTN_MAP = {
   "library-modal": "header-library-btn",
   "import-modal": "header-import-btn",
+  "gdrive-modal": "header-gdrive-btn",
   "app-settings-modal": "settings-btn"
 };
 
@@ -6005,6 +6035,26 @@ function renderAppSettingsOptions() {
             `;
     }).join("")}
         </div>
+      </div>
+    `;
+  }
+
+  const gdriveContainer = document.getElementById("app-gdrive-options");
+  if (gdriveContainer) {
+    const connected = typeof GDriveSync !== "undefined" && GDriveSync.isConnected();
+    const email = typeof GDriveSync !== "undefined" ? (GDriveSync.user?.emailAddress || "") : "";
+    gdriveContainer.innerHTML = `
+      <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Google Drive</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            ${connected ? `Conectado${email ? ` como ${escapeHtml(email)}` : ""}` : "Salve e restaure backups na pasta PaperDash/"}
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('app-settings-modal'); if (typeof GDriveSync !== 'undefined') GDriveSync.openModal();"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shrink-0 transition">
+          ${connected ? "Gerenciar" : "Conectar"}
+        </button>
       </div>
     `;
   }

@@ -143,6 +143,22 @@
           </svg>
         </button>
 
+        <button id="header-gdrive-btn" onclick="GDriveSync.openModal()" title="Google Drive — Backup e Restauração"
+          aria-label="Google Drive" data-active="false" class="nav-icon-3d header-action-3d">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke="none" fill="currentColor" fill-opacity="0.22"
+              d="M9 3.5h6l6 10.5h-6L9 3.5z" />
+            <path stroke="none" fill="currentColor" fill-opacity="0.14"
+              d="M9 3.5l3 5.25L6 19.25 3 14 9 3.5z" />
+            <path stroke="none" fill="currentColor" fill-opacity="0.28"
+              d="M8.8 14H21l-3 5.25H6L8.8 14z" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M9 3.5h6l6 10.5-3 5.25H6L3 14 9 3.5zM8.8 14H21M15 14L9 3.5M12 8.75L6 19.25" />
+          </svg>
+          <span id="header-gdrive-dot"
+            class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"></span>
+        </button>
+
         <button onclick="openSettingsModal()" id="settings-btn" title="Configurações" aria-label="Configurações"
           data-active="false" class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
@@ -361,8 +377,8 @@
       </div>
 
       <div
-        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button onclick="closeModal('library-modal'); openImportModal();"
             class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">
             + Importar JSON
@@ -371,8 +387,41 @@
             class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
             Abrir Tutorial
           </button>
+          <button onclick="closeModal('library-modal'); GDriveSync.openModal();"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition">
+            Google Drive
+          </button>
         </div>
         <button onclick="closeModal('library-modal')"
+          class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: GOOGLE DRIVE (BACKUP & RESTAURAÇÃO) ==================== -->
+  <div id="gdrive-modal" onclick="if(event.target===this) closeModal('gdrive-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Google Drive — Backup &amp; Restauração</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Salve e restaure backups <code
+              class="font-mono">.json</code> e PDFs na pasta <code class="font-mono">PaperDash/</code> do seu Drive.</p>
+        </div>
+        <button onclick="closeModal('gdrive-modal')" aria-label="Fechar modal do Google Drive"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="gdrive-modal-body" class="p-5 overflow-y-auto space-y-4 flex-1"></div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end shrink-0">
+        <button onclick="closeModal('gdrive-modal')"
           class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Fechar</button>
       </div>
     </div>
@@ -510,6 +559,10 @@
         <div class="space-y-2.5">
           <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Lousa</div>
           <div id="app-board-options" class="space-y-2.5"></div>
+        </div>
+        <div class="space-y-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Nuvem</div>
+          <div id="app-gdrive-options" class="space-y-2.5"></div>
         </div>
         <div class="space-y-2.5">
           <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Barra lateral esquerda</div>
@@ -1554,6 +1607,7 @@
   <script defer src="./js/pdf-viewer.js"></script>
   <script defer src="./js/board-editor.js"></script>
   <script defer src="./js/kanban-board.js"></script>
+  <script defer src="./js/gdrive-sync.js"></script>
 </body>
 
 </html>
