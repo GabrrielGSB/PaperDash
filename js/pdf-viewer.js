@@ -1092,7 +1092,7 @@ const PDFViewer = {
         <div class="w-full flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <span class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">Leitor de PDF</span>
-            <span class="text-[11px] text-slate-400 hidden sm:inline">• Limite: 1 arquivo ativo no IndexedDB</span>
+            <span class="text-[11px] text-slate-400 hidden sm:inline">• Limite: 1 arquivo ativo</span>
           </div>
           <div class="flex items-center gap-1.5">
             <button onclick="openPdfSettingsModal()" title="Configurações do leitor de PDF" aria-label="Configurações do leitor de PDF" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">

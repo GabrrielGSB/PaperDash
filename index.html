@@ -1063,6 +1063,188 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: DETALHES DO CARTÃO (QUADRO KANBAN) ==================== -->
+  <div id="kanban-card-modal" onclick="if(event.target===this) closeModal('kanban-card-modal')"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0 space-y-1">
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Cartão do Quadro</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Edite título, lista, etiquetas, checklist, descrição
+            (Markdown + LaTeX) e vínculo com o artigo.</p>
+        </div>
+        <button onclick="closeModal('kanban-card-modal')" aria-label="Fechar cartão"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+        <div class="space-y-1.5">
+          <label for="kanban-card-title-input"
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Título</label>
+          <input id="kanban-card-title-input" type="text"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="flex gap-2">
+            <div class="space-y-1.5 flex-1 min-w-0">
+              <label for="kanban-card-list-select"
+                class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Lista</label>
+              <select id="kanban-card-list-select" onchange="KanbanBoard.onModalListChange()"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
+            </div>
+            <div class="space-y-1.5 shrink-0">
+              <label for="kanban-card-pos-select"
+                class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Posição</label>
+              <select id="kanban-card-pos-select"
+                class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-1.5">
+              <label for="kanban-card-priority-select"
+                class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Prioridade</label>
+              <select id="kanban-card-priority-select"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500">
+                <option value="none">Nenhuma</option>
+                <option value="low">Baixa</option>
+                <option value="medium">Média</option>
+                <option value="high">Alta</option>
+              </select>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="kanban-card-due-input"
+                class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Prazo</label>
+              <input id="kanban-card-due-input" type="date"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Capa do
+            cartão</span>
+          <div id="kanban-card-cover-picker" class="flex flex-wrap items-center gap-2"></div>
+        </div>
+
+        <div class="space-y-2 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+          <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Etiquetas</span>
+          <div id="kanban-card-labels-picker" class="flex flex-wrap items-center gap-1.5"></div>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+            <input id="kanban-new-label-name" type="text" placeholder="Nova etiqueta..."
+              onkeydown="if(event.key==='Enter'){event.preventDefault(); KanbanBoard.createBoardLabel();}"
+              class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+            <select id="kanban-new-label-color"
+              class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 outline-none"></select>
+            <button type="button" onclick="KanbanBoard.createBoardLabel()"
+              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">+
+              Criar</button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="kanban-card-ref-select"
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Vínculo com o
+            artigo (opcional)</label>
+          <div class="flex items-center gap-2">
+            <select id="kanban-card-ref-select" onchange="KanbanBoard.syncPaperRefGoBtn()"
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
+            <button id="kanban-card-ref-go-btn" type="button" onclick="KanbanBoard.jumpFromModalRef()"
+              class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-brand-50 hover:bg-brand-100 dark:bg-indigo-950/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0 transition">
+              Abrir item →
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX na
+              descrição</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="KanbanBoard.insertLatexInCardDesc('$', '$', 'x')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
+              <button type="button" onclick="KanbanBoard.insertLatexInCardDesc('$$', '$$', '\\sum_{i=1}^{n} x_i')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$$...$$</button>
+              <button type="button" onclick="KanbanBoard.insertLatexInCardDesc('$\\frac{', '}{b}$', 'a')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\frac</button>
+              <button type="button" onclick="KanbanBoard.insertLatexInCardDesc('$\\alpha$', '', '')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\alpha</button>
+              <button type="button" onclick="KanbanBoard.insertLatexInCardDesc('$\\mathbb{R}^{', '}$', 'd')"
+                class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\mathbb{R}^d</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="kanban-card-desc-input"
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Descrição
+            (Markdown &amp; LaTeX)</label>
+          <textarea id="kanban-card-desc-input" rows="4" oninput="KanbanBoard.updateCardDescPreview()"
+            placeholder="Anote detalhes, dúvidas, passos ou equações..."
+            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
+        </div>
+
+        <div class="space-y-1.5">
+          <span
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pré-visualização</span>
+          <div id="kanban-card-desc-preview"
+            class="board-md p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+          </div>
+        </div>
+
+        <div class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div class="flex items-center justify-between gap-2">
+            <span
+              class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Checklist</span>
+            <span id="kanban-card-chk-text" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">0/0</span>
+          </div>
+          <div class="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="kanban-card-chk-progress" class="h-full bg-emerald-500 rounded-full transition-all duration-300"
+              style="width: 0%"></div>
+          </div>
+          <div id="kanban-card-chk-list" class="space-y-1.5"></div>
+          <div class="flex items-center gap-2">
+            <input id="kanban-card-chk-input" type="text" onkeydown="KanbanBoard.onChecklistInputKeyDown(event)"
+              placeholder="Adicionar item à checklist... (Enter)"
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+            <button type="button" onclick="KanbanBoard.addChecklistItem()"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0">Adicionar</button>
+          </div>
+        </div>
+      </div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="KanbanBoard.promptDeleteEditingCard()"
+            class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+            Excluir
+          </button>
+          <button type="button" onclick="KanbanBoard.duplicateEditingCard()"
+            class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+            Duplicar
+          </button>
+        </div>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('kanban-card-modal')"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+          <button type="button" onclick="KanbanBoard.saveCardModal()"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar
+            cartão</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: EDITAR SEÇÃO ==================== -->
   <div id="section-edit-modal" onclick="if(event.target===this) closeModal('section-edit-modal')"
     class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
@@ -1361,6 +1543,7 @@
   <script defer src="./js/app.js"></script>
   <script defer src="./js/pdf-viewer.js"></script>
   <script defer src="./js/board-editor.js"></script>
+  <script defer src="./js/kanban-board.js"></script>
 </body>
 
 </html>

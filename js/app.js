@@ -7,7 +7,7 @@ const DB = {
   open() {
     return new Promise((resolve, reject) => {
       if (this.db) return resolve(this.db);
-      const req = indexedDB.open("PaperDashDB", 5);
+      const req = indexedDB.open("PaperDashDB", 6);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("papers")) {
@@ -27,6 +27,9 @@ const DB = {
         }
         if (!db.objectStoreNames.contains("board_assets")) {
           db.createObjectStore("board_assets", { keyPath: "asset_id" });
+        }
+        if (!db.objectStoreNames.contains("kanbans")) {
+          db.createObjectStore("kanbans", { keyPath: "kanban_id" });
         }
       };
       req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
@@ -68,7 +71,10 @@ const DB = {
   getBoard(boardId) { return this._tx("boards", "readonly", s => s.get(boardId)); },
   saveBoard(record) { return this._tx("boards", "readwrite", s => s.put(record)); },
   getBoardAsset(assetId) { return this._tx("board_assets", "readonly", s => s.get(assetId)); },
-  saveBoardAsset(record) { return this._tx("board_assets", "readwrite", s => s.put(record)); }
+  saveBoardAsset(record) { return this._tx("board_assets", "readwrite", s => s.put(record)); },
+  getKanban(kanbanId) { return this._tx("kanbans", "readonly", s => s.get(kanbanId)); },
+  saveKanban(record) { return this._tx("kanbans", "readwrite", s => s.put(record)); },
+  deleteKanban(kanbanId) { return this._tx("kanbans", "readwrite", s => s.delete(kanbanId)); }
 };
 
 /* =========================================================================
@@ -136,6 +142,7 @@ const APP = {
   editingHighlightId: null,
   editingHighlightColor: "yellow",
   boardMemory: {},
+  kanbanMemory: {},
   progressAnim: {
     rafId: null,
     paperId: null,
@@ -189,6 +196,12 @@ const MODULES = [
     label: "Lousa",
     short: "Lousa",
     icon: `<rect stroke="none" x="4" y="4" width="7" height="7" rx="1.5" fill="currentColor" fill-opacity="0.26"/><rect stroke="none" x="14" y="13" width="6" height="7" rx="1.5" fill="currentColor" fill-opacity="0.4"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h5a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 13a1 1 0 011-1h4a1 1 0 011 1v6a1 1 0 01-1 1h-4a1 1 0 01-1-1v-6zM11 7h4a2 2 0 012 2v3"/>`
+  },
+  {
+    id: "kanban",
+    label: "Quadro",
+    short: "Quadro",
+    icon: `<rect stroke="none" x="3.5" y="4" width="4.5" height="14" rx="1.2" fill="currentColor" fill-opacity="0.24"/><rect stroke="none" x="9.75" y="4" width="4.5" height="9.5" rx="1.2" fill="currentColor" fill-opacity="0.34"/><rect stroke="none" x="16" y="4" width="4.5" height="12" rx="1.2" fill="currentColor" fill-opacity="0.44"/><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 4h2.5a1 1 0 011 1v12a1 1 0 01-1 1H4.5a1 1 0 01-1-1V5a1 1 0 011-1zm6.25 0h2.5a1 1 0 011 1v7.5a1 1 0 01-1 1h-2.5a1 1 0 01-1-1V5a1 1 0 011-1zm6.25 0h2.5a1 1 0 011 1v10a1 1 0 01-1 1H17a1 1 0 01-1-1V5a1 1 0 011-1z"/>`
   },
   {
     id: "pdf",
@@ -896,6 +909,23 @@ async function processImport() {
         }
       }
 
+      if (parsed.kanban && typeof parsed.kanban === "object") {
+        const kanbanRecord = {
+          kanban_id: boardId,
+          updated_at: parsed.kanban.updated_at || new Date().toISOString(),
+          labels: Array.isArray(parsed.kanban.labels) ? parsed.kanban.labels : [],
+          lists: Array.isArray(parsed.kanban.lists) ? parsed.kanban.lists : [],
+          cards: Array.isArray(parsed.kanban.cards) ? parsed.kanban.cards : []
+        };
+        APP.kanbanMemory[boardId] = kanbanRecord;
+        if (DB.available) {
+          await DB.saveKanban(kanbanRecord);
+        }
+        if (kanbanRecord.cards.length) {
+          restoredItems.push("Quadro do documento restaurado");
+        }
+      }
+
       const pdfAnnList = Array.isArray(parsed.pdf_annotations)
         ? parsed.pdf_annotations
         : (parsed.pdf_annotations && typeof parsed.pdf_annotations === "object" ? [parsed.pdf_annotations] : []);
@@ -930,6 +960,7 @@ async function processImport() {
         APP.currentPaper = parsed.paper_data;
         APP.currentUserState = parsed.user_state || defaultUserState(paperId);
         await BoardEditor.loadForCurrentContext();
+  if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
         renderHeader();
         renderNavigation();
         renderActiveModule();
@@ -1054,6 +1085,27 @@ async function exportCurrentBackup() {
     ];
   }
 
+  let kanbanRec = (typeof KanbanBoard !== "undefined" && KanbanBoard.kanban?.kanban_id === boardId)
+    ? KanbanBoard.kanban
+    : (APP.kanbanMemory[boardId] || null);
+  if (!kanbanRec && DB.available) {
+    try {
+      kanbanRec = await DB.getKanban(boardId);
+    } catch (err) {
+      console.warn("Aviso ao ler quadro para backup:", err);
+    }
+  }
+  const hasKanbanContent = !!(kanbanRec && (
+    (kanbanRec.cards && kanbanRec.cards.length) ||
+    (kanbanRec.lists && kanbanRec.lists.length && (
+      kanbanRec.lists.length !== 4 ||
+      kanbanRec.lists.some((l, idx) => l.title !== ["A Fazer", "Estudando", "Revisar", "Concluído"][idx])
+    ))
+  ));
+  if (hasKanbanContent) {
+    payload.kanban = JSON.parse(JSON.stringify(kanbanRec));
+  }
+
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1066,6 +1118,7 @@ async function exportCurrentBackup() {
 
   const extras = ["documento", "seu progresso"];
   if (hasBoardContent) extras.push("lousa");
+  if (hasKanbanContent) extras.push("quadro");
   if (payload.pdf_annotations?.length) extras.push("marcações do PDF");
   showToast(`Backup .json exportado (${extras.join(", ")}).`, "success");
 }
@@ -1126,6 +1179,7 @@ function setEmptyWorkspace() {
   APP.currentUserState = null;
   localStorage.removeItem("paperdash-last-paper");
   BoardEditor.loadForCurrentContext();
+  if (typeof KanbanBoard !== "undefined") KanbanBoard.loadForCurrentContext();
   renderHeader();
   renderNavigation();
   renderActiveModule();
@@ -1135,9 +1189,11 @@ function confirmDeletePaper(paperId, title) {
   document.getElementById("confirm-modal-text").textContent = `Tem certeza que deseja excluir "${title}" e todas as suas anotações locais deste dispositivo?`;
   const btn = document.getElementById("confirm-modal-btn");
   btn.onclick = async () => {
+    delete APP.kanbanMemory[`paper:${paperId}`];
     if (DB.available) {
       await DB.deletePaper(paperId);
       await DB.deleteUserState(paperId);
+      try { await DB.deleteKanban(`paper:${paperId}`); } catch (e) { console.warn(e); }
       closeModal("confirm-modal");
       const remaining = await DB.getAllPapers();
       if (remaining.length) {
@@ -1210,7 +1266,7 @@ function renderNavigation() {
   const visibleModules = MODULES.filter(m => !isNavTabHidden(m.id));
 
   desktop.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button onclick="switchTab('${m.id}')" title="${m.label}" aria-label="${m.label}" class="relative w-full flex items-center px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
@@ -1227,7 +1283,7 @@ function renderNavigation() {
   }
 
   mobile.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button onclick="switchTab('${m.id}')" class="flex flex-col items-center justify-center py-1 rounded-lg transition-all duration-200 ${active ? 'text-brand-600 dark:text-brand-400 font-semibold' : enabled ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-600'}">
@@ -1438,6 +1494,12 @@ function renderActiveModule() {
   if (APP.activeTab === "board") {
     syncPdfLayout();
     BoardEditor.renderWorkspace();
+    return;
+  }
+
+  if (APP.activeTab === "kanban") {
+    syncPdfLayout();
+    if (typeof KanbanBoard !== "undefined") KanbanBoard.renderWorkspace();
     return;
   }
 
@@ -5781,6 +5843,7 @@ async function loadPaperById(paperId) {
   APP.currentUserState = state;
   localStorage.setItem("paperdash-last-paper", paperId);
   await BoardEditor.loadForCurrentContext();
+  if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
   renderHeader();
   renderNavigation();
   renderActiveModule();
