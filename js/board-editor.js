@@ -3042,7 +3042,7 @@ const BoardEditor = {
     const single = this.getSingleSelected();
     const handleNodeId = single?.kind === "node" && this.editingNodeId !== single.id ? single.id : null;
 
-    document.querySelectorAll("#board-nodes [data-node-id]").forEach(el => {
+    document.querySelectorAll("#board-nodes > .board-node[data-node-id]").forEach(el => {
       const id = el.dataset.nodeId;
       const isSel = this.isItemSelected("node", id);
       el.classList.toggle("is-selected", isSel);
@@ -3176,16 +3176,19 @@ const BoardEditor = {
       it.endWy = wp.y;
       this.updateMarqueeVisual(it);
       const hits = this.evaluateMarqueeSelection(it.startWx, it.startWy, it.endWx, it.endWy);
+      let nextSelection = hits;
       if (it.additive) {
-        const merged = [...it.baseSelection];
+        nextSelection = [...it.baseSelection];
         for (const h of hits) {
-          if (!merged.some(m => m.kind === h.kind && m.id === h.id)) merged.push(h);
+          if (!nextSelection.some(m => m.kind === h.kind && m.id === h.id)) nextSelection.push(h);
         }
-        this.selectedItems = merged;
-      } else {
-        this.selectedItems = hits;
       }
-      this.syncSelectionDOMClasses();
+      const changed = nextSelection.length !== this.selectedItems.length
+        || nextSelection.some((s, i) => s.kind !== this.selectedItems[i].kind || s.id !== this.selectedItems[i].id);
+      if (changed) {
+        this.selectedItems = nextSelection;
+        this.syncSelectionDOMClasses();
+      }
       return;
     }
 
