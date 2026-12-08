@@ -4639,19 +4639,20 @@ function renderAppSettingsOptions() {
           ${MODULES.map(m => {
       const visible = !hiddenTabs.has(m.id);
       return `
-              <div class="flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-                <div class="flex items-center gap-2.5 min-w-0">
+              <button type="button" role="switch" aria-checked="${visible}" aria-label="${visible ? 'Ocultar' : 'Mostrar'} ${escapeHtml(m.label)}"
+                onclick="toggleHiddenNavTab('${m.id}')"
+                class="w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 cursor-pointer transition">
+                <div class="flex items-center gap-2.5 min-w-0 pointer-events-none">
                   <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${visible ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200' : 'bg-slate-100/60 dark:bg-slate-800/40 text-slate-400 dark:text-slate-600'}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
                   </span>
                   <span class="text-xs font-medium truncate ${visible ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500 line-through'}">${escapeHtml(m.label)}</span>
                 </div>
-                <button type="button" role="switch" aria-checked="${visible}" aria-label="${visible ? 'Ocultar' : 'Mostrar'} ${escapeHtml(m.label)}"
-                  onclick="toggleHiddenNavTab('${m.id}')"
-                  class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ${visible ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
-                  <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${visible ? 'translate-x-4' : 'translate-x-0'}"></span>
-                </button>
-              </div>
+                <span aria-hidden="true"
+                  class="pointer-events-none relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-transparent transition-colors duration-200 ${visible ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
+                  <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${visible ? 'translate-x-4' : 'translate-x-0'}"></span>
+                </span>
+              </button>
             `;
     }).join("")}
         </div>
