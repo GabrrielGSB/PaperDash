@@ -11,10 +11,12 @@ const GDriveSync = {
   expiresAt: 0,
   user: null,
   folderId: null,
+  folderStack: [],
   files: [],
   busy: false,
   busyMessage: "",
   configOpen: false,
+  newFolderOpen: false,
   errorMessage: "",
   tokenClient: null,
   _tokenClientForId: null,
@@ -174,7 +176,9 @@ const GDriveSync = {
     this.expiresAt = 0;
     this.user = null;
     this.folderId = null;
+    this.folderStack = [];
     this.files = [];
+    this.newFolderOpen = false;
     this.errorMessage = "";
     if (token && window.google?.accounts?.oauth2?.revoke) {
       try {
@@ -259,41 +263,155 @@ const GDriveSync = {
     return this.folderId;
   },
 
-  async fetchFolderFiles() {
-    const folderId = await this.ensureAppFolder();
+  async getCurrentFolderId() {
+    if (this.folderStack.length) {
+      return this.folderStack[this.folderStack.length - 1].id;
+    }
+    return this.ensureAppFolder();
+  },
+
+  getCurrentFolderPathLabel() {
+    if (!this.folderStack.length) return `${this.FOLDER_NAME}/`;
+    return `${this.FOLDER_NAME}/${this.folderStack.map(f => f.name).join("/")}/`;
+  },
+
+  async fetchFolderFiles(targetFolderId = null) {
+    const folderId = targetFolderId || await this.getCurrentFolderId();
     const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
     const res = await this.apiFetch(
-      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,size,modifiedTime)&orderBy=modifiedTime desc&pageSize=100`
+      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,size,modifiedTime)&orderBy=folder,modifiedTime desc&pageSize=200`
     );
     const data = await res.json();
-    return Array.isArray(data.files) ? data.files : [];
+    const list = Array.isArray(data.files) ? data.files : [];
+    return list.sort((a, b) => {
+      const aFolder = a.mimeType === "application/vnd.google-apps.folder" ? 0 : 1;
+      const bFolder = b.mimeType === "application/vnd.google-apps.folder" ? 0 : 1;
+      if (aFolder !== bFolder) return aFolder - bFolder;
+      return String(b.modifiedTime || "").localeCompare(String(a.modifiedTime || ""));
+    });
   },
 
   async refreshFileList() {
     if (!this.isConnected()) return;
     this.errorMessage = "";
-    this.setBusy(true, "Atualizando arquivos da pasta PaperDash/...");
+    this.setBusy(true, `Atualizando arquivos de ${this.getCurrentFolderPathLabel()}...`);
     try {
       this.files = await this.fetchFolderFiles();
     } catch (err) {
+      if (this.folderStack.length) {
+        this.folderStack = [];
+        try {
+          this.files = await this.fetchFolderFiles();
+          showToast("Subpasta não encontrada; retornando para PaperDash/.", "info");
+          return;
+        } catch (innerErr) {
+          this.errorMessage = innerErr?.message || "Erro ao listar arquivos.";
+          return;
+        }
+      }
       this.errorMessage = err?.message || "Erro ao listar arquivos.";
     } finally {
       this.setBusy(false);
     }
   },
 
-  async findFileInFolder(fileName) {
-    const folderId = await this.ensureAppFolder();
+  async openSubfolder(folderId, folderName) {
+    if (!folderId || this.busy) return;
+    this.newFolderOpen = false;
+    this.folderStack.push({ id: folderId, name: folderName || "Subpasta" });
+    await this.refreshFileList();
+  },
+
+  async navigateToBreadcrumb(index) {
+    if (this.busy) return;
+    this.newFolderOpen = false;
+    if (index < 0) {
+      this.folderStack = [];
+    } else {
+      this.folderStack = this.folderStack.slice(0, index + 1);
+    }
+    await this.refreshFileList();
+  },
+
+  async navigateUpFolder() {
+    if (this.busy || !this.folderStack.length) return;
+    this.newFolderOpen = false;
+    this.folderStack = this.folderStack.slice(0, -1);
+    await this.refreshFileList();
+  },
+
+  toggleNewFolderForm(forceOpen = null) {
+    this.newFolderOpen = typeof forceOpen === "boolean" ? forceOpen : !this.newFolderOpen;
+    this.renderModal();
+    if (this.newFolderOpen) {
+      setTimeout(() => {
+        const inp = document.getElementById("gdrive-new-folder-input");
+        inp?.focus();
+      }, 20);
+    }
+  },
+
+  async createSubfolderFromInput() {
+    const inp = document.getElementById("gdrive-new-folder-input");
+    const rawName = (inp?.value || "").trim();
+    if (!rawName) {
+      showToast("Informe um nome para a subpasta.", "info");
+      inp?.focus();
+      return;
+    }
+    await this.createSubfolder(rawName);
+  },
+
+  async createSubfolder(folderName) {
+    const cleanName = String(folderName || "").trim();
+    if (!cleanName) return;
+    this.errorMessage = "";
+    this.setBusy(true, `Criando subpasta "${cleanName}"...`);
+    try {
+      const parentId = await this.getCurrentFolderId();
+      const safeName = cleanName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+      const q = encodeURIComponent(
+        `'${parentId}' in parents and name = '${safeName}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+      );
+      const checkRes = await this.apiFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`);
+      const checkData = await checkRes.json();
+      if (Array.isArray(checkData.files) && checkData.files.length) {
+        showToast(`A subpasta "${cleanName}" já existe neste diretório.`, "info");
+        return;
+      }
+
+      await this.apiFetch("https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType,modifiedTime", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: cleanName,
+          mimeType: "application/vnd.google-apps.folder",
+          parents: [parentId]
+        })
+      });
+      this.newFolderOpen = false;
+      this.files = await this.fetchFolderFiles(parentId);
+      showToast(`Subpasta "${cleanName}" criada em ${this.getCurrentFolderPathLabel()}.`, "success");
+    } catch (err) {
+      this.errorMessage = err?.message || "Erro ao criar subpasta no Drive.";
+      showToast(this.errorMessage, "error");
+    } finally {
+      this.setBusy(false);
+    }
+  },
+
+  async findFileInFolder(fileName, targetFolderId = null) {
+    const folderId = targetFolderId || await this.getCurrentFolderId();
     const safeName = fileName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-    const q = encodeURIComponent(`'${folderId}' in parents and name = '${safeName}' and trashed = false`);
+    const q = encodeURIComponent(`'${folderId}' in parents and name = '${safeName}' and mimeType != 'application/vnd.google-apps.folder' and trashed = false`);
     const res = await this.apiFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=5`);
     const data = await res.json();
     return (Array.isArray(data.files) && data.files.length) ? data.files[0] : null;
   },
 
-  async uploadOrUpdateFile(fileName, mimeType, contentBlob) {
-    const folderId = await this.ensureAppFolder();
-    const existing = await this.findFileInFolder(fileName);
+  async uploadOrUpdateFile(fileName, mimeType, contentBlob, targetFolderId = null) {
+    const folderId = targetFolderId || await this.getCurrentFolderId();
+    const existing = await this.findFileInFolder(fileName, folderId);
 
     const metadata = existing
       ? { name: fileName }
@@ -342,10 +460,11 @@ const GDriveSync = {
       }
 
       this.files = await this.fetchFolderFiles();
+      const pathLbl = this.getCurrentFolderPathLabel();
       showToast(
         pdfUploadedName
-          ? `Backup e PDF "${pdfUploadedName}" salvos no Drive.`
-          : `Backup "${jsonName}" salvo no Drive.`,
+          ? `Backup e PDF "${pdfUploadedName}" salvos em ${pathLbl} no Drive.`
+          : `Backup "${jsonName}" salvo em ${pathLbl} no Drive.`,
         "success"
       );
     } catch (err) {
@@ -367,7 +486,7 @@ const GDriveSync = {
     try {
       await this.uploadOrUpdateFile(pdfName, "application/pdf", new Blob([APP.currentPdfRecord.data], { type: "application/pdf" }));
       this.files = await this.fetchFolderFiles();
-      showToast(`PDF "${pdfName}" salvo na pasta PaperDash/ do Drive.`, "success");
+      showToast(`PDF "${pdfName}" salvo em ${this.getCurrentFolderPathLabel()} no Drive.`, "success");
     } catch (err) {
       this.errorMessage = err?.message || "Erro ao enviar PDF para o Drive.";
       showToast(this.errorMessage, "error");
@@ -400,7 +519,7 @@ const GDriveSync = {
         sent++;
       }
       this.files = await this.fetchFolderFiles();
-      showToast(`${sent} backup(s) enviado(s) para a pasta PaperDash/ no Drive.`, "success");
+      showToast(`${sent} backup(s) enviado(s) para ${this.getCurrentFolderPathLabel()} no Drive.`, "success");
     } catch (err) {
       this.errorMessage = err?.message || "Erro ao enviar biblioteca para o Drive.";
       showToast(this.errorMessage, "error");
@@ -475,11 +594,13 @@ const GDriveSync = {
     }
   },
 
-  promptDeleteFile(fileId, fileName) {
+  promptDeleteFile(fileId, fileName, isFolder = false) {
     const textEl = document.getElementById("confirm-modal-text");
     const btn = document.getElementById("confirm-modal-btn");
     if (textEl && btn) {
-      textEl.textContent = `Excluir "${fileName}" da pasta PaperDash/ no seu Google Drive?`;
+      textEl.textContent = isFolder
+        ? `Excluir a subpasta "${fileName}" e todo o conteúdo dentro dela no Google Drive?`
+        : `Excluir "${fileName}" de ${this.getCurrentFolderPathLabel()} no seu Google Drive?`;
       btn.onclick = async () => {
         closeModal("confirm-modal");
         await this.executeDeleteFile(fileId, fileName);
@@ -567,20 +688,45 @@ const GDriveSync = {
     const hasPdf = !!APP.currentPdfRecord?.data;
     const isFileProto = this.isFileProtocol();
 
+    const currentPathLabel = this.getCurrentFolderPathLabel();
+
     const filesHtml = this.files.length
       ? this.files.map(f => {
-        const isPdf = f.mimeType === "application/pdf" || (f.name || "").toLowerCase().endsWith(".pdf");
-        const sizeTxt = this.formatBytes(f.size);
+        const isFolder = f.mimeType === "application/vnd.google-apps.folder";
+        const isPdf = !isFolder && (f.mimeType === "application/pdf" || (f.name || "").toLowerCase().endsWith(".pdf"));
+        const sizeTxt = isFolder ? "" : this.formatBytes(f.size);
         const dateTxt = this.formatDate(f.modifiedTime);
-        const metaTxt = [isPdf ? "PDF" : "Backup JSON", sizeTxt, dateTxt].filter(Boolean).join(" • ");
+        const metaTxt = [isFolder ? "Subpasta" : (isPdf ? "PDF" : "Backup JSON"), sizeTxt, dateTxt].filter(Boolean).join(" • ");
         return `
             <div class="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(f.name)}</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(metaTxt)}</div>
-              </div>
+              ${isFolder ? `
+                <button type="button" ${this.busy ? "disabled" : ""}
+                  onclick="GDriveSync.openSubfolder('${escapeHtml(f.id)}', '${escapeHtml(f.name)}')"
+                  class="min-w-0 flex items-center gap-2.5 text-left group flex-1">
+                  <span class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/70 flex items-center justify-center shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                    </svg>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 dark:group-hover:text-brand-400 truncate transition">${escapeHtml(f.name)}</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(metaTxt)}</div>
+                  </div>
+                </button>
+              ` : `
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(f.name)}</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(metaTxt)}</div>
+                </div>
+              `}
               <div class="flex items-center gap-1.5 shrink-0">
-                ${isPdf ? `
+                ${isFolder ? `
+                  <button type="button" ${this.busy ? "disabled" : ""}
+                    onclick="GDriveSync.openSubfolder('${escapeHtml(f.id)}', '${escapeHtml(f.name)}')"
+                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                    Abrir
+                  </button>
+                ` : isPdf ? `
                   <button type="button" ${this.busy ? "disabled" : ""}
                     onclick="GDriveSync.openPdfFromDrive('${escapeHtml(f.id)}', '${escapeHtml(f.name)}')"
                     class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">
@@ -594,7 +740,7 @@ const GDriveSync = {
                   </button>
                 `}
                 <button type="button" ${this.busy ? "disabled" : ""}
-                  onclick="GDriveSync.promptDeleteFile('${escapeHtml(f.id)}', '${escapeHtml(f.name)}')"
+                  onclick="GDriveSync.promptDeleteFile('${escapeHtml(f.id)}', '${escapeHtml(f.name)}', ${isFolder ? 'true' : 'false'})"
                   title="Excluir do Google Drive"
                   class="px-2 py-1.5 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
                   Excluir
@@ -603,7 +749,28 @@ const GDriveSync = {
             </div>
           `;
       }).join("")
-      : `<div class="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">Nenhum arquivo encontrado na pasta <strong>PaperDash/</strong> do seu Drive.</div>`;
+      : `<div class="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">Nenhum arquivo ou subpasta encontrado em <strong>${escapeHtml(currentPathLabel)}</strong>.</div>`;
+
+    const breadcrumbsHtml = `
+      <div class="flex flex-wrap items-center gap-1 text-xs">
+        <button type="button" ${this.busy || !this.folderStack.length ? "disabled" : ""}
+          onclick="GDriveSync.navigateToBreadcrumb(-1)"
+          class="font-semibold ${this.folderStack.length ? "text-brand-600 dark:text-brand-400 hover:underline" : "text-slate-700 dark:text-slate-200 cursor-default"}">
+          ${escapeHtml(this.FOLDER_NAME)}/
+        </button>
+        ${this.folderStack.map((crumb, idx) => {
+          const isLast = idx === this.folderStack.length - 1;
+          return `
+            <span class="text-slate-400">/</span>
+            <button type="button" ${this.busy || isLast ? "disabled" : ""}
+              onclick="GDriveSync.navigateToBreadcrumb(${idx})"
+              class="font-semibold truncate max-w-[140px] ${isLast ? "text-slate-800 dark:text-slate-100 cursor-default" : "text-brand-600 dark:text-brand-400 hover:underline"}">
+              ${escapeHtml(crumb.name)}
+            </button>
+          `;
+        }).join("")}
+      </div>
+    `;
 
     body.innerHTML = `
       ${isFileProto ? `
@@ -628,7 +795,7 @@ const GDriveSync = {
           </div>
           <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
             ${connected
-              ? `${escapeHtml(this.user?.displayName || "Conta Google")}${this.user?.emailAddress ? ` (${escapeHtml(this.user.emailAddress)})` : ""} • Pasta: PaperDash/`
+              ? `${escapeHtml(this.user?.displayName || "Conta Google")}${this.user?.emailAddress ? ` (${escapeHtml(this.user.emailAddress)})` : ""} • Pasta: ${escapeHtml(currentPathLabel)}`
               : (clientId ? "Clique em Conectar para autorizar acesso apenas à pasta PaperDash/." : "Informe seu Client ID OAuth para habilitar a conexão.")}
           </div>
         </div>
@@ -687,7 +854,10 @@ const GDriveSync = {
 
       ${connected ? `
         <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Enviar para a nuvem</div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Enviar para a nuvem</div>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-full">Destino: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(currentPathLabel)}</strong></span>
+          </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" ${!hasPaper || this.busy ? "disabled" : ""} onclick="GDriveSync.uploadCurrentBackup()"
               class="px-3 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition ${!hasPaper ? "opacity-50" : ""}">
@@ -712,15 +882,50 @@ const GDriveSync = {
         </div>
 
         <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Arquivos na pasta PaperDash/ (${this.files.length})
-            </span>
-            <button type="button" ${this.busy ? "disabled" : ""} onclick="GDriveSync.refreshFileList()"
-              class="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline">
-              Atualizar lista
-            </button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              ${this.folderStack.length ? `
+                <button type="button" ${this.busy ? "disabled" : ""} onclick="GDriveSync.navigateUpFolder()"
+                  title="Voltar para a pasta anterior"
+                  class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0">
+                  ← Voltar
+                </button>
+              ` : ""}
+              ${breadcrumbsHtml}
+              <span class="text-[11px] text-slate-400 tabular-nums">(${this.files.length})</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" ${this.busy ? "disabled" : ""} onclick="GDriveSync.toggleNewFolderForm()"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span>Nova subpasta</span>
+              </button>
+              <button type="button" ${this.busy ? "disabled" : ""} onclick="GDriveSync.refreshFileList()"
+                class="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline">
+                Atualizar lista
+              </button>
+            </div>
           </div>
+
+          ${this.newFolderOpen ? `
+            <div class="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
+              <input id="gdrive-new-folder-input" type="text"
+                placeholder="Nome da subpasta (ex.: Transformers)"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();GDriveSync.createSubfolderFromInput();}else if(event.key==='Escape'){event.preventDefault();GDriveSync.toggleNewFolderForm(false);}"
+                class="flex-1 min-w-[160px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+              <button type="button" ${this.busy ? "disabled" : ""} onclick="GDriveSync.createSubfolderFromInput()"
+                class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">
+                Criar
+              </button>
+              <button type="button" ${this.busy ? "disabled" : ""} onclick="GDriveSync.toggleNewFolderForm(false)"
+                class="px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">
+                Cancelar
+              </button>
+            </div>
+          ` : ""}
+
           <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
             ${filesHtml}
           </div>
