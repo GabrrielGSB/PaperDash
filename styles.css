@@ -124,27 +124,31 @@
 /* ==================== MENU LATERAL RETRÁTIL (DESKTOP) ==================== */
 #desktop-sidebar {
   width: 190px;
-  transition:
-    width 0.8s cubic-bezier(0.22, 1, 0.36, 1),
-    padding-left 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    padding-right 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  padding-left: 8px;
+  padding-right: 8px;
+  transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
 }
 
 #desktop-sidebar[data-collapsed="true"] {
   width: 58px;
-  padding-left: 8px;
-  padding-right: 8px;
 }
 
 #desktop-sidebar[data-collapsed="true"] #sidebar-toggle-btn {
   width: 100%;
 }
 
-#desktop-sidebar[data-collapsed="true"] #desktop-nav button {
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
+#desktop-nav button[data-nav-tab-id] {
+  justify-content: flex-start;
+  padding-left: 6.5px;
+  padding-right: 10px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#desktop-sidebar[data-collapsed="true"] #desktop-nav button[data-nav-tab-id] {
+  justify-content: flex-start;
+  padding-left: 6.5px;
+  padding-right: 6.5px;
 }
 
 #desktop-sidebar .sidebar-label {
@@ -2389,4 +2393,58 @@ html.dark #header-gdrive-btn[data-connected="true"] {
 html.dark #header-gdrive-btn[data-connected="true"] .gdrive-outline {
   stroke: #ffffff;
   stroke-opacity: 0.28;
+}
+
+/* Reordenação drag-and-drop dos botões do menu lateral esquerdo */
+#desktop-nav button.is-nav-dragging {
+  display: none !important;
+}
+
+.nav-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding-left: 6.5px;
+  padding-right: 10px;
+  justify-content: flex-start;
+  pointer-events: none;
+  z-index: 80;
+  will-change: transform;
+  transition: none !important;
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.22);
+  opacity: 0.96;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  border-radius: 0.75rem;
+}
+
+html.dark .nav-drag-ghost {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(129, 140, 248, 0.4);
+  box-shadow: 0 14px 30px rgba(2, 6, 23, 0.55);
+}
+
+.nav-drag-ghost[data-collapsed="true"] {
+  justify-content: flex-start;
+  padding-left: 6.5px;
+  padding-right: 6.5px;
+}
+
+.nav-drag-ghost[data-collapsed="true"] .sidebar-label {
+  display: none;
+}
+
+.nav-drop-placeholder {
+  border-radius: 0.75rem;
+  border: 2px dashed #6366f1;
+  background: rgba(99, 102, 241, 0.12);
+  flex-shrink: 0;
+}
+
+body.nav-dragging-active,
+body.nav-dragging-active * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  cursor: grabbing !important;
 }

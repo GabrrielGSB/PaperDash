@@ -1256,6 +1256,42 @@ function confirmDeletePaper(paperId, title) {
 /* =========================================================================
    7. RENDERIZAÇÃO DA INTERFACE (CABEÇALHO, NAVEGAÇÃO, ESTADO VAZIO & 6 MÓDULOS)
 ========================================================================= */
+function getNavTabOrder() {
+  const defaultIds = MODULES.map(m => m.id);
+  const validIds = new Set(defaultIds);
+  try {
+    const raw = localStorage.getItem("paperdash-nav-tab-order");
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return defaultIds;
+    const seen = new Set();
+    const clean = [];
+    for (const id of parsed) {
+      if (validIds.has(id) && !seen.has(id)) {
+        seen.add(id);
+        clean.push(id);
+      }
+    }
+    for (const id of defaultIds) {
+      if (!seen.has(id)) clean.push(id);
+    }
+    return clean;
+  } catch (e) {
+    return defaultIds;
+  }
+}
+
+function saveNavTabOrder(orderIds) {
+  try {
+    localStorage.setItem("paperdash-nav-tab-order", JSON.stringify(orderIds));
+  } catch (e) { }
+}
+
+function getOrderedModules() {
+  const order = getNavTabOrder();
+  const byId = new Map(MODULES.map(m => [m.id, m]));
+  return order.map(id => byId.get(id)).filter(Boolean);
+}
+
 function getHiddenNavTabs() {
   try {
     const raw = localStorage.getItem("paperdash-hidden-nav-tabs");
@@ -1288,7 +1324,8 @@ function toggleHiddenNavTab(tabId) {
     localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(Array.from(hidden)));
   } catch (e) { }
 
-  const visibleModules = MODULES.filter(m => !hidden.has(m.id));
+  const orderedModules = getOrderedModules();
+  const visibleModules = orderedModules.filter(m => !hidden.has(m.id));
   if (hidden.has(APP.lastStudyTab)) {
     const fallbackStudy = visibleModules.find(m => m.id !== "pdf") || visibleModules[0];
     if (fallbackStudy) APP.lastStudyTab = fallbackStudy.id;
@@ -1305,13 +1342,13 @@ function renderNavigation() {
   const desktop = document.getElementById("desktop-nav");
   const mobile = document.getElementById("mobile-nav");
   const hasPaper = !!APP.currentPaper;
-  const visibleModules = MODULES.filter(m => !isNavTabHidden(m.id));
+  const visibleModules = getOrderedModules().filter(m => !isNavTabHidden(m.id));
 
   desktop.innerHTML = visibleModules.map(m => {
     const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban";
     const active = enabled && APP.activeTab === m.id;
     return `
-      <button onclick="switchTab('${m.id}')" title="${m.label}" aria-label="${m.label}" class="relative w-full flex items-center px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
+      <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
         <span class="nav-icon-3d" data-active="${active ? 'true' : 'false'}">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
         </span>
@@ -1657,7 +1694,178 @@ function triggerTabEnterAnim(el) {
   el._tabEnterTimer = setTimeout(() => el.classList.remove("tab-panel-enter"), 380);
 }
 
+let _navDragState = null;
+let _navPressTimer = null;
+let _navDragSuppressClickUntil = 0;
+
+function cancelNavPendingPress() {
+  if (_navPressTimer) {
+    clearTimeout(_navPressTimer);
+    _navPressTimer = null;
+  }
+}
+
+function setNavGhostPos(st, clientX, clientY) {
+  if (!st?.ghostEl) return;
+  const x = clientX - st.offsetX;
+  const y = clientY - st.offsetY;
+  st.ghostEl.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+}
+
+function activateNavDrag(st, clientX, clientY) {
+  cancelNavPendingPress();
+  if (!st || st.active) return;
+  st.active = true;
+
+  const ghost = st.sourceEl.cloneNode(true);
+  ghost.removeAttribute("onclick");
+  ghost.classList.add("nav-drag-ghost");
+  const sidebar = document.getElementById("desktop-sidebar");
+  if (sidebar?.dataset.collapsed === "true") {
+    ghost.dataset.collapsed = "true";
+  }
+  ghost.style.width = `${st.width}px`;
+  ghost.style.height = `${st.height}px`;
+  document.body.appendChild(ghost);
+  st.ghostEl = ghost;
+  setNavGhostPos(st, clientX, clientY);
+
+  const placeholder = document.createElement("div");
+  placeholder.className = "nav-drop-placeholder";
+  placeholder.style.height = `${Math.max(32, st.height)}px`;
+  st.placeholderEl = placeholder;
+
+  st.sourceEl.classList.add("is-nav-dragging");
+  st.sourceEl.parentNode.insertBefore(placeholder, st.sourceEl.nextSibling);
+  document.body.classList.add("nav-dragging-active");
+
+  const nav = document.getElementById("desktop-nav");
+  try { nav?.setPointerCapture(st.pointerId); } catch (_) { }
+}
+
+function initDesktopNavDrag() {
+  if (window._desktopNavDragBound) return;
+  window._desktopNavDragBound = true;
+
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const btn = e.target.closest("#desktop-nav button[data-nav-tab-id]");
+    if (!btn) return;
+    cancelNavPendingPress();
+    const rect = btn.getBoundingClientRect();
+    const candidate = {
+      id: btn.dataset.navTabId,
+      sourceEl: btn,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+      active: false,
+      ghostEl: null,
+      placeholderEl: null
+    };
+    _navDragState = candidate;
+    _navPressTimer = setTimeout(() => {
+      if (_navDragState && _navDragState.pointerId === e.pointerId && !_navDragState.active) {
+        activateNavDrag(_navDragState, _navDragState.lastX, _navDragState.lastY);
+      }
+    }, 210);
+  });
+
+  document.addEventListener("pointermove", (e) => {
+    const st = _navDragState;
+    if (!st || e.pointerId !== st.pointerId) return;
+    st.lastX = e.clientX;
+    st.lastY = e.clientY;
+    const dist = Math.hypot(e.clientX - st.startX, e.clientY - st.startY);
+    if (!st.active) {
+      if (st.pointerType === "mouse") {
+        if (dist < 6) return;
+        activateNavDrag(st, e.clientX, e.clientY);
+      } else if (dist > 12) {
+        cancelNavPendingPress();
+        _navDragState = null;
+        return;
+      } else {
+        return;
+      }
+    }
+
+    setNavGhostPos(st, e.clientX, e.clientY);
+
+    const nav = document.getElementById("desktop-nav");
+    if (!nav || !st.placeholderEl) return;
+    const siblings = Array.from(nav.querySelectorAll("button[data-nav-tab-id]")).filter(el => el !== st.sourceEl);
+    let insertBeforeEl = null;
+    for (const sib of siblings) {
+      const r = sib.getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) {
+        insertBeforeEl = sib;
+        break;
+      }
+    }
+    if (insertBeforeEl) {
+      if (st.placeholderEl.nextSibling !== insertBeforeEl) {
+        nav.insertBefore(st.placeholderEl, insertBeforeEl);
+      }
+    } else if (nav.lastElementChild !== st.placeholderEl) {
+      nav.appendChild(st.placeholderEl);
+    }
+  });
+
+  const finishNavDrag = (e, commit) => {
+    cancelNavPendingPress();
+    const st = _navDragState;
+    if (!st || (e && e.pointerId !== st.pointerId)) return;
+    _navDragState = null;
+    if (!st.active) return;
+
+    _navDragSuppressClickUntil = Date.now() + 260;
+    const nav = document.getElementById("desktop-nav");
+    let visibleOrder = null;
+    if (commit && nav && st.placeholderEl && st.placeholderEl.parentNode === nav) {
+      visibleOrder = [];
+      for (const child of Array.from(nav.children)) {
+        if (child === st.placeholderEl) {
+          visibleOrder.push(st.id);
+        } else if (child !== st.sourceEl && child.dataset?.navTabId) {
+          visibleOrder.push(child.dataset.navTabId);
+        }
+      }
+    }
+
+    st.ghostEl?.remove();
+    st.placeholderEl?.remove();
+    st.sourceEl?.classList.remove("is-nav-dragging");
+    document.body.classList.remove("nav-dragging-active");
+    try { nav?.releasePointerCapture(st.pointerId); } catch (_) { }
+
+    if (visibleOrder && visibleOrder.length) {
+      const fullOrder = getNavTabOrder();
+      const visibleSet = new Set(visibleOrder);
+      let vIdx = 0;
+      const nextOrder = fullOrder.map(id => (visibleSet.has(id) ? visibleOrder[vIdx++] : id));
+      saveNavTabOrder(nextOrder);
+      renderNavigation();
+      const settingsModal = document.getElementById("app-settings-modal");
+      if (settingsModal && !settingsModal.classList.contains("hidden")) {
+        renderAppSettingsOptions();
+      }
+    }
+  };
+
+  document.addEventListener("pointerup", (e) => finishNavDrag(e, true));
+  document.addEventListener("pointercancel", (e) => finishNavDrag(e, false));
+}
+
 function switchTab(tabId) {
+  if (Date.now() < _navDragSuppressClickUntil) return;
   if (isNavTabHidden(tabId)) {
     showToast("Esta aba está oculta nas Configurações.", "info");
     return;
@@ -3350,9 +3558,9 @@ function buildGlossaryCardsHTML() {
             <div class="flex items-center gap-1 shrink-0 relative">
               <button type="button" onclick="openGlossaryEditModal('${escapeHtml(g.id)}')"
                 title="Editar item do glossário" aria-label="Editar ${escapeHtml(g.display || g.term || 'item')}"
-                class="p-1 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
+                class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
               </button>
               ${groups.length ? `
@@ -3510,8 +3718,8 @@ function buildGlossaryHTML() {
                 <button type="button" onclick="openGlossaryGroupModal('${escapeHtml(gr.id)}')"
                   title="Editar grupo" aria-label="Editar grupo ${escapeHtml(gr.name)}"
                   class="pr-2 pl-1 py-1.5 opacity-75 hover:opacity-100 transition">
-                  <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                   </svg>
                 </button>
               </div>
@@ -4260,9 +4468,9 @@ function buildVaultHTML() {
                 <div class="flex flex-wrap items-center gap-2">
                   <button type="button" onclick="openVaultEditModal('${escapeHtml(it.id)}')"
                     title="Editar item do Cofre Técnico" aria-label="Editar ${escapeHtml(it.label || 'item')}"
-                    class="p-1 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
+                    class="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                     </svg>
                   </button>
                   ${it.proof ? `
@@ -5143,9 +5351,9 @@ function buildFlashcardsSubtab() {
                     </span>
                     <button type="button" onclick="openFlashcardEditModal('${escapeHtml(c.id)}')"
                       title="Editar flashcard" aria-label="Editar flashcard"
-                      class="p-1 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6.232-6.232a2.5 2.5 0 113.536 3.536L12.536 14.536H9V11z" />
+                      class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                       </svg>
                     </button>
                     <button type="button" onclick="toggleFlashcardArchive('${escapeHtml(c.id)}')"
@@ -6126,7 +6334,7 @@ function renderAppSettingsOptions() {
           Ícones desativados somem da barra lateral e não podem ser acessados.
         </div>
         <div class="space-y-1.5">
-          ${MODULES.map(m => {
+          ${getOrderedModules().map(m => {
       const visible = !hiddenTabs.has(m.id);
       return `
               <button type="button" role="switch" aria-checked="${visible}" aria-label="${visible ? 'Ocultar' : 'Mostrar'} ${escapeHtml(m.label)}"
@@ -6483,9 +6691,10 @@ async function loadPaperById(paperId) {
 window.addEventListener("DOMContentLoaded", async () => {
   initTheme();
   initSidebar();
+  initDesktopNavDrag();
   initHeaderCollapse();
   if (isNavTabHidden(APP.activeTab)) {
-    const firstVisible = MODULES.find(m => !isNavTabHidden(m.id));
+    const firstVisible = getOrderedModules().find(m => !isNavTabHidden(m.id));
     if (firstVisible) APP.activeTab = firstVisible.id;
   }
   const savedPdfMode = localStorage.getItem("paperdash-pdf-view-mode");
