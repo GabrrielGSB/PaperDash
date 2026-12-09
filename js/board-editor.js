@@ -1321,14 +1321,14 @@ const BoardEditor = {
           </div>
 
           <!-- Janela flutuante de configurações da Lousa -->
-          <div id="board-settings-popover" onpointerdown="event.stopPropagation()"
-            style="bottom: 7.25rem;"
+          <div id="board-settings-popover" onpointerdown="event.stopPropagation()" onwheel="event.stopPropagation()"
+            style="bottom: 7.25rem; touch-action: pan-y; overscroll-behavior: contain;"
             class="hidden absolute right-4 z-40 w-72 sm:w-80 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
           </div>
 
           <!-- Janela flutuante de JSON exclusivo da Lousa -->
-          <div id="board-json-popover" onpointerdown="event.stopPropagation()"
-            style="bottom: 4.75rem;"
+          <div id="board-json-popover" onpointerdown="event.stopPropagation()" onwheel="event.stopPropagation()"
+            style="bottom: 4.75rem; touch-action: pan-y; overscroll-behavior: contain;"
             class="hidden absolute right-4 z-40 w-72 sm:w-80 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
           </div>
 
