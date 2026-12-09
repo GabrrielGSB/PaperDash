@@ -3941,8 +3941,9 @@ function buildSectionsHTML() {
       const canReorder = deepDives.length > 1;
       return `
                         <div data-dd-card="${escapeHtml(dd.id)}" class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden transition"
-                          ${canReorder ? `draggable="true" ondragstart="onDeepDiveDragStart(event, '${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}')" ondragover="onDeepDiveDragOver(event, '${escapeHtml(sec.id)}')" ondragleave="onDeepDiveDragLeave(event)" ondrop="onDeepDiveDrop(event, '${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}')" ondragend="onDeepDiveDragEnd()"` : ""}>
-                          <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-2">
+                          ${canReorder ? `ondragover="onDeepDiveDragOver(event, '${escapeHtml(sec.id)}')" ondragleave="onDeepDiveDragLeave(event)" ondrop="onDeepDiveDrop(event, '${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}')"` : ""}>
+                          <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-2"
+                            ${canReorder ? `draggable="true" ondragstart="onDeepDiveDragStart(event, '${escapeHtml(sec.id)}', '${escapeHtml(dd.id)}')" ondragend="onDeepDiveDragEnd()"` : ""}>
                             <button type="button" onclick="toggleDeepDiveOpen('${escapeHtml(dd.id)}')" class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-800 dark:text-slate-200 py-0.5">
                               <span class="truncate">${escapeHtml(dd.title)}</span>
                             </button>
