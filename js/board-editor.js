@@ -170,9 +170,11 @@ const BoardEditor = {
   ANCHOR_RADIUS_PX: 22,
   zoomLocked: false,
   snapEnabled: false,
+  alignGuidesEnabled: true,
   bgStyle: "dots",
   settingsOpen: false,
   anchorPreviewHtml: "",
+  alignGuidesHtml: "",
   assetCache: new Map(),
   pendingImageWorldPos: null,
 
@@ -183,6 +185,9 @@ const BoardEditor = {
       const parsed = JSON.parse(raw);
       this.zoomLocked = !!parsed.zoomLocked;
       this.snapEnabled = !!parsed.snapEnabled;
+      if (typeof parsed.alignGuidesEnabled === "boolean") {
+        this.alignGuidesEnabled = parsed.alignGuidesEnabled;
+      }
       if (this.BACKGROUND_OPTIONS.some(o => o.id === parsed.bgStyle)) {
         this.bgStyle = parsed.bgStyle;
       }
@@ -198,6 +203,7 @@ const BoardEditor = {
       localStorage.setItem("paperdash-board-prefs", JSON.stringify({
         zoomLocked: this.zoomLocked,
         snapEnabled: this.snapEnabled,
+        alignGuidesEnabled: this.alignGuidesEnabled,
         bgStyle: this.bgStyle,
         snapStep: this.SNAP_STEP
       }));
@@ -1618,6 +1624,141 @@ const BoardEditor = {
     showToast(this.snapEnabled ? `Modo snap (${this.SNAP_STEP}px) ativado.` : "Modo snap desativado.", "info");
   },
 
+  toggleAlignGuides() {
+    this.alignGuidesEnabled = !this.alignGuidesEnabled;
+    this.savePrefs();
+    if (!this.alignGuidesEnabled) this.setAlignGuidesHtml("");
+    this.updateToolbarUI();
+    showToast(this.alignGuidesEnabled ? "Linhas de alinhamento ativadas." : "Linhas de alinhamento desativadas.", "info");
+  },
+
+  setAlignGuidesHtml(html) {
+    this.alignGuidesHtml = html || "";
+    const overlay = document.getElementById("board-guides-overlay");
+    if (overlay) overlay.innerHTML = this.alignGuidesHtml;
+  },
+
+  computeMoveAlignment(it, rawDx, rawDy, zoom, shiftKey) {
+    let sdx = this.snap(it.anchor.x + rawDx) - it.anchor.x;
+    let sdy = this.snap(it.anchor.y + rawDy) - it.anchor.y;
+
+    if (!this.alignGuidesEnabled || !it.origBox || !it.otherBoxes?.length) {
+      if (this.alignGuidesHtml) this.setAlignGuidesHtml("");
+      return { sdx, sdy };
+    }
+
+    if (!shiftKey && !this.snapEnabled) {
+      const tol = Math.max(3, Math.min(8, 6 / (zoom || 1)));
+      const mMinY = it.origBox.minY + sdy;
+      const mMaxY = it.origBox.maxY + sdy;
+      const mMidY = (mMinY + mMaxY) / 2;
+      const mYs = [mMinY, mMidY, mMaxY];
+
+      let bestDistY = tol + 0.001;
+      let bestDeltaY = 0;
+      for (const ob of it.otherBoxes) {
+        const oYs = [ob.minY, ob.midY, ob.maxY];
+        for (const my of mYs) {
+          for (const oy of oYs) {
+            const d = Math.abs(oy - my);
+            if (d < bestDistY) {
+              bestDistY = d;
+              bestDeltaY = oy - my;
+            }
+          }
+        }
+      }
+      if (bestDistY <= tol) {
+        sdy = Math.round(sdy + bestDeltaY);
+      }
+
+      const mMidX = (it.origBox.minX + it.origBox.maxX) / 2 + sdx;
+      let bestDistX = tol + 0.001;
+      let bestDeltaX = 0;
+      for (const ob of it.otherBoxes) {
+        const d = Math.abs(ob.midX - mMidX);
+        if (d < bestDistX) {
+          bestDistX = d;
+          bestDeltaX = ob.midX - mMidX;
+        }
+      }
+      if (bestDistX <= tol) {
+        sdx = Math.round(sdx + bestDeltaX);
+      }
+    }
+
+    const rdx = Math.round(sdx);
+    const rdy = Math.round(sdy);
+    const fb = {
+      minX: it.origBox.minX + rdx,
+      minY: it.origBox.minY + rdy,
+      maxX: it.origBox.maxX + rdx,
+      maxY: it.origBox.maxY + rdy
+    };
+    const fMidY = (fb.minY + fb.maxY) / 2;
+    const fMidX = (fb.minX + fb.maxX) / 2;
+    const matchEps = 0.6;
+
+    const hGuides = [];
+    const addHGuide = (y, minX, maxX) => {
+      const existing = hGuides.find(g => Math.abs(g.y - y) <= 0.6);
+      if (existing) {
+        existing.minX = Math.min(existing.minX, minX);
+        existing.maxX = Math.max(existing.maxX, maxX);
+      } else {
+        hGuides.push({ y, minX, maxX });
+      }
+    };
+
+    let vGuide = null;
+    const fYs = [fb.minY, fMidY, fb.maxY];
+
+    for (const ob of it.otherBoxes) {
+      const oYs = [ob.minY, ob.midY, ob.maxY];
+      for (const fy of fYs) {
+        for (const oy of oYs) {
+          if (Math.abs(fy - oy) <= matchEps) {
+            addHGuide(oy, Math.min(fb.minX, ob.minX), Math.max(fb.maxX, ob.maxX));
+          }
+        }
+      }
+      if (Math.abs(fMidX - ob.midX) <= matchEps) {
+        if (!vGuide) {
+          vGuide = { x: ob.midX, minY: Math.min(fb.minY, ob.minY), maxY: Math.max(fb.maxY, ob.maxY) };
+        } else if (Math.abs(vGuide.x - ob.midX) <= 0.6) {
+          vGuide.minY = Math.min(vGuide.minY, ob.minY);
+          vGuide.maxY = Math.max(vGuide.maxY, ob.maxY);
+        }
+      }
+    }
+
+    const sw = (1.3 / (zoom || 1)).toFixed(2);
+    const dash = `${(4.5 / (zoom || 1)).toFixed(2)} ${(3 / (zoom || 1)).toFixed(2)}`;
+    const pad = 14 / (zoom || 1);
+    const tick = 3.5 / (zoom || 1);
+
+    let html = "";
+    for (const g of hGuides) {
+      const x1 = (g.minX - pad).toFixed(1);
+      const x2 = (g.maxX + pad).toFixed(1);
+      const y = g.y.toFixed(1);
+      html += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#f43f5e" stroke-width="${sw}" stroke-dasharray="${dash}" />`;
+      html += `<line x1="${x1}" y1="${(g.y - tick).toFixed(1)}" x2="${x1}" y2="${(g.y + tick).toFixed(1)}" stroke="#f43f5e" stroke-width="${sw}" />`;
+      html += `<line x1="${x2}" y1="${(g.y - tick).toFixed(1)}" x2="${x2}" y2="${(g.y + tick).toFixed(1)}" stroke="#f43f5e" stroke-width="${sw}" />`;
+    }
+    if (vGuide) {
+      const y1 = (vGuide.minY - pad).toFixed(1);
+      const y2 = (vGuide.maxY + pad).toFixed(1);
+      const x = vGuide.x.toFixed(1);
+      html += `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#f43f5e" stroke-width="${sw}" stroke-dasharray="${dash}" />`;
+      html += `<line x1="${(vGuide.x - tick).toFixed(1)}" y1="${y1}" x2="${(vGuide.x + tick).toFixed(1)}" y2="${y1}" stroke="#f43f5e" stroke-width="${sw}" />`;
+      html += `<line x1="${(vGuide.x - tick).toFixed(1)}" y1="${y2}" x2="${(vGuide.x + tick).toFixed(1)}" y2="${y2}" stroke="#f43f5e" stroke-width="${sw}" />`;
+    }
+
+    this.setAlignGuidesHtml(html);
+    return { sdx, sdy };
+  },
+
   renderSettingsPopover() {
     const pop = document.getElementById("board-settings-popover");
     if (!pop) return;
@@ -1656,6 +1797,16 @@ const BoardEditor = {
           </div>
           <button type="button" role="switch" aria-checked="${this.snapEnabled}" onclick="BoardEditor.toggleSnapMode()" class="${switchClass(this.snapEnabled)}">
             <span class="${knobClass(this.snapEnabled)}"></span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Linhas de alinhamento</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Exibe guias de topo, meio e base ao mover elementos.</div>
+          </div>
+          <button type="button" role="switch" aria-checked="${this.alignGuidesEnabled}" onclick="BoardEditor.toggleAlignGuides()" class="${switchClass(this.alignGuidesEnabled)}">
+            <span class="${knobClass(this.alignGuidesEnabled)}"></span>
           </button>
         </div>
 
@@ -1786,7 +1937,7 @@ const BoardEditor = {
         svgClone.setAttribute("height", String(exportH));
         svgClone.setAttribute("viewBox", `${originX} ${originY} ${exportW} ${exportH}`);
         svgClone.style.cssText = `position:absolute; left:0; top:0; width:${exportW}px; height:${exportH}px; overflow:visible; pointer-events:none;`;
-        svgClone.querySelectorAll("#board-anchor-overlay, [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]").forEach(el => el.remove());
+        svgClone.querySelectorAll("#board-anchor-overlay, #board-guides-overlay, [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]").forEach(el => el.remove());
         stage.appendChild(svgClone);
       }
 
@@ -3034,6 +3185,37 @@ const BoardEditor = {
     }
 
     if (!anchor) return;
+
+    let oMinX = Infinity, oMinY = Infinity, oMaxX = -Infinity, oMaxY = -Infinity;
+    const selectedKeys = new Set(this.selectedItems.map(s => `${s.kind}:${s.id}`));
+    for (const sel of this.selectedItems) {
+      const item = this.findItem(sel.kind, sel.id);
+      const b = item ? this.getElementBox(sel.kind, item) : null;
+      if (!b) continue;
+      oMinX = Math.min(oMinX, b.minX);
+      oMinY = Math.min(oMinY, b.minY);
+      oMaxX = Math.max(oMaxX, b.maxX);
+      oMaxY = Math.max(oMaxY, b.maxY);
+    }
+    const origBox = Number.isFinite(oMinX) ? { minX: oMinX, minY: oMinY, maxX: oMaxX, maxY: oMaxY } : null;
+    const otherBoxes = [];
+    const pushOther = (k, item) => {
+      if (selectedKeys.has(`${k}:${item.id}`)) return;
+      const b = this.getElementBox(k, item);
+      if (!b) return;
+      otherBoxes.push({
+        minX: b.minX,
+        minY: b.minY,
+        maxX: b.maxX,
+        maxY: b.maxY,
+        midX: (b.minX + b.maxX) / 2,
+        midY: (b.minY + b.maxY) / 2
+      });
+    };
+    (this.board.nodes || []).forEach(n => pushOther("node", n));
+    (this.board.arrows || []).forEach(a => pushOther("arrow", a));
+    (this.board.strokes || []).forEach(s => pushOther("stroke", s));
+
     this.pushHistory();
     this.interaction = {
       mode: "move-selection",
@@ -3041,6 +3223,8 @@ const BoardEditor = {
       startX: e.clientX,
       startY: e.clientY,
       anchor,
+      origBox,
+      otherBoxes,
       origNodes,
       origArrows,
       origStrokes,
@@ -3232,8 +3416,7 @@ const BoardEditor = {
       const dx = (e.clientX - it.startX) / zoom;
       const dy = (e.clientY - it.startY) / zoom;
       if (Math.abs(dx) > 1 || Math.abs(dy) > 1) it.moved = true;
-      const sdx = this.snap(it.anchor.x + dx) - it.anchor.x;
-      const sdy = this.snap(it.anchor.y + dy) - it.anchor.y;
+      const { sdx, sdy } = this.computeMoveAlignment(it, dx, dy, zoom, e.shiftKey);
 
       for (const on of it.origNodes) {
         const node = this.board.nodes.find(n => n.id === on.id);
@@ -3432,7 +3615,10 @@ const BoardEditor = {
           this.updateAnchorPreview(false, null);
         }
         if (it.mode === "marquee-select") this.hideMarqueeEl();
-        if (it.mode === "move-selection" && this.history.length) this.history.pop();
+        if (it.mode === "move-selection") {
+          if (this.history.length) this.history.pop();
+          this.setAlignGuidesHtml("");
+        }
         this.interaction = null;
         this.updateViewportCursor();
       }
@@ -3465,7 +3651,10 @@ const BoardEditor = {
           const wp = this.screenToWorld(e.clientX, e.clientY);
           const hitNode = this.findTopNodeAt(wp);
           if (hitNode && hitNode.type !== "image") {
-            if (it?.mode === "move-selection" && this.history.length) this.history.pop();
+            if (it?.mode === "move-selection") {
+              if (this.history.length) this.history.pop();
+              this.setAlignGuidesHtml("");
+            }
             this.interaction = null;
             this.updateViewportCursor();
             this._suppressNextNodeDblClickUntil = now + 450;
@@ -3572,6 +3761,7 @@ const BoardEditor = {
     }
 
     if (it.mode === "move-selection") {
+      this.setAlignGuidesHtml("");
       if (!it.moved && this.history.length) this.history.pop();
       this.scheduleSave();
       this.updateToolbarUI();
@@ -3707,7 +3897,7 @@ const BoardEditor = {
       }
     }
 
-    svg.innerHTML = defsHtml + groupOutlinesHtml + strokesHtml + arrowsHtml + `<g id="board-anchor-overlay" pointer-events="none">${this.anchorPreviewHtml || ""}</g>`;
+    svg.innerHTML = defsHtml + groupOutlinesHtml + strokesHtml + arrowsHtml + `<g id="board-anchor-overlay" pointer-events="none">${this.anchorPreviewHtml || ""}</g><g id="board-guides-overlay" pointer-events="none">${this.alignGuidesHtml || ""}</g>`;
   },
 
   renderNodesAndSvg() {
