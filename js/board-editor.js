@@ -177,6 +177,8 @@ const BoardEditor = {
   alignGuidesHtml: "",
   assetCache: new Map(),
   pendingImageWorldPos: null,
+  clipboard: null,
+  clipboardPreferBoard: false,
 
   loadPrefs() {
     try {
@@ -633,6 +635,17 @@ const BoardEditor = {
     this.renderNodesAndSvg();
   },
 
+  toggleHeadOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    const isNoHead = !!(arr.noHead || arr.style === "line");
+    if (arr.style === "line") arr.style = "solid";
+    arr.noHead = !isNoHead;
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
   toggleDashedOnContextArrow() {
     const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
     if (!arr) return;
@@ -642,6 +655,17 @@ const BoardEditor = {
     if (!nextDashed && arr.style === "dashed") {
       arr.style = "solid";
     }
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
+  toggleHeadOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    const isNoHead = !!(arr.noHead || arr.style === "line");
+    if (arr.style === "line") arr.style = "solid";
+    arr.noHead = !isNoHead;
     this.scheduleSave();
     this.renderNodesAndSvg();
   },
@@ -663,6 +687,17 @@ const BoardEditor = {
         arr.curveDy = def.dy;
       }
     }
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
+  toggleHeadOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    const isNoHead = !!(arr.noHead || arr.style === "line");
+    if (arr.style === "line") arr.style = "solid";
+    arr.noHead = !isNoHead;
     this.scheduleSave();
     this.renderNodesAndSvg();
   },
@@ -700,6 +735,17 @@ const BoardEditor = {
       }
     }
     arr.curvePoints.splice(bestIdx, 0, { x: nx, y: ny });
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
+  toggleHeadOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    const isNoHead = !!(arr.noHead || arr.style === "line");
+    if (arr.style === "line") arr.style = "solid";
+    arr.noHead = !isNoHead;
     this.scheduleSave();
     this.renderNodesAndSvg();
   },
@@ -1464,6 +1510,21 @@ const BoardEditor = {
         this.undo();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+        const selText = window.getSelection?.()?.toString();
+        if (!selText && this.selectedItems.length) {
+          e.preventDefault();
+          this.copySelected();
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") {
+        if (this.clipboardPreferBoard && this.clipboard?.totalCount > 0) {
+          e.preventDefault();
+          this.pasteFromClipboard();
+        }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "g") {
         e.preventDefault();
         if (e.shiftKey) this.ungroupSelected();
@@ -1493,17 +1554,27 @@ const BoardEditor = {
       }
     });
 
+    window.addEventListener("blur", () => {
+      this.clipboardPreferBoard = false;
+    });
+
     window.addEventListener("paste", async (e) => {
       if (APP.activeTab !== "board") return;
       const tag = (document.activeElement?.tagName || "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable) return;
       const items = Array.from(e.clipboardData?.items || []);
       const imgItems = items.filter(it => it.type?.startsWith("image/"));
-      if (!imgItems.length) return;
-      e.preventDefault();
-      for (let i = 0; i < imgItems.length; i++) {
-        const file = imgItems[i].getAsFile();
-        if (file) await this.insertImageFromBlob(file, null, file.name || "Imagem colada");
+      if (imgItems.length) {
+        e.preventDefault();
+        for (let i = 0; i < imgItems.length; i++) {
+          const file = imgItems[i].getAsFile();
+          if (file) await this.insertImageFromBlob(file, null, file.name || "Imagem colada");
+        }
+        return;
+      }
+      if (this.clipboard && this.clipboard.totalCount > 0) {
+        e.preventDefault();
+        this.pasteFromClipboard();
       }
     });
   },
@@ -1737,22 +1808,23 @@ const BoardEditor = {
     const pad = 14 / (zoom || 1);
     const tick = 3.5 / (zoom || 1);
 
+    const guideColor = "#c084fc";
     let html = "";
     for (const g of hGuides) {
       const x1 = (g.minX - pad).toFixed(1);
       const x2 = (g.maxX + pad).toFixed(1);
       const y = g.y.toFixed(1);
-      html += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#f43f5e" stroke-width="${sw}" stroke-dasharray="${dash}" />`;
-      html += `<line x1="${x1}" y1="${(g.y - tick).toFixed(1)}" x2="${x1}" y2="${(g.y + tick).toFixed(1)}" stroke="#f43f5e" stroke-width="${sw}" />`;
-      html += `<line x1="${x2}" y1="${(g.y - tick).toFixed(1)}" x2="${x2}" y2="${(g.y + tick).toFixed(1)}" stroke="#f43f5e" stroke-width="${sw}" />`;
+      html += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${guideColor}" stroke-width="${sw}" stroke-dasharray="${dash}" />`;
+      html += `<line x1="${x1}" y1="${(g.y - tick).toFixed(1)}" x2="${x1}" y2="${(g.y + tick).toFixed(1)}" stroke="${guideColor}" stroke-width="${sw}" />`;
+      html += `<line x1="${x2}" y1="${(g.y - tick).toFixed(1)}" x2="${x2}" y2="${(g.y + tick).toFixed(1)}" stroke="${guideColor}" stroke-width="${sw}" />`;
     }
     if (vGuide) {
       const y1 = (vGuide.minY - pad).toFixed(1);
       const y2 = (vGuide.maxY + pad).toFixed(1);
       const x = vGuide.x.toFixed(1);
-      html += `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="#f43f5e" stroke-width="${sw}" stroke-dasharray="${dash}" />`;
-      html += `<line x1="${(vGuide.x - tick).toFixed(1)}" y1="${y1}" x2="${(vGuide.x + tick).toFixed(1)}" y2="${y1}" stroke="#f43f5e" stroke-width="${sw}" />`;
-      html += `<line x1="${(vGuide.x - tick).toFixed(1)}" y1="${y2}" x2="${(vGuide.x + tick).toFixed(1)}" y2="${y2}" stroke="#f43f5e" stroke-width="${sw}" />`;
+      html += `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${guideColor}" stroke-width="${sw}" stroke-dasharray="${dash}" />`;
+      html += `<line x1="${(vGuide.x - tick).toFixed(1)}" y1="${y1}" x2="${(vGuide.x + tick).toFixed(1)}" y2="${y1}" stroke="${guideColor}" stroke-width="${sw}" />`;
+      html += `<line x1="${(vGuide.x - tick).toFixed(1)}" y1="${y2}" x2="${(vGuide.x + tick).toFixed(1)}" y2="${y2}" stroke="${guideColor}" stroke-width="${sw}" />`;
     }
 
     this.setAlignGuidesHtml(html);
@@ -2096,6 +2168,7 @@ const BoardEditor = {
       const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
       const isDashed = !!(arr && (arr.dashed || arr.style === "dashed"));
       const isCurved = !!(arr && arr.style === "curved");
+      const isNoHead = !!(arr && (arr.noHead || arr.style === "line"));
       raw = [
         {
           id: "arrow-add-point",
@@ -2118,6 +2191,14 @@ const BoardEditor = {
           label: isCurved ? "Tornar reta" : "Tornar curva",
           active: isCurved,
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 18C6 9 12 6 19 6m0 0l-4-3.5M19 6l-4 3.5"/>`
+        },
+        {
+          id: "arrow-toggle-head",
+          label: isNoHead ? "Adicionar cabeça da seta" : "Remover cabeça da seta",
+          active: isNoHead,
+          icon: isNoHead
+            ? `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>`
+            : `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5"/>`
         }
       ];
     } else if (this.contextMenuPage === "arrow") {
@@ -2127,6 +2208,12 @@ const BoardEditor = {
           label: "Seta padrão",
           active: this.activeTool === "arrow" && this.arrowStyle === "solid",
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>`
+        },
+        {
+          id: "arrow-style:line",
+          label: "Reta (sem cabeça)",
+          active: this.activeTool === "arrow" && this.arrowStyle === "line",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5"/>`
         },
         {
           id: "arrow-style:dashed",
@@ -2257,6 +2344,11 @@ const BoardEditor = {
       this.closeRadialMenu();
       return;
     }
+    if (itemId === "arrow-toggle-head") {
+      this.toggleHeadOnContextArrow();
+      this.closeRadialMenu();
+      return;
+    }
 
     if (itemId.startsWith("tool:")) {
       this.setTool(itemId.slice(5));
@@ -2273,7 +2365,7 @@ const BoardEditor = {
     }
     if (itemId.startsWith("arrow-style:")) {
       const st = itemId.slice(12);
-      this.arrowStyle = ["dashed", "elbow", "curved"].includes(st) ? st : "solid";
+      this.arrowStyle = ["dashed", "elbow", "curved", "line"].includes(st) ? st : "solid";
       this.activeTool = "arrow";
       this.updateToolbarUI();
       this.closeRadialMenu();
@@ -2962,7 +3054,10 @@ const BoardEditor = {
       line.setAttribute("stroke-width", "2.5");
       line.setAttribute("stroke-linecap", "butt");
       if (this.arrowStyle === "dashed") line.setAttribute("stroke-dasharray", "7 5");
-      line.setAttribute("marker-end", `url(#board-arrow-${this.drawColorId})`);
+      const noHead = this.arrowStyle === "line";
+      if (!noHead) {
+        line.setAttribute("marker-end", `url(#board-arrow-${this.drawColorId})`);
+      }
       svg?.appendChild(line);
       this.updateAnchorPreview(!e.shiftKey, start.bind);
       const initAxis = start.bind && (start.bind.ry === 0 || start.bind.ry === 1) && start.bind.rx === 0.5 ? "v" : "h";
@@ -2971,6 +3066,7 @@ const BoardEditor = {
         pointerId: e.pointerId,
         colorId: this.drawColorId,
         arrowStyle: this.arrowStyle,
+        noHead,
         elbowAxis: initAxis,
         x1: start.x,
         y1: start.y,
@@ -3380,6 +3476,9 @@ const BoardEditor = {
         const g = this.getCurveGeometry({ x1: it.x1, y1: it.y1, x2: it.x2, y2: it.y2 });
         const rc = this.getArrowRenderEnd(g.cx, g.cy, it.x2, it.y2, 2.5);
         it.liveLine.setAttribute("d", `M ${it.x1} ${it.y1} Q ${g.cx} ${g.cy} ${rc.x2} ${rc.y2}`);
+      } else if (it.noHead) {
+        it.liveLine.setAttribute("x2", String(end.x));
+        it.liveLine.setAttribute("y2", String(end.y));
       } else {
         const rc = this.getArrowRenderEnd(it.x1, it.y1, end.x, end.y, 2.5);
         it.liveLine.setAttribute("x2", String(rc.x2));
@@ -3726,9 +3825,10 @@ const BoardEditor = {
           x2: Math.round(it.x2),
           y2: Math.round(it.y2),
           colorId: it.colorId,
-          style: it.arrowStyle || "solid",
+          style: it.arrowStyle === "line" ? "solid" : (it.arrowStyle || "solid"),
           width: 2.5
         };
+        if (it.noHead || it.arrowStyle === "line") arrow.noHead = true;
         if (arrow.style === "elbow") {
           arrow.elbowAxis = it.elbowAxis || "h";
           arrow.elbowPos = 0.5;
@@ -3820,10 +3920,12 @@ const BoardEditor = {
       const showEndpoints = single?.kind === "arrow" && single.id === a.id;
       const sw = a.width || 2.5;
       const isDashed = !!(a.dashed || a.style === "dashed");
+      const noHead = !!(a.noHead || a.style === "line");
+      const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${a.colorId || "ink"})"`;
       if (a.style === "elbow") {
         const pts = this.getElbowPoints(a);
         const fullPtsStr = pts.map(p => `${p[0]},${p[1]}`).join(" ");
-        const renderPtsStr = this.getElbowRenderPointsStr(pts, sw);
+        const renderPtsStr = noHead ? fullPtsStr : this.getElbowRenderPointsStr(pts, sw);
         const hasWaypoints = Array.isArray(a.waypoints) && a.waypoints.length > 0;
         const axis = a.elbowAxis || (Math.abs(a.y2 - a.y1) > Math.abs(a.x2 - a.x1) ? "v" : "h");
         const hx = (pts[1][0] + pts[2][0]) / 2;
@@ -3835,7 +3937,7 @@ const BoardEditor = {
           <g>
             <polyline data-arrow-id="${a.id}" points="${fullPtsStr}" fill="none" stroke="transparent" stroke-width="18" stroke-linejoin="round" style="cursor:move; pointer-events:stroke;" />
             ${isSel ? `<polyline points="${renderPtsStr}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="8" stroke-linejoin="round" stroke-linecap="butt" pointer-events="none" />` : ""}
-            <polyline data-arrow-id="${a.id}" points="${renderPtsStr}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} marker-end="url(#board-arrow-${a.colorId || "ink"})" style="cursor:move; pointer-events:stroke;" />
+            <polyline data-arrow-id="${a.id}" points="${renderPtsStr}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
             ${showEndpoints ? `
               <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
               ${midHandlesHtml}
@@ -3845,6 +3947,7 @@ const BoardEditor = {
       }
       if (a.style === "curved") {
         const g = this.getCurveGeometry(a, sw);
+        const curvePathD = noHead ? g.fullD : g.renderD;
         const curveHandlesHtml = g.handles.map(h => h.kind === "point"
           ? `<circle data-arrow-curvepoint="${h.idx}" data-arrow-id="${a.id}" cx="${h.x}" cy="${h.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`
           : `<circle data-arrow-curve="${a.id}" cx="${h.x}" cy="${h.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`
@@ -3852,8 +3955,8 @@ const BoardEditor = {
         return `
           <g>
             <path data-arrow-id="${a.id}" d="${g.fullD}" fill="none" stroke="transparent" stroke-width="18" style="cursor:move; pointer-events:stroke;" />
-            ${isSel ? `<path d="${g.renderD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="8" stroke-linecap="butt" pointer-events="none" />` : ""}
-            <path data-arrow-id="${a.id}" d="${g.renderD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} marker-end="url(#board-arrow-${a.colorId || "ink"})" style="cursor:move; pointer-events:stroke;" />
+            ${isSel ? `<path d="${curvePathD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="8" stroke-linecap="butt" pointer-events="none" />` : ""}
+            <path data-arrow-id="${a.id}" d="${curvePathD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
             ${showEndpoints ? `
               <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
               ${curveHandlesHtml}
@@ -3861,12 +3964,12 @@ const BoardEditor = {
             ` : ""}
           </g>`;
       }
-      const rc = this.getArrowRenderEnd(a.x1, a.y1, a.x2, a.y2, sw);
+      const rc = noHead ? { x2: a.x2, y2: a.y2 } : this.getArrowRenderEnd(a.x1, a.y1, a.x2, a.y2, sw);
       return `
         <g>
           <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${a.x2}" y2="${a.y2}" stroke="transparent" stroke-width="18" style="cursor:move; pointer-events:stroke;" />
           ${isSel ? `<line x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="#2563eb" stroke-opacity="0.3" stroke-width="8" stroke-linecap="butt" pointer-events="none" />` : ""}
-          <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} marker-end="url(#board-arrow-${a.colorId || "ink"})" style="cursor:move; pointer-events:stroke;" />
+          <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
           ${showEndpoints ? `
             <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
             <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
@@ -4716,11 +4819,33 @@ const BoardEditor = {
     this.renderNodesAndSvg();
   },
 
+  toggleHeadOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    const isNoHead = !!(arr.noHead || arr.style === "line");
+    if (arr.style === "line") arr.style = "solid";
+    arr.noHead = !isNoHead;
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
   resetImageAspect(nodeId) {
     const n = this.board?.nodes.find(item => item.id === nodeId && item.type === "image");
     if (!n || !n.aspectRatio) return;
     this.pushHistory();
     n.h = Math.max(48, Math.round(n.w / n.aspectRatio));
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
+  toggleHeadOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    const isNoHead = !!(arr.noHead || arr.style === "line");
+    if (arr.style === "line") arr.style = "solid";
+    arr.noHead = !isNoHead;
     this.scheduleSave();
     this.renderNodesAndSvg();
   },
@@ -4736,6 +4861,134 @@ const BoardEditor = {
     this.renderNodesAndSvg();
   },
 
+  toggleHeadOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    const isNoHead = !!(arr.noHead || arr.style === "line");
+    if (arr.style === "line") arr.style = "solid";
+    arr.noHead = !isNoHead;
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
+  copySelected() {
+    if (!this.board || !this.selectedItems.length) return;
+    const expanded = this.expandGroupSelection(this.selectedItems);
+    const nodes = [];
+    const arrows = [];
+    const strokes = [];
+
+    for (const sel of expanded) {
+      const item = this.findItem(sel.kind, sel.id);
+      if (!item) continue;
+      const clone = JSON.parse(JSON.stringify(item));
+      if (sel.kind === "node") nodes.push(clone);
+      else if (sel.kind === "arrow") arrows.push(clone);
+      else if (sel.kind === "stroke") strokes.push(clone);
+    }
+
+    const totalCount = nodes.length + arrows.length + strokes.length;
+    if (!totalCount) return;
+
+    this.clipboard = {
+      nodes,
+      arrows,
+      strokes,
+      totalCount,
+      pasteCount: 0
+    };
+    this.clipboardPreferBoard = true;
+    showToast(
+      totalCount === 1 ? "1 elemento copiado." : `${totalCount} elementos copiados.`,
+      "info"
+    );
+  },
+
+  pasteFromClipboard() {
+    if (!this.board || !this.clipboard || !this.clipboard.totalCount) return;
+    this.pushHistory();
+    this.clipboard.pasteCount += 1;
+    const offset = 28 * this.clipboard.pasteCount;
+
+    const nodeIdMap = new Map();
+    const groupIdMap = new Map();
+    const mapGroupId = (oldGid) => {
+      if (!oldGid) return undefined;
+      if (!groupIdMap.has(oldGid)) groupIdMap.set(oldGid, this.genId("grp"));
+      return groupIdMap.get(oldGid);
+    };
+
+    const newSelection = [];
+
+    for (const src of this.clipboard.nodes) {
+      const copy = JSON.parse(JSON.stringify(src));
+      const newId = this.genId("node");
+      nodeIdMap.set(src.id, newId);
+      copy.id = newId;
+      copy.x = Math.round((copy.x || 0) + offset);
+      copy.y = Math.round((copy.y || 0) + offset);
+      if (copy.groupId) copy.groupId = mapGroupId(copy.groupId);
+      this.board.nodes.push(copy);
+      newSelection.push({ kind: "node", id: newId });
+    }
+
+    for (const src of this.clipboard.arrows) {
+      const copy = JSON.parse(JSON.stringify(src));
+      const newId = this.genId("arr");
+      copy.id = newId;
+      copy.x1 = Math.round((copy.x1 || 0) + offset);
+      copy.y1 = Math.round((copy.y1 || 0) + offset);
+      copy.x2 = Math.round((copy.x2 || 0) + offset);
+      copy.y2 = Math.round((copy.y2 || 0) + offset);
+      if (Array.isArray(copy.waypoints)) {
+        copy.waypoints = copy.waypoints.map(w => ({ x: Math.round(w.x + offset), y: Math.round(w.y + offset) }));
+      }
+      if (Array.isArray(copy.curvePoints)) {
+        copy.curvePoints = copy.curvePoints.map(p => ({ x: Math.round(p.x + offset), y: Math.round(p.y + offset) }));
+      }
+      if (copy.startBind?.nodeId) {
+        if (nodeIdMap.has(copy.startBind.nodeId)) {
+          copy.startBind.nodeId = nodeIdMap.get(copy.startBind.nodeId);
+        } else {
+          delete copy.startBind;
+        }
+      }
+      if (copy.endBind?.nodeId) {
+        if (nodeIdMap.has(copy.endBind.nodeId)) {
+          copy.endBind.nodeId = nodeIdMap.get(copy.endBind.nodeId);
+        } else {
+          delete copy.endBind;
+        }
+      }
+      if (copy.groupId) copy.groupId = mapGroupId(copy.groupId);
+      this.board.arrows.push(copy);
+      newSelection.push({ kind: "arrow", id: newId });
+    }
+
+    for (const src of this.clipboard.strokes) {
+      const copy = JSON.parse(JSON.stringify(src));
+      const newId = this.genId("stk");
+      copy.id = newId;
+      if (Array.isArray(copy.points)) {
+        copy.points = copy.points.map(([px, py]) => [Number((px + offset).toFixed(1)), Number((py + offset).toFixed(1))]);
+      }
+      if (copy.groupId) copy.groupId = mapGroupId(copy.groupId);
+      this.board.strokes.push(copy);
+      newSelection.push({ kind: "stroke", id: newId });
+    }
+
+    this.selectedItems = this.expandGroupSelection(newSelection);
+    this.syncBoundArrows();
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.updateToolbarUI();
+    showToast(
+      newSelection.length === 1 ? "1 elemento colado." : `${newSelection.length} elementos colados.`,
+      "success"
+    );
+  },
+
   duplicateSelected() {
     const single = this.getSingleSelected();
     if (single?.kind !== "node") return;
@@ -4745,6 +4998,17 @@ const BoardEditor = {
     const copy = { ...src, id: this.genId("node"), x: src.x + 28, y: src.y + 28 };
     this.board.nodes.push(copy);
     this.setSingleSelected("node", copy.id);
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
+  toggleHeadOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    const isNoHead = !!(arr.noHead || arr.style === "line");
+    if (arr.style === "line") arr.style = "solid";
+    arr.noHead = !isNoHead;
     this.scheduleSave();
     this.renderNodesAndSvg();
   },
