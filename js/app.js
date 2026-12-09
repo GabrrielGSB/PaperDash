@@ -1131,12 +1131,23 @@ async function buildPaperBackupPayload(targetPaper = null) {
   return { payload, extras };
 }
 
+function buildPaperJsonFilename(paper) {
+  const rawTitle = (paper?.meta?.title || paper?.paper_id || "paperdash-backup").trim();
+  const safe = rawTitle
+    .replace(/[<>:"/\\|?*\u0000-\u001F]/g, " - ")
+    .replace(/\s+/g, " ")
+    .replace(/^[.\s]+|[.\s]+$/g, "")
+    .slice(0, 120)
+    .trim();
+  const base = safe || (paper?.paper_id || "paperdash-backup");
+  return /\.json$/i.test(base) ? base : `${base}.json`;
+}
+
 async function exportCurrentBackup() {
   if (!APP.currentPaper) {
     showToast("Nenhum documento aberto para exportar backup.", "info");
     return;
   }
-  const paperId = APP.currentPaper.paper_id;
   const result = await buildPaperBackupPayload(APP.currentPaper);
   if (!result) return;
   const { payload, extras } = result;
@@ -1145,7 +1156,7 @@ async function exportCurrentBackup() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `paperdash-backup-${paperId}.json`;
+  a.download = buildPaperJsonFilename(APP.currentPaper);
   document.body.appendChild(a);
   a.click();
   a.remove();

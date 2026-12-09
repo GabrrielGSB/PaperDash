@@ -329,7 +329,9 @@ const GDriveSync = {
       const result = await buildPaperBackupPayload(APP.currentPaper);
       if (!result) throw new Error("Não foi possível gerar o payload de backup.");
       const jsonStr = JSON.stringify(result.payload, null, 2);
-      const jsonName = `paperdash-backup-${paperId}.json`;
+      const jsonName = typeof buildPaperJsonFilename === "function"
+        ? buildPaperJsonFilename(APP.currentPaper)
+        : `paperdash-backup-${paperId}.json`;
       await this.uploadOrUpdateFile(jsonName, "application/json", new Blob([jsonStr], { type: "application/json" }));
 
       let pdfUploadedName = "";
@@ -387,7 +389,9 @@ const GDriveSync = {
       for (const p of papers) {
         const res = await buildPaperBackupPayload(p);
         if (!res) continue;
-        const jsonName = `paperdash-backup-${p.paper_id}.json`;
+        const jsonName = typeof buildPaperJsonFilename === "function"
+          ? buildPaperJsonFilename(p)
+          : `paperdash-backup-${p.paper_id}.json`;
         await this.uploadOrUpdateFile(
           jsonName,
           "application/json",
