@@ -143,6 +143,24 @@
           </svg>
         </button>
 
+        <div class="relative">
+          <button id="header-music-btn" onclick="MusicPlayer.togglePopover()" title="Player de Música"
+            aria-label="Player de Música" data-active="false" data-playing="false" class="nav-icon-3d header-action-3d">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M9 18V5l12-2v13" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+          </button>
+          <input type="file" id="music-file-input" accept="audio/*,.mpeg,.mpg,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm" multiple class="hidden"
+            onchange="MusicPlayer.handleFileInput(event)" />
+          <div id="music-player-popover"
+            style="position: fixed; right: 1rem; top: 3.75rem; width: min(20rem, calc(100vw - 2rem));"
+            class="hidden z-50 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+          </div>
+        </div>
+
         <button id="header-gdrive-btn" onclick="GDriveSync.openModal()" title="Google Drive — Backup e Restauração"
           aria-label="Google Drive" data-active="false" data-connected="false" class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -1456,6 +1474,13 @@
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">&gt;</button>
               <button type="button" onclick="insertLatexInDeepDiveEditor('$\\frac{', '}{b}$', 'a')"
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\frac</button>
+              <button type="button" onclick="openDeepDiveImageModal()" title="Inserir imagem no Markdown (Ctrl+M)"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800 hover:border-brand-400 text-brand-700 dark:text-brand-300 transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span>Imagem (Ctrl+M)</span>
+              </button>
             </div>
           </div>
           <div id="dd-edit-glossary-wrap"
@@ -1493,6 +1518,40 @@
           <button type="button" onclick="saveDeepDiveEdit()"
             class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: INSERIR IMAGENS NO MARKDOWN (CTRL+M) ==================== -->
+  <div id="dd-image-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[88vh]">
+      <div
+        class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+        <div class="min-w-0 space-y-0.5">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Inserir Imagens no Markdown</h2>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">Ctrl+M</span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Carregue uma ou mais imagens, escolha tamanho, posição e se ficam lado a lado.</p>
+        </div>
+        <button type="button" onclick="closeModal('dd-image-modal')" aria-label="Fechar janela de imagem"
+          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="dd-image-modal-body" class="p-5 overflow-y-auto space-y-4 flex-1"></div>
+
+      <div
+        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeModal('dd-image-modal')"
+          class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+        <button type="button" onclick="insertImagesIntoDeepDiveEditor()"
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Inserir no Markdown</button>
       </div>
     </div>
   </div>
@@ -1606,6 +1665,7 @@
   <script defer src="./js/board-editor.js"></script>
   <script defer src="./js/kanban-board.js"></script>
   <script defer src="./js/gdrive-sync.js"></script>
+  <script defer src="./js/music-player.js"></script>
 </body>
 
 </html>
