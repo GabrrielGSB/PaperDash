@@ -136,8 +136,8 @@
 
 #desktop-sidebar-sticky {
   position: sticky;
-  top: 4.5rem;
-  max-height: calc(100vh - 5rem);
+  top: 6.25rem;
+  max-height: calc(100vh - 6.75rem);
   overflow-y: auto;
   overflow-x: hidden;
 }
