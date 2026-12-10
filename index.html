@@ -203,18 +203,20 @@
 
     <!-- Menu Lateral (Desktop) -->
     <aside id="desktop-sidebar" data-collapsed="false"
-      class="hidden md:flex md:flex-col shrink-0 border-r border-slate-200 dark:border-slate-800 p-4 gap-1.5 bg-white/50 dark:bg-slate-900/30">
-      <div class="flex items-center justify-end mb-1">
-        <button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="Recolher menu lateral"
-          aria-label="Recolher menu lateral" aria-expanded="true"
-          class="w-10 h-9 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition">
-          <svg id="sidebar-collapse-icon" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
-            viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7M18 19l-7-7 7-7" />
-          </svg>
-        </button>
+      class="hidden md:flex md:flex-col shrink-0 border-r border-slate-200 dark:border-slate-800 p-4 bg-white/50 dark:bg-slate-900/30">
+      <div id="desktop-sidebar-sticky" class="flex flex-col gap-1.5">
+        <div class="flex items-center justify-end mb-1">
+          <button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="Recolher menu lateral"
+            aria-label="Recolher menu lateral" aria-expanded="true"
+            class="w-10 h-9 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition">
+            <svg id="sidebar-collapse-icon" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
+              viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7M18 19l-7-7 7-7" />
+            </svg>
+          </button>
+        </div>
+        <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
       </div>
-      <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
     </aside>
 
     <!-- Área Dinâmica + Split View PDF -->

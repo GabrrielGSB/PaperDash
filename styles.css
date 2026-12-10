@@ -127,11 +127,24 @@
   padding-left: 8px;
   padding-right: 8px;
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
-  overflow: hidden;
+  overflow: clip;
 }
 
 #desktop-sidebar[data-collapsed="true"] {
   width: 58px;
+}
+
+#desktop-sidebar-sticky {
+  position: sticky;
+  top: 4.5rem;
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+#app-header[data-collapsed="true"] ~ #app-body-shell #desktop-sidebar-sticky {
+  top: 1.25rem;
+  max-height: calc(100vh - 2rem);
 }
 
 #desktop-sidebar[data-collapsed="true"] #sidebar-toggle-btn {
