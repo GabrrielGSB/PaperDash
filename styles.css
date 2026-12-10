@@ -220,6 +220,22 @@
   transform: rotate(180deg);
 }
 
+.sections-progress-wrap {
+  min-width: 12rem;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sections-progress-wrap[data-visible="false"] {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  visibility: hidden;
+}
+
 /* ==================== ANIMAÇÃO DE COLAPSO/ABERTURA DE SEÇÕES ==================== */
 .section-collapse-wrap {
   display: grid;

@@ -1435,6 +1435,13 @@ function setProgressVisuals(leadPct, darkPct, displayPct, understood, total) {
   if (leadEl) leadEl.style.width = `${leadPct.toFixed(2)}%`;
   if (barEl) barEl.style.width = `${darkPct.toFixed(2)}%`;
   if (textEl) textEl.textContent = `${Math.round(displayPct)}% (${understood}/${total})`;
+
+  const secLead = document.getElementById("sections-progress-lead");
+  const secBar = document.getElementById("sections-progress-bar");
+  const secText = document.getElementById("sections-progress-text");
+  if (secLead) secLead.style.width = `${leadPct.toFixed(2)}%`;
+  if (secBar) secBar.style.width = `${darkPct.toFixed(2)}%`;
+  if (secText) secText.textContent = `${Math.round(displayPct)}% (${understood}/${total})`;
 }
 
 function animateReadingProgress(paperId, targetPct, understood, total) {
@@ -3872,11 +3879,28 @@ function buildSectionsHTML() {
     ? `<path stroke-linecap="round" stroke-linejoin="round" d="M4 14h16M4 10h16M8 6l4 4 4-4M8 18l4-4 4 4"/>`
     : `<path stroke-linecap="round" stroke-linejoin="round" d="M4 8l4-4 4 4M4 16l4 4 4-4M16 4v16"/>`;
 
+  const stMap = APP.currentUserState?.section_status || {};
+  const totalSec = sections.length;
+  const understoodSec = sections.filter(s => stMap[s.id] === "understood").length;
+  const targetPctSec = totalSec ? (understoodSec / totalSec) * 100 : 0;
+  const animMatch = APP.progressAnim?.paperId === APP.currentPaper?.paper_id;
+  const curLeadPct = animMatch ? APP.progressAnim.leadPct : targetPctSec;
+  const curBarPct = animMatch ? APP.progressAnim.currentPct : targetPctSec;
+
   return `
     <div class="space-y-4">
       ${sections.length ? `
-        <div class="flex items-center justify-end gap-3">
-          <button id="sections-toggle-all-btn" onclick="toggleAllSections()" class="px-3 py-2 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition shrink-0 ${!anyOpen ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div id="sections-progress-wrap" data-visible="${APP.headerCollapsed ? 'true' : 'false'}"
+            class="sections-progress-wrap flex items-center gap-2 flex-1 max-w-md text-xs">
+            <span class="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Progresso:</span>
+            <div class="relative flex-1 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div id="sections-progress-lead" class="absolute inset-y-0 left-0 bg-indigo-300 dark:bg-brand-200/80 rounded-full" style="width: ${curLeadPct.toFixed(2)}%"></div>
+              <div id="sections-progress-bar" class="absolute inset-y-0 left-0 bg-brand-600 dark:bg-brand-500 rounded-full" style="width: ${curBarPct.toFixed(2)}%"></div>
+            </div>
+            <span id="sections-progress-text" class="font-semibold text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">${Math.round(curBarPct)}% (${understoodSec}/${totalSec})</span>
+          </div>
+          <button id="sections-toggle-all-btn" onclick="toggleAllSections()" class="ml-auto px-3 py-2 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition shrink-0 ${!anyOpen ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'}">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${collapseIcon}</svg>
             <span>${anyOpen ? "Recolher tudo" : "Expandir tudo"}</span>
           </button>
@@ -6870,6 +6894,10 @@ function initHeaderCollapse() {
 function toggleHeaderCollapse() {
   applyHeaderState(!APP.headerCollapsed);
   localStorage.setItem("paperdash-header-collapsed", APP.headerCollapsed ? "true" : "false");
+  const secProg = document.getElementById("sections-progress-wrap");
+  if (secProg) {
+    secProg.setAttribute("data-visible", APP.headerCollapsed ? "true" : "false");
+  }
 }
 
 function applyWorkspaceSplitStyles(main, panel, resizer, showSplit, isBoardTab, isDesktopWide) {
