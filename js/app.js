@@ -1441,6 +1441,32 @@ function isNavTabHidden(tabId) {
   return getHiddenNavTabs().includes(tabId);
 }
 
+function focusOnlyNavTab(targetId) {
+  if (!MODULES.some(m => m.id === targetId)) return;
+  const hidden = MODULES.filter(m => m.id !== targetId).map(m => m.id);
+  try {
+    localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(hidden));
+  } catch (e) { }
+  if (targetId !== "pdf") APP.lastStudyTab = targetId;
+  if (APP.activeTab !== targetId) {
+    switchTab(targetId);
+  } else {
+    renderNavigation();
+  }
+  renderAppSettingsOptions();
+  const label = MODULES.find(m => m.id === targetId)?.label || targetId;
+  showToast(`Exibindo apenas: ${label}.`, "info");
+}
+
+function showAllNavTabs() {
+  try {
+    localStorage.setItem("paperdash-hidden-nav-tabs", "[]");
+  } catch (e) { }
+  renderNavigation();
+  renderAppSettingsOptions();
+  showToast("Todos os menus laterais ativados.", "info");
+}
+
 function toggleHiddenNavTab(tabId) {
   const hidden = new Set(getHiddenNavTabs());
   if (hidden.has(tabId)) {
@@ -6866,10 +6892,33 @@ function renderAppSettingsOptions() {
   const sidebarContainer = document.getElementById("app-sidebar-visibility-options");
   if (sidebarContainer) {
     const hiddenTabs = new Set(getHiddenNavTabs());
+    const visibleTabs = MODULES.filter(m => !hiddenTabs.has(m.id));
+    const onlyActiveId = visibleTabs.length === 1 ? visibleTabs[0].id : null;
+    const focusBtns = [
+      { id: "board", label: "Só Lousa" },
+      { id: "pdf", label: "Só Leitor PDF" },
+      { id: "kanban", label: "Só Quadro" }
+    ];
     sidebarContainer.innerHTML = `
       <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
         <div class="text-[11px] text-slate-500 dark:text-slate-400">
           Ícones desativados somem da barra lateral e não podem ser acessados.
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${focusBtns.map(b => `
+            <button type="button" onclick="focusOnlyNavTab('${b.id}')"
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${onlyActiveId === b.id
+                ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300'}">
+              ${b.label}
+            </button>
+          `).join("")}
+          ${hiddenTabs.size ? `
+            <button type="button" onclick="showAllNavTabs()"
+              class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-brand-600 dark:text-brand-400 hover:underline ml-auto">
+              Mostrar todos
+            </button>
+          ` : ""}
         </div>
         <div class="space-y-1.5">
           ${getOrderedModules().map(m => {

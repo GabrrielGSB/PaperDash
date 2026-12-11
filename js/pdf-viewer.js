@@ -28,6 +28,23 @@ const PDFViewer = {
   pinchState: null,
   tapCandidate: null,
   gesturesBound: false,
+  pdfFullscreen: false,
+
+  togglePdfFullscreen(forceState) {
+    this.pdfFullscreen = typeof forceState === "boolean" ? forceState : !this.pdfFullscreen;
+    const panel = document.getElementById("pdf-panel");
+    const btn = document.getElementById("pdf-fullscreen-btn");
+    if (panel) panel.classList.toggle("is-pdf-fullscreen", this.pdfFullscreen);
+    if (btn) {
+      btn.innerHTML = this.pdfFullscreen
+        ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4H4M15 9V4h5M9 15v5H4M15 15v5h5" /></svg>`
+        : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`;
+      const lbl = this.pdfFullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia do leitor PDF";
+      btn.title = lbl;
+      btn.setAttribute("aria-label", this.pdfFullscreen ? "Sair da tela cheia" : "Tela cheia do leitor PDF");
+      btn.setAttribute("aria-pressed", this.pdfFullscreen ? "true" : "false");
+    }
+  },
   lastViewportWidth: 0,
   lastCentralTap: null,
   lastTouchEndTime: 0,

@@ -262,6 +262,13 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
               </svg>
             </div>
+            <button type="button" id="pdf-fullscreen-btn" onclick="PDFViewer.togglePdfFullscreen()"
+              title="Tela cheia do leitor PDF" aria-label="Tela cheia do leitor PDF" aria-pressed="false"
+              class="board-fullscreen-btn absolute bottom-4 right-4 z-30">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+              </svg>
+            </button>
           </div>
           <aside id="pdf-annotations-sidebar"
             class="hidden shrink-0 h-full min-h-0 border-l border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex-col transition-all duration-200 overflow-hidden">

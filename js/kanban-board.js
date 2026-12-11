@@ -20,8 +20,26 @@ const KanbanBoard = {
 
   _eventsBound: false,
   _dragState: null,
+  _panState: null,
   _pressTimer: null,
   _suppressClickUntil: 0,
+  kanbanFullscreen: false,
+
+  toggleKanbanFullscreen(forceState) {
+    this.kanbanFullscreen = typeof forceState === "boolean" ? forceState : !this.kanbanFullscreen;
+    const ws = document.getElementById("kanban-workspace");
+    const btn = document.getElementById("kanban-fullscreen-btn");
+    if (ws) ws.classList.toggle("is-kanban-fullscreen", this.kanbanFullscreen);
+    if (btn) {
+      btn.innerHTML = this.kanbanFullscreen
+        ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4H4M15 9V4h5M9 15v5H4M15 15v5h5" /></svg>`
+        : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`;
+      const lbl = this.kanbanFullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia do quadro";
+      btn.title = lbl;
+      btn.setAttribute("aria-label", this.kanbanFullscreen ? "Sair da tela cheia" : "Tela cheia do quadro");
+      btn.setAttribute("aria-pressed", this.kanbanFullscreen ? "true" : "false");
+    }
+  },
 
   COLOR_DEFS: [
     { id: "indigo", label: "Índigo" },
@@ -222,7 +240,7 @@ const KanbanBoard = {
     const labels = this.kanban.labels || [];
 
     main.innerHTML = `
-      <div class="kanban-workspace" onclick="KanbanBoard.closeListMenus()">
+      <div id="kanban-workspace" class="kanban-workspace relative${this.kanbanFullscreen ? ' is-kanban-fullscreen' : ''}" onclick="KanbanBoard.closeListMenus()">
         <div class="kanban-toolbar bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
           <div class="flex flex-wrap items-center gap-2 flex-1 min-w-0">
             <div class="kanban-search-wrap">
@@ -283,9 +301,18 @@ const KanbanBoard = {
           </div>
         </div>
 
-        <div id="kanban-board-scroll" class="kanban-board-scroll">
+        <div id="kanban-board-scroll" class="kanban-board-scroll" oncontextmenu="event.preventDefault()">
           ${this.buildColumnsHTML()}
         </div>
+        <button type="button" id="kanban-fullscreen-btn" onclick="event.stopPropagation(); KanbanBoard.toggleKanbanFullscreen()"
+          title="${this.kanbanFullscreen ? 'Sair da tela cheia (Esc)' : 'Tela cheia do quadro'}"
+          aria-label="${this.kanbanFullscreen ? 'Sair da tela cheia' : 'Tela cheia do quadro'}"
+          aria-pressed="${this.kanbanFullscreen ? 'true' : 'false'}"
+          class="board-fullscreen-btn fixed bottom-4 right-4 z-30">
+          ${this.kanbanFullscreen
+            ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4H4M15 9V4h5M9 15v5H4M15 15v5h5" /></svg>`
+            : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`}
+        </button>
       </div>
     `;
     if (typeof initCustomSelects === "function") initCustomSelects(main);
@@ -1196,6 +1223,20 @@ const KanbanBoard = {
 
     document.addEventListener("pointerdown", (e) => {
       if (APP.activeTab !== "kanban" || !this.kanban) return;
+      if (e.button === 2) {
+        if (e.target.closest("input, textarea, select")) return;
+        const scrollEl = e.target.closest("#kanban-board-scroll");
+        if (scrollEl) {
+          this._panState = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            origScrollLeft: scrollEl.scrollLeft,
+            scrollEl,
+            moved: false
+          };
+          return;
+        }
+      }
       if (e.button !== 0 && e.pointerType === "mouse") return;
       if (e.target.closest("input, textarea, select, button")) return;
 
@@ -1213,9 +1254,27 @@ const KanbanBoard = {
       }
     });
 
-    window.addEventListener("pointermove", (e) => this.onPointerMove(e));
-    window.addEventListener("pointerup", (e) => this.onPointerUp(e));
-    window.addEventListener("pointercancel", (e) => this.onPointerUp(e));
+    window.addEventListener("pointermove", (e) => {
+      if (this._panState && e.pointerId === this._panState.pointerId) {
+        const dx = e.clientX - this._panState.startX;
+        if (Math.abs(dx) > 3) {
+          this._panState.moved = true;
+          document.body.style.cursor = "grabbing";
+        }
+        this._panState.scrollEl.scrollLeft = this._panState.origScrollLeft - dx;
+        return;
+      }
+      this.onPointerMove(e);
+    });
+    const finishAll = (e) => {
+      if (this._panState && e.pointerId === this._panState.pointerId) {
+        this._panState = null;
+        document.body.style.cursor = "";
+      }
+      this.onPointerUp(e);
+    };
+    window.addEventListener("pointerup", finishAll);
+    window.addEventListener("pointercancel", finishAll);
   },
 
   prepareDrag(e, kind, id, sourceEl) {

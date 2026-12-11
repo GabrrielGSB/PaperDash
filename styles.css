@@ -138,8 +138,7 @@
   position: sticky;
   top: 6.25rem;
   max-height: calc(100vh - 6.75rem);
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: visible;
 }
 
 #app-header[data-collapsed="true"] ~ #app-body-shell #desktop-sidebar-sticky {
@@ -2326,14 +2325,33 @@ html.dark .pd-select-check {
   color: #818cf8;
 }
 
-/* ==================== TELA CHEIA DA LOUSA ==================== */
-#board-shell.is-board-fullscreen {
+/* ==================== TELA CHEIA DA LOUSA, PDF E QUADRO ==================== */
+#board-shell.is-board-fullscreen,
+#pdf-panel.is-pdf-fullscreen,
+#kanban-workspace.is-kanban-fullscreen {
   position: fixed !important;
   inset: 0 !important;
-  z-index: 40 !important;
+  z-index: 45 !important;
   width: 100vw !important;
   height: 100vh !important;
   height: 100dvh !important;
+}
+
+#kanban-workspace.is-kanban-fullscreen {
+  background-color: #f8fafc !important;
+  padding: 1rem !important;
+}
+
+html.dark #kanban-workspace.is-kanban-fullscreen {
+  background-color: #020617 !important;
+}
+
+#pdf-panel.is-pdf-fullscreen {
+  background-color: #f1f5f9 !important;
+}
+
+html.dark #pdf-panel.is-pdf-fullscreen {
+  background-color: #020617 !important;
 }
 
 .board-fullscreen-btn {
