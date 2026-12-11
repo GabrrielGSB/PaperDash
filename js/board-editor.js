@@ -501,10 +501,9 @@ const BoardEditor = {
     const inp = document.createElement("input");
     inp.id = "board-arrow-tail-editor";
     inp.type = "text";
-    inp.setAttribute("data-typing-rise", "1");
     inp.value = arr.tailText || "";
     inp.placeholder = "Texto da seta...";
-    inp.className = "w-full px-2.5 py-1 rounded-lg border-2 border-brand-500 bg-transparent text-xs font-semibold text-slate-900 dark:text-white shadow-lg outline-none";
+    inp.className = "w-full px-2.5 py-1 rounded-lg border-2 border-brand-500 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white shadow-lg outline-none";
 
     let committed = false;
     const finish = (save) => {
@@ -537,7 +536,6 @@ const BoardEditor = {
 
     wrap.appendChild(inp);
     vp.appendChild(wrap);
-    if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(wrap);
     inp.focus();
     inp.select();
   },

@@ -2163,12 +2163,20 @@ function syncTypingRiseGeometry(el, force = false) {
   mirror.style.fontWeight = cs.fontWeight;
   mirror.style.fontStyle = cs.fontStyle;
   mirror.style.letterSpacing = cs.letterSpacing;
-  mirror.style.lineHeight = cs.lineHeight;
+  mirror.style.wordSpacing = cs.wordSpacing;
+  mirror.style.textIndent = cs.textIndent;
+  mirror.style.textTransform = cs.textTransform;
+  mirror.style.fontVariantNumeric = cs.fontVariantNumeric;
   mirror.style.textAlign = cs.textAlign;
   mirror.style.tabSize = cs.tabSize;
   if (isSingle) {
-    mirror.style.display = "flex";
-    mirror.style.alignItems = "center";
+    const padTop = parseFloat(cs.paddingTop) || 0;
+    const padBot = parseFloat(cs.paddingBottom) || 0;
+    const contentH = Math.max(1, h - padTop - padBot);
+    mirror.style.display = "block";
+    mirror.style.lineHeight = `${contentH}px`;
+  } else {
+    mirror.style.lineHeight = cs.lineHeight;
   }
   mirror.scrollTop = el.scrollTop;
   mirror.scrollLeft = el.scrollLeft;
@@ -3054,7 +3062,24 @@ function attachTypingRiseMirror(el) {
       }
     });
   }
-  el.addEventListener("input", () => syncTypingRiseMirror(el, false));
+  const syncScrollDeferred = () => {
+    if (!el._typingRiseState || el._typingRiseState._scrollSyncRaf) return;
+    el._typingRiseState._scrollSyncRaf = requestAnimationFrame(() => {
+      if (!el._typingRiseState) return;
+      el._typingRiseState._scrollSyncRaf = 0;
+      if (mirror.scrollTop !== el.scrollTop) mirror.scrollTop = el.scrollTop;
+      if (mirror.scrollLeft !== el.scrollLeft) mirror.scrollLeft = el.scrollLeft;
+    });
+  };
+  el.addEventListener("input", () => {
+    syncTypingRiseMirror(el, false);
+    if (isSingle) syncScrollDeferred();
+  });
+  if (isSingle) {
+    ["keyup", "click", "select", "focus"].forEach(evt => {
+      el.addEventListener(evt, syncScrollDeferred);
+    });
+  }
   el.addEventListener("scroll", () => {
     mirror.scrollTop = el.scrollTop;
     mirror.scrollLeft = el.scrollLeft;

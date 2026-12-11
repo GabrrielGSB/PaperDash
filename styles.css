@@ -430,10 +430,12 @@ html.dark .pdf-search-mirror {
   word-break: normal;
   box-sizing: border-box;
   font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
   font-kerning: none;
 }
 
 .typing-rise-mirror.is-single-line {
+  display: block;
   white-space: pre;
   overflow-wrap: normal;
 }
@@ -622,6 +624,7 @@ html.dark .typing-md-link-url {
   color: transparent !important;
   caret-color: #1e293b;
   font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
   font-kerning: none;
 }
 
