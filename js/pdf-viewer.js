@@ -149,24 +149,24 @@ const PDFViewer = {
     clearTimeout(this.laserFadeTimer);
     this.laserHoldTimer = null;
     this.laserFadeTimer = null;
-    if (!Array.isArray(this.laserStrokes)) this.laserStrokes = [];
-    this.laserStrokes = this.laserStrokes.filter(item => item?.path && item.path.isConnected);
-    this.laserStrokes.forEach(item => {
-      item.path.style.transition = "none";
-      item.path.style.opacity = "1";
+    if (!Array.isArray(this.laserCanvases)) this.laserCanvases = [];
+    this.laserCanvases = this.laserCanvases.filter(item => item?.canvas && item.canvas.isConnected);
+    this.laserCanvases.forEach(item => {
+      item.canvas.style.transition = "none";
+      item.canvas.style.opacity = "1";
     });
   },
 
   restartLaserFadeTimer() {
     this.resetLaserTimersAndReveal();
-    if (!this.laserStrokes.length) return;
+    if (!this.laserCanvases.length) return;
     this.laserHoldTimer = setTimeout(() => {
-      this.laserStrokes = this.laserStrokes.filter(item => item?.path && item.path.isConnected);
-      if (!this.laserStrokes.length) return;
-      void this.laserStrokes[0].path.getBoundingClientRect();
-      this.laserStrokes.forEach(item => {
-        item.path.style.transition = "opacity 2000ms linear";
-        item.path.style.opacity = "0";
+      this.laserCanvases = this.laserCanvases.filter(item => item?.canvas && item.canvas.isConnected);
+      if (!this.laserCanvases.length) return;
+      void this.laserCanvases[0].canvas.offsetWidth;
+      this.laserCanvases.forEach(item => {
+        item.canvas.style.transition = "opacity 2000ms linear";
+        item.canvas.style.opacity = "0";
       });
       this.laserFadeTimer = setTimeout(() => {
         this.clearLaserStrokes();
@@ -179,12 +179,56 @@ const PDFViewer = {
     clearTimeout(this.laserFadeTimer);
     this.laserHoldTimer = null;
     this.laserFadeTimer = null;
-    if (Array.isArray(this.laserStrokes)) {
-      this.laserStrokes.forEach(item => {
-        try { item?.path?.remove(); } catch (_) { }
+    if (Array.isArray(this.laserCanvases)) {
+      this.laserCanvases.forEach(item => {
+        try { item?.canvas?.remove(); } catch (_) { }
       });
     }
-    this.laserStrokes = [];
+    this.laserCanvases = [];
+  },
+
+  getOrCreateLaserCanvas(pageNum, wrap, wr, strokeWidthPx) {
+    if (!Array.isArray(this.laserCanvases)) this.laserCanvases = [];
+    let existing = null;
+    this.laserCanvases = this.laserCanvases.filter(item => {
+      if (!item?.canvas || !item.canvas.isConnected) return false;
+      if (item.wrap === wrap) {
+        if (Math.abs(item.width - wr.width) < 1 && Math.abs(item.height - wr.height) < 1) {
+          existing = item;
+          return true;
+        }
+        try { item.canvas.remove(); } catch (_) { }
+        return false;
+      }
+      return true;
+    });
+    if (existing) {
+      if (existing.ctx) {
+        existing.ctx.strokeStyle = "#ef4444";
+        existing.ctx.lineWidth = strokeWidthPx;
+        existing.ctx.lineCap = "round";
+        existing.ctx.lineJoin = "round";
+      }
+      return existing;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const canvas = document.createElement("canvas");
+    canvas.className = "pdf-laser-canvas";
+    canvas.width = Math.max(1, Math.round(wr.width * dpr));
+    canvas.height = Math.max(1, Math.round(wr.height * dpr));
+    canvas.style.opacity = "1";
+    wrap.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.scale(dpr, dpr);
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = strokeWidthPx;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+    }
+    const entry = { page: pageNum, wrap, canvas, ctx, width: wr.width, height: wr.height };
+    this.laserCanvases.push(entry);
+    return entry;
   },
 
   setDrawStyle(style) {
@@ -847,8 +891,11 @@ const PDFViewer = {
     if (!st) return;
     this.activeStroke = null;
     if (st.rafId) cancelAnimationFrame(st.rafId);
-    try { st.path?.remove(); } catch (_) { }
-    try { st.liveCanvas?.remove(); } catch (_) { }
+    if (st.isLaser) {
+      this.restartLaserFadeTimer();
+    } else {
+      try { st.liveCanvas?.remove(); } catch (_) { }
+    }
   },
 
   async undoLastStroke() {
@@ -2242,25 +2289,14 @@ const PDFViewer = {
 
       const cfg = this.HIGHLIGHT_COLORS[APP.pdfHighlightColor] || this.HIGHLIGHT_COLORS.yellow;
       const isPen = APP.pdfDrawStyle === "pen";
-      const strokeWidthPx = (isLaser ? 3.2 : this.getDrawStrokeWidth(APP.pdfDrawStyle)) * (APP.pdfZoom || 1);
+      const strokeWidthPx = (isLaser ? 3.5 : this.getDrawStrokeWidth(APP.pdfDrawStyle)) * (APP.pdfZoom || 1);
 
-      let path = null;
       let liveCanvas = null;
       let ctx = null;
       if (isLaser) {
-        const ns = "http://www.w3.org/2000/svg";
-        path = document.createElementNS(ns, "path");
-        path.setAttribute("fill", "none");
-        path.setAttribute("class", "pdf-laser-path");
-        path.setAttribute("stroke", "#ef4444");
-        path.setAttribute("stroke-width", String(strokeWidthPx));
-        path.style.opacity = "1";
-        path.setAttribute("stroke-linecap", "round");
-        path.setAttribute("stroke-linejoin", "round");
-        path.setAttribute("vector-effect", "non-scaling-stroke");
-        path.setAttribute("d", `M ${x} ${y}`);
-        svg.appendChild(path);
-        this.laserStrokes.push({ svg, path, page: pageNum });
+        const laserEntry = this.getOrCreateLaserCanvas(pageNum, wrap, wr, strokeWidthPx);
+        liveCanvas = laserEntry.canvas;
+        ctx = laserEntry.ctx;
       } else {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         liveCanvas = document.createElement("canvas");
@@ -2284,9 +2320,9 @@ const PDFViewer = {
         svg,
         wrap,
         rect: wr,
-        path,
         liveCanvas,
         ctx,
+        strokeWidthPx,
         drawnCount: 1,
         rafId: 0,
         isLaser,
@@ -2298,10 +2334,6 @@ const PDFViewer = {
 
     const flushActiveStrokeRender = (st) => {
       if (!st) return;
-      if (st.isLaser && st.path) {
-        st.path.setAttribute("d", this.buildSmoothSvgPath(st.points, false));
-        return;
-      }
       const ctx = st.ctx;
       const pts = st.points;
       const wr = st.rect;
@@ -2340,7 +2372,6 @@ const PDFViewer = {
     vp.addEventListener("pointermove", (e) => {
       const st = this.activeStroke;
       if (!st || e.pointerId !== st.pointerId) return;
-      if (st.isLaser) this.resetLaserTimersAndReveal();
       const wr = st.rect;
       if (!wr || wr.width <= 0 || wr.height <= 0) return;
 
@@ -2377,11 +2408,14 @@ const PDFViewer = {
       try { st.svg.releasePointerCapture(e.pointerId); } catch (_) { }
 
       if (st.isLaser) {
-        if (st.points.length === 1) {
+        if (st.points.length >= 2 && st.drawnCount < st.points.length) {
+          flushActiveStrokeRender(st);
+        } else if (st.points.length === 1 && st.ctx && st.rect) {
           const [px, py] = st.points[0];
-          st.path?.setAttribute("d", `M ${px} ${py} L ${px} ${py}`);
-        } else {
-          st.path?.setAttribute("d", this.buildSmoothSvgPath(st.points, false));
+          st.ctx.beginPath();
+          st.ctx.fillStyle = "#ef4444";
+          st.ctx.arc(px * st.rect.width, py * st.rect.height, (st.strokeWidthPx || 3.5) * 0.5, 0, Math.PI * 2);
+          st.ctx.fill();
         }
         this.lastStrokeFinishTime = performance.now();
         this.restartLaserFadeTimer();
