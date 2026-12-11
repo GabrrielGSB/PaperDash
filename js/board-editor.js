@@ -2898,17 +2898,17 @@ const BoardEditor = {
     }
     if (itemId === "arrow-toggle-dashed") {
       this.toggleDashedOnContextArrow();
-      this.closeRadialMenu();
+      this.renderRadialMenu();
       return;
     }
     if (itemId === "arrow-toggle-curved") {
       this.toggleCurvedOnContextArrow();
-      this.closeRadialMenu();
+      this.renderRadialMenu();
       return;
     }
     if (itemId === "arrow-toggle-head") {
       this.toggleHeadOnContextArrow();
-      this.closeRadialMenu();
+      this.renderRadialMenu();
       return;
     }
     if (itemId === "arrow-edit-tail-text") {
@@ -2920,7 +2920,8 @@ const BoardEditor = {
 
     if (itemId.startsWith("tool:")) {
       this.setTool(itemId.slice(5));
-      this.closeRadialMenu();
+      this.updateViewportCursor();
+      this.renderRadialMenu();
       return;
     }
     if (itemId === "page:arrow") {
@@ -2936,7 +2937,7 @@ const BoardEditor = {
       this.arrowStyle = ["dashed", "elbow", "curved", "line", "labeled"].includes(st) ? st : "solid";
       this.activeTool = "arrow";
       this.updateToolbarUI();
-      this.closeRadialMenu();
+      this.renderRadialMenu();
       return;
     }
     if (itemId === "shape-action:image") {
@@ -2970,7 +2971,8 @@ const BoardEditor = {
     }
     if (itemId.startsWith("color:")) {
       this.setDrawColor(itemId.slice(6));
-      this.closeRadialMenu();
+      this.updateViewportCursor();
+      this.renderRadialMenu();
       return;
     }
     if (itemId === "width:dynamic") {
@@ -2980,12 +2982,12 @@ const BoardEditor = {
     }
     if (itemId === "toggle-palette") {
       this.togglePalette();
-      this.closeRadialMenu();
+      this.renderRadialMenu();
       return;
     }
     if (itemId === "undo") {
       this.undo();
-      this.closeRadialMenu();
+      this.renderRadialMenu();
       return;
     }
     if (itemId === "clear-board") {
