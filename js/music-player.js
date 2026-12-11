@@ -1,9 +1,18 @@
 /* =========================================================================
-   12. PLAYER DE MÚSICA LOCAL (INDEXEDDB + MINI-PLAYER NO CABEÇALHO)
+   12. PLAYER DE MÚSICA (ARQUIVOS LOCAIS + YOUTUBE VÍDEO/PLAYLIST)
 ========================================================================= */
 const MusicPlayer = {
   PREFS_KEY: "paperdash-music-prefs",
   audio: null,
+  ytPlayer: null,
+  ytReady: false,
+  _ytApiPromise: null,
+  _ytPollTimer: null,
+  _pendingYtTrack: null,
+  _shuffledTrackIds: [],
+  _ytShuffledState: null,
+  _ytLiveTitle: "",
+  _ytQueueInfo: "",
   tracks: [],
   objectUrlMap: new Map(),
   currentTrackId: null,
@@ -52,9 +61,13 @@ const MusicPlayer = {
           .sort((a, b) => String(a.added_at || "").localeCompare(String(b.added_at || "")))
           .map(r => ({
             track_id: r.track_id,
+            kind: r.kind || "local",
             name: r.name,
             mime: r.mime || "audio/mpeg",
             size: r.size || 0,
+            videoId: r.videoId || null,
+            playlistId: r.playlistId || null,
+            url: r.url || null,
             added_at: r.added_at || ""
           }));
         if (this.currentTrackId && !this.tracks.some(t => t.track_id === this.currentTrackId)) {
@@ -68,6 +81,9 @@ const MusicPlayer = {
     }
 
     this.syncHeaderButton();
+    if (this.shuffle && this.tracks.length) {
+      this.rebuildShuffledTracks(true);
+    }
   },
 
   loadPrefs() {
@@ -119,9 +135,361 @@ const MusicPlayer = {
     btn.dataset.playing = this.isPlaying ? "true" : "false";
     btn.dataset.active = this.isOpen ? "true" : "false";
     const cur = this.getCurrentTrack();
-    btn.title = this.isPlaying && cur
-      ? `Tocando: ${cur.name}`
+    const displayName = (cur && this.isYouTubeTrack(cur) && this._ytLiveTitle) ? this._ytLiveTitle : cur?.name;
+    btn.title = this.isPlaying && displayName
+      ? `Tocando: ${displayName}`
       : "Player de Música";
+  },
+
+  isYouTubeTrack(track) {
+    return !!(track && (track.kind === "yt-video" || track.kind === "yt-playlist"));
+  },
+
+  parseYouTubeUrl(rawUrl) {
+    const str = String(rawUrl || "").trim();
+    if (!str) return null;
+    let u;
+    try {
+      u = new URL(str.startsWith("http") ? str : `https://${str}`);
+    } catch (_) {
+      return null;
+    }
+    const host = u.hostname.replace(/^www\./, "").toLowerCase();
+    const isYt = host === "youtu.be" || host.endsWith("youtube.com") || host === "youtube-nocookie.com";
+    if (!isYt) return null;
+
+    let videoId = null;
+    let playlistId = u.searchParams.get("list") || null;
+
+    if (host === "youtu.be") {
+      videoId = u.pathname.split("/").filter(Boolean)[0] || null;
+    } else if (u.pathname.startsWith("/shorts/") || u.pathname.startsWith("/live/") || u.pathname.startsWith("/embed/")) {
+      videoId = u.pathname.split("/")[2] || null;
+    } else {
+      videoId = u.searchParams.get("v") || null;
+    }
+
+    if (videoId) videoId = videoId.replace(/[^a-zA-Z0-9_-]/g, "");
+    if (playlistId) playlistId = playlistId.replace(/[^a-zA-Z0-9_-]/g, "");
+    if (!videoId && !playlistId) return null;
+    return { videoId: videoId || null, playlistId: playlistId || null };
+  },
+
+  async fetchYouTubeOEmbedTitle(rawUrl) {
+    try {
+      const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(rawUrl)}&format=json`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.title ? String(data.title).trim() : null;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  ensureYouTubeApi() {
+    if (window.YT && typeof window.YT.Player === "function") {
+      return Promise.resolve();
+    }
+    if (this._ytApiPromise) return this._ytApiPromise;
+    this._ytApiPromise = new Promise((resolve, reject) => {
+      if (navigator.onLine === false) {
+        this._ytApiPromise = null;
+        reject(new Error("Sem internet para carregar o player do YouTube."));
+        return;
+      }
+      const prevReady = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        if (typeof prevReady === "function") {
+          try { prevReady(); } catch (_) { }
+        }
+        resolve();
+      };
+      const existing = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+      if (!existing) {
+        const s = document.createElement("script");
+        s.src = "https://www.youtube.com/iframe_api";
+        s.async = true;
+        s.onerror = () => {
+          this._ytApiPromise = null;
+          reject(new Error("Falha ao carregar API do YouTube."));
+        };
+        document.head.appendChild(s);
+      }
+      setTimeout(() => {
+        if (window.YT && typeof window.YT.Player === "function") resolve();
+      }, 4500);
+    });
+    return this._ytApiPromise;
+  },
+
+  ensureYouTubeHost() {
+    let host = document.getElementById("music-yt-host");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "music-yt-host";
+      // Mantém dentro da viewport (sem left:-9999px) para o navegador não bloquear autoplay/visibilidade do iframe
+      host.style.cssText = "position:fixed; right:12px; bottom:12px; width:200px; height:112px; pointer-events:none; opacity:0.01; z-index:1; overflow:hidden;";
+      const inner = document.createElement("div");
+      inner.id = "music-yt-iframe-target";
+      host.appendChild(inner);
+      document.body.appendChild(host);
+    }
+    return host;
+  },
+
+  startYtPoll() {
+    this.stopYtPoll();
+    this._ytPollTimer = setInterval(() => {
+      const cur = this.getCurrentTrack();
+      if (!this.isYouTubeTrack(cur) || !this.ytPlayer || !this.ytReady) return;
+      try {
+        const data = typeof this.ytPlayer.getVideoData === "function" ? this.ytPlayer.getVideoData() : null;
+        if (data?.title && data.title !== this._ytLiveTitle) {
+          this._ytLiveTitle = data.title;
+          this.syncHeaderButton();
+          if (this.isOpen) {
+            const titleEl = document.getElementById("music-current-title");
+            if (titleEl) titleEl.textContent = this._ytLiveTitle;
+          }
+        }
+        if (cur.kind === "yt-playlist" && typeof this.ytPlayer.getPlaylist === "function") {
+          const pl = this.ytPlayer.getPlaylist();
+          const idx = this.ytPlayer.getPlaylistIndex();
+          if (this.shuffle && Array.isArray(pl) && pl.length > 1) {
+            if (!this._ytShuffledState || this._ytShuffledState.trackId !== cur.track_id || this._ytShuffledState.order.length !== pl.length) {
+              this.rebuildYtPlaylistShuffle(cur.track_id, pl.length, idx >= 0 ? idx : 0);
+            }
+          }
+          const dispIdx = (this.shuffle && this._ytShuffledState?.trackId === cur.track_id)
+            ? this._ytShuffledState.pos
+            : idx;
+          const info = (Array.isArray(pl) && pl.length && dispIdx >= 0) ? `(${dispIdx + 1}/${pl.length})` : "";
+          if (info !== this._ytQueueInfo) {
+            this._ytQueueInfo = info;
+            const qEl = document.getElementById("music-yt-queue-badge");
+            if (qEl) qEl.textContent = info;
+          }
+        }
+      } catch (_) { }
+      this.updateProgressUI();
+    }, 500);
+  },
+
+  stopYtPoll() {
+    if (this._ytPollTimer) {
+      clearInterval(this._ytPollTimer);
+      this._ytPollTimer = null;
+    }
+  },
+
+  async addYouTubeFromInput() {
+    const inp = document.getElementById("music-yt-url-input");
+    const rawUrl = (inp?.value || "").trim();
+    if (!rawUrl) {
+      showToast("Cole um link de vídeo ou playlist do YouTube.", "info");
+      inp?.focus();
+      return;
+    }
+    const parsed = this.parseYouTubeUrl(rawUrl);
+    if (!parsed) {
+      showToast("Link do YouTube inválido.", "error");
+      inp?.focus();
+      return;
+    }
+    if (location.protocol === "file:") {
+      showToast("O player do YouTube exige abrir o app via http://localhost ou HTTPS (não file://).", "error");
+      return;
+    }
+
+    const wasEmpty = this.tracks.length === 0;
+    const isPlaylist = !!parsed.playlistId;
+    const trackId = `yt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const fallbackName = isPlaylist
+      ? `Playlist YouTube (${parsed.playlistId.slice(0, 10)})`
+      : `YouTube (${parsed.videoId})`;
+
+    const record = {
+      track_id: trackId,
+      kind: isPlaylist ? "yt-playlist" : "yt-video",
+      name: fallbackName,
+      videoId: parsed.videoId,
+      playlistId: parsed.playlistId,
+      url: rawUrl,
+      mime: "video/youtube",
+      size: 0,
+      added_at: new Date().toISOString()
+    };
+
+    this.tracks.push({
+      track_id: record.track_id,
+      kind: record.kind,
+      name: record.name,
+      mime: record.mime,
+      size: 0,
+      videoId: record.videoId,
+      playlistId: record.playlistId,
+      url: record.url,
+      added_at: record.added_at
+    });
+
+    if (inp) inp.value = "";
+    if (this.shuffle) {
+      this.rebuildShuffledTracks(true);
+    }
+
+    // Preserva o gesto do usuário iniciando o player antes de buscar metadados oEmbed
+    if (wasEmpty || !this.currentTrackId) {
+      this.playTrack(trackId);
+    } else if (this.isOpen) {
+      this.renderPopover();
+    }
+    showToast(isPlaylist ? "Playlist do YouTube adicionada." : "Link do YouTube adicionado.", "success");
+
+    if (typeof DB !== "undefined" && DB.available) {
+      DB.saveAudioTrack(record).catch(err => console.warn("Erro ao salvar faixa do YouTube:", err));
+    }
+
+    this.fetchYouTubeOEmbedTitle(rawUrl).then(async (fetchedTitle) => {
+      if (!fetchedTitle) return;
+      const t = this.tracks.find(item => item.track_id === trackId);
+      if (!t) return;
+      t.name = fetchedTitle;
+      if (typeof DB !== "undefined" && DB.available) {
+        try { await DB.saveAudioTrack({ ...record, name: fetchedTitle }); } catch (_) { }
+      }
+      this.syncHeaderButton();
+      if (this.isOpen) this.renderPopover();
+    });
+  },
+
+  async loadAndPlayYouTubeTrack(track) {
+    if (location.protocol === "file:") {
+      showToast("Links do YouTube não funcionam em file://. Use http://localhost ou HTTPS.", "error");
+      return;
+    }
+    this._pendingYtTrack = track;
+    try {
+      await this.ensureYouTubeApi();
+    } catch (err) {
+      showToast(err?.message || "Erro ao carregar YouTube API.", "error");
+      return;
+    }
+
+    this.ensureYouTubeHost();
+    this._ytLiveTitle = "";
+    this._ytQueueInfo = "";
+    this._shuffledTrackIds = [];
+    this._ytShuffledState = null;
+    this._ytShuffledState = null;
+
+    const startPlayback = (targetTrack) => {
+      if (!this.ytPlayer || !this.ytReady || !targetTrack) return;
+      try {
+        this.ytPlayer.setVolume(Math.round(this.volume * 100));
+        if (this.muted) this.ytPlayer.mute();
+        else this.ytPlayer.unMute();
+        if (typeof this.ytPlayer.setShuffle === "function") {
+          this.ytPlayer.setShuffle(!!this.shuffle);
+        }
+        if (typeof this.ytPlayer.setLoop === "function") {
+          this.ytPlayer.setLoop(this.loopMode === "all");
+        }
+        if (targetTrack.kind === "yt-playlist" && targetTrack.playlistId) {
+          this.ytPlayer.loadPlaylist({
+            list: targetTrack.playlistId,
+            listType: "playlist",
+            index: 0
+          });
+        } else if (targetTrack.videoId) {
+          this.ytPlayer.loadVideoById(targetTrack.videoId);
+        }
+        this.ytPlayer.playVideo?.();
+      } catch (e) {
+        console.warn("Erro ao carregar faixa YouTube:", e);
+      }
+    };
+
+    if (!this.ytPlayer) {
+      const playerVars = {
+        autoplay: 1,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        rel: 0,
+        playsinline: 1
+      };
+      if (location.origin && location.origin !== "null") {
+        playerVars.origin = location.origin;
+      }
+      if (track.kind === "yt-playlist" && track.playlistId) {
+        playerVars.listType = "playlist";
+        playerVars.list = track.playlistId;
+      }
+      const playerConfig = {
+        height: "112",
+        width: "200",
+        playerVars,
+        events: {
+          onReady: (ev) => {
+            this.ytReady = true;
+            const pending = this._pendingYtTrack || this.getCurrentTrack();
+            if (pending && this.isYouTubeTrack(pending)) {
+              if (pending.track_id !== track.track_id) {
+                startPlayback(pending);
+              } else {
+                try {
+                  ev.target.setVolume(Math.round(this.volume * 100));
+                  if (this.muted) ev.target.mute();
+                  else ev.target.unMute();
+                  ev.target.playVideo();
+                } catch (_) {
+                  startPlayback(pending);
+                }
+              }
+            }
+          },
+          onStateChange: (ev) => {
+            const cur = this.getCurrentTrack();
+            if (!this.isYouTubeTrack(cur)) return;
+            const st = ev.data;
+            if (st === window.YT.PlayerState.PLAYING) {
+              this.isPlaying = true;
+              this.startYtPoll();
+              try {
+                const title = this.ytPlayer.getVideoData?.()?.title;
+                if (title) this._ytLiveTitle = title;
+              } catch (_) { }
+              this.syncHeaderButton();
+              if (this.isOpen) this.renderPopover();
+            } else if (st === window.YT.PlayerState.PAUSED) {
+              this.isPlaying = false;
+              this.stopYtPoll();
+              this.syncHeaderButton();
+              if (this.isOpen) this.renderPopover();
+            } else if (st === window.YT.PlayerState.ENDED) {
+              this.stopYtPoll();
+              this.handleTrackEnded();
+            }
+          },
+          onError: (ev) => {
+            this.isPlaying = false;
+            this.stopYtPoll();
+            this.syncHeaderButton();
+            const code = ev?.data;
+            const msg = (code === 101 || code === 150 || code === 153)
+              ? "Este vídeo/playlist do YouTube bloqueia reprodução incorporada."
+              : "Erro ao reproduzir vídeo/playlist do YouTube.";
+            showToast(msg, "error");
+          }
+        }
+      };
+      if (track.kind !== "yt-playlist" && track.videoId) {
+        playerConfig.videoId = track.videoId;
+      }
+      this.ytPlayer = new window.YT.Player("music-yt-iframe-target", playerConfig);
+    } else if (this.ytReady) {
+      startPlayback(track);
+    }
   },
 
   togglePopover() {
@@ -136,6 +504,9 @@ const MusicPlayer = {
     pop.classList.remove("hidden");
     this.syncHeaderButton();
     this.renderPopover();
+    if (location.protocol !== "file:" && navigator.onLine !== false) {
+      this.ensureYouTubeApi().catch(() => { });
+    }
   },
 
   closePopover() {
@@ -143,6 +514,9 @@ const MusicPlayer = {
     this.isOpen = false;
     if (pop) pop.classList.add("hidden");
     this.syncHeaderButton();
+    if (this.shuffle && this.tracks.length) {
+      this.rebuildShuffledTracks(true);
+    }
   },
 
   getCurrentTrack() {
@@ -202,6 +576,7 @@ const MusicPlayer = {
       this.objectUrlMap.set(trackId, url);
       this.tracks.push({
         track_id: record.track_id,
+        kind: "local",
         name: record.name,
         mime: record.mime,
         size: record.size,
@@ -212,6 +587,9 @@ const MusicPlayer = {
     }
 
     if (event?.target) event.target.value = "";
+    if (this.shuffle && addedCount) {
+      this.rebuildShuffledTracks(true);
+    }
 
     if (!addedCount) {
       showToast("Nenhum arquivo de áudio válido selecionado.", "info");
@@ -242,13 +620,31 @@ const MusicPlayer = {
   },
 
   async playTrack(trackId) {
-    if (!this.audio || !trackId) return;
+    if (!trackId) return;
     const track = this.tracks.find(t => t.track_id === trackId);
     if (!track) return;
 
     this.currentTrackId = trackId;
     this.savePrefs();
 
+    if (this.isYouTubeTrack(track)) {
+      if (this.audio && !this.audio.paused) this.audio.pause();
+      await this.loadAndPlayYouTubeTrack(track);
+      this.syncHeaderButton();
+      if (this.isOpen) this.renderPopover();
+      return;
+    }
+
+    this._ytLiveTitle = "";
+    this._ytQueueInfo = "";
+    this._shuffledTrackIds = [];
+    this._ytShuffledState = null;
+    this.stopYtPoll();
+    if (this.ytPlayer && this.ytReady) {
+      try { this.ytPlayer.pauseVideo(); } catch (_) { }
+    }
+
+    if (!this.audio) return;
     const url = await this.getTrackUrl(trackId);
     if (!url) {
       showToast("Áudio não encontrado no armazenamento local.", "error");
@@ -268,7 +664,6 @@ const MusicPlayer = {
   },
 
   async togglePlayPause() {
-    if (!this.audio) return;
     if (!this.tracks.length) {
       this.triggerAddFiles();
       return;
@@ -277,6 +672,25 @@ const MusicPlayer = {
       await this.playTrack(this.tracks[0].track_id);
       return;
     }
+    const cur = this.getCurrentTrack();
+    if (this.isYouTubeTrack(cur)) {
+      if (!this.ytPlayer || !this.ytReady) {
+        await this.playTrack(cur.track_id);
+        return;
+      }
+      try {
+        const st = this.ytPlayer.getPlayerState?.();
+        if (st === window.YT?.PlayerState?.PLAYING) {
+          this.ytPlayer.pauseVideo();
+        } else {
+          this.ytPlayer.playVideo();
+        }
+      } catch (_) {
+        await this.playTrack(cur.track_id);
+      }
+      return;
+    }
+    if (!this.audio) return;
     if (!this.audio.src) {
       await this.playTrack(this.currentTrackId);
       return;
@@ -292,51 +706,171 @@ const MusicPlayer = {
     }
   },
 
+  shuffleArray(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  },
+
+  rebuildShuffledTracks(keepCurrentFirst = true) {
+    const ids = this.tracks.map(t => t.track_id);
+    if (keepCurrentFirst && this.currentTrackId && ids.includes(this.currentTrackId)) {
+      const rest = ids.filter(id => id !== this.currentTrackId);
+      this.shuffleArray(rest);
+      this._shuffledTrackIds = [this.currentTrackId, ...rest];
+    } else {
+      this._shuffledTrackIds = this.shuffleArray(ids);
+    }
+  },
+
+  rebuildYtPlaylistShuffle(trackId, length, currentIndex = 0) {
+    if (!trackId || !length || length < 1) {
+      this._ytShuffledState = null;
+      return;
+    }
+    const indices = [];
+    for (let i = 0; i < length; i++) {
+      if (i !== currentIndex) indices.push(i);
+    }
+    this.shuffleArray(indices);
+    const order = (currentIndex >= 0 && currentIndex < length)
+      ? [currentIndex, ...indices]
+      : this.shuffleArray(Array.from({ length }, (_, i) => i));
+    this._ytShuffledState = { trackId, order, pos: 0 };
+  },
+
   async prevTrack() {
     if (!this.tracks.length) return;
-    if (this.audio && this.audio.currentTime > 3) {
+    const cur = this.getCurrentTrack();
+    if (this.isYouTubeTrack(cur) && this.ytPlayer && this.ytReady) {
+      try {
+        const curTime = this.ytPlayer.getCurrentTime?.() || 0;
+        if (curTime > 3) {
+          this.ytPlayer.seekTo(0, true);
+          return;
+        }
+        if (cur.kind === "yt-playlist") {
+          if (this.shuffle && this._ytShuffledState?.trackId === cur.track_id) {
+            if (this._ytShuffledState.pos > 0) {
+              this._ytShuffledState.pos--;
+              const targetIdx = this._ytShuffledState.order[this._ytShuffledState.pos];
+              this.ytPlayer.playVideoAt(targetIdx);
+              return;
+            }
+          } else {
+            const plIdx = this.ytPlayer.getPlaylistIndex?.() ?? -1;
+            if (plIdx > 0) {
+              this.ytPlayer.previousVideo();
+              return;
+            }
+          }
+        }
+      } catch (_) { }
+    } else if (this.audio && this.audio.currentTime > 3) {
       this.audio.currentTime = 0;
       return;
     }
-    const idx = this.tracks.findIndex(t => t.track_id === this.currentTrackId);
-    const prevIdx = idx <= 0 ? this.tracks.length - 1 : idx - 1;
-    await this.playTrack(this.tracks[prevIdx].track_id);
+    const orderIds = (this.shuffle && this._shuffledTrackIds.length === this.tracks.length)
+      ? this._shuffledTrackIds
+      : this.tracks.map(t => t.track_id);
+    const idx = orderIds.indexOf(this.currentTrackId);
+    const prevIdx = idx <= 0 ? orderIds.length - 1 : idx - 1;
+    await this.playTrack(orderIds[prevIdx]);
   },
 
   async nextTrack(fromEnded = false) {
     if (!this.tracks.length) return;
-    if (this.shuffle && this.tracks.length > 1) {
-      const candidates = this.tracks.filter(t => t.track_id !== this.currentTrackId);
-      const pick = candidates[Math.floor(Math.random() * candidates.length)];
-      if (pick) await this.playTrack(pick.track_id);
-      return;
+    const cur = this.getCurrentTrack();
+    if (!fromEnded && cur?.kind === "yt-playlist" && this.ytPlayer && this.ytReady) {
+      try {
+        const pl = this.ytPlayer.getPlaylist?.();
+        const plIdx = this.ytPlayer.getPlaylistIndex?.() ?? -1;
+        if (this.shuffle && Array.isArray(pl) && pl.length > 1) {
+          if (!this._ytShuffledState || this._ytShuffledState.trackId !== cur.track_id || this._ytShuffledState.order.length !== pl.length) {
+            this.rebuildYtPlaylistShuffle(cur.track_id, pl.length, plIdx >= 0 ? plIdx : 0);
+          }
+          const st = this._ytShuffledState;
+          if (st.pos < st.order.length - 1) {
+            st.pos++;
+            this.ytPlayer.playVideoAt(st.order[st.pos]);
+            return;
+          }
+          if (this.tracks.length === 1 && this.loopMode === "all") {
+            const curYtIdx = st.order[st.pos];
+            this.rebuildYtPlaylistShuffle(cur.track_id, pl.length, -1);
+            if (this._ytShuffledState.order[0] === curYtIdx && pl.length > 1) {
+              this._ytShuffledState.order.push(this._ytShuffledState.order.shift());
+            }
+            this.ytPlayer.playVideoAt(this._ytShuffledState.order[0]);
+            return;
+          }
+        } else if (Array.isArray(pl) && plIdx >= 0 && plIdx < pl.length - 1) {
+          this.ytPlayer.nextVideo();
+          return;
+        }
+      } catch (_) { }
     }
-    const idx = this.tracks.findIndex(t => t.track_id === this.currentTrackId);
-    if (idx === this.tracks.length - 1) {
+
+    const orderIds = (this.shuffle && this._shuffledTrackIds.length === this.tracks.length)
+      ? this._shuffledTrackIds
+      : this.tracks.map(t => t.track_id);
+    const idx = orderIds.indexOf(this.currentTrackId);
+    if (idx === orderIds.length - 1 || idx === -1) {
       if (fromEnded && this.loopMode === "off") {
         this.isPlaying = false;
         this.syncHeaderButton();
         if (this.isOpen) this.renderPopover();
         return;
       }
-      await this.playTrack(this.tracks[0].track_id);
+      if (this.shuffle && orderIds.length > 1) {
+        this.rebuildShuffledTracks(false);
+        if (this._shuffledTrackIds[0] === this.currentTrackId) {
+          this._shuffledTrackIds.push(this._shuffledTrackIds.shift());
+        }
+        await this.playTrack(this._shuffledTrackIds[0]);
+        return;
+      }
+      await this.playTrack(orderIds[0]);
     } else {
-      await this.playTrack(this.tracks[idx + 1].track_id);
+      await this.playTrack(orderIds[idx + 1]);
     }
   },
 
   async handleTrackEnded() {
-    if (this.loopMode === "one" && this.audio) {
-      this.audio.currentTime = 0;
-      try { await this.audio.play(); } catch (e) { }
-      return;
+    const cur = this.getCurrentTrack();
+    if (this.loopMode === "one") {
+      if (this.isYouTubeTrack(cur) && this.ytPlayer && this.ytReady) {
+        try {
+          this.ytPlayer.seekTo(0, true);
+          this.ytPlayer.playVideo();
+        } catch (_) { }
+        return;
+      }
+      if (this.audio) {
+        this.audio.currentTime = 0;
+        try { await this.audio.play(); } catch (e) { }
+        return;
+      }
     }
     await this.nextTrack(true);
   },
 
   seekToPercent(pct) {
-    if (!this.audio || !Number.isFinite(this.audio.duration) || this.audio.duration <= 0) return;
+    const cur = this.getCurrentTrack();
     const ratio = Math.max(0, Math.min(1, Number(pct) / 100));
+    if (this.isYouTubeTrack(cur) && this.ytPlayer && this.ytReady) {
+      try {
+        const dur = this.ytPlayer.getDuration?.() || 0;
+        if (dur > 0) this.ytPlayer.seekTo(ratio * dur, true);
+      } catch (_) { }
+      this.updateProgressUI();
+      return;
+    }
+    if (!this.audio || !Number.isFinite(this.audio.duration) || this.audio.duration <= 0) return;
     this.audio.currentTime = ratio * this.audio.duration;
     this.updateProgressUI();
   },
@@ -349,12 +883,25 @@ const MusicPlayer = {
       this.audio.volume = this.volume;
       this.audio.muted = this.muted;
     }
+    if (this.ytPlayer && this.ytReady) {
+      try {
+        this.ytPlayer.setVolume(Math.round(this.volume * 100));
+        if (this.muted) this.ytPlayer.mute();
+        else this.ytPlayer.unMute();
+      } catch (_) { }
+    }
     this.savePrefs();
   },
 
   toggleMute() {
     this.muted = !this.muted;
     if (this.audio) this.audio.muted = this.muted;
+    if (this.ytPlayer && this.ytReady) {
+      try {
+        if (this.muted) this.ytPlayer.mute();
+        else this.ytPlayer.unMute();
+      } catch (_) { }
+    }
     this.savePrefs();
     if (this.isOpen) this.renderPopover();
   },
@@ -363,12 +910,34 @@ const MusicPlayer = {
     const order = ["all", "one", "off"];
     const next = order[(order.indexOf(this.loopMode) + 1) % order.length];
     this.loopMode = next;
+    if (this.ytPlayer && this.ytReady && typeof this.ytPlayer.setLoop === "function") {
+      try { this.ytPlayer.setLoop(next === "all"); } catch (_) { }
+    }
     this.savePrefs();
     if (this.isOpen) this.renderPopover();
   },
 
   toggleShuffle() {
     this.shuffle = !this.shuffle;
+    if (this.shuffle) {
+      this.rebuildShuffledTracks(true);
+      const cur = this.getCurrentTrack();
+      if (cur?.kind === "yt-playlist" && this.ytPlayer && this.ytReady) {
+        try {
+          const pl = this.ytPlayer.getPlaylist?.();
+          const idx = this.ytPlayer.getPlaylistIndex?.() ?? 0;
+          if (Array.isArray(pl) && pl.length > 1) {
+            this.rebuildYtPlaylistShuffle(cur.track_id, pl.length, idx >= 0 ? idx : 0);
+          }
+        } catch (_) { }
+      }
+    } else {
+      this._shuffledTrackIds = [];
+      this._ytShuffledState = null;
+      if (this.ytPlayer && this.ytReady && typeof this.ytPlayer.setShuffle === "function") {
+        try { this.ytPlayer.setShuffle(false); } catch (_) { }
+      }
+    }
     this.savePrefs();
     if (this.isOpen) this.renderPopover();
   },
@@ -379,6 +948,7 @@ const MusicPlayer = {
     const idx = this.tracks.findIndex(t => t.track_id === trackId);
     if (idx === -1) return;
 
+    const removed = this.tracks[idx];
     this.tracks.splice(idx, 1);
     const oldUrl = this.objectUrlMap.get(trackId);
     if (oldUrl) {
@@ -389,10 +959,23 @@ const MusicPlayer = {
     if (typeof DB !== "undefined" && DB.available) {
       try { await DB.deleteAudioTrack(trackId); } catch (e) { }
     }
+    if (this.shuffle) {
+      this.rebuildShuffledTracks(true);
+    }
+    if (this._ytShuffledState?.trackId === trackId) {
+      this._ytShuffledState = null;
+    }
 
     if (wasCurrent) {
-      this.audio?.pause();
-      if (this.audio) this.audio.removeAttribute("src");
+      if (this.isYouTubeTrack(removed) && this.ytPlayer && this.ytReady) {
+        try { this.ytPlayer.stopVideo(); } catch (_) { }
+        this.stopYtPoll();
+        this._ytLiveTitle = "";
+        this._ytQueueInfo = "";
+      } else {
+        this.audio?.pause();
+        if (this.audio) this.audio.removeAttribute("src");
+      }
       this.isPlaying = false;
       const next = this.tracks[idx] || this.tracks[0] || null;
       this.currentTrackId = next ? next.track_id : null;
@@ -411,6 +994,14 @@ const MusicPlayer = {
     if (!this.tracks.length) return;
     this.audio?.pause();
     if (this.audio) this.audio.removeAttribute("src");
+    if (this.ytPlayer && this.ytReady) {
+      try { this.ytPlayer.stopVideo(); } catch (_) { }
+    }
+    this.stopYtPoll();
+    this._ytLiveTitle = "";
+    this._ytQueueInfo = "";
+    this._shuffledTrackIds = [];
+    this._ytShuffledState = null;
     this.isPlaying = false;
     this.currentTrackId = null;
 
@@ -432,12 +1023,22 @@ const MusicPlayer = {
   },
 
   updateProgressUI() {
-    if (!this.isOpen || !this.audio) return;
+    if (!this.isOpen) return;
     const seekEl = document.getElementById("music-seek-range");
     const curEl = document.getElementById("music-time-current");
     const durEl = document.getElementById("music-time-duration");
-    const dur = Number.isFinite(this.audio.duration) ? this.audio.duration : 0;
-    const cur = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
+    const curTrack = this.getCurrentTrack();
+    let dur = 0;
+    let cur = 0;
+    if (this.isYouTubeTrack(curTrack) && this.ytPlayer && this.ytReady) {
+      try {
+        dur = Number(this.ytPlayer.getDuration?.()) || 0;
+        cur = Number(this.ytPlayer.getCurrentTime?.()) || 0;
+      } catch (_) { }
+    } else if (this.audio) {
+      dur = Number.isFinite(this.audio.duration) ? this.audio.duration : 0;
+      cur = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
+    }
     const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
     if (seekEl) seekEl.value = String(pct);
     if (curEl) curEl.textContent = this.formatTime(cur);
@@ -449,9 +1050,21 @@ const MusicPlayer = {
     if (!pop) return;
 
     const cur = this.getCurrentTrack();
-    const dur = (this.audio && Number.isFinite(this.audio.duration)) ? this.audio.duration : 0;
-    const pos = (this.audio && Number.isFinite(this.audio.currentTime)) ? this.audio.currentTime : 0;
+    let dur = 0;
+    let pos = 0;
+    if (cur && this.isYouTubeTrack(cur) && this.ytPlayer && this.ytReady) {
+      try {
+        dur = Number(this.ytPlayer.getDuration?.()) || 0;
+        pos = Number(this.ytPlayer.getCurrentTime?.()) || 0;
+      } catch (_) { }
+    } else if (this.audio) {
+      dur = Number.isFinite(this.audio.duration) ? this.audio.duration : 0;
+      pos = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
+    }
     const pct = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
+    const headerTitle = (cur && this.isYouTubeTrack(cur) && this._ytLiveTitle)
+      ? this._ytLiveTitle
+      : (cur ? cur.name : "Nenhuma faixa selecionada");
 
     const loopLabel = this.loopMode === "one" ? "Repetir 1" : (this.loopMode === "all" ? "Repetir lista" : "Sem repetição");
 
@@ -461,9 +1074,10 @@ const MusicPlayer = {
           <div class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
             <span>Player de Música</span>
             ${this.isPlaying ? `<span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>` : ""}
+            ${cur?.kind === "yt-playlist" ? `<span id="music-yt-queue-badge" class="text-[10px] font-semibold text-rose-500">${escapeHtml(this._ytQueueInfo || "")}</span>` : ""}
           </div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            ${cur ? escapeHtml(cur.name) : "Nenhuma faixa selecionada"}
+          <div id="music-current-title" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            ${escapeHtml(headerTitle)}
           </div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
@@ -557,6 +1171,18 @@ const MusicPlayer = {
             class="flex-1 h-1.5 rounded-lg appearance-none cursor-pointer bg-slate-200 dark:bg-slate-700 accent-brand-600" />
         </div>
 
+        <!-- Adicionar link YouTube (vídeo ou playlist) -->
+        <div class="flex items-center gap-1.5">
+          <input id="music-yt-url-input" type="url"
+            placeholder="Link do YouTube ou playlist..."
+            onkeydown="if(event.key==='Enter'){event.preventDefault();MusicPlayer.addYouTubeFromInput();}"
+            class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-brand-500" />
+          <button type="button" onclick="MusicPlayer.addYouTubeFromInput()" title="Adicionar vídeo ou playlist do YouTube"
+            class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition shrink-0">
+            + YouTube
+          </button>
+        </div>
+
         <!-- Lista de faixas -->
         <div class="pt-1 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
           <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
@@ -566,13 +1192,18 @@ const MusicPlayer = {
           <div class="max-h-44 overflow-y-auto space-y-1 pr-0.5">
             ${this.tracks.length ? this.tracks.map(t => {
               const active = t.track_id === this.currentTrackId;
+              const isYt = this.isYouTubeTrack(t);
+              const ytBadge = isYt
+                ? `<span class="px-1 py-[1px] rounded text-[9px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-300 shrink-0">${t.kind === "yt-playlist" ? "YT Lista" : "YT"}</span>`
+                : "";
               return `
                 <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs transition ${active
                   ? "bg-brand-50/80 dark:bg-brand-950/40 border-brand-300 dark:border-brand-800 text-brand-700 dark:text-brand-300 font-semibold"
                   : "bg-slate-50/70 dark:bg-slate-800/50 border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-700 dark:text-slate-200"}">
                   <button type="button" onclick="MusicPlayer.playTrack('${escapeHtml(t.track_id)}')"
-                    class="flex-1 min-w-0 text-left truncate">
-                    ${active && this.isPlaying ? "▶ " : ""}${escapeHtml(t.name)}
+                    class="flex-1 min-w-0 text-left flex items-center gap-1.5">
+                    ${ytBadge}
+                    <span class="truncate">${active && this.isPlaying ? "▶ " : ""}${escapeHtml(t.name)}</span>
                   </button>
                   <button type="button" onclick="MusicPlayer.removeTrack('${escapeHtml(t.track_id)}')" title="Remover faixa"
                     class="p-1 rounded-md text-slate-400 hover:text-rose-600 transition shrink-0">
@@ -584,7 +1215,7 @@ const MusicPlayer = {
               `;
             }).join("") : `
               <div class="py-5 text-center text-[11px] text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-                Clique em <strong>+ Adicionar</strong> para escolher arquivos .mp3, .mpeg, .m4a, .wav ou .ogg do seu dispositivo.
+                Clique em <strong>+ Adicionar</strong> para arquivos locais ou cole um link/playlist do <strong>YouTube</strong> acima.
               </div>
             `}
           </div>
