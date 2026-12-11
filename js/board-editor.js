@@ -25,7 +25,7 @@ const BoardEditor = {
       defaultH: 120,
       defaultColor: "blue",
       defaultText: "",
-      placeholder: "Bloco..."
+      placeholder: ""
     },
     ellipse: {
       label: "Elipse",
@@ -33,7 +33,7 @@ const BoardEditor = {
       defaultH: 150,
       defaultColor: "violet",
       defaultText: "",
-      placeholder: "Conceito..."
+      placeholder: ""
     },
     diamond: {
       label: "Losango",
@@ -41,7 +41,7 @@ const BoardEditor = {
       defaultH: 160,
       defaultColor: "green",
       defaultText: "",
-      placeholder: "Decisão?"
+      placeholder: ""
     },
     pill: {
       label: "Início / Fim",
@@ -436,29 +436,143 @@ const BoardEditor = {
     this.selectedItems = [];
   },
 
+  getArrowTailLabelGeometry(a) {
+    if (!a || (a.style !== "labeled" && typeof a.tailText !== "string")) return null;
+    let refX = a.x2;
+    let refY = a.y2;
+    if (a.style === "elbow") {
+      const pts = this.getElbowPoints(a);
+      if (pts.length > 1) {
+        refX = pts[1][0];
+        refY = pts[1][1];
+      }
+    } else if (a.style === "curved") {
+      const cg = this.getCurveGeometry(a);
+      refX = cg.cx;
+      refY = cg.cy;
+    }
+    const dx = a.x1 - refX;
+    const dy = a.y1 - refY;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const raw = (a.tailText || "").trim();
+    const hasText = !!raw;
+    const displayText = hasText ? raw : "Texto";
+    const boxW = Math.max(46, Math.round(displayText.length * 7.4 + 18));
+    const boxH = 24;
+    const tx = Number((a.x1 + ux * (boxW / 2 + 7)).toFixed(1));
+    const ty = Number((a.y1 + uy * (boxH / 2 + 7)).toFixed(1));
+    return {
+      tx,
+      ty,
+      boxW,
+      boxH,
+      minX: tx - boxW / 2,
+      minY: ty - boxH / 2,
+      maxX: tx + boxW / 2,
+      maxY: ty + boxH / 2,
+      displayText,
+      hasText
+    };
+  },
+
+  beginArrowTailEdit(arrowId) {
+    const arr = this.board?.arrows.find(a => a.id === arrowId);
+    const vp = document.getElementById("board-viewport");
+    if (!arr || !vp) return;
+    if (typeof arr.tailText !== "string") arr.tailText = "";
+    const g = this.getArrowTailLabelGeometry(arr);
+    if (!g) return;
+
+    document.getElementById("board-arrow-tail-editor-wrap")?.remove();
+    document.getElementById("board-arrow-tail-editor")?.remove();
+    const sc = this.worldToScreen(g.tx, g.ty);
+    const zoom = this.board.viewport?.zoom || 1;
+    const wPx = Math.max(110, Math.round(Math.max(g.boxW, 90) * zoom));
+    const left = Math.max(8, Math.min(vp.clientWidth - wPx - 8, sc.x - wPx / 2));
+    const top = Math.max(8, Math.min(vp.clientHeight - 36, sc.y - 16));
+
+    const wrap = document.createElement("div");
+    wrap.id = "board-arrow-tail-editor-wrap";
+    wrap.style.cssText = `position:absolute; left:${Math.round(left)}px; top:${Math.round(top)}px; width:${wPx}px; z-index:45;`;
+
+    const inp = document.createElement("input");
+    inp.id = "board-arrow-tail-editor";
+    inp.type = "text";
+    inp.setAttribute("data-typing-rise", "1");
+    inp.value = arr.tailText || "";
+    inp.placeholder = "Texto da seta...";
+    inp.className = "w-full px-2.5 py-1 rounded-lg border-2 border-brand-500 bg-transparent text-xs font-semibold text-slate-900 dark:text-white shadow-lg outline-none";
+
+    let committed = false;
+    const finish = (save) => {
+      if (committed) return;
+      committed = true;
+      const nextVal = inp.value.trim();
+      wrap.remove();
+      if (save && nextVal !== (arr.tailText || "")) {
+        this.pushHistory();
+        arr.tailText = nextVal;
+        this.scheduleSave();
+      }
+      this.renderNodesAndSvg();
+      this.renderContextBar();
+    };
+
+    wrap.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    inp.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    inp.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        finish(true);
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        finish(false);
+      }
+    });
+    inp.addEventListener("blur", () => finish(true));
+
+    wrap.appendChild(inp);
+    vp.appendChild(wrap);
+    if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(wrap);
+    inp.focus();
+    inp.select();
+  },
+
   getElementBox(kind, item) {
     if (kind === "node") {
       return { minX: item.x, minY: item.y, maxX: item.x + item.w, maxY: item.y + item.h };
     }
     if (kind === "arrow") {
+      let box;
       if (item.style === "elbow") {
         const pts = this.getElbowPoints(item);
         const xs = pts.map(p => p[0]);
         const ys = pts.map(p => p[1]);
-        return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
-      }
-      if (item.style === "curved") {
+        box = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+      } else if (item.style === "curved") {
         const pts = this.getCurveGeometry(item).samples;
         const xs = pts.map(p => p[0]);
         const ys = pts.map(p => p[1]);
-        return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+        box = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+      } else {
+        box = {
+          minX: Math.min(item.x1, item.x2),
+          minY: Math.min(item.y1, item.y2),
+          maxX: Math.max(item.x1, item.x2),
+          maxY: Math.max(item.y1, item.y2)
+        };
       }
-      return {
-        minX: Math.min(item.x1, item.x2),
-        minY: Math.min(item.y1, item.y2),
-        maxX: Math.max(item.x1, item.x2),
-        maxY: Math.max(item.y1, item.y2)
-      };
+      const tailG = this.getArrowTailLabelGeometry(item);
+      if (tailG) {
+        box.minX = Math.min(box.minX, tailG.minX);
+        box.minY = Math.min(box.minY, tailG.minY);
+        box.maxX = Math.max(box.maxX, tailG.maxX);
+        box.maxY = Math.max(box.maxY, tailG.maxY);
+      }
+      return box;
     }
     if (kind === "stroke" && item.points?.length) {
       const xs = item.points.map(p => p[0]);
@@ -2406,6 +2520,37 @@ const BoardEditor = {
         swatch: c.swatch,
         active: this.drawColorId === c.id
       }));
+    } else if (this.contextMenuPage === "node-shape-edit") {
+      const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+      const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(node);
+      const pctText = noFill ? "0%" : `${Math.round(fillOpacity * 100)}%`;
+      raw = [
+        {
+          id: "shape-fill-opacity",
+          label: `Transparência do fundo • ${pctText} (role o mouse)`,
+          active: !noFill && fillOpacity < 1,
+          sizeBadge: pctText,
+          icon: `<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16V4z" fill="currentColor" fill-opacity="0.35" stroke="none"/>`
+        },
+        {
+          id: "shape-toggle-no-fill",
+          label: noFill ? "Restaurar fundo" : "Tirar fundo (só contorno)",
+          active: noFill,
+          icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><path stroke-linecap="round" d="M5 19L19 5"/>`
+        },
+        {
+          id: "shape-toggle-dashed",
+          label: dashedBorder ? "Contorno sólido" : "Contorno pontilhado",
+          active: dashedBorder,
+          icon: `<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3.2 3.2"/>`
+        },
+        {
+          id: "shape-toggle-no-border",
+          label: noBorder ? "Mostrar contorno" : "Sem contorno (só dentro)",
+          active: noBorder,
+          icon: `<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" fill-opacity="0.38" stroke="none"/>`
+        }
+      ];
     } else if (this.contextMenuPage === "node-text-edit") {
       const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
       const { align, valign, fontSize } = this.getNodeTextProps(node);
@@ -2490,6 +2635,12 @@ const BoardEditor = {
           icon: isNoHead
             ? `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>`
             : `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5"/>`
+        },
+        {
+          id: "arrow-edit-tail-text",
+          label: typeof arr?.tailText === "string" || arr?.style === "labeled" ? "Editar texto da seta" : "Adicionar texto na ponta",
+          active: !!(arr && (arr.style === "labeled" || (arr.tailText && arr.tailText.trim()))),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h10M9 7v10m4-5h7m0 0l-3-3m3 3l-3 3"/>`
         }
       ];
     } else if (this.contextMenuPage === "arrow") {
@@ -2523,6 +2674,12 @@ const BoardEditor = {
           label: "Seta curva",
           active: this.activeTool === "arrow" && this.arrowStyle === "curved",
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 18C6 9 12 6 19 6m0 0l-4-3.5M19 6l-4 3.5"/>`
+        },
+        {
+          id: "arrow-style:labeled",
+          label: "Seta com texto",
+          active: this.activeTool === "arrow" && this.arrowStyle === "labeled",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h6M7 7v10m4-5h9m0 0l-3.5-3.5M19 12l-3.5 3.5"/>`
         }
       ];
     } else if (this.contextMenuPage === "shapes") {
@@ -2580,7 +2737,14 @@ const BoardEditor = {
     if (!cap) return;
     let label = "";
     if (hoverId === "hub") {
-      label = this.contextMenuPage === "main" ? "Fechar menu" : "Voltar";
+      const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
+      if (this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode)) {
+        label = "Estilo da forma (fundo e contorno)";
+      } else {
+        label = (this.contextMenuPage === "main" || (this.contextMenuPage === "node-shape-edit" && !this._nodeShapeFromTextEdit) || this.contextMenuPage === "arrow-edit" || this.contextMenuPage === "node-text-edit")
+          ? "Fechar menu"
+          : "Voltar";
+      }
     } else if (hoverId) {
       const item = this.getRadialMenuItems().find(it => it.id === hoverId);
       if (item) label = item.label;
@@ -2595,7 +2759,22 @@ const BoardEditor = {
         this.contextMenuPage = "shapes";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
-      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit") {
+      } else if (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit) {
+        this._nodeShapeFromTextEdit = false;
+        this.contextMenuPage = "node-text-edit";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "node-text-edit") {
+        const ctxNode = this.board?.nodes.find(n => n.id === this.contextNodeId);
+        if (this.isGeometricShapeNode(ctxNode)) {
+          this._nodeShapeFromTextEdit = true;
+          this.contextMenuPage = "node-shape-edit";
+          this.contextMenuHoverId = null;
+          this.renderRadialMenu();
+        } else {
+          this.closeRadialMenu();
+        }
+      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit") {
         this.contextMenuPage = "main";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
@@ -2604,7 +2783,26 @@ const BoardEditor = {
       }
       return;
     }
-    if (itemId === "node-size") {
+    if (itemId === "page:node-shape-edit") {
+      this._nodeShapeFromTextEdit = true;
+      this.contextMenuPage = "node-shape-edit";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "node-size" || itemId === "shape-fill-opacity") {
+      return;
+    }
+    if (itemId === "shape-toggle-no-fill") {
+      this.toggleContextNodeShapeProp("noFill");
+      return;
+    }
+    if (itemId === "shape-toggle-dashed") {
+      this.toggleContextNodeShapeProp("dashedBorder");
+      return;
+    }
+    if (itemId === "shape-toggle-no-border") {
+      this.toggleContextNodeShapeProp("noBorder");
       return;
     }
     if (itemId.startsWith("node-align:")) {
@@ -2640,6 +2838,12 @@ const BoardEditor = {
       this.closeRadialMenu();
       return;
     }
+    if (itemId === "arrow-edit-tail-text") {
+      const targetId = this.contextArrowId;
+      this.closeRadialMenu();
+      if (targetId) this.beginArrowTailEdit(targetId);
+      return;
+    }
 
     if (itemId.startsWith("tool:")) {
       this.setTool(itemId.slice(5));
@@ -2656,7 +2860,7 @@ const BoardEditor = {
     }
     if (itemId.startsWith("arrow-style:")) {
       const st = itemId.slice(12);
-      this.arrowStyle = ["dashed", "elbow", "curved", "line"].includes(st) ? st : "solid";
+      this.arrowStyle = ["dashed", "elbow", "curved", "line", "labeled"].includes(st) ? st : "solid";
       this.activeTool = "arrow";
       this.updateToolbarUI();
       this.closeRadialMenu();
@@ -2731,6 +2935,116 @@ const BoardEditor = {
 
   canRadialPinch() {
     return this.canRadialPinchWidth() || this.canRadialPinchNodeSize();
+  },
+
+  isGeometricShapeNode(node) {
+    return !!(node && ["rect", "ellipse", "diamond", "pill", "parallelogram", "document", "database", "hexagon"].includes(node.type));
+  },
+
+  applyAlphaToCssColor(colorStr, alpha = 1) {
+    const a = Math.max(0, Math.min(1, Number(alpha)));
+    if (!colorStr || a >= 0.999) return colorStr;
+    const trimmed = String(colorStr).trim();
+    const hexMatch = trimmed.match(/^#([0-9a-f]{6})$/i);
+    if (hexMatch) {
+      const int = parseInt(hexMatch[1], 16);
+      const r = (int >> 16) & 255;
+      const g = (int >> 8) & 255;
+      const b = int & 255;
+      return `rgba(${r}, ${g}, ${b}, ${Number(a.toFixed(3))})`;
+    }
+    const rgbMatch = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+    if (rgbMatch) {
+      const baseA = rgbMatch[4] !== undefined ? parseFloat(rgbMatch[4]) : 1;
+      return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${Number((baseA * a).toFixed(3))})`;
+    }
+    return colorStr;
+  },
+
+  getNodeShapeStyleProps(node) {
+    const fillOpacity = typeof node?.fillOpacity === "number"
+      ? Math.max(0.05, Math.min(1, node.fillOpacity))
+      : 1;
+    return {
+      noFill: !!node?.noFill,
+      noBorder: !!node?.noBorder,
+      dashedBorder: !!node?.dashedBorder,
+      fillOpacity
+    };
+  },
+
+  toggleContextNodeShapeProp(prop) {
+    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    if (!this.isGeometricShapeNode(node)) return;
+    this.pushHistory();
+    const next = !node[prop];
+    node[prop] = next;
+    if (prop === "noFill" && next) {
+      node.noBorder = false;
+    } else if (prop === "noBorder" && next) {
+      node.noFill = false;
+      node.dashedBorder = false;
+    } else if (prop === "dashedBorder" && next) {
+      node.noBorder = false;
+    }
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.renderRadialMenu();
+  },
+
+  applyNodeFillOpacityUI(node, nextOpacity, captionHint = "role o mouse") {
+    node.fillOpacity = nextOpacity;
+    node.noFill = false;
+    this.scheduleSave();
+    const pal = this.resolveNodePalette(node.color);
+    const el = document.querySelector(`[data-node-id="${node.id}"]`);
+    if (el) {
+      const svgShapes = el.querySelectorAll("[data-shape-svg-el]");
+      if (svgShapes.length) {
+        svgShapes.forEach(s => {
+          s.setAttribute("fill", pal.bg);
+          if (nextOpacity < 1) s.setAttribute("fill-opacity", nextOpacity.toFixed(2));
+          else s.removeAttribute("fill-opacity");
+        });
+      } else {
+        el.style.background = this.applyAlphaToCssColor(pal.bg, nextOpacity);
+      }
+    }
+    const pctText = `${Math.round(nextOpacity * 100)}%`;
+    const label = `Transparência do fundo • ${pctText} (${captionHint})`;
+    const btn = document.querySelector('#board-context-menu [data-item-id="shape-fill-opacity"]');
+    if (btn) {
+      btn.setAttribute("data-active", nextOpacity < 1 ? "true" : "false");
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      const badgeEl = btn.querySelector("[data-draw-width-badge]");
+      if (badgeEl) badgeEl.textContent = pctText;
+    }
+    const noFillBtn = document.querySelector('#board-context-menu [data-item-id="shape-toggle-no-fill"]');
+    if (noFillBtn) noFillBtn.setAttribute("data-active", "false");
+    const cap = document.querySelector("#board-context-menu .pdf-radial-caption");
+    if (cap && (this.contextMenuHoverId === "shape-fill-opacity" || captionHint === "gesto de pinça")) {
+      cap.textContent = label;
+      cap.setAttribute("data-visible", "true");
+    }
+  },
+
+  onNodeFillOpacityWheel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    if (!this.isGeometricShapeNode(node)) return;
+    const cur = typeof node.fillOpacity === "number" ? node.fillOpacity : 1;
+    const delta = e.deltaY < 0 ? 0.05 : -0.05;
+    const next = Math.min(1, Math.max(0.05, Math.round((cur + delta) * 20) / 20));
+    if (next === cur && !node.noFill) return;
+    if (this._nodeWheelHistoryId !== node.id) {
+      this.pushHistory();
+      this._nodeWheelHistoryId = node.id;
+    }
+    clearTimeout(this._nodeWheelHistoryTimer);
+    this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
+    this.applyNodeFillOpacityUI(node, next, "role o mouse");
   },
 
   getNodeTextProps(node) {
@@ -2844,10 +3158,15 @@ const BoardEditor = {
     const items = this.getRadialMenuItems();
     const radius = 78;
     const hoverShift = 8;
-    const isSub = this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit";
-    const hubIcon = isSub
-      ? `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M15.5 19l-7-7 7-7v14z"/></svg>`
-      : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
+    const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
+    const isTextShapeHub = this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode);
+    const isSub = (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit)
+      || (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");
+    const hubIcon = isTextShapeHub
+      ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.5"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.35"/></svg>`
+      : isSub
+        ? `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M15.5 19l-7-7 7-7v14z"/></svg>`
+        : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
 
     const itemsHtml = items.map(it => {
       const rx = +(Math.cos(it.angle) * radius).toFixed(2);
@@ -2868,6 +3187,7 @@ const BoardEditor = {
           ${it.dragShape ? `onpointerdown="BoardEditor.startPaletteDrag(event, '${it.dragShape}')"` : ""}
           ${it.id === "tool:draw" ? `onwheel="BoardEditor.onDynamicWidthWheel(event)"` : ""}
           ${it.id === "node-size" ? `onwheel="BoardEditor.onNodeFontSizeWheel(event)"` : ""}
+          ${it.id === "shape-fill-opacity" ? `onwheel="BoardEditor.onNodeFillOpacityWheel(event)"` : ""}
           onmouseenter="BoardEditor.updateRadialHoverUI('${it.id}')"
           onclick="event.stopPropagation(); ${it.dragShape ? "" : `BoardEditor.handleRadialItemClick('${it.id}')`}"
           title="${escapeHtml(it.label)}" aria-label="${escapeHtml(it.label)}"
@@ -4017,6 +4337,15 @@ const BoardEditor = {
       const zoom = this.board.viewport?.zoom || 1;
       const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
       const hitNode = this.findTopNodeAt(wp);
+      const hitTailArrow = this.board?.arrows.find(a => {
+        const g = this.getArrowTailLabelGeometry(a);
+        return g && wp.x >= g.minX - 4 && wp.x <= g.maxX + 4 && wp.y >= g.minY - 4 && wp.y <= g.maxY + 4;
+      });
+      if (hitTailArrow) {
+        this.closeRadialMenu();
+        this.beginArrowTailEdit(hitTailArrow.id);
+        return;
+      }
       if (selArrow && this.isPointNearArrow(wp, selArrow, 24 / zoom)) {
         this.contextArrowId = selArrow.id;
         this.contextWorldPos = wp;
@@ -4039,6 +4368,21 @@ const BoardEditor = {
         if (this.lastMouseClick && (now - this.lastMouseClick.time) <= 380 && Math.hypot(e.clientX - this.lastMouseClick.x, e.clientY - this.lastMouseClick.y) <= 10) {
           this.lastMouseClick = null;
           const wp = this.screenToWorld(e.clientX, e.clientY);
+          const hitTailArrow = this.board?.arrows.find(a => {
+            const g = this.getArrowTailLabelGeometry(a);
+            return g && wp.x >= g.minX - 4 && wp.x <= g.maxX + 4 && wp.y >= g.minY - 4 && wp.y <= g.maxY + 4;
+          });
+          if (hitTailArrow) {
+            if (it?.mode === "move-selection") {
+              if (this.history.length) this.history.pop();
+              this.setAlignGuidesHtml("");
+            }
+            this.interaction = null;
+            this.updateViewportCursor();
+            this.closeRadialMenu();
+            this.beginArrowTailEdit(hitTailArrow.id);
+            return;
+          }
           const hitNode = this.findTopNodeAt(wp);
           if (hitNode && hitNode.type !== "image") {
             if (it?.mode === "move-selection") {
@@ -4071,11 +4415,25 @@ const BoardEditor = {
         const zoom = this.board.viewport?.zoom || 1;
         const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
         const selNode = single?.kind === "node" ? this.board.nodes.find(n => n.id === single.id) : null;
+        const rightNode = it.rightClickNodeId ? this.board.nodes.find(n => n.id === it.rightClickNodeId) : null;
+        const shapeTarget = (selNode && this.isGeometricShapeNode(selNode) && (it.rightClickNodeId === selNode.id || this.isPointInNodeBox(wp, selNode)))
+          ? selNode
+          : ((rightNode && this.isGeometricShapeNode(rightNode)) ? rightNode : null);
+        const shapeHasText = !!(shapeTarget && shapeTarget.text && shapeTarget.text.trim());
         if (selArrow && (it.rightClickArrowId === selArrow.id || this.isPointNearArrow(wp, selArrow, 24 / zoom))) {
           this.contextArrowId = selArrow.id;
           this.contextWorldPos = wp;
           this.openRadialMenuAt(e.clientX, e.clientY, "arrow-edit");
+        } else if (shapeTarget && !shapeHasText) {
+          if (!selNode || selNode.id !== shapeTarget.id) {
+            this.setSingleSelected("node", shapeTarget.id);
+            this.syncSelectionDOMClasses();
+          }
+          this._nodeShapeFromTextEdit = false;
+          this.contextNodeId = shapeTarget.id;
+          this.openRadialMenuAt(e.clientX, e.clientY, "node-shape-edit");
         } else if (selNode && selNode.type !== "image" && (it.rightClickNodeId === selNode.id || this.isPointInNodeBox(wp, selNode))) {
+          this._nodeShapeFromTextEdit = false;
           this.contextNodeId = selNode.id;
           this.openRadialMenuAt(e.clientX, e.clientY, "node-text-edit");
         } else {
@@ -4120,6 +4478,7 @@ const BoardEditor = {
           width: 2.5
         };
         if (it.noHead || it.arrowStyle === "line") arrow.noHead = true;
+        if (it.arrowStyle === "labeled") arrow.tailText = "";
         if (arrow.style === "elbow") {
           arrow.elbowAxis = it.elbowAxis || "h";
           arrow.elbowPos = 0.5;
@@ -4130,6 +4489,9 @@ const BoardEditor = {
         this.setSingleSelected("arrow", arrow.id);
         this.scheduleSave();
         this.syncSelectionDOMClasses();
+        if (arrow.style === "labeled") {
+          setTimeout(() => this.beginArrowTailEdit(arrow.id), 25);
+        }
       }
       return;
     }
@@ -4213,6 +4575,20 @@ const BoardEditor = {
       const isDashed = !!(a.dashed || a.style === "dashed");
       const noHead = !!(a.noHead || a.style === "line");
       const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${a.colorId || "ink"})"`;
+      const tailG = this.getArrowTailLabelGeometry(a);
+      const tailBg = this.isDarkMode() ? "#0f172a" : "#ffffff";
+      const tailBorder = tailG?.hasText ? hex : (this.isDarkMode() ? "#475569" : "#94a3b8");
+      const tailTextColor = tailG?.hasText ? hex : (this.isDarkMode() ? "#94a3b8" : "#64748b");
+      const tailHtml = tailG ? `
+        <g data-arrow-tail-edit="${a.id}" data-arrow-id="${a.id}" ondblclick="event.stopPropagation(); BoardEditor.beginArrowTailEdit('${a.id}')" style="cursor:text; pointer-events:all;">
+          <rect x="${tailG.minX}" y="${tailG.minY}" width="${tailG.boxW}" height="${tailG.boxH}" rx="7"
+            fill="${tailBg}" fill-opacity="0.96" stroke="${tailBorder}" stroke-width="${tailG.hasText ? 1.4 : 1.2}"
+            ${tailG.hasText ? "" : 'stroke-dasharray="4 3"'} />
+          <text x="${tailG.tx}" y="${tailG.ty}" text-anchor="middle" dominant-baseline="central"
+            fill="${tailTextColor}" font-size="12" font-weight="${tailG.hasText ? '600' : '500'}"
+            font-style="${tailG.hasText ? 'normal' : 'italic'}"
+            font-family="system-ui, -apple-system, sans-serif">${escapeHtml(tailG.displayText)}</text>
+        </g>` : "";
       if (a.style === "elbow") {
         const pts = this.getElbowPoints(a);
         const fullPtsStr = pts.map(p => `${p[0]},${p[1]}`).join(" ");
@@ -4234,6 +4610,7 @@ const BoardEditor = {
               ${midHandlesHtml}
               <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
             ` : ""}
+            ${tailHtml}
           </g>`;
       }
       if (a.style === "curved") {
@@ -4253,6 +4630,7 @@ const BoardEditor = {
               ${curveHandlesHtml}
               <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
             ` : ""}
+            ${tailHtml}
           </g>`;
       }
       const rc = noHead ? { x2: a.x2, y2: a.y2 } : this.getArrowRenderEnd(a.x1, a.y1, a.x2, a.y2, sw);
@@ -4265,6 +4643,7 @@ const BoardEditor = {
             <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
             <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
           ` : ""}
+          ${tailHtml}
         </g>`;
     }).join("");
 
@@ -4343,9 +4722,17 @@ const BoardEditor = {
       const isMdNode = n.type === "text";
       const renderedContent = hasText
         ? (isMdNode ? renderMarkdownRichText(n.text) : renderRichText(n.text, false))
-        : `<span class="opacity-45 italic text-xs">${escapeHtml(def.placeholder || "Duplo clique para editar")}</span>`;
+        : (def.placeholder ? `<span class="opacity-45 italic text-xs">${escapeHtml(def.placeholder)}</span>` : "");
 
-      let shapeStyles = `background:${pal.bg}; border:2px solid ${pal.border}; color:${pal.text}; border-radius:14px;`;
+      const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(n);
+      const effectiveBg = noFill ? "transparent" : this.applyAlphaToCssColor(pal.bg, fillOpacity);
+      const borderCss = noBorder ? "none" : `2px ${dashedBorder ? "dashed" : "solid"} ${pal.border}`;
+      const svgFill = noFill ? "none" : pal.bg;
+      const svgFillOpAttr = (!noFill && fillOpacity < 1) ? ` fill-opacity="${fillOpacity.toFixed(2)}"` : "";
+      const svgStroke = noBorder ? "none" : pal.border;
+      const svgDashAttr = (!noBorder && dashedBorder) ? ' stroke-dasharray="6 4"' : "";
+
+      let shapeStyles = `background:${effectiveBg}; border:${borderCss}; color:${pal.text}; border-radius:14px;`;
       let shapeBgSvg = "";
       let contentPadding = "p-3";
 
@@ -4355,46 +4742,46 @@ const BoardEditor = {
         const isNeutral = n.color === "neutral";
         shapeStyles = `background:${isNeutral ? "transparent" : pal.bg}; border:${isNeutral ? "1.5px dashed rgba(148,163,184,0.45)" : `1.5px solid ${pal.border}`}; color:${pal.text}; border-radius:10px;`;
       } else if (n.type === "ellipse") {
-        shapeStyles = `background:${pal.bg}; border:2px solid ${pal.border}; color:${pal.text}; border-radius:9999px;`;
+        shapeStyles = `background:${effectiveBg}; border:${borderCss}; color:${pal.text}; border-radius:9999px;`;
         contentPadding = "p-5 flex items-center justify-center text-center";
       } else if (n.type === "pill") {
-        shapeStyles = `background:${pal.bg}; border:2px solid ${pal.border}; color:${pal.text}; border-radius:9999px;`;
+        shapeStyles = `background:${effectiveBg}; border:${borderCss}; color:${pal.text}; border-radius:9999px;`;
         contentPadding = "px-6 py-3 flex items-center justify-center text-center";
       } else if (n.type === "diamond") {
         shapeStyles = `background:transparent; border:none; color:${pal.text};`;
         contentPadding = "p-7 flex items-center justify-center text-center";
         shapeBgSvg = `
           <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <polygon points="50,2 98,50 50,98 2,50" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" vector-effect="non-scaling-stroke" />
+            <polygon data-shape-svg-el="1" points="50,2 98,50 50,98 2,50" fill="${svgFill}"${svgFillOpAttr} stroke="${svgStroke}" stroke-width="2"${svgDashAttr} vector-effect="non-scaling-stroke" />
           </svg>`;
       } else if (n.type === "parallelogram") {
         shapeStyles = `background:transparent; border:none; color:${pal.text};`;
         contentPadding = "px-7 py-3 flex items-center justify-center text-center";
         shapeBgSvg = `
           <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <polygon points="16,2 98,2 84,98 2,98" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" vector-effect="non-scaling-stroke" />
+            <polygon data-shape-svg-el="1" points="16,2 98,2 84,98 2,98" fill="${svgFill}"${svgFillOpAttr} stroke="${svgStroke}" stroke-width="2"${svgDashAttr} vector-effect="non-scaling-stroke" />
           </svg>`;
       } else if (n.type === "document") {
         shapeStyles = `background:transparent; border:none; color:${pal.text};`;
         contentPadding = "px-4 pt-3 pb-6 flex items-center justify-center text-center";
         shapeBgSvg = `
           <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <path d="M2,2 H98 V82 Q74,97 50,85 T2,88 Z" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <path data-shape-svg-el="1" d="M2,2 H98 V82 Q74,97 50,85 T2,88 Z" fill="${svgFill}"${svgFillOpAttr} stroke="${svgStroke}" stroke-width="2"${svgDashAttr} stroke-linejoin="round" vector-effect="non-scaling-stroke" />
           </svg>`;
       } else if (n.type === "database") {
         shapeStyles = `background:transparent; border:none; color:${pal.text};`;
         contentPadding = "px-4 pt-9 pb-5 flex items-center justify-center text-center";
         shapeBgSvg = `
           <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <path d="M2,16 A48,14 0 0,1 98,16 V84 A48,14 0 0,1 2,84 Z" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-            <ellipse cx="50" cy="16" rx="48" ry="14" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" vector-effect="non-scaling-stroke" />
+            <path data-shape-svg-el="1" d="M2,16 A48,14 0 0,1 98,16 V84 A48,14 0 0,1 2,84 Z" fill="${svgFill}"${svgFillOpAttr} stroke="${svgStroke}" stroke-width="2"${svgDashAttr} stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <ellipse data-shape-svg-el="1" cx="50" cy="16" rx="48" ry="14" fill="${svgFill}"${svgFillOpAttr} stroke="${svgStroke}" stroke-width="2"${svgDashAttr} vector-effect="non-scaling-stroke" />
           </svg>`;
       } else if (n.type === "hexagon") {
         shapeStyles = `background:transparent; border:none; color:${pal.text};`;
         contentPadding = "px-7 py-3 flex items-center justify-center text-center";
         shapeBgSvg = `
           <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <polygon points="14,2 86,2 98,50 86,98 14,98 2,50" fill="${pal.bg}" stroke="${pal.border}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <polygon data-shape-svg-el="1" points="14,2 86,2 98,50 86,98 14,98 2,50" fill="${svgFill}"${svgFillOpAttr} stroke="${svgStroke}" stroke-width="2"${svgDashAttr} stroke-linejoin="round" vector-effect="non-scaling-stroke" />
           </svg>`;
       }
 
@@ -5051,6 +5438,10 @@ const BoardEditor = {
               style="background:${c.swatch};"></button>
           `).join("")}
           <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
+          ${(arr.style === "labeled" || typeof arr.tailText === "string") ? `
+            <button type="button" onclick="BoardEditor.beginArrowTailEdit('${arr.id}')"
+              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-950/60 dark:hover:text-brand-300 transition">Texto</button>
+          ` : ""}
           <button type="button" onclick="BoardEditor.deleteSelected()"
             class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">Excluir</button>
         `;
