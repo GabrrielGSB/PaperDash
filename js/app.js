@@ -144,6 +144,7 @@ const APP = {
   pdfDrawStyle: "highlighter",
   pdfHighlighterWidth: 14,
   pdfPenWidth: 2.4,
+  pdfLaserWidth: 3.5,
   pdfHighlightColor: "yellow",
   currentPdfAnnotations: [],
   pendingPdfSelection: null,
