@@ -2890,8 +2890,9 @@ function attachTypingRiseMirror(el) {
   const isSingle = el.tagName === "INPUT";
   const isFlexFill = el.classList.contains("flex-1");
   const isBoardStyle = el.classList.contains("rounded-lg");
+  const isBoardDarkDeep = isBoardStyle && el.classList.contains("dark:bg-slate-950");
   const shell = document.createElement("div");
-  shell.className = `typing-rise-shell ${isBoardStyle ? "rounded-lg bg-white/85 dark:bg-slate-900/85" : "rounded-xl bg-slate-50 dark:bg-slate-950"} ${isFlexFill ? "flex-1 min-h-0 flex flex-col" : ""}`;
+  shell.className = `typing-rise-shell ${isBoardStyle ? (isBoardDarkDeep ? "rounded-lg bg-white/85 dark:bg-slate-950 board-split-deep" : "rounded-lg bg-white/85 dark:bg-slate-900/85") : "rounded-xl bg-slate-50 dark:bg-slate-950"} ${isFlexFill ? "flex-1 min-h-0 flex flex-col" : ""}`;
   el.parentNode.insertBefore(shell, el);
 
   const mirror = document.createElement("div");

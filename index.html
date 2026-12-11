@@ -1626,8 +1626,17 @@
         </button>
       </div>
       <div id="board-md-fs-preview-wrap"
-        class="hidden flex-1 min-w-0 min-h-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-4 overflow-y-auto">
-        <div id="board-md-fs-preview" class="board-node-content board-md text-sm leading-relaxed text-slate-800 dark:text-slate-100"></div>
+        class="hidden relative flex-1 min-w-0 min-h-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 board-split-deep p-4 overflow-y-auto">
+        <div id="board-md-fs-show-editor-bar" class="hidden flex justify-start mb-1">
+          <button id="board-md-fs-show-editor-btn" type="button" onclick="BoardEditor.restoreSplitEditor()"
+            title="Mostrar editor Markdown" aria-label="Mostrar editor Markdown"
+            class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+          </button>
+        </div>
+        <div id="board-md-fs-preview" ondblclick="BoardEditor.jumpToPreviewWordInEditor(event)" class="board-node-content board-md text-sm leading-relaxed text-slate-800 dark:text-slate-100"></div>
       </div>
     </div>
   </div>

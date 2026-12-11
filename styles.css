@@ -2522,3 +2522,7 @@ body.nav-dragging-active * {
   border: 1px solid rgba(148, 163, 184, 0.25);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
 }
+
+html.dark .board-split-deep {
+  background-color: #030712 !important;
+}

@@ -119,6 +119,7 @@ const BoardEditor = {
   editingFullscreen: false,
   boardFullscreen: false,
   fullscreenSplitView: false,
+  splitPreviewOnly: false,
   splitOrientation: localStorage.getItem("paperdash-board-split-orientation") || "horizontal",
   splitRatio: Math.min(80, Math.max(20, Number(localStorage.getItem("paperdash-board-split-ratio")) || 50)),
   splitScrollSync: localStorage.getItem("paperdash-board-split-scroll-sync") === "1",
@@ -4807,15 +4808,15 @@ const BoardEditor = {
           ${isEditing ? `
             <div class="relative z-10 w-full h-full flex flex-col p-2 gap-1.5" data-node-editor-controls="1">
               <div id="board-node-split-container-${n.id}" class="flex-1 min-h-0 flex ${useInlineSplit ? (isSplitVert ? 'flex-col' : 'flex-row') : 'flex-col'}">
-                <div ${useInlineSplit ? `id="board-node-editor-pane-${n.id}" style="${isSplitVert ? `height:${splitRatio}%; width:100%;` : `width:${splitRatio}%; height:100%;`} flex:0 0 auto;"` : ''} class="${useInlineSplit ? 'min-w-0 min-h-0 flex flex-col shrink-0' : 'flex-1 min-w-0 min-h-0 flex flex-col'}">
+                <div ${useInlineSplit ? `id="board-node-editor-pane-${n.id}" style="${this.splitPreviewOnly ? 'display:none;' : (isSplitVert ? `height:${splitRatio}%; width:100%;` : `width:${splitRatio}%; height:100%;`)} flex:0 0 auto;"` : ''} class="${useInlineSplit ? 'min-w-0 min-h-0 flex flex-col shrink-0' : 'flex-1 min-w-0 min-h-0 flex flex-col'}">
                   <textarea id="board-node-textarea-${n.id}" data-typing-rise="1" data-typing-syntax="1" data-typing-md="${isMdNode ? "1" : "0"}"
                     onkeydown="BoardEditor.onEditorKeyDown(event, '${n.id}')"
                     oninput="BoardEditor.onInlineMdInput('${n.id}', this.value)"
                     placeholder="${isMdNode ? "Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)" : "Escreva texto ou LaTeX ($...$ / $$...$$)"}"
-                    class="w-full flex-1 min-h-0 resize-none rounded-lg bg-white/85 dark:bg-slate-900/85 text-slate-900 dark:text-slate-100 p-2 text-xs leading-relaxed border border-brand-400 focus:outline-none">${escapeHtml(draftVal)}</textarea>
+                    class="w-full flex-1 min-h-0 resize-none rounded-lg ${useInlineSplit ? 'bg-white/85 dark:bg-slate-950 board-split-deep' : 'bg-white/85 dark:bg-slate-900/85'} text-slate-900 dark:text-slate-100 p-2 text-xs leading-relaxed border border-brand-400 focus:outline-none">${escapeHtml(draftVal)}</textarea>
                 </div>
                 ${useInlineSplit ? `
-                  <div id="board-node-split-resizer-${n.id}" data-board-split-resizer="inline" data-node-id="${n.id}" style="touch-action:none;"
+                  <div id="board-node-split-resizer-${n.id}" data-board-split-resizer="inline" data-node-id="${n.id}" style="touch-action:none; ${this.splitPreviewOnly ? 'display:none;' : ''}"
                     title="Arraste para redimensionar (duplo clique para 50/50)"
                     class="board-split-resizer shrink-0 flex items-center justify-center relative z-20 select-none ${isSplitVert ? 'w-full h-2 cursor-row-resize my-1' : 'h-full w-2 cursor-col-resize mx-1'}">
                     <button type="button" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); BoardEditor.toggleSplitOrientation();"
@@ -4827,8 +4828,18 @@ const BoardEditor = {
                       </svg>
                     </button>
                   </div>
-                  <div data-md-preview-scroll="1" class="flex-1 min-w-0 min-h-0 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/80 p-2 overflow-y-auto">
-                    <div id="board-node-md-preview-${n.id}" class="board-node-content board-md text-xs leading-relaxed"></div>
+                  <div data-md-preview-scroll="1" class="relative flex-1 min-w-0 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950 board-split-deep p-2 overflow-y-auto">
+                    ${this.splitPreviewOnly ? `
+                      <div class="flex justify-start mb-1">
+                        <button type="button" onclick="BoardEditor.restoreSplitEditor('${n.id}')" title="Mostrar editor Markdown" aria-label="Mostrar editor Markdown"
+                          class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition">
+                          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                          </svg>
+                        </button>
+                      </div>
+                    ` : ""}
+                    <div id="board-node-md-preview-${n.id}" ondblclick="event.stopPropagation(); BoardEditor.jumpToPreviewWordInEditor(event, '${n.id}')" class="board-node-content board-md text-xs leading-relaxed"></div>
                   </div>
                 ` : ""}
               </div>
@@ -4970,7 +4981,8 @@ const BoardEditor = {
         rect: container.getBoundingClientRect(),
         vertical: this.splitOrientation === "vertical",
         rafId: 0,
-        pendingRatio: null
+        pendingRatio: null,
+        collapsedEditor: false
       };
       try { resizer.setPointerCapture(e.pointerId); } catch (_) { }
       document.body.classList.add("select-none");
@@ -4983,21 +4995,32 @@ const BoardEditor = {
       const rawPct = dragState.vertical
         ? ((e.clientY - rect.top) / rect.height) * 100
         : ((e.clientX - rect.left) / rect.width) * 100;
+      const shouldCollapse = rawPct < 10;
+      dragState.collapsedEditor = shouldCollapse;
       const clamped = Math.min(80, Math.max(20, Math.round(rawPct * 10) / 10));
-      this.splitRatio = clamped;
-      dragState.pendingRatio = clamped;
+      if (!shouldCollapse) {
+        this.splitRatio = clamped;
+      }
+      dragState.pendingRatio = shouldCollapse ? 0 : clamped;
       if (dragState.rafId) return;
       const st = dragState;
       st.rafId = requestAnimationFrame(() => {
         st.rafId = 0;
         if (st.pendingRatio == null) return;
         const pct = st.pendingRatio;
-        if (st.vertical) {
-          st.pane.style.height = `${pct}%`;
-          st.pane.style.width = "100%";
+        if (pct === 0) {
+          st.pane.style.width = "0px";
+          st.pane.style.height = "0px";
+          st.pane.style.overflow = "hidden";
         } else {
-          st.pane.style.width = `${pct}%`;
-          st.pane.style.height = "100%";
+          st.pane.style.overflow = "";
+          if (st.vertical) {
+            st.pane.style.height = `${pct}%`;
+            st.pane.style.width = "100%";
+          } else {
+            st.pane.style.width = `${pct}%`;
+            st.pane.style.height = "100%";
+          }
         }
       });
     });
@@ -5008,19 +5031,36 @@ const BoardEditor = {
         cancelAnimationFrame(dragState.rafId);
         dragState.rafId = 0;
         if (dragState.pendingRatio != null) {
-          if (dragState.vertical) {
-            dragState.pane.style.height = `${dragState.pendingRatio}%`;
-            dragState.pane.style.width = "100%";
+          if (dragState.pendingRatio === 0) {
+            dragState.pane.style.width = "0px";
+            dragState.pane.style.height = "0px";
+            dragState.pane.style.overflow = "hidden";
           } else {
-            dragState.pane.style.width = `${dragState.pendingRatio}%`;
-            dragState.pane.style.height = "100%";
+            dragState.pane.style.overflow = "";
+            if (dragState.vertical) {
+              dragState.pane.style.height = `${dragState.pendingRatio}%`;
+              dragState.pane.style.width = "100%";
+            } else {
+              dragState.pane.style.width = `${dragState.pendingRatio}%`;
+              dragState.pane.style.height = "100%";
+            }
           }
         }
       }
-      const { mode, nodeId } = dragState;
+      const { mode, nodeId, collapsedEditor } = dragState;
       dragState = null;
       document.body.classList.remove("select-none");
       localStorage.setItem("paperdash-board-split-ratio", String(Math.round(this.splitRatio)));
+      if (collapsedEditor) {
+        this.splitPreviewOnly = true;
+        if (mode === "fullscreen") {
+          this.syncFullscreenEditorUI();
+        } else {
+          this.renderNodesAndSvg();
+          if (nodeId) this.updateInlineMdPreview(nodeId);
+        }
+        return;
+      }
       const ta = mode === "fullscreen"
         ? document.getElementById("board-md-fs-textarea")
         : document.getElementById(`board-node-textarea-${nodeId}`);
@@ -5164,6 +5204,7 @@ const BoardEditor = {
   },
 
   toggleInlineSplit(nodeId) {
+    this.splitPreviewOnly = false;
     this.bindBoardSplitResizerOnce();
     const ta = document.getElementById(`board-node-textarea-${nodeId}`);
     if (ta) {
@@ -5204,17 +5245,150 @@ const BoardEditor = {
     });
   },
 
+  jumpToPreviewWordInEditor(e, inlineNodeId = null) {
+    const isFs = !inlineNodeId && this.editingFullscreen;
+    const previewEl = isFs
+      ? document.getElementById("board-md-fs-preview")
+      : document.getElementById(`board-node-md-preview-${inlineNodeId || this.editingNodeId}`);
+    if (!previewEl) return;
+
+    const sel = window.getSelection();
+    let rawWord = (sel ? sel.toString() : "").trim();
+    let anchorNode = sel?.anchorNode || null;
+    let anchorOffset = sel?.anchorOffset ?? 0;
+
+    if (!rawWord && typeof document.caretRangeFromPoint === "function") {
+      const range = document.caretRangeFromPoint(e.clientX, e.clientY);
+      if (range && range.startContainer?.nodeType === 3) {
+        anchorNode = range.startContainer;
+        anchorOffset = range.startOffset;
+        const txt = anchorNode.textContent || "";
+        let s = anchorOffset;
+        let en = anchorOffset;
+        while (s > 0 && /[\p{L}\p{N}_-]/u.test(txt[s - 1])) s--;
+        while (en < txt.length && /[\p{L}\p{N}_-]/u.test(txt[en])) en++;
+        rawWord = txt.slice(s, en).trim();
+      }
+    }
+
+    const word = rawWord.replace(/^[^\p{L}\p{N}_]+|[^\p{L}\p{N}_]+$/gu, "").trim();
+    if (!word) return;
+
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    let wordRe;
+    try {
+      wordRe = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "giu");
+    } catch (_) {
+      wordRe = new RegExp(escaped, "gi");
+    }
+
+    let occIndex = 0;
+    if (anchorNode && previewEl.contains(anchorNode)) {
+      const walker = document.createTreeWalker(previewEl, NodeFilter.SHOW_TEXT);
+      let cur;
+      let textBefore = "";
+      while ((cur = walker.nextNode())) {
+        if (cur.parentElement?.closest(".katex-mathml")) continue;
+        if (cur === anchorNode) {
+          textBefore += (cur.textContent || "").slice(0, anchorOffset);
+          break;
+        }
+        textBefore += (cur.textContent || "") + " ";
+      }
+      const prevMatches = textBefore.match(wordRe);
+      if (prevMatches) occIndex = prevMatches.length;
+    }
+
+    if (this.splitPreviewOnly) {
+      this.restoreSplitEditor(inlineNodeId);
+    }
+
+    const ta = isFs
+      ? document.getElementById("board-md-fs-textarea")
+      : document.getElementById(`board-node-textarea-${inlineNodeId || this.editingNodeId}`);
+    if (!ta) return;
+
+    const md = ta.value || "";
+    const allMatches = [];
+    let m;
+    wordRe.lastIndex = 0;
+    while ((m = wordRe.exec(md)) !== null) {
+      allMatches.push({ start: m.index, end: m.index + m[0].length });
+      if (m[0].length === 0) wordRe.lastIndex++;
+    }
+    if (!allMatches.length) {
+      const plainRe = new RegExp(escaped, "gi");
+      while ((m = plainRe.exec(md)) !== null) {
+        allMatches.push({ start: m.index, end: m.index + m[0].length });
+      }
+    }
+    if (!allMatches.length) {
+      showToast(`Palavra "${word}" não encontrada no texto Markdown.`, "info");
+      return;
+    }
+
+    const target = allMatches[Math.min(occIndex, allMatches.length - 1)];
+
+    // Mede posição vertical exata da palavra no textarea considerando quebra de linha
+    const cs = window.getComputedStyle(ta);
+    const probe = document.createElement("div");
+    probe.style.cssText = `position:fixed; left:-99999px; top:0; visibility:hidden; white-space:pre-wrap; word-wrap:break-word; box-sizing:border-box; width:${ta.clientWidth}px; font:${cs.font}; letter-spacing:${cs.letterSpacing}; line-height:${cs.lineHeight}; padding:${cs.paddingTop} ${cs.paddingRight} ${cs.paddingBottom} ${cs.paddingLeft};`;
+    probe.textContent = md.slice(0, target.start);
+    const marker = document.createElement("span");
+    marker.textContent = "\u200b";
+    probe.appendChild(marker);
+    document.body.appendChild(probe);
+    const targetTop = marker.offsetTop;
+    probe.remove();
+
+    ta.focus();
+    ta.setSelectionRange(target.start, target.end);
+    ta.scrollTop = Math.max(0, targetTop - ta.clientHeight * 0.42);
+    if (typeof syncTypingRiseMirror === "function") {
+      syncTypingRiseMirror(ta, false);
+    }
+  },
+
+  restoreSplitEditor(inlineNodeId = null) {
+    this.splitPreviewOnly = false;
+    if (!Number.isFinite(this.splitRatio) || this.splitRatio < 20) {
+      this.splitRatio = 50;
+      localStorage.setItem("paperdash-board-split-ratio", "50");
+    }
+    if (this.editingFullscreen) {
+      this.syncFullscreenEditorUI();
+      const ta = document.getElementById("board-md-fs-textarea");
+      if (ta) {
+        ta.focus();
+        if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
+      }
+    } else {
+      const nid = inlineNodeId || this.editingNodeId;
+      this.renderNodesAndSvg();
+      if (nid) {
+        this.updateInlineMdPreview(nid);
+        const ta = document.getElementById(`board-node-textarea-${nid}`);
+        if (ta) {
+          ta.focus();
+          if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
+        }
+      }
+    }
+  },
+
   syncFullscreenEditorUI() {
     const grid = document.getElementById("board-md-fs-grid");
     const editorPane = document.getElementById("board-md-fs-editor-pane");
     const resizer = document.getElementById("board-md-fs-resizer");
     const previewWrap = document.getElementById("board-md-fs-preview-wrap");
+    const showEditorBar = document.getElementById("board-md-fs-show-editor-bar");
     const previewEl = document.getElementById("board-md-fs-preview");
     const splitBtn = document.getElementById("board-md-fs-split-btn");
     const orientBtn = document.getElementById("board-md-fs-orient-btn");
     const scrollSyncBtn = document.getElementById("board-md-fs-scroll-sync-btn");
     const fsTa = document.getElementById("board-md-fs-textarea");
     const isSplit = !!this.fullscreenSplitView;
+    const isPreviewOnly = isSplit && !!this.splitPreviewOnly;
     const isVertical = this.splitOrientation === "vertical";
     const ratio = Math.min(80, Math.max(20, Number(this.splitRatio) || 50));
 
@@ -5222,11 +5396,20 @@ const BoardEditor = {
       grid.className = `flex-1 min-h-0 p-3 sm:p-4 flex ${isSplit && !isVertical ? "flex-row" : "flex-col"} overflow-hidden`;
     }
     if (editorPane) {
-      if (!isSplit) {
+      if (isPreviewOnly) {
+        editorPane.style.display = "none";
         editorPane.style.width = "";
         editorPane.style.height = "";
+        editorPane.style.overflow = "";
+      } else if (!isSplit) {
+        editorPane.style.display = "flex";
+        editorPane.style.width = "";
+        editorPane.style.height = "";
+        editorPane.style.overflow = "";
         editorPane.style.flex = "1 1 0%";
       } else {
+        editorPane.style.display = "flex";
+        editorPane.style.overflow = "";
         editorPane.style.flex = "0 0 auto";
         if (isVertical) {
           editorPane.style.width = "100%";
@@ -5238,13 +5421,16 @@ const BoardEditor = {
       }
     }
     if (resizer) {
-      if (!isSplit) {
+      if (!isSplit || isPreviewOnly) {
         resizer.style.display = "none";
         resizer.className = "hidden board-split-resizer shrink-0 items-center justify-center relative z-20 select-none";
       } else {
         resizer.style.display = "flex";
         resizer.className = `board-split-resizer shrink-0 flex items-center justify-center relative z-20 select-none ${isVertical ? "w-full h-2 cursor-row-resize my-1" : "h-full w-2 cursor-col-resize mx-1"}`;
       }
+    }
+    if (showEditorBar) {
+      showEditorBar.classList.toggle("hidden", !isPreviewOnly);
     }
     if (previewWrap) {
       previewWrap.classList.toggle("hidden", !isSplit);
@@ -5275,6 +5461,7 @@ const BoardEditor = {
   },
 
   toggleFullscreenSplit() {
+    this.splitPreviewOnly = false;
     this.fullscreenSplitView = !this.fullscreenSplitView;
     this.syncFullscreenEditorUI();
     requestAnimationFrame(() => {
