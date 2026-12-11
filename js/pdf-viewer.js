@@ -57,6 +57,7 @@ const PDFViewer = {
   isMouseSelecting: false,
   selectionTimer: null,
   activeStroke: null,
+  _strokePathCache: new WeakMap(),
 
   HIGHLIGHT_COLORS: {
     yellow: { label: "Amarelo", bg: "rgba(250, 204, 21, 0.40)", strokeHi: "rgba(250, 204, 21, 0.42)", strokePen: "#eab308", swatch: "#facc15" },
@@ -738,20 +739,78 @@ const PDFViewer = {
     showToast("Trecho grifado no PDF.", "success");
   },
 
-  buildSmoothSvgPath(points) {
+  simplifyPdfPoints(points, tolerance = 0.0014) {
+    if (!points || points.length <= 2) return points ? points.map(([x, y]) => [x, y]) : [];
+    const sqTol = tolerance * tolerance;
+    const keep = new Uint8Array(points.length);
+    keep[0] = 1;
+    keep[points.length - 1] = 1;
+    const stack = [[0, points.length - 1]];
+    while (stack.length) {
+      const [first, last] = stack.pop();
+      if (last - first <= 1) continue;
+      const [ax, ay] = points[first];
+      const [bx, by] = points[last];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const segLenSq = dx * dx + dy * dy;
+      let maxSqDist = -1;
+      let maxIdx = -1;
+      for (let i = first + 1; i < last; i++) {
+        const [px, py] = points[i];
+        let sqDist;
+        if (segLenSq === 0) {
+          const fx = px - ax;
+          const fy = py - ay;
+          sqDist = fx * fx + fy * fy;
+        } else {
+          const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / segLenSq));
+          const projX = ax + t * dx;
+          const projY = ay + t * dy;
+          const fx = px - projX;
+          const fy = py - projY;
+          sqDist = fx * fx + fy * fy;
+        }
+        if (sqDist > maxSqDist) {
+          maxSqDist = sqDist;
+          maxIdx = i;
+        }
+      }
+      if (maxSqDist > sqTol && maxIdx !== -1) {
+        keep[maxIdx] = 1;
+        stack.push([first, maxIdx], [maxIdx, last]);
+      }
+    }
+    const out = [];
+    for (let i = 0; i < points.length; i++) {
+      if (keep[i]) out.push(points[i]);
+    }
+    return out;
+  },
+
+  buildSmoothSvgPath(points, useCache = true) {
     if (!points || points.length === 0) return "";
+    if (useCache && this._strokePathCache) {
+      const cached = this._strokePathCache.get(points);
+      if (cached !== undefined) return cached;
+    }
+    let d;
     if (points.length === 1) {
       const [x, y] = points[0];
-      return `M ${x} ${y} L ${x + 0.0005} ${y}`;
+      d = `M ${x} ${y} L ${x + 0.0005} ${y}`;
+    } else {
+      d = `M ${points[0][0]} ${points[0][1]}`;
+      for (let i = 1; i < points.length - 1; i++) {
+        const xc = +((points[i][0] + points[i + 1][0]) / 2).toFixed(5);
+        const yc = +((points[i][1] + points[i + 1][1]) / 2).toFixed(5);
+        d += ` Q ${points[i][0]} ${points[i][1]}, ${xc} ${yc}`;
+      }
+      const last = points[points.length - 1];
+      d += ` L ${last[0]} ${last[1]}`;
     }
-    let d = `M ${points[0][0]} ${points[0][1]}`;
-    for (let i = 1; i < points.length - 1; i++) {
-      const xc = +((points[i][0] + points[i + 1][0]) / 2).toFixed(5);
-      const yc = +((points[i][1] + points[i + 1][1]) / 2).toFixed(5);
-      d += ` Q ${points[i][0]} ${points[i][1]}, ${xc} ${yc}`;
+    if (useCache && this._strokePathCache) {
+      this._strokePathCache.set(points, d);
     }
-    const last = points[points.length - 1];
-    d += ` L ${last[0]} ${last[1]}`;
     return d;
   },
 
@@ -787,7 +846,9 @@ const PDFViewer = {
     const st = this.activeStroke;
     if (!st) return;
     this.activeStroke = null;
+    if (st.rafId) cancelAnimationFrame(st.rafId);
     try { st.path?.remove(); } catch (_) { }
+    try { st.liveCanvas?.remove(); } catch (_) { }
   },
 
   async undoLastStroke() {
@@ -2179,33 +2240,55 @@ const PDFViewer = {
       const x = +Math.min(1, Math.max(0, (e.clientX - wr.left) / wr.width)).toFixed(4);
       const y = +Math.min(1, Math.max(0, (e.clientY - wr.top) / wr.height)).toFixed(4);
 
-      const ns = "http://www.w3.org/2000/svg";
-      const path = document.createElementNS(ns, "path");
       const cfg = this.HIGHLIGHT_COLORS[APP.pdfHighlightColor] || this.HIGHLIGHT_COLORS.yellow;
       const isPen = APP.pdfDrawStyle === "pen";
-      path.setAttribute("fill", "none");
+      const strokeWidthPx = (isLaser ? 3.2 : this.getDrawStrokeWidth(APP.pdfDrawStyle)) * (APP.pdfZoom || 1);
+
+      let path = null;
+      let liveCanvas = null;
+      let ctx = null;
       if (isLaser) {
+        const ns = "http://www.w3.org/2000/svg";
+        path = document.createElementNS(ns, "path");
+        path.setAttribute("fill", "none");
         path.setAttribute("class", "pdf-laser-path");
         path.setAttribute("stroke", "#ef4444");
-        path.setAttribute("stroke-width", String(3.2 * (APP.pdfZoom || 1)));
+        path.setAttribute("stroke-width", String(strokeWidthPx));
         path.style.opacity = "1";
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        path.setAttribute("vector-effect", "non-scaling-stroke");
+        path.setAttribute("d", `M ${x} ${y}`);
+        svg.appendChild(path);
         this.laserStrokes.push({ svg, path, page: pageNum });
       } else {
-        path.setAttribute("stroke", isPen ? cfg.strokePen : cfg.strokeHi);
-        path.setAttribute("stroke-width", String(this.getDrawStrokeWidth(APP.pdfDrawStyle) * (APP.pdfZoom || 1)));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        liveCanvas = document.createElement("canvas");
+        liveCanvas.width = Math.max(1, Math.round(wr.width * dpr));
+        liveCanvas.height = Math.max(1, Math.round(wr.height * dpr));
+        liveCanvas.style.cssText = `position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:12; opacity:${isPen ? "1" : "0.38"};`;
+        wrap.appendChild(liveCanvas);
+        ctx = liveCanvas.getContext("2d");
+        if (ctx) {
+          ctx.scale(dpr, dpr);
+          ctx.strokeStyle = cfg.strokePen;
+          ctx.lineWidth = strokeWidthPx;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+        }
       }
-      path.setAttribute("stroke-linecap", "round");
-      path.setAttribute("stroke-linejoin", "round");
-      path.setAttribute("vector-effect", "non-scaling-stroke");
-      path.setAttribute("d", `M ${x} ${y}`);
-      svg.appendChild(path);
 
       this.activeStroke = {
         pointerId: e.pointerId,
         page: pageNum,
         svg,
         wrap,
+        rect: wr,
         path,
+        liveCanvas,
+        ctx,
+        drawnCount: 1,
+        rafId: 0,
         isLaser,
         points: [[x, y]],
         startClient: { x: e.clientX, y: e.clientY },
@@ -2213,51 +2296,112 @@ const PDFViewer = {
       };
     });
 
+    const flushActiveStrokeRender = (st) => {
+      if (!st) return;
+      if (st.isLaser && st.path) {
+        st.path.setAttribute("d", this.buildSmoothSvgPath(st.points, false));
+        return;
+      }
+      const ctx = st.ctx;
+      const pts = st.points;
+      const wr = st.rect;
+      if (!ctx || !wr || pts.length < 2) return;
+
+      const w = wr.width;
+      const h = wr.height;
+      let i = Math.max(1, st.drawnCount);
+      ctx.beginPath();
+      if (i === 1) {
+        const p0x = pts[0][0] * w;
+        const p0y = pts[0][1] * h;
+        const p1x = pts[1][0] * w;
+        const p1y = pts[1][1] * h;
+        ctx.moveTo(p0x, p0y);
+        if (pts.length === 2) {
+          ctx.lineTo(p1x, p1y);
+        } else {
+          ctx.lineTo((p0x + p1x) / 2, (p0y + p1y) / 2);
+        }
+        i = 2;
+      } else {
+        const prev = pts[i - 2];
+        const curr = pts[i - 1];
+        ctx.moveTo(((prev[0] + curr[0]) / 2) * w, ((prev[1] + curr[1]) / 2) * h);
+      }
+      for (; i < pts.length; i++) {
+        const c = pts[i - 1];
+        const n = pts[i];
+        ctx.quadraticCurveTo(c[0] * w, c[1] * h, ((c[0] + n[0]) / 2) * w, ((c[1] + n[1]) / 2) * h);
+      }
+      ctx.stroke();
+      st.drawnCount = pts.length;
+    };
+
     vp.addEventListener("pointermove", (e) => {
       const st = this.activeStroke;
       if (!st || e.pointerId !== st.pointerId) return;
       if (st.isLaser) this.resetLaserTimersAndReveal();
-      const wr = st.wrap.getBoundingClientRect();
-      if (wr.width <= 0 || wr.height <= 0) return;
-      const distPx = Math.hypot(e.clientX - st.startClient.x, e.clientY - st.startClient.y);
-      if (distPx > st.maxDistPx) st.maxDistPx = distPx;
+      const wr = st.rect;
+      if (!wr || wr.width <= 0 || wr.height <= 0) return;
 
-      const x = +Math.min(1, Math.max(0, (e.clientX - wr.left) / wr.width)).toFixed(4);
-      const y = +Math.min(1, Math.max(0, (e.clientY - wr.top) / wr.height)).toFixed(4);
-      const last = st.points[st.points.length - 1];
-      if (Math.hypot(x - last[0], y - last[1]) < 0.003) return;
-      st.points.push([x, y]);
-      st.path.setAttribute("d", this.buildSmoothSvgPath(st.points));
+      const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+      const samples = (evs && evs.length) ? evs : [e];
+      let added = false;
+      for (const ev of samples) {
+        const distPx = Math.hypot(ev.clientX - st.startClient.x, ev.clientY - st.startClient.y);
+        if (distPx > st.maxDistPx) st.maxDistPx = distPx;
+
+        const x = +Math.min(1, Math.max(0, (ev.clientX - wr.left) / wr.width)).toFixed(4);
+        const y = +Math.min(1, Math.max(0, (ev.clientY - wr.top) / wr.height)).toFixed(4);
+        const last = st.points[st.points.length - 1];
+        if (Math.hypot(x - last[0], y - last[1]) >= 0.002) {
+          st.points.push([x, y]);
+          added = true;
+        }
+      }
+      if (!added || st.rafId) return;
+      st.rafId = requestAnimationFrame(() => {
+        st.rafId = 0;
+        flushActiveStrokeRender(st);
+      });
     });
 
     const finishActiveStroke = async (e) => {
       const st = this.activeStroke;
       if (!st || e.pointerId !== st.pointerId) return;
       this.activeStroke = null;
+      if (st.rafId) {
+        cancelAnimationFrame(st.rafId);
+        st.rafId = 0;
+      }
       try { st.svg.releasePointerCapture(e.pointerId); } catch (_) { }
 
       if (st.isLaser) {
         if (st.points.length === 1) {
           const [px, py] = st.points[0];
-          st.path.setAttribute("d", `M ${px} ${py} L ${px} ${py}`);
+          st.path?.setAttribute("d", `M ${px} ${py} L ${px} ${py}`);
+        } else {
+          st.path?.setAttribute("d", this.buildSmoothSvgPath(st.points, false));
         }
         this.lastStrokeFinishTime = performance.now();
         this.restartLaserFadeTimer();
         return;
       }
 
+      st.liveCanvas?.remove();
+
       if (st.maxDistPx < 6 || st.points.length < 2) {
-        st.path.remove();
         return;
       }
 
       this.lastStrokeFinishTime = performance.now();
+      const simplifiedPoints = this.simplifyPdfPoints(st.points, 0.0012);
 
       const item = {
         id: "hl_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
         kind: "stroke",
         page: st.page,
-        points: st.points,
+        points: simplifiedPoints,
         color: APP.pdfHighlightColor,
         style: APP.pdfDrawStyle,
         width: this.getDrawStrokeWidth(APP.pdfDrawStyle),
