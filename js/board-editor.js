@@ -3515,10 +3515,14 @@ const BoardEditor = {
 
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.activePointers.size === 1) {
+      if (e.pointerType !== "mouse") {
+        this._finger1Anchor = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+        this._secondFingerTap = null;
+      }
       try { document.getElementById("board-viewport")?.setPointerCapture(e.pointerId); } catch (_) { }
     }
 
-    // Multi-toque (2 dedos): pan + pinch zoom sem desenhar/mover acidentalmente
+    // Multi-toque (2 dedos): pan + pinch zoom OU 1 dedo parado + 2 cliques com o outro dedo para abrir o menu circular
     if (e.pointerType === "touch" && this.activePointers.size === 2) {
       this._pendingTapCandidate = null;
       this.lastTouchTap = null;
@@ -3526,6 +3530,13 @@ const BoardEditor = {
         this.interaction.livePath?.remove();
       }
       this.interaction = null;
+      this._secondFingerTap = {
+        pointerId: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        time: performance.now(),
+        moved: false
+      };
       const pts = Array.from(this.activePointers.values());
       this.pinchState = {
         dist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
@@ -3533,6 +3544,10 @@ const BoardEditor = {
         midY: (pts[0].y + pts[1].y) / 2
       };
       return;
+    }
+    if (e.pointerType === "touch" && this.activePointers.size > 2) {
+      this._secondFingerTap = null;
+      this._lastSecondFingerTap = null;
     }
 
     // No tablet/toque, dois cliques rápidos abrem o menu circular (ou edição de texto em blocos)
@@ -4008,6 +4023,18 @@ const BoardEditor = {
       if (this.activePointers.size === 1) {
         try { document.getElementById("board-viewport")?.setPointerCapture(e.pointerId); } catch (_) { }
       }
+      if (e.pointerType !== "mouse") {
+        if (this._finger1Anchor && e.pointerId === this._finger1Anchor.pointerId && !this._finger1Anchor.moved) {
+          if (Math.hypot(e.clientX - this._finger1Anchor.x, e.clientY - this._finger1Anchor.y) > 22) {
+            this._finger1Anchor.moved = true;
+          }
+        }
+        if (this._secondFingerTap && e.pointerId === this._secondFingerTap.pointerId && !this._secondFingerTap.moved) {
+          if (Math.hypot(e.clientX - this._secondFingerTap.x, e.clientY - this._secondFingerTap.y) > 16) {
+            this._secondFingerTap.moved = true;
+          }
+        }
+      }
     }
 
     if (this.pinchState && this.activePointers.size >= 2) {
@@ -4298,6 +4325,41 @@ const BoardEditor = {
     this.activePointers.delete(e.pointerId);
     if (this.activePointers.size < 2) this.pinchState = null;
 
+    if (e.pointerType !== "mouse" && this._secondFingerTap && this._secondFingerTap.pointerId === e.pointerId) {
+      const secTap = this._secondFingerTap;
+      const anchor1 = this._finger1Anchor;
+      this._secondFingerTap = null;
+      const now = performance.now();
+      const isSecondTap = !secTap.moved && (now - secTap.time) < 320 && anchor1 && !anchor1.moved;
+      if (isSecondTap && this.activePointers.size === 1) {
+        const prev = this._lastSecondFingerTap;
+        if (prev && (now - prev.time) < 420 && prev.anchorId === anchor1.pointerId) {
+          this._lastSecondFingerTap = null;
+          const single = this.getSingleSelected();
+          const wp = this.screenToWorld(secTap.x, secTap.y);
+          const zoom = this.board.viewport?.zoom || 1;
+          const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
+          if (selArrow && this.isPointNearArrow(wp, selArrow, 24 / zoom)) {
+            this.contextArrowId = selArrow.id;
+            this.contextWorldPos = wp;
+            this.openRadialMenuAt(secTap.x, secTap.y, "arrow-edit");
+          } else {
+            this.openRadialMenuAt(secTap.x, secTap.y, "main");
+          }
+        } else {
+          this._lastSecondFingerTap = { time: now, anchorId: anchor1.pointerId };
+        }
+        return;
+      }
+      this._lastSecondFingerTap = null;
+    }
+
+    if (this.activePointers.size === 0) {
+      this._finger1Anchor = null;
+      this._secondFingerTap = null;
+      this._lastSecondFingerTap = null;
+    }
+
     let doubleTapTriggered = false;
     const tapCand = this._pendingTapCandidate;
     if (tapCand && tapCand.pointerId === e.pointerId) {
@@ -4345,17 +4407,9 @@ const BoardEditor = {
       if (hitTailArrow) {
         this.closeRadialMenu();
         this.beginArrowTailEdit(hitTailArrow.id);
-        return;
-      }
-      if (selArrow && this.isPointNearArrow(wp, selArrow, 24 / zoom)) {
-        this.contextArrowId = selArrow.id;
-        this.contextWorldPos = wp;
-        this.openRadialMenuAt(e.clientX, e.clientY, "arrow-edit");
       } else if (hitNode && hitNode.type !== "image") {
         this.closeRadialMenu();
         this.beginNodeEdit(hitNode.id, true);
-      } else {
-        this.openRadialMenuAt(e.clientX, e.clientY, "main");
       }
       return;
     }
