@@ -718,6 +718,78 @@ const BoardEditor = {
     return this.pointToSegmentDist(wp.x, wp.y, arr.x1, arr.y1, arr.x2, arr.y2) <= tolWorld;
   },
 
+  isPointNearStroke(wp, stroke, tolWorld) {
+    const pts = stroke?.points;
+    if (!Array.isArray(pts) || !pts.length) return false;
+    const tol = tolWorld + (stroke.width || 2) / 2;
+    if (pts.length === 1) return Math.hypot(wp.x - pts[0][0], wp.y - pts[0][1]) <= tol;
+    for (let i = 1; i < pts.length; i++) {
+      if (this.pointToSegmentDist(wp.x, wp.y, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) <= tol) return true;
+    }
+    return false;
+  },
+
+  eraseAtClient(clientX, clientY, it) {
+    if (!this.board) return;
+    const wp = this.screenToWorld(clientX, clientY);
+    const zoom = this.board.viewport?.zoom || 1;
+    const tol = 9 / zoom;
+    const hitNodes = this.board.nodes.filter(n => this.isPointInNodeBox(wp, n));
+    const hitArrows = this.board.arrows.filter(a => this.isPointNearArrow(wp, a, tol + (a.width || 2.5) / 2));
+    const hitStrokes = this.board.strokes.filter(s => this.isPointNearStroke(wp, s, tol));
+    if (!hitNodes.length && !hitArrows.length && !hitStrokes.length) return;
+    if (it && !it.pushed) {
+      this.pushHistory();
+      it.pushed = true;
+    }
+    // Em cada passada apaga apenas o elemento mais ao topo sob a borracha: nós têm prioridade sobre traços/setas
+    if (hitNodes.length) {
+      const top = hitNodes[hitNodes.length - 1];
+      this.board.nodes = this.board.nodes.filter(n => n.id !== top.id);
+      if (this.editingNodeId === top.id) this.editingNodeId = null;
+    }
+    if (hitArrows.length) {
+      const ids = new Set(hitArrows.map(a => a.id));
+      this.board.arrows = this.board.arrows.filter(a => !ids.has(a.id));
+    }
+    if (hitStrokes.length) {
+      const ids = new Set(hitStrokes.map(s => s.id));
+      this.board.strokes = this.board.strokes.filter(s => !ids.has(s.id));
+    }
+    this.clearSelection();
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
+  startToolHold(e) {
+    this.cancelToolHold();
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const hold = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, timer: null };
+    hold.timer = setTimeout(() => {
+      if (this._toolHold !== hold) return;
+      this._toolHold = null;
+      if (!this.activePointers.has(hold.pointerId) || this.activePointers.size !== 1) return;
+      const it = this.interaction;
+      if (it && it.pointerId === hold.pointerId) {
+        if (it.mode === "draw") it.livePath?.remove();
+        this.interaction = null;
+      }
+      const toErase = this.activeTool === "draw";
+      this.setTool(toErase ? "erase" : "draw");
+      this.updateViewportCursor();
+      if (navigator.vibrate) { try { navigator.vibrate(25); } catch (_) { } }
+      showToast(toErase ? "Borracha ativada (segure novamente para voltar ao desenho)." : "Desenho livre ativado.", "info");
+    }, 1000);
+    this._toolHold = hold;
+  },
+
+  cancelToolHold() {
+    if (this._toolHold) {
+      clearTimeout(this._toolHold.timer);
+      this._toolHold = null;
+    }
+  },
+
   addWaypointToContextArrow() {
     const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
     const wp = this.contextWorldPos;
@@ -1753,6 +1825,7 @@ const BoardEditor = {
   getToolIconSvg(tool) {
     if (tool === "pan") return `<path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V6a1.5 1.5 0 013 0v5.5m0-6.5a1.5 1.5 0 013 0V11m0-4.5a1.5 1.5 0 013 0V12m0-2.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1.5a5.5 5.5 0 01-4.88-2.96L4.6 14.2a1.5 1.5 0 012.66-1.38L8.5 15"/>`;
     if (tool === "arrow") return `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>`;
+    if (tool === "erase") return `<path stroke-linecap="round" stroke-linejoin="round" d="M16.5 3.5l4 4-10.8 10.8a2 2 0 01-2.83 0L3.7 15.1a2 2 0 010-2.83L14.5 1.5M9 19.5h11M6.5 12.5l5 5"/>`;
     if (tool === "draw") return `<path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>`;
     return `<path stroke-linecap="round" stroke-linejoin="round" d="M4 4l7 16 2.5-6.5L20 11 4 4z"/>`;
   },
@@ -2708,6 +2781,7 @@ const BoardEditor = {
         { id: "tool:pan", label: "Mover tela", active: this.activeTool === "pan", icon: this.getToolIconSvg("pan") },
         { id: "page:arrow", label: "Setas", active: this.activeTool === "arrow", icon: this.getToolIconSvg("arrow") },
         { id: "tool:draw", label: `Desenho livre • ${wText} (role o mouse)`, active: this.activeTool === "draw", icon: this.getToolIconSvg("draw"), sizeBadge: wText },
+        { id: "tool:erase", label: "Borracha (ou segure ~1s na lousa)", active: this.activeTool === "erase", icon: this.getToolIconSvg("erase") },
         { id: "page:draw", label: "Cor do traço", swatch: (this.STROKE_COLORS.find(c => c.id === this.drawColorId) || this.STROKE_COLORS[0]).swatch },
         { id: "page:shapes", label: "Formas (arrastar)", icon: `<rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><polygon points="12,13 18,20 6,20"/>` },
         { id: "undo", label: "Desfazer", disabled: !this.history.length, icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 14l-4-4m0 0l4-4m-4 4h11a4 4 0 010 8h-1"/>` },
@@ -3217,6 +3291,7 @@ const BoardEditor = {
     if (!vp) return;
     if (this.interaction?.mode === "pan") vp.style.cursor = "grabbing";
     else if (this.activeTool === "pan" || this.spaceHeld) vp.style.cursor = "grab";
+    else if (this.activeTool === "erase") vp.style.cursor = "cell";
     else if (this.activeTool === "draw" || this.activeTool === "arrow") vp.style.cursor = "crosshair";
     else vp.style.cursor = "default";
   },
@@ -3631,7 +3706,20 @@ const BoardEditor = {
       return;
     }
 
+    if (this.activeTool === "erase") {
+      this.startToolHold(e);
+      this.interaction = {
+        mode: "erase",
+        pointerId: e.pointerId,
+        pushed: false,
+        moved: false
+      };
+      this.eraseAtClient(e.clientX, e.clientY, this.interaction);
+      return;
+    }
+
     if (this.activeTool === "draw") {
+      this.startToolHold(e);
       const wp = this.screenToWorld(e.clientX, e.clientY);
       const svg = document.getElementById("board-svg");
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -4016,6 +4104,10 @@ const BoardEditor = {
   },
 
   onViewportPointerMove(e) {
+    if (this._toolHold && this._toolHold.pointerId === e.pointerId &&
+      Math.hypot(e.clientX - this._toolHold.x, e.clientY - this._toolHold.y) > 10) {
+      this.cancelToolHold();
+    }
     if (this.activePointers.has(e.pointerId)) {
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.activePointers.size === 1) {
@@ -4084,6 +4176,12 @@ const BoardEditor = {
       this.board.viewport.panX = it.origPanX + dx;
       this.board.viewport.panY = it.origPanY + dy;
       this.applyViewportTransform();
+      return;
+    }
+
+    if (it.mode === "erase") {
+      it.moved = true;
+      this.eraseAtClient(e.clientX, e.clientY, it);
       return;
     }
 
@@ -4320,6 +4418,7 @@ const BoardEditor = {
   },
 
   onViewportPointerUp(e) {
+    if (this._toolHold && this._toolHold.pointerId === e.pointerId) this.cancelToolHold();
     this.activePointers.delete(e.pointerId);
     if (this.activePointers.size < 2) this.pinchState = null;
 
@@ -4497,6 +4596,8 @@ const BoardEditor = {
       }
       return;
     }
+
+    if (it.mode === "erase") return;
 
     if (it.mode === "draw") {
       it.livePath?.remove();

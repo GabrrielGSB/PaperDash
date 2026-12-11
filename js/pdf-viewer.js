@@ -284,39 +284,46 @@ const PDFViewer = {
   },
 
   getDrawStrokeWidth(style = APP.pdfDrawStyle) {
+    if (style === "laser") return APP.pdfLaserWidth || 3.5;
     return style === "pen" ? (APP.pdfPenWidth || 2.4) : (APP.pdfHighlighterWidth || 14);
   },
 
   onDynamicWidthWheel(e, style) {
-    if (style !== "highlighter" && style !== "pen") return;
+    if (style !== "highlighter" && style !== "pen" && style !== "laser") return;
     e.preventDefault();
     e.stopPropagation();
-    const isPen = style === "pen";
+    const isLaser = style === "laser";
+    const isPen = style === "pen" || isLaser;
     const step = isPen ? 0.25 : 1;
     const minW = isPen ? 0.25 : 2;
-    const maxW = isPen ? 24 : 48;
+    const maxW = isLaser ? 16 : (isPen ? 24 : 48);
     const cur = this.getDrawStrokeWidth(style);
     const rawNext = cur + (e.deltaY < 0 ? step : -step);
     const rounded = isPen ? Math.round(rawNext * 4) / 4 : Math.round(rawNext);
     const next = Math.min(maxW, Math.max(minW, rounded));
     if (next !== cur) {
-      if (isPen) APP.pdfPenWidth = next;
+      if (isLaser) APP.pdfLaserWidth = next;
+      else if (isPen) APP.pdfPenWidth = next;
       else APP.pdfHighlighterWidth = next;
     }
 
-    const styleChanged = APP.pdfDrawStyle !== style || APP.pdfMarkTool !== "draw";
-    APP.pdfDrawStyle = style;
-    APP.pdfMarkTool = "draw";
-    if (styleChanged) this.syncDrawLayersInteractive();
+    if (!isLaser) {
+      const styleChanged = APP.pdfDrawStyle !== style || APP.pdfMarkTool !== "draw";
+      APP.pdfDrawStyle = style;
+      APP.pdfMarkTool = "draw";
+      if (styleChanged) this.syncDrawLayersInteractive();
+    }
 
     const wText = `${this.formatDrawWidth(next)}px`;
-    const baseName = isPen ? "Caneta" : "Marca-texto";
+    const baseName = isLaser ? "Caneta laser" : (isPen ? "Caneta" : "Marca-texto");
     const label = `${baseName} • ${wText} (role o mouse)`;
 
-    ["highlighter", "pen"].forEach(id => {
-      const btn = document.querySelector(`#pdf-context-menu [data-item-id="${id}"]`);
-      if (btn) btn.setAttribute("data-active", id === style ? "true" : "false");
-    });
+    if (!isLaser) {
+      ["highlighter", "pen"].forEach(id => {
+        const btn = document.querySelector(`#pdf-context-menu [data-item-id="${id}"]`);
+        if (btn) btn.setAttribute("data-active", id === style ? "true" : "false");
+      });
+    }
 
     const activeBtn = document.querySelector(`#pdf-context-menu [data-item-id="${style}"]`);
     if (activeBtn) {
@@ -379,8 +386,9 @@ const PDFViewer = {
       },
       {
         id: "laser",
-        label: "Caneta laser",
+        label: `Caneta laser • ${this.formatDrawWidth(APP.pdfLaserWidth || 3.5)}px (role o mouse)`,
         active: APP.pdfMarkTool === "laser",
+        sizeBadge: `${this.formatDrawWidth(APP.pdfLaserWidth || 3.5)}px`,
         icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>`
       },
       {
@@ -544,7 +552,7 @@ const PDFViewer = {
           data-active="${it.active ? 'true' : 'false'}"
           data-hovered="${this.contextMenuHoverId === it.id ? 'true' : 'false'}"
           ${it.disabled ? "disabled" : ""}
-          ${(it.id === "highlighter" || it.id === "pen") ? `onwheel="PDFViewer.onDynamicWidthWheel(event, '${it.id}')"` : ""}
+          ${(it.id === "highlighter" || it.id === "pen" || it.id === "laser") ? `onwheel="PDFViewer.onDynamicWidthWheel(event, '${it.id}')"` : ""}
           onmouseenter="PDFViewer.updateContextMenuHoverUI('${it.id}')"
           onclick="event.stopPropagation(); PDFViewer.handleContextMenuItemClick('${it.id}')"
           title="${escapeHtml(it.label)}" aria-label="${escapeHtml(it.label)}"
@@ -2289,7 +2297,7 @@ const PDFViewer = {
 
       const cfg = this.HIGHLIGHT_COLORS[APP.pdfHighlightColor] || this.HIGHLIGHT_COLORS.yellow;
       const isPen = APP.pdfDrawStyle === "pen";
-      const strokeWidthPx = (isLaser ? 3.5 : this.getDrawStrokeWidth(APP.pdfDrawStyle)) * (APP.pdfZoom || 1);
+      const strokeWidthPx = (isLaser ? this.getDrawStrokeWidth("laser") : this.getDrawStrokeWidth(APP.pdfDrawStyle)) * (APP.pdfZoom || 1);
 
       let liveCanvas = null;
       let ctx = null;
