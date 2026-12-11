@@ -862,7 +862,32 @@ async function processImport() {
     if (parsed.type === "init") {
       if (!parsed.paper_id) throw new Error('Campo "paper_id" é obrigatório em type: "init".');
       if (APP.activeTab === "pdf") APP.activeTab = "overview";
+      const blankId = (APP.currentPaper?._isBlankProject && APP.currentPaper.paper_id !== parsed.paper_id)
+        ? APP.currentPaper.paper_id
+        : null;
       if (DB.available) {
+        if (blankId) {
+          try {
+            const oldBoardId = `paper:${blankId}`;
+            const newBoardId = `paper:${parsed.paper_id}`;
+            const oldBoard = APP.boardMemory[oldBoardId] || await DB.getBoard(oldBoardId);
+            if (oldBoard && ((oldBoard.nodes?.length) || (oldBoard.arrows?.length) || (oldBoard.strokes?.length))) {
+              const migratedBoard = { ...oldBoard, board_id: newBoardId };
+              APP.boardMemory[newBoardId] = migratedBoard;
+              await DB.saveBoard(migratedBoard);
+            }
+            const oldKanban = APP.kanbanMemory[oldBoardId] || await DB.getKanban(oldBoardId);
+            if (oldKanban && oldKanban.cards?.length) {
+              const migratedKanban = { ...oldKanban, kanban_id: newBoardId };
+              APP.kanbanMemory[newBoardId] = migratedKanban;
+              await DB.saveKanban(migratedKanban);
+            }
+            await DB.deletePaper(blankId);
+            await DB.deleteUserState(blankId);
+          } catch (migErr) {
+            console.warn("Aviso ao substituir projeto em branco:", migErr);
+          }
+        }
         await DB.savePaper(parsed);
         const existingState = await DB.getUserState(parsed.paper_id);
         if (!existingState) {
@@ -1216,6 +1241,61 @@ async function exportCurrentBackup() {
   URL.revokeObjectURL(url);
 
   showToast(`Backup .json exportado (${extras.join(", ")}).`, "success");
+}
+
+async function createBlankProject() {
+  const paperId = `projeto-${Date.now().toString(36)}`;
+  const blankPaper = {
+    schema_version: "1.0",
+    type: "init",
+    _isBlankProject: true,
+    paper_id: paperId,
+    meta: {
+      title: "Novo Projeto",
+      authors: [],
+      year: new Date().getFullYear(),
+      venue: "Projeto em branco",
+      tags: [],
+      has_code: false,
+      has_dataset: false,
+      reproducibility: { notes: "" }
+    },
+    overview: {
+      tldr: "",
+      problem: "",
+      core_idea: "",
+      contributions: [],
+      assumptions: [],
+      limitations: []
+    },
+    glossary: [],
+    sections: [],
+    technical_vault: [],
+    results: {
+      setup: "",
+      comparisons: [],
+      critical_takeaway: ""
+    },
+    flashcards: [],
+    qa_log: []
+  };
+
+  const userState = defaultUserState(paperId);
+  if (DB.available) {
+    try {
+      await DB.savePaper(blankPaper);
+      await DB.saveUserState(userState);
+    } catch (err) {
+      console.warn("Erro ao salvar projeto em branco:", err);
+    }
+  }
+
+  APP.pdfSplitOpen = false;
+  if (APP.activeTab === "pdf") {
+    APP.activeTab = APP.lastStudyTab || "overview";
+  }
+  await loadPaperById(paperId);
+  showToast("Novo projeto em branco criado. Dê duplo clique no título para renomear.", "success");
 }
 
 async function openLibraryModal() {
