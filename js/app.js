@@ -2081,6 +2081,8 @@ function switchTab(tabId) {
   }
   if (tabId === APP.activeTab) return;
   const prevTab = APP.activeTab;
+  if (!APP.tabScrollPositions) APP.tabScrollPositions = {};
+  if (prevTab) APP.tabScrollPositions[prevTab] = window.scrollY || window.pageYOffset || 0;
   if (tabId !== "pdf") APP.lastStudyTab = tabId;
   APP.activeTab = tabId;
   hideGlossaryPopover();
@@ -2104,7 +2106,12 @@ function switchTab(tabId) {
     renderActiveModule();
     const incoming = APP.activeTab === "pdf" ? panel : main;
     triggerTabEnterAnim(incoming);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const savedY = (APP.tabScrollPositions && APP.tabScrollPositions[APP.activeTab]) || 0;
+    if (savedY > 0) {
+      requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: "auto" }));
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }, 140);
 }
 
