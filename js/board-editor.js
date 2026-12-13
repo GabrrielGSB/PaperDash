@@ -761,6 +761,90 @@ const BoardEditor = {
     this.renderNodesAndSvg();
   },
 
+  cleanupLiveDraw(it) {
+    if (!it) return;
+    if (it.rafId) {
+      cancelAnimationFrame(it.rafId);
+      it.rafId = 0;
+    }
+    it.liveCanvas?.remove();
+    it.livePath?.remove();
+  },
+
+  flushLiveDraw(it) {
+    if (!it || it.mode !== "draw") return;
+    const ctx = it.ctx;
+    const pts = it.points;
+    if (!ctx || !pts || pts.length < 2) return;
+    const { panX, panY, zoom } = it;
+    let i = Math.max(1, it.drawnCount || 1);
+    ctx.beginPath();
+    if (i === 1) {
+      const p0x = pts[0][0] * zoom + panX;
+      const p0y = pts[0][1] * zoom + panY;
+      const p1x = pts[1][0] * zoom + panX;
+      const p1y = pts[1][1] * zoom + panY;
+      ctx.moveTo(p0x, p0y);
+      if (pts.length === 2) {
+        ctx.lineTo(p1x, p1y);
+      } else {
+        ctx.lineTo((p0x + p1x) / 2, (p0y + p1y) / 2);
+      }
+      i = 2;
+    } else {
+      const prev = pts[i - 2];
+      const curr = pts[i - 1];
+      ctx.moveTo(((prev[0] + curr[0]) / 2) * zoom + panX, ((prev[1] + curr[1]) / 2) * zoom + panY);
+    }
+    for (; i < pts.length; i++) {
+      const c = pts[i - 1];
+      const n = pts[i];
+      ctx.quadraticCurveTo(
+        c[0] * zoom + panX,
+        c[1] * zoom + panY,
+        ((c[0] + n[0]) / 2) * zoom + panX,
+        ((c[1] + n[1]) / 2) * zoom + panY
+      );
+    }
+    ctx.stroke();
+    it.drawnCount = pts.length;
+  },
+
+  simplifyStrokePoints(points, tolerance = 0.8) {
+    if (!Array.isArray(points) || points.length <= 4) return points;
+    const sqTol = tolerance * tolerance;
+    const sqSegDist = (p, a, b) => {
+      let x = a[0], y = a[1];
+      let dx = b[0] - x, dy = b[1] - y;
+      if (dx !== 0 || dy !== 0) {
+        const t = ((p[0] - x) * dx + (p[1] - y) * dy) / (dx * dx + dy * dy);
+        if (t > 1) { x = b[0]; y = b[1]; }
+        else if (t > 0) { x += dx * t; y += dy * t; }
+      }
+      dx = p[0] - x; dy = p[1] - y;
+      return dx * dx + dy * dy;
+    };
+    const keep = new Uint8Array(points.length);
+    keep[0] = 1;
+    keep[points.length - 1] = 1;
+    const stack = [[0, points.length - 1]];
+    while (stack.length) {
+      const [first, last] = stack.pop();
+      let maxSq = sqTol, idx = -1;
+      for (let i = first + 1; i < last; i++) {
+        const d = sqSegDist(points[i], points[first], points[last]);
+        if (d > maxSq) { maxSq = d; idx = i; }
+      }
+      if (idx !== -1) {
+        keep[idx] = 1;
+        stack.push([first, idx], [idx, last]);
+      }
+    }
+    const out = [];
+    for (let i = 0; i < points.length; i++) if (keep[i]) out.push(points[i]);
+    return out;
+  },
+
   startToolHold(e) {
     this.cancelToolHold();
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -771,7 +855,7 @@ const BoardEditor = {
       if (!this.activePointers.has(hold.pointerId) || this.activePointers.size !== 1) return;
       const it = this.interaction;
       if (it && it.pointerId === hold.pointerId) {
-        if (it.mode === "draw") it.livePath?.remove();
+        if (it.mode === "draw") this.cleanupLiveDraw(it);
         this.interaction = null;
       }
       const toErase = this.activeTool === "draw";
@@ -1579,7 +1663,7 @@ const BoardEditor = {
         this.lastTouchTap = null;
         this.pinchState = null;
         if (this.interaction?.mode === "draw") {
-          this.interaction.livePath?.remove();
+          this.cleanupLiveDraw(this.interaction);
         }
         this.interaction = null;
         const pts = Array.from(this.radialPinchPointers.values());
@@ -3618,14 +3702,16 @@ const BoardEditor = {
       this._pendingTapCandidate = null;
       this.lastTouchTap = null;
       if (this.interaction?.mode === "draw") {
-        this.interaction.livePath?.remove();
+        this.cleanupLiveDraw(this.interaction);
         if (this.interaction.points?.length > 6) {
           this.pushHistory();
+          const zoom = this.board.viewport?.zoom || 1;
+          const simplified = this.simplifyStrokePoints(this.interaction.points, 0.8 / zoom);
           this.board.strokes.push({
             id: this.genId("stk"),
             colorId: this.interaction.colorId,
             width: this.interaction.width,
-            points: this.interaction.points.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
+            points: simplified.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
           });
           this.scheduleSave();
           this.renderSvgLayer();
@@ -3750,25 +3836,46 @@ const BoardEditor = {
 
     if (this.activeTool === "draw") {
       this.startToolHold(e);
-      const wp = this.screenToWorld(e.clientX, e.clientY);
-      const svg = document.getElementById("board-svg");
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("fill", "none");
-      path.setAttribute("stroke", this.resolveStrokeHex(this.drawColorId));
-      path.setAttribute("stroke-width", String(this.drawWidth));
-      path.setAttribute("stroke-linecap", "round");
-      path.setAttribute("stroke-linejoin", "round");
-      const points = [[wp.x, wp.y]];
-      path.setAttribute("d", this.buildSmoothPath(points));
-      svg?.appendChild(path);
+      const vp = document.getElementById("board-viewport");
+      const vpRect = vp ? vp.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+      const { panX, panY, zoom } = this.board.viewport;
+      const wx = (e.clientX - vpRect.left - panX) / zoom;
+      const wy = (e.clientY - vpRect.top - panY) / zoom;
+
+      let liveCanvas = null;
+      let ctx = null;
+      if (vp && vpRect.width > 0 && vpRect.height > 0) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        liveCanvas = document.createElement("canvas");
+        liveCanvas.width = Math.max(1, Math.round(vpRect.width * dpr));
+        liveCanvas.height = Math.max(1, Math.round(vpRect.height * dpr));
+        liveCanvas.style.cssText = "position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:25;";
+        vp.appendChild(liveCanvas);
+        ctx = liveCanvas.getContext("2d");
+        if (ctx) {
+          ctx.scale(dpr, dpr);
+          ctx.strokeStyle = this.resolveStrokeHex(this.drawColorId);
+          ctx.lineWidth = this.drawWidth * zoom;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+        }
+      }
+
       this.interaction = {
         mode: "draw",
         pointerId: e.pointerId,
         pointerType: e.pointerType,
         colorId: this.drawColorId,
         width: this.drawWidth,
-        points,
-        livePath: path,
+        vpRect,
+        panX,
+        panY,
+        zoom,
+        liveCanvas,
+        ctx,
+        drawnCount: 1,
+        rafId: 0,
+        points: [[wx, wy]],
         moved: false
       };
       return;
@@ -4224,15 +4331,31 @@ const BoardEditor = {
     }
 
     if (it.mode === "draw") {
-      const wp = this.screenToWorld(e.clientX, e.clientY);
-      const last = it.points[it.points.length - 1];
-      if (Math.hypot(wp.x - last[0], wp.y - last[1]) >= 2 / zoom) {
-        it.points.push([wp.x, wp.y]);
-        it.moved = true;
-        if (it.points.length >= 4 && this._toolHold?.pointerId === e.pointerId) {
-          this.cancelToolHold();
+      const { vpRect, panX, panY } = it;
+      const z = it.zoom || zoom;
+      const minStep = 2 / z;
+      const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+      const samples = (evs && evs.length) ? evs : [e];
+      let added = false;
+      for (const ev of samples) {
+        const wx = (ev.clientX - vpRect.left - panX) / z;
+        const wy = (ev.clientY - vpRect.top - panY) / z;
+        const last = it.points[it.points.length - 1];
+        if (Math.hypot(wx - last[0], wy - last[1]) >= minStep) {
+          it.points.push([wx, wy]);
+          it.moved = true;
+          added = true;
         }
-        it.livePath.setAttribute("d", this.buildSmoothPath(it.points));
+      }
+      if (!added) return;
+      if (it.points.length >= 4 && this._toolHold?.pointerId === e.pointerId) {
+        this.cancelToolHold();
+      }
+      if (!it.rafId) {
+        it.rafId = requestAnimationFrame(() => {
+          it.rafId = 0;
+          this.flushLiveDraw(it);
+        });
       }
       return;
     }
@@ -4522,7 +4645,7 @@ const BoardEditor = {
     const it = this.interaction;
     if (doubleTapTriggered) {
       if (it) {
-        if (it.mode === "draw") it.livePath?.remove();
+        if (it.mode === "draw") this.cleanupLiveDraw(it);
         if (it.mode === "create-arrow") {
           it.liveLine?.remove();
           this.updateAnchorPreview(false, null);
@@ -4643,14 +4766,15 @@ const BoardEditor = {
     if (it.mode === "erase") return;
 
     if (it.mode === "draw") {
-      it.livePath?.remove();
+      this.cleanupLiveDraw(it);
       if (it.points.length >= 2) {
         this.pushHistory();
+        const simplified = this.simplifyStrokePoints(it.points, 0.8 / (it.zoom || 1));
         this.board.strokes.push({
           id: this.genId("stk"),
           colorId: it.colorId,
           width: it.width,
-          points: it.points.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
+          points: simplified.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
         });
         this.scheduleSave();
         this.syncSelectionDOMClasses();

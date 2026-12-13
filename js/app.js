@@ -4601,14 +4601,14 @@ function renderDeepDiveImageModal() {
         <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Posição no texto</div>
         <div class="grid grid-cols-3 gap-1.5">
           ${[
-            { id: "left", label: "Esquerda" },
-            { id: "center", label: "Centro" },
-            { id: "right", label: "Direita" }
-          ].map(p => `
+      { id: "left", label: "Esquerda" },
+      { id: "center", label: "Centro" },
+      { id: "right", label: "Direita" }
+    ].map(p => `
             <button type="button" onclick="setDeepDiveImageAlign('${p.id}')"
               class="px-2 py-1.5 rounded-lg text-xs font-semibold border transition ${d.align === p.id
-                ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}">
+        ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}">
               ${p.label}
             </button>
           `).join("")}
@@ -4620,14 +4620,14 @@ function renderDeepDiveImageModal() {
         <div class="grid grid-cols-2 gap-1.5">
           <button type="button" onclick="setDeepDiveImageLayout('stack')"
             class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${d.layout === 'stack'
-              ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}">
+      ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}">
             Empilhadas
           </button>
           <button type="button" onclick="setDeepDiveImageLayout('row')"
             class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${d.layout === 'row'
-              ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}">
+      ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}">
             Lado a lado
           </button>
         </div>
@@ -4643,8 +4643,8 @@ function renderDeepDiveImageModal() {
         ${presets.map(pr => `
           <button type="button" onclick="setDeepDiveImageSize(${pr.val})"
             class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${d.sizePct === pr.val
-              ? 'bg-brand-600 text-white border-brand-600'
-              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}">
+          ? 'bg-brand-600 text-white border-brand-600'
+          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400'}">
             ${pr.label}
           </button>
         `).join("")}
@@ -5927,10 +5927,10 @@ function buildFlashcardsSubtab() {
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         ${filtered.length ? filtered.map(c => {
-    const revealed = !!APP.fcRevealed[c.id];
-    const p = prog[c.id];
-    const archived = isFlashcardArchived(c.id);
-    return `
+        const revealed = !!APP.fcRevealed[c.id];
+        const p = prog[c.id];
+        const archived = isFlashcardArchived(c.id);
+        return `
             <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border ${archived ? 'border-dashed border-slate-300 dark:border-slate-700 opacity-90' : 'border-slate-200 dark:border-slate-800'} shadow-sm flex flex-col justify-between gap-4">
               <div class="space-y-3">
                 <div class="flex items-center justify-between gap-2">
@@ -5959,7 +5959,7 @@ function buildFlashcardsSubtab() {
                 <p class="text-sm font-semibold text-slate-900 dark:text-white leading-relaxed">${renderRichText(c.question)}</p>
 
                 ${(revealed || archived) ? `
-                  <div class="p-3.5 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200/70 dark:border-brand-900/50 text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                  <div class="p-3.5 rounded-xl bg-brand-50/70 dark:bg-slate-950 border border-brand-200/70 dark:border-slate-800 text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
                     ${renderRichText(c.answer)}
                   </div>
                 ` : ""}
@@ -5991,7 +5991,7 @@ function buildFlashcardsSubtab() {
               </div>
             </div>
           `;
-  }).join("") : `<div class="col-span-full p-8 text-center text-sm text-slate-500">${showArchived ? "Nenhum flashcard arquivado." : "Nenhum flashcard para este filtro."}</div>`}
+      }).join("") : `<div class="col-span-full p-8 text-center text-sm text-slate-500">${showArchived ? "Nenhum flashcard arquivado." : "Nenhum flashcard para este filtro."}</div>`}
       </div>
     </div>
   `;
@@ -6934,8 +6934,8 @@ function renderAppSettingsOptions() {
           ${focusBtns.map(b => `
             <button type="button" onclick="focusOnlyNavTab('${b.id}')"
               class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${onlyActiveId === b.id
-                ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300'}">
+        ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300'}">
               ${b.label}
             </button>
           `).join("")}
@@ -6948,8 +6948,8 @@ function renderAppSettingsOptions() {
         </div>
         <div class="space-y-1.5">
           ${getOrderedModules().map(m => {
-      const visible = !hiddenTabs.has(m.id);
-      return `
+          const visible = !hiddenTabs.has(m.id);
+          return `
               <button type="button" role="switch" aria-checked="${visible}" aria-label="${visible ? 'Ocultar' : 'Mostrar'} ${escapeHtml(m.label)}"
                 onclick="toggleHiddenNavTab('${m.id}')"
                 class="w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 cursor-pointer transition">
@@ -6965,7 +6965,7 @@ function renderAppSettingsOptions() {
                 </span>
               </button>
             `;
-    }).join("")}
+        }).join("")}
         </div>
       </div>
     `;
