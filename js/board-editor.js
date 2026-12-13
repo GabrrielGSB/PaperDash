@@ -3598,6 +3598,12 @@ const BoardEditor = {
       return;
     }
 
+    // Rejeição de palma: se a caneta está desenhando/apagando, ignora toque acidental na tela
+    if ((this.interaction?.mode === "draw" || this.interaction?.mode === "erase") &&
+      this.interaction.pointerType === "pen" && e.pointerType === "touch") {
+      return;
+    }
+
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.activePointers.size === 1) {
       if (e.pointerType !== "mouse") {
@@ -3611,8 +3617,19 @@ const BoardEditor = {
     if (e.pointerType === "touch" && this.activePointers.size === 2) {
       this._pendingTapCandidate = null;
       this.lastTouchTap = null;
-      if (this.interaction?.mode === "draw" && this.interaction.points?.length <= 6) {
+      if (this.interaction?.mode === "draw") {
         this.interaction.livePath?.remove();
+        if (this.interaction.points?.length > 6) {
+          this.pushHistory();
+          this.board.strokes.push({
+            id: this.genId("stk"),
+            colorId: this.interaction.colorId,
+            width: this.interaction.width,
+            points: this.interaction.points.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
+          });
+          this.scheduleSave();
+          this.renderSvgLayer();
+        }
       }
       this.interaction = null;
       this._secondFingerTap = {
@@ -3723,6 +3740,7 @@ const BoardEditor = {
       this.interaction = {
         mode: "erase",
         pointerId: e.pointerId,
+        pointerType: e.pointerType,
         pushed: false,
         moved: false
       };
@@ -3746,10 +3764,12 @@ const BoardEditor = {
       this.interaction = {
         mode: "draw",
         pointerId: e.pointerId,
+        pointerType: e.pointerType,
         colorId: this.drawColorId,
         width: this.drawWidth,
         points,
-        livePath: path
+        livePath: path,
+        moved: false
       };
       return;
     }
@@ -4121,7 +4141,13 @@ const BoardEditor = {
       this.cancelToolHold();
     }
     if (this.activePointers.has(e.pointerId)) {
-      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // Rejeição de palma: se a caneta está desenhando/apagando, ignora toque acidental na tela
+    if ((this.interaction?.mode === "draw" || this.interaction?.mode === "erase") &&
+      this.interaction.pointerType === "pen" && e.pointerType === "touch") {
+      return;
+    }
+
+    this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.activePointers.size === 1) {
         try { document.getElementById("board-viewport")?.setPointerCapture(e.pointerId); } catch (_) { }
       }
@@ -4202,6 +4228,10 @@ const BoardEditor = {
       const last = it.points[it.points.length - 1];
       if (Math.hypot(wp.x - last[0], wp.y - last[1]) >= 2 / zoom) {
         it.points.push([wp.x, wp.y]);
+        it.moved = true;
+        if (it.points.length >= 4 && this._toolHold?.pointerId === e.pointerId) {
+          this.cancelToolHold();
+        }
         it.livePath.setAttribute("d", this.buildSmoothPath(it.points));
       }
       return;
@@ -4475,7 +4505,8 @@ const BoardEditor = {
       this._pendingTapCandidate = null;
       const now = Date.now();
       const movedDist = Math.hypot(e.clientX - tapCand.x, e.clientY - tapCand.y);
-      if (e.pointerType !== "mouse" && movedDist <= 14 && (!this.interaction || !this.interaction.moved)) {
+      if (e.pointerType !== "mouse" && this.activeTool !== "draw" && this.activeTool !== "erase" &&
+        movedDist <= 14 && (!this.interaction || !this.interaction.moved)) {
         if (this.lastTouchTap && (now - this.lastTouchTap.time) <= 320 && Math.hypot(e.clientX - this.lastTouchTap.x, e.clientY - this.lastTouchTap.y) <= 32) {
           doubleTapTriggered = true;
           this.lastTouchTap = null;
