@@ -1657,9 +1657,13 @@ const BoardEditor = {
         }
       }
       if (APP.activeTab === "board" && this.radialOpened && e.pointerType !== "mouse" &&
+        this._radialOutsideTapId === e.pointerId &&
         Date.now() > (this._suppressRadialOutsideCloseUntil || 0) &&
         this.radialPinchPointers.size === 0 && !e.target.closest("#board-context-menu")) {
+        this._radialOutsideTapId = null;
         this.closeRadialMenu();
+      } else if (this._radialOutsideTapId === e.pointerId) {
+        this._radialOutsideTapId = null;
       }
       if (this.paletteDrag) this.onPaletteDragEnd(e);
       this.onViewportPointerUp(e);
@@ -1682,8 +1686,13 @@ const BoardEditor = {
 
     window.addEventListener("pointerdown", (e) => {
       if (APP.activeTab === "board") {
-        if (!e.target.closest("#board-context-menu") && !(this.canRadialPinch() && e.pointerType !== "mouse")) {
-          this.closeRadialMenu();
+        if (this.radialOpened && !e.target.closest("#board-context-menu")) {
+          if (this.canRadialPinch() && e.pointerType !== "mouse") {
+            this._radialOutsideTapId = this.radialPinchPointers.size <= 1 ? e.pointerId : null;
+          } else {
+            this._radialOutsideTapId = null;
+            this.closeRadialMenu();
+          }
         }
         if (!e.target.closest("#board-settings-popover") && !e.target.closest("#board-settings-fab")) {
           this.closeSettingsPopover();
@@ -2567,6 +2576,7 @@ const BoardEditor = {
   closeRadialMenu() {
     const menu = document.getElementById("board-context-menu");
     this.radialOpened = false;
+    this._radialOutsideTapId = null;
     this.contextMenuHoverId = null;
     this.contextMenuPage = "main";
     this.radialPinchPointers.clear();
