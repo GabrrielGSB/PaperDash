@@ -63,16 +63,14 @@
               class="text-sm sm:text-base font-bold truncate text-slate-900 dark:text-white">
               PaperDash
             </h1>
-            <input id="header-paper-title-input" type="text"
-              onkeydown="onHeaderTitleKeyDown(event)"
+            <input id="header-paper-title-input" type="text" onkeydown="onHeaderTitleKeyDown(event)"
               onblur="onHeaderTitleBlur()"
               class="hidden w-full px-2 py-1 rounded-lg border border-brand-500 bg-white dark:bg-slate-950 text-sm sm:text-base font-bold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
             <div id="header-paper-meta" ondblclick="beginHeaderMetaEdit()"
               class="text-xs text-slate-500 dark:text-slate-400 truncate">
               Espaço vazio — importe um JSON ou clique em Tutorial
             </div>
-            <input id="header-paper-meta-input" type="text"
-              onkeydown="onHeaderMetaKeyDown(event)"
+            <input id="header-paper-meta-input" type="text" onkeydown="onHeaderMetaKeyDown(event)"
               onblur="onHeaderMetaBlur()"
               class="hidden w-full px-2 py-1 mt-0.5 rounded-lg border border-brand-500 bg-white dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
@@ -97,12 +95,14 @@
       </div>
 
       <!-- Direita (centralizada verticalmente): Ações Rápidas -->
-      <div class="flex items-center justify-end gap-2.5 sm:gap-3 shrink-0 self-end sm:self-center">
+      <div id="header-actions-bar"
+        class="flex items-center justify-end gap-2.5 sm:gap-3 shrink-0 self-end sm:self-center">
         <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" class="hidden"
           onchange="handlePdfFileSelect(event)" />
 
-        <button id="header-pdf-btn" onclick="togglePdfFromHeader()" title="Abrir Leitor de PDF (Split View)"
-          aria-label="Abrir Leitor de PDF" data-active="false" class="nav-icon-3d header-action-3d">
+        <button id="header-pdf-btn" data-header-action-id="pdf" onclick="togglePdfFromHeader()"
+          title="Abrir Leitor de PDF (Split View)" aria-label="Abrir Leitor de PDF" data-active="false"
+          class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
             <path stroke="none" fill="currentColor" fill-opacity="0.18"
               d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -115,8 +115,9 @@
             class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"></span>
         </button>
 
-        <button id="header-library-btn" onclick="openLibraryModal()" title="Biblioteca Local"
-          aria-label="Biblioteca Local" data-active="false" class="nav-icon-3d header-action-3d">
+        <button id="header-library-btn" data-header-action-id="library" onclick="openLibraryModal()"
+          title="Biblioteca Local" aria-label="Biblioteca Local" data-active="false"
+          class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
             <path stroke="none" fill="currentColor" fill-opacity="0.18"
               d="M12 6.253v13C10.832 18.477 9.246 18 7.5 18s-3.332.477-4.5 1.253v-13C4.168 5.477 5.754 5 7.5 5s3.332.477 4.5 1.253z" />
@@ -127,15 +128,17 @@
           </svg>
         </button>
 
-        <button id="header-import-btn" onclick="openImportModal()" title="Importar ou Mesclar JSON"
-          aria-label="Importar ou Mesclar JSON" data-active="false" class="nav-icon-3d header-action-3d">
+        <button id="header-import-btn" data-header-action-id="import" onclick="openImportModal()"
+          title="Importar ou Mesclar JSON" aria-label="Importar ou Mesclar JSON" data-active="false"
+          class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" />
           </svg>
         </button>
 
-        <button id="backup-btn" onclick="exportCurrentBackup()" title="Exportar Backup (.json)"
-          aria-label="Exportar Backup (.json)" data-active="false" class="nav-icon-3d header-action-3d">
+        <button id="backup-btn" data-header-action-id="backup" onclick="exportCurrentBackup()"
+          title="Exportar Backup (.json)" aria-label="Exportar Backup (.json)" data-active="false"
+          class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
             <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1H4z" />
             <path stroke-linecap="round" stroke-linejoin="round"
@@ -143,7 +146,22 @@
           </svg>
         </button>
 
-        <div class="relative">
+        <div id="header-stopwatch-wrap" data-header-action-id="stopwatch" class="flex flex-col items-center shrink-0">
+          <button id="header-stopwatch-btn" onclick="toggleStopwatch()"
+            oncontextmenu="event.preventDefault(); resetStopwatch();"
+            title="Cronômetro (clique para iniciar/pausar • botão direito para zerar)" aria-label="Cronômetro"
+            data-active="false" class="nav-icon-3d header-action-3d">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <circle stroke="none" fill="currentColor" fill-opacity="0.16" cx="12" cy="13" r="8" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 2h4M12 2v3m0 4v4l2.5 2.5M19.5 6.5l-1.5 1.5" />
+              <circle cx="12" cy="13" r="8" />
+            </svg>
+          </button>
+          <span id="header-stopwatch-display"
+            class="text-[10px] font-mono font-semibold tabular-nums leading-none mt-0.5 text-slate-500 dark:text-slate-400 select-none">00:00</span>
+        </div>
+
+        <div id="header-music-wrap" data-header-action-id="music" class="relative">
           <button id="header-music-btn" onclick="MusicPlayer.togglePopover()" title="Player de Música"
             aria-label="Player de Música" data-active="false" data-playing="false" class="nav-icon-3d header-action-3d">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
@@ -153,16 +171,17 @@
               <circle cx="18" cy="16" r="3" />
             </svg>
           </button>
-          <input type="file" id="music-file-input" accept="audio/*,.mpeg,.mpg,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm" multiple class="hidden"
-            onchange="MusicPlayer.handleFileInput(event)" />
+          <input type="file" id="music-file-input" accept="audio/*,.mpeg,.mpg,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm"
+            multiple class="hidden" onchange="MusicPlayer.handleFileInput(event)" />
           <div id="music-player-popover"
             style="position: fixed; right: 1rem; top: 3.75rem; width: min(20rem, calc(100vw - 2rem));"
             class="hidden z-50 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
           </div>
         </div>
 
-        <button id="header-gdrive-btn" onclick="GDriveSync.openModal()" title="Google Drive — Backup e Restauração"
-          aria-label="Google Drive" data-active="false" data-connected="false" class="nav-icon-3d header-action-3d">
+        <button id="header-gdrive-btn" data-header-action-id="gdrive" onclick="GDriveSync.openModal()"
+          title="Google Drive — Backup e Restauração" aria-label="Google Drive" data-active="false"
+          data-connected="false" class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path class="gdrive-ribbon-yellow" stroke="none" fill="currentColor" fill-opacity="0.22"
               d="M9 3.5h6l6 10.5h-6L9 3.5z" />
@@ -175,8 +194,8 @@
           </svg>
         </button>
 
-        <button onclick="openSettingsModal()" id="settings-btn" title="Configurações" aria-label="Configurações"
-          data-active="false" class="nav-icon-3d header-action-3d">
+        <button onclick="openSettingsModal()" id="settings-btn" data-header-action-id="settings" title="Configurações"
+          aria-label="Configurações" data-active="false" class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
             <path stroke="none" fill="currentColor" fill-opacity="0.16"
               d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -218,7 +237,7 @@
         <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
         <div id="app-version-badge"
           class="sidebar-label px-3 pt-2 text-[11px] font-mono text-slate-600 dark:text-slate-300 select-none">
-          versão: 1.5.12
+          versão: 1.5.14
         </div>
       </div>
     </aside>
@@ -232,10 +251,8 @@
       <div id="workspace-split-resizer" style="touch-action: none;"
         title="Arraste para redimensionar (duplo clique para 50/50)"
         class="hidden shrink-0 relative z-20 items-center justify-center select-none">
-        <button id="workspace-split-flip-btn" type="button"
-          onclick="event.stopPropagation(); toggleSplitOrientation();"
-          title="Alternar Split View (Lado a lado / Cima e baixo)"
-          aria-label="Alternar orientação do Split View"
+        <button id="workspace-split-flip-btn" type="button" onclick="event.stopPropagation(); toggleSplitOrientation();"
+          title="Alternar Split View (Lado a lado / Cima e baixo)" aria-label="Alternar orientação do Split View"
           class="p-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-400 shadow-md transition relative z-30">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
@@ -676,7 +693,8 @@
         class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
         <div class="min-w-0 space-y-1">
           <div class="flex items-center gap-2">
-            <h2 id="glossary-edit-modal-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Editar Item do Glossário</h2>
+            <h2 id="glossary-edit-modal-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+              Editar Item do Glossário</h2>
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400">Edite tipo, termo, nome de exibição, significado (com
             suporte a LaTeX), seção de origem e grupos.</p>
@@ -761,7 +779,8 @@
         </div>
 
         <div id="glossary-edit-groups-wrap" class="hidden space-y-1.5">
-          <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Grupos</span>
+          <span
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Grupos</span>
           <div id="glossary-edit-groups-list" class="flex flex-wrap gap-1.5"></div>
         </div>
 
@@ -842,7 +861,8 @@
       <div
         class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
         <div class="min-w-0 space-y-1">
-          <h2 id="vault-edit-modal-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Editar Item do Cofre Técnico</h2>
+          <h2 id="vault-edit-modal-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Editar
+            Item do Cofre Técnico</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">Edite tipo, rótulo, equação em LaTeX, intuição,
             formalismo, termos vinculados e demonstração.</p>
         </div>
@@ -923,8 +943,7 @@
           <div class="space-y-1.5">
             <label for="vault-edit-intuition"
               class="block text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Intuição</label>
-            <textarea id="vault-edit-intuition" rows="4"
-              onfocus="APP.vaultEditActiveField='vault-edit-intuition'"
+            <textarea id="vault-edit-intuition" rows="4" onfocus="APP.vaultEditActiveField='vault-edit-intuition'"
               oninput="updateVaultEditRichPreview()"
               placeholder="Ideia conceitual/geométrica em linguagem acessível (aceita $...$)"
               class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
@@ -932,10 +951,10 @@
 
           <div class="space-y-1.5">
             <label for="vault-edit-formal"
-              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Formalismo &amp;
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Formalismo
+              &amp;
               Premissas</label>
-            <textarea id="vault-edit-formal" rows="4"
-              onfocus="APP.vaultEditActiveField='vault-edit-formal'"
+            <textarea id="vault-edit-formal" rows="4" onfocus="APP.vaultEditActiveField='vault-edit-formal'"
               oninput="updateVaultEditRichPreview()"
               placeholder="Premissas, variáveis e rigor matemático (aceita $...$)"
               class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
@@ -966,7 +985,8 @@
               class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 focus:ring-brand-500" />
           </label>
 
-          <div id="vault-edit-proof-fields" class="hidden space-y-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+          <div id="vault-edit-proof-fields"
+            class="hidden space-y-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div class="space-y-1">
                 <label for="vault-edit-proof-title"
@@ -988,8 +1008,7 @@
               <label for="vault-edit-proof-strategy"
                 class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Estratégia
                 da Prova</label>
-              <textarea id="vault-edit-proof-strategy" rows="2"
-                placeholder="Ideia geral da demonstração (aceita $...$)"
+              <textarea id="vault-edit-proof-strategy" rows="2" placeholder="Ideia geral da demonstração (aceita $...$)"
                 class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
             </div>
 
@@ -997,8 +1016,7 @@
               <label for="vault-edit-proof-assumptions"
                 class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hipóteses
                 &amp; Premissas (uma por linha)</label>
-              <textarea id="vault-edit-proof-assumptions" rows="2"
-                placeholder="Uma premissa por linha (aceita $...$)"
+              <textarea id="vault-edit-proof-assumptions" rows="2" placeholder="Uma premissa por linha (aceita $...$)"
                 class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
             </div>
 
@@ -1018,15 +1036,13 @@
               <div class="space-y-1">
                 <label for="vault-edit-proof-conclusion"
                   class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Conclusão</label>
-                <textarea id="vault-edit-proof-conclusion" rows="2"
-                  placeholder="Conclusão da prova (aceita $...$)"
+                <textarea id="vault-edit-proof-conclusion" rows="2" placeholder="Conclusão da prova (aceita $...$)"
                   class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
               </div>
               <div class="space-y-1">
                 <label for="vault-edit-proof-notes"
                   class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Observações</label>
-                <textarea id="vault-edit-proof-notes" rows="2"
-                  placeholder="Observações extras (aceita $...$)"
+                <textarea id="vault-edit-proof-notes" rows="2" placeholder="Observações extras (aceita $...$)"
                   class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
               </div>
             </div>
@@ -1117,8 +1133,7 @@
           <label for="flashcard-edit-question"
             class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pergunta</label>
           <textarea id="flashcard-edit-question" rows="3"
-            onfocus="APP.flashcardEditActiveField='flashcard-edit-question'"
-            oninput="updateFlashcardEditPreview()"
+            onfocus="APP.flashcardEditActiveField='flashcard-edit-question'" oninput="updateFlashcardEditPreview()"
             placeholder="Pergunta de recordação ativa (aceita $...$ e $$...$$)"
             class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
         </div>
@@ -1126,10 +1141,8 @@
         <div class="space-y-1.5">
           <label for="flashcard-edit-answer"
             class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Resposta</label>
-          <textarea id="flashcard-edit-answer" rows="4"
-            onfocus="APP.flashcardEditActiveField='flashcard-edit-answer'"
-            oninput="updateFlashcardEditPreview()"
-            placeholder="Resposta objetiva e completa (aceita $...$ e $$...$$)"
+          <textarea id="flashcard-edit-answer" rows="4" onfocus="APP.flashcardEditActiveField='flashcard-edit-answer'"
+            oninput="updateFlashcardEditPreview()" placeholder="Resposta objetiva e completa (aceita $...$ e $$...$$)"
             class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed"></textarea>
         </div>
 
@@ -1231,8 +1244,10 @@
           <div id="kanban-card-cover-picker" class="flex flex-wrap items-center gap-2"></div>
         </div>
 
-        <div class="space-y-2 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
-          <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Etiquetas</span>
+        <div
+          class="space-y-2 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+          <span
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Etiquetas</span>
           <div id="kanban-card-labels-picker" class="flex flex-wrap items-center gap-1.5"></div>
           <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
             <input id="kanban-new-label-name" type="text" placeholder="Nova etiqueta..."
@@ -1299,9 +1314,9 @@
 
         <div class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
           <div class="flex items-center justify-between gap-2">
-            <span
-              class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Checklist</span>
-            <span id="kanban-card-chk-text" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">0/0</span>
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Checklist</span>
+            <span id="kanban-card-chk-text"
+              class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">0/0</span>
           </div>
           <div class="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
             <div id="kanban-card-chk-progress" class="h-full bg-emerald-500 rounded-full transition-all duration-300"
@@ -1404,8 +1419,8 @@
           <label for="section-edit-summary"
             class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Resumo da
             Seção</label>
-          <textarea id="section-edit-summary" rows="5" data-typing-rise="1" onfocus="APP.sectionEditActiveField='section-edit-summary'"
-            oninput="updateSectionEditPreview()"
+          <textarea id="section-edit-summary" rows="5" data-typing-rise="1"
+            onfocus="APP.sectionEditActiveField='section-edit-summary'" oninput="updateSectionEditPreview()"
             placeholder="Escreva o resumo da seção. Use $...$ para fórmulas na linha ou $$...$$ para blocos..."
             class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
         </div>
@@ -1416,8 +1431,8 @@
               class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pontos-Chave (um por
               linha)</label>
           </div>
-          <textarea id="section-edit-keypoints" rows="4" data-typing-rise="1" onfocus="APP.sectionEditActiveField='section-edit-keypoints'"
-            oninput="updateSectionEditPreview()"
+          <textarea id="section-edit-keypoints" rows="4" data-typing-rise="1"
+            onfocus="APP.sectionEditActiveField='section-edit-keypoints'" oninput="updateSectionEditPreview()"
             placeholder="Cada linha vira um ponto-chave. Também aceita LaTeX ($...$) e termos do glossário..."
             class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
         </div>
@@ -1451,11 +1466,14 @@
         class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
         <div class="min-w-0 space-y-1">
           <div class="flex items-center gap-2 flex-wrap">
-            <h2 id="dd-edit-modal-heading" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Editar Aprofundamento</h2>
+            <h2 id="dd-edit-modal-heading" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Editar
+              Aprofundamento</h2>
             <span id="dd-edit-id-badge"
               class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-[11px] font-semibold text-slate-600 dark:text-slate-300"></span>
           </div>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Suporta Markdown completo (títulos, listas, tabelas, código, citações), equações LaTeX (<code class="font-mono">$...$</code> / <code class="font-mono">$$...$$</code>) e links do glossário.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Suporta Markdown completo (títulos, listas, tabelas,
+            código, citações), equações LaTeX (<code class="font-mono">$...$</code> / <code
+              class="font-mono">$$...$$</code>) e links do glossário.</p>
         </div>
         <button onclick="closeModal('deep-dive-edit-modal')" aria-label="Fechar editor de aprofundamento"
           class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
@@ -1468,20 +1486,22 @@
       <div class="p-5 overflow-y-auto space-y-4 flex-1">
         <div class="space-y-1.5">
           <label for="dd-edit-title"
-            class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Título do Tópico</label>
-          <input id="dd-edit-title" type="text"
-            placeholder="Título direto do tema..."
+            class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Título do
+            Tópico</label>
+          <input id="dd-edit-title" type="text" placeholder="Título direto do tema..."
             class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
         </div>
 
         <div
           class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX / Markdown no cursor</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX / Markdown no
+              cursor</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="insertLatexInDeepDiveEditor('$', '$', 'x')"
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
-              <button type="button" onclick="insertLatexInDeepDiveEditor('$$\n', '\n$$', '\\begin{aligned}\ny &= W x + b\n\\end{aligned}')"
+              <button type="button"
+                onclick="insertLatexInDeepDiveEditor('$$\n', '\n$$', '\\begin{aligned}\ny &= W x + b\n\\end{aligned}')"
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$$...$$</button>
               <button type="button" onclick="insertLatexInDeepDiveEditor('### ', '', 'Subtítulo')"
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">###</button>
@@ -1493,8 +1513,10 @@
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">\frac</button>
               <button type="button" onclick="openDeepDiveImageModal()" title="Inserir imagem no Markdown (Ctrl+M)"
                 class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800 hover:border-brand-400 text-brand-700 dark:text-brand-300 transition">
-                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
+                  viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
                 <span>Imagem (Ctrl+M)</span>
               </button>
@@ -1502,14 +1524,16 @@
           </div>
           <div id="dd-edit-glossary-wrap"
             class="hidden pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Termos com explicação ligada (clique para inserir com a grafia exata):</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Termos com explicação ligada (clique para
+              inserir com a grafia exata):</div>
             <div id="dd-edit-glossary-chips" class="flex flex-wrap gap-1.5"></div>
           </div>
         </div>
 
         <div class="space-y-1.5">
           <label for="dd-edit-content"
-            class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Conteúdo (Markdown + LaTeX)</label>
+            class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Conteúdo (Markdown +
+            LaTeX)</label>
           <textarea id="dd-edit-content" rows="6" data-typing-rise="1" data-typing-syntax="1" data-typing-md="1"
             oninput="scheduleDeepDiveEditPreview()"
             placeholder="Escreva explicações em Markdown, listas, tabelas, blocos de código e equações em $...$ ou $$...$$..."
@@ -1528,7 +1552,8 @@
       <div
         class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0">
         <button id="dd-edit-delete-btn" type="button" onclick="deleteCurrentDeepDiveFromModal()"
-          class="hidden px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-900/60 transition">Excluir aprofundamento</button>
+          class="hidden px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-900/60 transition">Excluir
+          aprofundamento</button>
         <div class="flex items-center gap-2 ml-auto">
           <button type="button" onclick="closeModal('deep-dive-edit-modal')"
             class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
@@ -1549,9 +1574,11 @@
         <div class="min-w-0 space-y-0.5">
           <div class="flex items-center gap-2">
             <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Inserir Imagens no Markdown</h2>
-            <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">Ctrl+M</span>
+            <span
+              class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">Ctrl+M</span>
           </div>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Carregue uma ou mais imagens, escolha tamanho, posição e se ficam lado a lado.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Carregue uma ou mais imagens, escolha tamanho, posição e
+            se ficam lado a lado.</p>
         </div>
         <button type="button" onclick="closeModal('dd-image-modal')" aria-label="Fechar janela de imagem"
           class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
@@ -1568,7 +1595,8 @@
         <button type="button" onclick="closeModal('dd-image-modal')"
           class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
         <button type="button" onclick="insertImagesIntoDeepDiveEditor()"
-          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Inserir no Markdown</button>
+          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Inserir
+          no Markdown</button>
       </div>
     </div>
   </div>
@@ -1604,7 +1632,8 @@
           title="Sincronizar rolagem no Split View" aria-label="Sincronizar rolagem no Split View"
           class="hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
         </button>
         <button type="button" onclick="BoardEditor.exitNodeFullscreen()" title="Sair da tela cheia"
@@ -1621,19 +1650,16 @@
     <div id="board-md-fs-grid" class="flex-1 min-h-0 p-3 sm:p-4 flex flex-col overflow-hidden">
       <div id="board-md-fs-editor-pane" class="min-w-0 min-h-0 flex flex-col flex-1">
         <textarea id="board-md-fs-textarea" data-typing-rise="1" data-typing-syntax="1" data-typing-md="1"
-          onkeydown="BoardEditor.onFullscreenKeyDown(event)"
-          oninput="BoardEditor.onFullscreenMdInput(this.value)"
+          onkeydown="BoardEditor.onFullscreenKeyDown(event)" oninput="BoardEditor.onFullscreenMdInput(this.value)"
           placeholder="Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)"
           class="w-full flex-1 min-h-0 resize-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3.5 text-sm leading-relaxed text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
       </div>
       <div id="board-md-fs-resizer" data-board-split-resizer="fullscreen" style="touch-action: none;"
         title="Arraste para redimensionar (duplo clique para 50/50)"
         class="hidden board-split-resizer shrink-0 items-center justify-center relative z-20 select-none">
-        <button id="board-md-fs-flip-btn" type="button"
-          onpointerdown="event.stopPropagation();"
+        <button id="board-md-fs-flip-btn" type="button" onpointerdown="event.stopPropagation();"
           onclick="event.stopPropagation(); BoardEditor.toggleSplitOrientation();"
-          title="Alternar Split View (Lado a lado / Cima e baixo)"
-          aria-label="Alternar orientação do Split View"
+          title="Alternar Split View (Lado a lado / Cima e baixo)" aria-label="Alternar orientação do Split View"
           class="p-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-400 shadow-md transition relative z-30">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
@@ -1647,11 +1673,13 @@
             title="Mostrar editor Markdown" aria-label="Mostrar editor Markdown"
             class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
             </svg>
           </button>
         </div>
-        <div id="board-md-fs-preview" ondblclick="BoardEditor.jumpToPreviewWordInEditor(event)" class="board-node-content board-md text-sm leading-relaxed text-slate-800 dark:text-slate-100"></div>
+        <div id="board-md-fs-preview" ondblclick="BoardEditor.jumpToPreviewWordInEditor(event)"
+          class="board-node-content board-md text-sm leading-relaxed text-slate-800 dark:text-slate-100"></div>
       </div>
     </div>
   </div>

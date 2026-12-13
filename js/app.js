@@ -229,8 +229,203 @@ function defaultUserState(paperId) {
     archived_flashcards: {},
     archived_glossary: {},
     glossary_groups: [],
-    glossary_item_groups: {}
+    glossary_item_groups: {},
+    stopwatch_seconds: 0
   };
+}
+
+const STOPWATCH_STATE = {
+  running: false,
+  elapsedMs: 0,
+  lastTickAt: 0,
+  intervalId: null,
+  lastPersistAt: 0
+};
+
+function isStopwatchEnabled() {
+  try {
+    return localStorage.getItem("paperdash-show-stopwatch") !== "0";
+  } catch (e) {
+    return true;
+  }
+}
+
+function applyStopwatchVisibility() {
+  const wrap = document.getElementById("header-stopwatch-wrap");
+  if (!wrap) return;
+  wrap.classList.toggle("hidden", !isStopwatchEnabled());
+}
+
+function isHeaderActionEnabled(key) {
+  try {
+    return localStorage.getItem(`paperdash-show-header-${key}`) !== "0";
+  } catch (e) {
+    return true;
+  }
+}
+
+function applyHeaderActionsVisibility() {
+  const musicWrap = document.getElementById("header-music-wrap");
+  if (musicWrap) {
+    const showMusic = isHeaderActionEnabled("music");
+    musicWrap.classList.toggle("hidden", !showMusic);
+    musicWrap.style.display = showMusic ? "" : "none";
+    if (!showMusic) {
+      document.getElementById("music-player-popover")?.classList.add("hidden");
+    }
+  }
+  const pdfBtn = document.getElementById("header-pdf-btn");
+  if (pdfBtn) {
+    const showPdf = isHeaderActionEnabled("pdf");
+    pdfBtn.classList.toggle("hidden", !showPdf);
+    pdfBtn.style.display = showPdf ? "" : "none";
+  }
+}
+
+function toggleHeaderActionVisibility(key) {
+  const next = !isHeaderActionEnabled(key);
+  try {
+    localStorage.setItem(`paperdash-show-header-${key}`, next ? "1" : "0");
+  } catch (e) { }
+  applyHeaderActionsVisibility();
+  renderAppSettingsOptions();
+}
+
+function getStopwatchTotalSeconds() {
+  let ms = STOPWATCH_STATE.elapsedMs;
+  if (STOPWATCH_STATE.running && STOPWATCH_STATE.lastTickAt) {
+    ms += Math.max(0, Date.now() - STOPWATCH_STATE.lastTickAt);
+  }
+  return Math.max(0, Math.floor(ms / 1000));
+}
+
+function formatStopwatchTime(totalSec) {
+  const sec = Math.max(0, Math.floor(totalSec || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function renderStopwatchDisplay() {
+  const btn = document.getElementById("header-stopwatch-btn");
+  const disp = document.getElementById("header-stopwatch-display");
+  if (btn) btn.setAttribute("data-active", STOPWATCH_STATE.running ? "true" : "false");
+  if (disp) {
+    disp.textContent = formatStopwatchTime(getStopwatchTotalSeconds());
+    disp.classList.toggle("text-brand-600", STOPWATCH_STATE.running);
+    disp.classList.toggle("dark:text-brand-400", STOPWATCH_STATE.running);
+    disp.classList.toggle("text-slate-500", !STOPWATCH_STATE.running);
+    disp.classList.toggle("dark:text-slate-400", !STOPWATCH_STATE.running);
+  }
+}
+
+function syncStopwatchToUserState(persistNow = true) {
+  const sec = getStopwatchTotalSeconds();
+  if (APP.currentUserState) {
+    APP.currentUserState.stopwatch_seconds = sec;
+    if (persistNow) persistUserState(APP.currentUserState);
+  }
+  return sec;
+}
+
+function pauseStopwatch(persistNow = true) {
+  if (STOPWATCH_STATE.running && STOPWATCH_STATE.lastTickAt) {
+    STOPWATCH_STATE.elapsedMs += Math.max(0, Date.now() - STOPWATCH_STATE.lastTickAt);
+  }
+  STOPWATCH_STATE.running = false;
+  STOPWATCH_STATE.lastTickAt = 0;
+  if (STOPWATCH_STATE.intervalId) {
+    clearInterval(STOPWATCH_STATE.intervalId);
+    STOPWATCH_STATE.intervalId = null;
+  }
+  renderStopwatchDisplay();
+  syncStopwatchToUserState(persistNow);
+}
+
+function toggleStopwatch() {
+  if (STOPWATCH_STATE.running) {
+    pauseStopwatch(true);
+    return;
+  }
+  STOPWATCH_STATE.running = true;
+  STOPWATCH_STATE.lastTickAt = Date.now();
+  STOPWATCH_STATE.lastPersistAt = Date.now();
+  if (STOPWATCH_STATE.intervalId) clearInterval(STOPWATCH_STATE.intervalId);
+  STOPWATCH_STATE.intervalId = setInterval(() => {
+    renderStopwatchDisplay();
+    const now = Date.now();
+    if (now - STOPWATCH_STATE.lastPersistAt >= 5000) {
+      STOPWATCH_STATE.lastPersistAt = now;
+      syncStopwatchToUserState(true);
+    }
+  }, 500);
+  renderStopwatchDisplay();
+}
+
+function resetStopwatch() {
+  if (STOPWATCH_STATE.intervalId) {
+    clearInterval(STOPWATCH_STATE.intervalId);
+    STOPWATCH_STATE.intervalId = null;
+  }
+  STOPWATCH_STATE.running = false;
+  STOPWATCH_STATE.elapsedMs = 0;
+  STOPWATCH_STATE.lastTickAt = 0;
+  renderStopwatchDisplay();
+  syncStopwatchToUserState(true);
+  if (document.getElementById("app-stopwatch-current-time")) renderAppSettingsOptions();
+  showToast("Cronômetro zerado.", "info");
+}
+
+function subtractStopwatchTime(amount, unit = "min") {
+  const n = Number(amount);
+  if (!Number.isFinite(n) || n <= 0) {
+    showToast("Informe um valor maior que zero para retirar.", "info");
+    return;
+  }
+  const deltaMs = Math.round((unit === "sec" ? n : n * 60) * 1000);
+  if (STOPWATCH_STATE.running && STOPWATCH_STATE.lastTickAt) {
+    STOPWATCH_STATE.elapsedMs += Math.max(0, Date.now() - STOPWATCH_STATE.lastTickAt);
+    STOPWATCH_STATE.lastTickAt = Date.now();
+  }
+  STOPWATCH_STATE.elapsedMs = Math.max(0, STOPWATCH_STATE.elapsedMs - deltaMs);
+  renderStopwatchDisplay();
+  syncStopwatchToUserState(true);
+  if (document.getElementById("app-stopwatch-current-time")) renderAppSettingsOptions();
+  showToast(`Retirado ${n} ${unit === "sec" ? "s" : "min"} do cronômetro.`, "info");
+}
+
+function subtractStopwatchTimeFromSettings() {
+  const valEl = document.getElementById("app-stopwatch-subtract-val");
+  const unitEl = document.getElementById("app-stopwatch-subtract-unit");
+  subtractStopwatchTime(valEl?.value, unitEl?.value || "min");
+}
+
+function loadStopwatchFromCurrentContext() {
+  if (STOPWATCH_STATE.intervalId) {
+    clearInterval(STOPWATCH_STATE.intervalId);
+    STOPWATCH_STATE.intervalId = null;
+  }
+  STOPWATCH_STATE.running = false;
+  STOPWATCH_STATE.lastTickAt = 0;
+  const savedSec = Number(APP.currentUserState?.stopwatch_seconds || 0);
+  STOPWATCH_STATE.elapsedMs = Math.max(0, Math.floor(savedSec)) * 1000;
+  renderStopwatchDisplay();
+}
+
+function toggleStopwatchVisibility() {
+  const next = !isStopwatchEnabled();
+  try {
+    localStorage.setItem("paperdash-show-stopwatch", next ? "1" : "0");
+  } catch (e) { }
+  if (!next && STOPWATCH_STATE.running) {
+    pauseStopwatch(true);
+  }
+  applyStopwatchVisibility();
+  applyHeaderActionsVisibility();
+  renderAppSettingsOptions();
 }
 
 async function persistUserState(state) {
@@ -1074,6 +1269,7 @@ async function restoreBackupPayload(parsed, options = {}) {
   } else {
     APP.currentPaper = parsed.paper_data;
     APP.currentUserState = parsed.user_state || defaultUserState(paperId);
+    loadStopwatchFromCurrentContext();
     await BoardEditor.loadForCurrentContext();
     if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
     renderHeader();
@@ -1090,6 +1286,7 @@ async function buildPaperBackupPayload(targetPaper = null) {
   const paperId = paper.paper_id;
   const boardId = `paper:${paperId}`;
   const isCurrent = APP.currentPaper?.paper_id === paperId;
+  if (isCurrent) syncStopwatchToUserState(false);
 
   let userState = isCurrent ? APP.currentUserState : null;
   if (!userState && DB.available) {
@@ -1938,6 +2135,132 @@ function openNavTabContextMenu(tabId, clientX, clientY) {
   const top = Math.max(8, Math.min(window.innerHeight - r.height - 8, clientY));
   menu.style.left = `${Math.round(left)}px`;
   menu.style.top = `${Math.round(top)}px`;
+}
+
+function applyHeaderActionsOrder() {
+  const bar = document.getElementById("header-actions-bar");
+  if (!bar) return;
+  let order = [];
+  try {
+    order = JSON.parse(localStorage.getItem("paperdash-header-actions-order") || "[]");
+  } catch (e) { order = []; }
+  if (!Array.isArray(order) || !order.length) return;
+  const items = Array.from(bar.querySelectorAll(":scope > [data-header-action-id]"));
+  const map = new Map(items.map(el => [el.dataset.headerActionId, el]));
+  order.forEach(id => {
+    const el = map.get(id);
+    if (el) {
+      bar.appendChild(el);
+      map.delete(id);
+    }
+  });
+  map.forEach(el => bar.appendChild(el));
+}
+
+function initHeaderActionsDrag() {
+  if (window._headerActionsDragBound) return;
+  window._headerActionsDragBound = true;
+  let state = null;
+  let suppressClickUntil = 0;
+
+  document.addEventListener("click", (e) => {
+    if (Date.now() < suppressClickUntil && e.target.closest("#header-actions-bar")) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    if (e.target.closest("#music-player-popover")) return;
+    const item = e.target.closest("#header-actions-bar > [data-header-action-id]");
+    if (!item) return;
+    const rect = item.getBoundingClientRect();
+    state = {
+      item,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+      dragging: false,
+      ghost: null,
+      placeholder: null
+    };
+  });
+
+  document.addEventListener("pointermove", (e) => {
+    if (!state || e.pointerId !== state.pointerId) return;
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+    if (!state.dragging) {
+      if (Math.hypot(dx, dy) < 6) return;
+      state.dragging = true;
+      const bar = document.getElementById("header-actions-bar");
+      if (!bar) { state = null; return; }
+
+      const ghost = state.item.cloneNode(true);
+      ghost.removeAttribute("id");
+      ghost.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
+      ghost.style.cssText = `position:fixed; left:${e.clientX - state.offsetX}px; top:${e.clientY - state.offsetY}px; width:${state.width}px; height:${state.height}px; z-index:90; pointer-events:none; opacity:0.9; transform:scale(1.06);`;
+      document.body.appendChild(ghost);
+      state.ghost = ghost;
+
+      const ph = document.createElement("div");
+      ph.className = "rounded-xl border-2 border-dashed border-brand-400/70 bg-brand-50/40 dark:bg-brand-950/30 shrink-0";
+      ph.style.width = `${state.width}px`;
+      ph.style.height = `${state.height}px`;
+      state.placeholder = ph;
+
+      state.item.style.display = "none";
+      bar.insertBefore(ph, state.item.nextSibling);
+    }
+
+    if (state.ghost) {
+      state.ghost.style.left = `${e.clientX - state.offsetX}px`;
+      state.ghost.style.top = `${e.clientY - state.offsetY}px`;
+    }
+
+    const bar = document.getElementById("header-actions-bar");
+    if (!bar || !state.placeholder) return;
+    const siblings = Array.from(bar.querySelectorAll(":scope > [data-header-action-id]")).filter(el => el !== state.item);
+    let target = null;
+    for (const sib of siblings) {
+      const r = sib.getBoundingClientRect();
+      if (e.clientX < r.left + r.width / 2) {
+        target = sib;
+        break;
+      }
+    }
+    if (target) bar.insertBefore(state.placeholder, target);
+    else bar.appendChild(state.placeholder);
+  });
+
+  const finish = (e) => {
+    if (!state || e.pointerId !== state.pointerId) return;
+    const st = state;
+    state = null;
+    if (!st.dragging) return;
+    suppressClickUntil = Date.now() + 300;
+    const bar = document.getElementById("header-actions-bar");
+    if (bar && st.placeholder && st.placeholder.isConnected) {
+      bar.insertBefore(st.item, st.placeholder);
+      st.placeholder.remove();
+    }
+    st.item.style.display = "";
+    st.ghost?.remove();
+    if (bar) {
+      const order = Array.from(bar.querySelectorAll(":scope > [data-header-action-id]")).map(el => el.dataset.headerActionId);
+      try {
+        localStorage.setItem("paperdash-header-actions-order", JSON.stringify(order));
+      } catch (err) { }
+    }
+  };
+
+  document.addEventListener("pointerup", finish);
+  document.addEventListener("pointercancel", finish);
 }
 
 function initDesktopNavDrag() {
@@ -6901,6 +7224,9 @@ function renderAppSettingsOptions() {
     ? `<path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>`
     : `<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>`;
 
+  const showStopwatch = isStopwatchEnabled();
+  const showHeaderMusic = isHeaderActionEnabled("music");
+  const showHeaderPdf = isHeaderActionEnabled("pdf");
   container.innerHTML = `
     <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
@@ -6917,6 +7243,94 @@ function renderAppSettingsOptions() {
         class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${isDark ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
         <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${isDark ? 'translate-x-5' : 'translate-x-0'}"></span>
       </button>
+    </div>
+
+    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3 mt-2.5">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${showStopwatch ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 2h4M12 2v3m0 4v4l2.5 2.5M19.5 6.5l-1.5 1.5" />
+            <circle cx="12" cy="13" r="8" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Botão de Cronômetro</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">${showStopwatch ? "Visível no menu superior" : "Oculto do menu superior"}</div>
+        </div>
+      </div>
+
+      <button type="button" role="switch" aria-checked="${showStopwatch}" aria-label="Habilitar ou desabilitar botão de cronômetro" onclick="toggleStopwatchVisibility()"
+        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${showStopwatch ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
+        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${showStopwatch ? 'translate-x-5' : 'translate-x-0'}"></span>
+      </button>
+    </div>
+
+    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3 mt-2.5">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${showHeaderMusic ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13" />
+            <circle cx="6" cy="18" r="3" />
+            <circle cx="18" cy="16" r="3" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Botão do Player de Música</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">${showHeaderMusic ? "Visível no menu superior" : "Oculto do menu superior"}</div>
+        </div>
+      </div>
+
+      <button type="button" role="switch" aria-checked="${showHeaderMusic}" aria-label="Exibir ou ocultar botão do player de música" onclick="toggleHeaderActionVisibility('music')"
+        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${showHeaderMusic ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
+        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${showHeaderMusic ? 'translate-x-5' : 'translate-x-0'}"></span>
+      </button>
+    </div>
+
+    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3 mt-2.5">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${showHeaderPdf ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 3.5V9h5.5M9 13h6M9 17h4" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Botão do Leitor de PDF</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">${showHeaderPdf ? "Visível no menu superior" : "Oculto do menu superior"}</div>
+        </div>
+      </div>
+
+      <button type="button" role="switch" aria-checked="${showHeaderPdf}" aria-label="Exibir ou ocultar botão do leitor de PDF" onclick="toggleHeaderActionVisibility('pdf')"
+        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${showHeaderPdf ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
+        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${showHeaderPdf ? 'translate-x-5' : 'translate-x-0'}"></span>
+      </button>
+    </div>
+
+    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5 mt-2.5">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Ajustar Tempo do Cronômetro</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Tempo atual: <strong id="app-stopwatch-current-time" class="font-mono text-slate-700 dark:text-slate-200">${formatStopwatchTime(getStopwatchTotalSeconds())}</strong></div>
+        </div>
+        <button type="button" onclick="resetStopwatch()"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800/70 transition shrink-0">
+          Zerar
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <input id="app-stopwatch-subtract-val" type="number" min="1" step="1" value="5"
+          aria-label="Quantidade de tempo para retirar"
+          class="w-20 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        <select id="app-stopwatch-subtract-unit" aria-label="Unidade de tempo"
+          class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <option value="min">min</option>
+          <option value="sec">seg</option>
+        </select>
+        <button type="button" onclick="subtractStopwatchTimeFromSettings()"
+          class="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">
+          Retirar tempo
+        </button>
+      </div>
     </div>
   `;
 
@@ -7346,6 +7760,7 @@ async function loadPaperById(paperId) {
   }
   APP.currentPaper = paper;
   APP.currentUserState = state;
+  loadStopwatchFromCurrentContext();
   localStorage.setItem("paperdash-last-paper", paperId);
   await BoardEditor.loadForCurrentContext();
   if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
@@ -7358,7 +7773,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   initTheme();
   initSidebar();
   initDesktopNavDrag();
+  applyHeaderActionsOrder();
+  initHeaderActionsDrag();
   initHeaderCollapse();
+  applyStopwatchVisibility();
+  applyHeaderActionsVisibility();
+  renderStopwatchDisplay();
   if (typeof MusicPlayer !== "undefined") MusicPlayer.init();
   bindDeepDiveImageShortcuts();
   if (isNavTabHidden(APP.activeTab)) {
