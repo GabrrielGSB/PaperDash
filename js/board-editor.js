@@ -3419,7 +3419,7 @@ const BoardEditor = {
     if (this.zoomLocked) return;
     const vp = document.getElementById("board-viewport");
     if (!vp || !this.board) return;
-    const clamped = Math.min(3.5, Math.max(0.2, newZoom));
+    const clamped = Math.min(10, Math.max(0.2, newZoom));
     const rect = vp.getBoundingClientRect();
     const cx = clientX - rect.left;
     const cy = clientY - rect.top;

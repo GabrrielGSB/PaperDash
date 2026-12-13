@@ -178,7 +178,7 @@ const MODULES = [
   },
   {
     id: "glossary",
-    label: "Glossário & Notação",
+    label: "Glossário",
     short: "Glossário",
     icon: `<path stroke="none" d="M3 6.5C5.2 5.2 9 5 12 6.5v12.5c-3-1.4-6.8-1.2-9 0V6.5z" fill="currentColor" fill-opacity="0.18"/><path stroke="none" d="M21 6.5C18.8 5.2 15 5 12 6.5v12.5c3-1.4 6.8-1.2 9 0V6.5z" fill="currentColor" fill-opacity="0.32"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.3v12.7m0-12.7C10.8 5.5 9.2 5 7.5 5S4.2 5.5 3 6.3v12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.4 4.5 1.2m0-12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.5 4.5 1.3v12.7c-1.2-.8-2.8-1.3-4.5-1.3s-3.3.5-4.5 1.3"/>`
   },
@@ -190,8 +190,8 @@ const MODULES = [
   },
   {
     id: "results",
-    label: "Resultados & Crítica",
-    short: "Resultados",
+    label: "Críticas",
+    short: "Críticas",
     icon: `<rect stroke="none" x="3.5" y="13" width="4" height="7" rx="1" fill="currentColor" fill-opacity="0.22"/><rect stroke="none" x="10" y="9" width="4" height="11" rx="1" fill="currentColor" fill-opacity="0.32"/><rect stroke="none" x="16.5" y="5" width="4" height="15" rx="1" fill="currentColor" fill-opacity="0.45"/><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 20V14a1 1 0 011-1h2a1 1 0 011 1v6m2.5 0V10a1 1 0 011-1h2a1 1 0 011 1v10m2.5 0V6a1 1 0 011-1h2a1 1 0 011 1v14"/>`
   },
   {
@@ -1910,11 +1910,53 @@ function activateNavDrag(st, clientX, clientY) {
   try { nav?.setPointerCapture(st.pointerId); } catch (_) { }
 }
 
+function closeNavTabContextMenu() {
+  document.getElementById("nav-tab-context-menu")?.remove();
+}
+
+function openNavTabContextMenu(tabId, clientX, clientY) {
+  closeNavTabContextMenu();
+  const menu = document.createElement("div");
+  menu.id = "nav-tab-context-menu";
+  menu.className = "fixed z-[70] min-w-[120px] p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl";
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left";
+  btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg><span>Ocultar</span>`;
+  btn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    closeNavTabContextMenu();
+    toggleHiddenNavTab(tabId);
+  });
+
+  menu.appendChild(btn);
+  document.body.appendChild(menu);
+
+  const r = menu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(window.innerWidth - r.width - 8, clientX));
+  const top = Math.max(8, Math.min(window.innerHeight - r.height - 8, clientY));
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+}
+
 function initDesktopNavDrag() {
   if (window._desktopNavDragBound) return;
   window._desktopNavDragBound = true;
 
+  document.addEventListener("contextmenu", (e) => {
+    const btn = e.target.closest("#desktop-nav button[data-nav-tab-id]");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancelNavPendingPress();
+    openNavTabContextMenu(btn.dataset.navTabId, e.clientX, e.clientY);
+  });
+
   document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest("#nav-tab-context-menu")) {
+      closeNavTabContextMenu();
+    }
     if (e.button !== 0 && e.pointerType === "mouse") return;
     const btn = e.target.closest("#desktop-nav button[data-nav-tab-id]");
     if (!btn) return;
