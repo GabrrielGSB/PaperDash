@@ -641,6 +641,43 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: ZOOM DE DIAGRAMAS MERMAID (VISÃO GERAL) ==================== -->
+  <div id="overview-mermaid-zoom-modal" onclick="if(event.target===this) closeOverviewMermaidZoom()"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-slate-900/70 backdrop-blur-sm">
+    <div style="height: 88vh;"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-6xl flex flex-col overflow-hidden">
+      <div
+        class="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div class="min-w-0">
+          <h2 id="overview-mermaid-zoom-title" class="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">Diagrama</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Use a roda do mouse para zoom e arraste para mover</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="stepOverviewMermaidZoom(-0.2)" title="Diminuir zoom" aria-label="Diminuir zoom"
+            class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">−</button>
+          <button type="button" id="overview-mermaid-zoom-pct" onclick="resetOverviewMermaidZoom()" title="Resetar zoom (100%)"
+            class="px-2.5 h-8 rounded-lg text-xs font-semibold tabular-nums bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">100%</button>
+          <button type="button" onclick="stepOverviewMermaidZoom(0.2)" title="Aumentar zoom" aria-label="Aumentar zoom"
+            class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">+</button>
+          <button type="button" onclick="closeOverviewMermaidZoom()" aria-label="Fechar zoom do diagrama"
+            class="ml-1 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="overview-mermaid-zoom-viewport" style="flex: 1 1 0%; min-height: 0;"
+        class="relative overflow-hidden bg-slate-50 dark:bg-slate-950 cursor-grab select-none touch-none">
+        <div id="overview-mermaid-zoom-stage"
+          class="absolute left-0 top-0 origin-top-left will-change-transform flex items-center justify-center p-6">
+          <div id="overview-mermaid-zoom-target" class="text-xs text-slate-400">Renderizando fluxograma...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: CONFIGURAÇÕES GERAIS ==================== -->
   <div id="app-settings-modal" onclick="if(event.target===this) closeModal('app-settings-modal')"
     class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">

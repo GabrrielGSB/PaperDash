@@ -3604,6 +3604,10 @@ function buildOverviewHTML() {
                 <button type="button" onclick="cancelOverviewMermaidEdit()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Cancelar</button>
                 <button type="button" onclick="saveOverviewMermaidEdit('argument')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar</button>
               ` : `
+                <button type="button" onclick="openOverviewMermaidZoom('argument')" title="Ampliar e dar zoom" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16zm0-11v6m-3-3h6"/></svg>
+                  <span>Zoom</span>
+                </button>
                 <button type="button" onclick="startOverviewMermaidEdit('argument')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Editar</button>
                 <button type="button" onclick="APP.showMermaidCode = !APP.showMermaidCode; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
                   ${APP.showMermaidCode ? "Ver Diagrama" : "Ver Código"}
@@ -3632,6 +3636,10 @@ function buildOverviewHTML() {
                 <button type="button" onclick="cancelOverviewMermaidEdit()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Cancelar</button>
                 <button type="button" onclick="saveOverviewMermaidEdit('prerequisites')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar</button>
               ` : `
+                <button type="button" onclick="openOverviewMermaidZoom('prerequisites')" title="Ampliar e dar zoom" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16zm0-11v6m-3-3h6"/></svg>
+                  <span>Zoom</span>
+                </button>
                 <button type="button" onclick="startOverviewMermaidEdit('prerequisites')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Editar</button>
                 <button type="button" onclick="APP.showPrereqMermaidCode = !APP.showPrereqMermaidCode; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
                   ${APP.showPrereqMermaidCode ? "Ver Diagrama" : "Ver Código"}
@@ -3713,6 +3721,163 @@ function postRenderOverview() {
   if (prereqCode && !APP.showPrereqMermaidCode && APP.editingMermaidKind !== "prerequisites") {
     renderMermaidDiagram("mermaid-prereq-target", prereqCode);
   }
+}
+
+const OVERVIEW_MERMAID_ZOOM = {
+  scale: 1,
+  panX: 0,
+  panY: 0,
+  bound: false
+};
+
+function applyOverviewMermaidZoomTransform() {
+  const stage = document.getElementById("overview-mermaid-zoom-stage");
+  const pct = document.getElementById("overview-mermaid-zoom-pct");
+  if (stage) {
+    stage.style.transform = `translate(${OVERVIEW_MERMAID_ZOOM.panX}px, ${OVERVIEW_MERMAID_ZOOM.panY}px) scale(${OVERVIEW_MERMAID_ZOOM.scale})`;
+  }
+  if (pct) pct.textContent = `${Math.round(OVERVIEW_MERMAID_ZOOM.scale * 100)}%`;
+}
+
+function resetOverviewMermaidZoom() {
+  const vp = document.getElementById("overview-mermaid-zoom-viewport");
+  const stage = document.getElementById("overview-mermaid-zoom-stage");
+  if (!vp || !stage) return;
+  const vw = vp.clientWidth;
+  const vh = vp.clientHeight;
+  const sw = stage.offsetWidth || 1;
+  const sh = stage.offsetHeight || 1;
+  const fit = Math.min(1.6, Math.max(0.5, Math.min((vw - 40) / sw, (vh - 40) / sh)));
+  OVERVIEW_MERMAID_ZOOM.scale = Number(fit.toFixed(2));
+  OVERVIEW_MERMAID_ZOOM.panX = Math.round((vw - sw * OVERVIEW_MERMAID_ZOOM.scale) / 2);
+  OVERVIEW_MERMAID_ZOOM.panY = Math.round((vh - sh * OVERVIEW_MERMAID_ZOOM.scale) / 2);
+  applyOverviewMermaidZoomTransform();
+}
+
+function zoomOverviewMermaidAt(nextScale, clientX, clientY) {
+  const vp = document.getElementById("overview-mermaid-zoom-viewport");
+  if (!vp) return;
+  const clamped = Math.min(5, Math.max(0.25, nextScale));
+  const r = vp.getBoundingClientRect();
+  const mx = clientX - r.left;
+  const my = clientY - r.top;
+  const old = OVERVIEW_MERMAID_ZOOM.scale;
+  OVERVIEW_MERMAID_ZOOM.panX = mx - (mx - OVERVIEW_MERMAID_ZOOM.panX) * (clamped / old);
+  OVERVIEW_MERMAID_ZOOM.panY = my - (my - OVERVIEW_MERMAID_ZOOM.panY) * (clamped / old);
+  OVERVIEW_MERMAID_ZOOM.scale = clamped;
+  applyOverviewMermaidZoomTransform();
+}
+
+function stepOverviewMermaidZoom(delta) {
+  const vp = document.getElementById("overview-mermaid-zoom-viewport");
+  if (!vp) return;
+  const r = vp.getBoundingClientRect();
+  zoomOverviewMermaidAt(OVERVIEW_MERMAID_ZOOM.scale + delta, r.left + r.width / 2, r.top + r.height / 2);
+}
+
+function bindOverviewMermaidZoomEvents() {
+  if (OVERVIEW_MERMAID_ZOOM.bound) return;
+  const vp = document.getElementById("overview-mermaid-zoom-viewport");
+  if (!vp) return;
+  OVERVIEW_MERMAID_ZOOM.bound = true;
+
+  const pointers = new Map();
+  let panDrag = null;
+  let pinch = null;
+
+  vp.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const factor = Math.min(1.22, Math.max(0.82, Math.exp(-e.deltaY * 0.0022)));
+    zoomOverviewMermaidAt(OVERVIEW_MERMAID_ZOOM.scale * factor, e.clientX, e.clientY);
+  }, { passive: false });
+
+  vp.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { vp.setPointerCapture(e.pointerId); } catch (_) { }
+    if (pointers.size === 2) {
+      panDrag = null;
+      const pts = Array.from(pointers.values());
+      pinch = {
+        dist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2
+      };
+      return;
+    }
+    if (pointers.size === 1) {
+      vp.style.cursor = "grabbing";
+      panDrag = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: OVERVIEW_MERMAID_ZOOM.panX,
+        origY: OVERVIEW_MERMAID_ZOOM.panY
+      };
+    }
+  });
+
+  vp.addEventListener("pointermove", (e) => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      const newDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      OVERVIEW_MERMAID_ZOOM.panX += midX - pinch.midX;
+      OVERVIEW_MERMAID_ZOOM.panY += midY - pinch.midY;
+      zoomOverviewMermaidAt(OVERVIEW_MERMAID_ZOOM.scale * (newDist / pinch.dist), midX, midY);
+      pinch = { dist: newDist, midX, midY };
+      return;
+    }
+    if (panDrag && e.pointerId === panDrag.pointerId) {
+      OVERVIEW_MERMAID_ZOOM.panX = panDrag.origX + (e.clientX - panDrag.startX);
+      OVERVIEW_MERMAID_ZOOM.panY = panDrag.origY + (e.clientY - panDrag.startY);
+      applyOverviewMermaidZoomTransform();
+    }
+  });
+
+  const endPtr = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (panDrag && e.pointerId === panDrag.pointerId) {
+      panDrag = null;
+      vp.style.cursor = "grab";
+    }
+  };
+  vp.addEventListener("pointerup", endPtr);
+  vp.addEventListener("pointercancel", endPtr);
+}
+
+async function openOverviewMermaidZoom(kind) {
+  const ov = APP.currentPaper?.overview || {};
+  const isPrereq = kind === "prerequisites";
+  const code = isPrereq ? ov.prerequisites_map_mermaid : ov.argument_map_mermaid;
+  if (!code) return;
+
+  const titleEl = document.getElementById("overview-mermaid-zoom-title");
+  if (titleEl) titleEl.textContent = isPrereq ? "Mapa de Pré-Requisitos" : "Mapa do Argumento";
+
+  openModal("overview-mermaid-zoom-modal");
+  bindOverviewMermaidZoomEvents();
+  await renderMermaidDiagram("overview-mermaid-zoom-target", code);
+
+  const svg = document.querySelector("#overview-mermaid-zoom-target svg");
+  if (svg) {
+    svg.style.maxWidth = "none";
+    const vb = svg.viewBox?.baseVal;
+    if (vb && vb.width > 0 && vb.height > 0) {
+      svg.style.width = `${Math.round(vb.width)}px`;
+      svg.style.height = `${Math.round(vb.height)}px`;
+    } else {
+      svg.style.height = "auto";
+    }
+  }
+  requestAnimationFrame(() => resetOverviewMermaidZoom());
+}
+
+function closeOverviewMermaidZoom() {
+  closeModal("overview-mermaid-zoom-modal");
 }
 
 /* -------------------------------------------------------------------------
