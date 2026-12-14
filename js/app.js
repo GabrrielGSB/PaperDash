@@ -5601,6 +5601,23 @@ function openDeepDiveEditModal(secId, ddId = null, defaultParentId = null) {
 
   updateDeepDiveEditPreview();
   openModal("deep-dive-edit-modal");
+
+  clearInterval(APP._ddAutoSaveTimer);
+  APP._ddDirtySinceOpen = false;
+  APP._ddAutoSaveTimer = setInterval(() => {
+    const modalEl = document.getElementById("deep-dive-edit-modal");
+    if (!modalEl || modalEl.classList.contains("hidden")) {
+      clearInterval(APP._ddAutoSaveTimer);
+      APP._ddAutoSaveTimer = null;
+      if (APP._ddDirtySinceOpen) {
+        APP._ddDirtySinceOpen = false;
+        renderActiveModule();
+      }
+      return;
+    }
+    saveDeepDiveEdit(true);
+  }, 1000);
+
   requestAnimationFrame(() => {
     const modal = document.getElementById("deep-dive-edit-modal");
     initTypingRiseMirrors(modal);
@@ -6039,19 +6056,20 @@ function bindDeepDiveImageShortcuts() {
   });
 }
 
-async function saveDeepDiveEdit() {
+async function saveDeepDiveEdit(isAutoSave = false) {
   const sec = (APP.currentPaper?.sections || []).find(s => s.id === APP.editingDeepDiveSecId);
   if (!sec) return;
   const titleVal = (document.getElementById("dd-edit-title")?.value || "").trim();
   const contentVal = (document.getElementById("dd-edit-content")?.value || "").trim();
   let parentVal = (document.getElementById("dd-edit-parent")?.value || "").trim() || null;
   if (!titleVal) {
-    showToast("O título do tópico não pode ficar vazio.", "error");
+    if (!isAutoSave) showToast("O título do tópico não pode ficar vazio.", "error");
     return;
   }
 
   sec.deep_dive = sec.deep_dive || [];
   let savedId = APP.editingDeepDiveId;
+  let changed = false;
   if (savedId) {
     const forbidden = getDeepDiveDescendantIds(sec.deep_dive, savedId);
     forbidden.add(savedId);
@@ -6060,14 +6078,19 @@ async function saveDeepDiveEdit() {
     }
     const idx = sec.deep_dive.findIndex(d => d.id === savedId);
     if (idx >= 0) {
-      const updated = { ...sec.deep_dive[idx], title: titleVal, content: contentVal };
+      const prev = sec.deep_dive[idx];
+      const updated = { ...prev, title: titleVal, content: contentVal };
       if (parentVal) updated.parentId = parentVal;
       else delete updated.parentId;
-      sec.deep_dive[idx] = updated;
+      if (prev.title !== updated.title || prev.content !== updated.content || (prev.parentId || null) !== (updated.parentId || null)) {
+        sec.deep_dive[idx] = updated;
+        changed = true;
+      }
     } else {
       const item = { id: savedId, title: titleVal, content: contentVal };
       if (parentVal) item.parentId = parentVal;
       sec.deep_dive.push(item);
+      changed = true;
     }
   } else {
     savedId = `dd_${Date.now().toString(36)}`;
@@ -6075,6 +6098,8 @@ async function saveDeepDiveEdit() {
     const item = { id: savedId, title: titleVal, content: contentVal };
     if (parentVal) item.parentId = parentVal;
     sec.deep_dive.push(item);
+    APP.editingDeepDiveId = savedId;
+    changed = true;
   }
   if (parentVal) {
     const byId = new Map(sec.deep_dive.map(d => [d.id, d]));
@@ -6088,15 +6113,23 @@ async function saveDeepDiveEdit() {
   }
   APP.openDeepDives[savedId] = true;
 
-  if (DB.available) {
+  if (changed && DB.available) {
     try {
       await DB.savePaper(APP.currentPaper);
     } catch (err) {
       console.warn("Erro ao salvar aprofundamento no IndexedDB:", err);
-      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
+      if (!isAutoSave) showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
     }
   }
 
+  if (isAutoSave) {
+    if (changed) APP._ddDirtySinceOpen = true;
+    return;
+  }
+
+  clearInterval(APP._ddAutoSaveTimer);
+  APP._ddAutoSaveTimer = null;
+  APP._ddDirtySinceOpen = false;
   closeModal("deep-dive-edit-modal");
   APP.editingDeepDiveSecId = null;
   APP.editingDeepDiveId = null;
