@@ -230,6 +230,7 @@ function defaultUserState(paperId) {
     archived_glossary: {},
     glossary_groups: [],
     glossary_item_groups: {},
+    section_highlights: [],
     stopwatch_seconds: 0
   };
 }
@@ -1023,6 +1024,27 @@ function applyPatchToPaper(paper, patchObj) {
         }
       }
     });
+  }
+
+  if (ops.overview_upsert && typeof ops.overview_upsert === "object") {
+    clone.overview = clone.overview || {};
+    if (typeof ops.overview_upsert.prerequisites_map_mermaid === "string" && ops.overview_upsert.prerequisites_map_mermaid.trim()) {
+      const had = !!clone.overview.prerequisites_map_mermaid;
+      clone.overview.prerequisites_map_mermaid = ops.overview_upsert.prerequisites_map_mermaid.trim();
+      stats.push(had ? "Mapa de Pré-Requisitos atualizado" : "+Mapa de Pré-Requisitos adicionado");
+    }
+    if (typeof ops.overview_upsert.argument_map_mermaid === "string" && ops.overview_upsert.argument_map_mermaid.trim()) {
+      const had = !!clone.overview.argument_map_mermaid;
+      clone.overview.argument_map_mermaid = ops.overview_upsert.argument_map_mermaid.trim();
+      stats.push(had ? "Mapa do Argumento atualizado" : "+Mapa do Argumento adicionado");
+    }
+  }
+
+  if (typeof ops.prerequisites_map_mermaid === "string" && ops.prerequisites_map_mermaid.trim()) {
+    clone.overview = clone.overview || {};
+    const had = !!clone.overview.prerequisites_map_mermaid;
+    clone.overview.prerequisites_map_mermaid = ops.prerequisites_map_mermaid.trim();
+    stats.push(had ? "Mapa de Pré-Requisitos atualizado" : "+Mapa de Pré-Requisitos adicionado");
   }
 
   return { updatedPaper: clone, stats };
@@ -2409,6 +2431,7 @@ function switchTab(tabId) {
   if (tabId !== "pdf") APP.lastStudyTab = tabId;
   APP.activeTab = tabId;
   hideGlossaryPopover();
+  if (typeof clearSectionPendingSelection === "function") clearSectionPendingSelection();
   renderNavigation();
 
   const main = document.getElementById("main-content");
@@ -2497,7 +2520,7 @@ function renderActiveModule() {
   switch (APP.activeTab) {
     case "overview": main.innerHTML = buildOverviewHTML(); postRenderOverview(); break;
     case "glossary": main.innerHTML = buildGlossaryHTML(); break;
-    case "sections": main.innerHTML = buildSectionsHTML(); initTypingRiseMirrors(main); hydrateMarkdownAssets(main); break;
+    case "sections": main.innerHTML = buildSectionsHTML(); initTypingRiseMirrors(main); hydrateMarkdownAssets(main); applySectionHighlightsToDOM(main); break;
     case "vault": main.innerHTML = buildVaultHTML(); break;
     case "results": main.innerHTML = buildResultsHTML(); break;
     case "study": main.innerHTML = buildStudyHTML(); break;
@@ -3569,31 +3592,126 @@ function buildOverviewHTML() {
         ` : ""}
       </div>
 
-      ${ov.argument_map_mermaid ? `
+      ${ov.argument_map_mermaid || APP.editingMermaidKind === "argument" ? `
         <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <h2 class="text-sm font-bold text-slate-900 dark:text-white">Mapa do Argumento</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">Fluxo lógico sintetizado em diagrama interativo.</p>
             </div>
-            <button onclick="APP.showMermaidCode = !APP.showMermaidCode; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
-              ${APP.showMermaidCode ? "Ver Diagrama" : "Ver Código"}
-            </button>
+            <div class="flex items-center gap-1.5">
+              ${APP.editingMermaidKind === "argument" ? `
+                <button type="button" onclick="cancelOverviewMermaidEdit()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Cancelar</button>
+                <button type="button" onclick="saveOverviewMermaidEdit('argument')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar</button>
+              ` : `
+                <button type="button" onclick="startOverviewMermaidEdit('argument')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Editar</button>
+                <button type="button" onclick="APP.showMermaidCode = !APP.showMermaidCode; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                  ${APP.showMermaidCode ? "Ver Diagrama" : "Ver Código"}
+                </button>
+              `}
+            </div>
           </div>
-          ${APP.showMermaidCode
-        ? `<pre class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono overflow-x-auto text-slate-700 dark:text-slate-300">${escapeHtml(ov.argument_map_mermaid)}</pre>`
-        : `<div id="mermaid-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-400">Renderizando fluxograma...</div>`
+          ${APP.editingMermaidKind === "argument"
+        ? `<textarea id="overview-mermaid-editor-argument" rows="8" spellcheck="false" placeholder="flowchart TD&#10;  A[&quot;Início&quot;] --> B[&quot;Fim&quot;]" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${escapeHtml(ov.argument_map_mermaid || "")}</textarea>`
+        : (APP.showMermaidCode
+          ? `<pre class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono overflow-x-auto text-slate-700 dark:text-slate-300">${escapeHtml(ov.argument_map_mermaid)}</pre>`
+          : `<div id="mermaid-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-400">Renderizando fluxograma...</div>`)
       }
+        </div>
+      ` : ""}
+
+      ${ov.prerequisites_map_mermaid || APP.editingMermaidKind === "prerequisites" ? `
+        <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white">Mapa de Pré-Requisitos</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Critérios de conhecimento prévio necessários para compreender os conceitos do documento.</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              ${APP.editingMermaidKind === "prerequisites" ? `
+                <button type="button" onclick="cancelOverviewMermaidEdit()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Cancelar</button>
+                <button type="button" onclick="saveOverviewMermaidEdit('prerequisites')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar</button>
+              ` : `
+                <button type="button" onclick="startOverviewMermaidEdit('prerequisites')" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Editar</button>
+                <button type="button" onclick="APP.showPrereqMermaidCode = !APP.showPrereqMermaidCode; renderActiveModule();" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+                  ${APP.showPrereqMermaidCode ? "Ver Diagrama" : "Ver Código"}
+                </button>
+              `}
+            </div>
+          </div>
+          ${APP.editingMermaidKind === "prerequisites"
+        ? `<textarea id="overview-mermaid-editor-prerequisites" rows="8" spellcheck="false" placeholder="flowchart TD&#10;  P1[&quot;Base&quot;] --> P2[&quot;Conceito&quot;]" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${escapeHtml(ov.prerequisites_map_mermaid || "")}</textarea>`
+        : (APP.showPrereqMermaidCode
+          ? `<pre class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono overflow-x-auto text-slate-700 dark:text-slate-300">${escapeHtml(ov.prerequisites_map_mermaid)}</pre>`
+          : `<div id="mermaid-prereq-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-400">Renderizando fluxograma...</div>`)
+      }
+        </div>
+      ` : ""}
+
+      ${(!ov.argument_map_mermaid && APP.editingMermaidKind !== "argument") || (!ov.prerequisites_map_mermaid && APP.editingMermaidKind !== "prerequisites") ? `
+        <div class="flex flex-wrap items-center gap-2">
+          ${!ov.argument_map_mermaid && APP.editingMermaidKind !== "argument" ? `
+            <button type="button" onclick="startOverviewMermaidEdit('argument')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-brand-400 transition">+ Adicionar Mapa do Argumento</button>
+          ` : ""}
+          ${!ov.prerequisites_map_mermaid && APP.editingMermaidKind !== "prerequisites" ? `
+            <button type="button" onclick="startOverviewMermaidEdit('prerequisites')" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-brand-400 transition">+ Adicionar Mapa de Pré-Requisitos</button>
+          ` : ""}
         </div>
       ` : ""}
     </div>
   `;
 }
 
+function startOverviewMermaidEdit(kind) {
+  if (kind !== "argument" && kind !== "prerequisites") return;
+  APP.editingMermaidKind = kind;
+  renderActiveModule();
+  requestAnimationFrame(() => {
+    const ta = document.getElementById(`overview-mermaid-editor-${kind}`);
+    if (ta) ta.focus();
+  });
+}
+
+function cancelOverviewMermaidEdit() {
+  APP.editingMermaidKind = null;
+  renderActiveModule();
+}
+
+async function saveOverviewMermaidEdit(kind) {
+  if (!APP.currentPaper) return;
+  const field = kind === "prerequisites" ? "prerequisites_map_mermaid" : "argument_map_mermaid";
+  const ta = document.getElementById(`overview-mermaid-editor-${kind}`);
+  const val = (ta?.value || "").trim();
+  if (!val) {
+    showToast("O código Mermaid não pode ficar vazio.", "error");
+    return;
+  }
+  APP.currentPaper.overview = APP.currentPaper.overview || {};
+  APP.currentPaper.overview[field] = val;
+  APP.editingMermaidKind = null;
+  if (kind === "prerequisites") APP.showPrereqMermaidCode = false;
+  else APP.showMermaidCode = false;
+
+  if (DB.available) {
+    try {
+      await DB.savePaper(APP.currentPaper);
+    } catch (err) {
+      console.warn("Erro ao salvar diagrama no IndexedDB:", err);
+      showToast("Diagrama atualizado em memória (erro ao gravar no IndexedDB).", "info");
+    }
+  }
+  renderActiveModule();
+  showToast(kind === "prerequisites" ? "Mapa de Pré-Requisitos salvo." : "Mapa do Argumento salvo.", "success");
+}
+
 function postRenderOverview() {
   const code = APP.currentPaper?.overview?.argument_map_mermaid;
-  if (code && !APP.showMermaidCode) {
+  if (code && !APP.showMermaidCode && APP.editingMermaidKind !== "argument") {
     renderMermaidDiagram("mermaid-target", code);
+  }
+  const prereqCode = APP.currentPaper?.overview?.prerequisites_map_mermaid;
+  if (prereqCode && !APP.showPrereqMermaidCode && APP.editingMermaidKind !== "prerequisites") {
+    renderMermaidDiagram("mermaid-prereq-target", prereqCode);
   }
 }
 
@@ -4344,6 +4462,479 @@ function toggleSectionOpen(secId) {
   updateToggleAllSectionsButton();
 }
 
+const SEC_HIGHLIGHT_COLORS = {
+  yellow: { label: "Amarelo", bg: "rgba(250, 204, 21, 0.40)", swatch: "#facc15" },
+  green: { label: "Verde", bg: "rgba(74, 222, 128, 0.36)", swatch: "#4ade80" },
+  blue: { label: "Azul", bg: "rgba(96, 165, 250, 0.36)", swatch: "#60a5fa" },
+  pink: { label: "Rosa", bg: "rgba(244, 114, 182, 0.36)", swatch: "#f472b6" }
+};
+
+function getSecVisibleTextNodes(root) {
+  const nodes = [];
+  if (!root) return nodes;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      if (parent.closest(".katex-mathml, script, style, textarea, input")) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  let cur;
+  while ((cur = walker.nextNode())) nodes.push(cur);
+  return nodes;
+}
+
+function computeSecRangeOffsets(root, range) {
+  const nodes = getSecVisibleTextNodes(root);
+  let acc = 0;
+  let minStart = Infinity;
+  let maxEnd = -1;
+  for (const node of nodes) {
+    const len = node.nodeValue.length;
+    let intersects = false;
+    try { intersects = range.intersectsNode(node); } catch (_) { intersects = false; }
+    if (intersects) {
+      const sOff = node === range.startContainer ? range.startOffset : 0;
+      const eOff = node === range.endContainer ? range.endOffset : len;
+      if (eOff > sOff) {
+        minStart = Math.min(minStart, acc + sOff);
+        maxEnd = Math.max(maxEnd, acc + eOff);
+      }
+    }
+    acc += len;
+  }
+  if (!Number.isFinite(minStart) || maxEnd <= minStart) return null;
+  return { start: minStart, end: maxEnd };
+}
+
+function applySectionHighlightsToDOM(root = document) {
+  if (!root) return;
+  const all = Array.isArray(APP.currentUserState?.section_highlights)
+    ? APP.currentUserState.section_highlights
+    : [];
+  const byKey = new Map();
+  all.forEach(hl => {
+    if (!hl || !hl.secId || !hl.scope) return;
+    const key = `${hl.secId}::${hl.scope}`;
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(hl);
+  });
+
+  root.querySelectorAll("[data-sec-hl-scope][data-sec-id]").forEach(scopeEl => {
+    scopeEl.querySelectorAll("mark.sec-hl-mark").forEach(m => {
+      const parent = m.parentNode;
+      if (!parent) return;
+      while (m.firstChild) parent.insertBefore(m.firstChild, m);
+      parent.removeChild(m);
+    });
+    scopeEl.normalize();
+
+    const key = `${scopeEl.dataset.secId}::${scopeEl.dataset.secHlScope}`;
+    const list = byKey.get(key);
+    if (!list || !list.length) return;
+
+    const sorted = [...list].sort((a, b) => (b.start || 0) - (a.start || 0));
+    for (const hl of sorted) {
+      const nodes = getSecVisibleTextNodes(scopeEl);
+      const cfg = SEC_HIGHLIGHT_COLORS[hl.color] || SEC_HIGHLIGHT_COLORS.yellow;
+      const hasComment = !!(hl.comment && hl.comment.trim());
+      let acc = 0;
+      const slices = [];
+      for (const node of nodes) {
+        const len = node.nodeValue.length;
+        const nStart = acc;
+        const nEnd = acc + len;
+        const s = Math.max(hl.start, nStart) - nStart;
+        const e = Math.min(hl.end, nEnd) - nStart;
+        if (e > s) slices.push({ node, s, e });
+        acc = nEnd;
+      }
+      for (let i = slices.length - 1; i >= 0; i--) {
+        const { node, s, e } = slices[i];
+        if (!node.isConnected) continue;
+        const mark = document.createElement("mark");
+        mark.className = `sec-hl-mark${hasComment ? " has-comment" : ""}`;
+        mark.dataset.secHlId = hl.id;
+        mark.style.backgroundColor = cfg.bg;
+        if (hasComment) mark.title = hl.comment;
+        const target = s > 0 ? node.splitText(s) : node;
+        if (e - s < target.nodeValue.length) target.splitText(e - s);
+        target.parentNode.insertBefore(mark, target);
+        mark.appendChild(target);
+      }
+    }
+  });
+}
+
+function clearSectionPendingSelection() {
+  APP.pendingSecSelection = null;
+  renderSectionSelectionPopover();
+}
+
+function getSecPopoverOffset() {
+  try {
+    const raw = localStorage.getItem("paperdash-sec-popover-offset");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.dx === "number" && typeof parsed?.dy === "number" &&
+      Number.isFinite(parsed.dx) && Number.isFinite(parsed.dy)) {
+      return parsed;
+    }
+  } catch (_) { }
+  return null;
+}
+
+function saveSecPopoverOffset(dx, dy) {
+  try {
+    localStorage.setItem("paperdash-sec-popover-offset", JSON.stringify({
+      dx: Math.round(dx),
+      dy: Math.round(dy)
+    }));
+  } catch (_) { }
+}
+
+function renderSectionSelectionPopover() {
+  const pop = document.getElementById("sec-selection-popover");
+  if (!pop) return;
+  const pending = APP.pendingSecSelection;
+  const modal = document.getElementById("sec-highlight-modal");
+  const modalOpen = modal && !modal.classList.contains("hidden");
+  if (APP.activeTab !== "sections" || !pending || modalOpen) {
+    pop.classList.add("hidden");
+    pop.classList.remove("flex");
+    pop.innerHTML = "";
+    return;
+  }
+
+  const curColor = APP.secHighlightColor || "yellow";
+  const swatches = Object.entries(SEC_HIGHLIGHT_COLORS).map(([k, cfg]) => {
+    const active = curColor === k;
+    return `<button type="button" onclick="commitSectionHighlight(false, '${k}')" title="Grifar em ${cfg.label}" aria-label="Grifar em ${cfg.label}" class="w-6 h-6 rounded-full border-2 transition hover:scale-110 ${active ? 'border-slate-900 dark:border-white ring-2 ring-brand-500/30' : 'border-white dark:border-slate-800 shadow-sm'}" style="background:${cfg.swatch}"></button>`;
+  }).join("");
+
+  pop.innerHTML = `
+    <div class="flex items-center gap-1.5">${swatches}</div>
+    <span class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5"></span>
+    <button type="button" onclick="commitSectionHighlight(true)" title="Grifar e adicionar comentário" aria-label="Grifar e adicionar comentário"
+      class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-600 hover:bg-brand-700 text-white transition">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+    </button>
+    <button type="button" onclick="window.getSelection()?.removeAllRanges(); clearSectionPendingSelection()" title="Cancelar seleção" aria-label="Cancelar seleção"
+      class="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+  `;
+
+  pop.classList.remove("hidden");
+  pop.classList.add("flex");
+  const rect = pending.anchorRect;
+  if (!rect) return;
+  const popW = pop.offsetWidth || 220;
+  const popH = pop.offsetHeight || 38;
+  const savedOff = getSecPopoverOffset();
+  let left = savedOff ? (rect.right + savedOff.dx) : (rect.right + 8);
+  left = Math.max(12, Math.min(window.innerWidth - popW - 12, left));
+  let top = savedOff ? (rect.top + savedOff.dy) : (rect.top - popH - 10);
+  if (!savedOff && top < 12) top = Math.min(window.innerHeight - popH - 12, rect.bottom + 10);
+  top = Math.max(12, Math.min(window.innerHeight - popH - 12, top));
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+
+function captureSectionSelectionForHighlight() {
+  if (APP.activeTab !== "sections" || !APP.currentPaper || !APP.currentUserState) return;
+  const modal = document.getElementById("sec-highlight-modal");
+  if (modal && !modal.classList.contains("hidden")) return;
+
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) {
+    if (APP.pendingSecSelection) clearSectionPendingSelection();
+    return;
+  }
+  const text = sel.toString().trim();
+  if (!text) {
+    if (APP.pendingSecSelection) clearSectionPendingSelection();
+    return;
+  }
+  const range = sel.getRangeAt(0);
+  const commonEl = range.commonAncestorContainer.nodeType === 3
+    ? range.commonAncestorContainer.parentElement
+    : range.commonAncestorContainer;
+  if (!commonEl || commonEl.closest("input, textarea, select, [contenteditable]")) return;
+  const scopeEl = commonEl.closest("[data-sec-hl-scope][data-sec-id]");
+  if (!scopeEl) {
+    if (APP.pendingSecSelection) clearSectionPendingSelection();
+    return;
+  }
+  const offsets = computeSecRangeOffsets(scopeEl, range);
+  if (!offsets) return;
+
+  const rects = range.getClientRects();
+  const r = (rects && rects.length) ? rects[rects.length - 1] : range.getBoundingClientRect();
+  APP.pendingSecSelection = {
+    secId: scopeEl.dataset.secId,
+    scope: scopeEl.dataset.secHlScope,
+    start: offsets.start,
+    end: offsets.end,
+    text,
+    anchorRect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+  };
+  renderSectionSelectionPopover();
+}
+
+async function commitSectionHighlight(openComment = false, colorOverride = null) {
+  const pending = APP.pendingSecSelection;
+  if (!pending || !APP.currentUserState) return;
+  const color = (colorOverride && SEC_HIGHLIGHT_COLORS[colorOverride])
+    ? colorOverride
+    : (APP.secHighlightColor || "yellow");
+  APP.secHighlightColor = color;
+
+  if (openComment) {
+    APP.editingSecHighlightId = null;
+    openSectionHighlightModalWithData({
+      isNew: true,
+      secId: pending.secId,
+      text: pending.text,
+      color,
+      comment: ""
+    });
+    return;
+  }
+
+  if (!Array.isArray(APP.currentUserState.section_highlights)) {
+    APP.currentUserState.section_highlights = [];
+  }
+  const item = {
+    id: `shl_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`,
+    secId: pending.secId,
+    scope: pending.scope,
+    start: pending.start,
+    end: pending.end,
+    text: pending.text,
+    color,
+    comment: "",
+    createdAt: new Date().toISOString()
+  };
+  APP.currentUserState.section_highlights.push(item);
+  APP.pendingSecSelection = null;
+  window.getSelection()?.removeAllRanges();
+  renderSectionSelectionPopover();
+  applySectionHighlightsToDOM(document.getElementById("main-content"));
+  await persistUserState(APP.currentUserState);
+  showToast("Trecho marcado.", "success");
+}
+
+function renderSectionHighlightModalColors() {
+  const el = document.getElementById("sec-hl-color-picker");
+  if (!el) return;
+  el.innerHTML = Object.entries(SEC_HIGHLIGHT_COLORS).map(([k, cfg]) => {
+    const active = (APP.editingSecHighlightColor || "yellow") === k;
+    return `<button type="button" onclick="APP.editingSecHighlightColor='${k}'; renderSectionHighlightModalColors();" title="${cfg.label}" class="px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition ${active ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/30 text-slate-900 dark:text-white' : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}"><span class="w-3 h-3 rounded-full" style="background:${cfg.swatch}"></span><span>${cfg.label}</span></button>`;
+  }).join("");
+}
+
+function openSectionHighlightModalWithData({ isNew, secId, text, color, comment }) {
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === secId);
+  document.getElementById("sec-hl-modal-title").textContent = isNew ? "Novo grifo com comentário" : "Marcação na Seção";
+  document.getElementById("sec-hl-modal-meta").textContent = sec?.title ? sec.title : (secId || "");
+  document.getElementById("sec-hl-quote").textContent = `"${text}"`;
+  document.getElementById("sec-hl-comment").value = comment || "";
+  document.getElementById("sec-hl-delete-btn").classList.toggle("hidden", isNew);
+  APP.editingSecHighlightColor = color || "yellow";
+  renderSectionHighlightModalColors();
+  openModal("sec-highlight-modal");
+  renderSectionSelectionPopover();
+  setTimeout(() => document.getElementById("sec-hl-comment")?.focus(), 20);
+}
+
+function openSectionHighlightModal(hlId) {
+  const list = APP.currentUserState?.section_highlights || [];
+  const hl = list.find(h => h.id === hlId);
+  if (!hl) return;
+  APP.editingSecHighlightId = hl.id;
+  openSectionHighlightModalWithData({
+    isNew: false,
+    secId: hl.secId,
+    text: hl.text,
+    color: hl.color || "yellow",
+    comment: hl.comment || ""
+  });
+}
+
+async function saveSectionHighlightModal() {
+  const commentVal = (document.getElementById("sec-hl-comment")?.value || "").trim();
+  const colorVal = APP.editingSecHighlightColor || "yellow";
+
+  if (APP.editingSecHighlightId) {
+    const hl = (APP.currentUserState?.section_highlights || []).find(h => h.id === APP.editingSecHighlightId);
+    if (!hl) { closeModal("sec-highlight-modal"); return; }
+    hl.color = colorVal;
+    hl.comment = commentVal;
+    APP.editingSecHighlightId = null;
+    await persistUserState(APP.currentUserState);
+    applySectionHighlightsToDOM(document.getElementById("main-content"));
+    closeModal("sec-highlight-modal");
+    showToast("Marcação atualizada.", "success");
+    return;
+  }
+
+  const pending = APP.pendingSecSelection;
+  if (!pending || !APP.currentUserState) {
+    closeModal("sec-highlight-modal");
+    return;
+  }
+  if (!Array.isArray(APP.currentUserState.section_highlights)) {
+    APP.currentUserState.section_highlights = [];
+  }
+  APP.currentUserState.section_highlights.push({
+    id: `shl_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`,
+    secId: pending.secId,
+    scope: pending.scope,
+    start: pending.start,
+    end: pending.end,
+    text: pending.text,
+    color: colorVal,
+    comment: commentVal,
+    createdAt: new Date().toISOString()
+  });
+  APP.secHighlightColor = colorVal;
+  APP.pendingSecSelection = null;
+  window.getSelection()?.removeAllRanges();
+  await persistUserState(APP.currentUserState);
+  applySectionHighlightsToDOM(document.getElementById("main-content"));
+  renderSectionSelectionPopover();
+  closeModal("sec-highlight-modal");
+  showToast("Marcação e comentário salvos.", "success");
+}
+
+async function deleteEditingSectionHighlight() {
+  if (!APP.editingSecHighlightId || !APP.currentUserState) return;
+  const list = APP.currentUserState.section_highlights || [];
+  const idx = list.findIndex(h => h.id === APP.editingSecHighlightId);
+  if (idx < 0) return;
+  list.splice(idx, 1);
+  APP.editingSecHighlightId = null;
+  await persistUserState(APP.currentUserState);
+  applySectionHighlightsToDOM(document.getElementById("main-content"));
+  closeModal("sec-highlight-modal");
+  showToast("Marcação removida.", "info");
+}
+
+function bindSectionHighlightEvents() {
+  if (window._secHighlightEventsBound) return;
+  window._secHighlightEventsBound = true;
+  let isPointerDown = false;
+  const main = document.getElementById("main-content");
+  if (main) {
+    main.addEventListener("mousedown", () => {
+      if (APP.activeTab === "sections") isPointerDown = true;
+    });
+    main.addEventListener("touchstart", () => {
+      if (APP.activeTab === "sections") isPointerDown = true;
+    }, { passive: true });
+    main.addEventListener("click", (e) => {
+      if (APP.activeTab !== "sections") return;
+      const mark = e.target.closest("mark.sec-hl-mark[data-sec-hl-id]");
+      if (!mark) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+      e.stopPropagation();
+      openSectionHighlightModal(mark.dataset.secHlId);
+    });
+  }
+  const onRelease = (delay) => {
+    if (APP.activeTab !== "sections") return;
+    isPointerDown = false;
+    setTimeout(captureSectionSelectionForHighlight, delay);
+  };
+  document.addEventListener("mouseup", () => onRelease(10));
+  document.addEventListener("touchend", () => onRelease(60), { passive: true });
+  document.addEventListener("touchcancel", () => { isPointerDown = false; });
+  document.addEventListener("selectionchange", () => {
+    if (APP.activeTab !== "sections") return;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.toString().trim()) {
+      if (APP.pendingSecSelection) clearSectionPendingSelection();
+      return;
+    }
+    if (!isPointerDown) return;
+  });
+  document.addEventListener("mousedown", (e) => {
+    const pop = document.getElementById("sec-selection-popover");
+    if (pop && !pop.classList.contains("hidden") && !pop.contains(e.target)) {
+      clearSectionPendingSelection();
+    }
+  });
+
+  const popEl = document.getElementById("sec-selection-popover");
+  if (popEl) {
+    let popDrag = null;
+    let suppressClickUntil = 0;
+
+    popEl.addEventListener("click", (e) => {
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    popEl.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.stopPropagation();
+      const r = popEl.getBoundingClientRect();
+      popDrag = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origLeft: r.left,
+        origTop: r.top,
+        dragging: false
+      };
+    });
+
+    document.addEventListener("pointermove", (e) => {
+      if (!popDrag || e.pointerId !== popDrag.pointerId) return;
+      const dx = e.clientX - popDrag.startX;
+      const dy = e.clientY - popDrag.startY;
+      if (!popDrag.dragging) {
+        if (Math.hypot(dx, dy) < 5) return;
+        popDrag.dragging = true;
+        popEl.style.cursor = "grabbing";
+        try { popEl.setPointerCapture(e.pointerId); } catch (_) { }
+      }
+      const popW = popEl.offsetWidth || 220;
+      const popH = popEl.offsetHeight || 38;
+      const nextLeft = Math.max(12, Math.min(window.innerWidth - popW - 12, popDrag.origLeft + dx));
+      const nextTop = Math.max(12, Math.min(window.innerHeight - popH - 12, popDrag.origTop + dy));
+      popEl.style.left = `${Math.round(nextLeft)}px`;
+      popEl.style.top = `${Math.round(nextTop)}px`;
+    });
+
+    const endPopDrag = (e) => {
+      if (!popDrag || e.pointerId !== popDrag.pointerId) return;
+      const st = popDrag;
+      popDrag = null;
+      popEl.style.cursor = "";
+      try { popEl.releasePointerCapture(e.pointerId); } catch (_) { }
+      if (!st.dragging) return;
+      suppressClickUntil = Date.now() + 250;
+      const rect = APP.pendingSecSelection?.anchorRect;
+      if (rect) {
+        const curLeft = parseFloat(popEl.style.left) || st.origLeft;
+        const curTop = parseFloat(popEl.style.top) || st.origTop;
+        saveSecPopoverOffset(curLeft - rect.right, curTop - rect.top);
+      }
+    };
+    document.addEventListener("pointerup", endPopDrag);
+    document.addEventListener("pointercancel", endPopDrag);
+  }
+}
+
 function toggleDeepDiveOpen(ddId) {
   const nextOpen = !APP.openDeepDives[ddId];
   APP.openDeepDives[ddId] = nextOpen;
@@ -4497,7 +5088,7 @@ function renderSectionDeepDiveCard(sec, dd, siblings, ddIdx, byParent, depth = 0
       </div>
       <div id="dd-collapse-${ddIdEsc}" class="section-collapse-wrap" data-open="${ddOpen ? 'true' : 'false'}">
         <div class="section-collapse-inner">
-          <div class="p-4 bg-white dark:bg-slate-900 border-t border-slate-200/70 dark:border-slate-800 board-md text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderDeepDiveContent(dd.content)}</div>
+          <div data-sec-id="${secIdEsc}" data-sec-hl-scope="dd-${ddIdEsc}" class="p-4 bg-white dark:bg-slate-900 border-t border-slate-200/70 dark:border-slate-800 board-md text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderDeepDiveContent(dd.content)}</div>
           ${childCount > 0 ? `
             <div class="px-4 pb-5 pt-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-200/70 dark:border-slate-800 space-y-3">
               <div class="flex items-center justify-end gap-2 pl-1">
@@ -4602,13 +5193,13 @@ function buildSectionsHTML() {
             <div id="section-collapse-${escapeHtml(sec.id)}" class="section-collapse-wrap" data-open="${isOpen ? 'true' : 'false'}">
               <div class="section-collapse-inner">
                 <div class="p-4 sm:p-5 space-y-4">
-                  <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(sec.summary)}</p>
+                  <p data-sec-id="${escapeHtml(sec.id)}" data-sec-hl-scope="summary" class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(sec.summary)}</p>
 
                   ${(sec.key_points || []).length ? `
                     <div class="space-y-1.5">
                       <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Pontos-Chave</div>
                       <ul class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
-                        ${sec.key_points.map(kp => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-1">•</span><span>${renderRichText(kp)}</span></li>`).join("")}
+                        ${sec.key_points.map((kp, kpIdx) => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-1">•</span><span data-sec-id="${escapeHtml(sec.id)}" data-sec-hl-scope="kp-${kpIdx}">${renderRichText(kp)}</span></li>`).join("")}
                       </ul>
                     </div>
                   ` : ""}
@@ -6304,29 +6895,6 @@ function buildResultsHTML() {
         </div>
       </div>
 
-      <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Tabela Comparativa</h3>
-          <input type="text" value="${escapeHtml(APP.resultsSearch)}" oninput="APP.resultsSearch=this.value; updateResultsRows();" placeholder="Filtrar item ou observação..." class="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs outline-none focus:ring-2 focus:ring-brand-500" />
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr class="border-b border-slate-200 dark:border-slate-800 text-xs uppercase tracking-wider text-slate-400">
-                <th class="py-2.5 pr-4">Item / Método</th>
-                <th class="py-2.5 px-4">Critério</th>
-                <th class="py-2.5 px-4">Valor</th>
-                <th class="py-2.5 pl-4">Observações</th>
-              </tr>
-            </thead>
-            <tbody id="results-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/80">
-              ${buildResultsRowsHTML()}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="p-5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 shadow-sm">
           <div class="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-400 mb-2">Avaliação Crítica</div>
@@ -7963,6 +8531,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   initHeaderCollapse();
   applyStopwatchVisibility();
   applyHeaderActionsVisibility();
+  bindSectionHighlightEvents();
   renderStopwatchDisplay();
   if (typeof MusicPlayer !== "undefined") MusicPlayer.init();
   bindDeepDiveImageShortcuts();

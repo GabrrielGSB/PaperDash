@@ -44,7 +44,8 @@ const TUTORIAL_PAPER = {
       "O Leitor de PDF mantém 1 arquivo PDF salvo por vez no aparelho; ao carregar outro PDF, ele substitui o anterior, mas seus resumos, anotações e marcações continuam protegidos.",
       "As marcações do PDF e a Lousa acompanham o arquivo de Backup apenas quando você exporta o backup depois de criá-las."
     ],
-    "argument_map_mermaid": "flowchart TD\n  A[\"1. Importar JSON inicial pelo botão +\"] --> B[\"2. Explorar Visão Geral e Trilha de Seções\"]\n  B --> C[\"3. Abrir PDF em Split View para ler e grifar\"]\n  C --> D[\"4. Consultar Glossário, Cofre Técnico e Lousa\"]\n  D --> E[\"5. Trazer novas dúvidas via Patch\"]\n  E --> F[\"6. Revisar Flashcards e exportar Backup\"]"
+    "argument_map_mermaid": "flowchart TD\n  A[\"1. Importar JSON inicial pelo botão +\"] --> B[\"2. Explorar Visão Geral e Trilha de Seções\"]\n  B --> C[\"3. Abrir PDF em Split View para ler e grifar\"]\n  C --> D[\"4. Consultar Glossário, Cofre Técnico e Lousa\"]\n  D --> E[\"5. Trazer novas dúvidas via Patch\"]\n  E --> F[\"6. Revisar Flashcards e exportar Backup\"]",
+    "prerequisites_map_mermaid": "flowchart TD\n  P1[\"1. Documento ou Artigo (PDF / Texto)\"] --> P2[\"2. Noções de Leitura Técnica e Markdown\"]\n  P2 --> P3[\"3. Uso da Skill do PaperDash na IA\"]\n  P3 --> P4[\"4. Entender formato init vs. patch\"]\n  P1 --> P5[\"5. Fórmulas LaTeX básicas\"]\n  P4 --> P6[\"Estudo Completo no PaperDash\"]\n  P5 --> P6"
   },
   "glossary": [
     {

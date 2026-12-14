@@ -29,7 +29,7 @@ Use quando o usuário enviar um artigo/PDF pela primeira vez nesta conversa ou p
    - `qa_log`: `[]` ou 1 a 2 dúvidas fundamentais iniciais.
 
 ### Modo 2 — Atualização Incremental (`type: "patch"`)
-Use sempre após o `init`, quando o usuário fizer perguntas no chat, pedir aprofundamentos de uma seção, **atualizações no resumo/pontos-chave de uma seção**, **provas/derivações matemáticas de equações**, explicações de novos símbolos/siglas, críticas metodológicas ou novos flashcards.
+Use sempre após o `init`, quando o usuário fizer perguntas no chat, pedir aprofundamentos de uma seção, **atualizações no resumo/pontos-chave de uma seção**, **provas/derivações matemáticas de equações**, **o fluxograma de pré-requisitos (`overview_upsert.prerequisites_map_mermaid`)**, explicações de novos símbolos/siglas, críticas metodológicas ou novos flashcards.
 
 1. **Não responda nada em texto no chat** (entregue apenas o JSON, a menos que o usuário peça explicitamente uma explicação no chat).
 2. Entregue o `patch` preferencialmente como **arquivo `.json` para download** (se o ambiente permitir) ou, caso contrário, em **um único bloco ```` ```json ... ``` ````** sem texto adicional, com `"type": "patch"`, o **mesmo `paper_id`** do `init` e **somente** os novos itens ou atualizações necessárias em `operations`.
@@ -87,7 +87,8 @@ Use **apenas** se o usuário pedir explicitamente para alterar campos que não p
     "contributions": string[],      // principais contribuições
     "assumptions": string[],        // premissas estruturais do método/teoria
     "limitations": string[],        // limitações e restrições
-    "argument_map_mermaid": string  // fluxograma Mermaid (flowchart TD ou flowchart LR)
+    "argument_map_mermaid": string, // fluxograma Mermaid (flowchart TD ou flowchart LR)
+    "prerequisites_map_mermaid": string // fluxograma Mermaid dos critérios de conhecimento prévio necessários para os conceitos do documento
   },
   "glossary": [
     {
@@ -273,6 +274,10 @@ Todas as chaves dentro de `operations` são opcionais: inclua apenas o que foi g
       "contributions": string[],
       "assumptions": string[],
       "limitations": string[]
+    },
+    "overview_upsert": {            // cria ou atualiza os diagramas da Visão Geral
+      "prerequisites_map_mermaid": string,
+      "argument_map_mermaid": string
     }
   }
 }
@@ -333,11 +338,12 @@ Nos campos de texto rico, o PaperDash sublinha automaticamente como link clicáv
 - Coloque a forma expandida ou tradução curta em `display` (ex.: `"Low-Rank Adaptation"`).
 - Evite `term` genérico demais em minúscula (como `"de"`, `"modelo"` ou `"dados"`) para não poluir todos os parágrafos com sublinhados.
 
-### 5.6 Regras para `overview.argument_map_mermaid`
+### 5.6 Regras para `overview.argument_map_mermaid` e `overview.prerequisites_map_mermaid`
 - Use `flowchart TD` ou `flowchart LR` (com `\n` entre linhas dentro da string JSON).
 - Use IDs simples de nó (`A`, `B`, `C`, `D`, `E`) e coloque **todos os rótulos com pontuação, parênteses, barras ou dois-pontos entre aspas duplas**:
   - **Correto:** `"flowchart TD\n  A[\"1. Entrada (PDF)\"] --> B[\"2. Encoder: h_t\"]\n  B --> C[\"3. Decisão\"]"`
 - Não use tags HTML (`<br>`, `<b>`) nem `$...$` dentro dos nós Mermaid.
+- **Para `overview.prerequisites_map_mermaid`:** mapeie a cadeia de conhecimentos prévios necessários (da base matemática/teórica/técnica até os conceitos centrais do documento), indicando o que o leitor precisa dominar antes de cada bloco conceitual. No `patch`, basta enviar `operations.overview_upsert.prerequisites_map_mermaid` quando o usuário pedir apenas esse diagrama.
 
 ### 5.7 JSON estrito (RFC 8259)
 - Sem comentários (`//` ou `/* */`).
