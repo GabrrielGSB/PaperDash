@@ -4883,8 +4883,11 @@ function bindSectionHighlightEvents() {
       }
     }, true);
 
+    popEl.addEventListener("dragstart", (e) => e.preventDefault());
+
     popEl.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
       e.stopPropagation();
       const r = popEl.getBoundingClientRect();
       popDrag = {
@@ -4897,7 +4900,7 @@ function bindSectionHighlightEvents() {
       };
     });
 
-    document.addEventListener("pointermove", (e) => {
+    window.addEventListener("pointermove", (e) => {
       if (!popDrag || e.pointerId !== popDrag.pointerId) return;
       const dx = e.clientX - popDrag.startX;
       const dy = e.clientY - popDrag.startY;
@@ -4913,7 +4916,7 @@ function bindSectionHighlightEvents() {
       const nextTop = Math.max(12, Math.min(window.innerHeight - popH - 12, popDrag.origTop + dy));
       popEl.style.left = `${Math.round(nextLeft)}px`;
       popEl.style.top = `${Math.round(nextTop)}px`;
-    });
+    }, true);
 
     const endPopDrag = (e) => {
       if (!popDrag || e.pointerId !== popDrag.pointerId) return;
@@ -4930,8 +4933,8 @@ function bindSectionHighlightEvents() {
         saveSecPopoverOffset(curLeft - rect.right, curTop - rect.top);
       }
     };
-    document.addEventListener("pointerup", endPopDrag);
-    document.addEventListener("pointercancel", endPopDrag);
+    window.addEventListener("pointerup", endPopDrag, true);
+    window.addEventListener("pointercancel", endPopDrag, true);
   }
 }
 
