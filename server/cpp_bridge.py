@@ -1,217 +1,20 @@
-# Plano de Implementação: Editor C/C++ com Debugger (GDB) e Modo Notebook no PaperDash
-
-Este documento descreve o passo a passo técnico para adicionar ao **PaperDash** um ambiente de desenvolvimento **C/C++** com **compilação nativa**, **depuração passo a passo (GDB)** e suporte a **Notebooks C/C++**, mantendo o PaperDash funcionando via navegador e comunicando-se com um micro-servidor Python local.
-
----
-
-## 1. Arquitetura Geral
-
-Como o navegador não pode executar binários locais (`gcc`, `g++`, `gdb`) diretamente por restrições de *sandbox*, a arquitetura é dividida em duas partes:
-
-```mermaid
-flowchart LR
-  UI["PaperDash (Navegador)<br/>Editor + Breakpoints + Console"] -->|"HTTP (POST /run)"| PY["Servidor Python Local<br/>(127.0.0.1:8765)"]
-  UI <-->|"WebSocket (/debug)"| PY
-  PY -->|"Compilar / Executar"| GCC["g++ / gcc"]
-  PY <-->|"GDB/MI (stdin/stdout)"| GDB["gdb --interpreter=mi2"]
-```
-
-- **Frontend (PaperDash):**
-  - Novo módulo (ex.: `js/cpp-studio.js`) integrado em `index.html`, `styles.css` e `js/app.js`.
-  - Editor com realce de sintaxe C/C++, margem clicável para *breakpoints*, painel de variáveis/pilha e terminal de saída/entrada (`stdin`/`stdout`/`stderr`).
-- **Backend Local (`server/cpp_bridge.py`):**
-  - Script Python executado pelo usuário na máquina (ou no Termux no Android).
-  - Expõe HTTP para compilar/executar rápido e WebSocket para sessões interativas de debug com o `gdb`.
-
----
-
-## 2. Pré-requisitos do Ambiente
-
-1. **Compilador e Debugger instalados no sistema:**
-   - **Windows:** MSYS2 / MinGW-w64 (`g++` e `gdb` no `PATH`).
-   - **Linux:** `build-essential` e `gdb`.
-   - **Android (opcional, para rodar offline no tablet):** **Termux** com `pkg install python clang gdb`.
-2. **Python 3.10+** na máquina.
-   - Sugestão de stack leve: `fastapi` + `uvicorn` (ou `aiohttp` / `websockets`), pois já oferecem HTTP + WebSocket nativos em um único script.
-
----
-
-## 3. Parte 1 — Servidor Python Local (`server/cpp_bridge.py`)
-
-### Etapa 1.1: Estrutura base e segurança
-- Subir o servidor escutando apenas em `127.0.0.1:8765` (ou `0.0.0.0` opcional apenas se o usuário quiser acessar do tablet via Wi-Fi).
-- Configurar **CORS** permitindo a origem do PaperDash (`Live Preview`, `localhost`, `127.0.0.1` e `null` para `file://` se necessário).
-- Criar diretório temporário isolado por sessão (ex.: `tempfile.mkdtemp(prefix="paperdash_cpp_")`) para salvar `main.cpp` e o executável gerado, removendo ao encerrar.
-
-### Etapa 1.2: Endpoint de verificação e compilação/execução (`HTTP`)
-1. `GET /health`
-   - Verifica se `g++`, `gcc` e `gdb` respondem (`--version`) e retorna versões e status para o indicador de conexão do PaperDash.
-2. `POST /run`
-   - **Entrada JSON:** `{ "code": "...", "lang": "cpp" | "c", "flags": ["-std=c++20", "-O2"], "stdin": "..." }`
-   - **Passos no Python:**
-     1. Escrever código em `main.cpp` (ou `main.c`).
-     2. Executar `g++ main.cpp -o main.exe <flags>` com captura de `stderr` e timeout (ex.: `15s`).
-     3. Se falhar, retornar `{ ok: false, stage: "compile", stderr, exitCode }`.
-     4. Se compilar, executar `./main.exe` passando `stdin`, com timeout configurável (ex.: `5s` a `10s`) para evitar loops infinitos travarem o servidor.
-     5. Retornar `{ ok: true, stdout, stderr, exitCode, compileMs, runMs }`.
-   - **Observação para bibliotecas gráficas (ex.: Dear ImGui):** adicionar flag opcional `detached: true` (sem timeout curto e sem redirecionar janela) para permitir que a janela nativa abra normalmente no Windows.
-
-### Etapa 1.3: Motor de Debug com GDB/MI (`WebSocket /debug`)
-O `gdb` possui um modo estruturado chamado **GDB Machine Interface (`--interpreter=mi2`)**, feito exatamente para IDEs conversarem com ele via `stdin`/`stdout`.
-
-1. **Início da sessão:**
-   - Ao receber `{ action: "start", code, lang, breakpoints: [linha1, linha2, ...] }`:
-     1. Compilar obrigatoriamente com símbolos de debug e sem otimização: `g++ -g -O0 main.cpp -o main_dbg.exe`.
-     2. Iniciar subprocesso `gdb --interpreter=mi2 --quiet main_dbg.exe`.
-     3. Inserir cada *breakpoint*: `-break-insert main.cpp:<linha>`.
-     4. Iniciar execução: `-exec-run`.
-2. **Loop assíncrono de leitura do GDB:**
-   - Ler linhas de saída do `stdout` do GDB em thread/task assíncrona.
-   - Interpretar eventos principais do protocolo MI:
-     - `*stopped,reason="breakpoint-hit",frame={line="..."}` → enviar ao frontend `{ type: "paused", line, reason }` e disparar automaticamente:
-       - `-stack-list-variables --all-values` (variáveis locais e argumentos)
-       - `-stack-list-frames` (pilha de chamadas / *call stack*)
-     - `*stopped,reason="exited-normally"` → enviar `{ type: "exited", code: 0 }`.
-     - `~"..."` (saída de console do programa) → enviar `{ type: "stdout", data }`.
-3. **Comandos recebidos do PaperDash via WebSocket:**
-   - `continue` → `-exec-continue`
-   - `step_over` → `-exec-next`
-   - `step_into` → `-exec-step`
-   - `step_out` → `-exec-finish`
-   - `toggle_breakpoint` → `-break-insert` ou `-break-delete <num>`
-   - `eval` → `-data-evaluate-expression "<expr>"` (para Watch / inspeção rápida)
-   - `stdin` → encaminhar entrada para o processo em execução
-   - `stop` → encerrar o `gdb` (`-gdb-exit`) e matar o processo filho com segurança.
-
----
-
-## 4. Parte 2 — Editor e Debugger no PaperDash (Frontend)
-
-### Etapa 2.1: Integração com Carregamento Sob Demanda (*Lazy Loading*)
-- Em `js/app.js`, registrar apenas o metadado leve do módulo em `MODULES` (ex.: `id: "cpp"`, `label: "C/C++ Studio"`), **sem** adicionar `<script defer src="./js/cpp-studio.js">` nem o bundle do editor no carregamento inicial de `index.html`.
-- Ao clicar na aba `cpp` pela primeira vez (`switchTab("cpp")` / `renderActiveModule()`):
-  - Exibir um estado rápido de carregamento enquanto injeta dinamicamente `./js/cpp-studio.js` e a biblioteca do editor (CodeMirror 6 / Monaco) via `<script>` sob demanda.
-  - Guardar uma *Promise* em cache (`APP._cppStudioLoadPromise`) para que aberturas seguintes sejam instantâneas e quem não usar o módulo no tablet/PC não pague custo algum de download, parse ou RAM.
-- Adicionar um indicador discreto no cabeçalho do módulo mostrando **Servidor Local: Conectado / Desconectado** (consultando `GET http://127.0.0.1:8765/health`).
-
-### Etapa 2.2: Componente do Editor de Código
-- Usar **CodeMirror 6** (ou **Monaco Editor**) via CDN para obter:
-  - Realce de sintaxe C/C++, autocompletar básico e numeração de linhas.
-  - **Gutter de Breakpoints:** clique no número da linha marca/desmarca um ponto vermelho e atualiza a lista `breakpoints`.
-  - **Highlight de Execução:** destacar a linha onde o `gdb` está pausado no momento (ex.: fundo amarelo/âmbar suave + seta na margem).
-  - **Sublinhado de Erros de Compilação:** parsear linhas `main.cpp:<linha>:<col>: error: ...` do `stderr` para destacar a linha com erro diretamente no editor.
-
-### Etapa 2.3: Painel de Controle e Inspeção
-Layout dividido em duas ou três áreas:
-1. **Barra superior:**
-   - Seletor `C` / `C++`, flags (`-std=c++20`, `-O2`, `-Wall`), botões **Executar**, **Debugar**, **Continuar (F5)**, **Próxima Linha (F10)**, **Entrar (F11)**, **Sair (Shift+F11)** e **Parar**.
-2. **Área principal:** Editor ocupando a maior parte da largura.
-3. **Painel lateral / inferior (abas ou colunas):**
-   - **Variáveis Locais:** tabela `Nome | Tipo | Valor` atualizada a cada pausa do GDB.
-   - **Call Stack:** lista de funções ativas com linha correspondente.
-   - **Watch:** campo para digitar expressões (ex.: `ptr[0]`, `vec.size()`) avaliadas via `-data-evaluate-expression`.
-   - **Terminal (Entrada / Saída):** área de `stdin` + `stdout`/`stderr` com botão de limpar.
-
----
-
-## 5. Parte 3 — Como Implementar a Ideia do Notebook em C/C++
-
-A ideia do **Notebook em C/C++** combina células de texto explicativo (**Markdown + LaTeX**) com células de código **C/C++** executáveis, funcionando de forma parecida com o Jupyter Notebook dentro da interface do PaperDash.
-
-### Etapa 5.1: Modelo de Dados das Células
-Cada documento (ou aba de Notebook) guarda um array ordenado `cpp_notebook_cells`:
-```json
-[
-  {
-    "id": "cell_1",
-    "type": "markdown",
-    "content": "## Busca Binária\nComplexidade $O(\\log n)$."
-  },
-  {
-    "id": "cell_2",
-    "type": "code",
-    "content": "#include <iostream>\nint main() { std::cout << 42 << \"\\n\"; }",
-    "lastOutput": { "stdout": "42\n", "stderr": "", "ok": true }
-  }
-]
-```
-- Essas células podem ser salvas junto ao `paper_data` / `user_state` no **IndexedDB** e exportadas normalmente no **Backup JSON** do PaperDash.
-
-### Etapa 5.2: Estratégias de Execução das Células C/C++
-Como C/C++ é uma linguagem compilada (diferente do Python), existem dois níveis de implementação para escolher:
-
-#### Opção A — Células Independentes + Preâmbulo Compartilhado (Recomendada para começar)
-- **Como funciona:**
-  - Existe uma célula opcional de **"Configuração / Cabeçalhos"** no topo (com `#include`s, `using namespace std;`, structs e funções auxiliares).
-  - Cada célula de código pode ser:
-    - Um programa completo com `int main()`; **ou**
-    - Apenas um bloco de instruções que o servidor envolve automaticamente dentro de:
-      ```cpp
-      // preâmbulo compartilhado
-      int main() {
-        // código da célula
-        return 0;
-      }
-      ```
-- **Vantagens:** implementação rápida no `cpp_bridge.py` usando o mesmo `g++`, sem risco de uma célula quebrar o estado de memória da outra, e permite **debugar qualquer célula individualmente com o GDB**.
-
-#### Opção B — Estado Compartilhado entre Células (Jupyter verdadeiro)
-- **Como funciona:** variáveis e funções declaradas na célula 1 permanecem vivas para a célula 2.
-- **Formas de implementar no servidor Python:**
-  1. **Kernel Cling / `xeus-cling`:** o servidor Python conversa com o interpretador JIT C++ **Cling** (via `jupyter_client` / ZMQ), executando trechos incrementalmente sem precisar recompilar tudo do zero.
-  2. **Recompilação incremental com snapshot de saída (sem Cling):** o servidor concatena declarações globais das células anteriores antes da célula atual — funciona para funções e constantes, mas não preserva valores mutados em tempo de execução sem serialização.
-
-### Etapa 5.3: Interface do Notebook no PaperDash
-- Reaproveitar `renderDeepDiveContent()` (que já renderiza Markdown + KaTeX + imagens + links de glossário) para células `type: "markdown"`.
-- Para células `type: "code"`:
-  - Mini-editor com botões **Executar célula**, **Debugar célula**, **Mover ↑/↓**, **Duplicar** e **Excluir**.
-  - Área retrátil logo abaixo da célula exibindo `stdout`, erros de compilação em vermelho e tempo de execução (`compileMs` / `runMs`).
-  - Botão global **Executar Tudo** no topo do Notebook para rodar as células em sequência.
-
----
-
-## 6. Ordem Sugerida de Implementação (Milestones)
-
-1. **M1 — Bridge Python mínimo (`GET /health` + `POST /run`):** compilar e rodar um `main.cpp` simples com `g++` e retornar `stdout`/`stderr`.
-2. **M2 — Editor C/C++ no PaperDash:** nova aba com editor de código, seletor de flags, botão Executar e console de saída.
-3. **M3 — Debugger GDB/MI (`WS /debug`):** breakpoints na margem, `Run`, `Step Over`, `Step Into`, `Continue`, destaque da linha atual e painel de Variáveis/Call Stack.
-4. **M4 — Modo Notebook C/C++ (Opção A):** células Markdown + Código com preâmbulo compartilhado, salvamento no IndexedDB e Backup JSON.
-5. **M5 — Extras:** suporte a execução destacada para janelas nativas (ImGui/SDL2), Watch de expressões e integração opcional com Termux no Android.
-
-
----
-
-## 7. Código Completo do Servidor Python (`server/cpp_bridge.py`)
-
-### Instalação e execução
-
-```bash
-pip install fastapi uvicorn
-python server/cpp_bridge.py
-```
-
-No **Android (Termux)**:
-```bash
-pkg install python clang gdb
-pip install fastapi uvicorn
-python server/cpp_bridge.py
-```
-
-### `server/cpp_bridge.py`
-
-```python
 import asyncio
+import codecs
+import json
 import os
+import queue
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from typing import Dict, List, Optional
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import uvicorn
 
@@ -227,7 +30,7 @@ app.add_middleware(
 
 IS_WINDOWS = sys.platform.startswith("win")
 EXE_EXT = ".exe" if IS_WINDOWS else ""
-ALLOWED_FLAG_RE = re.compile(r"^-(std=[a-zA-Z0-9+]+|O[0-3s]|Wall|Wextra|Werror|pedantic|g|lm|pthread)$")
+ALLOWED_FLAG_RE = re.compile(r"^-(std=[a-zA-Z0-9+]+|O[0-3s]|march=native|Wall|Wextra|Werror|pedantic|g|lm|pthread)$")
 
 
 class RunRequest(BaseModel):
@@ -237,6 +40,19 @@ class RunRequest(BaseModel):
     stdin: str = ""
     timeout: float = 8.0
     detached: bool = False     # True para abrir janelas nativas (ex.: Dear ImGui)
+    extra_files: Optional[Dict[str, str]] = None
+    interactive_stdin: bool = False
+    session_id: Optional[str] = None
+
+
+class StdinRequest(BaseModel):
+    session_id: str
+    data: str = ""
+    eof: bool = False
+
+
+_ACTIVE_STREAM_PROCS: Dict[str, subprocess.Popen] = {}
+_ACTIVE_STREAM_LOCK = threading.Lock()
 
 
 def filter_flags(flags: List[str]) -> List[str]:
@@ -259,6 +75,7 @@ def get_tool_version(cmd: str) -> Optional[str]:
 def health():
     return {
         "ok": True,
+        "interactive_stdin": True,
         "platform": sys.platform,
         "tools": {
             "g++": get_tool_version("g++"),
@@ -283,6 +100,12 @@ def compile_and_run(req: RunRequest):
     try:
         with open(src_path, "w", encoding="utf-8") as f:
             f.write(req.code)
+
+        if req.extra_files:
+            for fname, fcontent in req.extra_files.items():
+                if isinstance(fname, str) and isinstance(fcontent, str) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*\.(h|hpp)$", fname):
+                    with open(os.path.join(tmpdir, fname), "w", encoding="utf-8") as ef:
+                        ef.write(fcontent)
 
         flags = filter_flags(req.flags)
         t0 = time.perf_counter()
@@ -322,6 +145,8 @@ def compile_and_run(req: RunRequest):
             input=req.stdin,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=max(0.5, min(req.timeout, 30.0)),
         )
         run_ms = round((time.perf_counter() - t1) * 1000, 1)
@@ -340,6 +165,189 @@ def compile_and_run(req: RunRequest):
     finally:
         if not req.detached:
             shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+@app.post("/run_stream")
+def compile_and_run_stream(req: RunRequest):
+    is_c = req.lang == "c"
+    compiler = "gcc" if is_c else "g++"
+    if not shutil.which(compiler):
+        def err_gen():
+            yield json.dumps({"type": "done", "ok": False, "stage": "setup", "stderr": f"Compilador '{compiler}' não encontrado no PATH."}) + "\n"
+        return StreamingResponse(err_gen(), media_type="application/x-ndjson")
+
+    tmpdir = tempfile.mkdtemp(prefix="paperdash_cpp_")
+    src_name = "main.c" if is_c else "main.cpp"
+    src_path = os.path.join(tmpdir, src_name)
+    exe_path = os.path.join(tmpdir, f"main{EXE_EXT}")
+
+    def event_stream():
+        proc = None
+        try:
+            with open(src_path, "w", encoding="utf-8") as f:
+                f.write(req.code)
+
+            if req.extra_files:
+                for fname, fcontent in req.extra_files.items():
+                    if isinstance(fname, str) and isinstance(fcontent, str) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*\.(h|hpp)$", fname):
+                        with open(os.path.join(tmpdir, fname), "w", encoding="utf-8") as ef:
+                            ef.write(fcontent)
+
+            flags = filter_flags(req.flags)
+            t0 = time.perf_counter()
+            comp = subprocess.run(
+                [compiler, src_path, "-o", exe_path, *flags],
+                cwd=tmpdir,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            compile_ms = round((time.perf_counter() - t0) * 1000, 1)
+
+            if comp.returncode != 0:
+                yield json.dumps({
+                    "type": "done",
+                    "ok": False,
+                    "stage": "compile",
+                    "stderr": comp.stderr,
+                    "exitCode": comp.returncode,
+                    "compileMs": compile_ms,
+                }) + "\n"
+                return
+
+            yield json.dumps({"type": "compiled", "compileMs": compile_ms}) + "\n"
+
+            t1 = time.perf_counter()
+            is_interactive = bool(req.interactive_stdin and req.session_id)
+            timeout_cap = 3600.0 if (is_interactive or req.timeout > 60.0) else 60.0
+            max_timeout = max(0.5, min(req.timeout, timeout_cap))
+            proc = subprocess.Popen(
+                [exe_path],
+                cwd=tmpdir,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                bufsize=0,
+            )
+            if is_interactive:
+                with _ACTIVE_STREAM_LOCK:
+                    _ACTIVE_STREAM_PROCS[req.session_id] = proc
+            if req.stdin and proc.stdin:
+                try:
+                    proc.stdin.write(req.stdin.encode("utf-8"))
+                    proc.stdin.flush()
+                except Exception:
+                    pass
+            if not is_interactive and proc.stdin:
+                try:
+                    proc.stdin.close()
+                except Exception:
+                    pass
+
+            q: "queue.Queue[tuple]" = queue.Queue()
+
+            def pump_pipe(pipe, kind: str):
+                dec = codecs.getincrementaldecoder("utf-8")(errors="replace")
+                fd = pipe.fileno()
+                try:
+                    while True:
+                        data = os.read(fd, 1024)
+                        if not data:
+                            tail = dec.decode(b"", final=True)
+                            if tail:
+                                q.put((kind, tail))
+                            break
+                        text = dec.decode(data, final=False)
+                        if text:
+                            q.put((kind, text))
+                except Exception:
+                    pass
+                finally:
+                    q.put(("eof", kind))
+
+            t_out = threading.Thread(target=pump_pipe, args=(proc.stdout, "stdout"), daemon=True)
+            t_err = threading.Thread(target=pump_pipe, args=(proc.stderr, "stderr"), daemon=True)
+            t_out.start()
+            t_err.start()
+
+            eof_count = 0
+            timed_out = False
+            while eof_count < 2:
+                elapsed = time.perf_counter() - t1
+                if elapsed > max_timeout:
+                    timed_out = True
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                    break
+                try:
+                    kind, payload = q.get(timeout=min(0.1, max(0.01, max_timeout - elapsed)))
+                    if kind == "eof":
+                        eof_count += 1
+                    else:
+                        yield json.dumps({"type": kind, "chunk": payload}) + "\n"
+                except queue.Empty:
+                    if proc.poll() is not None and eof_count >= 2:
+                        break
+
+            rc = proc.wait(timeout=2) if not timed_out else -1
+            run_ms = round((time.perf_counter() - t1) * 1000, 1)
+            if timed_out:
+                yield json.dumps({
+                    "type": "done",
+                    "ok": False,
+                    "stage": "timeout",
+                    "stderr": "Tempo limite de execução excedido.",
+                    "compileMs": compile_ms,
+                    "runMs": run_ms,
+                }) + "\n"
+            else:
+                yield json.dumps({
+                    "type": "done",
+                    "ok": rc == 0,
+                    "stage": "run",
+                    "exitCode": rc,
+                    "compileMs": compile_ms,
+                    "runMs": run_ms,
+                }) + "\n"
+        except subprocess.TimeoutExpired:
+            yield json.dumps({"type": "done", "ok": False, "stage": "timeout", "stderr": "Tempo limite de execução excedido."}) + "\n"
+        finally:
+            if req.session_id:
+                with _ACTIVE_STREAM_LOCK:
+                    if _ACTIVE_STREAM_PROCS.get(req.session_id) is proc:
+                        _ACTIVE_STREAM_PROCS.pop(req.session_id, None)
+            if proc and proc.stdin:
+                try:
+                    proc.stdin.close()
+                except Exception:
+                    pass
+            if proc and proc.poll() is None:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+
+@app.post("/run_stdin")
+def post_run_stdin(req: StdinRequest):
+    with _ACTIVE_STREAM_LOCK:
+        proc = _ACTIVE_STREAM_PROCS.get(req.session_id)
+    if not proc or proc.poll() is not None or not proc.stdin:
+        return {"ok": False, "error": "Processo não está ativo ou stdin foi fechado."}
+    try:
+        if req.data:
+            proc.stdin.write(req.data.encode("utf-8"))
+            proc.stdin.flush()
+        if req.eof:
+            proc.stdin.close()
+        return {"ok": True}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 # -------------------- DEBUGGER INTERATIVO VIA GDB/MI --------------------
@@ -365,8 +373,8 @@ def parse_variables(line: str) -> List[Dict[str, str]]:
     return items
 
 
-def parse_stack(line: str) -> List[Dict[str, str]]:
-    frames: List[Dict[str, str]] = []
+def parse_stack(line: str) -> List[Dict[str, object]]:
+    frames: List[Dict[str, object]] = []
     for m in re.finditer(r'frame=\{([^}]*)\}', line):
         body = m.group(1)
         func = re.search(r'func="([^"]*)"', body)
@@ -452,7 +460,7 @@ async def debug_ws(ws: WebSocket):
                 if reason in ("exited-normally", "exited", "exited-signalled"):
                     await ws.send_json({"type": "exited", "reason": reason})
                 else:
-                    ln_m = re.search(r'frame=\{[^}]*line="(\d+)"', line)
+                    ln_m = re.search(r'\bline="(\d+)"', line)
                     paused_line = int(ln_m.group(1)) if ln_m else None
                     await ws.send_json({"type": "paused", "line": paused_line, "reason": reason})
                     await send_mi("-stack-list-variables --all-values", "vars")
@@ -568,5 +576,6 @@ async def debug_ws(ws: WebSocket):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8765)
-```
+    host = os.environ.get("CPP_BRIDGE_HOST", "127.0.0.1")
+    port = int(os.environ.get("CPP_BRIDGE_PORT", "8765"))
+    uvicorn.run(app, host=host, port=port)

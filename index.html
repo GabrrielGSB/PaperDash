@@ -30,7 +30,7 @@
   <script defer src="./vendor/mermaid/mermaid.min.js"></script>
 
   <!-- PDF.js local -->
-  <script defer src="./vendor/pdfjs/pdf.min.js"></script>
+  <!-- PDF.js é carregado sob demanda (lazy loading) ao abrir o Leitor de PDF -->
 
   <!-- html2canvas local (exportação da Lousa em PNG) -->
   <script defer src="./vendor/html2canvas/html2canvas.min.js"></script>
@@ -237,7 +237,7 @@
         <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
         <div id="app-version-badge"
           class="sidebar-label px-3 pt-2 text-[11px] font-mono text-slate-600 dark:text-slate-300 select-none">
-          versão: 1.5.15
+          versão: 1.6.0
         </div>
       </div>
     </aside>
@@ -649,13 +649,16 @@
       <div
         class="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
-          <h2 id="overview-mermaid-zoom-title" class="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">Diagrama</h2>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400">Use a roda do mouse para zoom e arraste para mover</p>
+          <h2 id="overview-mermaid-zoom-title"
+            class="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">Diagrama</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Use a roda do mouse para zoom e arraste para mover
+          </p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" onclick="stepOverviewMermaidZoom(-0.2)" title="Diminuir zoom" aria-label="Diminuir zoom"
             class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">−</button>
-          <button type="button" id="overview-mermaid-zoom-pct" onclick="resetOverviewMermaidZoom()" title="Resetar zoom (100%)"
+          <button type="button" id="overview-mermaid-zoom-pct" onclick="resetOverviewMermaidZoom()"
+            title="Resetar zoom (100%)"
             class="px-2.5 h-8 rounded-lg text-xs font-semibold tabular-nums bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">100%</button>
           <button type="button" onclick="stepOverviewMermaidZoom(0.2)" title="Aumentar zoom" aria-label="Aumentar zoom"
             class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">+</button>
@@ -1814,8 +1817,24 @@
   <!-- ==================== SCRIPTS MODULARES ==================== -->
   <script defer src="./js/tutorial-data.js"></script>
   <script defer src="./js/app.js"></script>
-  <script defer src="./js/pdf-viewer.js"></script>
+  <script defer src="./js/typing-rise.js"></script>
+  <script defer src="./js/study-modules.js"></script>
   <script defer src="./js/board-editor.js"></script>
+  <script defer src="./js/board-editor/board-cpp-defs.js"></script>
+  <script defer src="./js/board-editor/board-cpp-render.js"></script>
+  <script defer src="./js/board-editor/board-cpp-eval.js"></script>
+  <script defer src="./js/board-editor/board-cpp-runner.js"></script>
+  <script defer src="./js/board-editor/board-cpp-menus.js"></script>
+  <script defer src="./js/board-editor/board-cpp-vector.js"></script>
+  <script defer src="./js/board-editor/board-cpp-loop-blocks.js"></script>
+  <script defer src="./js/board-editor/board-cpp-math.js"></script>
+  <script defer src="./js/board-editor/board-cpp-map.js"></script>
+  <script defer src="./js/board-editor/board-cpp-set.js"></script>
+  <script defer src="./js/board-editor/board-custom-shapes.js"></script>
+  <script defer src="./js/board-editor/board-cad.js"></script>
+  <script defer src="./js/board-editor/board-radial-menu.js"></script>
+  <script defer src="./js/board-editor/board-arrows.js"></script>
+  <script defer src="./js/board-editor/board-clipboard.js"></script>
   <script defer src="./js/kanban-board.js"></script>
   <script defer src="./js/gdrive-sync.js"></script>
   <script defer src="./js/music-player.js"></script>
