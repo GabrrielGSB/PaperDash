@@ -618,6 +618,7 @@ html.dark .typing-md-link-url {
 }
 
 .typing-rise-input {
+  display: block;
   position: relative;
   z-index: 2;
   background-color: transparent !important;

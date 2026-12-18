@@ -7,8 +7,9 @@ function syncTypingRiseGeometry(el, force = false) {
   const { mirror, isSingle } = st;
   const w = el.clientWidth;
   const h = el.clientHeight;
-  const l = el.clientLeft;
-  const t = el.clientTop;
+  if (w === 0 || h === 0) return;
+  const l = el.offsetLeft + el.clientLeft;
+  const t = el.offsetTop + el.clientTop;
   const isDark = document.documentElement.classList.contains("dark") ? 1 : 0;
   const geomKey = `${w}:${h}:${l}:${t}:${isDark}:${mirror.style.fontSize ? 1 : 0}`;
   if (!force && st._lastGeomKey === geomKey) {

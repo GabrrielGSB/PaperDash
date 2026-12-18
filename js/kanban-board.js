@@ -14,6 +14,8 @@ const KanbanBoard = {
   openListMenuId: null,
 
   editingCardId: null,
+  isEditingCardDesc: false,
+  cardDescCollapsed: false,
   modalChecklist: [],
   modalLabelIds: new Set(),
   modalCoverColor: "",
@@ -408,7 +410,7 @@ const KanbanBoard = {
           <div class="kanban-column-footer">
             ${isAddingCard ? `
               <div class="space-y-2">
-                <textarea id="kanban-new-card-title-${escapeHtml(list.id)}" rows="2"
+                <textarea id="kanban-new-card-title-${escapeHtml(list.id)}" rows="2" data-typing-rise="1"
                   onkeydown="KanbanBoard.onNewCardKeyDown(event, '${escapeHtml(list.id)}')"
                   placeholder="Título do cartão... (Enter para adicionar)"
                   class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500 resize-none"></textarea>
@@ -758,7 +760,12 @@ const KanbanBoard = {
     this.openListMenuId = null;
     this.renderBoardColumns();
     requestAnimationFrame(() => {
-      document.getElementById(`kanban-new-card-title-${listId}`)?.focus();
+      const ta = document.getElementById(`kanban-new-card-title-${listId}`);
+      if (ta) {
+        if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(ta.parentElement || document.getElementById("kanban-board-scroll"));
+        if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
+        ta.focus();
+      }
     });
   },
 
@@ -801,7 +808,12 @@ const KanbanBoard = {
     this.renderWorkspace();
     if (keepOpen) {
       requestAnimationFrame(() => {
-        document.getElementById(`kanban-new-card-title-${listId}`)?.focus();
+        const ta = document.getElementById(`kanban-new-card-title-${listId}`);
+        if (ta) {
+          if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(ta.parentElement || document.getElementById("kanban-board-scroll"));
+          if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
+          ta.focus();
+        }
       });
     }
   },
@@ -845,11 +857,14 @@ const KanbanBoard = {
     this.renderModalCoverPicker();
     this.renderModalLabelsPicker();
     this.renderModalChecklist();
-    this.updateCardDescPreview();
+    this.setCardDescEditMode(false);
+    this.setCardDescCollapsed(false);
 
     openModal("kanban-card-modal");
     requestAnimationFrame(() => {
-      initTypingRiseMirrors(document.getElementById("kanban-card-modal"));
+      const modal = document.getElementById("kanban-card-modal");
+      initTypingRiseMirrors(modal);
+      if (typeof syncAllTypingRiseMirrors === "function") syncAllTypingRiseMirrors(modal);
     });
   },
 
@@ -1003,25 +1018,238 @@ const KanbanBoard = {
     this.renderModalLabelsPicker();
   },
 
-  insertLatexInCardDesc(prefix, suffix, placeholder) {
-    const el = document.getElementById("kanban-card-desc-input");
-    if (!el) return;
-    const start = el.selectionStart ?? el.value.length;
-    const end = el.selectionEnd ?? el.value.length;
-    const selected = el.value.slice(start, end);
-    const inner = selected || placeholder || "";
-    const inserted = `${prefix}${inner}${suffix}`;
-    el.value = el.value.slice(0, start) + inserted + el.value.slice(end);
-    el.focus();
-    if (selected) {
-      const pos = start + inserted.length;
-      el.setSelectionRange(pos, pos);
-    } else {
-      const selStart = start + prefix.length;
-      el.setSelectionRange(selStart, selStart + inner.length);
+  toggleCardDescCollapse() {
+    this.setCardDescCollapsed(!this.cardDescCollapsed);
+  },
+
+  setCardDescCollapsed(collapsed) {
+    this.cardDescCollapsed = !!collapsed;
+    if (this.cardDescCollapsed && this.isEditingCardDesc) {
+      this.setCardDescEditMode(false);
     }
-    syncTypingRiseMirror(el, false);
-    this.updateCardDescPreview();
+    const body = document.getElementById("kanban-card-desc-body");
+    const hint = document.getElementById("kanban-card-desc-hint");
+    const btn = document.getElementById("kanban-card-desc-collapse-btn");
+    const icon = document.getElementById("kanban-card-desc-collapse-icon");
+
+    if (body) body.classList.toggle("hidden", this.cardDescCollapsed);
+    if (hint) hint.classList.toggle("hidden", this.cardDescCollapsed);
+    if (btn) {
+      btn.setAttribute("aria-expanded", String(!this.cardDescCollapsed));
+      btn.title = this.cardDescCollapsed ? "Expandir descrição" : "Recolher descrição";
+    }
+    if (icon) icon.classList.toggle("-rotate-90", this.cardDescCollapsed);
+  },
+
+  setCardDescEditMode(editing, caretPos = null) {
+    this.isEditingCardDesc = !!editing;
+    const preview = document.getElementById("kanban-card-desc-preview");
+    const wrap = document.getElementById("kanban-card-desc-editor-wrap");
+    const ta = document.getElementById("kanban-card-desc-input");
+    const hint = document.getElementById("kanban-card-desc-hint");
+
+    if (preview) preview.classList.toggle("hidden", this.isEditingCardDesc);
+    if (wrap) wrap.classList.toggle("hidden", !this.isEditingCardDesc);
+    if (hint) {
+      hint.textContent = this.isEditingCardDesc
+        ? "Esc ou clique fora para visualizar"
+        : "Clique 3× para editar";
+    }
+
+    if (this.isEditingCardDesc && ta) {
+      if (typeof initTypingRiseMirrors === "function" && wrap) {
+        initTypingRiseMirrors(wrap);
+      }
+      if (typeof syncTypingRiseGeometry === "function") {
+        syncTypingRiseGeometry(ta, true);
+      }
+      ta.focus({ preventScroll: true });
+      const pos = caretPos == null
+        ? ta.value.length
+        : Math.max(0, Math.min(ta.value.length, caretPos));
+      ta.setSelectionRange(pos, pos);
+      this.scrollTextareaToCaret(ta, pos);
+      try {
+        ta.scrollIntoView({ block: "nearest", behavior: "instant" });
+      } catch (_) {
+        ta.scrollIntoView({ block: "nearest" });
+      }
+      if (typeof syncTypingRiseMirror === "function") {
+        syncTypingRiseMirror(ta, true);
+      }
+      requestAnimationFrame(() => {
+        if (!this.isEditingCardDesc || !ta.isConnected) return;
+        this.scrollTextareaToCaret(ta, pos);
+        if (typeof syncTypingRiseMirror === "function") {
+          syncTypingRiseMirror(ta, true);
+        }
+      });
+    } else {
+      this.updateCardDescPreview();
+    }
+  },
+
+  scrollTextareaToCaret(ta, pos) {
+    if (!ta || ta.clientWidth === 0 || ta.clientHeight === 0) return;
+    const cs = window.getComputedStyle(ta);
+    const div = document.createElement("div");
+    div.style.position = "fixed";
+    div.style.visibility = "hidden";
+    div.style.top = "-9999px";
+    div.style.left = "-9999px";
+    div.style.pointerEvents = "none";
+    div.style.boxSizing = cs.boxSizing;
+    div.style.width = `${ta.clientWidth}px`;
+    div.style.paddingTop = cs.paddingTop;
+    div.style.paddingRight = cs.paddingRight;
+    div.style.paddingBottom = cs.paddingBottom;
+    div.style.paddingLeft = cs.paddingLeft;
+    div.style.fontFamily = cs.fontFamily;
+    div.style.fontSize = cs.fontSize;
+    div.style.fontWeight = cs.fontWeight;
+    div.style.fontStyle = cs.fontStyle;
+    div.style.letterSpacing = cs.letterSpacing;
+    div.style.wordSpacing = cs.wordSpacing;
+    div.style.lineHeight = cs.lineHeight;
+    div.style.tabSize = cs.tabSize;
+    div.style.whiteSpace = "pre-wrap";
+    div.style.overflowWrap = "break-word";
+    div.style.wordBreak = "normal";
+
+    div.textContent = ta.value.slice(0, pos);
+    const marker = document.createElement("span");
+    marker.textContent = "\u200b";
+    div.appendChild(marker);
+    document.body.appendChild(div);
+    const markerTop = marker.offsetTop;
+    document.body.removeChild(div);
+
+    const lineH = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 14) * 1.5 || 20;
+    const maxScroll = Math.max(0, ta.scrollHeight - ta.clientHeight);
+    const targetScrollTop = Math.max(
+      0,
+      Math.min(maxScroll, markerTop - Math.floor(ta.clientHeight / 2) + Math.floor(lineH / 2))
+    );
+    ta.scrollTop = targetScrollTop;
+    const mirror = ta._typingRiseState?.mirror;
+    if (mirror) {
+      mirror.scrollTop = ta.scrollTop;
+      mirror.scrollLeft = ta.scrollLeft;
+    }
+  },
+
+  onCardDescPreviewClick(e) {
+    if (e.detail !== 3) return;
+    const preview = document.getElementById("kanban-card-desc-preview");
+    const rawText = document.getElementById("kanban-card-desc-input")?.value || "";
+    const caretPos = preview
+      ? this.findRawOffsetFromRenderedClick(preview, rawText, e.clientX, e.clientY)
+      : rawText.length;
+    try {
+      window.getSelection()?.removeAllRanges?.();
+    } catch (_) {}
+    this.setCardDescEditMode(true, caretPos);
+  },
+
+  findRawOffsetFromRenderedClick(previewEl, rawText, clientX, clientY) {
+    if (!rawText || !rawText.trim()) return 0;
+    let node = null;
+    let offset = 0;
+    if (typeof document.caretPositionFromPoint === "function") {
+      const pos = document.caretPositionFromPoint(clientX, clientY);
+      if (pos) {
+        node = pos.offsetNode;
+        offset = pos.offset;
+      }
+    } else if (typeof document.caretRangeFromPoint === "function") {
+      const range = document.caretRangeFromPoint(clientX, clientY);
+      if (range) {
+        node = range.startContainer;
+        offset = range.startOffset;
+      }
+    }
+    if (!node || !previewEl.contains(node)) return rawText.length;
+
+    let renderedPrefix = "";
+    try {
+      const r = document.createRange();
+      r.setStart(previewEl, 0);
+      r.setEnd(node, offset);
+      renderedPrefix = r.toString();
+    } catch (_) {
+      return rawText.length;
+    }
+
+    const renderedFull = previewEl.innerText || previewEl.textContent || "";
+    const expectedRatio = renderedPrefix.length / Math.max(1, renderedFull.length);
+    const expectedPos = Math.round(expectedRatio * rawText.length);
+
+    const before = renderedPrefix.slice(-24).replace(/\s+/g, " ").trimStart();
+    const after = renderedFull.slice(renderedPrefix.length, renderedPrefix.length + 24).replace(/\s+/g, " ").trimEnd();
+
+    const findClosestIndex = (haystack, needle, target, addLen = 0) => {
+      if (!needle) return -1;
+      let best = -1;
+      let bestDist = Infinity;
+      let from = 0;
+      while (from <= haystack.length - needle.length) {
+        const idx = haystack.indexOf(needle, from);
+        if (idx === -1) break;
+        const pos = idx + addLen;
+        const dist = Math.abs(pos - target);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = pos;
+        }
+        from = idx + 1;
+      }
+      return best;
+    };
+
+    const lengths = [18, 12, 8, 5, 3];
+    if (before) {
+      const afterProbe = after.slice(0, 4);
+      for (const len of lengths) {
+        if (before.length < len) continue;
+        const sub = before.slice(-len);
+        const idx = findClosestIndex(rawText, sub, expectedPos, sub.length);
+        if (idx !== -1) {
+          if (afterProbe) {
+            const ahead = rawText.slice(idx, idx + 12);
+            if (ahead.includes(afterProbe)) return idx;
+          } else {
+            return idx;
+          }
+        }
+      }
+      for (const len of lengths) {
+        if (before.length < len) continue;
+        const sub = before.slice(-len);
+        const idx = findClosestIndex(rawText, sub, expectedPos, sub.length);
+        if (idx !== -1) return idx;
+      }
+    } else if (after) {
+      for (const len of lengths) {
+        if (after.length < len) continue;
+        const sub = after.slice(0, len);
+        const idx = findClosestIndex(rawText, sub, expectedPos, 0);
+        if (idx !== -1) return idx;
+      }
+    }
+
+    return Math.max(0, Math.min(rawText.length, expectedPos));
+  },
+
+  onCardDescBlur() {
+    this.setCardDescEditMode(false);
+  },
+
+  onCardDescKeyDown(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      this.setCardDescEditMode(false);
+    }
   },
 
   updateCardDescPreview() {
@@ -1029,7 +1257,7 @@ const KanbanBoard = {
     const val = document.getElementById("kanban-card-desc-input")?.value || "";
     if (!preview) return;
     if (!val.trim()) {
-      preview.innerHTML = `<span class="text-xs text-slate-400 italic">Sem descrição ainda.</span>`;
+      preview.innerHTML = `<span class="text-xs text-slate-400 italic">Sem descrição ainda. Clique 3 vezes para editar...</span>`;
       return;
     }
     preview.innerHTML = typeof linkifyHtmlGlossaryTerms === "function"
