@@ -387,6 +387,12 @@ const MODULES = [
     label: "C/C++ Studio",
     short: "C/C++",
     icon: `<rect stroke="none" x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>`
+  },
+  {
+    id: "markdown",
+    label: "Markdown",
+    short: "MD",
+    icon: `<rect stroke="none" x="3.5" y="5" width="17" height="14" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 15V9l3 3.5L12.5 9v6M17.5 9v6m0 0l-2-2m2 2l2-2"/><rect x="3.5" y="5" width="17" height="14" rx="2.5"/>`
   }
 ];
 
@@ -1894,7 +1900,7 @@ function renderNavigation() {
   const visibleModules = getOrderedModules().filter(m => !isNavTabHidden(m.id));
 
   desktop.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
@@ -1911,7 +1917,7 @@ function renderNavigation() {
   }
 
   mobile.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button onclick="switchTab('${m.id}')" class="flex flex-col items-center justify-center py-1 rounded-lg transition-all duration-200 ${active ? 'text-brand-600 dark:text-brand-400 font-semibold' : enabled ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-600'}">
@@ -2688,6 +2694,32 @@ function loadCppStudioModule() {
   return APP._cppStudioLoadPromise;
 }
 
+function loadMarkdownStudioModule() {
+  if (typeof window.MarkdownStudio !== "undefined") {
+    return Promise.resolve(window.MarkdownStudio);
+  }
+  if (APP._mdStudioLoadPromise) return APP._mdStudioLoadPromise;
+  APP._mdStudioLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "./js/markdown-studio.js";
+    script.async = true;
+    script.onload = () => {
+      if (typeof window.MarkdownStudio !== "undefined") {
+        resolve(window.MarkdownStudio);
+      } else {
+        APP._mdStudioLoadPromise = null;
+        reject(new Error("MarkdownStudio não inicializado."));
+      }
+    };
+    script.onerror = () => {
+      APP._mdStudioLoadPromise = null;
+      reject(new Error("Falha ao carregar js/markdown-studio.js"));
+    };
+    document.head.appendChild(script);
+  });
+  return APP._mdStudioLoadPromise;
+}
+
 function renderActiveModule() {
   const main = document.getElementById("main-content");
   if (APP.activeTab === "pdf") {
@@ -2726,6 +2758,31 @@ function renderActiveModule() {
       }).catch(() => {
         if (APP.activeTab === "cpp") {
           main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/cpp-studio.js</code>.</div>`;
+        }
+      });
+    }
+    return;
+  }
+
+  if (APP.activeTab === "markdown") {
+    syncPdfLayout();
+    if (typeof window.MarkdownStudio !== "undefined") {
+      window.MarkdownStudio.renderWorkspace();
+    } else {
+      main.innerHTML = `
+        <div class="min-h-[50vh] flex items-center justify-center">
+          <div class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span class="w-3.5 h-3.5 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"></span>
+            <span>Carregando Markdown Studio...</span>
+          </div>
+        </div>`;
+      loadMarkdownStudioModule().then(() => {
+        if (APP.activeTab === "markdown" && typeof window.MarkdownStudio !== "undefined") {
+          window.MarkdownStudio.renderWorkspace();
+        }
+      }).catch(() => {
+        if (APP.activeTab === "markdown") {
+          main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/markdown-studio.js</code>.</div>`;
         }
       });
     }
@@ -3882,11 +3939,13 @@ function syncPdfLayout(forceRender = false) {
 
   const isPdfTab = APP.activeTab === "pdf";
   const isBoardTab = APP.activeTab === "board";
+  const isMarkdownTab = APP.activeTab === "markdown";
   const isDesktopWide = window.innerWidth >= 1024;
   const showSplit = !isPdfTab && APP.pdfSplitOpen && isDesktopWide;
   const showPdf = isPdfTab || showSplit;
 
   document.body.classList.toggle("board-fullscreen-lock", isBoardTab);
+  document.body.classList.toggle("md-studio-lock", isMarkdownTab);
   const bodyShell = document.getElementById("app-body-shell");
   if (bodyShell) {
     bodyShell.classList.toggle("overflow-hidden", isBoardTab);
@@ -3902,7 +3961,9 @@ function syncPdfLayout(forceRender = false) {
     applyWorkspaceSplitStyles(main, panel, resizer, false, isBoardTab, isDesktopWide);
     main.className = isBoardTab
       ? "flex-1 p-0 pb-16 md:pb-0 min-w-0 min-h-0 flex flex-col overflow-hidden"
-      : "flex-1 p-4 sm:p-6 pb-24 md:pb-10 min-w-0";
+      : isMarkdownTab
+        ? "flex-1 p-2 sm:p-3 pb-20 md:pb-1.5 min-w-0 min-h-0 flex flex-col"
+        : "flex-1 p-4 sm:p-6 pb-24 md:pb-10 min-w-0";
     panel.className = "hidden flex-col min-w-0 bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800";
   }
 
