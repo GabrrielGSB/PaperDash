@@ -136,11 +136,17 @@ Object.assign(BoardEditor, {
     if (node.type === "cpp-math") {
       return this.getCppMathAnchors(node);
     }
+    if (node.type === "cpp-ternary") {
+      return this.getCppTernaryAnchors(node);
+    }
     if (node.type === "cpp-map") {
       return this.getCppMapAnchors(node);
     }
     if (node.type === "cpp-set") {
       return this.getCppSetAnchors(node);
+    }
+    if (node.type === "cpp-adapter") {
+      return this.getCppAdapterAnchors(node);
     }
     if (node.type === "cpp-loop-iter") {
       return this.getCppLoopIterAnchors(node);
@@ -762,7 +768,7 @@ Object.assign(BoardEditor, {
       const isDashed = !!(a.dashed || a.style === "dashed");
       const isCppCodeId = (nid) => {
         const nd = nid ? this.board.nodes.find(item => item.id === nid) : null;
-        return !!(nd && (nd.type === "cpp" || nd.type === "cpp-input" || nd.type === "cpp-func" || nd.type === "cpp-op" || nd.type === "cpp-output" || nd.type === "cpp-matrix" || nd.type === "cpp-class" || nd.type === "cpp-if" || nd.type === "cpp-switch" || nd.type === "cpp-for" || nd.type === "cpp-while" || nd.type === "cpp-do-while" || nd.type === "cpp-global" || nd.type === "cpp-random" || nd.type === "cpp-cast" || nd.type === "cpp-delay" || nd.type === "cpp-struct" || nd.type === "cpp-string" || nd.type === "cpp-math" || nd.type === "cpp-map" || nd.type === "cpp-set" || nd.type === "cpp-vector" || nd.type === "cpp-stdin" || nd.type === "cpp-plot" || nd.type === "cpp-csv" || nd.type === "cpp-group" || nd.type === "cpp-loop-iter" || nd.type === "cpp-loop-ret" || (nd.type === "custom-shape" && Array.isArray(nd.innerNodes) && nd.innerNodes.length > 0)));
+        return !!(nd && (nd.type === "cpp" || nd.type === "cpp-input" || nd.type === "cpp-func" || nd.type === "cpp-op" || nd.type === "cpp-output" || nd.type === "cpp-matrix" || nd.type === "cpp-class" || nd.type === "cpp-if" || nd.type === "cpp-switch" || nd.type === "cpp-for" || nd.type === "cpp-while" || nd.type === "cpp-do-while" || nd.type === "cpp-global" || nd.type === "cpp-random" || nd.type === "cpp-cast" || nd.type === "cpp-delay" || nd.type === "cpp-struct" || nd.type === "cpp-string" || nd.type === "cpp-math" || nd.type === "cpp-ternary" || nd.type === "cpp-map" || nd.type === "cpp-set" || nd.type === "cpp-adapter" || nd.type === "cpp-vector" || nd.type === "cpp-stdin" || nd.type === "cpp-plot" || nd.type === "cpp-csv" || nd.type === "cpp-group" || nd.type === "cpp-loop-iter" || nd.type === "cpp-loop-ret" || (nd.type === "custom-shape" && Array.isArray(nd.innerNodes) && nd.innerNodes.length > 0)));
       };
       const noHead = !!(a.noHead || a.style === "line" || isCppCodeId(a.startBind?.nodeId) || isCppCodeId(a.endBind?.nodeId));
       const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${a.colorId || "ink"})"`;

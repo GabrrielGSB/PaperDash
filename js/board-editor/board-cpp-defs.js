@@ -240,7 +240,7 @@ Object.assign(BoardEditor, {
       "cpp", "cpp-input", "cpp-func", "cpp-op", "cpp-output", "cpp-matrix",
       "cpp-class", "cpp-global", "cpp-struct", "cpp-stdin",
       "cpp-if", "cpp-switch", "cpp-for", "cpp-while", "cpp-do-while",
-      "cpp-random", "cpp-cast", "cpp-delay", "cpp-string", "cpp-math", "cpp-map", "cpp-set", "cpp-vector", "cpp-plot", "cpp-csv", "cpp-group", "cpp-loop-iter", "cpp-loop-ret"
+      "cpp-random", "cpp-cast", "cpp-delay", "cpp-string", "cpp-math", "cpp-ternary", "cpp-map", "cpp-set", "cpp-adapter", "cpp-vector", "cpp-plot", "cpp-csv", "cpp-group", "cpp-loop-iter", "cpp-loop-ret"
     ].includes(type);
   },
 
@@ -1168,6 +1168,9 @@ Object.assign(BoardEditor, {
         "#ifdef __cplusplus",
         "#include <iostream>",
         "#include <vector>",
+        "#include <stack>",
+        "#include <queue>",
+        "#include <deque>",
         "#include <string>",
         "#include <algorithm>",
         "#include <cmath>",
@@ -1196,6 +1199,9 @@ Object.assign(BoardEditor, {
         ...(globalCode ? [`#include "PaperDashGlobals.hpp"`] : []),
         "#include <iostream>",
         "#include <vector>",
+        "#include <stack>",
+        "#include <queue>",
+        "#include <deque>",
         "#include <string>",
         "#include <algorithm>",
         "#include <cmath>",

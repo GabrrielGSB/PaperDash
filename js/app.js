@@ -87,6 +87,170 @@ const DB = {
 /* =========================================================================
    3. ESTADO DA APLICAÇÃO
 ========================================================================= */
+/* =========================================================================
+   2B. DETECÇÃO DE SISTEMA OPERACIONAL & PERFIL DE PROGRAMAÇÃO
+   ========================================================================= */
+window.PaperDashPlatform = {
+  STORAGE_KEY: "paperdash-programming-os",
+  serverHealth: null,
+
+  OS_CONFIGS: {
+    linux: {
+      id: "linux",
+      label: "Linux",
+      pythonBin: "python3",
+      startCommand: "python3 server/cpp_bridge.py",
+      scriptCommand: "./server/start_cpp_bridge.sh",
+      exeExt: "",
+      exeLabel: "binário",
+      linkMath: true,
+      linkPthread: true,
+      marchNative: true,
+      installHint: "sudo apt install g++ gcc gdb"
+    },
+    windows: {
+      id: "windows",
+      label: "Windows",
+      pythonBin: "python",
+      startCommand: "python server/cpp_bridge.py",
+      scriptCommand: "server\\start_cpp_bridge.bat",
+      exeExt: ".exe",
+      exeLabel: ".exe",
+      linkMath: false,
+      linkPthread: false,
+      marchNative: true,
+      installHint: "Instale MSYS2 / MinGW-w64 (g++ e gdb) no PATH"
+    },
+    macos: {
+      id: "macos",
+      label: "macOS",
+      pythonBin: "python3",
+      startCommand: "python3 server/cpp_bridge.py",
+      scriptCommand: "./server/start_cpp_bridge.sh",
+      exeExt: "",
+      exeLabel: "binário",
+      linkMath: true,
+      linkPthread: true,
+      marchNative: false,
+      installHint: "xcode-select --install (ou brew install gcc gdb)"
+    },
+    android: {
+      id: "android",
+      label: "Android (Termux)",
+      pythonBin: "python3",
+      startCommand: "python3 server/cpp_bridge.py",
+      scriptCommand: "./server/start_cpp_bridge.sh",
+      exeExt: "",
+      exeLabel: "binário",
+      linkMath: true,
+      linkPthread: true,
+      marchNative: false,
+      installHint: "pkg install python clang gdb"
+    }
+  },
+
+  detectClientOS() {
+    try {
+      const uadPlat = String(navigator.userAgentData?.platform || "").toLowerCase();
+      const plat = String(navigator.platform || "").toLowerCase();
+      const ua = String(navigator.userAgent || "").toLowerCase();
+      const combined = `${uadPlat} ${plat} ${ua}`;
+      if (combined.includes("android")) return "android";
+      if (combined.includes("iphone") || combined.includes("ipad") || combined.includes("ipod")) return "macos";
+      if (combined.includes("win")) return "windows";
+      if (combined.includes("mac") || combined.includes("darwin")) return "macos";
+      if (combined.includes("linux") || combined.includes("x11")) return "linux";
+    } catch (_) { }
+    return "linux";
+  },
+
+  getMode() {
+    try {
+      const saved = localStorage.getItem(this.STORAGE_KEY);
+      if (saved && (saved === "auto" || this.OS_CONFIGS[saved])) return saved;
+    } catch (_) { }
+    return "auto";
+  },
+
+  setMode(mode) {
+    const valid = mode === "auto" || !!this.OS_CONFIGS[mode];
+    const next = valid ? mode : "auto";
+    try { localStorage.setItem(this.STORAGE_KEY, next); } catch (_) { }
+    if (typeof window.CppStudio !== "undefined" && typeof window.CppStudio.applyPlatformConfig === "function") {
+      window.CppStudio.applyPlatformConfig(true);
+    }
+    if (typeof renderAppSettingsOptions === "function" && document.getElementById("app-programming-options")) {
+      renderAppSettingsOptions();
+    }
+    return next;
+  },
+
+  setServerHealth(healthData) {
+    if (!healthData || typeof healthData !== "object") return;
+    this.serverHealth = healthData;
+    if (this.getMode() === "auto" && typeof window.CppStudio !== "undefined" && typeof window.CppStudio.applyPlatformConfig === "function") {
+      window.CppStudio.applyPlatformConfig(false);
+    }
+  },
+
+  getServerOSFamily() {
+    const fam = String(this.serverHealth?.os_family || "").toLowerCase();
+    if (this.OS_CONFIGS[fam]) return fam;
+    const plat = String(this.serverHealth?.platform || "").toLowerCase();
+    if (plat.startsWith("win")) return "windows";
+    if (plat === "darwin") return "macos";
+    if (plat.startsWith("linux")) return "linux";
+    return null;
+  },
+
+  getEffectiveOS() {
+    const mode = this.getMode();
+    if (mode !== "auto" && this.OS_CONFIGS[mode]) return mode;
+    const serverOs = this.getServerOSFamily();
+    if (serverOs && this.OS_CONFIGS[serverOs]) return serverOs;
+    return this.detectClientOS();
+  },
+
+  getConfig() {
+    const osId = this.getEffectiveOS();
+    const base = this.OS_CONFIGS[osId] || this.OS_CONFIGS.linux;
+    const mode = this.getMode();
+    const rec = mode === "auto" ? this.serverHealth?.recommended : null;
+    return {
+      ...base,
+      mode,
+      detectedOS: this.detectClientOS(),
+      serverOS: this.getServerOSFamily(),
+      startCommand: rec?.start_command || base.startCommand,
+      scriptCommand: rec?.script_command || base.scriptCommand,
+      cppCompiler: rec?.cpp_compiler || (this.serverHealth?.tools?.["g++"] ? "g++" : (this.serverHealth?.tools?.["clang++"] ? "clang++" : "g++")),
+      cCompiler: rec?.c_compiler || (this.serverHealth?.tools?.gcc ? "gcc" : (this.serverHealth?.tools?.clang ? "clang" : "gcc")),
+      terminal: rec?.terminal || null
+    };
+  },
+
+  getStartCommand() {
+    return this.getConfig().startCommand;
+  },
+
+  getScriptCommand() {
+    return this.getConfig().scriptCommand;
+  },
+
+  getExeLabel() {
+    return this.getConfig().exeLabel;
+  },
+
+  getBoardRunnerFlags(lang = "cpp") {
+    const cfg = this.getConfig();
+    const flags = [lang === "c" ? "-std=c11" : "-std=c++20", "-O3"];
+    if (cfg.marchNative) flags.push("-march=native");
+    if (lang === "c" && cfg.linkMath) flags.push("-lm");
+    if (cfg.linkPthread) flags.push("-pthread");
+    return flags;
+  }
+};
+
 const APP = {
   currentPaper: null,
   currentUserState: null,
@@ -3392,6 +3556,45 @@ function renderAppSettingsOptions() {
               </button>
             `;
         }).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  const progContainer = document.getElementById("app-programming-options");
+  if (progContainer && typeof PaperDashPlatform !== "undefined") {
+    const cfg = PaperDashPlatform.getConfig();
+    const detectedCfg = PaperDashPlatform.OS_CONFIGS[cfg.detectedOS] || PaperDashPlatform.OS_CONFIGS.linux;
+    const mode = cfg.mode;
+    const flagsSummary = [
+      cfg.linkMath ? "-lm (C math)" : null,
+      cfg.linkPthread ? "-pthread" : null,
+      `executável: ${cfg.exeLabel}`,
+      `compilador: ${cfg.cppCompiler}/${cfg.cCompiler}`
+    ].filter(Boolean).join(" • ");
+
+    progContainer.innerHTML = `
+      <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Sistema Operacional (C/C++)</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">
+              Detectado: <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(detectedCfg.label)}</strong>${cfg.serverOS ? ` • Bridge: ${escapeHtml(PaperDashPlatform.OS_CONFIGS[cfg.serverOS]?.label || cfg.serverOS)}` : ""}
+            </div>
+          </div>
+          <select aria-label="Sistema operacional para programação C/C++"
+            onchange="PaperDashPlatform.setMode(this.value)"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-brand-500">
+            <option value="auto" ${mode === "auto" ? "selected" : ""}>Automático (${escapeHtml(cfg.label)})</option>
+            <option value="linux" ${mode === "linux" ? "selected" : ""}>Linux</option>
+            <option value="windows" ${mode === "windows" ? "selected" : ""}>Windows</option>
+            <option value="macos" ${mode === "macos" ? "selected" : ""}>macOS</option>
+            <option value="android" ${mode === "android" ? "selected" : ""}>Android (Termux)</option>
+          </select>
+        </div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-lg px-2.5 py-2 space-y-1">
+          <div><span class="font-semibold">Perfil ativo:</span> ${escapeHtml(cfg.label)} (${escapeHtml(flagsSummary)})</div>
+          <div class="truncate"><span class="font-semibold">Bridge:</span> <code class="font-mono">${escapeHtml(cfg.startCommand)}</code> ou <code class="font-mono">${escapeHtml(cfg.scriptCommand)}</code></div>
         </div>
       </div>
     `;

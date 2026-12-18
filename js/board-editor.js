@@ -1148,7 +1148,7 @@ const BoardEditor = {
           .map(s => this.board?.nodes.find(n => n.id === s.id))
           .filter(Boolean);
         const hasOut = selNodes.some(n => n.type === "cpp-output" || n.type === "cpp-plot" || this.isCppCsvSinkNode?.(n));
-        const hasSrc = selNodes.some(n => n.type === "cpp-input" || n.type === "cpp-func" || n.type === "cpp-op" || n.type === "cpp-matrix" || n.type === "cpp-if" || n.type === "cpp-switch" || n.type === "cpp-for" || n.type === "cpp-while" || n.type === "cpp-do-while" || n.type === "cpp-random" || n.type === "cpp-cast" || n.type === "cpp-delay" || n.type === "cpp-string" || n.type === "cpp-math" || n.type === "cpp-map" || n.type === "cpp-set" || n.type === "cpp-vector" || n.type === "cpp-csv" || n.type === "cpp-group" || (n.type === "custom-shape" && Array.isArray(n.innerNodes) && n.innerNodes.length > 0));
+        const hasSrc = selNodes.some(n => n.type === "cpp-input" || n.type === "cpp-func" || n.type === "cpp-op" || n.type === "cpp-matrix" || n.type === "cpp-if" || n.type === "cpp-switch" || n.type === "cpp-for" || n.type === "cpp-while" || n.type === "cpp-do-while" || n.type === "cpp-random" || n.type === "cpp-cast" || n.type === "cpp-delay" || n.type === "cpp-string" || n.type === "cpp-math" || n.type === "cpp-ternary" || n.type === "cpp-map" || n.type === "cpp-set" || n.type === "cpp-adapter" || n.type === "cpp-vector" || n.type === "cpp-csv" || n.type === "cpp-group" || (n.type === "custom-shape" && Array.isArray(n.innerNodes) && n.innerNodes.length > 0));
         if (hasOut && hasSrc) {
           e.preventDefault();
           this.runSelectedCppFlow();
@@ -1949,6 +1949,17 @@ const BoardEditor = {
           </div>
           <button type="button" role="switch" aria-checked="${this.alignGuidesEnabled}" onclick="BoardEditor.toggleAlignGuides()" class="${switchClass(this.alignGuidesEnabled)}">
             <span class="${knobClass(this.alignGuidesEnabled)}"></span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Menu circular</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Personalize a ordem, visibilidade e limite de ícones.</div>
+          </div>
+          <button type="button" onclick="BoardEditor.closeSettingsPopover(); BoardEditor.openRadialMenuEditor();"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shrink-0 transition">
+            Editar
           </button>
         </div>
 
@@ -3299,8 +3310,8 @@ const BoardEditor = {
       const dy = (e.clientY - it.startY) / zoom;
       const node = this.board.nodes.find(n => n.id === it.nodeId);
       if (!node) return;
-      const minW = node.type === "image" ? 16 : (node.type === "cpp-cast" ? 130 : (node.type === "cpp-string" ? 195 : (node.type === "cpp-math" ? 185 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set") ? 215 : (node.type === "cpp-group" ? 140 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 220 : (this.snapEnabled ? 48 : 64)))))));
-      const minH = node.type === "image" ? 16 : (node.type === "cpp-cast" ? 150 : (node.type === "cpp-string" ? 118 : (node.type === "cpp-math" ? 128 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set") ? 135 : (node.type === "cpp-group" ? 96 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 140 : (this.snapEnabled ? 48 : 44)))))));
+      const minW = node.type === "image" ? 16 : (node.type === "cpp-cast" ? 130 : (node.type === "cpp-string" ? 195 : (node.type === "cpp-ternary" ? 200 : (node.type === "cpp-math" ? 185 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter") ? 215 : (node.type === "cpp-group" ? 140 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 220 : (this.snapEnabled ? 48 : 64))))))));
+      const minH = node.type === "image" ? 16 : (node.type === "cpp-cast" ? 150 : (node.type === "cpp-string" ? 118 : (node.type === "cpp-ternary" ? 150 : (node.type === "cpp-math" ? 128 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter") ? 135 : (node.type === "cpp-group" ? 96 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 140 : (this.snapEnabled ? 48 : 44))))))));
       let { x, y, w, h } = it.orig;
       if (it.dir.includes("e")) {
         const right = this.snap(it.orig.x + it.orig.w + dx);
@@ -3617,6 +3628,9 @@ const BoardEditor = {
         const setTarget = (rightNode && rightNode.type === "cpp-set")
           ? rightNode
           : ((selNode && selNode.type === "cpp-set" && this.isPointInNodeBox(wp, selNode)) ? selNode : null);
+        const adapterTarget = (rightNode && rightNode.type === "cpp-adapter")
+          ? rightNode
+          : ((selNode && selNode.type === "cpp-adapter" && this.isPointInNodeBox(wp, selNode)) ? selNode : null);
         const cppTarget = (rightNode && rightNode.type === "cpp")
           ? rightNode
           : ((selNode && selNode.type === "cpp" && this.isPointInNodeBox(wp, selNode)) ? selNode : null);
@@ -3715,6 +3729,12 @@ const BoardEditor = {
             this.syncSelectionDOMClasses();
           }
           this.openCppSetContextMenu(setTarget.id, e.clientX, e.clientY);
+        } else if (adapterTarget) {
+          if (!selNode || selNode.id !== adapterTarget.id) {
+            this.setSingleSelected("node", adapterTarget.id);
+            this.syncSelectionDOMClasses();
+          }
+          this.openCppAdapterContextMenu(adapterTarget.id, e.clientX, e.clientY);
         } else if (cppTarget) {
           if (!selNode || selNode.id !== cppTarget.id) {
             this.setSingleSelected("node", cppTarget.id);
@@ -4146,7 +4166,7 @@ const BoardEditor = {
       }
       return;
     }
-    if (!node || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-vector" || node.type === "cpp-loop-iter" || node.type === "cpp-loop-ret" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv") return;
+    if (!node || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-loop-iter" || node.type === "cpp-loop-ret" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv") return;
     this.setSingleSelected("node", nodeId);
     this.editingNodeId = nodeId;
     this.editingFullscreen = false;
@@ -4799,7 +4819,7 @@ const BoardEditor = {
         .map(s => this.board.nodes.find(n => n.id === s.id))
         .filter(Boolean);
       const hasCppOut = selectedCppFlowNodes.some(n => n.type === "cpp-output" || n.type === "cpp-plot" || this.isCppCsvSinkNode?.(n));
-      const hasCppSrc = selectedCppFlowNodes.some(n => n.type === "cpp-input" || n.type === "cpp-func" || n.type === "cpp-op" || n.type === "cpp-matrix" || n.type === "cpp-if" || n.type === "cpp-switch" || n.type === "cpp-for" || n.type === "cpp-while" || n.type === "cpp-do-while" || n.type === "cpp-random" || n.type === "cpp-cast" || n.type === "cpp-delay" || n.type === "cpp-string" || n.type === "cpp-math" || n.type === "cpp-map" || n.type === "cpp-set" || n.type === "cpp-vector" || n.type === "cpp-csv" || n.type === "cpp-group" || (n.type === "custom-shape" && Array.isArray(n.innerNodes) && n.innerNodes.length > 0));
+      const hasCppSrc = selectedCppFlowNodes.some(n => n.type === "cpp-input" || n.type === "cpp-func" || n.type === "cpp-op" || n.type === "cpp-matrix" || n.type === "cpp-if" || n.type === "cpp-switch" || n.type === "cpp-for" || n.type === "cpp-while" || n.type === "cpp-do-while" || n.type === "cpp-random" || n.type === "cpp-cast" || n.type === "cpp-delay" || n.type === "cpp-string" || n.type === "cpp-math" || n.type === "cpp-ternary" || n.type === "cpp-map" || n.type === "cpp-set" || n.type === "cpp-adapter" || n.type === "cpp-vector" || n.type === "cpp-csv" || n.type === "cpp-group" || (n.type === "custom-shape" && Array.isArray(n.innerNodes) && n.innerNodes.length > 0));
       const canRunCppFlow = hasCppOut && hasCppSrc;
       const cppFlowGroupCount = selectedCppFlowNodes.filter(n => this.isCppFlowBlockType?.(n.type)).length;
       const executedFlowOut = selectedCppFlowNodes.find(n => (n.type === "cpp-output" || n.type === "cpp-plot" || n.type === "cpp-csv") && n.cppFlowRun?.code);
@@ -4910,8 +4930,6 @@ const BoardEditor = {
                 style="background:#4f46e5; color:#ffffff;"
                 class="px-2 py-0.5 rounded-lg text-[11px] font-semibold hover:opacity-90">Subfluxo</button>
             ` : ""}
-            <button type="button" onclick="BoardEditor.beginNodeEdit('${node.id}')" title="Editar texto / LaTeX"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Editar</button>
             <button type="button" onclick="BoardEditor.duplicateSelected()" title="Duplicar"
               class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Duplicar</button>
             <button type="button" onclick="BoardEditor.deleteSelected()" title="Excluir"

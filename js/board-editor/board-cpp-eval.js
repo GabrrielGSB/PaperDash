@@ -698,12 +698,20 @@ Object.assign(BoardEditor, {
       return this.evaluateCppMathPort(ctx, node, nextVisited);
     }
 
+    if (node.type === "cpp-ternary") {
+      return this.evaluateCppTernaryPort(ctx, node, nextVisited);
+    }
+
     if (node.type === "cpp-map") {
       return this.evaluateCppMapPort(ctx, node, portId, nextVisited);
     }
 
     if (node.type === "cpp-set") {
       return this.evaluateCppSetPort(ctx, node, portId, nextVisited);
+    }
+
+    if (node.type === "cpp-adapter") {
+      return this.evaluateCppAdapterPort(ctx, node, portId, nextVisited);
     }
 
     return null;
@@ -769,6 +777,10 @@ Object.assign(BoardEditor, {
     this.board.nodes.filter(n => n.type === "cpp-set").forEach(n => {
       const pv = document.querySelector(`[data-cpp-set-preview="${n.id}"]`);
       if (pv) pv.innerHTML = this.buildCppSetPreviewHTML(n);
+    });
+    this.board.nodes.filter(n => n.type === "cpp-adapter").forEach(n => {
+      const pv = document.querySelector(`[data-cpp-adapter-preview="${n.id}"]`);
+      if (pv) pv.innerHTML = this.buildCppAdapterPreviewHTML(n);
     });
     this.board.nodes.filter(n => n.type === "cpp-output").forEach(n => {
       if (clearRun && n.cppFlowRun) delete n.cppFlowRun;
@@ -1328,6 +1340,9 @@ Object.assign(BoardEditor, {
       if (srcNode.type === "cpp-math") {
         return this.buildCppMathPortExpr(ctx, srcNode, resolveIncomingExpr);
       }
+      if (srcNode.type === "cpp-ternary") {
+        return this.buildCppTernaryPortExpr(ctx, srcNode, resolveIncomingExpr);
+      }
       if (srcNode.type === "cpp-map") {
         return this.buildCppMapPortExpr(ctx, srcNode, portId, resolveIncomingExpr);
       }
@@ -1419,6 +1434,10 @@ Object.assign(BoardEditor, {
       "#include <unordered_map>",
       "#include <set>",
       "#include <unordered_set>",
+      "#include <stack>",
+      "#include <queue>",
+      "#include <deque>",
+      "#include <functional>",
       "#include <string>",
       "#include <algorithm>",
       "#include <numeric>",
@@ -1676,6 +1695,43 @@ Object.assign(BoardEditor, {
       "  os << \"{\";",
       "  for (size_t i = 0; i < v.size(); ++i) { if (i) os << \", \"; os << v[i]; }",
       "  return os << \"}\";",
+      "}",
+      "template <typename T, typename A>",
+      "std::ostream& operator<<(std::ostream& os, const std::deque<T, A>& dq) {",
+      "  os << \"[\";",
+      "  for (size_t i = 0; i < dq.size(); ++i) { if (i) os << \", \"; os << dq[i]; }",
+      "  return os << \"]\";",
+      "}",
+      "template <typename T, typename C>",
+      "std::ostream& operator<<(std::ostream& os, std::stack<T, C> st) {",
+      "  std::vector<T> v;",
+      "  while (!st.empty()) { v.push_back(st.top()); st.pop(); }",
+      "  std::reverse(v.begin(), v.end());",
+      "  return os << v;",
+      "}",
+      "template <typename T, typename C>",
+      "std::ostream& operator<<(std::ostream& os, std::queue<T, C> q) {",
+      "  std::vector<T> v;",
+      "  while (!q.empty()) { v.push_back(q.front()); q.pop(); }",
+      "  return os << v;",
+      "}",
+      "template <typename T, typename C, typename Cmp>",
+      "std::ostream& operator<<(std::ostream& os, std::priority_queue<T, C, Cmp> pq) {",
+      "  std::vector<T> v;",
+      "  while (!pq.empty()) { v.push_back(pq.top()); pq.pop(); }",
+      "  return os << v;",
+      "}",
+      "template <typename Adapter, typename Src>",
+      "inline Adapter pd_make_adapter(const Src& s) {",
+      "  Adapter a;",
+      "  for (const auto& x : s) a.push(static_cast<typename Adapter::value_type>(x));",
+      "  return a;",
+      "}",
+      "template <typename T, typename Src>",
+      "inline std::deque<T> pd_make_deque(const Src& s) {",
+      "  std::deque<T> dq;",
+      "  for (const auto& x : s) dq.push_back(static_cast<T>(x));",
+      "  return dq;",
       "}",
       "",
       "template <typename Fn>",

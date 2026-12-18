@@ -34,11 +34,31 @@ Object.assign(BoardEditor, {
     return offsets;
   },
 
+  getPlatformStartCmd() {
+    if (typeof window.PaperDashPlatform !== "undefined" && typeof window.PaperDashPlatform.getStartCommand === "function") {
+      return window.PaperDashPlatform.getStartCommand();
+    }
+    return "python3 server/cpp_bridge.py";
+  },
+
+  getPlatformCppFlags(lang = "cpp") {
+    if (typeof window.PaperDashPlatform !== "undefined" && typeof window.PaperDashPlatform.getBoardRunnerFlags === "function") {
+      return window.PaperDashPlatform.getBoardRunnerFlags(lang);
+    }
+    const flags = [lang === "c" ? "-std=c11" : "-std=c++20", "-O3", "-march=native"];
+    if (lang === "c") flags.push("-lm");
+    flags.push("-pthread");
+    return flags;
+  },
+
   async checkInteractiveStdinSupport(url) {
     try {
       const res = await fetch(`${url}/health`);
       if (!res.ok) return { ok: false, reason: "offline" };
       const data = await res.json();
+      if (typeof window.PaperDashPlatform !== "undefined" && typeof window.PaperDashPlatform.setServerHealth === "function") {
+        window.PaperDashPlatform.setServerHealth(data);
+      }
       if (data && data.interactive_stdin === true) return { ok: true };
       return { ok: false, reason: "outdated" };
     } catch (_) {
@@ -309,7 +329,7 @@ Object.assign(BoardEditor, {
       if (interactiveStdin) {
         const cap = await this.checkInteractiveStdinSupport(url);
         if (!cap.ok && cap.reason === "outdated") {
-          const msg = "Servidor cpp_bridge.py em execução está desatualizado (sem stdin interativo). Feche a janela/processo atual do cpp_bridge.py e reinicie: python server/cpp_bridge.py";
+          const msg = `Servidor cpp_bridge.py em execução está desatualizado (sem stdin interativo). Feche o processo atual do cpp_bridge.py e reinicie: ${this.getPlatformStartCmd()}`;
           outputNodes.forEach(n => {
             n.cppFlowRun = { ok: false, code: built.exportCode, items: [], stdout: "", stderr: msg, compileMs: null, runMs: null };
           });
@@ -321,7 +341,7 @@ Object.assign(BoardEditor, {
       const reqPayload = JSON.stringify({
         code: runCode,
         lang: "cpp",
-        flags: ["-std=c++20", "-O3", "-march=native"],
+        flags: this.getPlatformCppFlags("cpp"),
         stdin: initialStdin,
         timeout: interactiveStdin ? 1800.0 : (hasDelay ? 600.0 : 8.0),
         detached: false,
@@ -462,7 +482,7 @@ Object.assign(BoardEditor, {
         });
       }
     } catch (_) {
-      const errMsg = `Servidor local indisponível (${this.getCppServerUrl()}). Rode: python server/cpp_bridge.py`;
+      const errMsg = `Servidor local indisponível (${this.getCppServerUrl()}). Rode: ${this.getPlatformStartCmd()}`;
       outputNodes.forEach(n => {
         n.cppFlowRun = { ok: false, code: built.exportCode, items: [], stdout: "", stderr: errMsg, compileMs: null, runMs: null };
       });
@@ -813,7 +833,7 @@ Object.assign(BoardEditor, {
           node.cppOutput = {
             ok: false,
             stdout: "",
-            stderr: "Servidor cpp_bridge.py em execução está desatualizado (sem stdin interativo). Feche a janela/processo atual do cpp_bridge.py e reinicie: python server/cpp_bridge.py",
+            stderr: `Servidor cpp_bridge.py em execução está desatualizado (sem stdin interativo). Feche o processo atual do cpp_bridge.py e reinicie: ${this.getPlatformStartCmd()}`,
             compileMs: null,
             runMs: null
           };
@@ -828,7 +848,7 @@ Object.assign(BoardEditor, {
       const reqBody = JSON.stringify({
         code: runCode,
         lang,
-        flags: [lang === "c" ? "-std=c11" : "-std=c++20", "-O3", "-march=native"],
+        flags: this.getPlatformCppFlags(lang),
         stdin: initialStdin,
         timeout: stipulatedTimeout,
         detached: false,
@@ -951,7 +971,7 @@ Object.assign(BoardEditor, {
       node.cppOutput = {
         ok: false,
         stdout: "",
-        stderr: `Servidor local indisponível (${this.getCppServerUrl()}). Rode: python server/cpp_bridge.py`,
+        stderr: `Servidor local indisponível (${this.getCppServerUrl()}). Rode: ${this.getPlatformStartCmd()}`,
         compileMs: null,
         runMs: null
       };

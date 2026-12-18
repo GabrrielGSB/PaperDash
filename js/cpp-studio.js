@@ -97,7 +97,59 @@ cout << endl;`,
     return APP.currentPaper?.paper_id ? `paper:${APP.currentPaper.paper_id}` : "standalone";
   },
 
+  getPlatformConfig() {
+    if (typeof window.PaperDashPlatform !== "undefined" && typeof window.PaperDashPlatform.getConfig === "function") {
+      return window.PaperDashPlatform.getConfig();
+    }
+    return {
+      id: "linux",
+      label: "Linux",
+      startCommand: "python3 server/cpp_bridge.py",
+      scriptCommand: "./server/start_cpp_bridge.sh",
+      exeLabel: "binário",
+      linkMath: true,
+      linkPthread: true,
+      cppCompiler: "g++",
+      cCompiler: "gcc",
+      installHint: "sudo apt install g++ gcc gdb",
+      mode: "auto"
+    };
+  },
+
+  applyPlatformConfig(forceSync = false) {
+    if (!this.state) return;
+    const cfg = this.getPlatformConfig();
+    const isAuto = !window.PaperDashPlatform || window.PaperDashPlatform.getMode() === "auto";
+    if (forceSync || (isAuto && this.state.osSyncedTarget !== cfg.id)) {
+      this.state.linkMath = !!cfg.linkMath;
+      this.state.linkPthread = !!cfg.linkPthread;
+      this.state.osSyncedTarget = cfg.id;
+      this.scheduleSave();
+      if (APP.activeTab === "cpp") {
+        this.renderWorkspace(true);
+      }
+    }
+  },
+
+  async copyBridgeCommand(cmd) {
+    const text = cmd || this.getPlatformConfig().startCommand;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const tmp = document.createElement("textarea");
+      tmp.value = text;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand("copy");
+      tmp.remove();
+    }
+    if (typeof showToast === "function") {
+      showToast(`Comando copiado: ${text}`, "success");
+    }
+  },
+
   defaultState() {
+    const cfg = this.getPlatformConfig();
     return {
       mode: "editor",
       serverUrl: "http://127.0.0.1:8765",
@@ -105,6 +157,9 @@ cout << endl;`,
       stdFlag: "-std=c++20",
       optFlag: "-O2",
       warnings: true,
+      linkMath: !!cfg.linkMath,
+      linkPthread: !!cfg.linkPthread,
+      osSyncedTarget: cfg.id,
       detached: false,
       code: this.DEFAULT_CODE,
       stdin: "",
@@ -119,6 +174,9 @@ cout << endl;`,
   normalizeState(raw) {
     const def = this.defaultState();
     const s = raw && typeof raw === "object" ? raw : {};
+    const cfg = this.getPlatformConfig();
+    const isAuto = !window.PaperDashPlatform || window.PaperDashPlatform.getMode() === "auto";
+    const osChanged = isAuto && s.osSyncedTarget !== cfg.id;
     return {
       mode: s.mode === "notebook" ? "notebook" : "editor",
       serverUrl: typeof s.serverUrl === "string" && s.serverUrl.trim() ? s.serverUrl.trim().replace(/\/+$/, "") : def.serverUrl,
@@ -126,6 +184,9 @@ cout << endl;`,
       stdFlag: typeof s.stdFlag === "string" ? s.stdFlag : def.stdFlag,
       optFlag: typeof s.optFlag === "string" ? s.optFlag : def.optFlag,
       warnings: typeof s.warnings === "boolean" ? s.warnings : def.warnings,
+      linkMath: osChanged ? def.linkMath : (typeof s.linkMath === "boolean" ? s.linkMath : def.linkMath),
+      linkPthread: osChanged ? def.linkPthread : (typeof s.linkPthread === "boolean" ? s.linkPthread : def.linkPthread),
+      osSyncedTarget: osChanged ? cfg.id : (typeof s.osSyncedTarget === "string" ? s.osSyncedTarget : cfg.id),
       detached: !!s.detached,
       code: typeof s.code === "string" ? s.code : def.code,
       stdin: typeof s.stdin === "string" ? s.stdin : "",
@@ -213,8 +274,14 @@ cout << endl;`,
       this.health = {
         status: data?.ok ? "online" : "offline",
         tools: data?.tools || null,
+        platform: data?.platform || null,
+        osFamily: data?.os_family || null,
+        backend: data?.backend || null,
         error: ""
       };
+      if (typeof window.PaperDashPlatform !== "undefined" && typeof window.PaperDashPlatform.setServerHealth === "function") {
+        window.PaperDashPlatform.setServerHealth(data);
+      }
       if (!silent && typeof showToast === "function") {
         showToast("Servidor local C/C++ conectado.", "success");
       }
@@ -225,7 +292,7 @@ cout << endl;`,
         error: err?.message || "Sem conexão"
       };
       if (!silent && typeof showToast === "function") {
-        showToast("Servidor local não encontrado. Execute python server/cpp_bridge.py", "info");
+        showToast(`Servidor local não encontrado. Execute ${this.getPlatformConfig().startCommand}`, "info");
       }
     } finally {
       if (timer) clearTimeout(timer);
@@ -237,17 +304,18 @@ cout << endl;`,
     const pill = document.getElementById("cpp-health-pill");
     if (!pill) return;
     const st = this.health.status;
+    const cfg = this.getPlatformConfig();
     if (st === "online") {
       const hasGdb = !!this.health.tools?.gdb;
-      const hasGpp = !!this.health.tools?.["g++"] || !!this.health.tools?.gcc;
+      const cppTool = this.health.tools?.["g++"] ? "g++" : (this.health.tools?.["clang++"] ? "clang++" : (this.health.tools?.gcc ? "gcc" : (this.health.tools?.clang ? "clang" : null)));
       pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70";
-      pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Conectado (${hasGpp ? "g++" : "sem g++"} • ${hasGdb ? "gdb" : "sem gdb"})</span>`;
+      pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Conectado (${this.esc(cfg.label)} • ${cppTool || "sem compilador"} • ${hasGdb ? "gdb" : "sem gdb"})</span>`;
     } else if (st === "checking") {
       pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70";
       pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span><span>Verificando...</span>`;
     } else {
       pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70";
-      pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Desconectado</span>`;
+      pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Desconectado (${this.esc(cfg.label)})</span>`;
     }
   },
 
@@ -256,6 +324,8 @@ cout << endl;`,
     if (this.state.stdFlag) flags.push(this.state.stdFlag);
     if (this.state.optFlag) flags.push(this.state.optFlag);
     if (this.state.warnings) flags.push("-Wall");
+    if (this.state.linkMath) flags.push("-lm");
+    if (this.state.linkPthread) flags.push("-pthread");
     return flags;
   },
 
@@ -279,12 +349,14 @@ cout << endl;`,
     this.renderWorkspace(true);
 
     try {
+      const cfg = this.getPlatformConfig();
       const res = await fetch(`${this.getServerUrl()}/run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code: this.state.code,
           lang: this.state.lang,
+          compiler: this.state.lang === "c" ? cfg.cCompiler : cfg.cppCompiler,
           flags: this.buildFlags(),
           stdin: this.state.stdin || "",
           timeout: 8.0,
@@ -302,10 +374,11 @@ cout << endl;`,
         errorLines: this.parseErrorLines(data.stderr || "")
       };
     } catch (err) {
+      const cfg = this.getPlatformConfig();
       this.health.status = "offline";
       this.output = {
         stdout: "",
-        stderr: `Falha ao conectar em ${this.getServerUrl()}.\nInicie o servidor local: python server/cpp_bridge.py\n(${err?.message || "Erro de rede"})`,
+        stderr: `Falha ao conectar em ${this.getServerUrl()}.\nInicie o servidor local (${cfg.label}): ${cfg.startCommand}\nou use o script: ${cfg.scriptCommand}\n(${err?.message || "Erro de rede"})`,
         compileMs: null,
         runMs: null,
         exitCode: null,
@@ -645,12 +718,14 @@ cout << endl;`,
     this.renderWorkspace(true);
 
     try {
+      const cfg = this.getPlatformConfig();
       const res = await fetch(`${this.getServerUrl()}/run`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code: this.assembleCellCode(cell.content),
           lang: this.state.lang,
+          compiler: this.state.lang === "c" ? cfg.cCompiler : cfg.cppCompiler,
           flags: this.buildFlags(),
           stdin: "",
           timeout: 8.0,
@@ -920,6 +995,7 @@ cout << endl;`,
 
   buildEditorModeHTML() {
     const s = this.state;
+    const cfg = this.getPlatformConfig();
     const dbg = this.debug;
     const out = this.output;
     const drawerOpen = !!this._debugDrawerOpen;
@@ -937,8 +1013,8 @@ cout << endl;`,
             <div class="flex flex-wrap items-center gap-2">
               <select onchange="CppStudio.state.lang=this.value; CppStudio.state.stdFlag=this.value==='c'?'-std=c11':'-std=c++20'; CppStudio.scheduleSave(); CppStudio.renderWorkspace(true);"
                 class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 outline-none">
-                <option value="cpp" ${s.lang === "cpp" ? "selected" : ""}>C++ (g++)</option>
-                <option value="c" ${s.lang === "c" ? "selected" : ""}>C (gcc)</option>
+                <option value="cpp" ${s.lang === "cpp" ? "selected" : ""}>C++ (${this.esc(cfg.cppCompiler)})</option>
+                <option value="c" ${s.lang === "c" ? "selected" : ""}>C (${this.esc(cfg.cCompiler)})</option>
               </select>
 
               <select onchange="CppStudio.state.stdFlag=this.value; CppStudio.scheduleSave();"
@@ -964,6 +1040,14 @@ cout << endl;`,
               <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
                 <input type="checkbox" ${s.warnings ? "checked" : ""} onchange="CppStudio.state.warnings=this.checked; CppStudio.scheduleSave();" class="rounded border-slate-300 text-brand-600" />
                 <span>-Wall</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none" title="Linkar biblioteca matemática padrão (-lm, necessário no Linux para math.h em C)">
+                <input type="checkbox" ${s.linkMath ? "checked" : ""} onchange="CppStudio.state.linkMath=this.checked; CppStudio.scheduleSave();" class="rounded border-slate-300 text-brand-600" />
+                <span>-lm</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none" title="Habilitar POSIX threads (-pthread, recomendado no Linux)">
+                <input type="checkbox" ${s.linkPthread ? "checked" : ""} onchange="CppStudio.state.linkPthread=this.checked; CppStudio.scheduleSave();" class="rounded border-slate-300 text-brand-600" />
+                <span>-pthread</span>
               </label>
               <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none" title="Executar o programa em uma janela de terminal externa">
                 <input type="checkbox" ${s.detached ? "checked" : ""} onchange="CppStudio.state.detached=this.checked; CppStudio.scheduleSave();" class="rounded border-slate-300 text-brand-600" />
@@ -1160,6 +1244,8 @@ cout << endl;`,
     if (!main) return;
 
     const s = this.state;
+    const cfg = this.getPlatformConfig();
+    const osMode = cfg.mode || "auto";
     main.innerHTML = `
       <div class="space-y-4">
         <!-- Barra Superior do C/C++ Studio -->
@@ -1179,6 +1265,15 @@ cout << endl;`,
 
           <div class="flex flex-wrap items-center gap-2">
             <span id="cpp-health-pill"></span>
+            <select title="Perfil de Sistema Operacional para compilação"
+              onchange="if(window.PaperDashPlatform){ PaperDashPlatform.setMode(this.value); CppStudio.renderWorkspace(true); }"
+              class="px-2 py-1 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-200 outline-none">
+              <option value="auto" ${osMode === "auto" ? "selected" : ""}>SO: Auto (${this.esc(cfg.label)})</option>
+              <option value="linux" ${osMode === "linux" ? "selected" : ""}>SO: Linux</option>
+              <option value="windows" ${osMode === "windows" ? "selected" : ""}>SO: Windows</option>
+              <option value="macos" ${osMode === "macos" ? "selected" : ""}>SO: macOS</option>
+              <option value="android" ${osMode === "android" ? "selected" : ""}>SO: Android</option>
+            </select>
             <button type="button" onclick="CppStudio._urlEditorOpen=!CppStudio._urlEditorOpen; CppStudio.renderWorkspace(true);"
               class="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
               Servidor
@@ -1191,14 +1286,27 @@ cout << endl;`,
         </div>
 
         ${this._urlEditorOpen ? `
-          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2 flex-1 min-w-[220px]">
-              <span class="font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">URL do Servidor Python:</span>
-              <input type="text" value="${this.esc(s.serverUrl)}"
-                onchange="CppStudio.state.serverUrl=this.value.trim().replace(/\\/+$/,'')||'http://127.0.0.1:8765'; CppStudio.scheduleSave(); CppStudio.checkHealth(false);"
-                class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500" />
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex flex-col gap-2.5 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-1 min-w-[220px]">
+                <span class="font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">URL do Servidor Python:</span>
+                <input type="text" value="${this.esc(s.serverUrl)}"
+                  onchange="CppStudio.state.serverUrl=this.value.trim().replace(/\\/+$/,'')||'http://127.0.0.1:8765'; CppStudio.scheduleSave(); CppStudio.checkHealth(false);"
+                  class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>Execute (${this.esc(cfg.label)}):</span>
+                <code class="px-1.5 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 font-mono text-slate-700 dark:text-slate-200">${this.esc(cfg.startCommand)}</code>
+                <button type="button" onclick="CppStudio.copyBridgeCommand('${this.esc(cfg.startCommand)}')"
+                  class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 font-semibold hover:opacity-90">Copiar</button>
+                <span>ou</span>
+                <code class="px-1.5 py-0.5 rounded bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 font-mono text-slate-700 dark:text-slate-200">${this.esc(cfg.scriptCommand)}</code>
+              </div>
             </div>
-            <span class="text-[11px] text-slate-500 dark:text-slate-400">Execute localmente: <code class="font-mono">python server/cpp_bridge.py</code></span>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>Configuração selecionada: <strong class="text-slate-700 dark:text-slate-200">${this.esc(cfg.label)}</strong> • compiladores <code class="font-mono">${this.esc(cfg.cppCompiler)}</code>/<code class="font-mono">${this.esc(cfg.cCompiler)}</code> • flags extras: ${cfg.linkMath ? "<code class='font-mono'>-lm</code> " : ""}${cfg.linkPthread ? "<code class='font-mono'>-pthread</code>" : "(padrão Windows)"}</span>
+              <span>Pacotes (${this.esc(cfg.label)}): <code class="font-mono">${this.esc(cfg.installHint)}</code></span>
+            </div>
           </div>
         ` : ""}
 

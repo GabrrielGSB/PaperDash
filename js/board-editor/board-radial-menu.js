@@ -1,5 +1,44 @@
 // PaperDash BoardEditor - board-radial-menu.js
 Object.assign(BoardEditor, {
+  RADIAL_MENU_STORAGE_KEY: "paperdash-radial-menu-config",
+  RADIAL_EDITABLE_PAGES: [
+    { id: "main", label: "Menu Principal" },
+    { id: "shapes", label: "Formas" },
+    { id: "flowchart", label: "Fluxograma" },
+    { id: "arrow", label: "Setas" },
+    { id: "draw", label: "Cores do traço" },
+    { id: "code-blocks", label: "C/C++ (1)" },
+    { id: "code-extra", label: "C/C++ (2)" },
+    { id: "code-tertiary", label: "C/C++ (3)" },
+    { id: "code-io", label: "C/C++ (IO)" },
+    { id: "code-cond", label: "C/C++ (Condicionais)" },
+    { id: "code-loops", label: "C/C++ (Loops)" },
+    { id: "cad", label: "Desenho CAD" },
+    { id: "cad-snap", label: "CAD Precisão / OSNAP" }
+  ],
+
+  loadRadialMenuConfig() {
+    if (this._radialMenuConfigCache) return this._radialMenuConfigCache;
+    try {
+      const raw = localStorage.getItem(this.RADIAL_MENU_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === "object" && parsed.sections && typeof parsed.sections === "object") {
+        this._radialMenuConfigCache = parsed;
+        return this._radialMenuConfigCache;
+      }
+    } catch (_) { }
+    this._radialMenuConfigCache = { sections: {} };
+    return this._radialMenuConfigCache;
+  },
+
+  saveRadialMenuConfig(cfg) {
+    const clean = cfg && typeof cfg === "object" && cfg.sections ? cfg : { sections: {} };
+    this._radialMenuConfigCache = JSON.parse(JSON.stringify(clean));
+    try {
+      localStorage.setItem(this.RADIAL_MENU_STORAGE_KEY, JSON.stringify(this._radialMenuConfigCache));
+    } catch (_) { }
+  },
+
   openRadialMenuAt(clientX, clientY, page = "main") {
     clearTimeout(this.radialCloseTimer);
     const menu = document.getElementById("board-context-menu");
@@ -48,16 +87,16 @@ Object.assign(BoardEditor, {
     }, 220);
   },
 
-  getRadialMenuItems() {
+  getDefaultRadialPageItems(page = "main") {
     let raw = [];
-    if (this.contextMenuPage === "draw") {
+    if (page === "draw") {
       raw = this.STROKE_COLORS.map(c => ({
         id: `color:${c.id}`,
         label: `Cor: ${c.label}`,
         swatch: c.swatch,
         active: this.drawColorId === c.id
       }));
-    } else if (this.contextMenuPage === "node-shape-edit") {
+    } else if (page === "node-shape-edit") {
       const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
       const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(node);
       const pctText = noFill ? "0%" : `${Math.round(fillOpacity * 100)}%`;
@@ -98,7 +137,7 @@ Object.assign(BoardEditor, {
           icon: `<rect x="4" y="8" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="8" y="4" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>`
         }
       ];
-    } else if (this.contextMenuPage === "node-text-edit") {
+    } else if (page === "node-text-edit") {
       const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
       const { align, valign, fontSize } = this.getNodeTextProps(node);
       const fsText = `${fontSize}px`;
@@ -147,7 +186,7 @@ Object.assign(BoardEditor, {
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h10M4 14h14M4 18h8"/>`
         }
       ];
-    } else if (this.contextMenuPage === "arrow-edit") {
+    } else if (page === "arrow-edit") {
       const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
       const isDashed = !!(arr && (arr.dashed || arr.style === "dashed"));
       const isCurved = !!(arr && arr.style === "curved");
@@ -198,7 +237,7 @@ Object.assign(BoardEditor, {
           icon: `<circle cx="12" cy="12" r="8"/><circle cx="4" cy="12" r="1.4" fill="currentColor"/><circle cx="20" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l2.5 2"/>`
         }] : [])
       ];
-    } else if (this.contextMenuPage === "arrow") {
+    } else if (page === "arrow") {
       raw = [
         {
           id: "arrow-style:solid",
@@ -237,7 +276,7 @@ Object.assign(BoardEditor, {
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h6M7 7v10m4-5h9m0 0l-3.5-3.5M19 12l-3.5 3.5"/>`
         }
       ];
-    } else if (this.contextMenuPage === "shapes") {
+    } else if (page === "shapes") {
       raw = [
         { id: "shape:postit", dragShape: "postit", label: "Post-it", icon: `<rect x="4" y="4" width="16" height="16" rx="2.5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8"/><path d="M14 20v-4a1 1 0 011-1h5" stroke="#ca8a04" stroke-width="1.5" fill="none"/>` },
         { id: "shape:text", dragShape: "text", label: "Texto / Markdown", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M12 6v12m-4 0h8"/>` },
@@ -249,7 +288,7 @@ Object.assign(BoardEditor, {
         { id: "shape-action:new-custom-shape", label: "Nova Forma", icon: `<rect x="3" y="4" width="18" height="16" rx="3" stroke-dasharray="3 2.5"/><path stroke-linecap="round" d="M12 8.5v7M8.5 12h7"/>` },
         { id: "shape-action:image", label: "Imagem (selecionar arquivo)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"/>` }
       ];
-    } else if (this.contextMenuPage === "custom-shapes") {
+    } else if (page === "custom-shapes") {
       const savedShapes = this.getCustomShapes?.() || [];
       if (!savedShapes.length) {
         raw = [
@@ -270,7 +309,7 @@ Object.assign(BoardEditor, {
           icon: `<rect x="4" y="4" width="16" height="16" rx="3"/>`
         }));
       }
-    } else if (this.contextMenuPage === "flowchart") {
+    } else if (page === "flowchart") {
       raw = [
         { id: "shape:pill", dragShape: "pill", label: "Início / Fim", icon: `<rect x="3" y="7" width="18" height="10" rx="5"/>` },
         { id: "shape:rect", dragShape: "rect", label: "Processo", icon: `<rect x="3" y="5" width="18" height="14" rx="2.5"/>` },
@@ -280,7 +319,7 @@ Object.assign(BoardEditor, {
         { id: "shape:database", dragShape: "database", label: "Banco de Dados", icon: `<ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 6.5v11c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-11"/>` },
         { id: "shape:hexagon", dragShape: "hexagon", label: "Preparação / Loop", icon: `<polygon points="6.5,5 17.5,5 21.5,12 17.5,19 6.5,19 2.5,12"/>` }
       ];
-    } else if (this.contextMenuPage === "code-blocks") {
+    } else if (page === "code-blocks") {
       raw = [
         { id: "shape:cpp", dragShape: "cpp", label: "Bloco", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
         { id: "page:code-io", label: "IO", icon: `<rect x="3" y="5" width="18" height="14" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 10h8m0 0l-2-2m2 2l-2 2M17 14H9m0 0l2-2m-2 2l2 2"/>` },
@@ -291,7 +330,7 @@ Object.assign(BoardEditor, {
         { id: "page:code-cond", label: "Condicionais", icon: `<polygon points="12,3 21,12 12,21 3,12"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8.5v4m0 3.5h.01"/>` },
         { id: "page:code-loops", label: "Loops", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0114.93-4M20 4v4h-4M20 12a8 8 0 01-14.93 4M4 20v-4h4"/>` }
       ];
-    } else if (this.contextMenuPage === "code-extra") {
+    } else if (page === "code-extra") {
       raw = [
         { id: "shape:cpp-random", dragShape: "cpp-random", label: "Aleatório", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>` },
         { id: "shape:cpp-cast", dragShape: "cpp-cast", label: "Cast", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.5" fill="currentColor"/><circle cx="21" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 9.5h8l-2.2-2M16 14.5H8l2.2 2"/>` },
@@ -304,7 +343,7 @@ Object.assign(BoardEditor, {
         { id: "shape:cpp-plot", dragShape: "cpp-plot", label: "Gráfico / Plot", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V8m0 8h10M9 13l2.5-3 2.5 2 2.5-4"/>` },
         { id: "shape:cpp-csv", dragShape: "cpp-csv", label: "CSV", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 9h10M7 13h10M7 17h10M11 9v8M15 9v8"/>` }
       ];
-    } else if (this.contextMenuPage === "code-tertiary") {
+    } else if (page === "code-tertiary") {
       raw = [
         {
           id: "page:code-subflows",
@@ -322,9 +361,15 @@ Object.assign(BoardEditor, {
           dragShape: "cpp-set",
           label: "Set / Conjunto",
           icon: `<circle cx="9.5" cy="12" r="5.5"/><circle cx="14.5" cy="12" r="5.5"/>`
+        },
+        {
+          id: "shape:cpp-adapter",
+          dragShape: "cpp-adapter",
+          label: "Stack / Queue / Deque",
+          icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.4" fill="currentColor"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 9h9M7.5 12h9M7.5 15h9"/>`
         }
       ];
-    } else if (this.contextMenuPage === "code-subflows") {
+    } else if (page === "code-subflows") {
       const saved = this.getSavedSubflows?.() || [];
       if (!saved.length) {
         raw = [
@@ -345,24 +390,25 @@ Object.assign(BoardEditor, {
           icon: `<rect x="3" y="4" width="18" height="16" rx="3"/><rect x="6.5" y="8" width="4.5" height="3.5" rx="0.8"/><rect x="13" y="12.5" width="4.5" height="3.5" rx="0.8"/><path stroke-linecap="round" d="M11 9.75h1.5v4.5H13"/>`
         }));
       }
-    } else if (this.contextMenuPage === "code-io") {
+    } else if (page === "code-io") {
       raw = [
         { id: "shape:cpp-input", dragShape: "cpp-input", label: "Entrada", icon: `<rect x="3" y="5" width="16" height="14" rx="2.5"/><circle cx="19" cy="9" r="1.6" fill="currentColor"/><circle cx="19" cy="15" r="1.6" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 10h6M7 14h4"/>` },
         { id: "shape:cpp-stdin", dragShape: "cpp-stdin", label: "Entrada (stdin)", icon: `<rect x="3" y="5" width="18" height="14" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 10l3 2.5L7 15M12 15h5"/>` },
         { id: "shape:cpp-output", dragShape: "cpp-output", label: "Saída", icon: `<rect x="5" y="5" width="16" height="14" rx="2.5"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 10h8v5H9z"/>` }
       ];
-    } else if (this.contextMenuPage === "code-cond") {
+    } else if (page === "code-cond") {
       raw = [
         { id: "shape:cpp-if", dragShape: "cpp-if", label: "IF / ELSE", icon: `<polygon points="12,3 21,12 12,21 3,12"/><circle cx="3" cy="12" r="1.5" fill="currentColor"/><circle cx="21" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 10.5h5M12 8.5v7"/>` },
-        { id: "shape:cpp-switch", dragShape: "cpp-switch", label: "SWITCH / CASE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9h7M8.5 12h7M8.5 15h4.5"/>` }
+        { id: "shape:cpp-switch", dragShape: "cpp-switch", label: "SWITCH / CASE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9h7M8.5 12h7M8.5 15h4.5"/>` },
+        { id: "shape:cpp-ternary", dragShape: "cpp-ternary", label: "Ternário (?:)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="9" r="1.4" fill="currentColor"/><circle cx="3" cy="15" r="1.4" fill="currentColor"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 9.2c0-1.4 1-2.2 2.2-2.2s2.2.8 2.2 2c0 1.6-2.2 1.9-2.2 3.4M10.2 15.3h.01M15 8.5h2.5M15 12h2.5M15 15.5h2.5"/>` }
       ];
-    } else if (this.contextMenuPage === "code-loops") {
+    } else if (page === "code-loops") {
       raw = [
         { id: "shape:cpp-for", dragShape: "cpp-for", label: "FOR", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 9.5h8M14 7.5l2 2-2 2M8 14.5h5"/>` },
         { id: "shape:cpp-while", dragShape: "cpp-while", label: "WHILE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12a3.5 3.5 0 116-2.4M15.5 7.5v2.2h-2.2"/>` },
         { id: "shape:cpp-do-while", dragShape: "cpp-do-while", label: "DO / WHILE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3.5 3.5 0 11-6 2.4M8.5 16.5v-2.2h2.2"/>` }
       ];
-    } else if (this.contextMenuPage === "cad") {
+    } else if (page === "cad") {
       const sides = this.cadPolygonSides || 6;
       raw = [
         { id: "cad:line", label: "Linha (CAD)", active: this.activeTool === "cad:line", icon: `<line x1="5" y1="19" x2="19" y2="5" stroke-linecap="round"/><circle cx="5" cy="19" r="1.8" fill="currentColor"/><circle cx="19" cy="5" r="1.8" fill="currentColor"/>` },
@@ -374,7 +420,7 @@ Object.assign(BoardEditor, {
         { id: "cad:dimension", label: "Cota / Medição", active: this.activeTool === "cad:dimension", icon: `<path stroke-linecap="round" d="M4 16h16M4 12v8M20 12v8M8 10h8"/>` },
         { id: "page:cad-snap", label: "Precisão / OSNAP", active: this.cadOrtho || this.cadOsnap?.enabled, icon: `<circle cx="12" cy="12" r="6"/><path stroke-linecap="round" d="M12 3v3M12 18v3M3 12h3M18 12h3"/>` }
       ];
-    } else if (this.contextMenuPage === "cad-snap") {
+    } else if (page === "cad-snap") {
       const os = this.cadOsnap || {};
       raw = [
         { id: "cad-opt:ortho", label: `Modo Ortho (F8) • ${this.cadOrtho ? "Ligado" : "Desligado"}`, active: !!this.cadOrtho, badge: "ORTHO" },
@@ -401,8 +447,51 @@ Object.assign(BoardEditor, {
         { id: "clear-board", label: "Limpar lousa", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>` }
       ];
     }
+    return raw;
+  },
 
-    const step = (Math.PI * 2) / raw.length;
+  getRadialItemCatalogMap() {
+    const map = new Map();
+    for (const sec of this.RADIAL_EDITABLE_PAGES) {
+      const items = this.getDefaultRadialPageItems(sec.id);
+      for (const it of items) {
+        if (it?.id && !map.has(it.id)) {
+          map.set(it.id, it);
+        }
+      }
+    }
+    return map;
+  },
+
+  getRadialNextSectionId(page, cfgOverride = null) {
+    const cfg = cfgOverride || this.loadRadialMenuConfig();
+    const sec = cfg?.sections?.[page];
+    if (sec && Object.prototype.hasOwnProperty.call(sec, "nextSectionId")) {
+      return sec.nextSectionId || null;
+    }
+    if (page === "code-blocks") return "code-extra";
+    if (page === "code-extra") return "code-tertiary";
+    return null;
+  },
+
+  getRadialMenuItems(pageOverride = null) {
+    const page = pageOverride || this.contextMenuPage || "main";
+    const defaults = this.getDefaultRadialPageItems(page);
+    let raw = defaults;
+
+    const cfg = this.loadRadialMenuConfig();
+    const sec = cfg.sections?.[page];
+    if (sec && Array.isArray(sec.items)) {
+      const defaultMap = new Map(defaults.map(it => [it.id, it]));
+      const catalog = this.getRadialItemCatalogMap();
+      const mapped = sec.items
+        .map(id => defaultMap.get(id) || catalog.get(id))
+        .filter(Boolean);
+      const maxN = Number(sec.maxItems);
+      raw = Number.isFinite(maxN) && maxN > 0 ? mapped.slice(0, maxN) : mapped;
+    }
+
+    const step = (Math.PI * 2) / Math.max(1, raw.length);
     return raw.map((it, idx) => ({
       ...it,
       angle: -Math.PI / 2 + idx * step
@@ -418,18 +507,17 @@ Object.assign(BoardEditor, {
     });
     const hubBtn = menu.querySelector(".pdf-radial-hub-btn");
     if (hubBtn) hubBtn.setAttribute("data-hovered", hoverId === "hub" ? "true" : "false");
-    const extraBtn = menu.querySelector('[data-hub-action="page:code-extra"]');
-    if (extraBtn) extraBtn.setAttribute("data-hovered", hoverId === "page:code-extra" ? "true" : "false");
-    const tertiaryBtn = menu.querySelector('[data-hub-action="page:code-tertiary"]');
-    if (tertiaryBtn) tertiaryBtn.setAttribute("data-hovered", hoverId === "page:code-tertiary" ? "true" : "false");
+    menu.querySelectorAll("[data-hub-action]").forEach(btn => {
+      btn.setAttribute("data-hovered", btn.dataset.hubAction === hoverId ? "true" : "false");
+    });
 
     const cap = menu.querySelector(".pdf-radial-caption");
     if (!cap) return;
     let label = "";
-    if (hoverId === "page:code-extra") {
-      label = "Mais blocos";
-    } else if (hoverId === "page:code-tertiary") {
-      label = "Mais opções";
+    if (hoverId && hoverId.startsWith("page:") && menu.querySelector(`[data-hub-action="${hoverId}"]`)) {
+      const nextId = hoverId.slice(5);
+      const cfg = this.loadRadialMenuConfig();
+      label = cfg.sections?.[nextId]?.label || (nextId === "code-extra" ? "Mais blocos" : "Mais opções");
     } else if (hoverId === "hub") {
       const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
       if (this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode)) {
@@ -485,7 +573,9 @@ Object.assign(BoardEditor, {
           this.closeRadialMenu();
         }
       } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit") {
-        this.contextMenuPage = "main";
+        const cfg = this.loadRadialMenuConfig();
+        const prevSec = cfg.sections?.[this.contextMenuPage]?.prevSectionId;
+        this.contextMenuPage = (prevSec && (prevSec === "main" || cfg.sections?.[prevSec])) ? prevSec : "main";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
       } else {
@@ -654,56 +744,11 @@ Object.assign(BoardEditor, {
       this.renderRadialMenu();
       return;
     }
-    if (itemId === "page:shapes") {
-      this.contextMenuPage = "shapes";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
-    if (itemId === "page:flowchart") {
-      this.contextMenuPage = "flowchart";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
-    if (itemId === "page:code-blocks") {
-      this.contextMenuPage = "code-blocks";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
-    if (itemId === "page:code-io") {
-      this.contextMenuPage = "code-io";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
-    if (itemId === "page:code-extra") {
-      this.contextMenuPage = "code-extra";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
-    if (itemId === "page:code-tertiary") {
-      this.contextMenuPage = "code-tertiary";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
-    if (itemId === "page:code-subflows") {
-      this.contextMenuPage = "code-subflows";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
-    if (itemId === "page:code-cond") {
-      this.contextMenuPage = "code-cond";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
-    if (itemId === "page:code-loops") {
-      this.contextMenuPage = "code-loops";
+    if (itemId.startsWith("page:")) {
+      const targetPage = itemId.slice(5);
+      const nextItems = this.getRadialMenuItems(targetPage);
+      if (!nextItems.length) return;
+      this.contextMenuPage = targetPage;
       this.contextMenuHoverId = null;
       this.renderRadialMenu();
       return;
@@ -827,7 +872,7 @@ Object.assign(BoardEditor, {
 
   setContextNodeTextProp(prop, value) {
     const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
-    if (!node || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
+    if (!node || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
     if (node[prop] === value) return;
     this.pushHistory();
     node[prop] = value;
@@ -861,7 +906,7 @@ Object.assign(BoardEditor, {
     e.preventDefault();
     e.stopPropagation();
     const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
-    if (!node || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
+    if (!node || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
     const cur = typeof node.fontSize === "number" ? node.fontSize : 13;
     const delta = e.deltaY < 0 ? 1 : -1;
     const next = Math.min(72, Math.max(8, cur + delta));
@@ -976,11 +1021,15 @@ Object.assign(BoardEditor, {
       `;
     }).join("");
 
-    const hubNextPage = this.contextMenuPage === "code-blocks"
-      ? { id: "page:code-extra", title: "Mais blocos" }
-      : (this.contextMenuPage === "code-extra"
-        ? { id: "page:code-tertiary", title: "Mais opções" }
-        : null);
+    const nextSecId = this.getRadialNextSectionId(this.contextMenuPage);
+    const nextSecValid = !!(nextSecId && this.getRadialMenuItems(nextSecId).length > 0);
+    const cfg = this.loadRadialMenuConfig();
+    const hubNextPage = nextSecValid
+      ? {
+          id: `page:${nextSecId}`,
+          title: cfg.sections?.[nextSecId]?.label || (nextSecId === "code-extra" ? "Mais blocos" : "Mais opções")
+        }
+      : null;
     const hasExtraHub = !!hubNextPage;
     menu.innerHTML = `
       <div class="pdf-radial-ring" onclick="if(BoardEditor.contextMenuHoverId && BoardEditor.contextMenuHoverId !== 'hub') BoardEditor.handleRadialItemClick(BoardEditor.contextMenuHoverId);"></div>

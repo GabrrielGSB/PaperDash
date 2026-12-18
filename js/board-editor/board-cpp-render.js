@@ -43,7 +43,7 @@ Object.assign(BoardEditor, {
       const timingTitle = evalRes.executed
         ? [
           evalRes.compileMs != null ? `Compilação: ${evalRes.compileMs}ms` : "",
-          evalRes.runMs != null ? `Processo (.exe): ${evalRes.runMs}ms` : "",
+          evalRes.runMs != null ? `Processo (${typeof PaperDashPlatform !== "undefined" ? PaperDashPlatform.getExeLabel() : "binário"}): ${evalRes.runMs}ms` : "",
           evalRes.calcMs != null ? `Código: ${evalRes.calcMs < 1 ? `${(evalRes.calcMs * 1000).toFixed(1)}µs` : `${Number(evalRes.calcMs).toFixed(3)}ms`}` : ""
         ].filter(Boolean).join(" • ")
         : "";
@@ -527,12 +527,20 @@ Object.assign(BoardEditor, {
       return this.renderCppMathNodeHTML(n, isSel, handles, showHandles);
     }
 
+    if (n.type === "cpp-ternary") {
+      return this.renderCppTernaryNodeHTML(n, isSel, handles, showHandles);
+    }
+
     if (n.type === "cpp-map") {
       return this.renderCppMapNodeHTML(n, isSel, handles, showHandles);
     }
 
     if (n.type === "cpp-set") {
       return this.renderCppSetNodeHTML(n, isSel, handles, showHandles);
+    }
+
+    if (n.type === "cpp-adapter") {
+      return this.renderCppAdapterNodeHTML(n, isSel, handles, showHandles);
     }
 
     if (n.type === "cpp-plot") {
