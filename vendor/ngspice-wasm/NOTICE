@@ -1,0 +1,20 @@
+ngspice WASM (vendor/ngspice-wasm/)
+===================================
+
+ngspice-engine.mjs and ngspice.wasm derive from the npm package
+"eecircuit-engine" 1.9.0 (https://github.com/eelab-dev/EEcircuit-engine),
+MIT License, Copyright (c) 2024 EElab.dev (see LICENSE in this folder).
+
+Local modification: the WebAssembly binary, originally embedded as a base64
+data URI inside eecircuit-engine.mjs, was extracted to ngspice.wasm and the
+data URI was replaced by the relative URL "ngspice.wasm". No other change.
+
+The WebAssembly binary is a build of ngspice (https://ngspice.sourceforge.net/),
+which is distributed under the Modified BSD license (3-clause) together with
+code from other authors (University of California, Berkeley SPICE3 and
+others). The full ngspice license texts must be added here (TODO: copy the
+ngspice COPYING / "Modified BSD" notices from the ngspice source release that
+matches the binary) before public distribution.
+
+The bundled model cards (PTM, FreePDK, SkyWater, GF180) keep their original
+licenses (e.g. GF180 PDK: Apache License 2.0).

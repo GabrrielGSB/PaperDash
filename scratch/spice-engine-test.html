@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Teste spice-engine-wasm</title>
+<style>body{font:14px monospace;background:#111;color:#ddd;padding:1em}.ok{color:#6f6}.bad{color:#f66}</style>
+<h3>Teste do Worker + SpiceEngineWasm (servir a raiz do PaperDash)</h3>
+<button id="go">Rodar</button><pre id="log"></pre>
+<script src="../js/spice/spice-engine-wasm.js"></script>
+<script>
+const log = (s, c) => document.getElementById('log').insertAdjacentHTML('beforeend', `<span class="${c||''}">${s}</span>\n`);
+const RC = (an) => `RC\nV1 in 0 PULSE(0 5 0 1n 1n 5m 10m) AC 1\nR1 in out 1k\nC1 out 0 1u\n${an}\n.end`;
+const interp = (xs, ys, x) => { for (let i = 1; i < xs.length; i++) if (xs[i] >= x) return ys[i-1] + (x - xs[i-1]) / (xs[i] - xs[i-1]) * (ys[i] - ys[i-1]); return NaN; };
+document.getElementById('go').onclick = async () => {
+  try {
+    const eng = SpiceEngineWasm.create();
+    let t0 = performance.now(); await eng.warmup(); log(`warmup ${(performance.now()-t0).toFixed(0)} ms`);
+    let r = await eng.run({ netlist: RC('.tran 10u 5m') });
+    let p = r.plots[0], v = interp(p.xData, p.byName['v(out)'].data, 1e-3);
+    log(`.tran kind=${p.kind} pts=${p.numPoints} V(out)@1ms=${v.toFixed(4)} (3.1606) avisos=${r.warnings.length}`, Math.abs(v-3.1606)<0.02?'ok':'bad');
+    for (const an of ['.ac dec 10 1 1meg', '.dc V1 0 5 0.5', '.op']) {
+      r = await eng.run({ netlist: RC(an) }); p = r.plots[0];
+      log(`${an}: kind=${p.kind} pts=${p.numPoints} complex=${p.complex} traces=[${p.traces.map(t=>t.name).join(', ')}]`, 'ok');
+    }
+    // fila: duas execu\u00e7\u00f5es em paralelo devem rodar em s\u00e9rie
+    const both = await Promise.all([eng.run({ netlist: RC('.op') }), eng.run({ netlist: RC('.tran 10u 1m') })]);
+    log(`fila OK: ${both.map(b => b.plots[0].kind).join(' + ')}`, 'ok');
+    // cancelamento
+    const long = eng.run({ netlist: RC('.tran 10u 100'), timeoutMs: 0 });
+    setTimeout(() => eng.cancel(), 1500);
+    try { await long; log('cancelamento n\u00e3o ocorreu', 'bad'); } catch (e) { log(`cancelado: ${e.name} cancelled=${e.cancelled}`, e.cancelled ? 'ok' : 'bad'); }
+    // timeout
+    try { await eng.run({ netlist: RC('.tran 10u 100'), timeoutMs: 1500 }); log('timeout n\u00e3o ocorreu', 'bad'); } catch (e) { log(`timeout: reason=${e.reason}`, e.reason === 'timeout' ? 'ok' : 'bad'); }
+    // recupera\u00e7\u00e3o
+    r = await eng.run({ netlist: RC('.tran 10u 5m') }); p = r.plots[0];
+    log(`recupera\u00e7\u00e3o: V(out)@1ms=${interp(p.xData, p.byName['v(out)'].data, 1e-3).toFixed(4)}`, 'ok');
+    // extraFiles
+    r = await eng.run({ netlist: `inc\n.include rc.inc\nV1 in 0 5\nX1 in out RCSUB\n.op\n.end`, extraFiles: { 'rc.inc': '.subckt RCSUB a b\nR1 a b 1k\nR2 b 0 1k\n.ends\n' } });
+    log(`extraFiles/.include: v(out)=${r.plots[0].byName['v(out)'].data[0]} (2.5)`, 'ok');
+    // nome inv\u00e1lido
+    try { await eng.run({ netlist: RC('.op'), extraFiles: { '../x': 'a' } }); log('nome inv\u00e1lido aceito', 'bad'); } catch (e) { log(`nome inv\u00e1lido rejeitado: ${e.message}`, 'ok'); }
+    log('status cache: ' + JSON.stringify(await SpiceEngineWasm.getOfflineCacheStatus()));
+    log('FIM');
+  } catch (e) { log('erro: ' + (e.stack || e), 'bad'); }
+};
+</script>

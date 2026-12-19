@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Testes spice-utils</title>
+<style>body{font:14px monospace;background:#111;color:#ddd;padding:1em}.ok{color:#6f6}.bad{color:#f66}</style>
+<h3>Testes de js/spice/spice-utils.js</h3>
+<pre id="log"></pre>
+<script src="../js/spice/spice-utils.js"></script>
+<script>
+const U = SpiceUtils, log = document.getElementById('log');
+let fails = 0;
+function t(name, got, exp, tol) {
+  const ok = tol != null ? Math.abs(got - exp) <= tol : (got === exp || (Number.isNaN(got) && Number.isNaN(exp)));
+  if (!ok) fails++;
+  log.insertAdjacentHTML('beforeend', `<span class="${ok ? 'ok' : 'bad'}">${ok ? 'OK ' : 'FALHOU '}${name}: ${got} (esperado ${exp})</span>\n`);
+}
+const ev = (expr, refs) => U.evalTraceExpr(U.compileTraceExpr(expr), n => refs[n] || null).re;
+
+// números
+t('10uF', U.parseSpiceNumber('10uF'), 1e-5, 1e-18);
+t('4.7kOhm', U.parseSpiceNumber('4.7kOhm'), 4700, 1e-9);
+t('1MegHz', U.parseSpiceNumber('1MegHz'), 1e6, 1e-6);
+t('1M', U.parseSpiceNumber('1M'), 1e-3, 1e-15);
+t('25mil', U.parseSpiceNumber('1mil'), 25.4e-6, 1e-15);
+t('1e3', U.parseSpiceNumber('1e3'), 1000, 1e-9);
+t('lixo', U.parseSpiceNumber('abc'), NaN);
+t('ambíguo 1M', U.detectAmbiguousUnit('1M', 'resistor') ? 1 : 0, 1);
+t('ambíguo 1MEG', U.detectAmbiguousUnit('1MEG', 'resistor') ? 1 : 0, 0);
+// formatSI
+t('formatSI mV', U.formatSI(0.00316, 'V'), '3.16 mV');
+t('formatSI kHz', U.formatSI(15915, 'Hz'), '15.9 kHz');
+t('formatSI 999.96', U.formatSI(999.96, 'V'), '1 kV');
+t('formatSI 0', U.formatSI(0, 'V'), '0 V');
+// fase
+const un = U.unwrapPhaseDeg([170, -170, -150]);
+t('unwrap[1]', un[1], 190, 1e-9); t('unwrap[2]', un[2], 210, 1e-9);
+// expressões
+t('2+3*4', ev('2+3*4', {})[0], 14);
+t('-2^2', ev('-2^2', {})[0], -4);
+t('2^3^2', ev('2^3^2', {})[0], 512);
+t('(1+2)*3', ev('(1+2)*3', {})[0], 9);
+t('v(a,b)-1', ev('v(a,b)-1', { 'v(a)': [5], 'v(b)': [2] })[0], 2);
+t('abs(-3)*1k', ev('abs(-3)*1k', {})[0], 3000);
+t('db', ev('db(v(x))', { 'v(x)': [10] })[0], 20, 1e-9);
+t('complex mag', U.evalTraceExpr(U.compileTraceExpr('mag(v(o))'), () => ({ re: [3], im: [4] })).re[0], 5, 1e-12);
+let threw = false; try { U.compileTraceExpr('2+*3'); } catch (e) { threw = true; } t('erro sintaxe', threw, true);
+// estatísticas: seno 1 kHz, amplitude 2, offset 1, passo variável
+const x = [], y = []; let tt = 0;
+while (tt <= 5e-3) { x.push(tt); y.push(1 + 2 * Math.sin(2 * Math.PI * 1000 * tt)); tt += (x.length % 2 ? 7e-6 : 13e-6); }
+const s = U.computeSignalStats(x, y, 0, 4e-3);
+t('média', s.mean, 1, 0.01); t('rms', s.rms, Math.sqrt(1 + 2), 0.01);
+t('pkpk', s.pkPk, 4, 0.01); t('freq', s.crossingFreq, 1000, 5);
+// FFT: seno 1 kHz amp 1 + 3ª harmônica 0,1 → THD 10 %
+const xs = [], ys = [];
+for (let i = 0; i < 20000; i++) { const q = i * 1e-6; xs.push(q); ys.push(Math.sin(2*Math.PI*1000*q) + 0.1*Math.sin(2*Math.PI*3000*q)); }
+const f = U.computeFFT(xs, ys, 0, 0.016, 4096);
+t('fft fundamental Hz', f.fundamental.freq, 1000, 40); t('fft amplitude', f.fundamental.amplitude, 1, 0.1);
+t('THD %', f.thdPercent, 10, 1.5);
+log.insertAdjacentHTML('beforeend', `\n${fails ? fails + ' FALHA(S)' : 'TODOS OS TESTES PASSARAM'}\n`);
+</script>

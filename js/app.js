@@ -7,7 +7,7 @@ const DB = {
   open() {
     return new Promise((resolve, reject) => {
       if (this.db) return resolve(this.db);
-      const req = indexedDB.open("PaperDashDB", 7);
+      const req = indexedDB.open("PaperDashDB", 8);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("papers")) {
@@ -33,6 +33,15 @@ const DB = {
         }
         if (!db.objectStoreNames.contains("audio_tracks")) {
           db.createObjectStore("audio_tracks", { keyPath: "track_id" });
+        }
+        if (!db.objectStoreNames.contains("circuits")) {
+          const cs = db.createObjectStore("circuits", { keyPath: "circuit_id" });
+          cs.createIndex("by_paper", "paper_ref", { unique: false });
+          cs.createIndex("by_updated", "updated_at", { unique: false });
+        }
+        if (!db.objectStoreNames.contains("spice_models")) {
+          const ms = db.createObjectStore("spice_models", { keyPath: "model_id" });
+          ms.createIndex("by_name", "name", { unique: true });
         }
       };
       req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
@@ -81,7 +90,49 @@ const DB = {
   getAllAudioTracks() { return this._tx("audio_tracks", "readonly", s => s.getAll()); },
   getAudioTrack(id) { return this._tx("audio_tracks", "readonly", s => s.get(id)); },
   saveAudioTrack(record) { return this._tx("audio_tracks", "readwrite", s => s.put(record)); },
-  deleteAudioTrack(id) { return this._tx("audio_tracks", "readwrite", s => s.delete(id)); }
+  deleteAudioTrack(id) { return this._tx("audio_tracks", "readwrite", s => s.delete(id)); },
+
+  /* ---- SPICE Studio: circuitos e modelos (memória sempre atualizada; IndexedDB se disponível) ---- */
+  async getAllCircuits() {
+    if (this.available) {
+      try { return await this._tx("circuits", "readonly", s => s.getAll()); } catch (e) { /* cai para memória */ }
+    }
+    return Object.values(APP.spiceCircuitMemory);
+  },
+  async getCircuit(id) {
+    if (this.available) {
+      try { return (await this._tx("circuits", "readonly", s => s.get(id))) || null; } catch (e) { /* cai para memória */ }
+    }
+    return APP.spiceCircuitMemory[id] || null;
+  },
+  async saveCircuit(rec) {
+    APP.spiceCircuitMemory[rec.circuit_id] = rec;
+    if (this.available) await this._tx("circuits", "readwrite", s => s.put(rec));
+  },
+  async deleteCircuit(id) {
+    delete APP.spiceCircuitMemory[id];
+    if (this.available) await this._tx("circuits", "readwrite", s => s.delete(id));
+  },
+  async getAllSpiceModels() {
+    if (this.available) {
+      try { return await this._tx("spice_models", "readonly", s => s.getAll()); } catch (e) { /* cai para memória */ }
+    }
+    return Object.values(APP.spiceModelMemory);
+  },
+  async getSpiceModel(id) {
+    if (this.available) {
+      try { return (await this._tx("spice_models", "readonly", s => s.get(id))) || null; } catch (e) { /* cai para memória */ }
+    }
+    return APP.spiceModelMemory[id] || null;
+  },
+  async saveSpiceModel(rec) {
+    APP.spiceModelMemory[rec.model_id] = rec;
+    if (this.available) await this._tx("spice_models", "readwrite", s => s.put(rec));
+  },
+  async deleteSpiceModel(id) {
+    delete APP.spiceModelMemory[id];
+    if (this.available) await this._tx("spice_models", "readwrite", s => s.delete(id));
+  }
 };
 
 /* =========================================================================
@@ -316,6 +367,8 @@ const APP = {
   editingHighlightColor: "yellow",
   boardMemory: {},
   kanbanMemory: {},
+  spiceCircuitMemory: {},
+  spiceModelMemory: {},
   progressAnim: {
     rafId: null,
     paperId: null,
@@ -393,6 +446,12 @@ const MODULES = [
     label: "Markdown",
     short: "MD",
     icon: `<rect stroke="none" x="3.5" y="5" width="17" height="14" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 15V9l3 3.5L12.5 9v6M17.5 9v6m0 0l-2-2m2 2l2-2"/><rect x="3.5" y="5" width="17" height="14" rx="2.5"/>`
+  },
+  {
+    id: "spice",
+    label: "SPICE Studio",
+    short: "SPICE",
+    icon: `<rect stroke="none" x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 13.5h2l1.5-4 3 7 1.5-3h4"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>`
   }
 ];
 
@@ -1276,6 +1335,7 @@ async function processImport() {
               APP.kanbanMemory[newBoardId] = migratedKanban;
               await DB.saveKanban(migratedKanban);
             }
+            await migrateSpiceCircuitsPaperRef(blankId, parsed.paper_id);
             await DB.deletePaper(blankId);
             await DB.deleteUserState(blankId);
           } catch (migErr) {
@@ -1371,6 +1431,35 @@ function fillTutorialPatch() {
 /* =========================================================================
    6. EXPORTAR BACKUP & BIBLIOTECA
 ========================================================================= */
+/* ---- SPICE Studio: circuitos vinculados a um paper (seção 3.7 do plano) ---- */
+async function getSpiceCircuitsForPaper(paperId) {
+  try {
+    const all = await DB.getAllCircuits();
+    return (all || []).filter(c => c && c.paper_ref === `paper:${paperId}`);
+  } catch (err) {
+    console.warn("Aviso ao ler circuitos SPICE:", err);
+    return [];
+  }
+}
+
+// Remove dados transitórios (resultados/curvas/cache) e mantém apenas o circuito + savedSnapshot leve.
+function sanitizeSpiceCircuitForBackup(circuit) {
+  const clean = JSON.parse(JSON.stringify(circuit));
+  for (const key of Object.keys(clean)) {
+    if (key.startsWith("_") || ["last_result", "results", "raw_data", "waveforms", "sim_cache"].includes(key)) {
+      delete clean[key];
+    }
+  }
+  return clean;
+}
+
+async function migrateSpiceCircuitsPaperRef(oldPaperId, newPaperId) {
+  const list = await getSpiceCircuitsForPaper(oldPaperId);
+  for (const c of list) {
+    await DB.saveCircuit({ ...c, paper_ref: `paper:${newPaperId}`, updated_at: new Date().toISOString() });
+  }
+}
+
 async function restoreBackupPayload(parsed, options = {}) {
   const { closeImportModal = false } = options;
   if (!parsed || parsed.type !== "backup" || !parsed.paper_data || !parsed.paper_data.paper_id) {
@@ -1415,6 +1504,16 @@ async function restoreBackupPayload(parsed, options = {}) {
     if (boardRecord.nodes.length || boardRecord.arrows.length || boardRecord.strokes.length) {
       restoredItems.push("Lousa do documento restaurada");
     }
+  }
+
+  if (Array.isArray(parsed.circuits) && parsed.circuits.length) {
+    let restoredCircuits = 0;
+    for (const c of parsed.circuits) {
+      if (!c || !c.circuit_id) continue;
+      await DB.saveCircuit({ ...c, paper_ref: boardId });
+      restoredCircuits++;
+    }
+    if (restoredCircuits) restoredItems.push(`${restoredCircuits} circuito(s) SPICE restaurado(s)`);
   }
 
   if (parsed.kanban && typeof parsed.kanban === "object") {
@@ -1599,9 +1698,14 @@ async function buildPaperBackupPayload(targetPaper = null) {
   }
 
   const extras = ["documento", "seu progresso"];
+  const spiceCircuits = await getSpiceCircuitsForPaper(paperId);
+  if (spiceCircuits.length) {
+    payload.circuits = spiceCircuits.map(sanitizeSpiceCircuitForBackup);
+  }
   if (hasBoardContent) extras.push("lousa");
   if (hasKanbanContent) extras.push("quadro");
   if (payload.pdf_annotations?.length) extras.push("marcações do PDF");
+  if (payload.circuits?.length) extras.push("circuitos SPICE");
   return { payload, extras };
 }
 
@@ -1757,10 +1861,20 @@ function setEmptyWorkspace() {
 }
 
 function confirmDeletePaper(paperId, title) {
-  document.getElementById("confirm-modal-text").textContent = `Tem certeza que deseja excluir "${title}" e todas as suas anotações locais deste dispositivo?`;
+  const confirmText = document.getElementById("confirm-modal-text");
+  const baseText = `Tem certeza que deseja excluir "${title}" e todas as suas anotações locais deste dispositivo?`;
+  confirmText.textContent = baseText;
+  getSpiceCircuitsForPaper(paperId).then(list => {
+    if (list.length && confirmText.textContent === baseText) {
+      confirmText.textContent = `${baseText} Isso também exclui ${list.length} circuito(s) SPICE vinculado(s) a este documento.`;
+    }
+  });
   const btn = document.getElementById("confirm-modal-btn");
   btn.onclick = async () => {
     delete APP.kanbanMemory[`paper:${paperId}`];
+    try {
+      for (const c of await getSpiceCircuitsForPaper(paperId)) await DB.deleteCircuit(c.circuit_id);
+    } catch (e) { console.warn(e); }
     if (DB.available) {
       await DB.deletePaper(paperId);
       await DB.deleteUserState(paperId);
@@ -1900,7 +2014,7 @@ function renderNavigation() {
   const visibleModules = getOrderedModules().filter(m => !isNavTabHidden(m.id));
 
   desktop.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "spice";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
@@ -1912,22 +2026,79 @@ function renderNavigation() {
     `;
   }).join("");
 
-  if (mobile) {
-    mobile.style.gridTemplateColumns = `repeat(${Math.max(1, visibleModules.length)}, minmax(0, 1fr))`;
-  }
-
-  mobile.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown";
-    const active = enabled && APP.activeTab === m.id;
+  const MOBILE_NAV_MAX = 6;
+  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "spice";
+  const useOverflow = visibleModules.length > MOBILE_NAV_MAX;
+  const mainMods = useOverflow ? visibleModules.slice(0, MOBILE_NAV_MAX - 1) : visibleModules;
+  const moreMods = useOverflow ? visibleModules.slice(MOBILE_NAV_MAX - 1) : [];
+  const mobileBtn = (m, onclick, forceActive = false) => {
+    const enabled = forceActive || isEnabled(m);
+    const active = forceActive || (enabled && APP.activeTab === m.id);
     return `
-      <button onclick="switchTab('${m.id}')" class="flex flex-col items-center justify-center py-1 rounded-lg transition-all duration-200 ${active ? 'text-brand-600 dark:text-brand-400 font-semibold' : enabled ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-600'}">
+      <button onclick="${onclick}" class="flex flex-col items-center justify-center py-1 rounded-lg transition-all duration-200 ${active ? 'text-brand-600 dark:text-brand-400 font-semibold' : enabled ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-600'}">
         <span class="nav-icon-3d mb-0.5 !w-7 !h-7" data-active="${active ? 'true' : 'false'}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
         </span>
         <span class="text-[10px] leading-tight truncate max-w-full">${m.short}</span>
       </button>
     `;
-  }).join("");
+  };
+
+  if (mobile) {
+    mobile.style.gridTemplateColumns = `repeat(${Math.max(1, mainMods.length + (useOverflow ? 1 : 0))}, minmax(0, 1fr))`;
+    let html = mainMods.map(m => mobileBtn(m, `switchTab('${m.id}')`)).join("");
+    if (useOverflow) {
+      const moreActive = moreMods.some(m => isEnabled(m) && APP.activeTab === m.id);
+      html += mobileBtn({
+        id: "__more",
+        short: "Mais",
+        icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h.01M12 12h.01M19 12h.01"/>'
+      }, "toggleMobileMoreSheet()", moreActive);
+    }
+    mobile.innerHTML = html;
+  }
+  renderMobileMoreSheet(moreMods, isEnabled);
+}
+
+function renderMobileMoreSheet(moreMods, isEnabled) {
+  let sheet = document.getElementById("mobile-more-sheet");
+  if (!moreMods.length) {
+    if (sheet) sheet.remove();
+    return;
+  }
+  if (!sheet) {
+    sheet = document.createElement("div");
+    sheet.id = "mobile-more-sheet";
+    sheet.className = "mobile-more-sheet hidden";
+    document.body.appendChild(sheet);
+  }
+  const wasOpen = !sheet.classList.contains("hidden");
+  sheet.innerHTML = `
+    <div class="mobile-more-backdrop" onclick="toggleMobileMoreSheet(false)"></div>
+    <div class="mobile-more-panel">
+      <div class="mobile-more-handle"></div>
+      <div class="mobile-more-grid">
+        ${moreMods.map(m => {
+          const enabled = isEnabled(m);
+          const active = enabled && APP.activeTab === m.id;
+          return `
+            <button onclick="toggleMobileMoreSheet(false);switchTab('${m.id}')" class="mobile-more-item ${active ? 'is-active' : ''} ${enabled ? '' : 'is-disabled'}">
+              <span class="nav-icon-3d mb-0.5 !w-7 !h-7" data-active="${active ? 'true' : 'false'}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
+              </span>
+              <span>${m.short}</span>
+            </button>`;
+        }).join("")}
+      </div>
+    </div>`;
+  sheet.classList.toggle("hidden", !wasOpen);
+}
+
+function toggleMobileMoreSheet(force) {
+  const sheet = document.getElementById("mobile-more-sheet");
+  if (!sheet) return;
+  const open = typeof force === "boolean" ? force : sheet.classList.contains("hidden");
+  sheet.classList.toggle("hidden", !open);
 }
 
 function setProgressVisuals(leadPct, darkPct, displayPct, understood, total) {
@@ -2783,6 +2954,31 @@ function renderActiveModule() {
       }).catch(() => {
         if (APP.activeTab === "markdown") {
           main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/markdown-studio.js</code>.</div>`;
+        }
+      });
+    }
+    return;
+  }
+
+  if (APP.activeTab === "spice") {
+    syncPdfLayout();
+    if (typeof window.SpiceStudio !== "undefined") {
+      window.SpiceStudio.renderWorkspace();
+    } else {
+      main.innerHTML = `
+        <div class="min-h-[50vh] flex items-center justify-center">
+          <div class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span class="w-3.5 h-3.5 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"></span>
+            <span>Carregando SPICE Studio...</span>
+          </div>
+        </div>`;
+      loadSpiceStudioModule().then(() => {
+        if (APP.activeTab === "spice" && typeof window.SpiceStudio !== "undefined") {
+          window.SpiceStudio.renderWorkspace();
+        }
+      }).catch(() => {
+        if (APP.activeTab === "spice") {
+          main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/spice-studio.js</code>.</div>`;
         }
       });
     }
@@ -3823,6 +4019,42 @@ function updatePdfHeaderIndicatorLite() {
   if (dot) dot.classList.toggle("hidden", !hasPdf);
 }
 
+// Scripts do SPICE Studio em ordem de carga. Acrescentar aqui os módulos das próximas fases
+// (spice-utils, spice-engine-*, spice-waveforms, ...) à medida que forem criados.
+const SPICE_STUDIO_SCRIPTS = [
+  "./js/spice/spice-utils.js",
+  "./js/spice/spice-raw-parser.js",
+  "./js/spice/spice-templates.js",
+  "./js/spice/spice-engine-wasm.js",
+  "./js/spice/spice-engine-adapter.js",
+  "./js/spice/spice-netlist-editor.js",
+  "./js/spice/spice-waveforms.js",
+  "./js/spice/spice-symbols.js",
+  "./js/spice/spice-schematic.js",
+  "./js/spice/spice-netlist-gen.js",
+  "./js/spice-studio.js"
+];
+
+function loadSpiceStudioModule() {
+  if (typeof window.SpiceStudio !== "undefined") {
+    return Promise.resolve(window.SpiceStudio);
+  }
+  if (APP._spiceStudioLoadPromise) return APP._spiceStudioLoadPromise;
+  APP._spiceStudioLoadPromise = (async () => {
+    for (const src of SPICE_STUDIO_SCRIPTS) {
+      await loadScriptOnce(src);
+    }
+    if (typeof window.SpiceStudio === "undefined") {
+      throw new Error("SpiceStudio não inicializado.");
+    }
+    return window.SpiceStudio;
+  })().catch((err) => {
+    APP._spiceStudioLoadPromise = null;
+    throw err;
+  });
+  return APP._spiceStudioLoadPromise;
+}
+
 function loadScriptOnce(src) {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
@@ -3940,15 +4172,17 @@ function syncPdfLayout(forceRender = false) {
   const isPdfTab = APP.activeTab === "pdf";
   const isBoardTab = APP.activeTab === "board";
   const isMarkdownTab = APP.activeTab === "markdown";
+  const isSpiceTab = APP.activeTab === "spice";
   const isDesktopWide = window.innerWidth >= 1024;
   const showSplit = !isPdfTab && APP.pdfSplitOpen && isDesktopWide;
   const showPdf = isPdfTab || showSplit;
 
   document.body.classList.toggle("board-fullscreen-lock", isBoardTab);
   document.body.classList.toggle("md-studio-lock", isMarkdownTab);
+  document.body.classList.toggle("spice-studio-lock", isSpiceTab);
   const bodyShell = document.getElementById("app-body-shell");
   if (bodyShell) {
-    bodyShell.classList.toggle("overflow-hidden", isBoardTab);
+    bodyShell.classList.toggle("overflow-hidden", isBoardTab || isSpiceTab);
   }
 
   if (isPdfTab) {
@@ -3957,9 +4191,10 @@ function syncPdfLayout(forceRender = false) {
     panel.className = `flex flex-col flex-none w-full min-w-0 min-h-0 overflow-hidden ${APP.headerCollapsed ? "pdf-tab-collapsed" : "pdf-tab-open"} bg-slate-100/70 dark:bg-slate-950/60`;
   } else if (showSplit) {
     applyWorkspaceSplitStyles(main, panel, resizer, true, isBoardTab, isDesktopWide);
+    if (isSpiceTab) window.SpiceStudio?.onLayoutResize?.();
   } else {
     applyWorkspaceSplitStyles(main, panel, resizer, false, isBoardTab, isDesktopWide);
-    main.className = isBoardTab
+    main.className = (isBoardTab || isSpiceTab)
       ? "flex-1 p-0 pb-16 md:pb-0 min-w-0 min-h-0 flex flex-col overflow-hidden"
       : isMarkdownTab
         ? "flex-1 p-2 sm:p-3 pb-20 md:pb-1.5 min-w-0 min-h-0 flex flex-col"

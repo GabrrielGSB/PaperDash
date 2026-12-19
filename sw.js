@@ -1,4 +1,8 @@
-const CACHE_NAME = "paperdash-pwa-v91";
+const CACHE_NAME = "paperdash-pwa-v92";
+// Cache separado e opt-in do motor ngspice WASM: sobrevive às atualizações do app
+// e NUNCA entra no PRECACHE_ASSETS. Só é gravado por downloadWasmForOffline() (js/spice-studio.js).
+const SPICE_WASM_CACHE = "paperdash-spice-wasm-v1";
+const SPICE_WASM_CACHE_PREFIX = "paperdash-spice-wasm-";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -75,7 +79,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        keys
+          .filter((k) => k !== CACHE_NAME && !k.startsWith(SPICE_WASM_CACHE_PREFIX))
+          .map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );
@@ -95,6 +101,17 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // ngspice WASM: Cache-First no cache opt-in; sem cache hit vai à rede e NÃO grava automaticamente
+  if (url.pathname.includes("/vendor/ngspice-wasm/")) {
+    event.respondWith(
+      caches.open(SPICE_WASM_CACHE)
+        .then((cache) => cache.match(req, { ignoreSearch: true }))
+        .then((cached) => cached || fetch(req))
+        .catch(() => new Response("Offline", { status: 503, statusText: "Offline" }))
+    );
+    return;
+  }
 
   // HTML/JS/CSS do app: Network-First para evitar versões antigas presas no GitHub Pages, com fallback offline no cache
   if (isAppShellRequest(req, url)) {

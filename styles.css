@@ -4044,3 +4044,308 @@ html.dark .md-studio-pdf-export {
   background: #f8fafc !important;
 }
 .md-studio-pdf-export .md-studio-code-copy-btn { display: none !important; }
+
+/* ==================== SPICE STUDIO ==================== */
+body.spice-studio-lock {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0 !important;
+  overflow: hidden;
+}
+
+body.spice-studio-lock #app-body-shell,
+body.spice-studio-lock #main-content {
+  overflow: hidden;
+}
+
+.spice-studio-shell {
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.spice-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.spice-resizer {
+  flex: 0 0 6px;
+  background: #e2e8f0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.spice-resizer:hover {
+  background: #94a3b8;
+}
+
+.spice-panel::-webkit-scrollbar { width: 8px; height: 8px; }
+.spice-panel::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+html.dark .spice-studio-shell { background: #020617; color: #e2e8f0; }
+html.dark .spice-panel { background: #0f172a; border-color: #1e293b; scrollbar-color: #334155 transparent; }
+html.dark .spice-panel::-webkit-scrollbar-thumb { background: #334155; }
+html.dark .spice-resizer { background: #1e293b; }
+html.dark .spice-resizer:hover { background: #475569; }
+
+
+/* ==================== NAV MOBILE: FOLHA "MAIS" ==================== */
+.mobile-more-sheet { position: fixed; inset: 0; z-index: 40; }
+.mobile-more-sheet.hidden { display: none; }
+@media (min-width: 768px) { .mobile-more-sheet { display: none !important; } }
+.mobile-more-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.4); }
+.mobile-more-panel {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  max-height: 70vh; overflow-y: auto;
+  padding: 12px 12px 84px;
+  background: #fff; border-top: 1px solid #e2e8f0;
+  border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.15);
+}
+.mobile-more-handle { width: 40px; height: 4px; border-radius: 2px; background: #cbd5e1; margin: 0 auto 12px; }
+.mobile-more-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.mobile-more-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 8px 2px; border-radius: 12px; font-size: 10px; line-height: 1.2; text-align: center; color: #475569;
+}
+.mobile-more-item.is-active { background: #eef2ff; color: #4f46e5; font-weight: 600; }
+.mobile-more-item.is-disabled { color: #94a3b8; }
+html.dark .mobile-more-panel { background: #0f172a; border-top-color: #1e293b; }
+html.dark .mobile-more-handle { background: #334155; }
+html.dark .mobile-more-item { color: #cbd5e1; }
+html.dark .mobile-more-item.is-active { background: #1e293b; color: #818cf8; }
+html.dark .mobile-more-item.is-disabled { color: #475569; }
+
+/* ==================== SPICE STUDIO: EDITOR DE NETLIST ==================== */
+.spice-editor-wrap { display: flex; flex-direction: column; height: 100%; min-height: 220px; min-width: 0; }
+.spice-editor-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 6px 8px;
+  background: #f1f5f9; border-bottom: 1px solid #e2e8f0;
+}
+.spice-editor-toolbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.spice-mini-label { font-size: 11px; color: #64748b; }
+.spice-btn {
+  font-size: 12px; padding: 4px 10px; border-radius: 6px;
+  border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;
+  cursor: pointer; white-space: nowrap;
+}
+.spice-btn:hover { background: #f8fafc; }
+.spice-btn-primary { background: #4f46e5; border-color: #4f46e5; color: #ffffff; }
+.spice-btn-primary:hover { background: #4338ca; }
+.spice-preset-select { font-size: 12px; padding: 3px 8px; min-height: 28px; }
+.spice-analysis-builder {
+  padding: 8px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+  display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+}
+.spice-analysis-builder.hidden { display: none; }
+.spice-builder-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.spice-check { display: inline-flex; align-items: center; gap: 4px; min-width: 58px; font-weight: 500; }
+.spice-inp {
+  width: 72px; padding: 3px 6px; border-radius: 5px; font-size: 12px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a;
+}
+.spice-builder-preview {
+  margin: 0; padding: 6px 8px; border-radius: 6px; font-size: 11px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  background: #e2e8f0; color: #0f172a; white-space: pre-wrap;
+}
+.spice-code-area { flex: 1 1 0%; display: flex; min-height: 0; min-width: 0; position: relative; background: #ffffff; }
+.spice-gutter {
+  flex: 0 0 42px; padding: 10px 6px 10px 4px; text-align: right;
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; line-height: 1.5;
+  color: #94a3b8; background: #f8fafc; border-right: 1px solid #e2e8f0;
+  white-space: pre; overflow: hidden; user-select: none;
+}
+.spice-code-stack { flex: 1 1 0%; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.spice-hl-layer, .spice-textarea {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 10px 12px;
+  border: 0; outline: none; resize: none;
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; line-height: 1.5;
+  tab-size: 2; white-space: pre; overflow: auto;
+}
+.spice-hl-layer { pointer-events: none; color: #0f172a; background: transparent; }
+.spice-textarea { color: transparent; caret-color: #0f172a; background: transparent; }
+.spice-textarea::selection { background: rgba(79, 70, 229, 0.22); }
+.spice-hl-comment { color: #64748b; font-style: italic; }
+.spice-hl-directive { color: #7c3aed; font-weight: 600; }
+.spice-hl-inst { color: #0369a1; font-weight: 600; }
+.spice-hl-num { color: #b45309; }
+
+html.dark .spice-editor-toolbar { background: #0f172a; border-bottom-color: #1e293b; }
+html.dark .spice-mini-label { color: #94a3b8; }
+html.dark .spice-btn { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+html.dark .spice-btn:hover { background: #334155; }
+html.dark .spice-btn-primary { background: #6366f1; border-color: #6366f1; color: #ffffff; }
+html.dark .spice-analysis-builder { background: #0b1220; border-bottom-color: #1e293b; }
+html.dark .spice-inp { background: #0f172a; border-color: #334155; color: #e2e8f0; }
+html.dark .spice-builder-preview { background: #1e293b; color: #e2e8f0; }
+html.dark .spice-code-area { background: #0f172a; }
+html.dark .spice-gutter { background: #0b1220; border-right-color: #1e293b; color: #475569; }
+html.dark .spice-hl-layer { color: #e2e8f0; }
+html.dark .spice-textarea { caret-color: #e2e8f0; }
+html.dark .spice-hl-comment { color: #64748b; }
+html.dark .spice-hl-directive { color: #c4b5fd; }
+html.dark .spice-hl-inst { color: #7dd3fc; }
+html.dark .spice-hl-num { color: #fcd34d; }
+
+/* ==================== SPICE STUDIO: WAVEFORM VIEWER ==================== */
+.spice-wf-wrap { display: flex; flex-direction: column; height: 100%; min-height: 240px; min-width: 0; }
+.spice-wf-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px; padding: 6px 8px;
+  background: #f1f5f9; border-bottom: 1px solid #e2e8f0;
+}
+.spice-wf-tb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.spice-wf-expr { width: 220px; max-width: 55vw; }
+.spice-wf-plot-sel { font-size: 12px; padding: 3px 8px; min-height: 28px; }
+.spice-wf-plot-sel.hidden { display: none; }
+.spice-wf-legend {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px;
+  min-height: 26px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+}
+.spice-wf-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-family: "JetBrains Mono", ui-monospace, monospace;
+  padding: 2px 8px; border-radius: 999px;
+  border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; cursor: pointer;
+}
+.spice-wf-chip.is-off { opacity: 0.45; text-decoration: line-through; }
+.spice-wf-swatch { width: 8px; height: 8px; border-radius: 999px; flex: 0 0 8px; }
+.spice-wf-stage { flex: 1 1 0%; position: relative; min-height: 180px; min-width: 0; overflow: hidden; touch-action: none; }
+.spice-wf-stage canvas { position: absolute; inset: 0; display: block; }
+.spice-wf-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 16px; text-align: center; font-size: 12px; color: #64748b; pointer-events: none;
+}
+.spice-wf-empty.hidden { display: none; }
+.spice-wf-footer {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+  padding: 4px 8px; min-height: 24px; font-size: 11px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  background: #f1f5f9; border-top: 1px solid #e2e8f0; color: #334155;
+}
+
+html.dark .spice-wf-toolbar, html.dark .spice-wf-footer { background: #0f172a; border-color: #1e293b; color: #cbd5e1; }
+html.dark .spice-wf-legend { background: #0b1220; border-bottom-color: #1e293b; }
+html.dark .spice-wf-chip { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+html.dark .spice-wf-empty { color: #64748b; }
+
+/* ==================== SPICE STUDIO: WORKSPACE MVP ==================== */
+.spice-topbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 8px 10px;
+  background: #ffffff; border-bottom: 1px solid #e2e8f0;
+}
+.spice-topbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.spice-topbar-sel { font-size: 12px; padding: 4px 8px; min-height: 30px; max-width: 210px; }
+.spice-btn-danger { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+.spice-btn-danger:hover { background: #b91c1c; }
+.spice-btn.hidden { display: none; }
+
+.spice-statusbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 4px 10px; font-size: 11px;
+  background: #f1f5f9; border-bottom: 1px solid #e2e8f0;
+}
+.spice-status-badge { font-family: "JetBrains Mono", ui-monospace, monospace; color: #475569; }
+.spice-status-badge[data-tone="ok"] { color: #15803d; font-weight: 600; }
+.spice-status-badge[data-tone="err"] { color: #b91c1c; font-weight: 600; }
+.spice-status-badge[data-tone="busy"] { color: #4f46e5; font-weight: 600; }
+
+.spice-mobile-tabs { display: flex; gap: 4px; }
+.spice-right-tabs {
+  display: flex; gap: 4px; padding: 5px 8px;
+  background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+}
+.spice-tab-btn {
+  font-size: 12px; padding: 3px 10px; border-radius: 6px;
+  border: 1px solid transparent; background: transparent; color: #64748b; cursor: pointer;
+}
+.spice-tab-btn.is-active { background: #ffffff; border-color: #cbd5e1; color: #0f172a; font-weight: 600; }
+
+.spice-split-body { flex: 1 1 0%; display: flex; min-height: 0; min-width: 0; overflow: hidden; }
+.spice-left-pane { flex: 0 0 calc(var(--spice-split-pct, 48%) - 3px); display: flex; flex-direction: column; overflow: hidden; border: 0; border-right: 1px solid #e2e8f0; }
+.spice-right-pane { flex: 1 1 0%; display: flex; flex-direction: column; overflow: hidden; border: 0; }
+.spice-right-content { flex: 1 1 0%; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.spice-right-content.hidden { display: none; }
+
+.spice-log-pane { overflow: auto; padding: 8px; gap: 8px; }
+.spice-errors-box { display: flex; flex-direction: column; gap: 6px; }
+.spice-errors-box.hidden { display: none; }
+.spice-err-card { padding: 8px 10px; border-radius: 8px; border: 1px solid #fecaca; background: #fef2f2; color: #7f1d1d; font-size: 12px; }
+.spice-err-title { font-weight: 600; }
+.spice-err-hint { margin-top: 3px; font-size: 11px; color: #991b1b; }
+.spice-err-action { margin-top: 6px; }
+
+.spice-op-box { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; font-size: 12px; }
+.spice-op-box.hidden { display: none; }
+.spice-op-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; }
+.spice-op-filter { width: 150px; }
+.spice-op-table { width: 100%; border-collapse: collapse; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; }
+.spice-op-table th, .spice-op-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #e2e8f0; }
+
+.spice-log-box {
+  flex: 1 1 0%; margin: 0; padding: 8px; border-radius: 8px;
+  background: #f8fafc; border: 1px solid #e2e8f0; color: #334155;
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px;
+  white-space: pre-wrap; overflow: auto;
+}
+
+@media (min-width: 1024px) {
+  .spice-mobile-tabs { display: none; }
+}
+@media (max-width: 1023px) {
+  .spice-resizer, .spice-right-tabs { display: none; }
+  .spice-left-pane, .spice-right-pane { flex: 1 1 0%; width: 100%; border-right: 0; }
+  #spice-studio-shell[data-mtab="netlist"] .spice-right-pane { display: none; }
+  #spice-studio-shell[data-mtab="waveforms"] .spice-left-pane,
+  #spice-studio-shell[data-mtab="log"] .spice-left-pane { display: none; }
+}
+
+html.dark .spice-topbar { background: #0f172a; border-bottom-color: #1e293b; }
+html.dark .spice-statusbar { background: #0b1220; border-bottom-color: #1e293b; }
+html.dark .spice-status-badge { color: #94a3b8; }
+html.dark .spice-status-badge[data-tone="ok"] { color: #4ade80; }
+html.dark .spice-status-badge[data-tone="err"] { color: #f87171; }
+html.dark .spice-status-badge[data-tone="busy"] { color: #818cf8; }
+html.dark .spice-right-tabs { background: #0b1220; border-bottom-color: #1e293b; }
+html.dark .spice-tab-btn.is-active { background: #1e293b; border-color: #334155; color: #f1f5f9; }
+html.dark .spice-left-pane { border-right-color: #1e293b; }
+html.dark .spice-err-card { background: #450a0a; border-color: #7f1d1d; color: #fecaca; }
+html.dark .spice-err-hint { color: #fca5a5; }
+html.dark .spice-op-box, html.dark .spice-op-table th, html.dark .spice-op-table td { border-color: #1e293b; }
+html.dark .spice-op-head { background: #0b1220; border-bottom-color: #1e293b; }
+html.dark .spice-log-box { background: #0b1220; border-color: #1e293b; color: #cbd5e1; }
+
+/* ==================== SPICE STUDIO: ESQUEMÁTICO 2D ==================== */
+.spice-sch-wrap { display: flex; flex-direction: column; height: 100%; min-height: 240px; min-width: 0; }
+.spice-sch-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px; padding: 6px 8px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0;
+}
+.spice-sch-toolbar .spice-btn.is-active { background: #4f46e5; border-color: #4f46e5; color: #ffffff; }
+.spice-sch-stage { flex: 1 1 0%; position: relative; min-height: 180px; overflow: hidden; background: #ffffff; color: #0f172a; }
+.spice-sch-svg { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+.spice-sch-comp { cursor: grab; }
+.spice-sch-comp.is-selected { color: #2563eb; }
+.spice-sch-lbl { font-size: 11px; font-weight: 600; font-family: "JetBrains Mono", ui-monospace, monospace; fill: currentColor; }
+.spice-sch-val { font-size: 10px; font-family: "JetBrains Mono", ui-monospace, monospace; fill: #475569; }
+.spice-sch-status {
+  padding: 4px 8px; font-size: 11px; color: #64748b;
+  background: #f1f5f9; border-top: 1px solid #e2e8f0;
+}
+html.dark .spice-sch-toolbar, html.dark .spice-sch-status { background: #0f172a; border-color: #1e293b; color: #94a3b8; }
+html.dark .spice-sch-stage { background: #0f172a; color: #e2e8f0; }
+html.dark .spice-sch-val { fill: #94a3b8; }

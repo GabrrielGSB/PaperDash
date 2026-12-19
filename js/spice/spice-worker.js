@@ -1,0 +1,146 @@
+/* =========================================================================
+   SPICE Studio — spice-worker.js  (Worker de módulo)
+   Executa o ngspice WASM (eecircuit-engine, single-thread, sem COOP/COEP).
+
+   Mensagens (página → worker)
+     { type: "init" }
+     { type: "run", id, netlist, extraFiles?: {nome: texto}, freshInstance?: bool, maxPoints?: n }
+   Mensagens (worker → página)
+     { type: "ready", ms }
+     { type: "log", id, stream: "stdout"|"stderr", text }
+     { type: "result", id, ms, result: { plots, warnings } }   // buffers transferidos (zero-copy)
+     { type: "error", id, message }
+========================================================================= */
+import "./spice-raw-parser.js"; // define globalThis.SpiceRawParser (script clássico, só efeitos colaterais)
+import { Simulation } from "../../vendor/ngspice-wasm/ngspice-engine.mjs";
+
+const post = (msg, transfer) => self.postMessage(msg, transfer || []);
+const RESERVED_FILES = new Set(["test.cir", "out.raw", "spinit"]);
+const SAFE_NAME = /^[A-Za-z0-9._-]+$/;
+
+let sim = null;
+let writtenFiles = new Set();
+
+async function ensureSim(fresh) {
+  if (sim && !fresh) return sim;
+  sim = new Simulation();
+  writtenFiles = new Set();
+  await sim.start();
+  return sim;
+}
+
+function getFS() {
+  return sim?.__getSpiceModuleForTests?.()?.FS || null;
+}
+
+function safeUnlink(FS, name) {
+  try { FS.unlink(name); } catch (e) { /* não existia */ }
+}
+
+function sanitizeFileName(name) {
+  if (typeof name !== "string" || !SAFE_NAME.test(name) || name === "." || name === ".." || name.includes("..")) {
+    throw new Error(`Nome de arquivo inválido: "${name}" (use apenas A-Z a-z 0-9 . _ -)`);
+  }
+  if (RESERVED_FILES.has(name.toLowerCase())) throw new Error(`Nome de arquivo reservado: "${name}"`);
+  return name;
+}
+
+function writeExtraFiles(FS, extraFiles) {
+  const wanted = new Set();
+  for (const [rawName, content] of Object.entries(extraFiles || {})) {
+    const name = sanitizeFileName(rawName);
+    if (!FS) throw new Error("Sistema de arquivos do ngspice indisponível para .include/.lib.");
+    FS.writeFile(name, String(content));
+    wanted.add(name);
+  }
+  if (FS) for (const old of writtenFiles) if (!wanted.has(old)) safeUnlink(FS, old); // evita vazamento entre execuções
+  writtenFiles = wanted;
+}
+
+// Fallback: converte o ResultType já parseado pelo eecircuit-engine para o mesmo formato do parser .raw
+function convertEngineResult(r, netlist) {
+  const m = /^\s*\.(tran|ac|dc|op|noise)\b/im.exec(netlist || "");
+  let kind = m ? m[1].toLowerCase() : "unknown";
+  const cplx = r.dataType === "complex";
+  const hasX = kind !== "op" && r.data.length && (r.data[0].type === "time" || r.data[0].type === "frequency" || kind === "dc");
+  const toF64 = (arr, pick) => { const o = new Float64Array(arr.length); for (let i = 0; i < arr.length; i++) o[i] = pick(arr[i]); return o; };
+  const traces = [], byName = Object.create(null);
+  let xData = null, xName = null, xType = null;
+  r.data.forEach((d, idx) => {
+    const name = String(d.name).toLowerCase();
+    const vals = cplx ? toF64(d.values, v => v.real) : toF64(d.values, v => v);
+    if (hasX && idx === 0) { xData = vals; xName = name; xType = d.type; return; }
+    const t = { name, type: d.type, data: vals };
+    if (cplx) t.imag = toF64(d.values, v => v.img);
+    traces.push(t); byName[name] = t;
+    const br = /^(.+)#branch$/.exec(name);
+    if (br && !byName[`i(${br[1]})`]) byName[`i(${br[1]})`] = t;
+  });
+  return {
+    plots: [{
+      title: "", date: "", plotname: kind, kind, complex: cplx, flags: cplx ? "complex" : "real",
+      numVariables: r.data.length, numPoints: r.numPoints, declaredPoints: r.numPoints,
+      variables: r.data.map((d, i) => ({ index: i, name: String(d.name).toLowerCase(), type: d.type })),
+      xName, xType, xData, traces, byName, truncated: false, incomplete: false
+    }],
+    warnings: ["Resultado obtido pelo parser interno do eecircuit-engine (fallback)."]
+  };
+}
+
+async function handleRun(msg) {
+  const { id, netlist, extraFiles, freshInstance, maxPoints } = msg;
+  const t0 = performance.now();
+  try {
+    if (typeof netlist !== "string" || !netlist.trim()) throw new Error("Netlist vazia.");
+    const s = await ensureSim(!!freshInstance);
+    const FS = getFS();
+    writeExtraFiles(FS, extraFiles);
+    if (FS) safeUnlink(FS, "out.raw");
+
+    s.setNetList(netlist);
+    const engineResult = await s.runSim();
+
+    const info = s.getInfo?.() || "";
+    if (info.trim()) post({ type: "log", id, stream: "stdout", text: info });
+    const errs = s.getError?.() || [];
+    if (errs.length) post({ type: "log", id, stream: "stderr", text: errs.join("\n") });
+
+    let result = null;
+    if (FS) {
+      try {
+        const bytes = FS.readFile("out.raw"); // Uint8Array sobre o heap do WASM
+        const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        result = self.SpiceRawParser.parseNgspiceRaw(copy, maxPoints > 0 ? { maxPoints } : undefined);
+      } catch (e) {
+        result = null; // cai no fallback abaixo
+      }
+    }
+    if (!result) {
+      if (!engineResult || !engineResult.data || !engineResult.data.length) {
+        throw new Error(errs.join("\n") || "A simulação não produziu resultados. Veja o log do ngspice.");
+      }
+      result = convertEngineResult(engineResult, netlist);
+    }
+    post(
+      { type: "result", id, ms: performance.now() - t0, result },
+      self.SpiceRawParser.collectTransferables(result)
+    );
+  } catch (err) {
+    post({ type: "error", id, message: String((err && err.message) || err) });
+  }
+}
+
+self.onmessage = async (e) => {
+  const msg = e.data || {};
+  if (msg.type === "init") {
+    const t0 = performance.now();
+    try {
+      await ensureSim(false);
+      post({ type: "ready", ms: performance.now() - t0 });
+    } catch (err) {
+      post({ type: "error", id: msg.id, message: "Falha ao iniciar o ngspice WASM: " + String((err && err.message) || err) });
+    }
+  } else if (msg.type === "run") {
+    await handleRun(msg);
+  }
+};
