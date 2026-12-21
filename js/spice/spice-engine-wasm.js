@@ -37,12 +37,22 @@
       this.seq = 0;
     }
 
-    _spawn() {
+    _spawn(onProgress) {
       if (this.worker) return this.readyPromise;
+      onProgress?.({ phase: "wasm-init", detail: "Carregando motor ngspice WASM (~10 MB)..." });
       const w = new Worker(WORKER_URL, { type: "module" });
       this.worker = w;
       this.readyPromise = new Promise((resolve, reject) => {
-        this._readyHandlers = { resolve, reject };
+        const initTimer = setTimeout(() => {
+          const msg = "Tempo limite ao iniciar o ngspice WASM (verifique se ngspice.wasm carregou ou use o motor Ideal/Bridge).";
+          this._readyHandlers?.reject(new Error(msg));
+          this._dropWorker();
+        }, 45000);
+        this._initTimer = initTimer;
+        this._readyHandlers = {
+          resolve: (v) => { clearTimeout(initTimer); resolve(v); },
+          reject: (err) => { clearTimeout(initTimer); reject(err); }
+        };
       });
       this.readyPromise.catch(() => {}); // evita 'unhandled rejection' se ninguém estiver aguardando
       w.onmessage = (e) => this._onMessage(e.data || {});
@@ -57,6 +67,7 @@
     }
 
     _dropWorker() {
+      if (this._initTimer) { clearTimeout(this._initTimer); this._initTimer = null; }
       if (this.worker) { try { this.worker.terminate(); } catch (e) { /* já encerrado */ } }
       this.worker = null;
       this.readyPromise = null;
@@ -72,6 +83,7 @@
       }
       const a = this.active;
       if (!a || m.id !== a.id) return;
+      if (m.type === "progress") { a.onProgress?.({ phase: m.phase, detail: m.detail, pct: m.pct }); return; }
       if (m.type === "log") { a.onLog?.({ stream: m.stream, text: m.text }); return; }
       if (m.type === "result") { this._finishActive(() => a.resolve({ ...m.result, elapsedMs: m.ms })); return; }
       if (m.type === "error") { this._finishActive(() => a.reject(new Error(m.message))); }
@@ -106,22 +118,24 @@
       return job;
     }
 
-    async _runNow({ netlist, extraFiles, timeoutMs = 60000, onLog, freshInstance = false, maxPoints } = {}) {
-      await this._spawn();
+    async _runNow({ netlist, extraFiles, timeoutMs = 60000, onLog, onProgress, freshInstance = false, maxPoints } = {}) {
+      await this._spawn(onProgress);
       const worker = this.worker;
       const id = ++this.seq;
       return new Promise((resolve, reject) => {
         const timer = timeoutMs > 0 ? setTimeout(() => this.cancel("timeout"), timeoutMs) : null;
-        this.active = { id, resolve, reject, onLog, timer };
+        this.active = { id, resolve, reject, onLog, onProgress, timer };
         worker.postMessage({ type: "run", id, netlist, extraFiles: extraFiles || {}, freshInstance, maxPoints });
       });
     }
 
     // Parar: termina o Worker (único jeito de interromper o WASM síncrono) e recria sob demanda.
     cancel(reason = "user") {
-      const had = !!this.active;
+      const had = !!this.active || !!this._readyHandlers;
+      const err = cancelledError(reason);
+      this._readyHandlers?.reject(err);
       this._dropWorker();
-      this._failActive(cancelledError(reason));
+      this._failActive(err);
       return had;
     }
 

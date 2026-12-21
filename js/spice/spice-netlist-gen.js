@@ -9,6 +9,7 @@
 
   const getSymbols = () => root.SpiceSymbols || (typeof require === "function" ? require("./spice-symbols.js") : null);
   const getUtils = () => root.SpiceUtils || (typeof require === "function" ? require("./spice-utils.js") : null);
+  const getModelsExplorer = () => root.SpiceModelsExplorer || null;
 
   const key = (x, y) => `${x},${y}`;
 
@@ -45,6 +46,49 @@
    * options: { title, directives: [".tran 10u 5m"] }
    * Retorna: { netlist, netMap, erc: [{ severity, code, message, refDes }], warnings, errors }
    */
+  const SIM_CONVERGENCE_MAP = {
+    standard: ".options method=trap reltol=1e-3",
+    power: ".options method=gear maxord=2 reltol=3e-3 abstol=1e-9 chgtol=1e-13 gmin=1e-11",
+    precision: ".options method=trap reltol=1e-5 abstol=1e-12 vntol=1e-7"
+  };
+
+  function buildSimControlDirectives(c) {
+    const out = [];
+    const type = String(c?.analysisType || "tran").toLowerCase();
+    if (type === "tran") {
+      const parts = [".tran", c.tstep || "10u", c.tstop || "5m"];
+      if (c.tstart) parts.push(c.tstart);
+      if (c.tmax) {
+        if (!c.tstart) parts.push("0");
+        parts.push(c.tmax);
+      }
+      if (c.uic) parts.push("uic");
+      out.push(parts.join(" "));
+    } else if (type === "ac") {
+      out.push(`.ac ${c.acSweep || "dec"} ${c.acPoints || "40"} ${c.fstart || "1"} ${c.fstop || "100k"}`);
+    } else if (type === "dc") {
+      out.push(`.dc ${c.dcSource || "V1"} ${c.dcStart ?? "0"} ${c.dcStop ?? "5"} ${c.dcStep || "0.1"}`);
+    } else if (type === "op") {
+      out.push(".op");
+    }
+
+    const conv = String(c?.convergence || "standard");
+    if (conv === "custom" && c.customOptions && String(c.customOptions).trim()) {
+      const rawOpt = String(c.customOptions).trim();
+      out.push(rawOpt.startsWith(".") ? rawOpt : `.options ${rawOpt}`);
+    } else if (SIM_CONVERGENCE_MAP[conv]) {
+      out.push(SIM_CONVERGENCE_MAP[conv]);
+    }
+
+    if (c.extraDirectives && String(c.extraDirectives).trim()) {
+      for (const line of String(c.extraDirectives).split(/\r?\n/)) {
+        const t = line.trim();
+        if (t) out.push(t);
+      }
+    }
+    return out;
+  }
+
   function generate(schematicData, options = {}) {
     const S = getSymbols();
     const U = getUtils();
@@ -139,10 +183,30 @@
     const bumpDeg = (n) => netDegree.set(n, (netDegree.get(n) || 0) + 1);
     const bodyLines = [];
     const neededModels = new Set();
+    const customSubckts = new Map();
+    const customModels = new Map();
+    const explorer = getModelsExplorer();
+    const tryInjectExplorerModel = (modelName) => {
+      if (!explorer || typeof explorer.findModelCodeByName !== "function" || !modelName) return false;
+      const found = explorer.findModelCodeByName(modelName);
+      if (!found || !found.code || !String(found.code).trim()) return false;
+      const key = String(found.name || modelName).toLowerCase();
+      if (found.spiceKind === "subckt") {
+        if (!customSubckts.has(key)) customSubckts.set(key, String(found.code).trim());
+      } else {
+        if (!customModels.has(key)) customModels.set(key, String(found.code).trim());
+      }
+      return true;
+    };
+    const simControlDirectives = [];
     let needsOpampSubckt = false;
 
     for (const c of comps) {
       if (c.kind === "ground" || c.kind === "net_label") continue;
+      if (c.kind === "sim_control") {
+        simControlDirectives.push(...buildSimControlDirectives(c));
+        continue;
+      }
       const pins = compPins.get(c.id) || [];
       const nodes = pins.map(p => getNetName(p.x, p.y));
       nodes.forEach(bumpDeg);
@@ -166,14 +230,14 @@
         case "zener": {
           const m = c.model || (c.kind === "zener" ? "DZ_5V1" : "D_IDEAL");
           bodyLines.push(`${c.id} ${nodes[0]} ${nodes[1]} ${m}`);
-          if (m === "D_IDEAL" || m === "DZ_5V1") neededModels.add(m);
+          if (!tryInjectExplorerModel(m) && (m === "D_IDEAL" || m === "DZ_5V1")) neededModels.add(m);
           break;
         }
         case "bjt_npn":
         case "bjt_pnp": {
           const m = c.model || (c.kind === "bjt_npn" ? "NPN_GEN" : "PNP_GEN");
           bodyLines.push(`${c.id} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${m}`);
-          if (m === "NPN_GEN" || m === "PNP_GEN") neededModels.add(m);
+          if (!tryInjectExplorerModel(m) && (m === "NPN_GEN" || m === "PNP_GEN")) neededModels.add(m);
           break;
         }
         case "mos_n":
@@ -181,13 +245,15 @@
           const m = c.model || (c.kind === "mos_n" ? "NMOS_GEN" : "PMOS_GEN");
           // Bulk (pino 4) amarrado ao Source (pino 3)
           bodyLines.push(`${c.id} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[2]} ${m} W=${c.W || "100u"} L=${c.L || "1u"}`);
-          if (m === "NMOS_GEN" || m === "PMOS_GEN") neededModels.add(m);
+          if (!tryInjectExplorerModel(m) && (m === "NMOS_GEN" || m === "PMOS_GEN")) neededModels.add(m);
           break;
         }
-        case "sw_v":
-          bodyLines.push(`${c.id} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[3]} ${c.model || "SWMOD"}`);
-          neededModels.add("SWMOD");
+        case "sw_v": {
+          const m = c.model || "SWMOD";
+          bodyLines.push(`${c.id} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[3]} ${m}`);
+          if (!tryInjectExplorerModel(m)) neededModels.add("SWMOD");
           break;
+        }
         case "e_src":
         case "g_src":
           bodyLines.push(`${c.id} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${nodes[3]} ${c.gain || "10"}`);
@@ -195,7 +261,7 @@
         case "opamp_ideal": {
           const sub = c.subckt || "PD_OPAMP_IDEAL";
           bodyLines.push(`${c.id} ${nodes[0]} ${nodes[1]} ${nodes[2]} ${sub}`);
-          if (sub === "PD_OPAMP_IDEAL") needsOpampSubckt = true;
+          if (!tryInjectExplorerModel(sub) && sub === "PD_OPAMP_IDEAL") needsOpampSubckt = true;
           break;
         }
         case "transformer": {
@@ -205,8 +271,48 @@
           bodyLines.push(`${c.id} ${l1} ${l2} ${c.k || "0.99"}`);
           break;
         }
-        default:
-          addErc("warning", "UNKNOWN_KIND", `Componente "${c.kind}" ignorado na extração.`, c.id);
+        default: {
+          const sym = S ? S.getSymbol(c.kind) : null;
+          if (sym && sym.spiceKind === "model" && sym.modelName) {
+            const pfx = String(sym.prefix || "D").toUpperCase();
+            const ref = c.id.toUpperCase().startsWith(pfx) ? c.id : `${pfx}${c.id}`;
+            const mName = c.model || sym.modelName;
+            const nodeList = (pfx === "M" && nodes.length === 3) ? [...nodes, nodes[2]] : nodes;
+            bodyLines.push(`${ref} ${nodeList.join(" ")} ${mName}`);
+            if (!tryInjectExplorerModel(mName) && sym.modelDef) {
+              const key = mName.toLowerCase();
+              if (!customModels.has(key)) customModels.set(key, sym.modelDef);
+            }
+          } else if (sym && (sym.subcktName || sym.modelName)) {
+            const subName = c.subckt || sym.subcktName || sym.modelName;
+            const ref = /^x/i.test(c.id) ? c.id : `X${c.id}`;
+            const symPorts = Array.isArray(sym.ports) ? sym.ports : (Array.isArray(sym.pins) ? sym.pins : []);
+            const codeEntry = explorer?.findModelCodeByName?.(subName) || null;
+            const codePinCount = Array.isArray(codeEntry?.extractedPins) ? codeEntry.extractedPins.length : 0;
+            let orderedNodes = nodes;
+            let paramExtras = "";
+            if (codePinCount > 0 && symPorts.length > codePinCount && symPorts.some(p => p.role === "config")) {
+              const elecNodes = [];
+              const params = [];
+              symPorts.forEach((p, idx) => {
+                if (p.role === "config") {
+                  if (p.defaultValue !== undefined && p.defaultValue !== "") params.push(`${p.name}=${p.defaultValue}`);
+                } else if (nodes[idx] !== undefined) {
+                  elecNodes.push(nodes[idx]);
+                }
+              });
+              orderedNodes = elecNodes;
+              if (params.length) paramExtras = ` ${params.join(" ")}`;
+            }
+            bodyLines.push(`${ref} ${orderedNodes.join(" ")} ${subName}${paramExtras}`);
+            if (!tryInjectExplorerModel(subName) && sym.subcktDef && !customSubckts.has(subName.toLowerCase())) {
+              customSubckts.set(subName.toLowerCase(), sym.subcktDef);
+            }
+          } else {
+            addErc("warning", "UNKNOWN_KIND", `Componente "${c.kind}" ignorado na extração.`, c.id);
+          }
+          break;
+        }
       }
     }
 
@@ -233,7 +339,16 @@
       );
     }
 
-    const lines = [`* ${title}`, ...modelLines, ...bodyLines, ...directives, ".end"];
+    const customSubcktLines = [];
+    for (const def of customModels.values()) {
+      customSubcktLines.push(def);
+    }
+    for (const def of customSubckts.values()) {
+      customSubcktLines.push(def);
+    }
+
+    const finalDirectives = simControlDirectives.length ? simControlDirectives : directives;
+    const lines = [`* ${title}`, ...modelLines, ...customSubcktLines, ...bodyLines, ...finalDirectives, ".end"];
     const netMap = {};
     for (const [k, r] of uf.parent.entries()) {
       netMap[k] = (groundRoot && r === groundRoot) ? "0" : (rootToNet.get(r) || rootToLabel.get(r) || r);
@@ -248,7 +363,60 @@
     };
   }
 
-  const api = { UnionFind, generate };
+  function extractSubcircuit(data, { name, exposedNets } = {}) {
+    const safeName = String(name || "SUBCKT").replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "") || "SUBCKT";
+    const components = Array.isArray(data?.components) ? data.components : [];
+    const wires = Array.isArray(data?.wires) ? data.wires : [];
+
+    let pins = Array.isArray(exposedNets) && exposedNets.length
+      ? exposedNets.map(n => String(n).trim()).filter(Boolean)
+      : [];
+    if (!pins.length) {
+      const seen = new Set();
+      for (const c of components) {
+        if (c.kind === "net_label") {
+          const nm = String(c.name || "").trim();
+          if (nm && !seen.has(nm.toUpperCase())) {
+            seen.add(nm.toUpperCase());
+            pins.push(nm);
+          }
+        }
+      }
+    }
+
+    const errors = [];
+    if (!pins.length) {
+      errors.push("Nenhum pino exposto encontrado. Adicione rótulos de nó (net_label) ou informe exposedNets.");
+    }
+
+    const gen = generate({ components, wires }, { title: safeName, directives: [] });
+    // Remove comentários, título, .end e erros de falta de terra (subcircuitos podem não ter nó 0 interno)
+    const internalLines = gen.netlist
+      .split(/\r?\n/)
+      .filter(line => {
+        const t = line.trim();
+        if (!t) return false;
+        if (t.startsWith("*")) return false;
+        if (t.toLowerCase() === ".end") return false;
+        return true;
+      });
+
+    const subcktDef = [
+      `.subckt ${safeName} ${pins.join(" ")}`,
+      ...internalLines,
+      `.ends ${safeName}`
+    ].join("\n");
+
+    return {
+      ok: errors.length === 0,
+      subcktName: safeName,
+      pins,
+      subcktDef,
+      errors
+    };
+  }
+
+  const api = { UnionFind, generate, extractSubcircuit, buildSimControlDirectives };
   root.SpiceNetlistGen = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

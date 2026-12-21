@@ -34,6 +34,11 @@ except ImportError:
     HAS_FASTAPI = False
 
 
+try:
+    import spice_bridge
+except ImportError:
+    spice_bridge = None
+
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MACOS = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
@@ -140,6 +145,18 @@ def build_recommended_config() -> Dict[str, object]:
 
 
 def build_health_payload() -> Dict[str, object]:
+    payload = _build_base_health_payload()
+    if spice_bridge is not None:
+        try:
+            tools = spice_bridge.detect_spice_tools()
+            payload["tools"].update({k: tools[k] for k in ("ngspice", "xyce", "wine", "ltspice", "qspice", "qux")})
+            payload["spice"] = spice_bridge.build_spice_health()
+        except Exception:
+            pass
+    return payload
+
+
+def _build_base_health_payload() -> Dict[str, object]:
     return {
         "ok": True,
         "interactive_stdin": True,
@@ -903,6 +920,46 @@ if HAS_FASTAPI:
     def post_run_stdin(req: StdinRequest):
         return execute_run_stdin(req.model_dump() if hasattr(req, "model_dump") else req.dict())
 
+    if spice_bridge is not None:
+        from fastapi import Query
+        from fastapi.responses import Response
+
+        class SpiceRunRequest(BaseModel):
+            session_id: Optional[str] = None
+            engine: str = "ngspice"
+            netlist: str
+            extra_files: Optional[Dict[str, str]] = None
+            options: Optional[Dict[str, object]] = None
+
+        class SpiceCancelRequest(BaseModel):
+            session_id: str
+
+        @app.post("/spice/run")
+        def spice_run(req: SpiceRunRequest):
+            return spice_bridge.run_spice_job(req.model_dump() if hasattr(req, "model_dump") else req.dict())
+
+        @app.get("/spice/raw")
+        def spice_raw(run_id: str, plot: str = "plot_0", vars: str = "", max_points: int = 4000,
+                      x_min: Optional[str] = Query(None), x_max: Optional[str] = Query(None)):
+            def _f(v):
+                try:
+                    return float(v) if v not in (None, "") else None
+                except ValueError:
+                    return None
+            try:
+                body = spice_bridge.get_spice_raw(run_id, plot, vars, max_points, _f(x_min), _f(x_max))
+            except KeyError as exc:
+                return Response(content=json.dumps({"ok": False, "error": str(exc)}), status_code=404, media_type="application/json")
+            return Response(content=body, media_type="application/octet-stream")
+
+        @app.post("/spice/cancel")
+        def spice_cancel(req: SpiceCancelRequest):
+            return spice_bridge.cancel_spice_job(req.session_id)
+
+        @app.post("/spice/cblock")
+        def spice_cblock(req: Dict[str, object]):
+            return spice_bridge.run_cblock_cosim(req)
+
     @app.websocket("/debug")
     async def debug_ws(ws: WebSocket):
         await ws.accept()
@@ -995,6 +1052,7 @@ async def _handle_stdlib_client(reader: asyncio.StreamReader, writer: asyncio.St
             return
         method = req_parts[0].upper()
         path = req_parts[1].split("?", 1)[0]
+        query_string = req_parts[1].split("?", 1)[1] if "?" in req_parts[1] else ""
 
         headers: Dict[str, str] = {}
         for ln in lines[1:]:
@@ -1075,10 +1133,54 @@ async def _handle_stdlib_client(reader: asyncio.StreamReader, writer: asyncio.St
             await _send_http_json(writer, 200, "OK", build_health_payload())
             return
 
+        if method == "GET" and path == "/spice/raw" and spice_bridge is not None:
+            from urllib.parse import parse_qs
+            q = {k: v[0] for k, v in parse_qs(query_string, keep_blank_values=True).items()}
+
+            def _f(v):
+                try:
+                    return float(v) if v not in (None, "") else None
+                except ValueError:
+                    return None
+            try:
+                blob = await asyncio.to_thread(
+                    spice_bridge.get_spice_raw, q.get("run_id", ""), q.get("plot", "plot_0"), q.get("vars", ""),
+                    int(q.get("max_points") or 4000), _f(q.get("x_min")), _f(q.get("x_max")))
+            except KeyError as exc:
+                await _send_http_json(writer, 404, "Not Found", {"ok": False, "error": str(exc)})
+                return
+            except ValueError:
+                await _send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "Parâmetros inválidos."})
+                return
+            writer.write((
+                "HTTP/1.1 200 OK\r\n"
+                f"{_CORS_HEADERS}"
+                "Content-Type: application/octet-stream\r\n"
+                f"Content-Length: {len(blob)}\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode("ascii") + blob)
+            await writer.drain()
+            return
+
         try:
             body_json = json.loads(body_bytes.decode("utf-8")) if body_bytes else {}
         except Exception:
             await _send_http_json(writer, 400, "Bad Request", {"ok": False, "error": "JSON inválido."})
+            return
+
+        if method == "POST" and path == "/spice/run" and spice_bridge is not None:
+            res = await asyncio.to_thread(spice_bridge.run_spice_job, body_json)
+            await _send_http_json(writer, 200, "OK", res)
+            return
+
+        if method == "POST" and path == "/spice/cancel" and spice_bridge is not None:
+            res = await asyncio.to_thread(spice_bridge.cancel_spice_job, str(body_json.get("session_id") or ""))
+            await _send_http_json(writer, 200, "OK", res)
+            return
+
+        if method == "POST" and path == "/spice/cblock" and spice_bridge is not None:
+            res = await asyncio.to_thread(spice_bridge.run_cblock_cosim, body_json)
+            await _send_http_json(writer, 200, "OK", res)
             return
 
         if method == "POST" and path == "/run":

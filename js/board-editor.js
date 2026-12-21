@@ -3928,6 +3928,24 @@ const BoardEditor = {
         return this.renderCustomShapeNodeHTML(n, isSel, handles, showHandles);
       }
 
+      if (n.type === "spice-symbol") {
+        const strokeCol = this.isDarkMode() ? "#e2e8f0" : "#0f172a";
+        return `
+          <div data-node-id="${n.id}"
+            style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; background:transparent; border:none; color:${strokeCol};"
+            class="board-node ${isSel ? "is-selected" : ""}">
+            <svg class="w-full h-full overflow-visible pointer-events-none select-none" viewBox="${escapeHtml(n.viewBox || "-50 -50 100 100")}" preserveAspectRatio="xMidYMid meet">
+              <g transform="rotate(${Number(n.rot) || 0}) scale(${n.flipX ? -1 : 1},${n.flipY ? -1 : 1})">
+                ${n.svgBody || ""}
+              </g>
+            </svg>
+            ${showHandles ? handles.map(h => `
+              <div data-resize-handle="${h.dir}" data-node-id="${n.id}" style="${h.style}" class="board-resize-handle"></div>
+            `).join("") : ""}
+          </div>
+        `;
+      }
+
 
       if (n.type === "image") {
         const imgSrc = this.assetCache.get(n.assetId);
@@ -4013,10 +4031,51 @@ const BoardEditor = {
           </svg>`;
       }
 
+      if (n.type === "spice-circuit") {
+        const metrics = n.summaryMetrics && typeof n.summaryMetrics === "object"
+          ? Object.entries(n.summaryMetrics).slice(0, 4).map(([k, v]) => `<span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-700 dark:text-slate-200">${escapeHtml(k)}: ${escapeHtml(String(v))}</span>`).join("")
+          : "";
+        const thumb = n.thumbnailSvg
+          ? n.thumbnailSvg
+          : `<div class="text-[11px] text-slate-400 dark:text-slate-500">Circuito SPICE</div>`;
+        return `
+          <div data-node-id="${n.id}"
+            ondblclick="BoardEditor.beginNodeEdit('${n.id}')"
+            title="Duplo clique para abrir no SPICE Studio"
+            style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; ${shapeStyles}"
+            class="board-node flex flex-col overflow-hidden cursor-pointer ${isSel ? "is-selected" : ""}">
+            <div class="flex items-center gap-1.5 px-2.5 py-1.5 border-b border-slate-200/80 dark:border-slate-700/80 shrink-0">
+              <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[9px] font-bold tracking-wider uppercase">SPICE</span>
+              <span class="text-xs font-semibold truncate flex-1">${escapeHtml(n.title || "Circuito SPICE")}</span>
+            </div>
+            <div class="flex-1 min-h-0 flex items-center justify-center p-2 overflow-hidden bg-white/60 dark:bg-slate-900/40">${thumb}</div>
+            ${metrics ? `<div class="flex flex-wrap gap-1 px-2 py-1.5 border-t border-slate-200/80 dark:border-slate-700/80 shrink-0">${metrics}</div>` : ""}
+          </div>`;
+      }
+
       const { align, valign, fontSize } = this.getNodeTextProps(n);
       const justifyMap = { top: "flex-start", middle: "center", bottom: "flex-end" };
       const mt = valign === "middle" || valign === "bottom" ? "auto" : "0";
       const mb = valign === "middle" || valign === "top" ? "auto" : "0";
+
+      if (n.type === "text" && n.spiceLabel && !isEditing) {
+        const isVal = n.spiceLabel === "value";
+        const dark = this.isDarkMode();
+        const txtCol = isVal ? (dark ? "#cbd5e1" : "#475569") : (dark ? "#f8fafc" : "#0f172a");
+        const fw = isVal ? "500" : "700";
+        const ff = isVal ? "ui-monospace,SFMono-Regular,Menlo,monospace" : "inherit";
+        return `
+          <div data-node-id="${n.id}"
+            ondblclick="BoardEditor.beginNodeEdit('${n.id}')"
+            style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; background:transparent; border:none; overflow:visible;"
+            class="board-node ${isSel ? "is-selected" : ""}">
+            <div style="width:100%; height:100%; display:flex; align-items:center; justify-content:${align === "center" ? "center" : (align === "right" ? "flex-end" : "flex-start")}; padding:0 2px; font-size:${fontSize}px; font-weight:${fw}; font-family:${ff}; line-height:1.15; color:${txtCol}; white-space:nowrap; overflow:visible; pointer-events:none; user-select:none;">${escapeHtml(n.text || "")}</div>
+            ${showHandles ? handles.map(h => `
+              <div data-resize-handle="${h.dir}" data-node-id="${n.id}" style="${h.style}" class="board-resize-handle"></div>
+            `).join("") : ""}
+          </div>
+        `;
+      }
       const useInlineSplit = isEditing && isMdNode && this.editingSplitView;
       const isSplitVert = this.splitOrientation === "vertical";
       const splitRatio = Math.min(80, Math.max(20, Number(this.splitRatio) || 50));
@@ -4153,6 +4212,328 @@ const BoardEditor = {
     }
   },
 
+  findFreePlacementForBox(boxW, boxH, margin = 48) {
+    const vp = this.board?.viewport || { panX: 120, panY: 80, zoom: 1 };
+    const z = vp.zoom || 1;
+    const defaultCorner = {
+      x: Math.round((80 - vp.panX) / z),
+      y: Math.round((80 - vp.panY) / z)
+    };
+    if (!this.board) return defaultCorner;
+
+    const existingBoxes = [];
+    const pushBox = (kind, item) => {
+      const b = this.getElementBox(kind, item);
+      if (b && Number.isFinite(b.minX) && Number.isFinite(b.minY) && Number.isFinite(b.maxX) && Number.isFinite(b.maxY)) {
+        existingBoxes.push(b);
+      }
+    };
+    for (const n of (this.board.nodes || [])) pushBox("node", n);
+    for (const a of (this.board.arrows || [])) pushBox("arrow", a);
+    for (const s of (this.board.strokes || [])) pushBox("stroke", s);
+    for (const c of (this.board.cadShapes || [])) pushBox("cad", c);
+
+    if (!existingBoxes.length) {
+      return defaultCorner;
+    }
+
+    const overlaps = (x, y, w, h, b, pad) => (
+      x - pad < b.maxX &&
+      x + w + pad > b.minX &&
+      y - pad < b.maxY &&
+      y + h + pad > b.minY
+    );
+    const isBoxFree = (x, y, w, h, pad) => !existingBoxes.some(b => overlaps(x, y, w, h, b, pad));
+
+    let allMinX = Infinity, allMinY = Infinity, allMaxX = -Infinity, allMaxY = -Infinity;
+    for (const b of existingBoxes) {
+      if (b.minX < allMinX) allMinX = b.minX;
+      if (b.minY < allMinY) allMinY = b.minY;
+      if (b.maxX > allMaxX) allMaxX = b.maxX;
+      if (b.maxY > allMaxY) allMaxY = b.maxY;
+    }
+    const allCx = (allMinX + allMaxX) / 2;
+    const allCy = (allMinY + allMaxY) / 2;
+
+    const primaryCandidates = [
+      { x: allMaxX + margin, y: allMinY },
+      { x: allMinX, y: allMaxY + margin },
+      { x: allMinX - boxW - margin, y: allMinY },
+      { x: allMinX, y: allMinY - boxH - margin }
+    ];
+    for (const cand of primaryCandidates) {
+      const cx = Math.round(cand.x);
+      const cy = Math.round(cand.y);
+      if (isBoxFree(cx, cy, boxW, boxH, margin)) return { x: cx, y: cy };
+    }
+
+    const nearCandidates = [];
+    for (const b of existingBoxes) {
+      nearCandidates.push(
+        { x: b.maxX + margin, y: b.minY },
+        { x: b.minX, y: b.maxY + margin },
+        { x: b.minX - boxW - margin, y: b.minY },
+        { x: b.minX, y: b.minY - boxH - margin }
+      );
+    }
+    nearCandidates.sort((a, b) => {
+      const da = Math.hypot((a.x + boxW / 2) - allCx, (a.y + boxH / 2) - allCy);
+      const db = Math.hypot((b.x + boxW / 2) - allCx, (b.y + boxH / 2) - allCy);
+      return da - db;
+    });
+    for (const cand of nearCandidates) {
+      const cx = Math.round(cand.x);
+      const cy = Math.round(cand.y);
+      if (isBoxFree(cx, cy, boxW, boxH, margin)) return { x: cx, y: cy };
+    }
+
+    const step = Math.max(48, Math.round(Math.min(boxW, boxH) / 2));
+    for (let ring = 1; ring <= 12; ring++) {
+      const r = ring * step + margin;
+      const ringCandidates = [
+        { x: allMaxX + r, y: allCy - boxH / 2 },
+        { x: allCx - boxW / 2, y: allMaxY + r },
+        { x: allMinX - boxW - r, y: allCy - boxH / 2 },
+        { x: allCx - boxW / 2, y: allMinY - boxH - r },
+        { x: allMaxX + r, y: allMinY - boxH / 2 },
+        { x: allMaxX + r, y: allMaxY - boxH / 2 },
+        { x: allMinX - boxW - r, y: allMinY - boxH / 2 },
+        { x: allMinX - boxW - r, y: allMaxY - boxH / 2 }
+      ];
+      for (const cand of ringCandidates) {
+        const cx = Math.round(cand.x);
+        const cy = Math.round(cand.y);
+        if (isBoxFree(cx, cy, boxW, boxH, margin)) return { x: cx, y: cy };
+      }
+    }
+
+    return { x: Math.round(allMaxX + margin), y: Math.round(allMinY) };
+  },
+
+  addSpiceSchematicDrawing(schematicData, opts = {}) {
+    if (!this.board) {
+      const id = this.getBoardId();
+      this.board = APP.boardMemory[id] || this.createEmptyBoard(id);
+      APP.boardMemory[id] = this.board;
+    }
+    const S = window.SpiceSymbols;
+    const components = Array.isArray(schematicData?.components) ? schematicData.components : [];
+    const wires = Array.isArray(schematicData?.wires) ? schematicData.wires : [];
+    if (!components.length && !wires.length) return null;
+
+    const preparedComps = [];
+    const preparedLabels = [];
+    const ptCount = new Map();
+    const bumpPt = (x, y) => {
+      const k = `${Math.round(x)},${Math.round(y)}`;
+      ptCount.set(k, (ptCount.get(k) || 0) + 1);
+    };
+
+    let srcMinX = Infinity, srcMinY = Infinity, srcMaxX = -Infinity, srcMaxY = -Infinity;
+    const expandBounds = (minX, minY, maxX, maxY) => {
+      if (minX < srcMinX) srcMinX = minX;
+      if (minY < srcMinY) srcMinY = minY;
+      if (maxX > srcMaxX) srcMaxX = maxX;
+      if (maxY > srcMaxY) srcMaxY = maxY;
+    };
+
+    for (const w of wires) {
+      const pts = Array.isArray(w.points) ? w.points : [];
+      for (let i = 0; i < pts.length; i++) {
+        const [px, py] = pts[i];
+        expandBounds(px - 2, py - 2, px + 2, py + 2);
+        if (i > 0) {
+          bumpPt(pts[i - 1][0], pts[i - 1][1]);
+          bumpPt(px, py);
+        }
+      }
+    }
+
+    for (const c of components) {
+      const sym = S?.getSymbol?.(c.kind);
+      if (!sym) continue;
+      const pinsWorld = S.getPinsWorld(c);
+      let lMinX = -24, lMinY = -24, lMaxX = 24, lMaxY = 24;
+      for (const p of pinsWorld) {
+        bumpPt(p.x, p.y);
+        const rx = p.x - c.x;
+        const ry = p.y - c.y;
+        if (rx - 6 < lMinX) lMinX = rx - 6;
+        if (ry - 6 < lMinY) lMinY = ry - 6;
+        if (rx + 6 > lMaxX) lMaxX = rx + 6;
+        if (ry + 6 > lMaxY) lMaxY = ry + 6;
+      }
+      const vbW = Math.max(24, Math.round(lMaxX - lMinX));
+      const vbH = Math.max(24, Math.round(lMaxY - lMinY));
+      const wx = c.x + lMinX;
+      const wy = c.y + lMinY;
+      expandBounds(wx, wy, wx + vbW, wy + vbH);
+      preparedComps.push({ c, sym, lMinX, lMinY, vbW, vbH, wx, wy });
+
+      const lo = S.getLabelOffset ? S.getLabelOffset(c) : { x: 24, y: -4, anchor: "start" };
+      const topText = c.kind === "ground" ? "" : (c.kind === "net_label" ? (c.name || "NET") : c.id);
+      const valText = (c.kind === "net_label" || c.kind === "ground") ? "" : (c.value || c.model || c.subckt || "");
+
+      if (topText && !c.hideName) {
+        const pos = c.labelOffset
+          ? { x: c.labelOffset.x, y: c.labelOffset.y, anchor: "middle" }
+          : { x: lo.x, y: lo.y - 6, anchor: lo.anchor };
+        const str = String(topText);
+        const tw = Math.max(28, Math.ceil(str.length * 7.2 + 8));
+        const th = 16;
+        const lx = Math.round(c.x + pos.x - (pos.anchor === "middle" ? tw / 2 : 0));
+        const ly = Math.round(c.y + pos.y - th / 2);
+        expandBounds(lx, ly, lx + tw, ly + th);
+        preparedLabels.push({ x: lx, y: ly, w: tw, h: th, text: str, anchor: pos.anchor, spiceLabel: "name", fontSize: 11 });
+      }
+      if (valText && !c.hideValue) {
+        const pos = c.valueOffset
+          ? { x: c.valueOffset.x, y: c.valueOffset.y, anchor: "middle" }
+          : { x: lo.x, y: lo.y + 10, anchor: lo.anchor };
+        const str = String(valText);
+        const tw = Math.max(28, Math.ceil(str.length * 6.8 + 8));
+        const th = 16;
+        const lx = Math.round(c.x + pos.x - (pos.anchor === "middle" ? tw / 2 : 0));
+        const ly = Math.round(c.y + pos.y - th / 2);
+        expandBounds(lx, ly, lx + tw, ly + th);
+        preparedLabels.push({ x: lx, y: ly, w: tw, h: th, text: str, anchor: pos.anchor, spiceLabel: "value", fontSize: 10.5 });
+      }
+    }
+
+    if (!Number.isFinite(srcMinX)) return null;
+    const totalW = Math.max(40, Math.round(srcMaxX - srcMinX));
+    const totalH = Math.max(40, Math.round(srcMaxY - srcMinY));
+    const dest = this.findFreePlacementForBox(totalW, totalH, 48);
+    const dx = Math.round(dest.x - srcMinX);
+    const dy = Math.round(dest.y - srcMinY);
+
+    this.pushHistory?.();
+    const groupId = this.genId("grp");
+    const createdRefs = [];
+    const cadShapes = this.ensureBoardCadShapes();
+
+    for (const w of wires) {
+      const pts = Array.isArray(w.points) ? w.points : [];
+      if (pts.length < 2) continue;
+      const id = this.genId("cad");
+      cadShapes.push({
+        id,
+        cadKind: "polyline",
+        groupId,
+        points: pts.map(([px, py]) => [Math.round(px + dx), Math.round(py + dy)]),
+        closed: false,
+        colorId: "ink",
+        width: 2
+      });
+      createdRefs.push({ kind: "cad", id });
+    }
+
+    for (const [k, n] of ptCount.entries()) {
+      if (n < 3) continue;
+      const [jx, jy] = k.split(",").map(Number);
+      const id = this.genId("cad");
+      cadShapes.push({
+        id,
+        cadKind: "circle",
+        groupId,
+        cx: Math.round(jx + dx),
+        cy: Math.round(jy + dy),
+        r: 3.2,
+        colorId: "ink",
+        width: 3
+      });
+      createdRefs.push({ kind: "cad", id });
+    }
+
+    for (const item of preparedComps) {
+      const id = this.genId("node");
+      this.board.nodes.push({
+        id,
+        type: "spice-symbol",
+        groupId,
+        x: Math.round(item.wx + dx),
+        y: Math.round(item.wy + dy),
+        w: item.vbW,
+        h: item.vbH,
+        viewBox: `${item.lMinX} ${item.lMinY} ${item.vbW} ${item.vbH}`,
+        svgBody: item.sym.svgBody,
+        rot: item.c.rot || 0,
+        flipX: !!item.c.flipX,
+        flipY: !!item.c.flipY,
+        compKind: item.c.kind,
+        color: "neutral"
+      });
+      createdRefs.push({ kind: "node", id });
+    }
+
+    for (const lbl of preparedLabels) {
+      const id = this.genId("node");
+      this.board.nodes.push({
+        id,
+        type: "text",
+        spiceLabel: lbl.spiceLabel,
+        groupId,
+        x: Math.round(lbl.x + dx),
+        y: Math.round(lbl.y + dy),
+        w: lbl.w,
+        h: lbl.h,
+        text: lbl.text,
+        color: "neutral",
+        fontSize: lbl.fontSize,
+        textAlign: lbl.anchor === "middle" ? "center" : "left",
+        textValign: "middle"
+      });
+      createdRefs.push({ kind: "node", id });
+    }
+
+    this.selectedItems = createdRefs;
+
+    const vpEl = document.getElementById("board-viewport");
+    const vw = vpEl?.clientWidth || window.innerWidth || 1200;
+    const vh = vpEl?.clientHeight || window.innerHeight || 720;
+    const vp = this.board.viewport || (this.board.viewport = { panX: 120, panY: 80, zoom: 1 });
+    const z = vp.zoom || 1;
+    const screenMinX = dest.x * z + vp.panX;
+    const screenMinY = dest.y * z + vp.panY;
+    const screenMaxX = (dest.x + totalW) * z + vp.panX;
+    const screenMaxY = (dest.y + totalH) * z + vp.panY;
+    if (screenMinX < 20 || screenMinY < 20 || screenMaxX > vw - 20 || screenMaxY > vh - 20) {
+      vp.panX = Math.round(vw / 2 - (dest.x + totalW / 2) * z);
+      vp.panY = Math.round(vh / 2 - (dest.y + totalH / 2) * z);
+    }
+
+    this.scheduleSave?.();
+    if (document.getElementById("board-nodes")) {
+      this.renderNodesAndSvg();
+    }
+    return { groupId, count: createdRefs.length, box: { x: dest.x, y: dest.y, w: totalW, h: totalH } };
+  },
+
+  addSpiceCircuitNode(opts = {}) {
+    if (!this.board) return null;
+    this.pushHistory?.();
+    const id = "n_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+    const view = this.getViewportCenterWorld?.() || { x: 200, y: 200 };
+    const node = {
+      id,
+      type: "spice-circuit",
+      x: Math.round(view.x - 140),
+      y: Math.round(view.y - 95),
+      w: 280,
+      h: 190,
+      circuitId: opts.circuitId || "",
+      title: opts.title || "Circuito SPICE",
+      thumbnailSvg: opts.thumbnailSvg || "",
+      summaryMetrics: opts.summaryMetrics && typeof opts.summaryMetrics === "object" ? opts.summaryMetrics : {},
+      color: opts.color || "amber"
+    };
+    this.board.nodes.push(node);
+    this.setSingleSelected("node", id);
+    this.scheduleSave?.();
+    this.renderNodesAndSvg();
+    return node;
+  },
+
   beginNodeEdit(nodeId, force = false) {
     if (!force && Date.now() < (this._suppressNextNodeDblClickUntil || 0)) return;
     const node = this.board?.nodes.find(n => n.id === nodeId);
@@ -4166,7 +4547,18 @@ const BoardEditor = {
       }
       return;
     }
-    if (!node || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-loop-iter" || node.type === "cpp-loop-ret" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv") return;
+    if (node?.type === "spice-circuit") {
+      if (typeof switchTab === "function") switchTab("spice");
+      if (node.circuitId) {
+        if (window.SpiceStudio?.openCircuit) {
+          window.SpiceStudio.openCircuit(node.circuitId);
+        } else {
+          window.__pendingSpiceCircuitId = node.circuitId;
+        }
+      }
+      return;
+    }
+    if (!node || node.type === "spice-symbol" || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-loop-iter" || node.type === "cpp-loop-ret" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv") return;
     this.setSingleSelected("node", nodeId);
     this.editingNodeId = nodeId;
     this.editingFullscreen = false;
@@ -5047,3 +5439,4 @@ const BoardEditor = {
     this.renderNodesAndSvg();
   }
 };
+if (typeof window !== "undefined") window.BoardEditor = BoardEditor;

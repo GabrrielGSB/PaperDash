@@ -65,6 +65,7 @@
   async function resolveEngine(mode) {
     const m = mode || getPrefs().engineMode || "auto";
     if (m === "wasm") return { engine: "wasm", reason: "forçado pelo usuário" };
+    if (m === "ideal") return { engine: "ideal", reason: "solver ideal MNA forçado pelo usuário" };
 
     if (m.startsWith("bridge-")) {
       const label = ENGINE_LABEL[m] || m;
@@ -186,7 +187,8 @@
       extraFiles: req.extraFiles,
       timeoutMs,
       maxPoints,
-      onLog: (c) => emitLog(state, req.onLog, c)
+      onLog: (c) => emitLog(state, req.onLog, c),
+      onProgress: req.onProgress
     });
   }
 
@@ -266,6 +268,10 @@
     }
     sessions.set(req.sessionId, { req, engine: sel.engine });
     try {
+      if (sel.engine === "ideal") {
+        if (!root.SpiceEngineIdeal) throw makeError("ENGINE_MISSING", "Módulo do motor Ideal MNA não carregado.");
+        return root.SpiceEngineIdeal.run(req);
+      }
       if (sel.engine === "wasm") {
         if (!root.SpiceEngineWasm) throw makeError("ENGINE_MISSING", "Módulo do motor WASM não carregado.");
         return await runWasm(req);

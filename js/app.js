@@ -2058,6 +2058,7 @@ function renderNavigation() {
     mobile.innerHTML = html;
   }
   renderMobileMoreSheet(moreMods, isEnabled);
+  window.SpiceStudio?.updateSendBoardButtonArrow?.();
 }
 
 function renderMobileMoreSheet(moreMods, isEnabled) {
@@ -4026,12 +4027,21 @@ const SPICE_STUDIO_SCRIPTS = [
   "./js/spice/spice-raw-parser.js",
   "./js/spice/spice-templates.js",
   "./js/spice/spice-engine-wasm.js",
+  "./js/spice/spice-engine-ideal.js",
+  "./js/spice/spice-models.js",
+  "./js/spice/spice-engine-bridge.js",
   "./js/spice/spice-engine-adapter.js",
   "./js/spice/spice-netlist-editor.js",
   "./js/spice/spice-waveforms.js",
+  "./js/spice/spice-report.js",
+  "./js/spice/spice-json-io.js",
   "./js/spice/spice-symbols.js",
   "./js/spice/spice-schematic.js",
   "./js/spice/spice-netlist-gen.js",
+  "./js/spice/spice-examples-explorer.js",
+  "./js/spice/spice-model-code-editor.js",
+  "./js/spice/spice-design-editor.js",
+  "./js/spice/spice-models-explorer.js",
   "./js/spice-studio.js"
 ];
 
@@ -4065,6 +4075,7 @@ function loadScriptOnce(src) {
     document.head.appendChild(s);
   });
 }
+window.loadScriptOnce = loadScriptOnce;
 
 function loadPdfViewerModule() {
   if (typeof window.PDFViewer !== "undefined" && typeof window.pdfjsLib !== "undefined") {

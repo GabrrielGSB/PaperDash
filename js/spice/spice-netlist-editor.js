@@ -239,56 +239,6 @@
 
     container.innerHTML = `
       <div class="spice-editor-wrap">
-        <div class="spice-editor-toolbar">
-          <div class="spice-editor-toolbar-group">
-            <button type="button" data-act="format" class="spice-btn" title="Formatar espaços da netlist">Formatar</button>
-            <button type="button" data-act="comment" class="spice-btn" title="Comentar/descomentar linhas selecionadas">Comentar *</button>
-          </div>
-          <div class="spice-editor-toolbar-group">
-            <label class="spice-mini-label">Convergência</label>
-            <select data-act="preset" class="pd-select spice-preset-select">
-              <option value="standard">Analógico padrão</option>
-              <option value="power">Chaveamento / Potência</option>
-              <option value="precision">Alta precisão</option>
-            </select>
-            <button type="button" data-act="toggle-builder" class="spice-btn">Análises</button>
-          </div>
-        </div>
-
-        <div class="spice-analysis-builder hidden" data-role="builder">
-          <div class="spice-builder-row">
-            <label class="spice-check"><input type="checkbox" data-b="tran.enabled" checked> <span>.tran</span></label>
-            <input class="spice-inp" data-b="tran.tstep" value="10u" placeholder="tstep">
-            <input class="spice-inp" data-b="tran.tstop" value="5m" placeholder="tstop">
-            <input class="spice-inp" data-b="tran.tstart" value="" placeholder="tstart">
-            <input class="spice-inp" data-b="tran.tmax" value="" placeholder="tmax">
-            <label class="spice-check"><input type="checkbox" data-b="tran.uic"> <span>uic</span></label>
-          </div>
-          <div class="spice-builder-row">
-            <label class="spice-check"><input type="checkbox" data-b="ac.enabled"> <span>.ac</span></label>
-            <select class="spice-inp" data-b="ac.sweep">
-              <option value="dec">dec</option>
-              <option value="oct">oct</option>
-              <option value="lin">lin</option>
-            </select>
-            <input class="spice-inp" data-b="ac.points" value="40" placeholder="pts">
-            <input class="spice-inp" data-b="ac.fstart" value="1" placeholder="fstart">
-            <input class="spice-inp" data-b="ac.fstop" value="100k" placeholder="fstop">
-          </div>
-          <div class="spice-builder-row">
-            <label class="spice-check"><input type="checkbox" data-b="dc.enabled"> <span>.dc</span></label>
-            <input class="spice-inp" data-b="dc.source" value="V1" placeholder="fonte">
-            <input class="spice-inp" data-b="dc.start" value="0" placeholder="início">
-            <input class="spice-inp" data-b="dc.stop" value="5" placeholder="fim">
-            <input class="spice-inp" data-b="dc.step" value="0.1" placeholder="passo">
-          </div>
-          <div class="spice-builder-row">
-            <label class="spice-check"><input type="checkbox" data-b="op.enabled"> <span>.op (Ponto de operação)</span></label>
-            <button type="button" data-act="apply-builder" class="spice-btn spice-btn-primary">Aplicar na netlist</button>
-          </div>
-          <pre class="spice-builder-preview" data-role="preview"></pre>
-        </div>
-
         <div class="spice-code-area">
           <div class="spice-gutter" data-role="gutter" aria-hidden="true">1</div>
           <div class="spice-code-stack">
@@ -302,9 +252,6 @@
     const ta = container.querySelector('[data-role="textarea"]');
     const hl = container.querySelector('[data-role="highlight"]');
     const gutter = container.querySelector('[data-role="gutter"]');
-    const builder = container.querySelector('[data-role="builder"]');
-    const preview = container.querySelector('[data-role="preview"]');
-    const presetSel = container.querySelector('[data-act="preset"]');
 
     const syncHighlight = () => {
       const val = ta.value;
@@ -321,14 +268,8 @@
       gutter.scrollTop = ta.scrollTop;
     };
 
-    const syncBuilderPreview = () => {
-      const lines = buildAnalysisDirectives(builderState);
-      preview.textContent = lines.length ? lines.join("\n") : "(nenhuma diretiva selecionada)";
-    };
-
     ta.value = String(opts.value || "");
     syncHighlight();
-    syncBuilderPreview();
 
     ta.addEventListener("input", () => { syncHighlight(); onChange(ta.value); });
     ta.addEventListener("scroll", syncScroll);
@@ -344,44 +285,12 @@
       }
     });
 
-    container.querySelector('[data-act="format"]').onclick = () => {
-      ta.value = formatNetlist(ta.value);
-      syncHighlight();
-      onChange(ta.value);
-    };
-    container.querySelector('[data-act="comment"]').onclick = () => toggleCommentSelection(ta);
-    container.querySelector('[data-act="toggle-builder"]').onclick = () => {
-      builder.classList.toggle("hidden");
-      syncBuilderPreview();
-    };
-    presetSel.onchange = () => {
-      builderState.preset = presetSel.value;
-      syncBuilderPreview();
-    };
-    builder.addEventListener("input", (e) => {
-      const key = e.target?.dataset?.b;
-      if (!key) return;
-      const [sec, field] = key.split(".");
-      if (builderState[sec] && field in builderState[sec]) {
-        builderState[sec][field] = e.target.type === "checkbox" ? e.target.checked : e.target.value.trim();
-        syncBuilderPreview();
-      }
-    });
-    container.querySelector('[data-act="apply-builder"]').onclick = () => {
-      const dirs = buildAnalysisDirectives(builderState);
-      ta.value = applyDirectivesToNetlist(ta.value, dirs);
-      syncHighlight();
-      onChange(ta.value);
-    };
-
     return {
       getValue: () => ta.value,
       setValue: (v) => { ta.value = String(v || ""); syncHighlight(); },
       applyPreset: (presetId) => {
         if (!CONVERGENCE_PRESETS[presetId]) return;
         builderState.preset = presetId;
-        presetSel.value = presetId;
-        syncBuilderPreview();
         ta.value = applyDirectivesToNetlist(ta.value, buildAnalysisDirectives(builderState));
         syncHighlight();
         onChange(ta.value);

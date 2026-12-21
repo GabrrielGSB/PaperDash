@@ -101,6 +101,9 @@
             <datalist id="spice-wf-datalist" data-role="datalist"></datalist>
             <button type="button" class="spice-btn" data-act="add-expr">Adicionar</button>
           </div>
+          <div class="spice-wf-tb-group hidden" data-role="step-group">
+            <select class="pd-select" data-role="step-trace" title="Traço comparado entre os passos"></select>
+          </div>
           <div class="spice-wf-tb-group">
             <button type="button" class="spice-btn" data-act="cursors" title="Mostrar/ocultar cursores A e B">Cursores</button>
             <button type="button" class="spice-btn" data-act="fft" title="Alternar espectro FFT / THD">FFT</button>
@@ -137,6 +140,8 @@
     const emptyEl = el('[data-role="empty"]');
     const legendEl = el('[data-role="legend"]');
     const plotSel = el('[data-role="plot-sel"]');
+    const stepGroup = el('[data-role="step-group"]');
+    const stepTraceSel = el('[data-role="step-trace"]');
     const exprInp = el('[data-role="expr"]');
     const datalist = el('[data-role="datalist"]');
     const cursorInfo = el('[data-role="cursor-info"]');
@@ -145,6 +150,7 @@
     const state = {
       result: null,
       plotIdx: 0,
+      stepMode: "single", stepTrace: "", stepPalette: "gradient",
       plot: null,
       series: [],        // { id, label, unit, color, visible, dashed, rightAxis, x, y }
       xMin: 0, xMax: 1,
@@ -506,6 +512,57 @@
       drawBg(); drawTraces(); drawOverlay();
     }
 
+    /* ---------- varredura .step: sobreposição de passos ---------- */
+    function stepPlotsOf(p) {
+      const plots = state.result?.plots || [];
+      if (!p || !p.stepLabel) return [];
+      return plots.map((q, i) => ({ q, i })).filter(({ q }) => q.stepLabel && q.kind === p.kind && q.xName === p.xName);
+    }
+
+    function colorWithAlpha(c, a) {
+      const m = /^#([0-9a-f]{6})$/i.exec(c);
+      if (m) {
+        const n = parseInt(m[1], 16);
+        return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+      }
+      return c.replace(/^hsl\((.*)\)$/, `hsla($1,${a})`);
+    }
+
+    function stepColor(k, total, mode) {
+      if (mode === "default") return PALETTE[k % PALETTE.length];
+      const t = total <= 1 ? 0 : k / (total - 1);
+      return `hsl(${Math.round(220 - 220 * t)},80%,50%)`; // azul → vermelho
+    }
+
+    function loadStepOverlay(p, group) {
+      const mode = state.stepMode; // "all" | "highlight"
+      const names = [...new Set(Object.values(p.traces).map(t => t.name))];
+      if (!names.includes(state.stepTrace)) state.stepTrace = names[0];
+      stepTraceSel.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join("");
+      stepTraceSel.value = state.stepTrace;
+      datalist.innerHTML = "";
+      const series = [];
+      group.forEach(({ q, i }, k) => {
+        const t = q.traces[state.stepTrace];
+        if (!t) return;
+        const base = stepColor(k, group.length, state.stepPalette);
+        const dim = mode === "highlight" && i !== state.plotIdx;
+        const color = dim ? colorWithAlpha(base, 0.25) : base;
+        let y = t.data;
+        if (q.isComplex) {
+          y = new Float64Array(t.data.length);
+          for (let n = 0; n < y.length; n++) y[n] = 20 * Math.log10(Math.max(Math.hypot(t.data[n], t.imag ? t.imag[n] : 0), 1e-20));
+        }
+        series.push({
+          id: `${q.stepLabel}:${t.name}`, label: `${q.stepLabel} · ${q.isComplex ? "dB(" + (t.displayName || t.name) + ")" : (t.displayName || t.name)}`,
+          unit: q.isComplex ? "dB" : (t.unit || ""), color, visible: true, dashed: false, rightAxis: false, x: q.xData, y
+        });
+      });
+      state.series = series;
+      renderLegend();
+      autoFit();
+    }
+
     function loadPlot(idx) {
       const plots = state.result?.plots || [];
       const p = plots[idx];
@@ -525,6 +582,11 @@
       emptyEl.classList.add("hidden");
       state.logX = p.kind === "ac" || p.xName === "frequency";
       state.xUnit = p.xUnit || (p.kind === "tran" ? "s" : p.kind === "ac" ? "Hz" : "");
+
+      if (state.stepMode !== "single") {
+        const group = stepPlotsOf(p);
+        if (group.length > 1) return loadStepOverlay(p, group);
+      }
 
       const seen = new Set();
       const entries = Object.values(p.traces).filter(t => {
@@ -576,6 +638,9 @@
       } else {
         plotSel.classList.add("hidden");
       }
+      const stepped = plots.length > 1 && !!plots[0]?.stepLabel;
+      stepGroup.classList.toggle("hidden", !stepped);
+      if (!stepped) state.stepMode = "single";
       loadPlot(Math.min(plotIdx, Math.max(0, plots.length - 1)));
     }
 
@@ -644,6 +709,17 @@
       downloadBlob(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }), "paperdash-spice-waveforms.csv");
     }
 
+    function getPngDataUrl() {
+      const out = document.createElement("canvas");
+      out.width = state.width;
+      out.height = state.height;
+      const ctx = out.getContext("2d");
+      ctx.drawImage(cBg, 0, 0, state.width, state.height);
+      ctx.drawImage(cTr, 0, 0, state.width, state.height);
+      ctx.drawImage(cOv, 0, 0, state.width, state.height);
+      return out.toDataURL("image/png");
+    }
+
     function exportPNG() {
       const out = document.createElement("canvas");
       out.width = state.width;
@@ -653,6 +729,72 @@
       ctx.drawImage(cTr, 0, 0, state.width, state.height);
       ctx.drawImage(cOv, 0, 0, state.width, state.height);
       out.toBlob((blob) => { if (blob) downloadBlob(blob, "paperdash-spice-waveforms.png"); }, "image/png");
+    }
+
+    function getActiveMetrics() {
+      if (!state.plot) return null;
+      const U = root.SpiceUtils;
+      const kind = state.plot.kind;
+      const traces = [];
+      for (const s of state.series) {
+        const entry = {
+          label: s.label,
+          unit: s.unit || "",
+          rms: null,
+          avg: null,
+          min: null,
+          max: null,
+          pkPk: null,
+          freq: null,
+          fc: null,
+          thd: null
+        };
+        if (U && typeof U.computeSignalStats === "function" && s.x?.length) {
+          const st = U.computeSignalStats(s.x, s.y, state.xMin, state.xMax);
+          if (st) {
+            entry.rms = st.rms;
+            entry.avg = st.avg;
+            entry.min = st.min;
+            entry.max = st.max;
+            entry.pkPk = st.pkPk;
+            entry.freq = st.crossingFreq;
+          }
+        }
+        if (kind === "tran" && U && typeof U.computeFFT === "function" && s.x?.length >= 16) {
+          try {
+            const fft = U.computeFFT(s.x, s.y, state.xMin, state.xMax, 2048);
+            if (fft) {
+              if (Number.isFinite(fft.fundamentalFreq) && fft.fundamentalFreq > 0) entry.freq = fft.fundamentalFreq;
+              if (Number.isFinite(fft.thdPercent)) entry.thd = fft.thdPercent;
+              else if (Number.isFinite(fft.thd)) entry.thd = fft.thd;
+            }
+          } catch (e) { /* ignore fft error on non-periodic traces */ }
+        }
+        if (kind === "ac" && /dB|\(dB\)/i.test(s.label) && s.x?.length >= 2) {
+          let ref = -Infinity;
+          for (let i = 0; i < s.y.length; i++) if (Number.isFinite(s.y[i]) && s.y[i] > ref) ref = s.y[i];
+          if (Number.isFinite(ref)) {
+            const target = ref - 3;
+            for (let i = 1; i < s.y.length; i++) {
+              const y0 = s.y[i - 1], y1 = s.y[i];
+              if (y0 >= target && y1 <= target && y0 !== y1) {
+                const frac = (target - y0) / (y1 - y0);
+                entry.fc = s.x[i - 1] + frac * (s.x[i] - s.x[i - 1]);
+                break;
+              }
+            }
+          }
+        }
+        traces.push(entry);
+      }
+      return {
+        plotName: state.plot.plotName || "",
+        kind,
+        xMin: state.xMin,
+        xMax: state.xMax,
+        xUnit: state.xUnit || "",
+        traces
+      };
     }
 
     function getSnapshot(maxPts = 400) {
@@ -670,6 +812,7 @@
 
     // Eventos de interação
     plotSel.onchange = () => loadPlot(parseInt(plotSel.value, 10));
+    stepTraceSel.onchange = () => { state.stepTrace = stepTraceSel.value; loadPlot(state.plotIdx); };
     el('[data-act="add-expr"]').onclick = () => addExpression(exprInp.value);
     exprInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addExpression(exprInp.value); } };
     el('[data-act="cursors"]').onclick = () => { state.showCursors = !state.showCursors; drawOverlay(); };
@@ -757,7 +900,7 @@
     resize();
 
     return {
-      setResult, resize, autoFit, exportCSV, exportPNG, getSnapshot,
+      setResult, resize, autoFit, exportCSV, exportPNG, getPngDataUrl, getActiveMetrics, getSnapshot,
       destroy: () => ro.disconnect()
     };
   }

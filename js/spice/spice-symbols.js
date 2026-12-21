@@ -10,7 +10,7 @@
   const GRID = 20;
 
   function snapToGrid(v) {
-    return Math.round(v / GRID) * GRID;
+    return (Math.round(v / GRID) * GRID) || 0;
   }
 
   // Transformação afim única — usada TANTO para desenhar quanto para extrair o netlist.
@@ -198,6 +198,22 @@
       fields: ["name"],
       currentHint: null,
       svgBody: `<path d="M0 0 V-10 L-8 -18 H8 L0 -10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>`
+    },
+    sim_control: {
+      kind: "sim_control", label: "Controle de Simulação", prefix: "SIM", category: "Controle",
+      pins: [],
+      defaults: {
+        analysisType: "tran",
+        tstep: "10u", tstop: "5m", tstart: "", tmax: "", uic: false,
+        acSweep: "dec", acPoints: "40", fstart: "1", fstop: "100k",
+        dcSource: "V1", dcStart: "0", dcStop: "5", dcStep: "0.1",
+        convergence: "standard", customOptions: "", extraDirectives: ""
+      },
+      fields: ["analysisType"],
+      currentHint: null,
+      svgBody: `<rect x="-24" y="-20" width="48" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="0" cy="0" r="11" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M0 -7 V0 L5 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
     }
   };
 
@@ -216,7 +232,15 @@
 
   // Posição de rótulos sem deixar texto de cabeça para baixo em 180°/270°
   function getLabelOffset(comp) {
+    const sym = getSymbol(comp.kind);
     const r = ((comp.rot || 0) % 360 + 360) % 360;
+    if (sym && sym.labelOffset && Number.isFinite(Number(sym.labelOffset.x)) && Number.isFinite(Number(sym.labelOffset.y)) && r !== 90 && r !== 270) {
+      return {
+        x: Number(sym.labelOffset.x),
+        y: Number(sym.labelOffset.y),
+        anchor: sym.labelOffset.anchor || "start"
+      };
+    }
     if (r === 90 || r === 270) return { x: 0, y: -26, anchor: "middle" };
     return { x: 24, y: -4, anchor: "start" };
   }
@@ -227,7 +251,166 @@
     }));
   }
 
-  const api = { GRID, SYMBOLS, snapToGrid, pinToWorld, getSymbol, getPinsWorld, getLabelOffset, listPalette };
+  function escapeSvgText(s) {
+    return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  const VALID_PORT_ROLES = new Set(["input", "output", "config"]);
+
+  function normalizePortEntry(p, fallbackIdx) {
+    const name = String(typeof p === "string" ? p : (p?.name || `P${fallbackIdx + 1}`)).trim() || `P${fallbackIdx + 1}`;
+    const role = (p && typeof p === "object" && VALID_PORT_ROLES.has(p.role)) ? p.role : "input";
+    const order = (p && typeof p === "object" && Number.isFinite(Number(p.order))) ? Number(p.order) : fallbackIdx;
+    const x = (p && typeof p === "object" && Number.isFinite(Number(p.x))) ? snapToGrid(Number(p.x)) : 0;
+    const y = (p && typeof p === "object" && Number.isFinite(Number(p.y))) ? snapToGrid(Number(p.y)) : 0;
+    const entry = { name, role, order, x, y };
+    if (p && typeof p === "object" && p.defaultValue !== undefined && p.defaultValue !== "") {
+      entry.defaultValue = String(p.defaultValue);
+    }
+    return entry;
+  }
+
+  function registerCustomSymbol(opts = {}) {
+    const {
+      name,
+      pins,
+      ports,
+      subcktDef,
+      modelDef,
+      modelName,
+      spiceKind,
+      category,
+      prefix,
+      label,
+      kind: requestedKind,
+      svgBody: customSvgBody,
+      labelOffset,
+      valueOffset,
+      fromModelsExplorer
+    } = opts;
+
+    const safeName = String(name || modelName || "SUBCKT").replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "") || "SUBCKT";
+    const resolvedSpiceKind = spiceKind === "model" ? "model" : "subckt";
+    const resolvedKind = requestedKind
+      ? String(requestedKind)
+      : (resolvedSpiceKind === "model" ? `model_${safeName.toLowerCase()}` : `subckt_${safeName.toLowerCase()}`);
+    const resolvedPrefix = prefix !== undefined
+      ? String(prefix)
+      : (resolvedSpiceKind === "model" ? "D" : "X");
+    const resolvedCategory = String(category || "Subcircuitos").trim() || "Subcircuitos";
+
+    let symPins = [];
+    let finalSvgBody = "";
+
+    const rawPorts = Array.isArray(ports) && ports.length
+      ? ports
+      : (Array.isArray(pins) && pins.length && typeof pins[0] === "object" && pins[0] !== null && ("x" in pins[0] || "y" in pins[0])
+        ? pins
+        : null);
+
+    if (rawPorts) {
+      symPins = rawPorts
+        .map((p, idx) => normalizePortEntry(p, idx))
+        .sort((a, b) => a.order - b.order)
+        .map((p, idx) => ({ ...p, order: idx }));
+      finalSvgBody = (typeof customSvgBody === "string" && customSvgBody.trim())
+        ? customSvgBody
+        : `<rect x="-24" y="-20" width="48" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>`;
+    } else {
+      const pinNames = Array.isArray(pins) && pins.length
+        ? pins.map(p => String(typeof p === "string" ? p : p.name).trim()).filter(Boolean)
+        : ["IN", "OUT"];
+
+      const half = Math.ceil(pinNames.length / 2);
+      const leftPins = pinNames.slice(0, half);
+      const rightPins = pinNames.slice(half);
+      const maxSide = Math.max(leftPins.length, rightPins.length, 1);
+      const bodyHalfH = Math.max(GRID, Math.ceil((maxSide * GRID) / 2 / GRID) * GRID);
+      const bodyHalfW = GRID * 2; // 40px
+      const pinLead = GRID;       // 20px -> pin x = ±60 (múltiplo de GRID)
+
+      const pinSvg = [];
+      let orderIdx = 0;
+
+      leftPins.forEach((pName, i) => {
+        const yOffset = Math.round(((i - (leftPins.length - 1) / 2) * GRID));
+        const ySnap = Math.round(yOffset / GRID) * GRID || 0;
+        symPins.push({ name: pName, x: -(bodyHalfW + pinLead), y: ySnap, role: "input", order: orderIdx++ });
+        pinSvg.push(`<line x1="${-(bodyHalfW + pinLead)}" y1="${ySnap}" x2="${-bodyHalfW}" y2="${ySnap}" stroke="currentColor" stroke-width="2"/>`);
+        pinSvg.push(`<text x="${-bodyHalfW + 5}" y="${ySnap + 3}" font-size="9" fill="currentColor" font-family="monospace">${escapeSvgText(pName)}</text>`);
+      });
+
+      rightPins.forEach((pName, i) => {
+        const yOffset = Math.round(((i - (rightPins.length - 1) / 2) * GRID));
+        const ySnap = Math.round(yOffset / GRID) * GRID || 0;
+        symPins.push({ name: pName, x: bodyHalfW + pinLead, y: ySnap, role: "output", order: orderIdx++ });
+        pinSvg.push(`<line x1="${bodyHalfW}" y1="${ySnap}" x2="${bodyHalfW + pinLead}" y2="${ySnap}" stroke="currentColor" stroke-width="2"/>`);
+        pinSvg.push(`<text x="${bodyHalfW - 5}" y="${ySnap + 3}" font-size="9" text-anchor="end" fill="currentColor" font-family="monospace">${escapeSvgText(pName)}</text>`);
+      });
+
+      finalSvgBody = (typeof customSvgBody === "string" && customSvgBody.trim())
+        ? customSvgBody
+        : [
+          `<rect x="${-bodyHalfW}" y="${-bodyHalfH}" width="${bodyHalfW * 2}" height="${bodyHalfH * 2}" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>`,
+          `<text x="0" y="${-bodyHalfH - 6}" font-size="10" text-anchor="middle" fill="currentColor" font-weight="600">${escapeSvgText(safeName)}</text>`,
+          ...pinSvg
+        ].join("");
+    }
+
+    const effectiveModelName = String(modelName || safeName);
+    const def = {
+      kind: resolvedKind,
+      label: String(label || safeName),
+      prefix: resolvedPrefix,
+      category: resolvedCategory,
+      isCustom: true,
+      fromModelsExplorer: !!fromModelsExplorer,
+      spiceKind: resolvedSpiceKind,
+      modelName: effectiveModelName,
+      subcktName: resolvedSpiceKind === "subckt" ? effectiveModelName : undefined,
+      subcktDef: resolvedSpiceKind === "subckt" ? String(subcktDef || modelDef || "").trim() : "",
+      modelDef: String(modelDef || subcktDef || "").trim(),
+      pins: symPins,
+      ports: symPins,
+      defaults: resolvedSpiceKind === "model"
+        ? { model: effectiveModelName }
+        : { subckt: effectiveModelName },
+      fields: resolvedSpiceKind === "model" ? ["model"] : ["subckt"],
+      currentHint: null,
+      labelOffset: labelOffset ? { x: Number(labelOffset.x) || 0, y: Number(labelOffset.y) || 0, anchor: labelOffset.anchor || "start" } : null,
+      valueOffset: valueOffset ? { x: Number(valueOffset.x) || 0, y: Number(valueOffset.y) || 0, anchor: valueOffset.anchor || "start" } : null,
+      svgBody: finalSvgBody
+    };
+    SYMBOLS[resolvedKind] = def;
+    return def;
+  }
+
+  function unregisterCustomSymbol(kind) {
+    const sym = SYMBOLS[kind];
+    if (!sym || !sym.isCustom) return false;
+    delete SYMBOLS[kind];
+    return true;
+  }
+
+  function clearExplorerSymbols() {
+    let removed = 0;
+    for (const [k, sym] of Object.entries(SYMBOLS)) {
+      if (sym && sym.isCustom && sym.fromModelsExplorer) {
+        delete SYMBOLS[k];
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  function listCustomSymbols() {
+    return Object.values(SYMBOLS).filter(s => s.isCustom);
+  }
+
+  const api = {
+    GRID, SYMBOLS, snapToGrid, pinToWorld, getSymbol, getPinsWorld, getLabelOffset,
+    listPalette, registerCustomSymbol, unregisterCustomSymbol, clearExplorerSymbols, listCustomSymbols
+  };
   root.SpiceSymbols = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

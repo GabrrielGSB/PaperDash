@@ -2392,7 +2392,7 @@ var a = "\n* Copyright 2022 GlobalFoundries PDK Authors\n*\n* Licensed under the
 					try {
 						this.dataRaw = r.FS?.readFile("out.raw") ?? /* @__PURE__ */ new Uint8Array(), this.results = i(this.dataRaw), this.results = i(this.dataRaw), this.outputEvent(this.output), this.runPromiseResolve &&= (this.runPromiseResolve(this.results), null);
 					} catch (e) {
-						this.log_debug(e);
+						this.log_debug(e), this.runPromiseResolve &&= (this.runPromiseResolve(this.results || {}), null);
 					}
 					this.log_debug("output completed");
 				}

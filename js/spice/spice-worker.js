@@ -92,11 +92,15 @@ async function handleRun(msg) {
   const t0 = performance.now();
   try {
     if (typeof netlist !== "string" || !netlist.trim()) throw new Error("Netlist vazia.");
+    if (!sim || freshInstance) {
+      post({ type: "progress", id, phase: "wasm-init", detail: "Iniciando ngspice WASM (~10 MB)..." });
+    }
     const s = await ensureSim(!!freshInstance);
     const FS = getFS();
     writeExtraFiles(FS, extraFiles);
     if (FS) safeUnlink(FS, "out.raw");
 
+    post({ type: "progress", id, phase: "simulating", detail: "Executando simulação no ngspice WASM..." });
     s.setNetList(netlist);
     const engineResult = await s.runSim();
 
