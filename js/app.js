@@ -1522,7 +1522,8 @@ async function restoreBackupPayload(parsed, options = {}) {
       updated_at: parsed.kanban.updated_at || new Date().toISOString(),
       labels: Array.isArray(parsed.kanban.labels) ? parsed.kanban.labels : [],
       lists: Array.isArray(parsed.kanban.lists) ? parsed.kanban.lists : [],
-      cards: Array.isArray(parsed.kanban.cards) ? parsed.kanban.cards : []
+      cards: Array.isArray(parsed.kanban.cards) ? parsed.kanban.cards : [],
+      ...(Array.isArray(parsed.kanban.coverPalette) ? { coverPalette: parsed.kanban.coverPalette } : {})
     };
     APP.kanbanMemory[boardId] = kanbanRecord;
     if (DB.available) {

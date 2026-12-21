@@ -237,7 +237,7 @@
         <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
         <div id="app-version-badge"
           class="sidebar-label px-3 pt-2 text-[11px] font-mono text-slate-600 dark:text-slate-300 select-none">
-          versão: 1.6.3
+          versão: 1.7.2
         </div>
       </div>
     </aside>
@@ -1283,7 +1283,7 @@
         class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
         <div class="min-w-0 space-y-1">
           <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Cartão do Quadro</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Edite título, lista, etiquetas, checklist, descrição
+          <p class="text-xs text-slate-500 dark:text-slate-400">Edite título, etiquetas, checklist, descrição
             (Markdown + LaTeX) e vínculo com o artigo.</p>
         </div>
         <button onclick="closeModal('kanban-card-modal')" aria-label="Fechar cartão"
@@ -1302,68 +1302,52 @@
             class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div class="flex gap-2">
-            <div class="space-y-1.5 flex-1 min-w-0">
-              <label for="kanban-card-list-select"
-                class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Lista</label>
-              <select id="kanban-card-list-select" onchange="KanbanBoard.onModalListChange()"
-                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
-            </div>
-            <div class="space-y-1.5 shrink-0">
-              <label for="kanban-card-pos-select"
-                class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Posição</label>
-              <select id="kanban-card-pos-select"
-                class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
-            </div>
-          </div>
+        <div id="kanban-card-meta-row" class="kb-card-meta-row"></div>
 
-          <div class="grid grid-cols-2 gap-2">
-            <div class="space-y-1.5">
-              <label for="kanban-card-priority-select"
-                class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Prioridade</label>
-              <select id="kanban-card-priority-select"
-                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500">
-                <option value="none">Nenhuma</option>
-                <option value="low">Baixa</option>
-                <option value="medium">Média</option>
-                <option value="high">Alta</option>
-              </select>
-            </div>
-
-            <div class="space-y-1.5">
-              <label for="kanban-card-due-input"
-                class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Prazo</label>
-              <input id="kanban-card-due-input" type="date"
-                class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
-            </div>
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
+        <div id="kanban-card-cover-field" class="space-y-1.5">
           <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Capa do
             cartão</span>
-          <div id="kanban-card-cover-picker" class="flex flex-wrap items-center gap-2"></div>
+          <div id="kanban-card-cover-picker" class="kanban-cover-picker"></div>
         </div>
 
         <div
           class="space-y-2 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
-          <span
-            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Etiquetas</span>
+          <div class="kanban-labels-head">
+            <span
+              class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Etiquetas</span>
+            <button id="kanban-new-label-toggle" type="button"
+              onclick="KanbanBoard.toggleNewLabelComposer()"
+              aria-expanded="false" aria-controls="kanban-new-label-wrap"
+              title="Nova etiqueta" aria-label="Nova etiqueta"
+              class="kanban-new-label-toggle">
+              <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
+          </div>
           <div id="kanban-card-labels-picker" class="flex flex-wrap items-center gap-1.5"></div>
-          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
-            <input id="kanban-new-label-name" type="text" placeholder="Nova etiqueta..."
-              onkeydown="if(event.key==='Enter'){event.preventDefault(); KanbanBoard.createBoardLabel();}"
-              class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
-            <select id="kanban-new-label-color"
-              class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 outline-none"></select>
-            <button type="button" onclick="KanbanBoard.createBoardLabel()"
-              class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">+
-              Criar</button>
+          <div id="kanban-new-label-wrap" class="kanban-new-label-wrap is-collapsed">
+            <div class="kanban-new-label-inner">
+              <div class="kanban-new-label border-t border-slate-200/80 dark:border-slate-800">
+                <input id="kanban-new-label-name" type="text" placeholder="Nova etiqueta..."
+                  onkeydown="if(event.key==='Enter'){event.preventDefault(); KanbanBoard.createBoardLabel();}"
+                  class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+                <button id="kanban-new-label-color-btn" type="button"
+                  onclick="KanbanBoard.openNewLabelColorPicker(event)"
+                  title="Cor da etiqueta" aria-label="Cor da etiqueta"
+                  class="kanban-cover-btn is-custom kanban-new-label-color-btn">
+                  <svg fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                  </svg>
+                </button>
+                <button type="button" onclick="KanbanBoard.createBoardLabel()"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">Criar</button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="space-y-1.5">
+        <div id="kanban-card-ref-field" class="space-y-1.5">
           <label for="kanban-card-ref-select"
             class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Vínculo com o
             artigo (opcional)</label>

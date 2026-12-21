@@ -157,13 +157,21 @@ console.log(saudacao("Pesquisador"));
       .replace(/'/g, "&#39;");
   }
 
-  function createDoc(title, content, folder = "Geral") {
+  function createFolderObj(name, parentId = null) {
+    return {
+      id: `mdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: String(name || "Nova pasta").trim() || "Nova pasta",
+      parentId: parentId ?? null
+    };
+  }
+
+  function createDoc(title, content, parentId = null) {
     const now = Date.now();
     return {
       id: `md-${now}-${Math.random().toString(36).slice(2, 6)}`,
       title: title || "Sem título.md",
       content: content ?? "",
-      folder: folder || "Geral",
+      parentId: parentId ?? null,
       tags: [],
       createdAt: now,
       updatedAt: now,
@@ -178,40 +186,101 @@ console.log(saudacao("Pesquisador"));
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.docs) && parsed.docs.length > 0) {
           const migratedWrap = parsed.wrapV2Applied ? !!parsed.wordWrap : true;
+          const migratedFormatBar = parsed.formatDefaultV2Applied ? !!parsed.formatBarOpen : false;
+
+          let folders = [];
+          let docs = parsed.docs.map(d => ({ ...d }));
+
+          if (!Array.isArray(parsed.folders) || !parsed.foldersV2Applied) {
+            folders = Array.isArray(parsed.folders) ? parsed.folders.map(f => ({ ...f })) : [];
+            const rootByLower = new Map();
+            folders.forEach(f => {
+              if ((f.parentId ?? null) === null) {
+                rootByLower.set(String(f.name || "").trim().toLowerCase(), f);
+              }
+            });
+            const folderIds = new Set(folders.map(f => f.id));
+
+            docs.forEach(d => {
+              if (d.parentId !== undefined) {
+                if (d.parentId !== null && !folderIds.has(d.parentId)) {
+                  d.parentId = null;
+                }
+                return;
+              }
+              const fName = String(d.folder || "").trim();
+              if (!fName) {
+                d.parentId = null;
+                return;
+              }
+              const key = fName.toLowerCase();
+              let folder = rootByLower.get(key);
+              if (!folder) {
+                folder = createFolderObj(fName, null);
+                folders.push(folder);
+                folderIds.add(folder.id);
+                rootByLower.set(key, folder);
+              }
+              d.parentId = folder.id;
+            });
+          } else {
+            folders = parsed.folders.map(f => ({
+              id: f.id,
+              name: String(f.name || "Nova pasta").trim() || "Nova pasta",
+              parentId: f.parentId ?? null
+            }));
+            const folderIds = new Set(folders.map(f => f.id));
+            folders.forEach(f => {
+              if (f.parentId !== null && !folderIds.has(f.parentId)) {
+                f.parentId = null;
+              }
+            });
+            docs.forEach(d => {
+              if (d.parentId === undefined) {
+                d.parentId = null;
+              } else if (d.parentId !== null && !folderIds.has(d.parentId)) {
+                d.parentId = null;
+              }
+            });
+          }
+
           return {
-            docs: parsed.docs,
-            activeDocId: parsed.activeDocId || parsed.docs[0].id,
+            docs,
+            folders,
+            foldersV2Applied: true,
+            activeDocId: parsed.activeDocId && docs.some(d => d.id === parsed.activeDocId)
+              ? parsed.activeDocId
+              : docs[0].id,
             viewMode: parsed.viewMode || "split",
-            sidebarOpen: parsed.sidebarOpen !== undefined ? !!parsed.sidebarOpen : true,
             tocOpen: !!parsed.tocOpen,
             wordWrap: migratedWrap,
             wrapV2Applied: true,
-            formatBarOpen: parsed.formatBarOpen !== undefined ? !!parsed.formatBarOpen : true,
+            formatBarOpen: migratedFormatBar,
+            formatDefaultV2Applied: true,
             syncScroll: parsed.syncScroll !== undefined ? !!parsed.syncScroll : true,
-            splitRatio: typeof parsed.splitRatio === "number" ? Math.min(80, Math.max(20, parsed.splitRatio)) : 50,
-            folderFilter: parsed.folderFilter || "ALL",
-            searchQuery: parsed.searchQuery || ""
+            splitRatio: typeof parsed.splitRatio === "number" ? Math.min(80, Math.max(20, parsed.splitRatio)) : 50
           };
         }
       }
     } catch (_) {
       // fallback para estado inicial
     }
-    const welcome = createDoc("Bem-vindo.md", DEFAULT_WELCOME_MD, "Geral");
+    const geral = { id: "mdf-geral", name: "Geral", parentId: null };
+    const welcome = createDoc("Bem-vindo.md", DEFAULT_WELCOME_MD, geral.id);
     welcome.isPinned = true;
     return {
       docs: [welcome],
+      folders: [geral],
+      foldersV2Applied: true,
       activeDocId: welcome.id,
       viewMode: "split",
-      sidebarOpen: true,
       tocOpen: false,
       wordWrap: true,
       wrapV2Applied: true,
-      formatBarOpen: true,
+      formatBarOpen: false,
+      formatDefaultV2Applied: true,
       syncScroll: true,
-      splitRatio: 50,
-      folderFilter: "ALL",
-      searchQuery: ""
+      splitRatio: 50
     };
   }
 
@@ -224,14 +293,44 @@ console.log(saudacao("Pesquisador"));
     "{": "}"
   };
 
+  function explorerFolderSvg() {
+    return `<svg class="md-studio-ex-icon-svg" viewBox="0 0 64 52" aria-hidden="true">
+      <path d="M4 10a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v26a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#65a30d"/>
+      <path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#84cc16"/>
+      <rect x="4" y="17" width="56" height="4" rx="2" fill="#a3e635" fill-opacity="0.55"/>
+      <path d="M23 27h18M23 32h14M23 37h10" stroke="#365314" stroke-opacity="0.45" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  function explorerDocSvg() {
+    return `<svg class="md-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
+      <path d="M10 4h24l14 14v38a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M34 4v10a4 4 0 0 0 4 4h10" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M14 24h20M14 51h28" stroke="#cbd5e1" stroke-width="2.4" stroke-linecap="round"/>
+      <rect x="10" y="29" width="36" height="17" rx="4" fill="#4f46e5"/>
+      <text x="28" y="41.5" text-anchor="middle" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" font-weight="800" letter-spacing="0.6">MD</text>
+    </svg>`;
+  }
+
   const MarkdownStudio = {
     state: loadState(),
-    filesMenuOpen: false,
+    configMenuOpen: false,
     findOpen: false,
     findQuery: "",
     replaceQuery: "",
     findMatches: [],
     findIndex: -1,
+    explorer: {
+      open: false,
+      currentFolderId: null,
+      selected: null,   // { kind: "folder"|"doc", id }
+      renaming: null,   // { kind: "folder"|"doc", id }
+      dragging: null,   // { kind: "folder"|"doc", id }
+      ctxOpenedAt: 0,
+      suppressClickUntil: 0,
+      winStyle: null    // { left, top, width, height }
+    },
+    _lastViewPointerType: "mouse",
     _saveTimer: null,
     _previewTimer: null,
     _scrollSyncLock: null,
@@ -287,115 +386,188 @@ console.log(saudacao("Pesquisador"));
       }
     },
 
-    getFolders() {
-      const set = new Set(["Geral"]);
-      this.state.docs.forEach(d => {
-        if (d.folder && d.folder.trim()) set.add(d.folder.trim());
-      });
-      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    getFolderById(id) {
+      if (!id) return null;
+      return (this.state.folders || []).find(f => f.id === id) || null;
     },
 
-    getFilteredDocs() {
-      const q = (this.state.searchQuery || "").trim().toLowerCase();
-      const folder = this.state.folderFilter || "ALL";
-      return this.state.docs
-        .filter(d => {
-          if (folder !== "ALL" && (d.folder || "Geral") !== folder) return false;
-          if (!q) return true;
-          return (
-            (d.title || "").toLowerCase().includes(q) ||
-            (d.content || "").toLowerCase().includes(q) ||
-            (d.folder || "").toLowerCase().includes(q)
-          );
-        })
-        .sort((a, b) => {
-          if (!!a.isPinned !== !!b.isPinned) return a.isPinned ? -1 : 1;
-          return (b.updatedAt || 0) - (a.updatedAt || 0);
-        });
+    getDocById(id) {
+      if (!id) return null;
+      return (this.state.docs || []).find(d => d.id === id) || null;
+    },
+
+    getItemName(kind, item) {
+      if (!item) return "";
+      return kind === "folder" ? String(item.name || "") : this.stripMdExt(item.title || "");
+    },
+
+    compareNames(a, b) {
+      return String(a || "").localeCompare(String(b || ""), "pt-BR", { sensitivity: "base" });
+    },
+
+    getSubfolders(parentId) {
+      const pid = parentId ?? null;
+      return (this.state.folders || [])
+        .filter(f => (f.parentId ?? null) === pid)
+        .sort((a, b) => this.compareNames(a.name, b.name));
+    },
+
+    getDocsInFolder(parentId) {
+      const pid = parentId ?? null;
+      return (this.state.docs || [])
+        .filter(d => (d.parentId ?? null) === pid)
+        .sort((a, b) => this.compareNames(this.stripMdExt(a.title), this.stripMdExt(b.title)));
+    },
+
+    getBreadcrumbs(folderId) {
+      const crumbs = [{ id: null, name: "Documentos" }];
+      const chain = [];
+      let cur = folderId ? this.getFolderById(folderId) : null;
+      const seen = new Set();
+      while (cur && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        chain.unshift({ id: cur.id, name: cur.name });
+        cur = cur.parentId ? this.getFolderById(cur.parentId) : null;
+      }
+      return crumbs.concat(chain);
+    },
+
+    isDescendantFolder(candidateParentId, folderId) {
+      let cur = candidateParentId ?? null;
+      const seen = new Set();
+      while (cur !== null && cur !== undefined && !seen.has(cur)) {
+        if (cur === folderId) return true;
+        seen.add(cur);
+        const f = this.getFolderById(cur);
+        cur = f ? (f.parentId ?? null) : null;
+      }
+      return false;
+    },
+
+    uniqueItemName(kind, parentId, base) {
+      const siblings = (kind === "folder" ? this.getSubfolders(parentId) : this.getDocsInFolder(parentId))
+        .map(item => this.getItemName(kind, item).toLowerCase());
+      const cleanBase = String(base || (kind === "folder" ? "Nova pasta" : "Sem título")).trim()
+        || (kind === "folder" ? "Nova pasta" : "Sem título");
+      if (!siblings.includes(cleanBase.toLowerCase())) return cleanBase;
+      let n = 2;
+      while (siblings.includes(`${cleanBase} (${n})`.toLowerCase())) n++;
+      return `${cleanBase} (${n})`;
     },
 
     selectDoc(docId) {
-      if (this.state.activeDocId === docId) {
-        this.closeFilesMenu();
-        return;
-      }
-      this.filesMenuOpen = false;
+      if (this.state.activeDocId === docId) return;
       this.saveNow();
       this.state.activeDocId = docId;
       this.saveNow();
       this.renderWorkspace();
     },
 
-    createNewDoc() {
-      const num = this.state.docs.length + 1;
-      const folder = this.state.folderFilter !== "ALL" ? this.state.folderFilter : "Geral";
-      const doc = createDoc(`Nota-${num}.md`, `# Nota ${num}\n\n`, folder);
-      this.state.docs.unshift(doc);
-      this.state.activeDocId = doc.id;
-      this.filesMenuOpen = false;
+    createNewDoc(parentId) {
+      const dest = parentId !== undefined ? (parentId ?? null) : (this.explorer.currentFolderId ?? null);
+      const baseName = this.uniqueItemName("doc", dest, "Sem título");
+      const doc = createDoc(`${baseName}.md`, `# ${baseName}\n\nComece a escrever…\n`, dest);
+      this.state.docs.push(doc);
       this.saveNow();
-      this.renderWorkspace();
-      requestAnimationFrame(() => {
-        const ta = document.getElementById("md-studio-textarea");
-        if (ta) {
-          ta.focus();
-          ta.setSelectionRange(ta.value.length, ta.value.length);
+      this.explorer.selected = { kind: "doc", id: doc.id };
+      this.explorer.renaming = { kind: "doc", id: doc.id };
+      if (this.explorer.open) {
+        this.renderExplorer();
+      } else {
+        this.state.activeDocId = doc.id;
+        this.saveNow();
+        this.renderWorkspace();
+      }
+    },
+
+    createNewFolder(parentId) {
+      const dest = parentId !== undefined ? (parentId ?? null) : (this.explorer.currentFolderId ?? null);
+      const name = this.uniqueItemName("folder", dest, "Nova pasta");
+      const folder = createFolderObj(name, dest);
+      this.state.folders.push(folder);
+      this.saveNow();
+      this.explorer.selected = { kind: "folder", id: folder.id };
+      this.explorer.renaming = { kind: "folder", id: folder.id };
+      this.renderExplorer();
+    },
+
+    deleteItem(kind, id) {
+      const item = kind === "folder" ? this.getFolderById(id) : this.getDocById(id);
+      if (!item) return;
+      const label = kind === "folder" ? item.name : this.stripMdExt(item.title);
+      let activeDeleted = false;
+
+      if (kind === "doc") {
+        activeDeleted = id === this.state.activeDocId;
+        this.state.docs = this.state.docs.filter(d => d.id !== id);
+      } else {
+        const toRemove = new Set([id]);
+        let added = true;
+        while (added) {
+          added = false;
+          this.state.folders.forEach(f => {
+            if (!toRemove.has(f.id) && toRemove.has(f.parentId)) {
+              toRemove.add(f.id);
+              added = true;
+            }
+          });
         }
-      });
-    },
+        const activeDoc = this.getActiveDoc();
+        activeDeleted = !!(activeDoc && activeDoc.parentId && toRemove.has(activeDoc.parentId));
+        this.state.folders = this.state.folders.filter(f => !toRemove.has(f.id));
+        this.state.docs = this.state.docs.filter(d => !(d.parentId && toRemove.has(d.parentId)));
+        if (this.explorer.currentFolderId && toRemove.has(this.explorer.currentFolderId)) {
+          this.explorer.currentFolderId = null;
+        }
+      }
 
-    togglePinDoc(docId, ev) {
-      if (ev) ev.stopPropagation();
-      const doc = this.state.docs.find(d => d.id === docId);
-      if (!doc) return;
-      doc.isPinned = !doc.isPinned;
-      this.saveNow();
-      this.renderDocList();
-    },
+      this.explorer.selected = null;
+      this.explorer.renaming = null;
 
-    renameDoc(docId, ev) {
-      if (ev) ev.stopPropagation();
-      const doc = this.state.docs.find(d => d.id === docId);
-      if (!doc) return;
-      const next = window.prompt("Novo nome do documento:", doc.title || "Sem título.md");
-      if (next === null) return;
-      const cleaned = next.trim() || "Sem título.md";
-      doc.title = cleaned.endsWith(".md") || cleaned.endsWith(".markdown") || cleaned.endsWith(".txt") ? cleaned : `${cleaned}.md`;
-      doc.updatedAt = Date.now();
-      this.saveNow();
-      this.renderDocList();
-      const titleInput = document.getElementById("md-studio-title-input");
-      if (titleInput && this.state.activeDocId === docId) titleInput.value = this.stripMdExt(doc.title);
-    },
+      if (this.state.docs.length === 0) {
+        const fallback = createDoc("Sem título.md", "# Sem título\n\nComece a escrever…\n", null);
+        this.state.docs.push(fallback);
+        this.state.activeDocId = fallback.id;
+        activeDeleted = true;
+      } else if (activeDeleted) {
+        this.state.activeDocId = this.state.docs[0].id;
+      }
 
-    duplicateDoc(docId, ev) {
-      if (ev) ev.stopPropagation();
-      const src = this.state.docs.find(d => d.id === docId);
-      if (!src) return;
-      const base = (src.title || "Documento.md").replace(/\.(md|markdown|txt)$/i, "");
-      const copy = createDoc(`${base} (cópia).md`, src.content, src.folder);
-      this.state.docs.unshift(copy);
-      this.state.activeDocId = copy.id;
       this.saveNow();
-      this.renderWorkspace();
-      if (typeof showToast === "function") showToast("Documento duplicado.", "success");
+      if (activeDeleted) {
+        this.renderWorkspace();
+      } else {
+        this.renderExplorer();
+      }
+      if (typeof showToast === "function") {
+        showToast(kind === "folder" ? `Pasta "${label}" excluída.` : `Documento "${label}.md" excluído.`, "info");
+      }
     },
 
     deleteDoc(docId, ev) {
       if (ev) ev.stopPropagation();
-      const doc = this.state.docs.find(d => d.id === docId);
-      if (!doc) return;
-      if (!window.confirm(`Excluir "${doc.title}"? Esta ação não pode ser desfeita.`)) return;
-      this.state.docs = this.state.docs.filter(d => d.id !== docId);
-      if (this.state.docs.length === 0) {
-        const fallback = createDoc("Sem título.md", "# Novo documento\n\n", "Geral");
-        this.state.docs.push(fallback);
+      this.deleteItem("doc", docId);
+    },
+
+    moveItem(kind, id, destFolderId) {
+      const destId = destFolderId ?? null;
+      if (destId !== null && !this.getFolderById(destId)) return false;
+      if (kind === "folder") {
+        const folder = this.getFolderById(id);
+        if (!folder) return false;
+        if (destId === id || this.isDescendantFolder(destId, id) || (folder.parentId ?? null) === destId) return false;
+        folder.parentId = destId;
+      } else {
+        const doc = this.getDocById(id);
+        if (!doc) return false;
+        if ((doc.parentId ?? null) === destId) return false;
+        doc.parentId = destId;
+        doc.updatedAt = Date.now();
       }
-      if (this.state.activeDocId === docId) {
-        this.state.activeDocId = this.state.docs[0].id;
-      }
+      this.explorer.selected = null;
       this.saveNow();
-      this.renderWorkspace();
+      this.renderExplorer();
+      return true;
     },
 
     triggerImport() {
@@ -409,13 +581,15 @@ console.log(saudacao("Pesquisador"));
     handleImportFiles(files) {
       if (!files || !files.length) return;
       const arr = Array.from(files);
+      const destFolderId = this.explorer.currentFolderId ?? null;
       let loaded = 0;
       arr.forEach(file => {
         const reader = new FileReader();
         reader.onload = () => {
           const text = typeof reader.result === "string" ? reader.result : "";
-          const folder = this.state.folderFilter !== "ALL" ? this.state.folderFilter : "Geral";
-          const doc = createDoc(file.name || "Importado.md", text, folder);
+          const rawTitle = this.stripMdExt((file.name || "Importado.md").replace(/\.(txt)$/i, ""));
+          const uniqueTitle = this.uniqueItemName("doc", destFolderId, rawTitle);
+          const doc = createDoc(`${uniqueTitle}.md`, text, destFolderId);
           this.state.docs.unshift(doc);
           this.state.activeDocId = doc.id;
           loaded++;
@@ -462,16 +636,6 @@ console.log(saudacao("Pesquisador"));
       doc.title = `${base || "Sem título"}.md`;
       doc.updatedAt = Date.now();
       this.scheduleSave();
-      this.renderDocList();
-    },
-
-    updateActiveFolder(val) {
-      const doc = this.getActiveDoc();
-      if (!doc) return;
-      doc.folder = (val || "").trim() || "Geral";
-      doc.updatedAt = Date.now();
-      this.scheduleSave();
-      this.renderDocList();
     },
 
     setViewMode(mode) {
@@ -481,31 +645,24 @@ console.log(saudacao("Pesquisador"));
       this.renderWorkspace();
     },
 
-    toggleSidebar(ev) {
-      if (ev) ev.stopPropagation();
-      this.closeExportMenu();
-      const pop = document.getElementById("md-studio-files-popover");
+    toggleFilesWin(forceState) {
+      const next = typeof forceState === "boolean" ? forceState : !this.explorer.open;
+      this.explorer.open = next;
+      const win = document.getElementById("md-studio-files-win");
       const btn = document.getElementById("md-studio-files-btn");
-      if (!pop) return;
-      const isHidden = pop.classList.toggle("hidden");
-      this.filesMenuOpen = !isHidden;
+      if (win) win.classList.toggle("open", next);
       if (btn) {
-        btn.setAttribute("aria-expanded", this.filesMenuOpen ? "true" : "false");
-        btn.setAttribute("data-active", this.filesMenuOpen ? "true" : "false");
+        btn.setAttribute("aria-pressed", next ? "true" : "false");
+        btn.setAttribute("data-active", next ? "true" : "false");
       }
-      if (this.filesMenuOpen) {
-        this.renderDocList();
-      }
-    },
-
-    closeFilesMenu() {
-      this.filesMenuOpen = false;
-      const pop = document.getElementById("md-studio-files-popover");
-      const btn = document.getElementById("md-studio-files-btn");
-      if (pop && !pop.classList.contains("hidden")) pop.classList.add("hidden");
-      if (btn) {
-        btn.setAttribute("aria-expanded", "false");
-        btn.setAttribute("data-active", "false");
+      if (next) {
+        this.closeConfigMenu();
+        this.closeExportMenu();
+        this.renderExplorer();
+        const shell = document.getElementById("md-studio-ex-shell");
+        if (shell) shell.focus({ preventScroll: true });
+      } else {
+        this.closeExplorerCtxMenu();
       }
     },
 
@@ -515,13 +672,67 @@ console.log(saudacao("Pesquisador"));
       this.renderWorkspace();
     },
 
+    syncConfigMenu() {
+      const pairs = [
+        ["md-studio-cfg-format", this.state.formatBarOpen],
+        ["md-studio-cfg-wrap", this.state.wordWrap],
+        ["md-studio-cfg-sync", this.state.syncScroll]
+      ];
+      pairs.forEach(([id, on]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.toggle("on", !!on);
+        el.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      const findBtn = document.getElementById("md-studio-cfg-find");
+      if (findBtn) findBtn.classList.toggle("on", !!this.findOpen);
+    },
+
+    toggleConfigMenu(ev) {
+      if (ev) ev.stopPropagation();
+      this.closeExportMenu();
+      const menu = document.getElementById("md-studio-config-menu");
+      const btn = document.getElementById("md-studio-config-btn");
+      if (!menu) return;
+      const isHidden = menu.classList.toggle("hidden");
+      this.configMenuOpen = !isHidden;
+      if (btn) btn.setAttribute("aria-expanded", this.configMenuOpen ? "true" : "false");
+      if (this.configMenuOpen) {
+        this.syncConfigMenu();
+      }
+    },
+
+    closeConfigMenu() {
+      this.configMenuOpen = false;
+      const menu = document.getElementById("md-studio-config-menu");
+      const btn = document.getElementById("md-studio-config-btn");
+      if (menu && !menu.classList.contains("hidden")) {
+        menu.classList.add("hidden");
+      }
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    },
+
+    openFindFromMenu() {
+      this.closeConfigMenu();
+      if (this.state.viewMode === "preview") {
+        this.state.viewMode = "split";
+        this.findOpen = true;
+        this.saveNow();
+        this.renderWorkspace();
+        requestAnimationFrame(() => {
+          this.toggleFindBar(true);
+        });
+        return;
+      }
+      this.toggleFindBar(true);
+    },
+
     toggleWordWrap() {
       this.state.wordWrap = !this.state.wordWrap;
       this.saveNow();
       const wrap = document.getElementById("md-studio-editor-wrap");
-      const btn = document.getElementById("md-studio-wrap-btn");
       if (wrap) wrap.classList.toggle("is-wrapped", this.state.wordWrap);
-      if (btn) btn.setAttribute("data-active", this.state.wordWrap ? "true" : "false");
+      this.syncConfigMenu();
       const ta = document.getElementById("md-studio-textarea");
       if (ta && typeof syncTypingRiseGeometry === "function") {
         requestAnimationFrame(() => syncTypingRiseGeometry(ta, true));
@@ -531,23 +742,15 @@ console.log(saudacao("Pesquisador"));
     toggleSyncScroll() {
       this.state.syncScroll = !this.state.syncScroll;
       this.saveNow();
-      const btn = document.getElementById("md-studio-sync-btn");
-      if (btn) btn.setAttribute("data-active", this.state.syncScroll ? "true" : "false");
+      this.syncConfigMenu();
     },
 
     toggleFormatBar() {
       this.state.formatBarOpen = !this.state.formatBarOpen;
       this.saveNow();
       const bar = document.getElementById("md-studio-format-bar");
-      const btn = document.getElementById("md-studio-format-toggle-btn");
       if (bar) bar.classList.toggle("hidden", !this.state.formatBarOpen);
-      if (btn) {
-        btn.setAttribute("data-active", this.state.formatBarOpen ? "true" : "false");
-        btn.setAttribute("aria-expanded", this.state.formatBarOpen ? "true" : "false");
-        btn.title = this.state.formatBarOpen ? "Ocultar barra de formatação" : "Mostrar barra de formatação";
-        const icon = btn.querySelector("svg");
-        if (icon) icon.classList.toggle("rotate-180", this.state.formatBarOpen);
-      }
+      this.syncConfigMenu();
       const ta = document.getElementById("md-studio-textarea");
       if (ta && typeof syncTypingRiseGeometry === "function") {
         requestAnimationFrame(() => syncTypingRiseGeometry(ta, true));
@@ -557,9 +760,8 @@ console.log(saudacao("Pesquisador"));
     toggleFindBar(forceState) {
       this.findOpen = typeof forceState === "boolean" ? forceState : !this.findOpen;
       const bar = document.getElementById("md-studio-find-bar");
-      const btn = document.getElementById("md-studio-find-btn");
       if (bar) bar.classList.toggle("hidden", !this.findOpen);
-      if (btn) btn.setAttribute("data-active", this.findOpen ? "true" : "false");
+      this.syncConfigMenu();
       if (this.findOpen) {
         requestAnimationFrame(() => {
           const inp = document.getElementById("md-studio-find-input");
@@ -964,10 +1166,11 @@ console.log(saudacao("Pesquisador"));
       }
       tocEl.innerHTML = headings.map((h, i) => `
         <button type="button" onclick="MarkdownStudio.jumpToHeading(${h.line}, ${i})"
-          title="${esc(h.text)}"
-          style="padding-left: ${8 + (h.level - 1) * 10}px"
-          class="whitespace-nowrap block min-w-full text-left py-1.5 pr-2.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-brand-600 dark:hover:text-brand-400 transition">
-          <span class="font-mono text-[10px] text-slate-400 mr-1">H${h.level}</span>${esc(h.text)}
+          class="md-studio-toc-item lvl${h.level}"
+          title="Título nível ${h.level}: ${esc(h.text)}"
+          aria-label="Título nível ${h.level}: ${esc(h.text)}">
+          <span class="md-studio-toc-badge" aria-hidden="true">H${h.level}</span>
+          <span class="md-studio-toc-label">${esc(h.text)}</span>
         </button>
       `).join("");
     },
@@ -1079,52 +1282,431 @@ console.log(saudacao("Pesquisador"));
       }
     },
 
-    renderDocList() {
-      const listEl = document.getElementById("md-studio-doc-list");
-      const folderSelect = document.getElementById("md-studio-folder-filter");
-      const datalist = document.getElementById("md-studio-folders-list");
-      const folders = this.getFolders();
+    closeExplorerCtxMenu() {
+      const ctx = document.getElementById("md-studio-ex-ctx");
+      if (!ctx) return;
+      ctx.classList.remove("open");
+      ctx.innerHTML = "";
+    },
 
-      if (folderSelect) {
-        const cur = this.state.folderFilter || "ALL";
-        folderSelect.innerHTML = `<option value="ALL">Todas as pastas</option>` +
-          folders.map(f => `<option value="${esc(f)}" ${cur === f ? "selected" : ""}>${esc(f)}</option>`).join("");
-      }
-      if (datalist) {
-        datalist.innerHTML = folders.map(f => `<option value="${esc(f)}"></option>`).join("");
-      }
-      if (!listEl) return;
+    openExplorerCtxMenu(x, y, items) {
+      const ctx = document.getElementById("md-studio-ex-ctx");
+      if (!ctx) return;
+      ctx.innerHTML = items.map((it, idx) => (
+        it.sep
+          ? `<div class="md-studio-ex-ctx-sep"></div>`
+          : `<button type="button" class="md-studio-ex-ctx-btn${it.danger ? " is-danger" : ""}" data-idx="${idx}" role="menuitem">${esc(it.label)}</button>`
+      )).join("");
+      ctx.querySelectorAll(".md-studio-ex-ctx-btn").forEach(btn => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const it = items[Number(btn.dataset.idx)];
+          this.closeExplorerCtxMenu();
+          if (it && typeof it.onClick === "function") it.onClick();
+        });
+      });
+      ctx.classList.add("open");
+      this.explorer.ctxOpenedAt = Date.now();
+      const w = ctx.offsetWidth || 180;
+      const h = ctx.offsetHeight || 120;
+      ctx.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(x)))}px`;
+      ctx.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, Math.round(y)))}px`;
+    },
 
-      const docs = this.getFilteredDocs();
-      if (!docs.length) {
-        listEl.innerHTML = `<div class="text-xs text-slate-400 dark:text-slate-500 text-center py-6 px-2">Nenhum documento encontrado.</div>`;
+    navigateExplorer(folderId) {
+      this.explorer.currentFolderId = folderId ?? null;
+      this.explorer.selected = null;
+      this.explorer.renaming = null;
+      this.closeExplorerCtxMenu();
+      this.renderExplorer();
+    },
+
+    openExplorerItem(kind, id) {
+      if (kind === "folder") {
+        this.navigateExplorer(id);
+        return;
+      }
+      this.selectDoc(id);
+      if (window.innerWidth <= 640) {
+        this.toggleFilesWin(false);
+      }
+    },
+
+    startExplorerRename(kind, id) {
+      this.explorer.selected = { kind, id };
+      this.explorer.renaming = { kind, id };
+      this.renderExplorer();
+    },
+
+    commitExplorerRename(kind, id, rawValue, commit) {
+      this.explorer.renaming = null;
+      const item = kind === "folder" ? this.getFolderById(id) : this.getDocById(id);
+      if (!item || !commit) {
+        this.renderExplorer();
+        return;
+      }
+      let name = String(rawValue || "").trim();
+      if (kind === "doc") {
+        name = name.replace(/\.(md|markdown|txt)$/i, "").trim();
+      }
+      if (!name || name === this.getItemName(kind, item)) {
+        this.renderExplorer();
+        return;
+      }
+      const parentId = item.parentId ?? null;
+      const siblings = (kind === "folder" ? this.getSubfolders(parentId) : this.getDocsInFolder(parentId))
+        .filter(i => i.id !== id)
+        .map(i => this.getItemName(kind, i).toLowerCase());
+      if (siblings.includes(name.toLowerCase())) {
+        if (typeof showToast === "function") {
+          showToast(`Já existe "${name}" nesta pasta.`, "warning");
+        }
+        this.renderExplorer();
+        return;
+      }
+      if (kind === "folder") {
+        item.name = name;
+      } else {
+        item.title = `${name}.md`;
+        item.updatedAt = Date.now();
+        if (id === this.state.activeDocId) {
+          const titleInput = document.getElementById("md-studio-title-input");
+          if (titleInput) titleInput.value = name;
+        }
+      }
+      this.saveNow();
+      this.renderExplorer();
+    },
+
+    explorerTileHtml(kind, item) {
+      const sel = this.explorer.selected;
+      const ren = this.explorer.renaming;
+      const isSel = sel && sel.kind === kind && sel.id === item.id;
+      const isRen = ren && ren.kind === kind && ren.id === item.id;
+      const isOpen = kind === "doc" && item.id === this.state.activeDocId;
+      const baseName = this.getItemName(kind, item);
+      const label = kind === "folder" ? baseName : `${baseName}.md`;
+      const hint = kind === "folder"
+        ? `${baseName} (duplo clique para abrir)`
+        : `${baseName}.md (duplo clique para abrir)${isOpen ? " — aberto no editor" : ""}`;
+      return `<div class="md-studio-ex-tile${isSel ? " is-selected" : ""}${isOpen ? " is-open" : ""}"
+        data-kind="${kind}" data-id="${esc(item.id)}" role="button" tabindex="-1"
+        aria-label="${esc((kind === "folder" ? "Pasta " : "Documento ") + label)}"
+        ${isRen ? "" : 'draggable="true"'} title="${esc(hint)}">
+        <div class="md-studio-ex-icon">${kind === "folder" ? explorerFolderSvg() : explorerDocSvg()}</div>
+        ${isRen
+          ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(baseName)}" aria-label="Renomear ${esc(label)}" />`
+          : `<div class="md-studio-ex-label">${esc(label)}</div>`}
+      </div>`;
+    },
+
+    bindExplorerDropTarget(el, destFolderId) {
+      if (!el) return;
+      el.addEventListener("dragover", (ev) => {
+        const drag = this.explorer.dragging;
+        if (!drag) return;
+        if (drag.kind === "folder" && (drag.id === destFolderId || this.isDescendantFolder(destFolderId, drag.id))) {
+          return;
+        }
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "move";
+        el.classList.add("is-drop-target");
+      });
+      el.addEventListener("dragleave", (ev) => {
+        if (el.contains(ev.relatedTarget)) return;
+        el.classList.remove("is-drop-target");
+      });
+      el.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        el.classList.remove("is-drop-target");
+        const drag = this.explorer.dragging;
+        this.explorer.dragging = null;
+        if (drag) this.moveItem(drag.kind, drag.id, destFolderId);
+      });
+    },
+
+    openExplorerItemMenu(kind, id, x, y) {
+      this.explorer.selected = { kind, id };
+      this.renderExplorer();
+      this.openExplorerCtxMenu(x, y, [
+        {
+          label: kind === "folder" ? "Abrir pasta" : "Abrir documento",
+          onClick: () => this.openExplorerItem(kind, id)
+        },
+        {
+          label: "Renomear",
+          onClick: () => this.startExplorerRename(kind, id)
+        },
+        { sep: true },
+        {
+          label: "Excluir",
+          danger: true,
+          onClick: () => this.deleteItem(kind, id)
+        }
+      ]);
+    },
+
+    bindExplorerTile(tile) {
+      const kind = tile.dataset.kind;
+      const id = tile.dataset.id;
+      const ren = this.explorer.renaming;
+      if (ren && ren.kind === kind && ren.id === id) {
+        const inp = tile.querySelector(".md-studio-ex-rename-inp");
+        if (!inp) return;
+        let done = false;
+        const finish = (commit) => {
+          if (done) return;
+          done = true;
+          this.commitExplorerRename(kind, id, inp.value, commit);
+        };
+        ["pointerdown", "click", "dblclick", "contextmenu"].forEach(evName => {
+          inp.addEventListener(evName, (ev) => ev.stopPropagation());
+        });
+        inp.addEventListener("keydown", (ev) => {
+          ev.stopPropagation();
+          if (ev.key === "Enter") { ev.preventDefault(); finish(true); }
+          else if (ev.key === "Escape") { ev.preventDefault(); finish(false); }
+        });
+        inp.addEventListener("blur", () => finish(true));
+        setTimeout(() => { inp.focus(); inp.select(); }, 0);
         return;
       }
 
-      listEl.innerHTML = docs.map(d => {
-        const active = d.id === this.state.activeDocId;
-        return `
-          <div onclick="MarkdownStudio.selectDoc('${esc(d.id)}')"
-            class="group rounded-xl px-2.5 py-2 cursor-pointer border transition ${active ? "bg-brand-50/90 dark:bg-brand-950/50 border-brand-300 dark:border-brand-700" : "border-transparent hover:bg-slate-100/80 dark:hover:bg-slate-800/60"}">
-            <div class="flex items-center justify-between gap-1.5">
-              <div class="min-w-0 flex-1 flex items-center gap-1.5">
-                ${d.isPinned ? `<span title="Fixado" class="text-amber-500 text-[11px] shrink-0">★</span>` : ""}
-                <span class="text-xs font-semibold truncate ${active ? "text-brand-700 dark:text-brand-300" : "text-slate-700 dark:text-slate-200"}">${esc(d.title)}</span>
-              </div>
-              <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                <button type="button" onclick="MarkdownStudio.togglePinDoc('${esc(d.id)}', event)" title="${d.isPinned ? "Desafixar" : "Fixar"}" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 text-[11px]">★</button>
-                <button type="button" onclick="MarkdownStudio.renameDoc('${esc(d.id)}', event)" title="Renomear" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 text-[11px]">✎</button>
-                <button type="button" onclick="MarkdownStudio.duplicateDoc('${esc(d.id)}', event)" title="Duplicar" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 text-[11px]">⧉</button>
-                <button type="button" onclick="MarkdownStudio.deleteDoc('${esc(d.id)}', event)" title="Excluir" class="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-500 text-[11px]">✕</button>
-              </div>
-            </div>
-            <div class="mt-0.5 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
-              <span class="truncate">${esc(d.folder || "Geral")}</span>
-              <span class="shrink-0">${esc(this.formatDate(d.updatedAt))}</span>
-            </div>
-          </div>
-        `;
-      }).join("");
+      tile.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (Date.now() < this.explorer.suppressClickUntil) return;
+        this.closeExplorerCtxMenu();
+        this.explorer.selected = { kind, id };
+        this.renderExplorer();
+        const shell = document.getElementById("md-studio-ex-shell");
+        if (shell) shell.focus({ preventScroll: true });
+      });
+
+      tile.addEventListener("dblclick", (ev) => {
+        ev.stopPropagation();
+        this.closeExplorerCtxMenu();
+        this.openExplorerItem(kind, id);
+      });
+
+      tile.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (Date.now() - this.explorer.ctxOpenedAt < 600) return;
+        this.openExplorerItemMenu(kind, id, ev.clientX, ev.clientY);
+      });
+
+      let touchTimer = null;
+      let tx = 0;
+      let ty = 0;
+      tile.addEventListener("pointerdown", (ev) => {
+        if (ev.pointerType === "mouse") return;
+        tx = ev.clientX;
+        ty = ev.clientY;
+        clearTimeout(touchTimer);
+        touchTimer = setTimeout(() => {
+          this.explorer.suppressClickUntil = Date.now() + 600;
+          this.openExplorerItemMenu(kind, id, tx, ty);
+        }, 550);
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach(evName => {
+        tile.addEventListener(evName, () => clearTimeout(touchTimer));
+      });
+      tile.addEventListener("pointermove", (ev) => {
+        if (Math.abs(ev.clientX - tx) > 10 || Math.abs(ev.clientY - ty) > 10) {
+          clearTimeout(touchTimer);
+        }
+      });
+
+      tile.addEventListener("dragstart", (ev) => {
+        this.explorer.dragging = { kind, id };
+        tile.classList.add("is-dragging");
+        ev.dataTransfer.effectAllowed = "move";
+        try { ev.dataTransfer.setData("text/plain", `${kind}:${id}`); } catch (_) {}
+      });
+      tile.addEventListener("dragend", () => {
+        this.explorer.dragging = null;
+        tile.classList.remove("is-dragging");
+        document.querySelectorAll("#md-studio-files-win .is-drop-target").forEach(el => {
+          el.classList.remove("is-drop-target");
+        });
+      });
+
+      if (kind === "folder") {
+        this.bindExplorerDropTarget(tile, id);
+      }
+    },
+
+    renderExplorer() {
+      const grid = document.getElementById("md-studio-ex-grid");
+      const crumbsEl = document.getElementById("md-studio-ex-crumbs");
+      const backBtn = document.getElementById("md-studio-ex-back");
+      const countEl = document.getElementById("md-studio-ex-count");
+      if (!grid || !crumbsEl) return;
+
+      if (this.explorer.currentFolderId !== null && !this.getFolderById(this.explorer.currentFolderId)) {
+        this.explorer.currentFolderId = null;
+      }
+
+      const crumbs = this.getBreadcrumbs(this.explorer.currentFolderId);
+      if (backBtn) backBtn.disabled = crumbs.length <= 1;
+
+      crumbsEl.innerHTML = crumbs.map((c, idx) => (
+        `${idx > 0 ? '<span class="md-studio-ex-crumb-sep">›</span>' : ""}` +
+        `<button type="button" class="md-studio-ex-crumb${idx === crumbs.length - 1 ? " is-current" : ""}" data-crumb="${idx}">${esc(c.name)}</button>`
+      )).join("");
+
+      crumbsEl.querySelectorAll(".md-studio-ex-crumb").forEach(btn => {
+        const idx = Number(btn.dataset.crumb);
+        if (idx === crumbs.length - 1) return;
+        const targetId = crumbs[idx].id;
+        btn.addEventListener("click", () => this.navigateExplorer(targetId));
+        this.bindExplorerDropTarget(btn, targetId);
+      });
+
+      const folders = this.getSubfolders(this.explorer.currentFolderId);
+      const docs = this.getDocsInFolder(this.explorer.currentFolderId);
+
+      if (!folders.length && !docs.length) {
+        grid.innerHTML = `<div class="md-studio-ex-empty">Pasta vazia. Clique com o botão direito para criar um novo documento ou pasta.</div>`;
+      } else {
+        grid.innerHTML =
+          folders.map(f => this.explorerTileHtml("folder", f)).join("") +
+          docs.map(d => this.explorerTileHtml("doc", d)).join("");
+        grid.querySelectorAll(".md-studio-ex-tile").forEach(tile => this.bindExplorerTile(tile));
+      }
+
+      if (countEl) {
+        const parts = [];
+        if (folders.length) parts.push(`${folders.length} ${folders.length === 1 ? "pasta" : "pastas"}`);
+        if (docs.length) parts.push(`${docs.length} ${docs.length === 1 ? "documento" : "documentos"}`);
+        countEl.textContent = parts.length ? parts.join(" · ") : "0 itens";
+      }
+    },
+
+    bindExplorerWindow() {
+      const win = document.getElementById("md-studio-files-win");
+      const head = document.getElementById("md-studio-files-head");
+      const shell = document.getElementById("md-studio-ex-shell");
+      const grid = document.getElementById("md-studio-ex-grid");
+      const backBtn = document.getElementById("md-studio-ex-back");
+      if (!win || !head || !shell || !grid) return;
+
+      if (backBtn) {
+        backBtn.addEventListener("click", () => {
+          const crumbs = this.getBreadcrumbs(this.explorer.currentFolderId);
+          if (crumbs.length > 1) this.navigateExplorer(crumbs[crumbs.length - 2].id);
+        });
+      }
+
+      // Arrastar janela pelo cabeçalho
+      let draggingWin = null;
+      head.addEventListener("pointerdown", (ev) => {
+        if (ev.target.closest("button")) return;
+        const rect = win.getBoundingClientRect();
+        draggingWin = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top };
+        try { head.setPointerCapture(ev.pointerId); } catch (_) {}
+        ev.preventDefault();
+      });
+      head.addEventListener("pointermove", (ev) => {
+        if (!draggingWin) return;
+        const maxX = Math.max(0, window.innerWidth - 80);
+        const maxY = Math.max(0, window.innerHeight - 40);
+        const left = Math.max(0, Math.min(maxX, Math.round(ev.clientX - draggingWin.dx)));
+        const top = Math.max(0, Math.min(maxY, Math.round(ev.clientY - draggingWin.dy)));
+        win.style.left = `${left}px`;
+        win.style.top = `${top}px`;
+        this.explorer.winStyle = { ...(this.explorer.winStyle || {}), left: `${left}px`, top: `${top}px` };
+      });
+      ["pointerup", "pointercancel"].forEach(evName => {
+        head.addEventListener(evName, () => { draggingWin = null; });
+      });
+
+      // Preservar dimensões redimensionadas entre re-renderizações
+      if (typeof ResizeObserver === "function") {
+        const ro = new ResizeObserver(() => {
+          if (!this.explorer.open || window.innerWidth <= 640) return;
+          if (win.style.width && win.style.height) {
+            this.explorer.winStyle = {
+              ...(this.explorer.winStyle || {}),
+              width: win.style.width,
+              height: win.style.height
+            };
+          }
+        });
+        ro.observe(win);
+      }
+
+      // Clique no vazio desmarca seleção; botão direito abre menu de criação
+      grid.addEventListener("click", () => {
+        this.closeExplorerCtxMenu();
+        if (this.explorer.selected) {
+          this.explorer.selected = null;
+          this.renderExplorer();
+        }
+      });
+      grid.addEventListener("contextmenu", (ev) => {
+        if (ev.target.closest(".md-studio-ex-tile")) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.openExplorerCtxMenu(ev.clientX, ev.clientY, [
+          { label: "Novo documento", onClick: () => this.createNewDoc() },
+          { label: "Nova pasta", onClick: () => this.createNewFolder() },
+          { sep: true },
+          { label: "Importar .md…", onClick: () => this.triggerImport() }
+        ]);
+      });
+
+      // Atalhos de teclado do gerenciador
+      shell.addEventListener("keydown", (ev) => {
+        if (this.explorer.renaming) return;
+        if (ev.target.closest("button, input")) return;
+        const sel = this.explorer.selected;
+        if (ev.key === "F2" && sel) {
+          ev.preventDefault();
+          this.startExplorerRename(sel.kind, sel.id);
+        } else if (ev.key === "Delete" && sel) {
+          ev.preventDefault();
+          this.deleteItem(sel.kind, sel.id);
+        } else if (ev.key === "Enter" && sel) {
+          ev.preventDefault();
+          this.openExplorerItem(sel.kind, sel.id);
+        } else if (ev.key === "Backspace" && this.explorer.currentFolderId !== null) {
+          ev.preventDefault();
+          const crumbs = this.getBreadcrumbs(this.explorer.currentFolderId);
+          if (crumbs.length > 1) this.navigateExplorer(crumbs[crumbs.length - 2].id);
+        } else if (ev.key === "Escape") {
+          this.closeExplorerCtxMenu();
+        }
+      });
+    },
+
+    bindViewDock() {
+      const dock = document.getElementById("md-studio-view-dock");
+      if (!dock) return;
+      dock.addEventListener("pointerdown", (ev) => {
+        this._lastViewPointerType = ev.pointerType || "mouse";
+      });
+      dock.querySelectorAll("[data-view]").forEach(btn => {
+        btn.addEventListener("click", (ev) => {
+          const isTouch = ev.detail !== 0 &&
+            (this._lastViewPointerType === "touch" || this._lastViewPointerType === "pen");
+          if (isTouch && !btn.classList.contains("revealed")) {
+            dock.querySelectorAll("[data-view]").forEach(o => o.classList.remove("revealed", "closed"));
+            btn.classList.add("revealed");
+            return;
+          }
+          const mode = btn.dataset.view;
+          if (isTouch) {
+            btn.classList.remove("revealed");
+            btn.classList.add("closed");
+          }
+          this.setViewMode(mode);
+        });
+      });
+      dock.addEventListener("mouseleave", () => {
+        dock.querySelectorAll("[data-view]").forEach(b => b.classList.remove("revealed", "closed"));
+      });
     },
 
     startSplitResize(e) {
@@ -1382,7 +1964,7 @@ ${rendered}
 
     toggleExportMenu(ev) {
       if (ev) ev.stopPropagation();
-      this.closeFilesMenu();
+      this.closeConfigMenu();
       const menu = document.getElementById("md-studio-export-menu");
       const btn = document.getElementById("md-studio-export-btn");
       if (!menu) return;
@@ -1402,20 +1984,38 @@ ${rendered}
     attachGlobalListeners() {
       if (this._globalListenersAttached) return;
       this._globalListenersAttached = true;
+      document.addEventListener("pointerdown", (ev) => {
+        const ctx = document.getElementById("md-studio-ex-ctx");
+        if (ctx && ctx.classList.contains("open") && !ctx.contains(ev.target)) {
+          this.closeExplorerCtxMenu();
+        }
+        const dock = document.getElementById("md-studio-view-dock");
+        if (dock && !dock.contains(ev.target)) {
+          dock.querySelectorAll("[data-view]").forEach(b => b.classList.remove("revealed", "closed"));
+        }
+      }, true);
       document.addEventListener("click", (ev) => {
         const wrap = document.getElementById("md-studio-export-wrap");
         if (wrap && !wrap.contains(ev.target)) {
           this.closeExportMenu();
         }
-        const filesWrap = document.getElementById("md-studio-files-wrap");
-        if (filesWrap && !filesWrap.contains(ev.target)) {
-          this.closeFilesMenu();
+        const cfgWrap = document.getElementById("md-studio-config-wrap");
+        if (cfgWrap && !cfgWrap.contains(ev.target)) {
+          this.closeConfigMenu();
         }
       });
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape") {
           this.closeExportMenu();
-          this.closeFilesMenu();
+          this.closeConfigMenu();
+          this.closeExplorerCtxMenu();
+          const dock = document.getElementById("md-studio-view-dock");
+          if (dock) {
+            dock.querySelectorAll("[data-view]").forEach(b => b.classList.remove("revealed", "closed"));
+            if (dock.contains(document.activeElement)) {
+              document.activeElement.blur();
+            }
+          }
           return;
         }
         if (ev.key === "Tab" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
@@ -1465,134 +2065,172 @@ ${rendered}
       const showEditor = s.viewMode === "editor" || s.viewMode === "split";
       const showPreview = s.viewMode === "preview" || s.viewMode === "split";
       const splitPct = s.splitRatio || 50;
+      const viewModeLabels = { editor: "Editor", split: "Dividido", preview: "Preview" };
+      const winStyle = this.explorer.winStyle || {};
+      const winInlineStyle = [
+        winStyle.left ? `left:${winStyle.left}` : "",
+        winStyle.top ? `top:${winStyle.top}` : "",
+        winStyle.width ? `width:${winStyle.width}` : "",
+        winStyle.height ? `height:${winStyle.height}` : ""
+      ].filter(Boolean).join(";");
 
       main.innerHTML = `
         <div class="md-studio-shell flex flex-col gap-2.5">
           <!-- Cabeçalho / Barra Superior -->
-          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-2.5 flex flex-col gap-2">
-            <!-- Linha 1: Arquivos, Sumário, Renomear arquivo/pasta e Exportar -->
+          <div class="md-studio-toolbar rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-2.5 flex flex-col gap-2">
+            <!-- Linha 1: Arquivos · Sumário | nome do arquivo (+ abinhas) | Exportar · Configurações -->
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 sm:flex-1">
-                <div id="md-studio-files-wrap" class="relative">
-                  <button id="md-studio-files-btn" type="button"
-                    data-active="${this.filesMenuOpen ? "true" : "false"}"
-                    aria-haspopup="dialog"
-                    aria-expanded="${this.filesMenuOpen ? "true" : "false"}"
-                    onclick="MarkdownStudio.toggleSidebar(event)"
-                    title="Abrir explorador de arquivos"
-                    class="md-studio-toggle-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 transition">
-                    <span>Arquivos</span>
+                <button id="md-studio-files-btn" type="button"
+                  data-active="${this.explorer.open ? "true" : "false"}"
+                  aria-pressed="${this.explorer.open ? "true" : "false"}"
+                  onclick="MarkdownStudio.toggleFilesWin()"
+                  title="Arquivos" aria-label="Arquivos"
+                  class="md-studio-toggle-btn md-studio-icon-btn inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                  </svg>
+                </button>
+                <button id="md-studio-toc-btn" type="button"
+                  data-active="${s.tocOpen ? "true" : "false"}"
+                  aria-pressed="${s.tocOpen ? "true" : "false"}"
+                  onclick="MarkdownStudio.toggleToc()"
+                  title="Sumário" aria-label="Sumário"
+                  class="md-studio-toggle-btn md-studio-icon-btn inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" d="M4 5.5h16M7.5 12H20M11 18.5h9"/>
+                    <circle cx="4" cy="12" r="1" fill="currentColor" stroke="none"/>
+                    <circle cx="7.5" cy="18.5" r="1" fill="currentColor" stroke="none"/>
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Nome do arquivo; sob ele, meio escondidas, as abinhas Editor/Dividido/Preview -->
+              <div class="md-studio-title-zone" id="md-studio-title-zone">
+                <div class="md-studio-title-wrap">
+                  <input id="md-studio-title-input" type="text" value="${esc(this.stripMdExt(doc?.title || ""))}"
+                    oninput="MarkdownStudio.updateActiveTitle(this.value)"
+                    onchange="if(MarkdownStudio.explorer.open) MarkdownStudio.renderExplorer();"
+                    placeholder="Nome do arquivo..."
+                    aria-label="Nome do arquivo"
+                    class="w-44 sm:w-56 text-center px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-brand-500" />
+                  <span title="Arquivo Markdown"
+                    class="px-2 py-1 rounded-lg text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 select-none shrink-0">.md</span>
+                </div>
+                <div class="md-studio-view-dock" id="md-studio-view-dock">
+                  <div class="md-studio-view-seg" id="md-studio-view-seg" role="group"
+                    aria-label="Modo de visualização"
+                    title="Modo de visualização: ${viewModeLabels[s.viewMode] || "Dividido"}">
+                    <button type="button" data-view="editor" title="Editor" aria-label="Editor"
+                      aria-pressed="${s.viewMode === "editor" ? "true" : "false"}"
+                      class="${s.viewMode === "editor" ? "active" : ""}">
+                      <svg viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2.5" width="20" height="15" rx="3"/><path d="M10.8 7 8 10l2.8 3M17.2 7 20 10l-2.8 3M15.3 6.2l-2.6 7.6"/></svg>
+                    </button>
+                    <button type="button" data-view="split" title="Dividido" aria-label="Dividido"
+                      aria-pressed="${s.viewMode === "split" ? "true" : "false"}"
+                      class="${s.viewMode === "split" ? "active" : ""}">
+                      <svg viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="23" height="15" rx="3"/><path d="M14 2.5v15"/><path d="M5.5 6.8h5M5.5 10h5M5.5 13.2h3.2"/><path stroke-width="2.6" d="M17.2 6.8h5.3"/><path d="M17.2 10.4h5.3M17.2 13.4h5.3"/></svg>
+                    </button>
+                    <button type="button" data-view="preview" title="Preview" aria-label="Preview"
+                      aria-pressed="${s.viewMode === "preview" ? "true" : "false"}"
+                      class="${s.viewMode === "preview" ? "active" : ""}">
+                      <svg viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2.5" width="20" height="15" rx="3"/><path d="M7 10c1.9-2.9 4.3-4.3 7-4.3S19.1 7.1 21 10c-1.9 2.9-4.3 4.3-7 4.3S8.9 12.9 7 10Z"/><circle cx="14" cy="10" r="2.1"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-end gap-1.5 sm:flex-1">
+                <div id="md-studio-export-wrap" class="relative shrink-0">
+                  <button id="md-studio-export-btn" type="button" aria-haspopup="menu" aria-expanded="false"
+                    onclick="MarkdownStudio.toggleExportMenu(event)"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
+                    <span>Exportar</span>
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                     </svg>
                   </button>
-                  <div id="md-studio-files-popover"
-                    class="${this.filesMenuOpen ? "" : "hidden"} absolute left-0 top-full mt-1.5 z-30 w-72 sm:w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl p-3 flex flex-col gap-2.5 max-h-[65vh]">
-                    <div class="flex items-center gap-1.5">
-                      <button type="button" onclick="MarkdownStudio.createNewDoc()"
-                        class="flex-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">+ Novo</button>
-                      <button type="button" onclick="MarkdownStudio.triggerImport()"
-                        class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Importar</button>
-                    </div>
-                    <input type="text" value="${esc(s.searchQuery || "")}"
-                      oninput="MarkdownStudio.state.searchQuery=this.value; MarkdownStudio.renderDocList();"
-                      placeholder="Buscar documentos..."
-                      class="w-full px-2.5 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 outline-none focus:border-brand-500" />
-                    <select id="md-studio-folder-filter"
-                      onchange="MarkdownStudio.state.folderFilter=this.value; MarkdownStudio.saveNow(); MarkdownStudio.renderDocList();"
-                      class="w-full px-2.5 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 outline-none"></select>
-                    <div id="md-studio-doc-list" class="flex-1 overflow-y-auto space-y-1 pr-0.5 max-h-[38vh]"></div>
+                  <div id="md-studio-export-menu" role="menu"
+                    class="hidden absolute right-0 top-full mt-1.5 z-40 w-44 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg p-1.5 flex flex-col gap-0.5">
+                    <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.exportMd();"
+                      class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">.md</button>
+                    <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.exportHtml();"
+                      class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">.html</button>
+                    <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.copyMarkdown();"
+                      class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Copiar MD</button>
+                    <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.copyHtml();"
+                      class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Copiar HTML</button>
+                    <div class="my-0.5 h-px bg-slate-200 dark:bg-slate-800"></div>
+                    <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.printPdf();"
+                      class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/50 transition">PDF</button>
                   </div>
                 </div>
-                <button type="button" onclick="MarkdownStudio.toggleToc()" title="Alternar sumário (Outline)"
-                  class="px-2.5 py-1.5 rounded-xl text-xs font-medium border transition ${s.tocOpen ? "bg-brand-50 dark:bg-brand-950/60 border-brand-300 dark:border-brand-700 text-brand-700 dark:text-brand-300" : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}">
-                  Sumário
-                </button>
-              </div>
 
-              <div class="flex items-center justify-center gap-1.5 min-w-0 order-last w-full sm:order-none sm:w-auto">
-                <input id="md-studio-title-input" type="text" value="${esc(this.stripMdExt(doc?.title || ""))}"
-                  oninput="MarkdownStudio.updateActiveTitle(this.value)"
-                  placeholder="Nome do arquivo..."
-                  class="w-44 sm:w-56 text-center px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-brand-500" />
-                <span title="Arquivo Markdown"
-                  class="px-2 py-1 rounded-lg text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 select-none shrink-0">.md</span>
-              </div>
-
-              <div class="flex items-center justify-end gap-1.5 sm:flex-1">
-                <input id="md-studio-folder-input" type="text" list="md-studio-folders-list" value="${esc(doc?.folder || "Geral")}"
-                  onchange="MarkdownStudio.updateActiveFolder(this.value)"
-                  placeholder="Pasta"
-                  title="Pasta do documento"
-                  class="hidden sm:block w-28 px-2.5 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 outline-none focus:border-brand-500" />
-                <datalist id="md-studio-folders-list"></datalist>
-
-                <div id="md-studio-export-wrap" class="relative shrink-0">
-                <button id="md-studio-export-btn" type="button" aria-haspopup="menu" aria-expanded="false"
-                  onclick="MarkdownStudio.toggleExportMenu(event)"
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
-                  <span>Exportar</span>
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-                <div id="md-studio-export-menu" role="menu"
-                  class="hidden absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg p-1.5 flex flex-col gap-0.5">
-                  <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.exportMd();"
-                    class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">.md</button>
-                  <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.exportHtml();"
-                    class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">.html</button>
-                  <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.copyMarkdown();"
-                    class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Copiar MD</button>
-                  <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.copyHtml();"
-                    class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Copiar HTML</button>
-                  <div class="my-0.5 h-px bg-slate-200 dark:bg-slate-800"></div>
-                  <button type="button" role="menuitem" onclick="MarkdownStudio.closeExportMenu(); MarkdownStudio.printPdf();"
-                    class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/50 transition">PDF</button>
-                </div>
+                <div id="md-studio-config-wrap" class="relative shrink-0">
+                  <button id="md-studio-config-btn" type="button"
+                    aria-haspopup="menu" aria-expanded="false"
+                    title="Configurações do editor" aria-label="Configurações do editor"
+                    onclick="MarkdownStudio.toggleConfigMenu(event)"
+                    class="md-studio-toggle-btn md-studio-icon-btn inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3.2"/>
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/>
+                    </svg>
+                  </button>
+                  <div id="md-studio-config-menu" role="menu" aria-label="Configurações do editor"
+                    onclick="event.stopPropagation()"
+                    class="hidden md-studio-config-menu">
+                    <div class="md-studio-config-head">Configurações do editor</div>
+                    <button id="md-studio-cfg-format" type="button" role="menuitemcheckbox"
+                      aria-checked="${s.formatBarOpen ? "true" : "false"}"
+                      onclick="MarkdownStudio.toggleFormatBar()"
+                      title="Mostrar ou ocultar a barra de formatação"
+                      class="md-studio-config-item${s.formatBarOpen ? " on" : ""}">
+                      <span class="md-studio-config-text">
+                        <span class="md-studio-config-name">Formatação</span>
+                        <span class="md-studio-config-desc">Barrinha com H1, negrito, listas e demais atalhos</span>
+                      </span>
+                      <span class="md-studio-switch" aria-hidden="true"></span>
+                    </button>
+                    <button id="md-studio-cfg-wrap" type="button" role="menuitemcheckbox"
+                      aria-checked="${s.wordWrap ? "true" : "false"}"
+                      onclick="MarkdownStudio.toggleWordWrap()"
+                      title="Quebra de linha automática"
+                      class="md-studio-config-item${s.wordWrap ? " on" : ""}">
+                      <span class="md-studio-config-text">
+                        <span class="md-studio-config-name">Quebra</span>
+                        <span class="md-studio-config-desc">Quebra de linha automática no editor</span>
+                      </span>
+                      <span class="md-studio-switch" aria-hidden="true"></span>
+                    </button>
+                    <button id="md-studio-cfg-sync" type="button" role="menuitemcheckbox"
+                      aria-checked="${s.syncScroll ? "true" : "false"}"
+                      onclick="MarkdownStudio.toggleSyncScroll()"
+                      title="Sincronizar rolagem entre Editor e Preview"
+                      class="md-studio-config-item${s.syncScroll ? " on" : ""}">
+                      <span class="md-studio-config-text">
+                        <span class="md-studio-config-name">Sync</span>
+                        <span class="md-studio-config-desc">Rolagem sincronizada entre editor e preview</span>
+                      </span>
+                      <span class="md-studio-switch" aria-hidden="true"></span>
+                    </button>
+                    <div class="md-studio-menu-sep"></div>
+                    <button id="md-studio-cfg-find" type="button" role="menuitem"
+                      onclick="MarkdownStudio.openFindFromMenu()"
+                      title="Localizar e substituir (Ctrl+F)"
+                      class="md-studio-config-item${this.findOpen ? " on" : ""}">
+                      <span class="md-studio-config-text">
+                        <span class="md-studio-config-name">Localizar e substituir</span>
+                        <span class="md-studio-config-desc">Buscar texto no documento</span>
+                      </span>
+                      <span class="md-studio-config-shortcut">Ctrl+F</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <!-- Linha 2: Opções à esquerda, Editor/Dividido/Preview centralizado, Formatação à direita -->
-            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
-              <div class="flex flex-wrap items-center gap-1.5 sm:flex-1">
-                <button id="md-studio-wrap-btn" type="button" data-active="${s.wordWrap ? "true" : "false"}" onclick="MarkdownStudio.toggleWordWrap()"
-                  title="Quebra de linha automática"
-                  class="md-studio-toggle-btn px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 transition">Quebra</button>
-                <button id="md-studio-sync-btn" type="button" data-active="${s.syncScroll ? "true" : "false"}" onclick="MarkdownStudio.toggleSyncScroll()"
-                  title="Sincronizar rolagem entre Editor e Preview"
-                  class="md-studio-toggle-btn px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 transition">Sync</button>
-                <button id="md-studio-find-btn" type="button" data-active="${this.findOpen ? "true" : "false"}" onclick="MarkdownStudio.toggleFindBar()"
-                  title="Localizar e Substituir (Ctrl+F)"
-                  class="md-studio-toggle-btn px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 transition">Localizar</button>
-              </div>
-
-              <div class="flex items-center justify-center order-first w-full sm:order-none sm:w-auto">
-                <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
-                  <button type="button" onclick="MarkdownStudio.setViewMode('editor')" class="px-2.5 py-1 rounded-lg text-xs font-medium transition ${s.viewMode === "editor" ? "bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm" : "text-slate-600 dark:text-slate-300"}">Editor</button>
-                  <button type="button" onclick="MarkdownStudio.setViewMode('split')" class="px-2.5 py-1 rounded-lg text-xs font-medium transition ${s.viewMode === "split" ? "bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm" : "text-slate-600 dark:text-slate-300"}">Dividido</button>
-                  <button type="button" onclick="MarkdownStudio.setViewMode('preview')" class="px-2.5 py-1 rounded-lg text-xs font-medium transition ${s.viewMode === "preview" ? "bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm" : "text-slate-600 dark:text-slate-300"}">Preview</button>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-end sm:flex-1">
-                <button id="md-studio-format-toggle-btn" type="button"
-                  data-active="${s.formatBarOpen ? "true" : "false"}"
-                  aria-expanded="${showEditor && s.formatBarOpen ? "true" : "false"}"
-                  ${showEditor ? "" : 'aria-hidden="true" tabindex="-1" disabled'}
-                  onclick="MarkdownStudio.toggleFormatBar()"
-                  title="${s.formatBarOpen ? "Ocultar barra de formatação" : "Mostrar barra de formatação"}"
-                  class="md-studio-toggle-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700 transition ${showEditor ? "" : "invisible pointer-events-none"}">
-                  <span>Formatação</span>
-                  <svg class="w-3.5 h-3.5 transition-transform duration-150 ${s.formatBarOpen ? "rotate-180" : ""}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <!-- Barra de Formatação (Linha 3 colapsável) -->
+            <!-- Barra de Formatação (colapsável via engrenagem) -->
             ${showEditor ? `
               <div id="md-studio-format-bar" onmousedown="event.preventDefault()" class="${s.formatBarOpen ? "" : "hidden"} flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
                 <button type="button" onclick="MarkdownStudio.prefixCurrentLines('# ')" class="md-studio-tb-btn" title="Título 1">H1</button>
@@ -1708,6 +2346,60 @@ ${rendered}
             ` : ""}
           </div>
 
+          <!-- Janela flutuante de arquivos (estilo explorador Windows/Linux) -->
+          <section id="md-studio-files-win" class="md-studio-files-win${this.explorer.open ? " open" : ""}"
+            role="dialog" aria-label="Arquivos"${winInlineStyle ? ` style="${winInlineStyle}"` : ""}>
+            <div class="md-studio-files-head" id="md-studio-files-head">
+              <span class="md-studio-files-title">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                </svg>
+                Arquivos
+              </span>
+              <button type="button" class="md-studio-files-close" id="md-studio-files-close"
+                onclick="MarkdownStudio.toggleFilesWin(false)"
+                title="Fechar janela" aria-label="Fechar janela">✕</button>
+            </div>
+            <div class="md-studio-ex-shell" id="md-studio-ex-shell" tabindex="0">
+              <div class="md-studio-ex-nav">
+                <button type="button" class="md-studio-ex-back-btn" id="md-studio-ex-back"
+                  title="Voltar" aria-label="Voltar" disabled>←</button>
+                <div class="md-studio-ex-crumbs" id="md-studio-ex-crumbs"></div>
+                <div class="md-studio-ex-actions">
+                  <button type="button" class="md-studio-ex-action-btn"
+                    onclick="MarkdownStudio.createNewDoc()"
+                    title="Novo documento" aria-label="Novo documento">
+                    <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/>
+                      <path stroke-linecap="round" d="M14 3v5h5M12 12v6M9 15h6"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="md-studio-ex-action-btn"
+                    onclick="MarkdownStudio.createNewFolder()"
+                    title="Nova pasta" aria-label="Nova pasta">
+                    <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                      <path stroke-linecap="round" d="M12 11v6M9 14h6"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="md-studio-ex-action-btn"
+                    onclick="MarkdownStudio.triggerImport()"
+                    title="Importar .md" aria-label="Importar .md">
+                    <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 15V4M7.5 8L12 3.5 16.5 8M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="md-studio-ex-grid" id="md-studio-ex-grid"></div>
+              <div class="md-studio-ex-foot">
+                <span id="md-studio-ex-count"></span>
+                <span class="md-studio-ex-hint">Duplo clique abre · botão direito: opções · arraste para mover</span>
+              </div>
+            </div>
+          </section>
+          <div id="md-studio-ex-ctx" class="md-studio-ex-ctx" role="menu"></div>
+
           <!-- Inputs ocultos para importação -->
           <input id="md-studio-import-input" type="file" accept=".md,.markdown,.txt" multiple class="hidden"
             onchange="MarkdownStudio.handleImportFiles(this.files)" />
@@ -1716,7 +2408,12 @@ ${rendered}
         </div>
       `;
 
-      this.renderDocList();
+      this.bindViewDock();
+      this.bindExplorerWindow();
+      this.syncConfigMenu();
+      if (this.explorer.open) {
+        this.renderExplorer();
+      }
 
       const ta = document.getElementById("md-studio-textarea");
       if (ta) {
