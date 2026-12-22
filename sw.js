@@ -1,4 +1,4 @@
-const CACHE_NAME = "paperdash-pwa-v93";
+const CACHE_NAME = "paperdash-pwa-v108";
 // Cache separado e opt-in do motor ngspice WASM: sobrevive às atualizações do app
 // e NUNCA entra no PRECACHE_ASSETS. Só é gravado por downloadWasmForOffline() (js/spice-studio.js).
 const SPICE_WASM_CACHE = "paperdash-spice-wasm-v1";
@@ -14,6 +14,7 @@ const PRECACHE_ASSETS = [
   "./js/board-editor.js",
   "./js/kanban-board.js",
   "./js/markdown-studio.js",
+  "./js/latex-studio.js",
   "./js/gdrive-sync.js",
   "./js/music-player.js",
   "./icons/icon-180.png",

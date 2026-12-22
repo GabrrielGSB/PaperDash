@@ -448,6 +448,12 @@ const MODULES = [
     icon: `<rect stroke="none" x="3.5" y="5" width="17" height="14" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 15V9l3 3.5L12.5 9v6M17.5 9v6m0 0l-2-2m2 2l2-2"/><rect x="3.5" y="5" width="17" height="14" rx="2.5"/>`
   },
   {
+    id: "latex",
+    label: "LaTeX",
+    short: "TeX",
+    icon: `<rect stroke="none" x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 9.5h4M8.5 9.5v5.5M12.5 11.5l3 3.5m0-3.5l-3 3.5"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>`
+  },
+  {
     id: "spice",
     label: "SPICE Studio",
     short: "SPICE",
@@ -2015,7 +2021,7 @@ function renderNavigation() {
   const visibleModules = getOrderedModules().filter(m => !isNavTabHidden(m.id));
 
   desktop.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "spice";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
@@ -2028,7 +2034,7 @@ function renderNavigation() {
   }).join("");
 
   const MOBILE_NAV_MAX = 6;
-  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "spice";
+  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice";
   const useOverflow = visibleModules.length > MOBILE_NAV_MAX;
   const mainMods = useOverflow ? visibleModules.slice(0, MOBILE_NAV_MAX - 1) : visibleModules;
   const moreMods = useOverflow ? visibleModules.slice(MOBILE_NAV_MAX - 1) : [];
@@ -2893,6 +2899,32 @@ function loadMarkdownStudioModule() {
   return APP._mdStudioLoadPromise;
 }
 
+function loadLatexStudioModule() {
+  if (typeof window.LatexStudio !== "undefined") {
+    return Promise.resolve(window.LatexStudio);
+  }
+  if (APP._latexStudioLoadPromise) return APP._latexStudioLoadPromise;
+  APP._latexStudioLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "./js/latex-studio.js";
+    script.async = true;
+    script.onload = () => {
+      if (typeof window.LatexStudio !== "undefined") {
+        resolve(window.LatexStudio);
+      } else {
+        APP._latexStudioLoadPromise = null;
+        reject(new Error("LatexStudio não inicializado."));
+      }
+    };
+    script.onerror = () => {
+      APP._latexStudioLoadPromise = null;
+      reject(new Error("Falha ao carregar js/latex-studio.js"));
+    };
+    document.head.appendChild(script);
+  });
+  return APP._latexStudioLoadPromise;
+}
+
 function renderActiveModule() {
   const main = document.getElementById("main-content");
   if (APP.activeTab === "pdf") {
@@ -2956,6 +2988,31 @@ function renderActiveModule() {
       }).catch(() => {
         if (APP.activeTab === "markdown") {
           main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/markdown-studio.js</code>.</div>`;
+        }
+      });
+    }
+    return;
+  }
+
+  if (APP.activeTab === "latex") {
+    syncPdfLayout();
+    if (typeof window.LatexStudio !== "undefined") {
+      window.LatexStudio.renderWorkspace();
+    } else {
+      main.innerHTML = `
+        <div class="min-h-[50vh] flex items-center justify-center">
+          <div class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span class="w-3.5 h-3.5 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"></span>
+            <span>Carregando LaTeX Studio...</span>
+          </div>
+        </div>`;
+      loadLatexStudioModule().then(() => {
+        if (APP.activeTab === "latex" && typeof window.LatexStudio !== "undefined") {
+          window.LatexStudio.renderWorkspace();
+        }
+      }).catch(() => {
+        if (APP.activeTab === "latex") {
+          main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/latex-studio.js</code>.</div>`;
         }
       });
     }
@@ -4184,6 +4241,7 @@ function syncPdfLayout(forceRender = false) {
   const isPdfTab = APP.activeTab === "pdf";
   const isBoardTab = APP.activeTab === "board";
   const isMarkdownTab = APP.activeTab === "markdown";
+  const isLatexTab = APP.activeTab === "latex";
   const isSpiceTab = APP.activeTab === "spice";
   const isDesktopWide = window.innerWidth >= 1024;
   const showSplit = !isPdfTab && APP.pdfSplitOpen && isDesktopWide;
@@ -4191,6 +4249,7 @@ function syncPdfLayout(forceRender = false) {
 
   document.body.classList.toggle("board-fullscreen-lock", isBoardTab);
   document.body.classList.toggle("md-studio-lock", isMarkdownTab);
+  document.body.classList.toggle("latex-studio-lock", isLatexTab);
   document.body.classList.toggle("spice-studio-lock", isSpiceTab);
   const bodyShell = document.getElementById("app-body-shell");
   if (bodyShell) {
@@ -4208,7 +4267,7 @@ function syncPdfLayout(forceRender = false) {
     applyWorkspaceSplitStyles(main, panel, resizer, false, isBoardTab, isDesktopWide);
     main.className = (isBoardTab || isSpiceTab)
       ? "flex-1 p-0 pb-16 md:pb-0 min-w-0 min-h-0 flex flex-col overflow-hidden"
-      : isMarkdownTab
+      : (isMarkdownTab || isLatexTab)
         ? "flex-1 p-2 sm:p-3 pb-20 md:pb-1.5 min-w-0 min-h-0 flex flex-col"
         : "flex-1 p-4 sm:p-6 pb-24 md:pb-10 min-w-0";
     panel.className = "hidden flex-col min-w-0 bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800";

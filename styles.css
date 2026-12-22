@@ -141,6 +141,50 @@
   overflow: visible;
 }
 
+/* Só a lista de menus rola; o botão de recolher e a versão ficam fixos. */
+#desktop-nav {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  /* folga para o brilho do item ativo não ser cortado */
+  margin: -4px;
+  padding: 4px;
+}
+
+#desktop-nav>* {
+  flex-shrink: 0;
+}
+
+#desktop-nav::-webkit-scrollbar {
+  width: 3px;
+}
+
+#desktop-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#desktop-nav::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+
+#desktop-sidebar:hover #desktop-nav::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  #desktop-nav {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  #desktop-sidebar:hover #desktop-nav {
+    scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  }
+}
+
 #app-header[data-collapsed="true"]~#app-body-shell #desktop-sidebar-sticky {
   top: 1.25rem;
   max-height: calc(100vh - 2rem);
@@ -7110,3 +7154,478 @@ html.dark .spice-sch-val { fill: #94a3b8; }
 .spice-fallback-banner #spice-fallback-msg { flex: 1 1 240px; }
 .spice-engine-info { padding: 8px 12px; margin: 6px 0; border: 1px solid var(--border-color, #8884); border-radius: 8px; font-size: 12.5px; line-height: 1.45; }
 .spice-engine-info ul { margin: 4px 0 0 18px; padding: 0; }
+
+/* ==================== LATEX STUDIO ==================== */
+@media (min-width: 1024px) {
+  body.latex-studio-lock {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0 !important;
+    overflow: hidden;
+  }
+  body.latex-studio-lock #app-body-shell,
+  body.latex-studio-lock #main-content {
+    overflow: hidden;
+  }
+}
+
+.latex-studio-shell {
+  --lx-bg: #f1f5f9;
+  --lx-panel: #ffffff;
+  --lx-panel-soft: #f8fafc;
+  --lx-border: #cbd5e1;
+  --lx-border-soft: #e2e8f0;
+  --lx-text: #0f172a;
+  --lx-text-2: #334155;
+  --lx-text-3: #64748b;
+  --lx-text-4: #94a3b8;
+  --lx-brand: #6366f1;
+  --lx-brand-hover: #4f46e5;
+  --lx-brand-soft: rgba(99, 102, 241, 0.12);
+  --lx-brand-border: #818cf8;
+  --lx-brand-text: #4338ca;
+  --lx-ok: #059669;
+  --lx-warn: #d97706;
+  --lx-err: #dc2626;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--lx-text);
+}
+
+html.dark .latex-studio-shell {
+  --lx-bg: #0b1220;
+  --lx-panel: #131e33;
+  --lx-panel-soft: #0f172a;
+  --lx-border: #26354d;
+  --lx-border-soft: #1c2942;
+  --lx-text: #f1f5f9;
+  --lx-text-2: #cbd5e1;
+  --lx-text-3: #94a3b8;
+  --lx-text-4: #64748b;
+  --lx-brand-soft: #20224a;
+  --lx-brand-border: #4338ca;
+  --lx-brand-text: #a5b4fc;
+  --lx-ok: #34d399;
+  --lx-warn: #fbbf24;
+  --lx-err: #f87171;
+}
+
+.latex-studio-toolbar {
+  position: relative;
+  z-index: 20;
+  padding: 2px 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.latex-studio-tb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.latex-studio-tb-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.latex-studio-tb-group.grow { flex: 1; min-width: 0; }
+.latex-studio-tb-group.end { justify-content: flex-end; }
+
+.latex-studio-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 11px;
+  font-size: 12px; font-weight: 500; min-height: 32px; color: var(--lx-text-2);
+  background: var(--lx-panel-soft); border: 1px solid var(--lx-border);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.latex-studio-btn:hover { background: var(--lx-border-soft); color: var(--lx-text); }
+.latex-studio-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+.latex-studio-btn.on { background: var(--lx-brand-soft); border-color: var(--lx-brand-border); color: var(--lx-brand-text); font-weight: 600; }
+.latex-studio-btn.primary { background: var(--lx-brand); border-color: var(--lx-brand); color: #fff; font-weight: 600; padding: 6px 14px; }
+.latex-studio-btn.primary:hover { background: var(--lx-brand-hover); }
+.latex-studio-btn .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; opacity: 0.78; }
+.latex-studio-icon-btn { padding: 6px 8px; min-width: 34px; justify-content: center; }
+.latex-studio-icon-btn svg { width: 16px; height: 16px; }
+
+/* Nome do projeto + abinhas semicirculares */
+.latex-studio-title-zone { position: relative; display: flex; justify-content: center; min-width: 0; }
+.latex-studio-title-wrap { position: relative; z-index: 2; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.latex-studio-title-input {
+  width: 210px; max-width: 44vw; text-align: center; padding: 6px 10px; border-radius: 11px;
+  font-size: 12px; font-weight: 600; color: var(--lx-text);
+  background: var(--lx-panel-soft); border: 1px solid var(--lx-border); outline: none;
+}
+.latex-studio-title-input:focus { border-color: var(--lx-brand); }
+.latex-studio-ext-badge {
+  padding: 5px 8px; border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px; font-weight: 600; background: var(--lx-border-soft); border: 1px solid var(--lx-border);
+  color: var(--lx-text-3); user-select: none; white-space: nowrap;
+}
+
+.latex-studio-view-dock {
+  position: absolute; top: 100%; left: calc(50% - 22px); transform: translateX(-50%); z-index: 1;
+  height: 64px; padding: 0 24px; overflow: hidden; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center;
+  --lx-seg-hide: 33px; --lx-seg-reveal: 29px;
+}
+.latex-studio-view-seg { display: inline-flex; gap: 6px; flex-shrink: 0; pointer-events: none; transform: translateY(calc(-1 * var(--lx-seg-hide))); }
+.latex-studio-view-seg button {
+  position: relative; width: 52px; height: 44px; min-height: 44px; padding: 4px 0 0;
+  border-radius: 5px 5px 26px 26px; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--lx-text-3); background: var(--lx-panel-soft); border: 1px solid var(--lx-border);
+  opacity: 0.9; cursor: pointer; pointer-events: auto;
+  transition: transform 0.22s ease, opacity 0.22s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.latex-studio-view-seg button svg { width: 28px; height: 20px; display: block; opacity: 0; transition: opacity 0.18s ease; }
+.latex-studio-view-seg button:hover svg,
+.latex-studio-view-seg button:focus-visible svg,
+.latex-studio-view-seg button.revealed svg { opacity: 1; }
+.latex-studio-view-seg button.closed:hover svg,
+.latex-studio-view-seg button.closed:focus-visible svg { opacity: 0; }
+.latex-studio-view-seg button.active { background: var(--lx-brand); border-color: var(--lx-brand); color: #fff; }
+.latex-studio-view-seg button:hover,
+.latex-studio-view-seg button:focus-visible,
+.latex-studio-view-seg button.revealed {
+  transform: translateY(var(--lx-seg-reveal)); opacity: 1; z-index: 3;
+  border-color: var(--lx-brand-border); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
+.latex-studio-view-seg button.closed:hover,
+.latex-studio-view-seg button.closed:focus-visible { transform: none; opacity: 0.9; box-shadow: none; border-color: var(--lx-border); }
+
+/* Menus (Exportar / Configurações) */
+.latex-studio-menu-wrap { position: relative; }
+.latex-studio-menu {
+  position: absolute; top: calc(100% + 6px); z-index: 45; min-width: 196px;
+  background: var(--lx-panel); border: 1px solid var(--lx-border); border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28); padding: 6px; display: none; flex-direction: column; gap: 2px;
+}
+.latex-studio-menu.open { display: flex; }
+.latex-studio-menu.right { right: 0; }
+.latex-studio-menu-item {
+  width: 100%; text-align: left; padding: 7px 10px; border-radius: 9px; font-size: 12px; font-weight: 500;
+  color: var(--lx-text-2); display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px;
+}
+.latex-studio-menu-item:hover { background: var(--lx-border-soft); color: var(--lx-text); }
+.latex-studio-menu-item.is-accent { color: var(--lx-brand-text); font-weight: 700; }
+.latex-studio-menu-item .meta { font-size: 10px; color: var(--lx-text-4); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.latex-studio-menu-sep { height: 1px; background: var(--lx-border-soft); margin: 4px 2px; }
+
+.latex-studio-config-menu { min-width: 292px; max-width: min(324px, calc(100vw - 24px)); padding: 8px; }
+.latex-studio-config-head { padding: 4px 10px 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--lx-text-3); }
+.latex-studio-config-item { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 9px 10px; border-radius: 11px; min-height: 44px; }
+.latex-studio-config-item:hover { background: var(--lx-border-soft); }
+.latex-studio-config-text { flex: 1; min-width: 0; }
+.latex-studio-config-name { display: block; font-size: 12.5px; font-weight: 600; color: var(--lx-text); }
+.latex-studio-config-desc { display: block; margin-top: 2px; font-size: 11px; line-height: 1.35; color: var(--lx-text-3); }
+.latex-studio-config-shortcut { flex-shrink: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: var(--lx-text-3); padding: 3px 7px; border-radius: 7px; background: var(--lx-panel-soft); border: 1px solid var(--lx-border); }
+.latex-studio-switch { position: relative; flex-shrink: 0; width: 38px; height: 22px; border-radius: 999px; background: var(--lx-border); border: 1px solid var(--lx-border); transition: background-color 0.15s ease; }
+.latex-studio-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.15s ease; }
+.latex-studio-config-item.on .latex-studio-switch { background: var(--lx-brand); border-color: var(--lx-brand); }
+.latex-studio-config-item.on .latex-studio-switch::after { transform: translateX(16px); }
+
+/* Barra de inserção e paleta de símbolos */
+.latex-studio-insert-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--lx-border-soft); }
+.latex-studio-insert-bar.hidden { display: none; }
+.latex-studio-fmt-btn { padding: 5px 9px; border-radius: 9px; font-size: 12px; font-weight: 500; color: var(--lx-text-2); min-height: 30px; }
+.latex-studio-fmt-btn:hover { background: var(--lx-brand-soft); color: var(--lx-brand-text); }
+.latex-studio-fmt-sep { width: 1px; height: 18px; background: var(--lx-border); margin: 0 3px; }
+.latex-studio-symbols-pop {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; width: 320px; max-width: calc(100vw - 24px);
+  max-height: 340px; overflow-y: auto; padding: 10px; border-radius: 14px;
+  background: var(--lx-panel); border: 1px solid var(--lx-border); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+  display: none; flex-direction: column; gap: 8px;
+}
+.latex-studio-symbols-pop.open { display: flex; }
+.latex-studio-sym-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--lx-text-3); margin-bottom: 4px; }
+.latex-studio-sym-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.latex-studio-sym-btn { padding: 3px 7px; border-radius: 7px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: var(--lx-panel-soft); border: 1px solid var(--lx-border-soft); color: var(--lx-text-2); }
+.latex-studio-sym-btn:hover { background: var(--lx-brand-soft); color: var(--lx-brand-text); border-color: var(--lx-brand-border); }
+
+/* Corpo: Editor + Preview + TOC */
+.latex-studio-body { flex: 1; min-height: 0; display: flex; gap: 10px; position: relative; }
+.latex-studio-split { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.latex-studio-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--lx-panel); border: 1px solid var(--lx-border); border-radius: 18px; }
+.latex-studio-pane.hidden { display: none; }
+.latex-studio-resizer { width: 10px; flex-shrink: 0; cursor: col-resize; display: flex; align-items: center; justify-content: center; }
+.latex-studio-resizer::after { content: ""; width: 3px; height: 44px; border-radius: 3px; background: var(--lx-border); }
+.latex-studio-resizer:hover::after { background: var(--lx-brand); }
+.latex-studio-resizer.hidden { display: none; }
+
+/* Abas de arquivos abertos */
+.latex-studio-file-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; padding: 8px 10px 0; background: var(--lx-panel-soft); border-bottom: 1px solid var(--lx-border); flex-shrink: 0; }
+.latex-studio-file-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px 7px 11px; border: 1px solid var(--lx-border-soft); border-bottom: none; border-radius: 10px 10px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--lx-text-3); cursor: pointer; min-height: 32px; }
+.latex-studio-file-tab.active { background: var(--lx-panel); border-color: var(--lx-border); color: var(--lx-text); font-weight: 600; }
+.latex-studio-file-tab .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.latex-studio-file-tab .dot.tex { background: var(--lx-brand); }
+.latex-studio-file-tab .dot.bib { background: var(--lx-warn); }
+.latex-studio-file-tab .dot.img { background: var(--lx-ok); }
+.latex-studio-file-tab .star { color: var(--lx-warn); font-size: 11px; }
+.latex-studio-file-tab .tab-close { width: 20px; height: 20px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; color: var(--lx-text-4); }
+.latex-studio-file-tab .tab-close:hover { background: var(--lx-border-soft); color: var(--lx-text); }
+
+/* Localizar */
+.latex-studio-find-bar { display: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--lx-border); background: var(--lx-panel-soft); }
+.latex-studio-find-bar.open { display: flex; }
+.latex-studio-find-bar input { width: 140px; padding: 5px 9px; border-radius: 9px; font-size: 12px; color: var(--lx-text); background: var(--lx-panel); border: 1px solid var(--lx-border); outline: none; }
+.latex-studio-find-count { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--lx-text-3); min-width: 38px; text-align: center; }
+
+/* Editor + gutter + sintaxe */
+.latex-studio-editor-wrap { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.latex-studio-gutter { flex-shrink: 0; padding: 14px 8px 14px 4px; text-align: right; overflow: hidden; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 21.5px; color: var(--lx-text-4); user-select: none; border-right: 1px solid var(--lx-border-soft); background: var(--lx-panel-soft); min-width: 33px; }
+.latex-studio-gutter-line { height: 21.5px; position: relative; padding-right: 2px; }
+.latex-studio-gutter-line.is-err::before { content: ""; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--lx-err); }
+.latex-studio-gutter-line.is-warn::before { content: ""; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--lx-warn); }
+
+.latex-studio-code-stage { position: relative; flex: 1; min-width: 0; }
+.latex-studio-code-stage pre,
+.latex-studio-code-stage textarea {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 14px 16px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px; line-height: 21.5px; tab-size: 2;
+  white-space: pre; overflow: auto; overflow-wrap: normal; word-break: normal;
+}
+.latex-studio-editor-wrap.wrapped .latex-studio-code-stage pre,
+.latex-studio-editor-wrap.wrapped .latex-studio-code-stage textarea { white-space: pre-wrap; overflow-wrap: break-word; }
+.latex-studio-code-stage pre { pointer-events: none; color: var(--lx-text-2); }
+.latex-studio-code-stage textarea { background: transparent; border: none; outline: none; resize: none; color: transparent; caret-color: var(--lx-brand); z-index: 2; }
+.latex-studio-code-stage textarea::selection { background: rgba(99, 102, 241, 0.3); color: transparent; }
+
+.lsyn-cmd { color: #4f46e5; font-weight: 600; }
+.lsyn-env { color: #b45309; font-weight: 600; }
+.lsyn-math { color: #7e22ce; }
+.lsyn-comment { color: #94a3b8; font-style: italic; }
+.lsyn-arg { color: #0284c7; }
+.lsyn-brace { color: #64748b; }
+html.dark .lsyn-cmd { color: #818cf8; }
+html.dark .lsyn-env { color: #fbbf24; }
+html.dark .lsyn-math { color: #c084fc; }
+html.dark .lsyn-comment { color: #64748b; }
+html.dark .lsyn-arg { color: #7dd3fc; }
+html.dark .lsyn-brace { color: #64748b; }
+
+.latex-studio-ac-menu {
+  position: absolute; left: 18px; bottom: 12px; z-index: 10; min-width: 190px; max-height: 200px; overflow-y: auto;
+  background: var(--lx-panel); border: 1px solid var(--lx-border); border-radius: 10px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32); padding: 4px;
+}
+.latex-studio-ac-menu.hidden { display: none; }
+.latex-studio-ac-item { display: block; width: 100%; text-align: left; padding: 5px 9px; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--lx-text-2); }
+.latex-studio-ac-item.active,
+.latex-studio-ac-item:hover { background: var(--lx-brand-soft); color: var(--lx-brand-text); }
+
+.latex-studio-editor-empty { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; font-size: 12.5px; color: var(--lx-text-3); background: var(--lx-panel); }
+.latex-studio-editor-empty strong { font-size: 14px; color: var(--lx-text); }
+.latex-studio-editor-wrap.is-empty > :not(.latex-studio-editor-empty) { display: none; }
+.latex-studio-editor-wrap.is-empty > .latex-studio-editor-empty { display: flex; }
+.latex-studio-status-bar { display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-top: 1px solid var(--lx-border); background: var(--lx-panel-soft); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--lx-text-3); }
+.latex-studio-status-bar .stats { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.latex-studio-log-toggle { padding: 2px 8px; border-radius: 6px; border: 1px solid var(--lx-border); font-size: 10.5px; color: var(--lx-text-2); }
+.latex-studio-log-toggle:hover { background: var(--lx-border-soft); }
+.latex-studio-status-bar .save-status { color: var(--lx-ok); flex-shrink: 0; }
+.latex-studio-status-bar .save-status.dirty { color: var(--lx-text-4); }
+
+/* Preview & Folha A4 */
+.latex-studio-preview-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--lx-border); background: var(--lx-panel-soft); font-size: 11px; color: var(--lx-text-3); flex-shrink: 0; }
+.latex-studio-preview-head-end { display: inline-flex; align-items: center; gap: 4px; }
+.latex-studio-head-toggle { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; border-radius: 7px; color: var(--lx-text-4); transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
+.latex-studio-head-toggle:hover { background: var(--lx-border-soft); color: var(--lx-text); }
+.latex-studio-head-toggle svg { width: 14px; height: 14px; }
+.latex-studio-head-show { display: none; position: absolute; top: 6px; right: 18px; z-index: 5; opacity: 0.55; background: var(--lx-panel); border: 1px solid var(--lx-border); }
+.latex-studio-head-show:hover, .latex-studio-head-show:focus-visible { opacity: 1; }
+#latex-studio-preview-pane { position: relative; }
+#latex-studio-preview-pane.head-collapsed > .latex-studio-preview-head { display: none; }
+#latex-studio-preview-pane.head-collapsed > .latex-studio-head-show { display: inline-flex; }
+.latex-studio-pdf-canvas-wrap { position: relative; }
+.latex-studio-pdf-canvas-wrap > .latex-studio-sync-mark { position: absolute; margin: 0; border-radius: 3px; background: rgba(99, 102, 241, 0.3); box-shadow: 0 0 0 1.5px var(--lx-brand); pointer-events: none; }
+.latex-studio-motor-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 11px; background: var(--lx-panel); border: 1px solid var(--lx-border); }
+.latex-studio-motor-seg button { padding: 4px 10px; border-radius: 8px; color: var(--lx-text-3); min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+.latex-studio-motor-seg button svg { width: 15px; height: 15px; }
+.latex-studio-motor-seg button.active { background: var(--lx-brand); color: #fff; }
+.latex-studio-bridge-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--lx-text-3); white-space: nowrap; }
+.latex-studio-bridge-status { padding: 3px 8px; border-radius: 7px; border: 1px solid transparent; transition: background-color 0.15s ease, color 0.15s ease; }
+.latex-studio-bridge-status:hover { background: var(--lx-border-soft); color: var(--lx-text); }
+.latex-studio-bridge-status.off { border-color: var(--lx-border); }
+.latex-studio-bridge-status .bridge-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lx-text-4); }
+.latex-studio-bridge-status.on .bridge-dot { background: var(--lx-ok); }
+.latex-studio-bridge-status.off .bridge-dot { background: var(--lx-err); }
+.latex-studio-bridge-status.busy .bridge-dot { background: var(--lx-warn); }
+
+.latex-studio-paper-scroll { flex: 1; min-height: 0; overflow-y: auto; position: relative; background: radial-gradient(900px 420px at 50% -10%, rgba(99, 102, 241, 0.12), transparent 60%), var(--lx-bg); padding: 24px 16px 40px; }
+.latex-studio-paper {
+  --sheet-bg: #ffffff; --sheet-text: #1a1a1a; --sheet-soft: #f4f4f5; --sheet-line: #d4d4d8; --sheet-muted: #52525b; --sheet-accent: #4338ca;
+  width: min(720px, 100%); margin: 0 auto; min-height: 860px; background: var(--sheet-bg); color: var(--sheet-text);
+  border-radius: 4px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35); padding: 56px 60px 50px;
+  font-family: Georgia, "Times New Roman", Times, serif; font-size: 15px; line-height: 1.62;
+}
+.latex-studio-paper.dark { --sheet-bg: #1e293b; --sheet-text: #e2e8f0; --sheet-soft: #26354d; --sheet-line: #3b4c68; --sheet-muted: #94a3b8; --sheet-accent: #a5b4fc; }
+.latex-studio-paper.hidden { display: none; }
+.latex-studio-paper .doc-title { text-align: center; font-size: 23px; font-weight: 700; margin: 6px 0 12px; }
+.latex-studio-paper .doc-author { text-align: center; font-size: 14.5px; margin: 0 0 4px; }
+.latex-studio-paper .doc-date { text-align: center; font-size: 13.5px; color: var(--sheet-muted); margin: 0 0 26px; }
+.latex-studio-paper .abstract { margin: 0 28px 24px; font-size: 13.5px; line-height: 1.55; }
+.latex-studio-paper .abstract h4 { text-align: center; font-size: 13.5px; font-weight: 700; margin: 0 0 8px; }
+.latex-studio-paper h2 { font-size: 18px; margin: 26px 0 10px; font-weight: 700; }
+.latex-studio-paper h3 { font-size: 15.5px; margin: 20px 0 8px; font-weight: 700; }
+.latex-studio-paper h4 { font-size: 14.5px; margin: 16px 0 6px; font-weight: 700; }
+.latex-studio-paper .sec-num { margin-right: 12px; }
+.latex-studio-paper p { margin: 0 0 11px; text-align: justify; }
+.latex-studio-paper p + p { text-indent: 20px; }
+.latex-studio-paper ul { list-style: disc; margin: 0 0 12px; padding-left: 28px; }
+.latex-studio-paper ol { list-style: decimal; margin: 0 0 12px; padding-left: 28px; }
+.latex-studio-paper .equation { position: relative; text-align: center; margin: 16px 0; padding: 2px 42px; overflow-x: auto; }
+.latex-studio-paper .eq-num { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 14px; }
+.latex-studio-paper .theorem { margin: 16px 0; }
+.latex-studio-paper .theorem .th-head { font-weight: 700; }
+.latex-studio-paper .theorem .th-body { font-style: italic; }
+.latex-studio-paper .proof { margin: 16px 0; }
+.latex-studio-paper .proof .th-head { font-style: italic; }
+.latex-studio-paper .qed { float: right; }
+.latex-studio-paper blockquote { margin: 14px 26px; padding-left: 14px; border-left: 2px solid var(--sheet-line); color: var(--sheet-muted); }
+.latex-studio-paper .table-wrap { margin: 18px 0; text-align: center; overflow-x: auto; }
+.latex-studio-paper table { border-collapse: collapse; margin: 0 auto; font-size: 14px; border-top: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; }
+.latex-studio-paper th, .latex-studio-paper td { padding: 5px 12px; text-align: left; }
+.latex-studio-paper thead th { border-bottom: 0.8px solid currentColor; font-weight: 700; }
+.latex-studio-paper td.c, .latex-studio-paper th.c { text-align: center; }
+.latex-studio-paper td.r, .latex-studio-paper th.r { text-align: right; }
+.latex-studio-paper figure { margin: 18px 0; text-align: center; }
+.latex-studio-paper figure img { max-width: 88%; margin: 0 auto; }
+.latex-studio-paper .fig-placeholder { padding: 24px 14px; border: 1px dashed var(--sheet-line); background: var(--sheet-soft); color: var(--sheet-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+.latex-studio-paper figcaption, .latex-studio-paper .tab-caption { font-size: 13px; margin: 8px 0; }
+.latex-studio-paper .verbatim { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--sheet-soft); border: 1px solid var(--sheet-line); border-radius: 4px; padding: 12px; overflow-x: auto; white-space: pre; }
+.latex-studio-paper .cite, .latex-studio-paper .ref { color: var(--sheet-accent); text-decoration: none; }
+.latex-studio-paper .cite.undef, .latex-studio-paper .ref.undef { color: #dc2626; font-weight: 700; }
+.latex-studio-paper .footnote-ref { font-size: 0.72em; color: var(--sheet-accent); }
+.latex-studio-paper .footnotes { margin-top: 32px; padding-top: 10px; border-top: 0.8px solid var(--sheet-line); font-size: 12px; color: var(--sheet-muted); }
+.latex-studio-paper .references .ref-item { font-size: 13px; margin-bottom: 6px; padding-left: 24px; text-indent: -24px; }
+.latex-studio-paper .unknown-env { border: 1px dashed var(--sheet-line); border-radius: 4px; padding: 10px 14px; margin: 12px 0; font-size: 12.5px; color: var(--sheet-muted); }
+.latex-studio-paper .page-num { margin-top: 40px; text-align: center; font-size: 12.5px; color: var(--sheet-muted); }
+
+/* Bridge notice & PDF viewer */
+.latex-studio-bridge-notice { display: none; flex-direction: column; gap: 8px; width: min(720px, 100%); margin: 0 auto 14px; padding: 14px 16px; border-radius: 14px; background: var(--lx-panel); border: 1px solid var(--lx-brand-border); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25); }
+.latex-studio-bridge-notice.open { display: flex; }
+.latex-studio-bridge-notice h3 { margin: 0; font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.latex-studio-bridge-notice h3 .bridge-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lx-err); }
+.latex-studio-bridge-notice p { margin: 0; font-size: 12.5px; color: var(--lx-text-2); }
+.latex-studio-bridge-notice .notice-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.latex-studio-pdf-wrap.hidden { display: none; }
+.latex-studio-pdf-wrap { width: 100%; min-width: 0; }
+.latex-studio-pdf-toolbar.hidden { display: none; }
+.latex-studio-pdf-canvas-wrap { display: flex; overflow-x: auto; }
+.latex-studio-pdf-canvas-wrap > * { margin: 0 auto; flex-shrink: 0; align-self: flex-start; }
+
+/* Gaveta de log */
+.latex-studio-log-drawer { flex-shrink: 0; display: none; flex-direction: column; max-height: 220px; background: var(--lx-panel); border: 1px solid var(--lx-border); border-radius: 18px; overflow: hidden; }
+.latex-studio-log-drawer.open { display: flex; }
+.latex-studio-log-head { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--lx-panel-soft); border-bottom: 1px solid var(--lx-border); font-size: 11px; color: var(--lx-text-3); }
+.latex-studio-log-head .label { font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+.latex-studio-log-head .n-erro { color: var(--lx-err); font-weight: 700; }
+.latex-studio-log-head .n-warn { color: var(--lx-warn); font-weight: 700; }
+.latex-studio-log-head .n-ok { color: var(--lx-ok); font-weight: 700; }
+.latex-studio-log-head .log-close { margin-left: auto; padding: 2px 8px; border-radius: 6px; }
+.latex-studio-log-body { overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.latex-studio-log-line { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--lx-text-3); padding: 2px 8px; white-space: pre-wrap; }
+.latex-studio-log-line.cmd { color: var(--lx-brand-text); }
+.latex-studio-diag { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px 9px; width: 100%; text-align: left; padding: 6px 9px; border-radius: 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--lx-text-2); }
+.latex-studio-diag:hover { background: var(--lx-border-soft); }
+.latex-studio-diag .sev { padding: 1px 7px; border-radius: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.latex-studio-diag .sev.erro { background: rgba(248, 113, 113, 0.16); color: var(--lx-err); }
+.latex-studio-diag .sev.aviso { background: rgba(251, 191, 36, 0.16); color: var(--lx-warn); }
+.latex-studio-diag .where { color: var(--lx-text-4); }
+
+/* Sumário com selos */
+.latex-studio-toc { width: 236px; flex-shrink: 0; display: none; flex-direction: column; gap: 4px; padding: 12px; background: var(--lx-panel); border: 1px solid var(--lx-border); border-radius: 18px; min-height: 0; }
+.latex-studio-toc.open { display: flex; }
+.latex-studio-toc-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--lx-text-3); }
+.latex-studio-toc-list { overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.latex-studio-toc-item { display: flex; align-items: center; gap: 7px; text-align: left; padding: 5px 9px; border-radius: 8px; font-size: 12px; color: var(--lx-text-2); min-height: 30px; }
+.latex-studio-toc-item:hover { background: var(--lx-brand-soft); color: var(--lx-brand-text); }
+.latex-studio-toc-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.latex-studio-toc-file { margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; color: var(--lx-text-4); flex-shrink: 0; }
+.latex-studio-toc-badge { flex-shrink: 0; min-width: 24px; padding: 1px 4px; border-radius: 5px; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; font-weight: 600; border: 1px solid transparent; }
+.latex-studio-toc-item.lvl1 { font-weight: 600; color: var(--lx-text); }
+.latex-studio-toc-item.lvl1 .latex-studio-toc-badge { background: var(--lx-brand); color: #fff; }
+.latex-studio-toc-item.lvl2 { padding-left: 18px; }
+.latex-studio-toc-item.lvl2 .latex-studio-toc-badge { background: var(--lx-brand-soft); border-color: var(--lx-brand-border); color: var(--lx-brand-text); }
+.latex-studio-toc-item.lvl3 { padding-left: 28px; font-size: 11.5px; color: var(--lx-text-3); }
+.latex-studio-toc-item.lvl3 .latex-studio-toc-badge { background: var(--lx-panel-soft); border-color: var(--lx-border); color: var(--lx-text-4); }
+.latex-studio-toc-item.lvl4 { padding-left: 38px; font-size: 11px; color: var(--lx-text-4); }
+.latex-studio-toc-empty { font-size: 12px; color: var(--lx-text-4); padding: 6px 8px; }
+
+/* Janela flutuante de arquivos */
+.latex-studio-files-win {
+  position: fixed; top: 88px; left: 84px; z-index: 70; width: 600px; height: 460px;
+  min-width: 320px; min-height: 260px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 24px);
+  resize: both; overflow: hidden; display: none; flex-direction: column;
+  border-radius: 14px; border: 1px solid var(--lx-border); background: var(--lx-panel);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+.latex-studio-files-win.open { display: flex; }
+.latex-studio-files-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 14px; background: var(--lx-panel-soft); border-bottom: 1px solid var(--lx-border); cursor: move; user-select: none; touch-action: none; font-size: 12.5px; font-weight: 600; flex-shrink: 0; }
+.latex-studio-files-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.latex-studio-files-title svg { width: 15px; height: 15px; color: var(--lx-brand-text); flex-shrink: 0; }
+.latex-studio-files-title .proj { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--lx-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.latex-studio-files-close { width: 28px; height: 28px; border-radius: 8px; color: var(--lx-text-3); }
+.latex-studio-files-close:hover { background: var(--lx-border-soft); color: var(--lx-text); }
+.latex-studio-ex-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; background: var(--lx-bg); }
+.latex-studio-ex-nav { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--lx-border-soft); background: var(--lx-panel); flex-shrink: 0; }
+.latex-studio-ex-back-btn,
+.latex-studio-ex-action-btn { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--lx-border); background: var(--lx-panel-soft); color: var(--lx-text-2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.latex-studio-ex-action-btn svg { width: 15px; height: 15px; }
+.latex-studio-ex-back-btn:disabled { opacity: 0.35; }
+.latex-studio-ex-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; min-width: 0; }
+.latex-studio-ex-crumb { padding: 3px 8px; border-radius: 7px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--lx-text-2); border: 1px solid transparent; }
+.latex-studio-ex-crumb.is-current { font-weight: 700; color: var(--lx-text); }
+.latex-studio-ex-crumb.is-drop-target { border-color: var(--lx-brand); background: var(--lx-brand-soft); }
+.latex-studio-ex-actions { margin-left: auto; display: flex; gap: 4px; flex-shrink: 0; }
+.latex-studio-ex-grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); align-content: start; gap: 10px 8px; padding: 14px; }
+.latex-studio-ex-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border-radius: 12px; border: 1.5px solid transparent; cursor: pointer; user-select: none; }
+.latex-studio-ex-tile:hover { background: rgba(148, 163, 184, 0.14); }
+.latex-studio-ex-tile.is-selected { background: var(--lx-brand-soft); border-color: var(--lx-brand-border); }
+.latex-studio-ex-tile.is-drop-target { border-color: var(--lx-brand); background: rgba(99, 102, 241, 0.2); }
+.latex-studio-ex-tile.is-dragging { opacity: 0.45; }
+.latex-studio-ex-tile.is-open::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--lx-brand); }
+.latex-studio-ex-tile .main-star { position: absolute; top: 5px; left: 8px; color: var(--lx-warn); font-size: 13px; }
+.latex-studio-ex-icon { width: 56px; height: 48px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.latex-studio-ex-icon-svg { width: 100%; height: 100%; display: block; }
+.latex-studio-ex-label { width: 100%; text-align: center; font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--lx-text-2); word-break: break-word; pointer-events: none; }
+.latex-studio-ex-rename-inp { width: 100%; text-align: center; font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 3px 4px; border-radius: 6px; border: 1.5px solid var(--lx-brand); background: var(--lx-panel-soft); color: var(--lx-text); outline: none; }
+.latex-studio-ex-thumb { width: 52px; height: 44px; object-fit: contain; border-radius: 6px; background: #fff; }
+.latex-studio-paper p img { max-width: 100%; display: inline-block; vertical-align: middle; }
+.latex-studio-ex-empty { grid-column: 1 / -1; padding: 36px 16px; text-align: center; font-size: 12px; color: var(--lx-text-4); }
+.latex-studio-ex-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--lx-border-soft); background: var(--lx-panel); font-size: 11px; color: var(--lx-text-4); flex-shrink: 0; }
+.latex-studio-ex-ctx { position: fixed; z-index: 90; min-width: 196px; padding: 5px; display: none; flex-direction: column; gap: 2px; border-radius: 11px; border: 1px solid var(--lx-border); background: var(--lx-panel); color: var(--lx-text-2); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+.latex-studio-ex-ctx.open { display: flex; }
+.latex-studio-ex-ctx-btn { width: 100%; text-align: left; border-radius: 7px; padding: 6px 10px; font-size: 12px; min-height: 30px; }
+.latex-studio-ex-ctx-btn:hover { background: var(--lx-border-soft); color: var(--lx-text); }
+.latex-studio-ex-ctx-btn.is-danger { color: var(--lx-err); }
+.latex-studio-ex-ctx-sep { height: 1px; background: var(--lx-border-soft); margin: 3px 4px; }
+
+@media (max-width: 900px) {
+  .latex-studio-split { flex-direction: column; gap: 10px; }
+  .latex-studio-resizer { display: none; }
+  .latex-studio-paper { padding: 36px 24px; min-height: 600px; font-size: 14px; }
+  .latex-studio-toc { position: absolute; right: 8px; top: 8px; bottom: 8px; z-index: 50; }
+}
+@media (max-width: 760px) {
+  .latex-studio-title-zone { order: 3; flex: 1 1 100%; margin-top: 2px; }
+}
+@media (max-width: 640px) {
+  .latex-studio-files-win { top: 64px; left: 8px; width: calc(100vw - 16px); height: min(72dvh, 520px); resize: none; }
+  .latex-studio-ex-hint { display: none; }
+  .latex-studio-btn .kbd { display: none; }
+}
+@media print {
+  body.latex-studio-printing > *:not(#app-body-shell),
+  body.latex-studio-printing #desktop-sidebar,
+  body.latex-studio-printing #mobile-nav,
+  body.latex-studio-printing #pdf-panel,
+  body.latex-studio-printing #workspace-split-resizer,
+  body.latex-studio-printing .latex-studio-toolbar,
+  body.latex-studio-printing .latex-studio-toc,
+  body.latex-studio-printing .latex-studio-files-win,
+  body.latex-studio-printing .latex-studio-ex-ctx,
+  body.latex-studio-printing .latex-studio-log-drawer,
+  body.latex-studio-printing #latex-studio-editor-pane,
+  body.latex-studio-printing #latex-studio-resizer,
+  body.latex-studio-printing .latex-studio-head-toggle,
+  body.latex-studio-printing .latex-studio-preview-head,
+  body.latex-studio-printing .latex-studio-bridge-notice {
+    display: none !important;
+  }
+  body.latex-studio-printing .latex-studio-paper-scroll { overflow: visible; background: #fff; padding: 0; }
+  body.latex-studio-printing .latex-studio-paper { box-shadow: none; width: 100%; min-height: 0; padding: 0; }
+}
