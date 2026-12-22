@@ -7270,6 +7270,35 @@ html.dark .library-explorer-scope .latex-studio-ex-tile:hover:not(.is-dragging) 
 .folder-ex-seg button:disabled { cursor: default; opacity: 0.45; }
 @media (prefers-reduced-motion: reduce) { .folder-ex-seg button, .folder-ex-seg button svg { transition: none; } }
 
+/* Configurações: seções recolhíveis */
+.pd-sec > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 6px; border-radius: 9px; cursor: pointer; user-select: none; list-style: none; transition: background-color 0.15s ease, color 0.15s ease; }
+.pd-sec > summary::-webkit-details-marker { display: none; }
+.pd-sec > summary:hover { background: rgba(148, 163, 184, 0.14); color: #6366f1; }
+.pd-sec > summary svg { width: 15px; height: 15px; transition: transform 0.2s ease; }
+.pd-sec[open]:not(.closing) > summary svg { transform: rotate(90deg); }
+.pd-sec[open] > summary + div { margin-top: 8px; }
+
+/* Configurações: botões só com ícone, lado a lado */
+.pd-tog-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pd-tog { position: relative; width: 44px; height: 44px; flex-shrink: 0; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #cbd5e1; background: transparent; color: #94a3b8; transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, transform 0.15s ease, box-shadow 0.15s ease; }
+html.dark .pd-tog { border-color: #26354d; color: #64748b; }
+.pd-tog:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(99, 102, 241, 0.3); }
+.pd-tog:active { transform: scale(0.92); }
+#app-theme-options .pd-tog-row { gap: 6px; }
+#app-theme-options .pd-tog { width: 40px; height: 40px; border-radius: 12px; }
+.pd-tog svg { width: 20px; height: 20px; }
+html .pd-tog[data-on="true"] { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+.pd-tog .pd-tog-slash { position: absolute; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 23; stroke-dashoffset: 0; transition: stroke-dashoffset 0.35s ease; }
+.pd-tog[data-on="true"] .pd-tog-slash { stroke-dashoffset: 23; visibility: hidden; transition: stroke-dashoffset 0.35s ease, visibility 0s 0.35s; }
+.pd-tog > svg:not(.pd-tog-slash) { transition: opacity 0.35s ease, transform 0.35s ease; }
+.pd-tog:not(.pd-tog-theme)[data-on="false"] > svg:not(.pd-tog-slash) { opacity: 0.5; transform: scale(0.85); }
+.pd-tog-theme span { position: absolute; display: flex; transition: opacity 0.45s ease, transform 0.45s ease; }
+.pd-tog-theme .pd-tog-on, .pd-tog-theme[data-on="true"] .pd-tog-off { opacity: 0; transform: rotate(-120deg) scale(0.3); }
+.pd-tog-theme[data-on="true"] .pd-tog-on { opacity: 1; transform: none; }
+html .pd-tog-theme[data-on="false"] { color: #d97706; }
+html.theme-anim *:not(.pd-tog):not(.pd-tog *) { transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease !important; }
+@media (prefers-reduced-motion: reduce) { .pd-tog, .pd-tog * { transition: none !important; } html.theme-anim * { transition: none !important; } }
+
 .latex-studio-toolbar {
   position: relative;
   z-index: 20;

@@ -506,7 +506,22 @@ function isHeaderActionEnabled(key) {
   }
 }
 
+// Botões do menu superior que só precisam aparecer ou sumir.
+const HEADER_HIDEABLE = [
+  { key: "gdrive", btnId: "header-gdrive-btn", label: "Backup em pasta", icon: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17v-6M9.500 13.500L12 11l2.500 2.500"/>' },
+  { key: "backup", btnId: "backup-btn", label: "Exportar backup", icon: '<path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>' },
+  { key: "import", btnId: "header-import-btn", label: "Importar ou mesclar JSON", icon: '<path d="M12 5v14m7-7H5"/>' },
+  { key: "library", btnId: "header-library-btn", label: "Biblioteca Local", icon: '<path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.500 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.500 18s3.332.477 4.500 1.253m0-13C13.168 5.477 14.754 5 16.500 5c1.747 0 3.332.477 4.500 1.253v13C19.832 18.477 18.247 18 16.500 18c-1.746 0-3.332.477-4.500 1.253"/>' }
+];
+
 function applyHeaderActionsVisibility() {
+  HEADER_HIDEABLE.forEach(({ key, btnId }) => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    const show = isHeaderActionEnabled(key);
+    btn.classList.toggle("hidden", !show);
+    btn.style.display = show ? "" : "none";
+  });
   const musicWrap = document.getElementById("header-music-wrap");
   if (musicWrap) {
     const showMusic = isHeaderActionEnabled("music");
@@ -3597,6 +3612,9 @@ function getCurrentTheme() {
 function setTheme(theme) {
   if (theme !== "light" && theme !== "dark") return;
   const isDark = theme === "dark";
+  document.documentElement.classList.add("theme-anim");
+  clearTimeout(setTheme.timer);
+  setTheme.timer = setTimeout(() => document.documentElement.classList.remove("theme-anim"), 450);
   document.documentElement.classList.toggle("dark", isDark);
   localStorage.setItem("paperdash-theme", theme);
   renderAppSettingsOptions();
@@ -3610,12 +3628,64 @@ function toggleTheme() {
 
 function openSettingsModal() {
   renderAppSettingsOptions();
+  document.querySelectorAll("#app-settings-modal .pd-sec").forEach(sec => {
+    sec.open = false;
+    sec.classList.remove("closing");
+  });
   openModal("app-settings-modal");
 }
+
+// Botão só com ícone. Guarda o estado anterior para a transição rodar após o redesenho.
+const SETTING_TOGGLE_STATE = {};
+
+function settingToggle(id, on, label, onclick, icons, extraClass = "") {
+  const was = id in SETTING_TOGGLE_STATE ? SETTING_TOGGLE_STATE[id] : on;
+  SETTING_TOGGLE_STATE[id] = on;
+  return `<button type="button" role="switch" aria-checked="${on}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"
+    onclick="${onclick}" class="pd-tog ${extraClass}" data-on="${was}" data-next="${on}">${icons}${extraClass ? "" : '<svg class="pd-tog-slash" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16"/></svg>'}</button>`;
+}
+
+function playSettingToggles() {
+  document.querySelectorAll("#app-settings-modal .pd-tog").forEach(btn => {
+    if (btn.dataset.on === btn.dataset.next) return;
+    void btn.offsetWidth; // aplica o estado antigo antes de trocar
+    btn.dataset.on = btn.dataset.next;
+  });
+}
+
+// Seções de Configurações: o <details> fecharia na hora, então a altura e a opacidade são animadas aqui.
+document.addEventListener("click", (ev) => {
+  const summary = ev.target.closest?.("#app-settings-modal .pd-sec > summary");
+  if (!summary) return;
+  ev.preventDefault();
+  const sec = summary.parentElement;
+  const body = summary.nextElementSibling;
+  const opening = !sec.open || sec.classList.contains("closing");
+  // parte de onde a animação anterior estiver, se houver uma em andamento
+  const from = sec.open
+    ? { height: `${body.offsetHeight}px`, opacity: getComputedStyle(body).opacity }
+    : { height: "0px", opacity: 0, marginTop: "0px" };
+  body.getAnimations().forEach(a => a.cancel());
+  sec.open = true;
+  sec.classList.toggle("closing", !opening);
+  const to = opening
+    ? { height: `${body.scrollHeight}px`, opacity: 1 }
+    : { height: "0px", opacity: 0, marginTop: "0px" };
+  body.style.overflow = "hidden";
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  body.animate([from, to], { duration: reduced ? 0 : 280, easing: "ease" }).onfinish = () => {
+    body.style.overflow = "";
+    if (!opening) {
+      sec.open = false;
+      sec.classList.remove("closing");
+    }
+  };
+});
 
 function renderAppSettingsOptions() {
   const container = document.getElementById("app-theme-options");
   if (!container) return;
+  queueMicrotask(playSettingToggles);
 
   const isDark = getCurrentTheme() === "dark";
   const iconPath = isDark
@@ -3625,83 +3695,23 @@ function renderAppSettingsOptions() {
   const showStopwatch = isStopwatchEnabled();
   const showHeaderMusic = isHeaderActionEnabled("music");
   const showHeaderPdf = isHeaderActionEnabled("pdf");
+  const svg = (d) => `<svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">${d}</svg>`;
+  const themeIcons =
+    `<span class="pd-tog-off">${svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"/>')}</span>` +
+    `<span class="pd-tog-on">${svg('<path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>')}</span>`;
   container.innerHTML = `
-    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${isDark ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${iconPath}</svg>
-        </div>
-        <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Tema da Página</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400">Atual: ${isDark ? "Escuro" : "Claro"}</div>
-        </div>
-      </div>
-
-      <button type="button" role="switch" aria-checked="${isDark}" aria-label="Alternar tema claro e escuro" onclick="toggleTheme()"
-        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${isDark ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
-        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${isDark ? 'translate-x-5' : 'translate-x-0'}"></span>
-      </button>
-    </div>
-
-    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3 mt-2.5">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${showStopwatch ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M10 2h4M12 2v3m0 4v4l2.5 2.5M19.5 6.5l-1.5 1.5" />
-            <circle cx="12" cy="13" r="8" />
-          </svg>
-        </div>
-        <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Botão de Cronômetro</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400">${showStopwatch ? "Visível no menu superior" : "Oculto do menu superior"}</div>
-        </div>
-      </div>
-
-      <button type="button" role="switch" aria-checked="${showStopwatch}" aria-label="Habilitar ou desabilitar botão de cronômetro" onclick="toggleStopwatchVisibility()"
-        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${showStopwatch ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
-        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${showStopwatch ? 'translate-x-5' : 'translate-x-0'}"></span>
-      </button>
-    </div>
-
-    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3 mt-2.5">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${showHeaderMusic ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13" />
-            <circle cx="6" cy="18" r="3" />
-            <circle cx="18" cy="16" r="3" />
-          </svg>
-        </div>
-        <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Botão do Player de Música</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400">${showHeaderMusic ? "Visível no menu superior" : "Oculto do menu superior"}</div>
-        </div>
-      </div>
-
-      <button type="button" role="switch" aria-checked="${showHeaderMusic}" aria-label="Exibir ou ocultar botão do player de música" onclick="toggleHeaderActionVisibility('music')"
-        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${showHeaderMusic ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
-        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${showHeaderMusic ? 'translate-x-5' : 'translate-x-0'}"></span>
-      </button>
-    </div>
-
-    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3 mt-2.5">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${showHeaderPdf ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13 3.5V9h5.5M9 13h6M9 17h4" />
-          </svg>
-        </div>
-        <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Botão do Leitor de PDF</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400">${showHeaderPdf ? "Visível no menu superior" : "Oculto do menu superior"}</div>
-        </div>
-      </div>
-
-      <button type="button" role="switch" aria-checked="${showHeaderPdf}" aria-label="Exibir ou ocultar botão do leitor de PDF" onclick="toggleHeaderActionVisibility('pdf')"
-        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${showHeaderPdf ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
-        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${showHeaderPdf ? 'translate-x-5' : 'translate-x-0'}"></span>
-      </button>
+    <div class="pd-tog-row">
+      ${settingToggle("theme", isDark, `Tema: ${isDark ? "escuro" : "claro"}`, "toggleTheme()", themeIcons, "pd-tog-theme")}
+      ${settingToggle("stopwatch", showStopwatch, `Cronômetro: ${showStopwatch ? "visível" : "oculto"}`, "toggleStopwatchVisibility()",
+        svg('<path d="M10 2h4M12 2v3m0 4v4l2.5 2.5M19.5 6.5l-1.5 1.5"/><circle cx="12" cy="13" r="8"/>'))}
+      ${settingToggle("music", showHeaderMusic, `Player de música: ${showHeaderMusic ? "visível" : "oculto"}`, "toggleHeaderActionVisibility('music')",
+        svg('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'))}
+      ${settingToggle("pdf", showHeaderPdf, `Leitor de PDF: ${showHeaderPdf ? "visível" : "oculto"}`, "toggleHeaderActionVisibility('pdf')",
+        svg('<path d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/><path d="M13 3.5V9h5.5M9 13h6M9 17h4"/>'))}
+      ${HEADER_HIDEABLE.map(a => {
+        const on = isHeaderActionEnabled(a.key);
+        return settingToggle(a.key, on, `${a.label}: ${on ? "visível" : "oculto"}`, `toggleHeaderActionVisibility('${a.key}')`, svg(a.icon));
+      }).join("")}
     </div>
 
     <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5 mt-2.5">
@@ -3807,25 +3817,11 @@ function renderAppSettingsOptions() {
             </button>
           ` : ""}
         </div>
-        <div class="space-y-1.5">
+        <div class="pd-tog-row">
           ${getOrderedModules().map(m => {
           const visible = !hiddenTabs.has(m.id);
-          return `
-              <button type="button" role="switch" aria-checked="${visible}" aria-label="${visible ? 'Ocultar' : 'Mostrar'} ${escapeHtml(m.label)}"
-                onclick="toggleHiddenNavTab('${m.id}')"
-                class="w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 cursor-pointer transition">
-                <div class="flex items-center gap-2.5 min-w-0 pointer-events-none">
-                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${visible ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200' : 'bg-slate-100/60 dark:bg-slate-800/40 text-slate-400 dark:text-slate-600'}">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
-                  </span>
-                  <span class="text-xs font-medium truncate ${visible ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500 line-through'}">${escapeHtml(m.label)}</span>
-                </div>
-                <span aria-hidden="true"
-                  class="pointer-events-none relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-transparent transition-colors duration-200 ${visible ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
-                  <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${visible ? 'translate-x-4' : 'translate-x-0'}"></span>
-                </span>
-              </button>
-            `;
+          return settingToggle(`nav-${m.id}`, visible, `${m.label}: ${visible ? "visível" : "oculto"}`, `toggleHiddenNavTab('${m.id}')`,
+            `<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>`);
         }).join("")}
         </div>
       </div>
