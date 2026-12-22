@@ -881,6 +881,12 @@ const BoardEditor = {
             class="hidden absolute right-4 z-40 w-72 sm:w-80 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
           </div>
 
+          <!-- Painel de colaboração (js/collab.js) -->
+          <div id="board-collab-popover" onpointerdown="event.stopPropagation()" onwheel="event.stopPropagation()"
+            style="bottom: 4.75rem;"
+            class="hidden absolute right-4 z-40 w-72 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl text-slate-700 dark:text-slate-200">
+          </div>
+
           <!-- Indicador de zoom no canto inferior esquerdo com margem -->
           <div style="left: 0.5rem;" class="absolute bottom-4 z-30 flex items-center" onpointerdown="event.stopPropagation()">
             <button type="button" id="board-zoom-label" onclick="BoardEditor.resetView()" title="Resetar zoom e centralizar"
@@ -891,6 +897,13 @@ const BoardEditor = {
 
           <!-- Botões flutuantes da Lousa (JSON da lousa + Tela cheia + Configurações) -->
           <div class="absolute bottom-4 right-4 z-30 flex items-end gap-2.5" onpointerdown="event.stopPropagation()">
+            <button type="button" id="board-collab-fab" onclick="Collab.toggle()"
+              title="Colaborar em tempo real" aria-label="Colaborar em tempo real"
+              class="w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center transition active:scale-95">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                <circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M17.5 14.3A6.5 6.5 0 0 1 21.5 20" />
+              </svg>
+            </button>
             <button type="button" id="board-json-fab" onclick="BoardEditor.toggleBoardJsonPopover()"
               title="JSON da lousa (salvar / carregar)"
               aria-label="JSON da lousa"
