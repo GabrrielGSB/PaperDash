@@ -2,6 +2,10 @@
    11. INTEGRAÇÃO GOOGLE DRIVE (OAUTH 2.0 + PASTA PaperDash/)
 ========================================================================= */
 const GDriveSync = {
+  // Login do Google escondido: o backup usa uma pasta do computador (js/folder-sync.js).
+  // Para voltar ao Client ID e à conexão direta, mude para true.
+  LOGIN_ENABLED: false,
+
   DEFAULT_CLIENT_ID: "",
   CLIENT_ID_STORAGE_KEY: "paperdash-gdrive-client-id",
   FOLDER_NAME: "PaperDash",
@@ -55,11 +59,12 @@ const GDriveSync = {
       btn.dataset.connected = connected ? "true" : "false";
       btn.title = connected
         ? `Google Drive conectado${this.user?.emailAddress ? ` (${this.user.emailAddress})` : ""}`
-        : "Google Drive — Backup e Restauração";
+        : (this.LOGIN_ENABLED ? "Google Drive — Backup e Restauração" : "Backup em pasta");
     }
   },
 
   openModal() {
+    if (!this.LOGIN_ENABLED) return FolderSync.open();
     this.errorMessage = "";
     if (!this.getClientId()) {
       this.configOpen = true;

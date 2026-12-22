@@ -1,0 +1,415 @@
+/* Backup em uma pasta do computador (File System Access API).
+   Se a pasta estiver dentro do Google Drive para computador, o próprio Drive envia para a nuvem.
+   Sem login e sem Client ID. Usa o mesmo modal do antigo Google Drive. */
+(function (root) {
+  "use strict";
+
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const BTN = "px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition";
+  const BTN_MAIN = "px-3 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition";
+
+  // A pasta escolhida fica em um banco próprio, para não mexer no banco dos documentos.
+  function handleStore(mode, run) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open("PaperDashFolder", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("handles");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction("handles", mode);
+        const req = run(tx.objectStore("handles"));
+        tx.oncomplete = () => { db.close(); resolve(req.result); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }
+
+  const parts = (p) => p.split("/").filter(Boolean);
+  const baseOf = (p) => p.slice(p.lastIndexOf("/") + 1);
+  const dirOf = (p) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
+  const joined = (dir, name) => dir ? `${dir}/${name}` : name;
+
+  // Mesmo formato dos botões de visualização do Markdown Studio, subindo em vez de descer.
+  const dockButton = (label, action, disabled, path) => `<button type="button" ${disabled} onclick="FolderSync.${action}()" title="${label}" aria-label="${label}">
+    <svg viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+
+  // Herda de LibraryExplorer: blocos, caminho, arrastar, renomear e menu de contexto.
+  const FolderSync = Object.assign(Object.create(LibraryExplorer), {
+    prefix: "folder-ex",
+    fileWords: ["arquivo", "arquivos"],
+    cwd: "",
+    selected: null,
+    renaming: null,
+    dragging: null,
+    el: null,
+    ctxOpenedAt: 0,
+    suppressClickUntil: 0,
+    handle: null,
+    entries: [],
+    seen: null,
+    granted: false,
+    busy: false,
+
+    supported() { return typeof root.showDirectoryPicker === "function"; },
+
+    toggleHelp(force) {
+      const box = document.getElementById("gdrive-help");
+      const btn = document.getElementById("gdrive-help-btn");
+      const show = typeof force === "boolean" ? force : box.classList.contains("hidden");
+      box.classList.toggle("hidden", !show);
+      btn.setAttribute("aria-expanded", String(show));
+    },
+
+    async open() {
+      openModal("gdrive-modal");
+      this.toggleHelp(false);
+      if (!this.handle) {
+        try { this.handle = (await handleStore("readonly", s => s.get("backup"))) || null; } catch (_) {}
+      }
+      await this.refresh();
+    },
+
+    async choose() {
+      try {
+        const handle = await root.showDirectoryPicker({ id: "paperdash-backup", mode: "readwrite" });
+        this.handle = handle;
+        this.cwd = "";
+        this.selected = this.renaming = this.seen = null;
+        await handleStore("readwrite", s => s.put(handle, "backup"));
+      } catch (err) {
+        if (err?.name !== "AbortError") showToast("Não foi possível usar essa pasta.", "error");
+      }
+      await this.refresh();
+    },
+
+    // O navegador pode pedir de novo a permissão em uma nova visita; só funciona a partir de um clique.
+    async allow() {
+      try { await this.handle.requestPermission({ mode: "readwrite" }); } catch (_) {}
+      await this.refresh();
+    },
+
+    async dir(path = parts(this.cwd), create = false) {
+      let d = this.handle;
+      for (const name of path) d = await d.getDirectoryHandle(name, { create });
+      return d;
+    },
+
+    async refresh() {
+      this.entries = [];
+      this.granted = false;
+      if (this.handle) {
+        try {
+          this.granted = (await this.handle.queryPermission({ mode: "readwrite" })) === "granted";
+          if (this.granted) {
+            const d = await this.dir().catch(() => { this.cwd = ""; return this.handle; });
+            for await (const [name, h] of d.entries()) {
+              if (h.kind === "directory" || /\.(json|pdf)$/i.test(name)) this.entries.push({ name, folder: h.kind === "directory" });
+            }
+            this.entries.sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { numeric: true }));
+          }
+        } catch (_) {
+          showToast("Não foi possível ler a pasta. Escolha-a novamente.", "error");
+        }
+      }
+      this.renderScreen();
+    },
+
+    async run(task, errorText) {
+      if (this.busy) return;
+      this.busy = true;
+      this.renderScreen();
+      try {
+        await task();
+      } catch (err) {
+        console.warn(err);
+        showToast(errorText, "error");
+      }
+      this.busy = false;
+      await this.refresh();
+    },
+
+    async write(dir, name, data) {
+      const file = await dir.getFileHandle(name, { create: true });
+      const out = await file.createWritable();
+      await out.write(data);
+      await out.close();
+    },
+
+    // Dois documentos com o mesmo título não podem sobrescrever um ao outro.
+    async fileNameFor(dir, paper) {
+      const name = buildPaperJsonFilename(paper);
+      try {
+        const old = JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text());
+        if ((old.paper_data?.paper_id || old.paper_id) === paper.paper_id) return name;
+      } catch (err) {
+        if (err?.name === "NotFoundError") return name;
+      }
+      return name.replace(/\.json$/i, ` (${paper.paper_id}).json`);
+    },
+
+    async writeBackup(dir, paper) {
+      const result = await buildPaperBackupPayload(paper);
+      if (!result) return "";
+      const name = await this.fileNameFor(dir, paper);
+      await this.write(dir, name, JSON.stringify(result.payload, null, 2));
+      return name;
+    },
+
+    saveCurrent() {
+      const includePdf = !!document.getElementById("folder-include-pdf")?.checked;
+      return this.run(async () => {
+        const dir = await this.dir();
+        const name = await this.writeBackup(dir, APP.currentPaper);
+        const pdf = APP.currentPdfRecord;
+        if (includePdf && pdf?.data) await this.write(dir, pdf.fileName || `${APP.currentPaper.paper_id}.pdf`, pdf.data);
+        showToast(`Backup "${name}" salvo na pasta.`, "success");
+      }, "Não foi possível salvar o backup.");
+    },
+
+    savePdf() {
+      return this.run(async () => {
+        const pdf = APP.currentPdfRecord;
+        await this.write(await this.dir(), pdf.fileName || "documento.pdf", pdf.data);
+        showToast("PDF salvo na pasta.", "success");
+      }, "Não foi possível salvar o PDF.");
+    },
+
+    // Repete dentro da pasta escolhida as mesmas pastas da Biblioteca.
+    saveAll() {
+      return this.run(async () => {
+        const papers = await LibraryExplorer.loadPapers();
+        const { folders, placement } = LibraryExplorer.readStore();
+        for (const folder of folders) await this.dir([...parts(this.cwd), ...parts(folder)], true);
+        for (const paper of papers) {
+          const sub = (placement[paper.paper_id] || "").split("/").filter(Boolean);
+          await this.writeBackup(await this.dir([...parts(this.cwd), ...sub], true), paper);
+        }
+        showToast(`${papers.length} documento(s) salvo(s) na pasta.`, "success");
+      }, "Não foi possível salvar a biblioteca.");
+    },
+
+    /* ---------- o que o gerenciador faz aqui: arquivos de verdade, no disco ---------- */
+    listEntries(cwd) {
+      const list = (folder) => this.entries.filter(e => e.folder === folder).map(e => ({ id: joined(cwd, e.name), name: e.name }));
+      return { folders: list(true), files: list(false) };
+    },
+
+    fileTile(file) {
+      const pdf = /\.pdf$/i.test(file.name);
+      const icon = pdf ? this.docSvg().replace("#4f46e5", "#dc2626").replace(">DOC<", ">PDF<") : this.docSvg().replace(">DOC<", ">JSON<");
+      return { id: file.id, name: file.name, icon, extra: "", tip: file.name };
+    },
+
+    emptyText() { return "Pasta vazia. Botão direito para criar uma pasta ou salvar aqui."; },
+
+    enter(path) {
+      this.cwd = path;
+      this.selected = this.renaming = null;
+      return this.refresh();
+    },
+
+    openItem(kind, id) {
+      return kind === "folder" ? this.enter(id) : this.openFile(id);
+    },
+
+    async exists(dir, name) {
+      for (const get of ["getFileHandle", "getDirectoryHandle"]) {
+        try { await dir[get](name); return true; }
+        catch (err) { if (err?.name === "NotFoundError") return false; }
+      }
+      return true;
+    },
+
+    async copyEntry(from, name, to, newName) {
+      let source;
+      try { source = await from.getDirectoryHandle(name); } catch (_) {}
+      if (!source) return this.write(to, newName, await (await from.getFileHandle(name)).getFile());
+      const target = await to.getDirectoryHandle(newName, { create: true });
+      for await (const [child] of source.entries()) await this.copyEntry(source, child, target, child);
+    },
+
+    // O navegador não move pastas do disco: copia e só então apaga o original. Nunca sobrescreve.
+    relocate(id, targetDir, newName) {
+      return this.run(async () => {
+        const from = await this.dir(parts(dirOf(id)));
+        const to = await this.dir(parts(targetDir));
+        if (await this.exists(to, newName)) return showToast(`Já existe "${newName}" no destino.`, "warning");
+        await this.copyEntry(from, baseOf(id), to, newName);
+        await from.removeEntry(baseOf(id), { recursive: true });
+        this.selected = null;
+      }, "Não foi possível mover ou renomear.");
+    },
+
+    moveItem(kind, id, target) {
+      if (dirOf(id) === target) return;
+      return this.relocate(id, target, baseOf(id));
+    },
+
+    commitRename(kind, id, rawName, commit) {
+      this.renaming = null;
+      let name = String(rawName || "").trim().replace(/[<>:"/\\|?*]/g, "");
+      const ext = kind === "file" ? (/\.(json|pdf)$/i.exec(id)?.[0] || "") : "";
+      if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext;
+      if (!commit || !name || name === ext || /^\.+$/.test(name) || name === baseOf(id)) return this.render();
+      return this.relocate(id, dirOf(id), name);
+    },
+
+    async createFolder() {
+      let name = "";
+      await this.run(async () => {
+        const dir = await this.dir();
+        let n = 1;
+        while (await this.exists(dir, `pasta_${n}`)) n++;
+        await dir.getDirectoryHandle(`pasta_${n}`, { create: true });
+        name = `pasta_${n}`;
+      }, "Não foi possível criar a pasta.");
+      if (!name) return;
+      this.selected = this.renaming = { kind: "folder", id: joined(this.cwd, name) };
+      this.render();
+    },
+
+    // Apaga do disco, então sempre pede confirmação.
+    deleteItem(kind, id) {
+      const name = baseOf(id);
+      document.getElementById("confirm-modal-text").textContent = kind === "folder"
+        ? `Excluir do computador a pasta "${name}" e tudo o que há dentro dela?`
+        : `Excluir do computador o arquivo "${name}"?`;
+      document.getElementById("confirm-modal-btn").onclick = async () => {
+        closeModal("confirm-modal");
+        await this.run(async () => {
+          await this.vanish(id);
+          await (await this.dir(parts(dirOf(id)))).removeEntry(name, { recursive: kind === "folder" });
+          this.selected = null;
+        }, "Não foi possível excluir.");
+      };
+      openModal("confirm-modal");
+    },
+
+    openItemMenu(kind, id, x, y) {
+      this.selected = { kind, id };
+      this.render();
+      this.openCtx(x, y, [
+        { label: kind === "folder" ? "Abrir" : /\.pdf$/i.test(id) ? "Abrir no Leitor" : "Restaurar", onClick: () => this.openItem(kind, id) },
+        { label: "Renomear", onClick: () => { this.renaming = { kind, id }; this.render(); } },
+        { sep: true },
+        { label: "Excluir", danger: true, onClick: () => this.deleteItem(kind, id) }
+      ]);
+    },
+
+    bgMenu() {
+      return [
+        { label: "Nova pasta", onClick: () => this.createFolder() },
+        { sep: true },
+        ...(APP.currentPaper ? [{ label: "Salvar documento atual aqui", onClick: () => this.saveCurrent() }] : []),
+        { label: "Salvar toda a biblioteca aqui", onClick: () => this.saveAll() },
+        { label: "Atualizar", onClick: () => this.refresh() }
+      ];
+    },
+
+    hide() { closeModal("gdrive-modal"); },
+
+    openFile(id) {
+      const name = baseOf(id);
+      return this.run(async () => {
+        const file = await (await (await this.dir()).getFileHandle(name)).getFile();
+        if (/\.pdf$/i.test(name)) {
+          await PDFViewer.saveAndOpen(await file.arrayBuffer(), name);
+          closeModal("gdrive-modal");
+          if (!PDFViewer.isPanelVisible()) switchTab("pdf");
+          return;
+        }
+        const text = await file.text();
+        let parsed;
+        try { parsed = JSON.parse(text); } catch (_) { parsed = JSON.parse(autoEscapeLatexInJson(text)); }
+        const paper = parsed.type === "backup" ? parsed.paper_data : parsed.type === "init" ? parsed : null;
+        if (!paper?.paper_id) throw new Error("JSON que não é do PaperDash");
+        if (parsed.type === "backup") {
+          showToastSequence(await restoreBackupPayload(parsed, { closeImportModal: false }), "success");
+        } else {
+          await DB.savePaper(parsed);
+          await loadPaperById(parsed.paper_id);
+          showToast(`Documento "${parsed.meta?.title || parsed.paper_id}" carregado.`, "success");
+        }
+        this.placeInLibrary(paper.paper_id);
+        closeModal("gdrive-modal");
+      }, "Não foi possível abrir este arquivo.");
+    },
+
+    // Um documento restaurado de uma subpasta volta para a pasta correspondente da Biblioteca.
+    placeInLibrary(paperId) {
+      const path = parts(this.cwd);
+      if (!path.length) return;
+      const store = LibraryExplorer.readStore();
+      path.forEach((_, i) => {
+        const folder = path.slice(0, i + 1).join("/");
+        if (!store.folders.includes(folder)) store.folders.push(folder);
+      });
+      store.placement[paperId] = this.cwd;
+      LibraryExplorer.writeStore(store);
+      LibraryExplorer.refresh();
+    },
+
+    renderScreen() {
+      const body = document.getElementById("gdrive-modal-body");
+      if (!body) return;
+      const off = this.busy ? "disabled" : "";
+
+      if (!this.supported() && !this.handle) {
+        body.innerHTML = `<p class="text-xs text-amber-600 dark:text-amber-400">Este navegador não permite escolher uma pasta. Use o Chrome ou o Edge no computador.</p>`;
+        return;
+      }
+
+      const chooser = `<button type="button" ${off} onclick="FolderSync.choose()" class="pd-lift ${this.handle ? BTN : BTN_MAIN}">${this.handle ? "Trocar pasta" : "Escolher pasta"}</button>`;
+      const head = `<div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-sm font-bold text-slate-900 dark:text-white">${this.handle ? esc(this.handle.name) : "Nenhuma pasta escolhida"}</div>
+          <div class="flex items-center gap-2">${this.handle && !this.granted ? `<button type="button" onclick="FolderSync.allow()" class="${BTN_MAIN}">Permitir acesso</button>` : ""}${chooser}</div>
+        </div>`;
+
+      if (!this.handle || !this.granted) {
+        body.innerHTML = head;
+        return;
+      }
+
+      const pdf = !!APP.currentPdfRecord?.data;
+      body.innerHTML = `${head}
+        ${APP.currentPaper && pdf ? `<label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300"><input id="folder-include-pdf" type="checkbox" /> <span>Incluir o PDF ao salvar o documento atual</span></label>` : ""}
+        <div class="library-explorer-scope latex-studio-shell">
+          <div class="folder-ex-dock-anchor">
+            <div class="folder-ex-dock">
+              <div class="folder-ex-seg" role="group" aria-label="Salvar na pasta">
+                ${dockButton("Salvar documento atual", "saveCurrent", off || (APP.currentPaper ? "" : "disabled"), "M9 2.5h7l4 4v11H9zM16 2.5v4h4M14.5 8.5v6M12 12l2.5 2.5L17 12")}
+                ${dockButton("Salvar PDF ativo", "savePdf", off || (pdf ? "" : "disabled"), "M9 2.5h7l4 4v11H9zM16 2.5v4h4M11.5 15v-5h1.3a1.4 1.4 0 0 1 0 2.8h-1.3M16 10v5M16 10h2M16 12.500h1.500")}
+                ${dockButton("Salvar toda a biblioteca", "saveAll", off, "M5 3h3v14H5zM10 3h3v14h-3zM15.500 4l3-.8 3.500 13-3 .8z")}
+              </div>
+            </div>
+          </div>
+          <div class="folder-ex-box">
+            <div class="latex-studio-ex-shell" id="folder-ex-shell" tabindex="0">
+              <div class="latex-studio-ex-nav">
+                <button type="button" class="latex-studio-ex-back-btn" id="folder-ex-back" title="Voltar" aria-label="Voltar"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                <div class="latex-studio-ex-crumbs" id="folder-ex-crumbs"></div>
+                <div class="latex-studio-ex-actions">
+                  <button type="button" ${off} onclick="FolderSync.createFolder()" class="latex-studio-ex-action-btn" title="Nova pasta" aria-label="Nova pasta"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                  <button type="button" ${off} onclick="FolderSync.refresh()" class="latex-studio-ex-action-btn" title="Atualizar" aria-label="Atualizar"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 3.5v5h-5"/></svg></button>
+                </div>
+              </div>
+              <div class="latex-studio-ex-grid" id="folder-ex-grid"></div>
+              <div class="latex-studio-ex-foot"><span id="folder-ex-count"></span><span>Duplo clique abre · botão direito: opções · arraste para mover</span></div>
+            </div>
+          </div>
+          <div class="latex-studio-ex-ctx" id="folder-ex-ctx" role="menu"></div>
+        </div>`;
+      this.el = body;
+      this.rootName = this.handle.name;
+      this.bindContent();
+      this.render();
+    }
+  });
+
+  // o pop-up de ajuda fecha ao clicar fora dele
+  document.addEventListener("pointerdown", (ev) => {
+    if (!ev.target.closest?.("#gdrive-help, #gdrive-help-btn") && document.getElementById("gdrive-help")) FolderSync.toggleHelp(false);
+  });
+
+  root.FolderSync = FolderSync;
+})(window);

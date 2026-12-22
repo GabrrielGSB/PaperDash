@@ -7214,6 +7214,62 @@ html.dark .latex-studio-shell {
   --lx-err: #f87171;
 }
 
+/* Biblioteca Local: reaproveita a janela de arquivos e as cores do LaTeX Studio */
+.library-explorer-scope.latex-studio-shell { display: contents; }
+.library-explorer-win { z-index: 45; }
+/* Pastas e documentos se descolam da tela com o mouse em cima */
+.library-explorer-scope .latex-studio-ex-tile { transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.15s ease; }
+.library-explorer-scope .latex-studio-ex-icon { transition: transform 0.2s ease, filter 0.2s ease; }
+.library-explorer-scope .latex-studio-ex-tile:hover:not(.is-dragging) { z-index: 1; transform: translateY(-4px) scale(1.04); box-shadow: 0 12px 24px rgba(15, 23, 42, 0.22); }
+html.dark .library-explorer-scope .latex-studio-ex-tile:hover:not(.is-dragging) { box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55); }
+.library-explorer-scope .latex-studio-ex-tile:hover:not(.is-dragging) .latex-studio-ex-icon { transform: translateY(-2px) scale(1.06); filter: drop-shadow(0 6px 6px rgba(15, 23, 42, 0.3)); }
+@media (prefers-reduced-motion: reduce) { .library-explorer-scope .latex-studio-ex-tile, .library-explorer-scope .latex-studio-ex-icon { transition: none; } }
+
+/* Surgir ao criar, sumir ao excluir */
+@keyframes pd-item-in { from { opacity: 0; transform: scale(0.4); } 70% { opacity: 1; transform: scale(1.08); } to { opacity: 1; transform: scale(1); } }
+@keyframes pd-item-out { to { opacity: 0; transform: scale(0.4); } }
+.library-explorer-scope .latex-studio-ex-tile.is-new { animation: pd-item-in 0.35s ease-out; }
+.library-explorer-scope .latex-studio-ex-tile.is-leaving { animation: pd-item-out 0.25s ease-in forwards; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .library-explorer-scope .latex-studio-ex-tile.is-new, .library-explorer-scope .latex-studio-ex-tile.is-leaving { animation: none; } }
+
+.library-explorer-scope .latex-studio-ex-back-btn svg { width: 15px; height: 15px; }
+.library-explorer-scope .latex-studio-ex-back-btn,
+.library-explorer-scope .latex-studio-ex-action-btn { transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+.library-explorer-scope .latex-studio-ex-action-btn:not(:disabled):hover,
+.library-explorer-scope .latex-studio-ex-action-btn:focus-visible,
+.library-explorer-scope .latex-studio-ex-back-btn:not(:disabled):hover,
+.library-explorer-scope .latex-studio-ex-back-btn:focus-visible { transform: translateY(-2px); background: var(--lx-brand); border-color: var(--lx-brand); color: #fff; box-shadow: 0 6px 14px rgba(99, 102, 241, 0.35); }
+.folder-ex-box { height: 320px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; border: 1px solid var(--lx-border); }
+/* Mesmo destaque dos botões do gerenciador, para "Trocar pasta" e o X (em vermelho) */
+#gdrive-modal .pd-lift { transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+#gdrive-modal .pd-lift:not(:disabled):hover,
+#gdrive-modal .pd-lift:focus-visible { transform: translateY(-2px); background-color: #6366f1; border-color: #6366f1; color: #fff; box-shadow: 0 6px 14px rgba(99, 102, 241, 0.35); }
+
+#gdrive-modal .pd-lift-close:hover,
+#gdrive-modal .pd-lift-close:focus-visible { background-color: #991b1b !important; border-color: #991b1b; color: #fff; box-shadow: 0 6px 14px rgba(153, 27, 27, 0.35); }
+
+/* Pop-up de ajuda (botão "?"); o modal não pode cortá-lo quando está baixo */
+#gdrive-modal > div { overflow: visible; }
+.gdrive-help { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: min(300px, 80vw); padding: 12px 14px; border-radius: 12px; font-size: 12px; line-height: 1.5; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3); }
+.gdrive-help p + p { margin-top: 8px; }
+.gdrive-help.hidden { display: none; }
+
+/* Botões de salvar: meio escondidos atrás da borda de cima da janela, sobem ao passar o mouse */
+.folder-ex-dock-anchor { position: relative; height: 0; flex-shrink: 0; margin-top: 8px; }
+.folder-ex-dock { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); z-index: 2; height: 64px; padding: 0 24px; overflow: hidden; pointer-events: none; display: flex; flex-direction: column; justify-content: flex-end; }
+.folder-ex-seg { display: inline-flex; gap: 6px; transform: translateY(33px); }
+.folder-ex-seg button { position: relative; width: 52px; height: 44px; padding-bottom: 4px; border-radius: 26px 26px 5px 5px; display: inline-flex; align-items: center; justify-content: center; color: var(--lx-text-3); background: var(--lx-panel-soft); border: 1px solid var(--lx-border); pointer-events: auto; cursor: pointer; transition: transform 0.22s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.22s ease, box-shadow 0.22s ease; }
+.folder-ex-seg button::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 0; }
+.folder-ex-seg button svg { width: 28px; height: 20px; opacity: 0; transition: opacity 0.18s ease; }
+.folder-ex-seg button:not(:disabled):hover,
+.folder-ex-seg button:focus-visible { transform: translateY(-29px); z-index: 3; background: var(--lx-brand); border-color: var(--lx-brand); color: #fff; box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.3); }
+.folder-ex-seg button:not(:disabled):hover::after,
+.folder-ex-seg button:focus-visible::after { height: 5px; }
+.folder-ex-seg button:not(:disabled):hover svg,
+.folder-ex-seg button:focus-visible svg { opacity: 1; }
+.folder-ex-seg button:disabled { cursor: default; opacity: 0.45; }
+@media (prefers-reduced-motion: reduce) { .folder-ex-seg button, .folder-ex-seg button svg { transition: none; } }
+
 .latex-studio-toolbar {
   position: relative;
   z-index: 20;

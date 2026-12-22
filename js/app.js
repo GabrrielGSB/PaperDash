@@ -1805,55 +1805,14 @@ async function createBlankProject() {
   showToast("Novo projeto em branco criado. Dê duplo clique no título para renomear.", "success");
 }
 
-async function openLibraryModal() {
-  const papers = DB.available ? await DB.getAllPapers() : (APP.currentPaper ? [APP.currentPaper] : []);
-  const container = document.getElementById("library-list");
-
-  if (!papers.length) {
-    container.innerHTML = `
-      <div class="text-center py-10 space-y-2">
-        <div class="text-sm font-semibold text-slate-700 dark:text-slate-200">Sua biblioteca está vazia</div>
-        <p class="text-xs text-slate-500 dark:text-slate-400">Importe um JSON gerado pela sua IA ou abra o Tutorial para conhecer a interface.</p>
-      </div>
-    `;
-  } else {
-    const itemsHtml = await Promise.all(papers.map(async p => {
-      const st = DB.available ? await DB.getUserState(p.paper_id) : APP.currentUserState;
-      const totalSec = (p.sections || []).length;
-      const doneSec = totalSec ? (p.sections || []).filter(s => st?.section_status?.[s.id] === "understood").length : 0;
-      const pct = totalSec ? Math.round((doneSec / totalSec) * 100) : 0;
-      const isCurrent = APP.currentPaper && APP.currentPaper.paper_id === p.paper_id;
-
-      return `
-        <div class="p-4 rounded-xl border ${isCurrent ? 'border-brand-500 bg-brand-50/40 dark:bg-brand-950/20' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="min-w-0 space-y-1">
-            <div class="flex items-center gap-2">
-              ${isCurrent ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-600 text-white">ABERTO</span>' : ''}
-              <h3 class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(p.meta?.title || p.paper_id)}</h3>
-            </div>
-            <div class="text-xs text-slate-500 dark:text-slate-400">
-              ${escapeHtml((p.meta?.authors || []).join(", "))} • ${escapeHtml(p.meta?.year || "")} • Progresso: <strong class="text-slate-700 dark:text-slate-200">${pct}%</strong>
-            </div>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            ${!isCurrent ? `<button onclick="selectPaperFromLibrary('${escapeHtml(p.paper_id)}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Abrir</button>` : ''}
-            <button onclick="confirmDeletePaper('${escapeHtml(p.paper_id)}', '${escapeHtml((p.meta?.title || p.paper_id).replace(/'/g, ""))}')" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition" title="Excluir documento">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-            </button>
-          </div>
-        </div>
-      `;
-    }));
-    container.innerHTML = itemsHtml.join("");
-  }
-
-  openModal("library-modal");
+// A Biblioteca é uma janela de arquivos (js/library-explorer.js).
+function openLibraryModal() {
+  return LibraryExplorer.show();
 }
 
 async function selectPaperFromLibrary(paperId) {
   if (APP.activeTab === "pdf") APP.activeTab = "overview";
   await loadPaperById(paperId);
-  closeModal("library-modal");
 }
 
 function setEmptyWorkspace() {
@@ -1865,6 +1824,7 @@ function setEmptyWorkspace() {
   renderHeader();
   renderNavigation();
   renderActiveModule();
+  if (window.LibraryExplorer) LibraryExplorer.refresh();
 }
 
 function confirmDeletePaper(paperId, title) {
@@ -3154,7 +3114,6 @@ document.addEventListener("click", (e) => {
    9. MODAIS, TOASTS EM CASCATA SEQUENCIAL & TEMA CLARO/ESCURO
 ========================================================================= */
 const MODAL_HEADER_BTN_MAP = {
-  "library-modal": "header-library-btn",
   "import-modal": "header-import-btn",
   "gdrive-modal": "header-gdrive-btn",
   "app-settings-modal": "settings-btn"
@@ -3919,14 +3878,14 @@ function renderAppSettingsOptions() {
     gdriveContainer.innerHTML = `
       <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Google Drive</div>
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Backup em pasta</div>
           <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            ${connected ? `Conectado${email ? ` como ${escapeHtml(email)}` : ""}` : "Salve e restaure backups na pasta PaperDash/"}
+            ${connected ? `Conectado${email ? ` como ${escapeHtml(email)}` : ""}` : "Salve e restaure backups em uma pasta do computador"}
           </div>
         </div>
         <button type="button" onclick="closeModal('app-settings-modal'); if (typeof GDriveSync !== 'undefined') GDriveSync.openModal();"
           class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shrink-0 transition">
-          ${connected ? "Gerenciar" : "Conectar"}
+          ${connected ? "Gerenciar" : "Abrir"}
         </button>
       </div>
     `;
@@ -4373,6 +4332,7 @@ async function loadPaperById(paperId) {
   APP.currentUserState = state;
   loadStopwatchFromCurrentContext();
   localStorage.setItem("paperdash-last-paper", paperId);
+  if (window.LibraryExplorer) LibraryExplorer.refresh();
   await BoardEditor.loadForCurrentContext();
   if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
   renderHeader();
