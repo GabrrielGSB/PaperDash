@@ -148,8 +148,8 @@
 
         <div id="header-stopwatch-wrap" data-header-action-id="stopwatch" class="flex flex-col items-center shrink-0">
           <button id="header-stopwatch-btn" onclick="toggleStopwatch()"
-            oncontextmenu="event.preventDefault(); resetStopwatch();"
-            title="Cronômetro (clique para iniciar/pausar • botão direito para zerar)" aria-label="Cronômetro"
+            oncontextmenu="event.preventDefault(); rightClickStopwatch();"
+            title="Cronômetro (clique para iniciar/pausar • dois cliques com o botão direito para zerar)" aria-label="Cronômetro"
             data-active="false" class="nav-icon-3d header-action-3d">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
               <circle stroke="none" fill="currentColor" fill-opacity="0.16" cx="12" cy="13" r="8" />
@@ -180,8 +180,8 @@
         </div>
 
         <button id="header-gdrive-btn" data-header-action-id="gdrive" onclick="GDriveSync.openModal()"
-          title="Backup em pasta" aria-label="Backup em pasta" data-active="false"
-          data-connected="false" class="nav-icon-3d header-action-3d">
+          title="Backup em pasta" aria-label="Backup em pasta" data-active="false" data-connected="false"
+          class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path class="gdrive-ribbon-yellow" stroke="none" fill="currentColor" fill-opacity="0.22"
               d="M9 3.5h6l6 10.5h-6L9 3.5z" />
@@ -237,7 +237,7 @@
         <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
         <div id="app-version-badge"
           class="sidebar-label px-3 pt-2 text-[11px] font-mono text-slate-600 dark:text-slate-300 select-none">
-          versão: 1.7.2
+          versão: 1.9
         </div>
       </div>
     </aside>
@@ -356,14 +356,6 @@
             <input type="file" accept=".json,application/json" class="hidden" onchange="handleFileUpload(event)" />
           </label>
 
-          <button onclick="fillTutorialPatch()"
-            class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 inline-flex items-center gap-1.5 transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-            Carregar Patch do Tutorial
-          </button>
-
           <button onclick="document.getElementById('import-textarea').value=''; clearImportError();"
             class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition">
             Limpar
@@ -415,9 +407,13 @@
           <h2 class="text-base font-bold text-slate-900 dark:text-white">Backup em pasta</h2>
         </div>
         <div class="relative flex items-center gap-1">
-          <button type="button" id="gdrive-help-btn" onclick="FolderSync.toggleHelp()" title="Ajuda" aria-label="O que esta janela faz" aria-expanded="false"
-            class="pd-lift p-1.5 rounded-lg text-slate-500">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01" /></svg>
+          <button type="button" id="gdrive-help-btn" onclick="FolderSync.toggleHelp()" title="Ajuda"
+            aria-label="O que esta janela faz" aria-expanded="false" class="pd-lift p-1.5 rounded-lg text-slate-500">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01" />
+            </svg>
           </button>
           <button onclick="closeModal('gdrive-modal')" aria-label="Fechar backup em pasta" title="Fechar"
             class="pd-lift pd-lift-close p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
@@ -425,10 +421,15 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
-          <div id="gdrive-help" class="gdrive-help hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300" role="dialog" aria-label="Ajuda do backup em pasta">
-            <p>Esta janela salva e restaura os seus backups <strong>.json</strong> e PDFs em uma pasta do computador, sem login nem Client ID.</p>
-            <p>Escolha uma pasta dentro do <strong>Google Drive para computador</strong> e o próprio Drive envia os arquivos para a nuvem.</p>
-            <p>Os três botões redondos salvam o documento atual, o PDF ativo ou toda a biblioteca. O backup só é gravado quando você clica.</p>
+          <div id="gdrive-help"
+            class="gdrive-help hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+            role="dialog" aria-label="Ajuda do backup em pasta">
+            <p>Esta janela salva e restaura os seus backups <strong>.json</strong> e PDFs em uma pasta do computador,
+              sem login nem Client ID.</p>
+            <p>Escolha uma pasta dentro do <strong>Google Drive para computador</strong> e o próprio Drive envia os
+              arquivos para a nuvem.</p>
+            <p>Os três botões redondos salvam o documento atual, o PDF ativo ou toda a biblioteca. O backup só é gravado
+              quando você clica.</p>
             <p>Duplo clique restaura um arquivo. Excluir aqui apaga o arquivo do computador.</p>
             <p>Funciona no Chrome e no Edge de computador.</p>
           </div>
@@ -649,7 +650,7 @@
           <p class="text-xs text-slate-500 dark:text-slate-400">Personalize a aparência e preferências do PaperDash.</p>
         </div>
         <button onclick="closeModal('app-settings-modal')" aria-label="Fechar configurações"
-          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          class="pd-lift pd-lift-close p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
@@ -662,32 +663,47 @@
           <div id="app-theme-options" class="space-y-2.5"></div>
         </div>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Cronômetro e alarme</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></summary>
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Cronômetro e
+              alarme</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
           <div id="app-stopwatch-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Lousa</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></summary>
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Lousa</span><svg fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
           <div id="app-board-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Programação (C/C++ & Bridge)</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></summary>
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Programação (C/C++ &
+              Bridge)</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
           <div id="app-programming-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Nuvem</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></summary>
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Nuvem</span><svg fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
           <div id="app-gdrive-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Barra lateral esquerda</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></summary>
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Barra lateral
+              esquerda</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
           <div id="app-sidebar-visibility-options" class="space-y-2"></div>
         </details>
       </div>
 
-      <div
-        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end shrink-0">
-        <button onclick="closeModal('app-settings-modal')"
-          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Concluir</button>
-      </div>
     </div>
   </div>
 
@@ -1276,11 +1292,9 @@
           <div class="kanban-labels-head">
             <span
               class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Etiquetas</span>
-            <button id="kanban-new-label-toggle" type="button"
-              onclick="KanbanBoard.toggleNewLabelComposer()"
-              aria-expanded="false" aria-controls="kanban-new-label-wrap"
-              title="Nova etiqueta" aria-label="Nova etiqueta"
-              class="kanban-new-label-toggle">
+            <button id="kanban-new-label-toggle" type="button" onclick="KanbanBoard.toggleNewLabelComposer()"
+              aria-expanded="false" aria-controls="kanban-new-label-wrap" title="Nova etiqueta"
+              aria-label="Nova etiqueta" class="kanban-new-label-toggle">
               <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
               </svg>
@@ -1294,9 +1308,8 @@
                   onkeydown="if(event.key==='Enter'){event.preventDefault(); KanbanBoard.createBoardLabel();}"
                   class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
                 <button id="kanban-new-label-color-btn" type="button"
-                  onclick="KanbanBoard.openNewLabelColorPicker(event)"
-                  title="Cor da etiqueta" aria-label="Cor da etiqueta"
-                  class="kanban-cover-btn is-custom kanban-new-label-color-btn">
+                  onclick="KanbanBoard.openNewLabelColorPicker(event)" title="Cor da etiqueta"
+                  aria-label="Cor da etiqueta" class="kanban-cover-btn is-custom kanban-new-label-color-btn">
                   <svg fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
                   </svg>

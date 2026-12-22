@@ -190,7 +190,7 @@ const TUTORIAL_PAPER = {
       "order": 6,
       "page": 6,
       "title": "6. Estudo Ativo, Patches e Backup Completo",
-      "summary": "Na aba Estudo Ativo, treine sua memória nos Flashcards e consulte o histórico de dúvidas. Para experimentar uma atualização agora mesmo, clique no botão + no topo, escolha Carregar Patch do Tutorial e depois Importar / Mesclar.",
+      "summary": "Na aba Estudo Ativo, treine sua memória nos Flashcards e consulte o histórico de dúvidas. Para acrescentar conteúdo a um documento, use o botão + no topo e importe um arquivo de patch.",
       "key_points": [
         "Nos Flashcards, tente lembrar a resposta antes de clicar em Revelar Resposta e marque Errei, Quase ou Dominei para atualizar sua barra de domínio.",
         "Um Patch adiciona novidades (termos, aprofundamentos, fórmulas, provas, dúvidas e cartões) sem apagar suas anotações pessoais e mostra cada novidade em notificações em cascata.",
@@ -207,7 +207,7 @@ const TUTORIAL_PAPER = {
       "section_ref": "sec_2",
       "latex": "P = \\frac{S_{\\text{entendidas}}}{S_{\\text{total}}} \\times 100\\%",
       "intuition": "A barra no cabeçalho mostra a porcentagem de seções que você marcou como Entendido. Experimente alternar os botões acima entre Intuição, Formalismo & Premissas e Ambos.",
-      "formal_notes": "Aqui $S_{\\text{entendidas}}$ é o número de seções com status Entendido e $S_{\\text{total}}$ é o total de seções do documento. Clique em Adicionar Prova acima para ver como funciona o recurso de demonstrações (ou importe o Patch do Tutorial para preencher a prova automaticamente).",
+      "formal_notes": "Aqui $S_{\\text{entendidas}}$ é o número de seções com status Entendido e $S_{\\text{total}}$ é o total de seções do documento. Clique em Adicionar Prova acima para ver como funciona o recurso de demonstrações.",
       "related_glossary_ids": [
         "g_latex",
         "g_delta"

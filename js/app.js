@@ -762,13 +762,26 @@ function resetStopwatch() {
   showToast("Cronômetro zerado.", "info");
 }
 
+// Zerar pede dois cliques com o botão direito, para um clique sem querer não apagar o tempo.
+let lastStopwatchRightClick = 0;
+function rightClickStopwatch() {
+  const now = Date.now();
+  if (now - lastStopwatchRightClick > 600) {
+    lastStopwatchRightClick = now;
+    showToast("Clique de novo com o botão direito para zerar.", "info");
+    return;
+  }
+  lastStopwatchRightClick = 0;
+  resetStopwatch();
+}
+
 function adjustStopwatchTime(amount, unit = "min", sign = -1) {
   const n = Number(amount);
   if (!Number.isFinite(n) || n <= 0) {
     showToast("Informe um valor maior que zero.", "info");
     return;
   }
-  const deltaMs = Math.round((unit === "sec" ? n : n * 60) * 1000);
+  const deltaMs = Math.round(n * ({ sec: 1, hour: 3600 }[unit] || 60) * 1000);
   if (TIMER_STATE.on) return adjustTimer(sign * deltaMs);
   if (STOPWATCH_STATE.running && STOPWATCH_STATE.lastTickAt) {
     STOPWATCH_STATE.elapsedMs += Math.max(0, Date.now() - STOPWATCH_STATE.lastTickAt);
@@ -778,7 +791,7 @@ function adjustStopwatchTime(amount, unit = "min", sign = -1) {
   renderStopwatchDisplay();
   syncStopwatchToUserState(true);
   if (document.getElementById("app-stopwatch-current-time")) renderAppSettingsOptions();
-  showToast(`${sign < 0 ? "Retirado" : "Somado"} ${n} ${unit === "sec" ? "s" : "min"} ${sign < 0 ? "do" : "ao"} cronômetro.`, "info");
+  showToast(`${sign < 0 ? "Retirado" : "Somado"} ${n} ${{ sec: "s", hour: "h" }[unit] || "min"} ${sign < 0 ? "do" : "ao"} cronômetro.`, "info");
 }
 
 function adjustStopwatchTimeFromSettings(sign) {
@@ -1569,11 +1582,6 @@ function handleFileUpload(e) {
   };
   reader.readAsText(file);
   e.target.value = "";
-}
-
-function fillTutorialPatch() {
-  document.getElementById("import-textarea").value = JSON.stringify(TUTORIAL_PATCH, null, 2);
-  clearImportError();
 }
 
 /* =========================================================================
@@ -2590,7 +2598,56 @@ function closeNavTabContextMenu() {
   document.getElementById("nav-tab-context-menu")?.remove();
 }
 
-function openNavTabContextMenu(tabId, clientX, clientY) {
+// Nas Configurações, o botão direito (ou segurar, no toque) num ícone oferece deixar só ele na barra lateral.
+const NAV_TOGGLE = "#app-sidebar-visibility-options .pd-tog";
+function openOnlyNavMenu(toggle, x, y) {
+  const module = getOrderedModules()[Array.from(toggle.parentElement.children).indexOf(toggle)];
+  if (module) openNavTabContextMenu(module.id, x, y, module.label);
+}
+
+document.addEventListener("contextmenu", (e) => {
+  const toggle = e.target.closest?.(NAV_TOGGLE);
+  if (!toggle) return;
+  e.preventDefault();
+  openOnlyNavMenu(toggle, e.clientX, e.clientY);
+});
+
+(function bindNavToggleLongPress() {
+  let press = null;
+  let held = null; // ícone que abriu o menu: o clique que vem ao soltar não deve ligar/desligar
+  const cancel = () => {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  };
+  document.addEventListener("pointerdown", (e) => {
+    cancel();
+    held = null;
+    const toggle = e.button === 0 && e.target.closest?.(NAV_TOGGLE);
+    if (!toggle) return;
+    const { clientX: x, clientY: y } = e;
+    press = {
+      x, y,
+      timer: setTimeout(() => {
+        press = null;
+        held = toggle;
+        openOnlyNavMenu(toggle, x, y);
+      }, 500)
+    };
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancel();
+  });
+  document.addEventListener("pointerup", cancel);
+  document.addEventListener("pointercancel", cancel);
+  document.addEventListener("click", (e) => {
+    if (!held || e.target.closest?.(NAV_TOGGLE) !== held) return;
+    held = null;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+})();
+
+function openNavTabContextMenu(tabId, clientX, clientY, onlyLabel = "") {
   closeNavTabContextMenu();
   const menu = document.createElement("div");
   menu.id = "nav-tab-context-menu";
@@ -2603,8 +2660,12 @@ function openNavTabContextMenu(tabId, clientX, clientY) {
   btn.addEventListener("click", (ev) => {
     ev.stopPropagation();
     closeNavTabContextMenu();
-    toggleHiddenNavTab(tabId);
+    if (onlyLabel) focusOnlyNavTab(tabId);
+    else toggleHiddenNavTab(tabId);
   });
+  if (onlyLabel) {
+    btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg><span>Mostrar apenas ${escapeHtml(onlyLabel)}</span>`;
+  }
 
   menu.appendChild(btn);
   document.body.appendChild(menu);
@@ -2636,23 +2697,136 @@ function applyHeaderActionsOrder() {
   map.forEach(el => bar.appendChild(el));
 }
 
+// Botões do topo soltos pela página: id -> posição como fração da janela, para continuarem na tela ao redimensionar.
+function getHeaderFloatPositions() {
+  try {
+    return JSON.parse(localStorage.getItem("paperdash-header-actions-float") || "{}") || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveHeaderFloatPosition(id, pos) {
+  const all = getHeaderFloatPositions();
+  if (pos) all[id] = pos;
+  else delete all[id];
+  try {
+    localStorage.setItem("paperdash-header-actions-float", JSON.stringify(all));
+  } catch (e) { }
+}
+
+function placeFloatingHeaderAction(el, pos) {
+  el.classList.add("header-floating");
+  if (el.parentElement !== document.body) document.body.appendChild(el);
+  const free = (size, total) => Math.max(0, total - size - 8);
+  const clamp = v => Math.min(1, Math.max(0, Number(v) || 0));
+  el.style.left = `${Math.round(4 + clamp(pos.x) * free(el.offsetWidth || 40, window.innerWidth))}px`;
+  el.style.top = `${Math.round(4 + clamp(pos.y) * free(el.offsetHeight || 40, window.innerHeight))}px`;
+}
+
+function applyHeaderFloatingActions() {
+  Object.entries(getHeaderFloatPositions()).forEach(([id, pos]) => {
+    const el = document.querySelector(`[data-header-action-id="${CSS.escape(id)}"]`);
+    if (el) placeFloatingHeaderAction(el, pos);
+  });
+}
+
+// O player abre centralizado logo abaixo do botão. Perto de uma borda ele se alinha à lateral do botão,
+// e quando não cabe embaixo vai para cima ou para o lado: nunca cobre o botão.
+function placeMusicPopover() {
+  const pop = document.getElementById("music-player-popover");
+  const button = document.getElementById("header-music-btn");
+  if (!pop || !button || !pop.offsetWidth) return;
+  const r = button.getBoundingClientRect();
+  const gap = 8;
+  const edge = 8;
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  const w = pop.offsetWidth;
+  const h = pop.scrollHeight; // altura do conteúdo, mesmo que já esteja limitada
+  const clamp = (v, max) => Math.max(edge, Math.min(max, v));
+  const centered = () => {
+    let left = r.left + r.width / 2 - w / 2;
+    if (left + w > vw - edge) left = r.right - w;
+    else if (left < edge) left = r.left;
+    return clamp(left, vw - w - edge);
+  };
+  const below = vh - r.bottom - gap - edge;
+  const above = r.top - gap - edge;
+  const besideRight = vw - r.right - gap - edge >= w;
+  const besideLeft = r.left - gap - edge >= w;
+  let left;
+  let top;
+  let maxHeight = "";
+  if (h <= below) {
+    left = centered();
+    top = r.bottom + gap;
+  } else if (h <= above) {
+    left = centered();
+    top = r.top - gap - h;
+  } else if (besideRight || besideLeft) {
+    const height = Math.min(h, vh - edge * 2);
+    left = besideRight ? r.right + gap : r.left - gap - w;
+    top = clamp(r.top + r.height / 2 - height / 2, vh - height - edge);
+    if (height < h) maxHeight = `${height}px`;
+  } else {
+    // janela pequena: usa o lado com mais espaço e rola o conteúdo
+    const height = Math.max(120, Math.max(below, above));
+    left = centered();
+    top = below >= above ? r.bottom + gap : r.top - gap - height;
+    maxHeight = `${height}px`;
+  }
+  Object.assign(pop.style, {
+    right: "auto",
+    left: `${Math.round(left)}px`,
+    top: `${Math.round(top)}px`,
+    maxHeight,
+    overflowY: maxHeight ? "auto" : ""
+  });
+}
+
 function initHeaderActionsDrag() {
   if (window._headerActionsDragBound) return;
   window._headerActionsDragBound = true;
   let state = null;
   let suppressClickUntil = 0;
 
+  const ACTION = "#header-actions-bar > [data-header-action-id], .header-floating[data-header-action-id]";
+
   document.addEventListener("click", (e) => {
-    if (Date.now() < suppressClickUntil && e.target.closest("#header-actions-bar")) {
+    if (Date.now() < suppressClickUntil && e.target.closest("#header-actions-bar, .header-floating")) {
       e.preventDefault();
       e.stopPropagation();
+      return;
     }
+    if (e.target.closest("#header-music-btn")) requestAnimationFrame(placeMusicPopover);
   }, true);
+
+  // a lista de músicas muda a altura do player; ele se reposiciona junto
+  const musicPop = document.getElementById("music-player-popover");
+  if (musicPop && window.ResizeObserver) {
+    const observer = new ResizeObserver(() => placeMusicPopover());
+    observer.observe(musicPop);
+    new MutationObserver(() => placeMusicPopover()).observe(musicPop, { childList: true, subtree: true });
+  }
+
+  window.addEventListener("resize", () => {
+    applyHeaderFloatingActions();
+    placeMusicPopover();
+  });
+
+  // Área que "puxa" o botão de volta: o menu superior, do lado dos botões.
+  const nearHeader = (x, y) => {
+    const header = document.getElementById("app-header");
+    const bar = document.getElementById("header-actions-bar");
+    if (!header || !bar || header.dataset.collapsed === "true") return false;
+    return y <= header.getBoundingClientRect().bottom + 36 && x >= bar.getBoundingClientRect().left - 140;
+  };
 
   document.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     if (e.target.closest("#music-player-popover")) return;
-    const item = e.target.closest("#header-actions-bar > [data-header-action-id]");
+    const item = e.target.closest(ACTION);
     if (!item) return;
     const rect = item.getBoundingClientRect();
     state = {
@@ -2682,6 +2856,7 @@ function initHeaderActionsDrag() {
 
       const ghost = state.item.cloneNode(true);
       ghost.removeAttribute("id");
+      ghost.classList.remove("header-floating");
       ghost.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
       ghost.style.cssText = `position:fixed; left:${e.clientX - state.offsetX}px; top:${e.clientY - state.offsetY}px; width:${state.width}px; height:${state.height}px; z-index:90; pointer-events:none; opacity:0.9; transform:scale(1.06);`;
       document.body.appendChild(ghost);
@@ -2693,17 +2868,21 @@ function initHeaderActionsDrag() {
       ph.style.height = `${state.height}px`;
       state.placeholder = ph;
 
+      if (state.item.parentElement === bar) bar.insertBefore(ph, state.item.nextSibling);
       state.item.style.display = "none";
-      bar.insertBefore(ph, state.item.nextSibling);
-    }
-
-    if (state.ghost) {
-      state.ghost.style.left = `${e.clientX - state.offsetX}px`;
-      state.ghost.style.top = `${e.clientY - state.offsetY}px`;
     }
 
     const bar = document.getElementById("header-actions-bar");
     if (!bar || !state.placeholder) return;
+    const freeLeft = e.clientX - state.offsetX;
+    const freeTop = e.clientY - state.offsetY;
+    state.docking = nearHeader(e.clientX, e.clientY);
+    state.ghost?.classList.toggle("is-snapped", state.docking);
+    if (!state.docking) {
+      state.placeholder.remove();
+      if (state.ghost) Object.assign(state.ghost.style, { left: `${freeLeft}px`, top: `${freeTop}px` });
+      return;
+    }
     const siblings = Array.from(bar.querySelectorAll(":scope > [data-header-action-id]")).filter(el => el !== state.item);
     let target = null;
     for (const sib of siblings) {
@@ -2715,6 +2894,9 @@ function initHeaderActionsDrag() {
     }
     if (target) bar.insertBefore(state.placeholder, target);
     else bar.appendChild(state.placeholder);
+    // ímã: o botão salta para o encaixe em vez de seguir o ponteiro
+    const slot = state.placeholder.getBoundingClientRect();
+    if (state.ghost) Object.assign(state.ghost.style, { left: `${slot.left}px`, top: `${slot.top}px` });
   });
 
   const finish = (e) => {
@@ -2724,12 +2906,26 @@ function initHeaderActionsDrag() {
     if (!st.dragging) return;
     suppressClickUntil = Date.now() + 300;
     const bar = document.getElementById("header-actions-bar");
-    if (bar && st.placeholder && st.placeholder.isConnected) {
-      bar.insertBefore(st.item, st.placeholder);
-      st.placeholder.remove();
-    }
+    const id = st.item.dataset.headerActionId;
+    const drop = st.ghost?.getBoundingClientRect();
     st.item.style.display = "";
+    if (bar && st.docking && st.placeholder?.isConnected) {
+      st.item.classList.remove("header-floating");
+      st.item.style.left = st.item.style.top = "";
+      bar.insertBefore(st.item, st.placeholder);
+      saveHeaderFloatPosition(id, null);
+    } else if (!st.docking && e.type === "pointerup" && drop) {
+      const frac = (value, size, total) => Math.min(1, Math.max(0, (value - 4) / Math.max(1, total - size - 8)));
+      const pos = {
+        x: frac(e.clientX - st.offsetX, st.width, window.innerWidth),
+        y: frac(e.clientY - st.offsetY, st.height, window.innerHeight)
+      };
+      saveHeaderFloatPosition(id, pos);
+      placeFloatingHeaderAction(st.item, pos);
+    }
+    st.placeholder?.remove();
     st.ghost?.remove();
+    placeMusicPopover();
     if (bar) {
       const order = Array.from(bar.querySelectorAll(":scope > [data-header-action-id]")).map(el => el.dataset.headerActionId);
       try {
@@ -3445,7 +3641,8 @@ const PDSelect = {
     this.popoverEl.classList.remove("hidden");
 
     const rect = trigger.getBoundingClientRect();
-    const minW = Math.max(rect.width, 180);
+    // listas de opções curtas podem pedir um menu mais estreito com data-menu-min
+    const minW = Math.max(rect.width, Number(sel.dataset.menuMin ?? 180));
     const maxW = Math.min(380, window.innerWidth - 16);
     this.popoverEl.style.minWidth = `${Math.min(minW, maxW)}px`;
     this.popoverEl.style.maxWidth = `${maxW}px`;
@@ -3837,6 +4034,8 @@ function renderAppSettingsOptions() {
     const field = document.getElementById(id);
     if (field) field.value = value;
   }));
+  // o cartão é redesenhado a cada ajuste: a lista precisa receber o visual do app de novo
+  queueMicrotask(() => PDSelect.init(document.getElementById("app-settings-modal")));
 
   const isDark = getCurrentTheme() === "dark";
   const iconPath = isDark
@@ -3893,10 +4092,11 @@ function renderAppSettingsOptions() {
         <input id="app-stopwatch-subtract-val" type="number" min="1" step="1" value="5"
           aria-label="Quantidade de tempo"
           class="min-w-0 flex-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
-        <select id="app-stopwatch-subtract-unit" aria-label="Unidade de tempo"
+        <select id="app-stopwatch-subtract-unit" aria-label="Unidade de tempo" data-menu-min="0"
           class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
-          <option value="min">min</option>
           <option value="sec">seg</option>
+          <option value="min" selected>min</option>
+          <option value="hour">h</option>
         </select>
         <button type="button" onclick="adjustStopwatchTimeFromSettings(-1)" title="Retirar tempo" aria-label="Retirar tempo"
           class="pd-lift shrink-0 flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 transition">
@@ -3959,34 +4159,17 @@ function renderAppSettingsOptions() {
   const sidebarContainer = document.getElementById("app-sidebar-visibility-options");
   if (sidebarContainer) {
     const hiddenTabs = new Set(getHiddenNavTabs());
-    const visibleTabs = MODULES.filter(m => !hiddenTabs.has(m.id));
-    const onlyActiveId = visibleTabs.length === 1 ? visibleTabs[0].id : null;
-    const focusBtns = [
-      { id: "board", label: "Só Lousa" },
-      { id: "pdf", label: "Só Leitor PDF" },
-      { id: "kanban", label: "Só Quadro" }
-    ];
     sidebarContainer.innerHTML = `
       <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
         <div class="text-[11px] text-slate-500 dark:text-slate-400">
-          Ícones desativados somem da barra lateral e não podem ser acessados.
+          Ícones desativados somem da barra lateral e não podem ser acessados. Use o botão direito num ícone para mostrar só ele.
         </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          ${focusBtns.map(b => `
-            <button type="button" onclick="focusOnlyNavTab('${b.id}')"
-              class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${onlyActiveId === b.id
-        ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-300'}">
-              ${b.label}
-            </button>
-          `).join("")}
-          ${hiddenTabs.size ? `
-            <button type="button" onclick="showAllNavTabs()"
-              class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-brand-600 dark:text-brand-400 hover:underline ml-auto">
-              Mostrar todos
-            </button>
-          ` : ""}
-        </div>
+        ${hiddenTabs.size ? `
+          <button type="button" onclick="showAllNavTabs()"
+            class="block ml-auto text-[11px] font-medium text-brand-600 dark:text-brand-400 hover:underline">
+            Mostrar todos
+          </button>
+        ` : ""}
         <div class="pd-tog-row">
           ${getOrderedModules().map(m => {
           const visible = !hiddenTabs.has(m.id);
@@ -4086,10 +4269,60 @@ function applySidebarState(collapsed) {
 
 function initSidebar() {
   const saved = localStorage.getItem("paperdash-sidebar-collapsed") === "true";
+  if (localStorage.getItem("paperdash-sidebar-hidden") === "1") queueMicrotask(() => setSidebarHidden(true));
   applySidebarState(saved);
 }
 
+// Barra lateral oculta: some por inteiro e só o botão fica, bem apagado, para trazê-la de volta.
+function isSidebarHidden() {
+  return document.getElementById("desktop-sidebar")?.dataset.hidden === "true";
+}
+
+function setSidebarHidden(hidden) {
+  const aside = document.getElementById("desktop-sidebar");
+  const btn = document.getElementById("sidebar-toggle-btn");
+  if (!aside || !btn) return;
+  aside.dataset.hidden = String(!!hidden);
+  try {
+    localStorage.setItem("paperdash-sidebar-hidden", hidden ? "1" : "0");
+  } catch (e) { }
+  if (hidden) {
+    btn.title = "Mostrar barra lateral";
+    btn.setAttribute("aria-label", "Mostrar barra lateral");
+  } else {
+    applySidebarState(APP.sidebarCollapsed); // devolve o título de recolher/expandir
+  }
+  // quem desenha pelo tamanho da janela se ajusta depois da transição de largura
+  setTimeout(() => window.dispatchEvent(new Event("resize")), 850);
+}
+
+function openSidebarHideMenu(x, y) {
+  closeNavTabContextMenu();
+  const menu = document.createElement("div");
+  menu.id = "nav-tab-context-menu";
+  menu.className = "fixed p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl";
+  menu.innerHTML = `<button type="button" class="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left">
+    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M16 9l-3 3 3 3"/></svg><span>Ocultar barra lateral</span></button>`;
+  menu.firstElementChild.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    closeNavTabContextMenu();
+    setSidebarHidden(true);
+  });
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - r.width - 8, x)))}px`;
+  menu.style.top = `${Math.round(Math.max(8, Math.min(window.innerHeight - r.height - 8, y)))}px`;
+}
+
+document.addEventListener("contextmenu", (e) => {
+  if (!e.target.closest?.("#sidebar-toggle-btn")) return;
+  e.preventDefault();
+  if (isSidebarHidden()) setSidebarHidden(false);
+  else openSidebarHideMenu(e.clientX, e.clientY);
+});
+
 function toggleSidebar() {
+  if (isSidebarHidden()) return setSidebarHidden(false);
   applySidebarState(!APP.sidebarCollapsed);
   localStorage.setItem("paperdash-sidebar-collapsed", APP.sidebarCollapsed ? "true" : "false");
 }
@@ -4511,6 +4744,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   initSidebar();
   initDesktopNavDrag();
   applyHeaderActionsOrder();
+  applyHeaderFloatingActions();
   initHeaderActionsDrag();
   initHeaderCollapse();
   applyStopwatchVisibility();

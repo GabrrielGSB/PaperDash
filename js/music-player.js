@@ -12,6 +12,9 @@ const MusicPlayer = {
   _shuffledTrackIds: [],
   _ytShuffledState: null,
   _ytLiveTitle: "",
+  _ytLists: {},
+  _ytTitles: {},
+  expandedTrackId: null,
   _ytQueueInfo: "",
   tracks: [],
   objectUrlMap: new Map(),
@@ -70,6 +73,7 @@ const MusicPlayer = {
             url: r.url || null,
             added_at: r.added_at || ""
           }));
+        this.applySavedOrder();
         if (this.currentTrackId && !this.tracks.some(t => t.track_id === this.currentTrackId)) {
           this.currentTrackId = this.tracks[0]?.track_id || null;
         } else if (!this.currentTrackId && this.tracks.length) {
@@ -114,6 +118,10 @@ const MusicPlayer = {
   bindGlobalEventsOnce() {
     if (this._eventsBound) return;
     this._eventsBound = true;
+    this.bindTileDrag();
+    this.bindStripScroll();
+    this.bindVolumeWheel();
+    this.bindHeaderRightClick();
 
     document.addEventListener("pointerdown", (e) => {
       if (!this.isOpen) return;
@@ -129,7 +137,32 @@ const MusicPlayer = {
     });
   },
 
+  animationsEnabled() {
+    try {
+      return localStorage.getItem("paperdash-music-animations") !== "0";
+    } catch (e) {
+      return true;
+    }
+  },
+
+  // só troca classes e atributos: redesenhar o player fecharia a janela no clique
+  toggleSettings() {
+    this.settingsOpen = !this.settingsOpen;
+    document.getElementById("music-settings-panel")?.classList.toggle("hidden", !this.settingsOpen);
+    document.getElementById("music-settings-btn")?.setAttribute("aria-expanded", String(this.settingsOpen));
+  },
+
+  toggleAnimations() {
+    const next = !this.animationsEnabled();
+    try {
+      localStorage.setItem("paperdash-music-animations", next ? "1" : "0");
+    } catch (e) { }
+    document.getElementById("music-anim-switch")?.setAttribute("aria-checked", String(next));
+    this.syncHeaderButton();
+  },
+
   syncHeaderButton() {
+    document.documentElement.classList.toggle("music-anim-off", !this.animationsEnabled());
     const btn = document.getElementById("header-music-btn");
     if (!btn) return;
     btn.dataset.playing = this.isPlaying ? "true" : "false";
@@ -139,6 +172,63 @@ const MusicPlayer = {
     btn.title = this.isPlaying && displayName
       ? `Tocando: ${displayName}`
       : "Player de Música";
+    this.updateVolumeRing();
+  },
+
+  // Luz em volta do ícone, preenchida conforme o volume (só aparece ao rolar)
+  updateVolumeRing() {
+    const wrap = document.getElementById("header-music-wrap");
+    if (!wrap) return;
+    let glow = document.getElementById("music-volume-ring");
+    if (!glow) {
+      wrap.insertAdjacentHTML("beforeend", `<span id="music-volume-ring" aria-hidden="true"><i></i></span>`);
+      glow = document.getElementById("music-volume-ring");
+    }
+    glow.style.setProperty("--vol", this.muted ? 0 : Math.round(this.volume * 100));
+  },
+
+  flashVolumeRing() {
+    const ring = document.getElementById("music-volume-ring");
+    if (!ring) return;
+    ring.classList.add("is-visible");
+    clearTimeout(this._ringTimer);
+    this._ringTimer = setTimeout(() => ring.classList.remove("is-visible"), 1000);
+  },
+
+  // Botão direito no ícone toca ou pausa; duas vezes seguidas passa para a próxima (no toque, segurar continua sendo para arrastar o botão)
+  bindHeaderRightClick() {
+    document.addEventListener("contextmenu", (e) => {
+      if (!e.target.closest?.("#header-music-btn")) return;
+      e.preventDefault();
+      if (e.pointerType && e.pointerType !== "mouse") return;
+      // espera um instante para saber se vem o segundo clique
+      if (this._rightTimer) {
+        clearTimeout(this._rightTimer);
+        this._rightTimer = null;
+        this.nextTrack();
+        return;
+      }
+      this._rightTimer = setTimeout(() => {
+        this._rightTimer = null;
+        this.togglePlayPause();
+      }, 350);
+    });
+  },
+
+  // Roda do mouse sobre o ícone, com música tocando, muda o volume em passos de 5%
+  bindVolumeWheel() {
+    document.addEventListener("wheel", (e) => {
+      if (!this.isPlaying || !e.target.closest?.("#header-music-btn") || e.ctrlKey || !e.deltaY) return;
+      e.preventDefault();
+      const current = this.muted ? 0 : Math.round(this.volume * 100);
+      const next = Math.max(0, Math.min(100, current + (e.deltaY < 0 ? 5 : -5)));
+      const wasMuted = this.muted;
+      this.setVolume(next / 100);
+      const range = document.querySelector('#music-player-popover input[oninput*="setVolume"]');
+      if (wasMuted !== this.muted && this.isOpen) this.renderPopover();
+      else if (range) range.value = this.volume;
+      this.flashVolumeRing();
+    }, { passive: false });
   },
 
   isYouTubeTrack(track) {
@@ -237,6 +327,142 @@ const MusicPlayer = {
     return host;
   },
 
+  // guarda os vídeos da playlist que está tocando (a API só os informa depois de carregada)
+  captureYtList() {
+    const cur = this.getCurrentTrack();
+    if (cur?.kind !== "yt-playlist" || this.ytPlayer?.getPlayerState?.() !== 1) return;
+    const ids = (this.ytPlayer.getPlaylist?.() || []).filter(id => /^[a-zA-Z0-9_-]+$/.test(id));
+    if (!ids.length) return;
+    const old = this._ytLists[cur.track_id];
+    // o modo aleatório só muda a ordem: mantém a ordem já mostrada
+    if (old && old.length === ids.length && ids.every(id => old.includes(id))) return;
+    this._ytLists[cur.track_id] = ids;
+    if (this.isOpen && this.expandedTrackId === cur.track_id) {
+      this.renderPopover();
+      this.loadStripTitles(cur.track_id);
+    }
+  },
+
+  tileClick(trackId) {
+    const track = this.tracks.find(t => t.track_id === trackId);
+    if (track?.kind !== "yt-playlist") return this.playTrack(trackId);
+    // playlist: espera um instante para distinguir o duplo clique
+    if (this._tileTimer && this._tileTimerId === trackId) {
+      clearTimeout(this._tileTimer);
+      this._tileTimer = null;
+      return this.toggleStrip(trackId);
+    }
+    clearTimeout(this._tileTimer);
+    this._tileTimerId = trackId;
+    this._tileTimer = setTimeout(() => {
+      this._tileTimer = null;
+      // já está tocando: um clique não recomeça a playlist
+      if (this.currentTrackId === trackId && this.isPlaying) return;
+      this.playTrack(trackId);
+    }, 300);
+  },
+
+  async toggleStrip(trackId) {
+    this.expandedTrackId = this.expandedTrackId === trackId ? null : trackId;
+    this._stripScroll = 0;
+    this.renderPopover();
+    if (!this.expandedTrackId) return;
+    document.getElementById("music-strip-wrap")?.scrollIntoView({ block: "nearest" });
+    if (this._ytLists[trackId]) this.loadStripTitles(trackId);
+    else if (this.currentTrackId === trackId && this.isPlaying) this.captureYtList();
+    else await this.playTrack(trackId); // só dá para listar os vídeos com a playlist carregada
+  },
+
+  async loadStripTitles(trackId) {
+    const pending = (this._ytLists[trackId] || []).filter(id => this._ytTitles[id] === undefined);
+    pending.forEach(id => { this._ytTitles[id] = ""; });
+    for (let i = 0; i < pending.length; i += 5) {
+      await Promise.all(pending.slice(i, i + 5).map(async id => {
+        const title = await this.fetchYouTubeOEmbedTitle(`https://www.youtube.com/watch?v=${id}`);
+        if (!title) return;
+        this._ytTitles[id] = title;
+        const item = document.querySelector(`#music-strip [data-video-id="${id}"]`);
+        if (item) {
+          item.title = title;
+          item.querySelector("span.music-tile-name").textContent = title;
+        }
+      }));
+    }
+  },
+
+  async playFromStrip(trackId, videoId) {
+    const loaded = () => this.currentTrackId === trackId && this.ytReady ? (this.ytPlayer?.getPlaylist?.() || []).indexOf(videoId) : -1;
+    let index = loaded();
+    if (index < 0) {
+      await this.playTrack(trackId);
+      for (let i = 0; i < 40 && index < 0 && this.currentTrackId === trackId; i++) {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        index = loaded();
+      }
+    }
+    if (index < 0) return showToast("Não foi possível abrir este vídeo da playlist.", "error");
+    this._ytShuffledState = null;
+    this.ytPlayer.playVideoAt(index);
+  },
+
+  renderStrip() {
+    const track = this.tracks.find(t => t.track_id === this.expandedTrackId);
+    if (track?.kind !== "yt-playlist") return "";
+    const ids = this._ytLists[track.track_id];
+    const playing = this.currentTrackId === track.track_id ? this._ytLive?.videoId : null;
+    const id = escapeHtml(track.track_id);
+    return `
+      <div id="music-strip-wrap" class="music-strip-wrap">
+        <div class="music-strip-head">
+          <span>${escapeHtml(track.name)}${ids ? ` (${ids.length} vídeos)` : ""}</span>
+          <button type="button" onclick="MusicPlayer.toggleStrip('${id}')" aria-label="Fechar lista de vídeos">✕</button>
+        </div>
+        ${ids ? `<div id="music-strip" class="music-strip">${ids.map((v, i) => `
+          <button type="button" class="music-strip-item${v === playing ? " is-active" : ""}" data-video-id="${v}" title="${escapeHtml(this._ytTitles[v] || "")}" onclick="MusicPlayer.playFromStrip('${id}', '${v}')">
+            <span class="music-tile-art"><img src="https://i.ytimg.com/vi/${v}/mqdefault.jpg" alt="" draggable="false" loading="lazy" onerror="this.remove()" /><i>${i + 1}</i></span>
+            <span class="music-tile-name">${escapeHtml(this._ytTitles[v] || `Vídeo ${i + 1}`)}</span>
+          </button>`).join("")}</div>`
+          : `<div class="music-strip-loading">Carregando vídeos…</div>`}
+      </div>`;
+  },
+
+  // a fileira rola com o dedo (nativo), com a roda do mouse ou arrastando
+  bindStripScroll() {
+    let drag = null;
+    let swallow = false;
+    document.addEventListener("wheel", (e) => {
+      const strip = e.target.closest?.("#music-strip");
+      if (!strip || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      strip.scrollLeft += e.deltaY;
+    }, { passive: false });
+    document.addEventListener("scroll", (e) => {
+      if (e.target.id === "music-strip") this._stripScroll = e.target.scrollLeft;
+    }, true);
+    document.addEventListener("pointerdown", (e) => {
+      const strip = e.pointerType === "mouse" && e.button === 0 && e.target.closest?.("#music-strip");
+      drag = strip ? { strip, x: e.clientX, left: strip.scrollLeft, moved: false } : null;
+    });
+    document.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true;
+      if (drag.moved) drag.strip.scrollLeft = drag.left - (e.clientX - drag.x);
+    });
+    document.addEventListener("pointerup", () => {
+      if (drag?.moved) {
+        swallow = true;
+        setTimeout(() => { swallow = false; }, 50);
+      }
+      drag = null;
+    });
+    document.addEventListener("click", (e) => {
+      if (swallow && e.target.closest?.("#music-strip")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  },
+
   startYtPoll() {
     this.stopYtPoll();
     this._ytPollTimer = setInterval(() => {
@@ -244,6 +470,11 @@ const MusicPlayer = {
       if (!this.isYouTubeTrack(cur) || !this.ytPlayer || !this.ytReady) return;
       try {
         const data = typeof this.ytPlayer.getVideoData === "function" ? this.ytPlayer.getVideoData() : null;
+        // em playlists o vídeo muda sozinho: guarda o atual para a capa acompanhar
+        if (data?.video_id && data.video_id !== this._ytLive?.videoId) {
+          this._ytLive = { trackId: this.currentTrackId, videoId: data.video_id };
+          this.updateCover();
+        }
         if (data?.title && data.title !== this._ytLiveTitle) {
           this._ytLiveTitle = data.title;
           this.syncHeaderButton();
@@ -252,6 +483,7 @@ const MusicPlayer = {
             if (titleEl) titleEl.textContent = this._ytLiveTitle;
           }
         }
+        this.captureYtList();
         if (cur.kind === "yt-playlist" && typeof this.ytPlayer.getPlaylist === "function") {
           const pl = this.ytPlayer.getPlaylist();
           const idx = this.ytPlayer.getPlaylistIndex();
@@ -386,7 +618,7 @@ const MusicPlayer = {
       if (!this.ytPlayer || !this.ytReady || !targetTrack) return;
       try {
         this.ytPlayer.setVolume(Math.round(this.volume * 100));
-        if (this.muted) this.ytPlayer.mute();
+        if (this.muted || this.volume === 0) this.ytPlayer.mute();
         else this.ytPlayer.unMute();
         if (typeof this.ytPlayer.setShuffle === "function") {
           this.ytPlayer.setShuffle(!!this.shuffle);
@@ -439,7 +671,7 @@ const MusicPlayer = {
               } else {
                 try {
                   ev.target.setVolume(Math.round(this.volume * 100));
-                  if (this.muted) ev.target.mute();
+                  if (this.muted || this.volume === 0) ev.target.mute();
                   else ev.target.unMute();
                   ev.target.playVideo();
                 } catch (_) {
@@ -461,6 +693,7 @@ const MusicPlayer = {
               } catch (_) { }
               this.syncHeaderButton();
               if (this.isOpen) this.renderPopover();
+              this.captureYtList();
             } else if (st === window.YT.PlayerState.PAUSED) {
               this.isPlaying = false;
               this.stopYtPoll();
@@ -492,6 +725,117 @@ const MusicPlayer = {
     }
   },
 
+  renderTrackTile(t) {
+    const active = t.track_id === this.currentTrackId;
+    const url = this.coverUrl(t);
+    const id = escapeHtml(t.track_id);
+    const badge = this.isYouTubeTrack(t) ? (t.kind === "yt-playlist" ? "YT Lista" : "YT") : "";
+    return `
+      <div class="music-tile${active ? " is-active" : ""}" data-track-id="${id}">
+        <button type="button" class="music-tile-play" onclick="MusicPlayer.tileClick('${id}')" title="${escapeHtml(t.name)}${t.kind === "yt-playlist" ? " (duplo clique: ver os vídeos)" : ""}">
+          <span class="music-tile-art">
+            <svg fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            ${url ? `<img src="${url}" alt="" draggable="false" loading="lazy" onerror="this.remove()" />` : ""}
+            ${badge ? `<i>${badge}</i>` : ""}
+          </span>
+          <span class="music-tile-name">${active && this.isPlaying ? "▶ " : ""}${escapeHtml(t.name)}</span>
+        </button>
+        <button type="button" class="music-tile-remove" onclick="MusicPlayer.removeTrack('${id}')" title="Remover faixa" aria-label="Remover faixa">✕</button>
+      </div>`;
+  },
+
+  ORDER_KEY: "paperdash-music-order",
+
+  applySavedOrder() {
+    let order = [];
+    try { order = JSON.parse(localStorage.getItem(this.ORDER_KEY) || "[]"); } catch (e) { }
+    if (!Array.isArray(order) || !order.length) return;
+    // faixas novas (fora da ordem salva) continuam no fim, na ordem em que foram adicionadas
+    const pos = t => { const i = order.indexOf(t.track_id); return i === -1 ? order.length : i; };
+    this.tracks.sort((a, b) => pos(a) - pos(b));
+  },
+
+  reorderTracks(ids) {
+    if (ids.length !== this.tracks.length) return;
+    this.tracks.sort((a, b) => ids.indexOf(a.track_id) - ids.indexOf(b.track_id));
+    try { localStorage.setItem(this.ORDER_KEY, JSON.stringify(ids)); } catch (e) { }
+  },
+
+  // Arrastar para reordenar: com o mouse basta mover; no toque, segure um instante antes.
+  bindTileDrag() {
+    let st = null;
+    let swallowClick = false;
+    const begin = () => {
+      st.active = true;
+      st.tile.classList.add("is-dragging");
+    };
+    const finish = (save) => {
+      if (!st) return;
+      clearTimeout(st.timer);
+      const { tile, active } = st;
+      st = null;
+      if (!active) return;
+      tile.classList.remove("is-dragging");
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 50);
+      if (save && tile.isConnected) {
+        this.reorderTracks(Array.from(tile.parentElement.children, el => el.dataset.trackId));
+      }
+      if (this.isOpen) this.renderPopover();
+    };
+    document.addEventListener("pointerdown", (e) => {
+      finish(false);
+      const tile = e.button === 0 && e.target.closest?.(".music-tile");
+      if (!tile || e.target.closest(".music-tile-remove")) return;
+      st = { tile, x: e.clientX, y: e.clientY, touch: e.pointerType !== "mouse", active: false, timer: 0 };
+      if (st.touch) st.timer = setTimeout(begin, 350);
+    });
+    document.addEventListener("pointermove", (e) => {
+      if (!st) return;
+      if (!st.active) {
+        if (Math.hypot(e.clientX - st.x, e.clientY - st.y) <= 6) return;
+        if (st.touch) return finish(false); // é rolagem da lista
+        begin();
+      }
+      const grid = st.tile.parentElement;
+      if (!grid) return finish(false);
+      const box = grid.getBoundingClientRect();
+      if (e.clientY < box.top + 24) grid.scrollTop -= 10;
+      else if (e.clientY > box.bottom - 24) grid.scrollTop += 10;
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".music-tile");
+      if (!over || over === st.tile || over.parentElement !== grid) return;
+      const after = st.tile.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+      grid.insertBefore(st.tile, after ? over.nextSibling : over);
+    });
+    document.addEventListener("pointerup", () => finish(true));
+    document.addEventListener("pointercancel", () => finish(false));
+    document.addEventListener("touchmove", (e) => { if (st?.active) e.preventDefault(); }, { passive: false });
+    document.addEventListener("contextmenu", (e) => { if (st?.touch && e.target.closest?.(".music-tile")) e.preventDefault(); });
+    document.addEventListener("click", (e) => {
+      if (swallowClick && e.target.closest?.(".music-tile")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  },
+
+  coverUrl(track) {
+    if (!track || !this.isYouTubeTrack(track)) return "";
+    const live = this._ytLive?.trackId === track.track_id ? this._ytLive.videoId : null;
+    const id = String(live || track.videoId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+    return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : "";
+  },
+
+  updateCover() {
+    const playing = this.expandedTrackId === this.currentTrackId ? this._ytLive?.videoId : null;
+    document.querySelectorAll("#music-strip .music-strip-item").forEach(el => el.classList.toggle("is-active", el.dataset.videoId === playing));
+    const img = document.getElementById("music-cover");
+    const url = this.coverUrl(this.getCurrentTrack());
+    if (!img || !url || img.getAttribute("src") === url) return;
+    img.classList.remove("hidden");
+    img.src = url;
+  },
+
   togglePopover() {
     if (this.isOpen) this.closePopover();
     else this.openPopover();
@@ -512,6 +856,7 @@ const MusicPlayer = {
   closePopover() {
     const pop = document.getElementById("music-player-popover");
     this.isOpen = false;
+    this.settingsOpen = false;
     if (pop) pop.classList.add("hidden");
     this.syncHeaderButton();
     if (this.shuffle && this.tracks.length) {
@@ -886,23 +1231,35 @@ const MusicPlayer = {
     if (this.ytPlayer && this.ytReady) {
       try {
         this.ytPlayer.setVolume(Math.round(this.volume * 100));
-        if (this.muted) this.ytPlayer.mute();
-        else this.ytPlayer.unMute();
+        if (this.muted || this.volume === 0) this.ytPlayer.mute();
+        else {
+          this.ytPlayer.unMute();
+          this.ytPlayer.setVolume(Math.round(this.volume * 100));
+        }
       } catch (_) { }
     }
     this.savePrefs();
+    this.updateVolumeRing();
   },
 
   toggleMute() {
+    // no 0% o botão de som volta para um volume audível
+    if (this.volume === 0) {
+      this.muted = false;
+      this.setVolume(0.5);
+      if (this.isOpen) this.renderPopover();
+      return;
+    }
     this.muted = !this.muted;
     if (this.audio) this.audio.muted = this.muted;
     if (this.ytPlayer && this.ytReady) {
       try {
-        if (this.muted) this.ytPlayer.mute();
+        if (this.muted || this.volume === 0) this.ytPlayer.mute();
         else this.ytPlayer.unMute();
       } catch (_) { }
     }
     this.savePrefs();
+    this.updateVolumeRing();
     if (this.isOpen) this.renderPopover();
   },
 
@@ -1073,20 +1430,28 @@ const MusicPlayer = {
         <div class="min-w-0">
           <div class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
             <span>Player de Música</span>
-            ${this.isPlaying ? `<span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>` : ""}
-            ${cur?.kind === "yt-playlist" ? `<span id="music-yt-queue-badge" class="text-[10px] font-semibold text-rose-500">${escapeHtml(this._ytQueueInfo || "")}</span>` : ""}
           </div>
           <div id="music-current-title" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
             ${escapeHtml(headerTitle)}
           </div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
-          <button type="button" onclick="MusicPlayer.triggerAddFiles()" title="Adicionar músicas"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <div class="relative">
+            <button type="button" id="music-settings-btn" onclick="MusicPlayer.toggleSettings()" title="Configurações do player" aria-label="Configurações do player" aria-expanded="${!!this.settingsOpen}"
+              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 block">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+            <div id="music-settings-panel" class="music-settings${this.settingsOpen ? "" : " hidden"}">
+              <button type="button" role="switch" id="music-anim-switch" aria-checked="${this.animationsEnabled()}" onclick="MusicPlayer.toggleAnimations()">
+                <span>Animações do botão</span><i aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+          <button type="button" onclick="MusicPlayer.triggerAddFiles()" title="Adicionar músicas" aria-label="Adicionar músicas"
+            class="p-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
             </svg>
-            <span>Adicionar</span>
           </button>
           <button type="button" onclick="MusicPlayer.closePopover()" aria-label="Fechar"
             class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -1096,6 +1461,10 @@ const MusicPlayer = {
       </div>
 
       <div class="p-3.5 space-y-3">
+        <!-- Capa do vídeo (YouTube) -->
+        <img id="music-cover" class="music-cover${this.coverUrl(cur) ? "" : " hidden"}" ${this.coverUrl(cur) ? `src="${this.coverUrl(cur)}"` : ""}
+          alt="Capa do vídeo" draggable="false" onerror="this.classList.add('hidden')" />
+
         <!-- Barra de progresso -->
         <div class="space-y-1">
           <input id="music-seek-range" type="range" min="0" max="100" step="0.2" value="${pct.toFixed(1)}"
@@ -1189,38 +1558,18 @@ const MusicPlayer = {
             <span>Playlist (${this.tracks.length})</span>
             ${this.tracks.length ? `<button type="button" onclick="MusicPlayer.clearAllTracks()" class="text-rose-600 hover:underline">Limpar</button>` : ""}
           </div>
-          <div class="max-h-44 overflow-y-auto space-y-1 pr-0.5">
-            ${this.tracks.length ? this.tracks.map(t => {
-              const active = t.track_id === this.currentTrackId;
-              const isYt = this.isYouTubeTrack(t);
-              const ytBadge = isYt
-                ? `<span class="px-1 py-[1px] rounded text-[9px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-300 shrink-0">${t.kind === "yt-playlist" ? "YT Lista" : "YT"}</span>`
-                : "";
-              return `
-                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-xs transition ${active
-                  ? "bg-brand-50/80 dark:bg-brand-950/40 border-brand-300 dark:border-brand-800 text-brand-700 dark:text-brand-300 font-semibold"
-                  : "bg-slate-50/70 dark:bg-slate-800/50 border-transparent hover:border-slate-200 dark:hover:border-slate-700 text-slate-700 dark:text-slate-200"}">
-                  <button type="button" onclick="MusicPlayer.playTrack('${escapeHtml(t.track_id)}')"
-                    class="flex-1 min-w-0 text-left flex items-center gap-1.5">
-                    ${ytBadge}
-                    <span class="truncate">${active && this.isPlaying ? "▶ " : ""}${escapeHtml(t.name)}</span>
-                  </button>
-                  <button type="button" onclick="MusicPlayer.removeTrack('${escapeHtml(t.track_id)}')" title="Remover faixa"
-                    class="p-1 rounded-md text-slate-400 hover:text-rose-600 transition shrink-0">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              `;
-            }).join("") : `
+          <div class="${this.tracks.length ? "music-grid" : ""}">
+            ${this.tracks.length ? this.tracks.map(t => this.renderTrackTile(t)).join("") : `
               <div class="py-5 text-center text-[11px] text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-                Clique em <strong>+ Adicionar</strong> para arquivos locais ou cole um link/playlist do <strong>YouTube</strong> acima.
+                Clique em <strong>+</strong> para arquivos locais ou cole um link/playlist do <strong>YouTube</strong> acima.
               </div>
             `}
           </div>
+          ${this.renderStrip()}
         </div>
       </div>
     `;
+    const strip = document.getElementById("music-strip");
+    if (strip) strip.scrollLeft = this._stripScroll || 0;
   }
 };
