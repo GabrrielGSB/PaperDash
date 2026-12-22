@@ -484,6 +484,127 @@ const STOPWATCH_STATE = {
   lastPersistAt: 0
 };
 
+// Modo alarme: contagem regressiva separada, para não mexer no tempo de estudo do cronômetro.
+const TIMER_STATE = {
+  on: localStorage.getItem("paperdash-timer-mode") === "1",
+  running: false,
+  remainingMs: 0,
+  durationMs: 0,
+  endAt: 0,
+  intervalId: null,
+  audio: null,
+  beepId: null
+};
+
+function timerRemainingMs() {
+  return Math.max(0, TIMER_STATE.running ? TIMER_STATE.endAt - Date.now() : TIMER_STATE.remainingMs);
+}
+
+// Segundos mostrados no cabeçalho e nas Configurações, conforme o modo.
+function clockSeconds() {
+  return TIMER_STATE.on ? Math.ceil(timerRemainingMs() / 1000) : getStopwatchTotalSeconds();
+}
+
+function refreshTimerViews() {
+  renderStopwatchDisplay();
+  if (document.getElementById("app-stopwatch-current-time")) renderAppSettingsOptions();
+}
+
+function pauseTimer() {
+  TIMER_STATE.remainingMs = timerRemainingMs();
+  TIMER_STATE.running = false;
+  clearInterval(TIMER_STATE.intervalId);
+  refreshTimerViews();
+}
+
+function toggleTimer() {
+  if (TIMER_STATE.running) return pauseTimer();
+  if (TIMER_STATE.remainingMs <= 0) {
+    showToast("Defina o tempo do alarme com o botão + nas Configurações.", "info");
+    return;
+  }
+  // o navegador só libera som a partir de um clique, então o áudio é preparado aqui
+  try {
+    TIMER_STATE.audio = TIMER_STATE.audio || new (window.AudioContext || window.webkitAudioContext)();
+    TIMER_STATE.audio.resume();
+  } catch (e) { }
+  TIMER_STATE.running = true;
+  TIMER_STATE.endAt = Date.now() + TIMER_STATE.remainingMs;
+  clearInterval(TIMER_STATE.intervalId);
+  TIMER_STATE.intervalId = setInterval(() => {
+    if (timerRemainingMs() <= 0) return finishTimer();
+    renderStopwatchDisplay();
+  }, 250);
+  refreshTimerViews();
+}
+
+function resetTimer() {
+  TIMER_STATE.running = false;
+  TIMER_STATE.remainingMs = 0;
+  TIMER_STATE.durationMs = 0;
+  clearInterval(TIMER_STATE.intervalId);
+  refreshTimerViews();
+}
+
+function adjustTimer(deltaMs) {
+  TIMER_STATE.remainingMs = Math.max(0, timerRemainingMs() + deltaMs);
+  TIMER_STATE.durationMs = TIMER_STATE.remainingMs;
+  if (TIMER_STATE.running) TIMER_STATE.endAt = Date.now() + TIMER_STATE.remainingMs;
+  refreshTimerViews();
+}
+
+function beepTimer() {
+  const audio = TIMER_STATE.audio;
+  if (!audio) return;
+  [0, 0.25, 0.5].forEach(delay => {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    const at = audio.currentTime + delay;
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.25, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.18);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(at);
+    osc.stop(at + 0.2);
+  });
+}
+
+function finishTimer() {
+  TIMER_STATE.running = false;
+  clearInterval(TIMER_STATE.intervalId);
+  TIMER_STATE.remainingMs = TIMER_STATE.durationMs; // pronto para repetir
+  refreshTimerViews();
+  dismissTimerAlert();
+  const box = document.createElement("div");
+  box.id = "timer-alert";
+  box.setAttribute("role", "alertdialog");
+  box.innerHTML = `<div><strong>O tempo acabou!</strong><button type="button" onclick="dismissTimerAlert()">OK</button></div>`;
+  document.body.appendChild(box);
+  box.querySelector("button").focus();
+  beepTimer();
+  let repeats = 0;
+  TIMER_STATE.beepId = setInterval(() => {
+    if (++repeats >= 20) return clearInterval(TIMER_STATE.beepId);
+    beepTimer();
+  }, 1500);
+}
+
+function dismissTimerAlert() {
+  clearInterval(TIMER_STATE.beepId);
+  document.getElementById("timer-alert")?.remove();
+}
+
+function toggleTimerMode() {
+  if (TIMER_STATE.running) pauseTimer();
+  if (STOPWATCH_STATE.running) pauseStopwatch(true);
+  dismissTimerAlert();
+  TIMER_STATE.on = !TIMER_STATE.on;
+  try {
+    localStorage.setItem("paperdash-timer-mode", TIMER_STATE.on ? "1" : "0");
+  } catch (e) { }
+  refreshTimerViews();
+}
+
 function isStopwatchEnabled() {
   try {
     return localStorage.getItem("paperdash-show-stopwatch") !== "0";
@@ -569,13 +690,16 @@ function formatStopwatchTime(totalSec) {
 function renderStopwatchDisplay() {
   const btn = document.getElementById("header-stopwatch-btn");
   const disp = document.getElementById("header-stopwatch-display");
-  if (btn) btn.setAttribute("data-active", STOPWATCH_STATE.running ? "true" : "false");
+  const running = TIMER_STATE.on ? TIMER_STATE.running : STOPWATCH_STATE.running;
+  if (btn) btn.setAttribute("data-active", running ? "true" : "false");
+  const current = document.getElementById("app-stopwatch-current-time");
+  if (current) current.textContent = formatStopwatchTime(clockSeconds());
   if (disp) {
-    disp.textContent = formatStopwatchTime(getStopwatchTotalSeconds());
-    disp.classList.toggle("text-brand-600", STOPWATCH_STATE.running);
-    disp.classList.toggle("dark:text-brand-400", STOPWATCH_STATE.running);
-    disp.classList.toggle("text-slate-500", !STOPWATCH_STATE.running);
-    disp.classList.toggle("dark:text-slate-400", !STOPWATCH_STATE.running);
+    disp.textContent = formatStopwatchTime(clockSeconds());
+    disp.classList.toggle("text-brand-600", running);
+    disp.classList.toggle("dark:text-brand-400", running);
+    disp.classList.toggle("text-slate-500", !running);
+    disp.classList.toggle("dark:text-slate-400", !running);
   }
 }
 
@@ -603,6 +727,7 @@ function pauseStopwatch(persistNow = true) {
 }
 
 function toggleStopwatch() {
+  if (TIMER_STATE.on) return toggleTimer();
   if (STOPWATCH_STATE.running) {
     pauseStopwatch(true);
     return;
@@ -623,6 +748,7 @@ function toggleStopwatch() {
 }
 
 function resetStopwatch() {
+  if (TIMER_STATE.on) return resetTimer();
   if (STOPWATCH_STATE.intervalId) {
     clearInterval(STOPWATCH_STATE.intervalId);
     STOPWATCH_STATE.intervalId = null;
@@ -636,28 +762,29 @@ function resetStopwatch() {
   showToast("Cronômetro zerado.", "info");
 }
 
-function subtractStopwatchTime(amount, unit = "min") {
+function adjustStopwatchTime(amount, unit = "min", sign = -1) {
   const n = Number(amount);
   if (!Number.isFinite(n) || n <= 0) {
-    showToast("Informe um valor maior que zero para retirar.", "info");
+    showToast("Informe um valor maior que zero.", "info");
     return;
   }
   const deltaMs = Math.round((unit === "sec" ? n : n * 60) * 1000);
+  if (TIMER_STATE.on) return adjustTimer(sign * deltaMs);
   if (STOPWATCH_STATE.running && STOPWATCH_STATE.lastTickAt) {
     STOPWATCH_STATE.elapsedMs += Math.max(0, Date.now() - STOPWATCH_STATE.lastTickAt);
     STOPWATCH_STATE.lastTickAt = Date.now();
   }
-  STOPWATCH_STATE.elapsedMs = Math.max(0, STOPWATCH_STATE.elapsedMs - deltaMs);
+  STOPWATCH_STATE.elapsedMs = Math.max(0, STOPWATCH_STATE.elapsedMs + sign * deltaMs);
   renderStopwatchDisplay();
   syncStopwatchToUserState(true);
   if (document.getElementById("app-stopwatch-current-time")) renderAppSettingsOptions();
-  showToast(`Retirado ${n} ${unit === "sec" ? "s" : "min"} do cronômetro.`, "info");
+  showToast(`${sign < 0 ? "Retirado" : "Somado"} ${n} ${unit === "sec" ? "s" : "min"} ${sign < 0 ? "do" : "ao"} cronômetro.`, "info");
 }
 
-function subtractStopwatchTimeFromSettings() {
+function adjustStopwatchTimeFromSettings(sign) {
   const valEl = document.getElementById("app-stopwatch-subtract-val");
   const unitEl = document.getElementById("app-stopwatch-subtract-unit");
-  subtractStopwatchTime(valEl?.value, unitEl?.value || "min");
+  adjustStopwatchTime(valEl?.value, unitEl?.value || "min", sign);
 }
 
 function loadStopwatchFromCurrentContext() {
@@ -3673,7 +3800,24 @@ document.addEventListener("click", (ev) => {
     : { height: "0px", opacity: 0, marginTop: "0px" };
   body.style.overflow = "hidden";
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  body.animate([from, to], { duration: reduced ? 0 : 280, easing: "ease" }).onfinish = () => {
+  const anim = body.animate([from, to], { duration: reduced ? 0 : 280, easing: "ease" });
+  // ao abrir, a rolagem acompanha o crescimento para o conteúdo aparecer sozinho,
+  // sem deixar o título da seção sair por cima
+  const scroller = sec.parentElement;
+  const reveal = () => {
+    const view = scroller.getBoundingClientRect();
+    const box = sec.getBoundingClientRect();
+    scroller.scrollTop += Math.max(0, Math.min(box.bottom + 12 - view.bottom, box.top - view.top - 8));
+  };
+  if (opening) {
+    const follow = () => {
+      reveal();
+      if (anim.playState === "running") requestAnimationFrame(follow);
+    };
+    requestAnimationFrame(follow);
+  }
+  anim.onfinish = () => {
+    if (opening) reveal();
     body.style.overflow = "";
     if (!opening) {
       sec.open = false;
@@ -3686,6 +3830,13 @@ function renderAppSettingsOptions() {
   const container = document.getElementById("app-theme-options");
   if (!container) return;
   queueMicrotask(playSettingToggles);
+  // o redesenho não pode apagar o valor e a unidade que a pessoa escolheu
+  const kept = ["app-stopwatch-subtract-val", "app-stopwatch-subtract-unit"]
+    .map(id => [id, document.getElementById(id)?.value]).filter(([, value]) => value !== undefined);
+  queueMicrotask(() => kept.forEach(([id, value]) => {
+    const field = document.getElementById(id);
+    if (field) field.value = value;
+  }));
 
   const isDark = getCurrentTheme() === "dark";
   const iconPath = isDark
@@ -3713,30 +3864,49 @@ function renderAppSettingsOptions() {
         return settingToggle(a.key, on, `${a.label}: ${on ? "visível" : "oculto"}`, `toggleHeaderActionVisibility('${a.key}')`, svg(a.icon));
       }).join("")}
     </div>
+  `;
 
-    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5 mt-2.5">
+  const stopwatchContainer = document.getElementById("app-stopwatch-options");
+  if (stopwatchContainer) stopwatchContainer.innerHTML = `
+    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Ajustar Tempo do Cronômetro</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400">Tempo atual: <strong id="app-stopwatch-current-time" class="font-mono text-slate-700 dark:text-slate-200">${formatStopwatchTime(getStopwatchTotalSeconds())}</strong></div>
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">${TIMER_STATE.on ? "Alarme (contagem regressiva)" : "Ajustar Tempo do Cronômetro"}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">${TIMER_STATE.on ? "Tempo restante" : "Tempo atual"}: <strong id="app-stopwatch-current-time" class="font-mono text-slate-700 dark:text-slate-200">${formatStopwatchTime(clockSeconds())}</strong></div>
         </div>
+        <div class="flex items-center gap-2 shrink-0">
+          ${TIMER_STATE.on ? `<button type="button" onclick="toggleTimer()" title="${TIMER_STATE.running ? "Pausar alarme" : "Iniciar alarme"}" aria-label="${TIMER_STATE.running ? "Pausar alarme" : "Iniciar alarme"}"
+            class="pd-lift timer-btn shrink-0 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="${TIMER_STATE.running ? "M7 5h3v14H7zM14 5h3v14h-3z" : "M8 5l11 7-11 7z"}"/></svg>
+          </button>` : ""}
+          <button type="button" role="switch" aria-checked="${TIMER_STATE.on}" onclick="toggleTimerMode()" title="Modo alarme" aria-label="Modo alarme" data-on="${TIMER_STATE.on}"
+            class="pd-lift timer-btn shrink-0 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.500"/><path d="M12 10v3.500l2 1.500M5 4L2.500 6.500M19 4l2.500 2.500"/></svg>
+          </button>
         <button type="button" onclick="resetStopwatch()"
-          class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800/70 transition shrink-0">
+          class="pd-lift pd-lift-close px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800/70 transition shrink-0">
           Zerar
         </button>
+        </div>
       </div>
       <div class="flex items-center gap-2">
         <input id="app-stopwatch-subtract-val" type="number" min="1" step="1" value="5"
-          aria-label="Quantidade de tempo para retirar"
-          class="w-20 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          aria-label="Quantidade de tempo"
+          class="min-w-0 flex-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500" />
         <select id="app-stopwatch-subtract-unit" aria-label="Unidade de tempo"
           class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
           <option value="min">min</option>
           <option value="sec">seg</option>
         </select>
-        <button type="button" onclick="subtractStopwatchTimeFromSettings()"
-          class="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-200/80 hover:bg-slate-300/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">
-          Retirar tempo
+        <button type="button" onclick="adjustStopwatchTimeFromSettings(-1)" title="Retirar tempo" aria-label="Retirar tempo"
+          class="pd-lift shrink-0 flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </button>
+        <button type="button" onclick="adjustStopwatchTimeFromSettings(1)" title="Somar tempo" aria-label="Somar tempo"
+          class="pd-lift shrink-0 flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         </button>
       </div>
     </div>

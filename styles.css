@@ -7241,10 +7241,14 @@ html.dark .library-explorer-scope .latex-studio-ex-tile:hover:not(.is-dragging) 
 .library-explorer-scope .latex-studio-ex-back-btn:focus-visible { transform: translateY(-2px); background: var(--lx-brand); border-color: var(--lx-brand); color: #fff; box-shadow: 0 6px 14px rgba(99, 102, 241, 0.35); }
 .folder-ex-box { height: 320px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; border: 1px solid var(--lx-border); }
 /* Mesmo destaque dos botões do gerenciador, para "Trocar pasta" e o X (em vermelho) */
-#gdrive-modal .pd-lift { transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+#gdrive-modal .pd-lift, #app-settings-modal .pd-lift { transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
 #gdrive-modal .pd-lift:not(:disabled):hover,
+#app-settings-modal .pd-lift:hover,
+#app-settings-modal .pd-lift:focus-visible,
 #gdrive-modal .pd-lift:focus-visible { transform: translateY(-2px); background-color: #6366f1; border-color: #6366f1; color: #fff; box-shadow: 0 6px 14px rgba(99, 102, 241, 0.35); }
 
+#app-settings-modal .pd-lift-close:hover,
+#app-settings-modal .pd-lift-close:focus-visible,
 #gdrive-modal .pd-lift-close:hover,
 #gdrive-modal .pd-lift-close:focus-visible { background-color: #991b1b !important; border-color: #991b1b; color: #fff; box-shadow: 0 6px 14px rgba(153, 27, 27, 0.35); }
 
@@ -7284,6 +7288,7 @@ html.dark .library-explorer-scope .latex-studio-ex-tile:hover:not(.is-dragging) 
 html.dark .pd-tog { border-color: #26354d; color: #64748b; }
 .pd-tog:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(99, 102, 241, 0.3); }
 .pd-tog:active { transform: scale(0.92); }
+#app-settings-modal .pd-lift:active { transform: scale(0.92); }
 #app-theme-options .pd-tog-row { gap: 6px; }
 #app-theme-options .pd-tog { width: 40px; height: 40px; border-radius: 12px; }
 .pd-tog svg { width: 20px; height: 20px; }
@@ -7298,6 +7303,14 @@ html .pd-tog[data-on="true"] { background: #4f46e5; border-color: #4f46e5; color
 html .pd-tog-theme[data-on="false"] { color: #d97706; }
 html.theme-anim *:not(.pd-tog):not(.pd-tog *) { transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease !important; }
 @media (prefers-reduced-motion: reduce) { .pd-tog, .pd-tog * { transition: none !important; } html.theme-anim * { transition: none !important; } }
+
+/* Modo alarme do cronômetro */
+.timer-btn { width: 32px; height: 30px; }
+html #app-settings-modal .timer-btn[data-on="true"] { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+#timer-alert { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.55); }
+#timer-alert > div { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px 40px; border-radius: 18px; background: #fff; color: #0f172a; font-size: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
+html.dark #timer-alert > div { background: #0f172a; color: #f1f5f9; }
+#timer-alert button { padding: 7px 26px; border-radius: 10px; background: #4f46e5; color: #fff; font-size: 13px; font-weight: 600; }
 
 /* Colaboração na Lousa */
 #board-collab-fab { position: relative; }
