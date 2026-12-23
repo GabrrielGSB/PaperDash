@@ -464,7 +464,9 @@ const KanbanBoard = {
           class="kanban-filter-btn${activeLabel ? ` is-active ${activeLabelStyle.cls}` : ""}"
           ${activeLabel && activeLabelStyle.style ? `style="${activeLabelStyle.style}"` : ""}>
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M3 11l8.586-8.586a2 2 0 012.828 0L21 9a2 2 0 010 2.828L12.414 20.414a2 2 0 01-2.828 0L3 13.828a2 2 0 010-2.828z" />
+            <path fill="currentColor" fill-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" d="M9.6 5.6A2 2 0 0 0 8.2 5H3a1 1 0 0 0-1 1v5.2a2 2 0 0 0 .6 1.4l5.7 5.7a2.4 2.4 0 0 0 3.4 0l3.6-3.6a2.4 2.4 0 0 0 0-3.4z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="m15 5 6.3 6.3a2.4 2.4 0 0 1 0 3.4L17 19" />
+            <circle cx="6.6" cy="9.4" r="1.4" fill="currentColor" stroke="none" />
           </svg>
           <span class="kanban-filter-value"><span>${activeLabel ? escapeHtml(activeLabel.name) : ""}</span></span>
         </button>
@@ -774,15 +776,7 @@ const KanbanBoard = {
           </div>
         </div>
       </div>
-    ` : `
-      <button type="button" onclick="KanbanBoard.openNewListComposer()"
-        title="Adicionar outra lista" aria-label="Adicionar outra lista"
-        class="kanban-add-list-btn">
-        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-        </svg>
-      </button>
-    `;
+    ` : "";
 
     return colsHtml + addListHtml;
   },
@@ -1421,10 +1415,69 @@ const KanbanBoard = {
     this.renderBoardColumns();
   },
 
+  // Um clique abre o cartão; dois cliques editam só o título, no próprio cartão
   onCardClick(e, cardId) {
     if (Date.now() < this._suppressClickUntil) return;
-    if (e.target.closest("button")) return;
-    this.openCardModal(cardId);
+    if (e.target.closest("button, textarea")) return;
+    const pending = this._pendingCardOpen;
+    this._pendingCardOpen = null;
+    if (pending) clearTimeout(pending.timer);
+    if (pending?.cardId === cardId) {
+      this.startTitleEdit(e.currentTarget, cardId);
+      return;
+    }
+    const timer = setTimeout(() => {
+      this._pendingCardOpen = null;
+      if (APP.activeTab === "kanban") this.openCardModal(cardId);
+    }, 280);
+    this._pendingCardOpen = { cardId, timer };
+  },
+
+  startTitleEdit(cardEl, cardId) {
+    const card = this.kanban?.cards.find(c => c.id === cardId);
+    const titleEl = cardEl?.querySelector(".kanban-card-title");
+    if (!card || !titleEl || titleEl.querySelector("textarea")) return;
+
+    const ta = document.createElement("textarea");
+    ta.rows = 2;
+    ta.value = card.title || "";
+    ta.dataset.typingRise = "1";
+    ta.setAttribute("aria-label", "Título do cartão");
+    ta.className = "w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500 resize-none";
+    const box = document.createElement("div");
+    box.className = "kanban-title-edit";
+    box.appendChild(ta);
+    titleEl.textContent = "";
+    titleEl.appendChild(box);
+
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      const title = ta.value.trim();
+      if (save && title && title !== card.title) {
+        card.title = title;
+        card.updatedAt = new Date().toISOString();
+        this.scheduleSave();
+      }
+      // Troca só o título: um redesenho da coluna engoliria o clique que tirou o foco
+      titleEl.textContent = card.title;
+    };
+    ta.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === "Escape") {
+        finish(false);
+      }
+    });
+    ta.addEventListener("blur", () => finish(true));
+
+    if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(box);
+    if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
   },
 
   /* -------------------- MODAL DO CARTÃO -------------------- */
@@ -2545,8 +2598,32 @@ const KanbanBoard = {
     showToast("Cartão duplicado.", "success");
   },
 
-  promptDeleteEditingCard() {
-    const card = this.kanban?.cards.find(c => c.id === this.editingCardId);
+  /* -------------------- MENU DE BOTÃO DIREITO DO CARTÃO -------------------- */
+  closeCardMenu() {
+    document.getElementById("kanban-card-context-menu")?.remove();
+  },
+
+  openCardMenu(cardId, x, y) {
+    this.closeCardMenu();
+    const menu = document.createElement("div");
+    menu.id = "kanban-card-context-menu";
+    menu.setAttribute("role", "menu");
+    menu.className = "kanban-title-edit fixed p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl";
+    menu.style.zIndex = "60";
+    menu.style.minWidth = "150px";
+    menu.innerHTML = `<button type="button" role="menuitem" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">Excluir cartão</button>`;
+    menu.firstElementChild.addEventListener("click", () => {
+      this.closeCardMenu();
+      this.promptDeleteEditingCard(cardId);
+    });
+    menu.addEventListener("contextmenu", (e) => e.preventDefault());
+    document.body.appendChild(menu);
+    menu.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, x)))}px`;
+    menu.style.top = `${Math.round(Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, y)))}px`;
+  },
+
+  promptDeleteEditingCard(cardId = this.editingCardId) {
+    const card = this.kanban?.cards.find(c => c.id === cardId);
     if (!card) return;
     const children = this.getGroupChildren(card.id);
     const textEl = document.getElementById("confirm-modal-text");
@@ -2766,8 +2843,29 @@ const KanbanBoard = {
     window.addEventListener("pointerup", finishAll);
     window.addEventListener("pointercancel", finishAll);
 
+    document.addEventListener("contextmenu", (e) => {
+      const cardEl = e.target.closest?.("#kanban-board-scroll [data-kanban-card-id]");
+      // No toque, segurar o cartão continua sendo arrastar
+      if (!cardEl || e.pointerType === "touch" || e.target.closest("textarea")) return;
+      e.preventDefault();
+      if (this._pendingCardOpen) {
+        clearTimeout(this._pendingCardOpen.timer);
+        this._pendingCardOpen = null;
+      }
+      this.openCardMenu(cardEl.dataset.kanbanCardId, e.clientX, e.clientY);
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest?.("#kanban-card-context-menu")) this.closeCardMenu();
+    }, true);
+    window.addEventListener("wheel", () => this.closeCardMenu(), { passive: true });
+    window.addEventListener("blur", () => this.closeCardMenu());
+
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
+      if (document.getElementById("kanban-card-context-menu")) {
+        this.closeCardMenu();
+        return;
+      }
       if (this._colorPicker) {
         e.stopPropagation();
         this.closeColorPicker();
@@ -3018,7 +3116,7 @@ const KanbanBoard = {
 
     if (insertBeforeEl) scroll.insertBefore(st.placeholderEl, insertBeforeEl);
     else {
-      const tail = scroll.querySelector(".kanban-add-list-btn, .kanban-new-list-box");
+      const tail = scroll.querySelector(".kanban-new-list-box");
       if (tail) scroll.insertBefore(st.placeholderEl, tail);
       else scroll.appendChild(st.placeholderEl);
     }

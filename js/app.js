@@ -2837,6 +2837,33 @@ function placeMusicPopover() {
   });
 }
 
+// Animações dos menus de arquivos (as mesmas da Biblioteca Local): surgir ao criar, sumir ao excluir
+window.PDFileFx = {
+  seen: {},
+  id(tile) { return tile.dataset.key || `${tile.dataset.kind}:${tile.dataset.id}`; },
+  // Chamada depois de desenhar a grade: só o que apareceu na pasta atual ganha a entrada
+  enter(scope, folder, grid) {
+    const tiles = [...grid.children].filter(t => t.dataset.key || t.dataset.id);
+    let seen = this.seen[scope];
+    if (!seen || seen.folder !== folder) seen = this.seen[scope] = { folder, ids: new Set(tiles.map(t => this.id(t))), born: {} };
+    const now = Date.now();
+    tiles.forEach(t => {
+      const id = this.id(t);
+      if (!seen.ids.has(id)) seen.born[id] = now;
+      if (now - seen.born[id] < 400) t.classList.add("is-new");
+    });
+    seen.ids = new Set(tiles.map(t => this.id(t)));
+  },
+  // Encolhe o item e só então executa a exclusão
+  leave(grid, id, done) {
+    const tile = [...(grid?.children || [])].find(t => (t.dataset.key || t.dataset.id) === id);
+    if (!tile || !tile.offsetParent) return done();
+    if (tile.classList.contains("is-leaving")) return;
+    tile.classList.add("is-leaving");
+    setTimeout(done, 240);
+  }
+};
+
 function initHeaderActionsDrag() {
   if (window._headerActionsDragBound) return;
   window._headerActionsDragBound = true;

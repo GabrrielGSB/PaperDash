@@ -492,6 +492,10 @@ console.log(saudacao("Pesquisador"));
     },
 
     deleteItem(kind, id) {
+      window.PDFileFx.leave(document.getElementById("md-studio-ex-grid"), id, () => this.removeItem(kind, id));
+    },
+
+    removeItem(kind, id) {
       const item = kind === "folder" ? this.getFolderById(id) : this.getDocById(id);
       if (!item) return;
       const label = kind === "folder" ? item.name : this.stripMdExt(item.title);
@@ -1575,6 +1579,7 @@ console.log(saudacao("Pesquisador"));
           docs.map(d => this.explorerTileHtml("doc", d)).join("");
         grid.querySelectorAll(".md-studio-ex-tile").forEach(tile => this.bindExplorerTile(tile));
       }
+      window.PDFileFx.enter("markdown", this.explorer.currentFolderId ?? "", grid);
 
       if (countEl) {
         const parts = [];
@@ -2077,10 +2082,10 @@ ${rendered}
       main.innerHTML = `
         <div class="md-studio-shell flex flex-col gap-2.5">
           <!-- Cabeçalho / Barra Superior -->
-          <div class="md-studio-toolbar rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-2.5 flex flex-col gap-2">
+          <div class="md-studio-toolbar flex flex-col gap-2">
             <!-- Linha 1: Arquivos · Sumário | nome do arquivo (+ abinhas) | Exportar · Configurações -->
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 sm:flex-1">
+            <div class="md-studio-toolbar-row">
+              <div class="flex items-center gap-1.5">
                 <button id="md-studio-files-btn" type="button"
                   data-active="${this.explorer.open ? "true" : "false"}"
                   aria-pressed="${this.explorer.open ? "true" : "false"}"

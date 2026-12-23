@@ -2326,6 +2326,7 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
         grid.innerHTML = folderHtml + fileHtml;
         grid.querySelectorAll(".latex-studio-ex-tile").forEach(tile => this.bindExplorerTile(tile));
       }
+      window.PDFileFx.enter("latex", `${proj.name}/${this.explorer.cwd}`, grid);
 
       if (countEl) {
         const parts = [];
@@ -2565,6 +2566,10 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
     },
 
     deleteExplorerItem(kind, id) {
+      window.PDFileFx.leave(document.getElementById("latex-studio-ex-grid"), id, () => this.removeExplorerItem(kind, id));
+    },
+
+    removeExplorerItem(kind, id) {
       const proj = this.getActiveProject();
       if (!proj) return;
       if (kind === "file") {
