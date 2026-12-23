@@ -1,0 +1,353 @@
+// Janela Peças: esboços salvos, pastas, renomear e visibilidade. Completa o window.Model3DStudio.
+(() => {
+  const EYE = (shown) => (shown ? "●" : "◌");
+  const ICON = {
+    folder: `<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`,
+  };
+
+  // Desenha a malha numa miniatura, vista de frente, da direita e um pouco de cima
+  function drawSolid({ vertices, triangles }, rotation, hole, size = 48) {
+    const rad = Math.PI / 180;
+    const [rx, ry, rz] = rotation.map((v) => v * rad);
+    const turn = (a, b, angle) => [a * Math.cos(angle) - b * Math.sin(angle), a * Math.sin(angle) + b * Math.cos(angle)];
+    const points = [];
+    for (let i = 0; i < vertices.length; i += 3) {
+      let x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+      [x, y] = turn(x, y, rz);
+      [z, x] = turn(z, x, ry);
+      [y, z] = turn(y, z, rx);
+      // [direita, cima, profundidade]
+      points.push([0.707 * x + 0.707 * y, -0.354 * x + 0.354 * y + 0.866 * z, 0.612 * x - 0.612 * y + 0.5 * z]);
+    }
+    const range = (i) => points.reduce(([a, b], p) => [Math.min(a, p[i]), Math.max(b, p[i])], [Infinity, -Infinity]);
+    const [x0, x1] = range(0), [y0, y1] = range(1);
+    const scale = (size - 4) / Math.max(x1 - x0, y1 - y0, 1e-6);
+    const at = (p) => [size / 2 + (p[0] - (x0 + x1) / 2) * scale, size / 2 - (p[1] - (y0 + y1) / 2) * scale];
+    const faces = [];
+    for (let i = 0; i < triangles.length; i += 3) {
+      const [a, b, c] = [points[triangles[i]], points[triangles[i + 1]], points[triangles[i + 2]]];
+      const u = [0, 1, 2].map((k) => b[k] - a[k]), v = [0, 1, 2].map((k) => c[k] - a[k]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      if (n[2] <= 0) continue; // face de trás
+      const light = 0.45 + 0.55 * Math.max(0, (n[0] * -0.3 + n[1] * 0.7 + n[2] * 0.65) / (Math.hypot(...n) || 1));
+      faces.push({ depth: a[2] + b[2] + c[2], light, corners: [a, b, c].map(at) });
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    const color = hole ? [148, 163, 184] : [129, 140, 248];
+    for (const face of faces.sort((a, b) => a.depth - b.depth)) {
+      ctx.fillStyle = ctx.strokeStyle = `rgb(${color.map((c) => Math.round(Math.min(255, c * face.light * 1.15))).join(",")})`;
+      ctx.beginPath();
+      face.corners.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+    }
+    return canvas.toDataURL();
+  }
+
+  Object.assign(window.Model3DStudio, {
+    thumbs: new Map(),
+    drawSolid,
+
+    // Miniatura ao lado do nome: o desenho do esboço ou o sólido
+    thumbHTML(f) {
+      if (f.type === "sketch") {
+        const lines = f.params.loops.map((loop) => this.outline(loop));
+        const all = lines.flat();
+        const [x0, x1, y0, y1] = [0, 1].flatMap((i) => [Math.min(...all.map((p) => p[i])), Math.max(...all.map((p) => p[i]))]);
+        const side = Math.max(x1 - x0, y1 - y0, 1) * 1.15;
+        return `<svg class="m3d-thumb" viewBox="${(x0 + x1 - side) / 2} ${-(y0 + y1 + side) / 2} ${side} ${side}" aria-hidden="true">${lines
+          .map((line) => `<polyline fill="none" stroke="#38bdf8" stroke-width="${side / 16}" stroke-linejoin="round" points="${line.map(([x, y]) => `${x},${-y}`).join(" ")}"/>`).join("")}</svg>`;
+      }
+      const key = JSON.stringify([f.type, f.params, f.rotation, !!f.mirror, !!f.hole, f.children]);
+      const image = this.thumbs.get(key);
+      if (image === undefined) this.makeThumb(key, f);
+      return image ? `<img class="m3d-thumb" src="${image}" alt="">` : `<span class="m3d-thumb"></span>`;
+    },
+
+    makeThumb(key, f) {
+      this.thumbs.set(key, null); // pedido em andamento
+      const feature = JSON.parse(JSON.stringify(f));
+      this.call("mesh", { feature, meshes: this.meshesFor([feature]) }).then((data) => {
+        this.thumbs.set(key, drawSolid(data, feature.rotation, feature.hole));
+        if (this.thumbs.size > 300) this.thumbs.delete(this.thumbs.keys().next().value);
+        if (this.root?.isConnected && !this.renaming) this.fillPanel("tree", "Peças", this.treeHTML());
+      }).catch((e) => (e.cancelled ? this.thumbs.delete(key) : this.thumbs.set(key, "")));
+    },
+
+    renaming: null, // id da peça ou pasta que está sendo renomeada
+
+    folders() {
+      return (this.model.folders ||= []);
+    },
+
+    folderOf(f) {
+      return this.folders().find((folder) => folder.id === f.folder) || null;
+    },
+
+    // Visível na cena: o olho da peça e o da pasta
+    isShown(f) {
+      return f.visible !== false && !this.folderOf(f)?.hidden;
+    },
+
+    createFolder(itemIds = []) {
+      let n = 1;
+      while (this.folders().some((f) => f.name === `Pasta ${n}`)) n++;
+      const folder = { id: this.uid("d"), name: `Pasta ${n}` };
+      this.folders().push(folder);
+      this.renaming = folder.id;
+      this.save();
+      this.moveToFolder(itemIds, folder.id);
+    },
+
+    moveToFolder(itemIds, folderId) {
+      const ids = new Set(itemIds);
+      this.change((list) => list.forEach((f) => { if (ids.has(f.id)) f.folder = folderId || undefined; }));
+      this.refresh();
+    },
+
+    // Excluir a pasta não apaga o que está dentro: os itens voltam para a lista
+    removeFolder(id) {
+      this.model.folders = this.folders().filter((f) => f.id !== id);
+      this.save();
+      this.moveToFolder(this.model.features.filter((f) => f.folder === id).map((f) => f.id), null);
+    },
+
+    toggleShown(id) {
+      const folder = this.folders().find((f) => f.id === id);
+      if (folder) {
+        folder.hidden = !folder.hidden;
+        this.save();
+        return this.refresh();
+      }
+      this.change((list) => { const f = list.find((i) => i.id === id); if (f) f.visible = f.visible === false; });
+    },
+
+    finishRename(value) {
+      const id = this.renaming;
+      if (!id) return;
+      this.renaming = null;
+      const name = value?.trim();
+      const folder = this.folders().find((f) => f.id === id);
+      if (folder && name) {
+        folder.name = name;
+        this.save();
+      } else if (name) this.change((list) => { const f = list.find((i) => i.id === id); if (f) f.name = name; });
+      this.refresh();
+    },
+
+    startRename(id) {
+      this.renaming = id;
+      if (!this.windows.tree?.open) this.togglePanel("tree", true);
+      else this.refresh();
+    },
+
+    /* ---------------- lista ---------------- */
+    treeHTML() {
+      const esc = (s) => escapeHtml(String(s));
+      const label = (id, name, attr, icon = "") => (this.renaming === id
+        ? `<input class="m3d-field m3d-rename" type="text" value="${esc(name)}" aria-label="Novo nome">`
+        : `<button type="button" class="m3d-row-name" ${attr}>${icon}${esc(name)}</button>`);
+      const eye = (id, shown) => `<button type="button" class="m3d-eye" data-eye="${id}" title="${shown ? "Ocultar" : "Mostrar"}">${EYE(shown)}</button>`;
+      const row = (f, inside) => `
+        <div class="m3d-row${inside ? " inside" : ""}${this.selection.includes(f.id) ? " on" : ""}" data-item="${f.id}" draggable="${this.renaming !== f.id}">
+          ${label(f.id, f.hole ? `${f.name} (furo)` : f.name, `data-pick="${f.id}"`, this.thumbHTML(f))}
+          ${eye(f.id, f.visible !== false)}
+        </div>${f.children ? this.historyRows(f.children, [f.id]) : ""}`;
+      const features = this.model.features;
+      const folders = this.folders().map((folder) => `
+        <div class="m3d-row m3d-folder" data-folder="${folder.id}">
+          <button type="button" class="m3d-caret" data-caret="${folder.id}" title="${folder.closed ? "Abrir" : "Fechar"}">${folder.closed ? "▸" : "▾"}</button>
+          ${label(folder.id, folder.name, `data-folder-name="${folder.id}"`, ICON.folder)}
+          ${eye(folder.id, !folder.hidden)}
+        </div>${folder.closed ? "" : features.filter((f) => f.folder === folder.id).map((f) => row(f, true)).join("")}`).join("");
+      const loose = features.filter((f) => !this.folderOf(f)).map((f) => row(f, false)).join("");
+      return `${folders}${loose}
+        ${features.length || this.folders().length ? "" : "<p>Clique com o botão direito no espaço vazio para adicionar uma forma.</p>"}`;
+    },
+
+    // Chamado depois de desenhar a janela: devolve o foco ao campo de renomear
+    focusRename() {
+      const input = this.root.querySelector(".m3d-rename");
+      if (!input) return;
+      input.focus();
+      input.select();
+    },
+
+    bindTree(root) {
+      const tree = root.querySelector(".m3d-tree");
+      tree.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const d = b.dataset;
+        // Segundo clique seguido no nome renomeia
+        if (e.detail === 2 && (d.pick || d.folderName)) return this.startRename(d.pick || d.folderName);
+        if (d.caret) {
+          const folder = this.folders().find((f) => f.id === d.caret);
+          folder.closed = !folder.closed;
+          this.save();
+          this.refresh();
+        }
+      });
+      tree.addEventListener("keydown", (e) => {
+        if (!e.target.classList.contains("m3d-rename")) return;
+        e.stopPropagation();
+        if (e.key === "Enter") this.finishRename(e.target.value);
+        else if (e.key === "Escape") this.finishRename(null);
+      });
+      tree.addEventListener("focusout", (e) => {
+        const input = e.target;
+        if (!input.classList.contains("m3d-rename")) return;
+        // Redesenhar a lista também tira o foco: só conta se o campo continuar na tela
+        setTimeout(() => { if (input.isConnected) this.finishRename(input.value); }, 0);
+      });
+
+      // Arrastar um item para uma pasta (soltar fora de pasta tira de dentro)
+      tree.addEventListener("dragstart", (e) => {
+        const row = e.target.closest?.("[data-item]");
+        if (!row) return;
+        const id = row.dataset.item;
+        const ids = this.selection.includes(id) ? this.selection : [id];
+        e.dataTransfer.setData("application/x-m3d", JSON.stringify(ids));
+        e.dataTransfer.effectAllowed = "move";
+      });
+      const dropRow = (e) => e.target.closest?.("[data-folder]");
+      tree.addEventListener("dragover", (e) => {
+        if (!e.dataTransfer.types.includes("application/x-m3d")) return;
+        e.preventDefault();
+        tree.querySelectorAll(".drop").forEach((el) => el.classList.remove("drop"));
+        dropRow(e)?.classList.add("drop");
+      });
+      tree.addEventListener("dragleave", (e) => dropRow(e)?.classList.remove("drop"));
+      tree.addEventListener("drop", (e) => {
+        const data = e.dataTransfer.getData("application/x-m3d");
+        if (!data) return;
+        e.preventDefault();
+        const inside = e.target.closest?.("[data-item]");
+        const target = dropRow(e)?.dataset.folder || (inside && this.model.features.find((f) => f.id === inside.dataset.item)?.folder);
+        this.moveToFolder(JSON.parse(data), target);
+      });
+
+      tree.addEventListener("contextmenu", (e) => {
+        const step = e.target.closest(".m3d-row.child")?.querySelector("[data-child]");
+        if (step) {
+          e.preventDefault();
+          return this.openStepMenu(step.dataset.child.split("/"), e.clientX, e.clientY);
+        }
+        const item = e.target.closest("[data-item]");
+        const folder = e.target.closest("[data-folder]");
+        if (!item && !folder) {
+          if (e.target.closest("input")) return; // o campo de renomear mantém o menu do navegador
+          e.preventDefault();
+          return this.openEmptyMenu(e.clientX, e.clientY);
+        }
+        e.preventDefault();
+        if (folder) this.openFolderMenu(folder.dataset.folder, e.clientX, e.clientY);
+        else {
+          if (!this.selection.includes(item.dataset.item)) this.select(item.dataset.item);
+          this.openItemMenu(item.dataset.item, e.clientX, e.clientY);
+        }
+      });
+    },
+
+    // Menu simples da área vazia da lista
+    openEmptyMenu(x, y) {
+      this.closeRadial(true);
+      this.closeEmptyMenu?.();
+      const menu = document.createElement("div");
+      menu.className = "m3d-menu m3d-empty-menu";
+      menu.setAttribute("role", "menu");
+      menu.innerHTML = '<button type="button" role="menuitem"><b>Criar nova pasta</b></button>';
+      this.root.appendChild(menu);
+      menu.style.left = `${Math.min(x, window.innerWidth - menu.offsetWidth - 8)}px`;
+      menu.style.top = `${Math.min(y, window.innerHeight - menu.offsetHeight - 8)}px`;
+      const outside = (e) => { if (!menu.contains(e.target)) close(); };
+      const escape = (e) => { if (e.key === "Escape") close(); };
+      const close = () => {
+        menu.remove();
+        document.removeEventListener("pointerdown", outside, true);
+        document.removeEventListener("keydown", escape, true);
+        this.closeEmptyMenu = null;
+      };
+      this.closeEmptyMenu = close;
+      document.addEventListener("pointerdown", outside, true);
+      document.addEventListener("keydown", escape, true);
+      menu.addEventListener("contextmenu", (e) => e.preventDefault());
+      menu.querySelector("button").addEventListener("click", () => {
+        close();
+        this.createFolder();
+      });
+    },
+
+    /* ---------------- menus circulares da lista ---------------- */
+    // Passo do histórico (a peça guardada dentro de um acabamento ou grupo)
+    openStepMenu(path, x, y) {
+      this.selectChild(path);
+      const f = this.resolve(path);
+      const label = this.refineLabel(f);
+      this.openRadial(x, y, [
+        ...(label ? [["tune", `Editar ${label}`, "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"]] : []),
+        ...(f.params.loops ? [["edit", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"]] : []),
+        ["measures", "Editar medidas", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3"],
+      ], (action) => {
+        if (action === "tune") this.editRefine(path);
+        else if (action === "edit") this.editSketch();
+        else this.togglePanel("props", true);
+      });
+    },
+
+    openFolderMenu(id, x, y) {
+      const folder = this.folders().find((f) => f.id === id);
+      this.openRadial(x, y, [
+        ["rename", "Renomear", "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"],
+        ["show", folder.hidden ? "Mostrar a pasta" : "Ocultar a pasta", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
+        ["remove", "Excluir a pasta (os itens ficam)", "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"],
+      ], (action) => {
+        if (action === "rename") this.startRename(id);
+        else if (action === "show") this.toggleShown(id);
+        else this.removeFolder(id);
+      });
+    },
+
+    // Menu de um esboço (na lista ou na cena) ou de um item da lista
+    openItemMenu(id, x, y) {
+      const f = this.model.features.find((i) => i.id === id);
+      if (!f) return;
+      const label = this.refineLabel(f);
+      this.openRadial(x, y, [
+        ...(label ? [["tune", `Editar ${label}`, "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"]] : []),
+        ...(f.type !== "sketch" ? [["measures", "Editar medidas", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3"]] : []),
+        ...(f.params.loops ? [["edit", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"]] : []),
+        ...(f.type === "sketch" ? this.solidItems(!!f.params.onFace) : []),
+        ["rename", "Renomear", "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"],
+        ["folder", "Mover para pasta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 14h6M12 11v6"],
+        ["show", f.visible === false ? "Mostrar" : "Ocultar", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
+        ["remove", "Excluir", "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"],
+      ], (action) => {
+        if (action === "tune") this.editRefine([id]);
+        else if (action === "measures") this.togglePanel("props", true);
+        else if (action === "edit") this.editSketch();
+        else if (action === "rename") this.startRename(id);
+        else if (action === "folder") this.openMoveMenu(x, y);
+        else if (action === "show") this.toggleShown(id);
+        else if (this.solidChoice(action, x, y, (type, options) => this.solidFromSaved(id, type, options))) return;
+        else this.removeSelected();
+      });
+    },
+
+    openMoveMenu(x, y) {
+      const ids = [...this.selection];
+      this.openRadial(x, y, [
+        ...this.folders().slice(0, 6).map((f, i) => [f.id, `Para “${f.name}”`, `#${i + 1}`]),
+        ["new", "Nova pasta com o item", "M12 5v14M5 12h14"],
+        ["none", "Fora das pastas", "M12 19V5M6 11l6-6 6 6"],
+      ], (choice) => {
+        if (choice === "new") this.createFolder(ids);
+        else this.moveToFolder(ids, choice === "none" ? null : choice);
+      });
+    },
+  });
+})();

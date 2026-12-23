@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sala de colaboração da Lousa do PaperDash (só biblioteca padrão).
+"""Salas de colaboração do PaperDash: Lousa e Modelagem 3D (só biblioteca padrão).
 
 Roda no computador do Host, separado do paperdash_server.py:
   - entrega aos convidados apenas os arquivos do app (nunca .git, server/, Planos/ etc.);
@@ -34,8 +34,12 @@ COLLECTIONS = ("nodes", "arrows", "strokes", "cadShapes")
 COLORS = ("#e11d48", "#059669", "#d97706", "#0284c7", "#9333ea", "#db2777")
 
 
+COLLECTIONS_3D = ("parts", "joints", "meta")
+
+
 class Room:
-    def __init__(self):
+    def __init__(self, collections=COLLECTIONS):
+        self.collections = collections
         self.code = secrets.token_urlsafe(9)
         self.host_key = secrets.token_urlsafe(18)
         self.cond = threading.Condition()
@@ -44,7 +48,7 @@ class Room:
     def reset(self):
         self.ready = False
         self.seq = 0
-        self.state = {c: {} for c in COLLECTIONS}
+        self.state = {c: {} for c in self.collections}
         self.assets = {}
         self.log = []
         self.people = {}
@@ -67,14 +71,14 @@ class Room:
                 for pid, v in self.people.items()]
 
     def snapshot(self):
-        return {"state": {c: list(self.state[c].values()) for c in COLLECTIONS}, "assets": list(self.assets.values())}
+        return {"state": {c: list(self.state[c].values()) for c in self.collections}, "assets": list(self.assets.values())}
 
     def join(self, body):
         is_host = secrets.compare_digest(str(body.get("hostKey") or ""), self.host_key)
         if is_host:
             board = body.get("board") or {}
             self.reset()  # o Host sempre recomeça a sala a partir da lousa dele
-            for c in COLLECTIONS:
+            for c in self.collections:
                 self.state[c] = {o["id"]: o for o in board.get(c) or [] if isinstance(o, dict) and isinstance(o.get("id"), str)}
             for asset in body.get("assets") or []:
                 self.assets[str(asset.get("asset_id"))] = asset
@@ -104,7 +108,7 @@ class Room:
         rejected = []
         for op in body.get("ops") or []:
             col, oid = op.get("col"), op.get("id")
-            if col not in COLLECTIONS or not isinstance(oid, str):
+            if col not in self.collections or not isinstance(oid, str):
                 continue
             if oid in taken:  # bloco travado por outra pessoa: devolve o valor atual
                 rejected.append({"col": col, "id": oid, "value": self.state[col].get(oid)})
@@ -136,6 +140,7 @@ class Room:
 
 
 ROOM = Room()
+ROOM_3D = Room(COLLECTIONS_3D)
 
 
 def lan_address():
@@ -223,26 +228,29 @@ class Handler(SimpleHTTPRequestHandler):
                 origin = self.headers.get("Origin")
                 if not self.is_this_computer() or (origin and not is_local_origin(origin)):
                     return self.reply(403, {"error": "Só o Host pode ver isto."})
-                return self.reply(200, {"code": ROOM.code, "hostKey": ROOM.host_key, "link": f"http://{lan_address()}:{PORT}/?room={ROOM.code}"})
-            if not secrets.compare_digest(str(body.get("code") or ""), ROOM.code):
+                room, query = (ROOM_3D, "room3d") if body.get("kind") == "model3d" else (ROOM, "room")
+                return self.reply(200, {"code": room.code, "hostKey": room.host_key, "link": f"http://{lan_address()}:{PORT}/?{query}={room.code}"})
+            code = str(body.get("code") or "")
+            room = next((r for r in (ROOM, ROOM_3D) if secrets.compare_digest(code, r.code)), None)
+            if room is None:
                 time.sleep(0.5)
                 return self.reply(403, {"error": "Código de sala inválido."})
-            with ROOM.cond:
-                ROOM.expire()
+            with room.cond:
+                room.expire()
                 if path == "/api/room/join":
-                    status, data = ROOM.join(body)
+                    status, data = room.join(body)
                 else:
                     pid = body.get("id")
-                    if pid not in ROOM.people:
+                    if pid not in room.people:
                         status, data = 410, {"error": "Sessão encerrada."}
                     elif path == "/api/room/push":
-                        ROOM.people[pid]["seen"] = time.time()
-                        status, data = ROOM.push(pid, body)
+                        room.people[pid]["seen"] = time.time()
+                        status, data = room.push(pid, body)
                     elif path == "/api/room/poll":
-                        status, data = ROOM.poll(pid, int(body.get("since") or 0))
+                        status, data = room.poll(pid, int(body.get("since") or 0))
                     elif path == "/api/room/leave":
-                        del ROOM.people[pid]
-                        ROOM.bump()
+                        del room.people[pid]
+                        room.bump()
                         status, data = 200, {}
                     else:
                         status, data = 404, {"error": "Rota desconhecida."}
@@ -265,7 +273,7 @@ if __name__ == "__main__":
     except OSError:
         sys.exit(f"A porta {PORT} já está em uso. A sala já está aberta?")
     print("Sala do PaperDash aberta. Deixe esta janela aberta.")
-    print(f"  No seu PaperDash: abra a Lousa e clique no botão de colaboração.")
+    print(f"  No seu PaperDash: abra a Lousa ou a Modelagem 3D e clique no botão de colaboração.")
     print(f"  Link na mesma rede: http://{lan_address()}:{PORT}/?room={ROOM.code}")
     print(f"  Pela internet (opcional): cloudflared tunnel --url http://localhost:{PORT}")
     print(f"  e envie o endereço do túnel seguido de /?room={ROOM.code}")

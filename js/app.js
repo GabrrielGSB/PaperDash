@@ -7,7 +7,7 @@ const DB = {
   open() {
     return new Promise((resolve, reject) => {
       if (this.db) return resolve(this.db);
-      const req = indexedDB.open("PaperDashDB", 8);
+      const req = indexedDB.open("PaperDashDB", 9);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("papers")) {
@@ -42,6 +42,9 @@ const DB = {
         if (!db.objectStoreNames.contains("spice_models")) {
           const ms = db.createObjectStore("spice_models", { keyPath: "model_id" });
           ms.createIndex("by_name", "name", { unique: true });
+        }
+        if (!db.objectStoreNames.contains("models3d")) {
+          db.createObjectStore("models3d", { keyPath: "model_id" });
         }
       };
       req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
@@ -112,6 +115,20 @@ const DB = {
   async deleteCircuit(id) {
     delete APP.spiceCircuitMemory[id];
     if (this.available) await this._tx("circuits", "readwrite", s => s.delete(id));
+  },
+  async getAllModels3d() {
+    if (this.available) {
+      try { return await this._tx("models3d", "readonly", s => s.getAll()); } catch (e) { /* cai para memória */ }
+    }
+    return Object.values(APP.model3dMemory);
+  },
+  async saveModel3d(rec) {
+    APP.model3dMemory[rec.model_id] = rec;
+    if (this.available) await this._tx("models3d", "readwrite", s => s.put(rec));
+  },
+  async deleteModel3d(id) {
+    delete APP.model3dMemory[id];
+    if (this.available) await this._tx("models3d", "readwrite", s => s.delete(id));
   },
   async getAllSpiceModels() {
     if (this.available) {
@@ -369,6 +386,7 @@ const APP = {
   kanbanMemory: {},
   spiceCircuitMemory: {},
   spiceModelMemory: {},
+  model3dMemory: {},
   progressAnim: {
     rafId: null,
     paperId: null,
@@ -458,6 +476,12 @@ const MODULES = [
     label: "SPICE Studio",
     short: "SPICE",
     icon: `<rect stroke="none" x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 13.5h2l1.5-4 3 7 1.5-3h4"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>`
+  },
+  {
+    id: "model3d",
+    label: "Modelagem 3D",
+    short: "3D",
+    icon: `<path stroke="none" d="M12 12l8-4.5v9L12 21V12z" fill="currentColor" fill-opacity="0.3"/><path stroke="none" d="M12 3l8 4.5-8 4.5-8-4.5L12 3z" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9l8-4.5M12 12L4 7.5M12 12v9"/>`
   }
 ];
 
@@ -1782,7 +1806,7 @@ async function buildPaperBackupPayload(targetPaper = null) {
 
   const assetIdSet = new Set(
     (boardRec?.nodes || [])
-      .filter(n => n.type === "image" && n.assetId)
+      .filter(n => (n.type === "image" || n.type === "model3d") && n.assetId)
       .map(n => n.assetId)
   );
   for (const sec of (paper.sections || [])) {
@@ -2134,7 +2158,7 @@ document.addEventListener("keydown", (e) => {
   if (Array.from(dialogs).some(el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden")) return;
 
   const hasPaper = !!APP.currentPaper;
-  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice"];
+  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice", "model3d"];
   const tabs = getOrderedModules().filter(m => !isNavTabHidden(m.id) && (hasPaper || free.includes(m.id))).map(m => m.id);
   if (!tabs.length) return;
   e.preventDefault();
@@ -2150,7 +2174,7 @@ function renderNavigation() {
   const visibleModules = getOrderedModules().filter(m => !isNavTabHidden(m.id));
 
   desktop.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
@@ -2163,7 +2187,7 @@ function renderNavigation() {
   }).join("");
 
   const MOBILE_NAV_MAX = 6;
-  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice";
+  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d";
   const useOverflow = visibleModules.length > MOBILE_NAV_MAX;
   const mainMods = useOverflow ? visibleModules.slice(0, MOBILE_NAV_MAX - 1) : visibleModules;
   const moreMods = useOverflow ? visibleModules.slice(MOBILE_NAV_MAX - 1) : [];
@@ -3391,6 +3415,23 @@ function renderActiveModule() {
         if (APP.activeTab === "latex") {
           main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/latex-studio.js</code>.</div>`;
         }
+      });
+    }
+    return;
+  }
+
+  if (APP.activeTab === "model3d") {
+    syncPdfLayout();
+    const open = () => {
+      if (APP.activeTab === "model3d") window.Model3DStudio.renderWorkspace();
+    };
+    if (window.Model3DStudio) open();
+    else {
+      main.innerHTML = `<div class="min-h-[50vh] flex items-center justify-center text-xs font-medium text-slate-500">Carregando Modelagem 3D…</div>`;
+      APP._model3dLoadPromise ||= loadScriptOnce("./js/model3d-studio.js");
+      APP._model3dLoadPromise.then(open).catch(() => {
+        APP._model3dLoadPromise = null;
+        if (APP.activeTab === "model3d") main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/model3d-studio.js</code>.</div>`;
       });
     }
     return;

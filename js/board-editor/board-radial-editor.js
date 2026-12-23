@@ -417,7 +417,10 @@
           <section class="radial-ed-main">
             <div class="radial-ed-topbar">
               <div class="flex items-center gap-2 min-w-0">
-                <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">${esc(sectionTitle)}</span>
+                ${this._adapter?.sectionPicker ? `<select class="radial-ed-section" aria-label="Menu que está sendo editado" onchange="RadialMenuEditor.enterSection(this.value)">${[
+                    ...this._getEditablePages(), ...Object.entries(draft.sections).filter(([, s]) => s.isCustomSubmenu).map(([id, s]) => ({ id, label: s.label })),
+                  ].map(p => `<option value="${esc(p.id)}"${p.id === st.activeSection ? " selected" : ""}>${esc(p.label)}</option>`).join("")}</select>`
+                  : `<span class="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">${esc(sectionTitle)}</span>`}
                 <span class="radial-ed-count-badge">${Math.min(secDraft.items.length, secDraft.maxItems)} / ${secDraft.maxItems}</span>
               </div>
 

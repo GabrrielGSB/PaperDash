@@ -677,7 +677,7 @@ const BoardEditor = {
     if (!this.board || !DB.available) return;
     const missingIds = [...new Set(
       this.board.nodes
-        .filter(n => n.type === "image" && n.assetId && !this.assetCache.has(n.assetId))
+        .filter(n => (n.type === "image" || n.type === "model3d") && n.assetId && !this.assetCache.has(n.assetId))
         .map(n => n.assetId)
     )];
     if (!missingIds.length) return;
@@ -1556,7 +1556,7 @@ const BoardEditor = {
     };
 
     const assetIds = [...new Set(
-      nodes.filter(n => n.type === "image" && n.assetId).map(n => n.assetId)
+      nodes.filter(n => (n.type === "image" || n.type === "model3d") && n.assetId).map(n => n.assetId)
     )];
     if (assetIds.length) {
       const boardAssets = [];
@@ -2204,6 +2204,14 @@ const BoardEditor = {
           }
           el.classList.remove("is-selected");
           el.querySelectorAll(".board-resize-handle").forEach(h => h.remove());
+        });
+        // Um canvas clonado vem vazio: troca por uma imagem do que está na tela
+        const canvases = nodesHost.querySelectorAll("canvas.board-m3d-canvas");
+        nodesClone.querySelectorAll("canvas.board-m3d-canvas").forEach((copy, i) => {
+          const image = new Image();
+          image.src = canvases[i].toDataURL();
+          image.className = copy.className;
+          copy.replaceWith(image);
         });
         stage.appendChild(nodesClone);
       }
@@ -4137,6 +4145,10 @@ const BoardEditor = {
       }
 
 
+      if (n.type === "model3d") {
+        return this.renderModel3dNodeHTML(n, isSel, handles, showHandles);
+      }
+
       if (n.type === "image") {
         const imgSrc = this.assetCache.get(n.assetId);
         const imgHtml = imgSrc
@@ -4361,6 +4373,7 @@ const BoardEditor = {
         </div>
       `;
     }).join("");
+    this.mountModel3dViewers?.(nodesHost);
 
     if (this.editingNodeId && !this.editingFullscreen) {
       const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
@@ -4748,7 +4761,7 @@ const BoardEditor = {
       }
       return;
     }
-    if (!node || node.type === "spice-symbol" || node.type === "image" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-loop-iter" || node.type === "cpp-loop-ret" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv") return;
+    if (!node || node.type === "spice-symbol" || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-loop-iter" || node.type === "cpp-loop-ret" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv") return;
     this.setSingleSelected("node", nodeId);
     this.editingNodeId = nodeId;
     this.editingFullscreen = false;

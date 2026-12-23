@@ -1,0 +1,599 @@
+// Cena 3D: grade, câmera, seleção e (quando disponível) gizmos. Só desenha quando algo muda.
+import * as THREE from "../../vendor/three/three.module.js";
+import { OrbitControls } from "../../vendor/three/OrbitControls.js";
+import { createViewCube } from "./viewcube.js";
+import { createRuler } from "./ruler.js";
+import { createHover } from "./hover.js";
+import { createArrow } from "./arrow.js";
+import { createMeasures } from "./measures.js";
+import { createBoxSelect } from "./boxselect.js";
+import { createRefImages } from "./refimages.js";
+
+export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage }) {
+  const el = document.createElement("div");
+  el.className = "m3d-canvas";
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  el.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 5000);
+  camera.up.set(0, 0, 1);
+  camera.position.set(90, -110, 80);
+
+  const grid = new THREE.GridHelper(200, 20, 0x6366f1, 0x334155);
+  grid.rotation.x = Math.PI / 2;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.45;
+  const axes = new THREE.AxesHelper(20);
+  scene.add(grid, axes, new THREE.HemisphereLight(0xffffff, 0x334155, 2.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.3);
+  camera.add(sun);
+  sun.position.set(1, 1, 1);
+  scene.add(camera);
+
+  const parts = new THREE.Group();
+  scene.add(parts);
+
+  let queued = false;
+  let ruler = null;
+  let frameHook = null;
+  let arrow = null;
+  let measures = null;
+  let jointMarks = null;
+  let peerMarks = null;
+  let boxSelect = null;
+  let refImages = null;
+  const render = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      ruler?.update();
+      arrow?.update();
+      measures?.update();
+      jointMarks?.update();
+      peerMarks?.update();
+      refImages?.update();
+      renderer.render(scene, camera);
+      frameHook?.();
+    });
+  };
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.addEventListener("change", render);
+  // Esquerdo gira, meio arrasta a vista (a roda dá zoom); o direito abre menus e, arrastando, seleciona
+  controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
+  controls.mouseButtons.RIGHT = -1;
+  renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+
+  new ResizeObserver(() => {
+    const w = el.clientWidth, h = el.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    render();
+  }).observe(el);
+
+  // Gizmos de mover/girar/escalar: arquivo opcional do three.js
+  let gizmo = null;
+  let dragging = false;
+  try {
+    const { TransformControls } = await import("../../vendor/three/TransformControls.js");
+    gizmo = new TransformControls(camera, renderer.domElement);
+    gizmo.setTranslationSnap(1);
+    gizmo.setRotationSnap(THREE.MathUtils.degToRad(5));
+    gizmo.addEventListener("change", render); // as cotas acompanham o arraste
+    gizmo.addEventListener("dragging-changed", (e) => {
+      dragging = !!e.value;
+      controls.enabled = !e.value;
+      if (!e.value && gizmo.object) {
+        const o = gizmo.object;
+        const round = (v) => Math.round(v * 1000) / 1000;
+        const scale = o.scale.toArray();
+        // A malha passa a ter o tamanho final já na soltura; voltar à escala 1 sem isso
+        // mostrava o tamanho antigo até o motor devolver a forma nova
+        if (scale.some((s) => s !== 1)) {
+          const size = scale.map((s) => Math.abs(s) || 1);
+          o.geometry.scale(...size);
+          o.children[0].geometry.scale(...size);
+          o.scale.set(1, 1, 1);
+          render();
+        }
+        onTransform(o.userData.id, {
+          position: o.position.toArray().map(round),
+          rotation: [o.rotation.x, o.rotation.y, o.rotation.z].map((r) => round(THREE.MathUtils.radToDeg(r))),
+          scale,
+        });
+      }
+    });
+    scene.add(gizmo.getHelper());
+  } catch (e) {
+    console.warn("Gizmos indisponíveis (TransformControls.js não encontrado).");
+  }
+
+  // Clique sem arrastar seleciona a peça
+  const ray = new THREE.Raycaster();
+  let down = null;
+  renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  const hitAt = (e) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    return ray.intersectObjects(parts.children.filter((m) => m.visible), false)[0];
+  };
+  // Esboços salvos também podem ser clicados (quando não há sólido na frente)
+  const sketches = new Map();
+  const sketchAt = () => {
+    ray.params.Line.threshold = 1.5;
+    return ray.intersectObjects([...sketches.values()].filter((l) => l.visible), false)[0];
+  };
+  const partAt = (e) => (hitAt(e) || sketchAt())?.object.userData.id || null;
+  // Ponto clicado (peça ou chão), com a face e o vértice vizinho para a régua
+  const pointAt = (e) => {
+    const hit = hitAt(e);
+    if (!hit) {
+      const point = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+      if (!point) return null;
+      const snapped = point.toArray().map((v) => (snapStep ? Math.round(v / snapStep) * snapStep : v));
+      return { point: point.toArray(), normal: [0, 0, 1], snapped };
+    }
+    const r = renderer.domElement.getBoundingClientRect();
+    const screen = (v) => {
+      const p = v.clone().project(camera);
+      return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+    };
+    let snapped = hit.point, best = 12; // px
+    const pos = hit.object.geometry.attributes.position;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld);
+      const [x, y] = screen(v);
+      const d = Math.hypot(x - e.clientX, y - e.clientY);
+      if (d < best) { best = d; snapped = v.clone(); }
+    }
+    const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    return { point: hit.point.toArray(), normal: normal.toArray(), snapped: snapped.toArray() };
+  };
+  const still = (e) => down && !dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 5;
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!still(e)) return;
+    const id = partAt(e);
+    // Imagem de referência: só quando não há peça na frente nem ferramenta aberta
+    const image = !id && canBox() ? refImages.hitAt(e.clientX, e.clientY) : null;
+    if (e.button === 0) {
+      refImages.select(image);
+      onPick(id, e.shiftKey || e.ctrlKey || e.metaKey, { ...pointAt(e), element: () => hover.pickAt(e) });
+    }
+    // Botão direito sem arrastar abre o menu da peça
+    else if (e.button === 2) {
+      if (image) return onImage({ type: "menu", id: image, x: e.clientX, y: e.clientY });
+      onContext(id, e.clientX, e.clientY);
+    }
+  });
+  // No toque, segurar o dedo sobre a peça faz o papel do botão direito
+  renderer.domElement.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (e.pointerType === "touch" && still(e)) onContext(partAt(e), e.clientX, e.clientY);
+  });
+
+  const hover = createHover({ scene, camera, canvas: renderer.domElement, parts, ray, render, busy: () => !!boxSelect?.active() || dragging || !!(gizmo?.enabled && gizmo.axis) || !!arrow?.active() });
+  boxSelect = createBoxSelect({
+    camera, el, canvas: renderer.domElement, enabled: canBox, onBox,
+    objects: () => [...parts.children, ...sketches.values()].filter((o) => o.visible && o.userData.id),
+  });
+  refImages = createRefImages({
+    scene, camera, el, canvas: renderer.domElement, render, ray, onEvent: onImage, snap: () => snapStep,
+    blocked: { tool: () => !canBox(), part: (e) => !!partAt(e) },
+  });
+  arrow = createArrow({ scene, camera, el, canvas: renderer.domElement, render });
+  measures = createMeasures({ scene, camera, el, canvas: renderer.domElement, render });
+  // Indicadores das juntas: o mesmo desenho por cima da cena, em outra camada
+  jointMarks = createMeasures({ scene, camera, el, canvas: renderer.domElement, render });
+  // Quem mais está na sala: a caixa e o nome em volta da peça que a pessoa escolheu
+  peerMarks = createMeasures({ scene, camera, el, canvas: renderer.domElement, render });
+
+  el.appendChild(createViewCube(camera, controls));
+
+  const meshes = new Map();
+  let snapStep = 1;
+
+  // Posição, rotação e espelho de uma peça como matriz
+  const matrixOf = (f, scale = 1) => new THREE.Matrix4().compose(
+    new THREE.Vector3(...f.position),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...f.rotation.map(THREE.MathUtils.degToRad))),
+    new THREE.Vector3(f.mirror ? -scale : scale, scale, scale));
+  const round = (v) => Math.round(v * 1000) / 1000 || 0;
+  // Caixa justa da peça no mundo, mesmo girada
+  const boundsOf = (id) => {
+    const mesh = meshes.get(id);
+    const pos = mesh?.geometry.attributes.position;
+    if (!pos) return null;
+    mesh.updateMatrixWorld();
+    // Forma pronta em ângulo reto: usa a medida exata (a malha arredondada é um pouco menor)
+    const half = mesh.userData.half;
+    const e = mesh.matrixWorld.elements;
+    const square = [0, 1, 2].every((c) => [0, 1, 2].filter((r) => Math.abs(e[c * 4 + r]) > 1e-6).length === 1);
+    if (half && square) {
+      const size = [0, 1, 2].map((r) => [0, 1, 2].reduce((sum, c) => sum + Math.abs(e[c * 4 + r]) * half[c], 0));
+      const center = mesh.position.toArray();
+      return { min: center.map((c, i) => c - size[i]), max: center.map((c, i) => c + size[i]) };
+    }
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
+    return { min: box.min.toArray(), max: box.max.toArray() };
+  };
+  // Onde o ponteiro toca a grade (encaixando em vértices das peças e no passo da grade); null fora da cena
+  const pointOnGround = (clientX, clientY) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
+    const e = { clientX, clientY };
+    const hit = pointAt(e);
+    if (!hit) return null;
+    const vertex = hit.snapped.some((v, i) => v !== hit.point[i]);
+    const point = hit.snapped.slice(0, 2).map((v) => Math.round((vertex || !snapStep ? v : Math.round(v / snapStep) * snapStep) * 1000) / 1000);
+    return point.every(Number.isFinite) ? point : null;
+  };
+  ruler = createRuler({ scene, camera, el, boundsOf, pointOnGround, render, onMove: onRuler, onMenu: onRulerMenu, onEdit: onDimension });
+  // Para onde cada eixo do mundo aponta nos eixos da própria peça
+  const localAxis = (rotation, axis) => {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation.map(THREE.MathUtils.degToRad)));
+    const v = new THREE.Vector3().setComponent(axis, 1).applyQuaternion(q.invert()).toArray().map(Math.abs);
+    const i = v.indexOf(Math.max(...v));
+    return v[i] > 0.999 ? i : -1; // -1: peça inclinada
+  };
+
+  // Metade das medidas de cada forma pronta (todas são centradas na própria origem)
+  const halfSize = ({ type, params: p }) =>
+    type === "box" ? [p.x / 2, p.y / 2, p.z / 2]
+    : type === "cylinder" ? [p.r, p.r, p.h / 2]
+    : type === "cone" ? [Math.max(p.r1, p.r2), Math.max(p.r1, p.r2), p.h / 2]
+    : type === "sphere" ? [p.r, p.r, p.r]
+    : type === "torus" ? [p.r + p.tube, p.r + p.tube, p.tube]
+    : null;
+
+  const flipX = new THREE.Matrix4().makeScale(-1, 1, 1);
+  // Volta da matriz para o documento; um espelhamento vira a marca "mirror" (X da própria peça)
+  const fromMatrix = (m, scale = 1) => {
+    const mirror = m.determinant() < 0;
+    const pure = mirror ? m.clone().multiply(flipX) : m;
+    const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
+    pure.decompose(position, quaternion, new THREE.Vector3());
+    const e = new THREE.Euler().setFromQuaternion(quaternion);
+    return { position: position.toArray().map(round), rotation: [e.x, e.y, e.z].map((r) => round(THREE.MathUtils.radToDeg(r))), mirror };
+  };
+
+  // Plano do esboço: origem e eixos (o X da peça pode estar espelhado)
+  const frame = (plane) => {
+    const m = matrixOf(plane);
+    const x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3();
+    m.extractBasis(x, y, z);
+    return { origin: new THREE.Vector3(...plane.position), x, y, z };
+  };
+
+  // Prévia de um acabamento: a forma nova por cima e a original quase transparente (ainda clicável)
+  let preview = null;
+  const dropPreview = () => {
+    if (!preview) return;
+    const { mesh, original, before } = preview;
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    mesh.children[0].geometry.dispose();
+    mesh.children[0].material.dispose();
+    Object.assign(original.material, before);
+    original.material.needsUpdate = true;
+    original.children[0].visible = true;
+    preview = null;
+  };
+
+  return {
+    el,
+    setPreview(id, data) {
+      dropPreview();
+      const original = data && meshes.get(id);
+      if (original) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
+        geometry.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
+        geometry.setIndex(new THREE.BufferAttribute(data.triangles, 1));
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0x818cf8, roughness: 0.55 }));
+        const edges = new THREE.BufferGeometry();
+        edges.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
+        mesh.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x1e1b4b })));
+        mesh.position.copy(original.position);
+        mesh.rotation.copy(original.rotation);
+        const { transparent, opacity, depthWrite } = original.material;
+        preview = { mesh, original, before: { transparent, opacity, depthWrite } };
+        Object.assign(original.material, { transparent: true, opacity: 0.12, depthWrite: false, needsUpdate: true });
+        original.children[0].visible = false;
+        scene.add(mesh);
+      }
+      render();
+    },
+    setFrameHook(fn) { frameHook = fn; render(); },
+
+    // Ponto de uma peça (ou plano) dado nas coordenadas dele
+    offsetPoint(plane, [u, v, w]) {
+      return new THREE.Vector3(u, v, w).applyMatrix4(matrixOf(plane)).toArray().map(round);
+    },
+
+    faceAt(clientX, clientY) {
+      const hit = hitAt({ clientX, clientY });
+      if (!hit) return null;
+      return { id: hit.object.userData.id, point: hit.point.toArray(), normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld).toArray() };
+    },
+
+    // Plano apoiado na face clicada, com a origem no meio da peça
+    planeFromFace({ id, point, normal }) {
+      const z = new THREE.Vector3(...normal).normalize();
+      const x = new THREE.Vector3(0, 0, 1).cross(z);
+      if (x.lengthSq() < 1e-6) x.set(1, 0, 0);
+      x.normalize();
+      const y = z.clone().cross(x);
+      const box = boundsOf(id);
+      const origin = new THREE.Vector3(...box.min).add(new THREE.Vector3(...box.max)).multiplyScalar(0.5);
+      origin.addScaledVector(z, new THREE.Vector3(...point).sub(origin).dot(z));
+      const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+      return { position: origin.toArray().map(round), rotation: [e.x, e.y, e.z].map((r) => round(THREE.MathUtils.radToDeg(r))) };
+    },
+
+    planeLocal(plane, clientX, clientY) {
+      const f = frame(plane);
+      const r = renderer.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+      const hit = ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(f.z, f.origin), new THREE.Vector3());
+      if (!hit) return null;
+      hit.sub(f.origin);
+      return [hit.dot(f.x), hit.dot(f.y)];
+    },
+
+    planeScreen(plane, [u, v]) {
+      const f = frame(plane);
+      const p = f.origin.clone().addScaledVector(f.x, u).addScaledVector(f.y, v).project(camera);
+      const r = renderer.domElement.getBoundingClientRect();
+      return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+    },
+
+    // Vira a câmera de frente para o plano
+    lookAtPlane(plane) {
+      const f = frame(plane);
+      const distance = Math.max(90, camera.position.distanceTo(controls.target) * 0.8);
+      const end = f.origin.clone().addScaledVector(f.z, distance).addScaledVector(f.y, -distance * 0.002);
+      const from = camera.position.clone(), target = controls.target.clone();
+      const begin = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - begin) / 300);
+        camera.position.lerpVectors(from, end, t);
+        controls.target.lerpVectors(target, f.origin, t);
+        controls.update();
+        render();
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    },
+
+    hasGizmo: !!gizmo,
+    setGizmoMode(mode) { gizmo?.setMode(mode); render(); },
+    setSnap(value) { snapStep = value; gizmo?.setTranslationSnap(value || null); },
+
+    bounds: boundsOf,
+
+    // Desenho de um esboço salvo: pontos no plano dele, de dois em dois
+    setSketchLines(id, points) {
+      let line = sketches.get(id);
+      if (!line) {
+        line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
+        line.userData.id = id;
+        sketches.set(id, line);
+        scene.add(line);
+      }
+      line.geometry.dispose();
+      line.geometry = new THREE.BufferGeometry().setFromPoints(points.map(([u, v]) => new THREE.Vector3(u, v, 0.1)));
+      render();
+    },
+    localAxis,
+    pointOnGround,
+    setMeasure(origin, ids, center, modes) { ruler.set(origin, ids, center, modes); },
+
+    // Enquanto uma ferramenta pede cliques, as setas de mover saem da frente
+    setPickMode(mode) {
+      if (gizmo) {
+        gizmo.enabled = !mode;
+        gizmo.getHelper().visible = !mode;
+      }
+      hover.setMode(mode);
+      render();
+    },
+    setMarks(list) { hover.setMarks(list); },
+    restoreRefs(id, params) { return hover.restore(id, params); },
+    refArrow(id, ref) { return hover.arrowFor(id, ref); },
+    setArrow(info) { arrow.set(info); },
+    setMeasures(items) { measures.set(items); },
+    setJointMarks(items) { jointMarks.set(items); },
+    setPeerMarks(items) { peerMarks.set(items); },
+    setImages(items) { refImages.set(items); },
+    selectImage(id) { refImages.select(id); },
+    groundAt(x, y) { return refImages.groundAt(x, y); },
+    // Ponto do chão no meio da tela
+    viewCenter() {
+      const r = renderer.domElement.getBoundingClientRect();
+      return refImages.groundAt(r.left + r.width / 2, r.top + r.height / 2);
+    },
+    // Geometria das peças já no lugar, em texto (base64), para guardar fora do estúdio
+    snapshot(ids) {
+      const text = (array) => {
+        const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return btoa(binary);
+      };
+      return ids.filter((id) => meshes.get(id)?.geometry.index).map((id) => {
+        const mesh = meshes.get(id);
+        mesh.updateMatrixWorld();
+        const solid = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+        const edges = mesh.children[0].geometry.clone().applyMatrix4(mesh.matrixWorld);
+        const data = {
+          v: text(solid.attributes.position.array), n: text(solid.attributes.normal.array),
+          t: text(Uint32Array.from(solid.index.array)), e: text(edges.attributes.position.array),
+        };
+        solid.dispose();
+        edges.dispose();
+        return data;
+      });
+    },
+    // Ponto dado nas coordenadas da peça, no mundo
+    worldPoint(id, point) {
+      const mesh = meshes.get(id);
+      mesh.updateMatrixWorld();
+      return new THREE.Vector3(...point).applyMatrix4(mesh.matrixWorld).toArray();
+    },
+    // Centro do maior dos triângulos (três pontos cada)
+    roomiest(triangles) {
+      let best = null, area = -1;
+      for (let i = 0; i < triangles.length; i += 3) {
+        const t = new THREE.Triangle(...[0, 1, 2].map((k) => new THREE.Vector3(...triangles[i + k])));
+        if (t.getArea() > area) { area = t.getArea(); best = t.getMidpoint(new THREE.Vector3()).toArray(); }
+      }
+      return best;
+    },
+    // O ponto está sobre algum dos triângulos (três a três)?
+    onTriangles(triangles, point) {
+      const p = new THREE.Vector3(...point), near = new THREE.Vector3();
+      for (let i = 0; i < triangles.length; i += 3) {
+        const t = new THREE.Triangle(...[0, 1, 2].map((k) => new THREE.Vector3(...triangles[i + k])));
+        if (t.closestPointToPoint(p, near).distanceTo(p) < 0.01) return true;
+      }
+      return false;
+    },
+    // Direção dada nas coordenadas da peça, no mundo
+    worldDirection(id, direction) {
+      return new THREE.Vector3(...direction).applyQuaternion(meshes.get(id).quaternion).toArray();
+    },
+    // Vértice, aresta ou face sob um ponto da tela
+    elementAt(clientX, clientY) { return hover.pickAt({ clientX, clientY }); },
+
+    // Nova posição para a peça encostar (sem girar): apoiada na direção da face e centrada no ponto
+    stickTo(id, point, normal) {
+      const mesh = meshes.get(id);
+      if (!mesh) return null;
+      mesh.updateMatrixWorld();
+      const n = new THREE.Vector3(...normal).normalize();
+      const pos = mesh.geometry.attributes.position, v = new THREE.Vector3();
+      let reach = Infinity;
+      const box = new THREE.Box3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+        box.expandByPoint(v);
+        reach = Math.min(reach, v.dot(n));
+      }
+      const target = new THREE.Vector3(...point);
+      const move = target.clone().sub(box.getCenter(new THREE.Vector3()));
+      move.addScaledVector(n, target.dot(n) - reach - move.dot(n));
+      return move.add(mesh.position).toArray();
+    },
+
+    compose(group, child) {
+      const k = group.params.k || 1;
+      const local = matrixOf(child);
+      const world = matrixOf(group, k).multiply(local);
+      return fromMatrix(world);
+    },
+
+    mirrored(feature, axis, center) {
+      const flip = new THREE.Vector3(1, 1, 1).setComponent(axis, -1);
+      const move = new THREE.Vector3().setComponent(axis, 2 * center);
+      const world = new THREE.Matrix4().makeTranslation(move.x, move.y, move.z)
+        .multiply(new THREE.Matrix4().makeScale(flip.x, flip.y, flip.z)).multiply(matrixOf(feature));
+      // As formas prontas são simétricas em X: M·R·Mx é uma rotação comum
+      return fromMatrix(world);
+    },
+
+    turned(feature, degrees, [cx, cy]) {
+      const world = new THREE.Matrix4().makeTranslation(cx, cy, 0)
+        .multiply(new THREE.Matrix4().makeRotationZ(THREE.MathUtils.degToRad(degrees)))
+        .multiply(new THREE.Matrix4().makeTranslation(-cx, -cy, 0))
+        .multiply(matrixOf(feature));
+      return fromMatrix(world);
+    },
+
+    setGeometry(id, data) {
+      let mesh = meshes.get(id);
+      if (!mesh) {
+        mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x818cf8, roughness: 0.55 }));
+        mesh.userData.id = id;
+        mesh.add(new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e1b4b })));
+        meshes.set(id, mesh);
+        parts.add(mesh);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
+      geo.setIndex(new THREE.BufferAttribute(data.triangles, 1));
+      hover.clear();
+      mesh.geometry.dispose();
+      mesh.geometry = geo;
+      Object.assign(mesh.userData, { faceGroups: data.faceGroups, edgeGroups: data.edgeGroups, imported: data.imported });
+      const lines = mesh.children[0];
+      lines.geometry.dispose();
+      lines.geometry = new THREE.BufferGeometry();
+      lines.geometry.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
+      render();
+    },
+
+    place(feature, selected) {
+      hover.clear();
+      const line = sketches.get(feature.id);
+      if (line) {
+        line.position.fromArray(feature.position);
+        line.rotation.set(...feature.rotation.map(THREE.MathUtils.degToRad));
+        line.visible = feature.visible !== false;
+        line.material.color.set(selected ? 0xf59e0b : 0x38bdf8);
+        return render();
+      }
+      const mesh = meshes.get(feature.id);
+      if (!mesh) return;
+      mesh.userData.half = halfSize(feature);
+      mesh.position.fromArray(feature.position);
+      mesh.rotation.set(...feature.rotation.map(THREE.MathUtils.degToRad));
+      mesh.visible = feature.visible !== false;
+      // Furos aparecem cinza e translúcidos
+      const m = mesh.material;
+      m.color.set(selected ? 0xf59e0b : feature.hole ? 0x94a3b8 : window.Model3DStudio.tintOf?.(feature) || 0x818cf8);
+      if (m.transparent !== !!feature.hole) { m.transparent = !!feature.hole; m.needsUpdate = true; }
+      m.opacity = feature.hole ? 0.4 : 1;
+      m.depthWrite = !feature.hole;
+      render();
+    },
+
+    attach(id) {
+      const mesh = id && meshes.get(id);
+      if (gizmo) {
+        if (mesh && mesh.visible) gizmo.attach(mesh); else gizmo.detach();
+      }
+      render();
+    },
+
+    keepOnly(ids) {
+      hover.clear();
+      for (const [id, line] of sketches) {
+        if (ids.has(id)) continue;
+        scene.remove(line);
+        line.geometry.dispose();
+        line.material.dispose();
+        sketches.delete(id);
+      }
+      for (const [id, mesh] of meshes) {
+        if (ids.has(id)) continue;
+        if (gizmo?.object === mesh) gizmo.detach();
+        parts.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+        mesh.children[0].geometry.dispose();
+        meshes.delete(id);
+      }
+      render();
+    },
+  };
+}
