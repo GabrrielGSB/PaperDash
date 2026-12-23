@@ -13,7 +13,7 @@ export function createArrow({ scene, camera, el, canvas, render }) {
   for (const mesh of [shaft, head]) { mesh.renderOrder = 20; mesh.frustumCulled = false; }
   scene.add(group);
 
-  let info = null; // { point, dir, value, onChange }
+  let info = null; // { point, dir, value, onChange, signed }: com `signed` o valor negativo aponta ao contrário
   let drag = null;
   const state = { over: false };
 
@@ -21,8 +21,9 @@ export function createArrow({ scene, camera, el, canvas, render }) {
   const pixel = () => (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.position.distanceTo(info.point)) / (canvas.clientHeight || 1);
   const ends = () => {
     const px = pixel();
-    const length = info.value + px * 30;
-    return { px, length, tip: info.point.clone().addScaledVector(info.dir, length + px * 16) };
+    const length = Math.abs(info.value) + px * 30;
+    const way = info.value < 0 ? info.dir.clone().negate() : info.dir;
+    return { px, length, way, tip: info.point.clone().addScaledVector(way, length + px * 16) };
   };
   const screen = (p) => {
     const r = canvas.getBoundingClientRect(), s = p.clone().project(camera);
@@ -33,9 +34,9 @@ export function createArrow({ scene, camera, el, canvas, render }) {
   const update = () => {
     group.visible = !!info;
     if (!info) return;
-    const { px, length } = ends();
+    const { px, length, way } = ends();
     group.position.copy(info.point);
-    group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), info.dir);
+    group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
     const thick = state.over || drag ? 1.5 : 1;
     shaft.scale.set(2 * px * thick, length, 2 * px * thick);
     head.position.y = length;
@@ -69,7 +70,8 @@ export function createArrow({ scene, camera, el, canvas, render }) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       // Seta apontando para a câmera quase não anda na tela: usa o movimento vertical
       const delta = size > 0.25 ? (dx * sx + dy * sy) / size : -dy / 8;
-      const value = Math.max(0.001, Math.round((drag.value + delta) * 10) / 10);
+      const next = Math.round((drag.value + delta) * 10) / 10;
+      const value = info.signed ? next || info.value : Math.max(0.001, next);
       if (value !== info.value) info.onChange(value);
       return;
     }

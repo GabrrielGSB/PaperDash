@@ -68,8 +68,8 @@
       // Fora do esboço, uma ferramenta de desenho já abre um esboço novo com ela
       for (const [id, label, path] of this.SKETCH_TOOLS) {
         commands.push([id, label, path, () => inSketch() || (id !== "select" && free()), () => {
-          if (!this.sketch) this.startSketch();
           if (this.sketch) this.setSketchTool(id);
+          else this.startSketch(null, () => this.setSketchTool(id));
         }]);
       }
       return commands;

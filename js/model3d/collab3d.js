@@ -241,9 +241,9 @@
       // O Ctrl+Z desfaz só o que é meu: o que veio dos outros entra também no histórico
       const S = studio();
       const rewrite = (stack) => stack.map((snapshot) => {
-        const [features, joints] = JSON.parse(snapshot);
+        const [features, joints, line] = JSON.parse(snapshot);
         ops.forEach((op) => op.col !== "meta" && applyTo(op.col === "parts" ? features : joints, op));
-        return JSON.stringify([features, joints]);
+        return JSON.stringify([features, joints, line]);
       });
       S.undoStack = rewrite(S.undoStack);
       S.redoStack = rewrite(S.redoStack);
@@ -255,8 +255,8 @@
     // Redesenhar agora interromperia quem está digitando, arrastando, esboçando ou animando
     busy() {
       const S = studio();
-      return !!(this.pointerDown || S.sketch || S.tool || S.animation || S.renaming
-        || document.activeElement?.matches?.(".m3d input:not([type='checkbox']), .m3d select"));
+      return !!(this.pointerDown || S.extruding || S.revolving || S.sketch || S.tool || S.animation || S.renaming
+        || document.activeElement?.matches?.(".m3d input:not([type='checkbox']), .m3d textarea, .m3d select"));
     },
 
     redraw() {
@@ -359,7 +359,9 @@
       const button = host.querySelector('[data-act="collab"]');
       if (button) {
         button.classList.toggle("on", !!this.session);
-        button.textContent = this.session ? `Colaborar (${this.people.length})` : "Colaborar";
+        const count = button.querySelector("span") || button.appendChild(document.createElement("span"));
+        count.textContent = this.session ? String(this.people.length) : "";
+        count.hidden = !this.session;
       }
       let panel = host.querySelector(".m3d-collab");
       if (!this.open) return panel?.remove();

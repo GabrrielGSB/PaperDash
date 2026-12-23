@@ -220,6 +220,7 @@ window.Model3DStudio = {
     if (!src) return;
     const copy = structuredClone(src);
     copy.model_id = this.uid("m");
+    delete copy.versions; // as versões são do arquivo original
     copy.name = this.freeName(`${src.name} (cópia)`);
     this.models.push(copy);
     this.persist(copy);
@@ -257,17 +258,23 @@ window.Model3DStudio = {
     const [features, joints] = JSON.parse(before);
     this.solveJoints?.({ features, joints });
     if (state() === before) return;
-    this.undoStack.push(before);
+    const past = JSON.parse(before);
+    const previous = { features: past[0], joints: past[1] };
+    this.catchUp?.(previous); // cria a linha do tempo (ou a alcança) a partir de como estava antes
+    this.undoStack.push(JSON.stringify([...past, this.lineRef?.()]));
     if (this.undoStack.length > 100) this.undoStack.shift();
     this.redoStack = [];
+    this.recordStep?.(previous);
     this.save();
     this.refresh();
   },
 
   step(from, to) {
     if (!from.length) return;
-    to.push(JSON.stringify([this.model.features, this.model.joints || []]));
-    [this.model.features, this.model.joints] = JSON.parse(from.pop());
+    to.push(JSON.stringify([this.model.features, this.model.joints || [], this.lineRef?.()]));
+    const [features, joints, line] = JSON.parse(from.pop());
+    Object.assign(this.model, { features, joints });
+    this.restoreLine?.(line);
     this.selection = this.selection.filter((id) => this.model.features.some((f) => f.id === id));
     this.save();
     this.refresh();
@@ -389,25 +396,38 @@ window.Model3DStudio = {
               <button type="button" role="menuitem" data-export="3mf"><b>3MF</b><span>Impressão 3D, com as peças separadas</span></button>
               <button type="button" role="menuitem" data-export="obj"><b>OBJ</b><span>Para programas de desenho 3D</span></button>
               <button type="button" role="menuitem" data-export="step"><b>STEP</b><span>Para outros programas CAD</span></button>
+              <button type="button" role="menuitem" data-act="to-board" title="Enviar este modelo para a Lousa"><b>Lousa</b><span>Visualizador 3D, sem edição</span></button>
             </div>
           </div>
-          <button type="button" class="m3d-btn" data-act="to-board" title="Coloca este modelo na Lousa como um visualizador 3D, sem edição">Enviar para a Lousa</button>
-          <button type="button" class="m3d-btn" data-act="drawing" title="Vistas 2D cotadas deste modelo">Desenho 2D</button>
-          <button type="button" class="m3d-btn" data-act="collab" title="Editar este modelo junto com outro aparelho da rede">Colaborar</button>
-          <button type="button" class="m3d-btn" data-act="radial-editor" title="Editar o menu circular" aria-label="Editar o menu circular"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" d="M12 3v6M12 15v6M3 12h6M15 12h6"/></svg></button>
+          <button type="button" class="m3d-btn" data-act="collab" title="Colaborar: editar este modelo junto com outro aparelho da rede" aria-label="Colaborar"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M17.5 14.3A6.5 6.5 0 0 1 21.5 20"/></svg></button>
+          <input class="m3d-field m3d-name" type="text" aria-label="Nome do modelo">
           <span class="m3d-docks">
+            <button type="button" class="m3d-btn" data-act="ribbon" title="Ferramentas" aria-label="Ferramentas" aria-expanded="${!!this.ribbonOpen}"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM8 8V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3M3 13h18M10 13v2h4v-2"/></svg></button>
+            <button type="button" class="m3d-btn m3d-dock m3d-versions-btn" data-dock="history" title="Versões e histórico do arquivo (clique ou arraste para a cena; Ctrl+S salva uma versão)" aria-label="Versões e histórico do arquivo"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.700L3 8M3 3v5h5M12 7v5l3 2"/></svg><span class="m3d-version-n" hidden></span></button>
             <button type="button" class="m3d-btn m3d-dock" data-dock="tree" title="Peças (clique ou arraste para a cena)" aria-label="Peças">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>
             </button>
             <button type="button" class="m3d-btn m3d-dock" data-dock="props" title="Propriedades (clique ou arraste para a cena)" aria-label="Propriedades">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5"/></svg>
             </button>
+            <div class="m3d-settings">
+              <button type="button" class="m3d-btn" data-act="settings" title="Configurações" aria-label="Configurações" aria-haspopup="menu" aria-expanded="false"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+              <div class="m3d-menu" role="menu" hidden>
+                <button type="button" role="menuitem" data-act="radial-editor"><b>Editar o menu circular</b><span>Escolher e ordenar os ícones</span></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="true" data-act="branching"><b>Ramificação do histórico<i class="m3d-switch" aria-hidden="true"></i></b><span>Mudar um passo antigo abre outro ramo</span></button>
+              </div>
+            </div>
           </span>
+        </div>
+        <div class="m3d-ribbon" role="toolbar" aria-label="Ferramentas"${this.ribbonOpen ? "" : " hidden"}>
+          <div class="m3d-ribbon-group">
+            <button type="button" class="m3d-btn m3d-tool" data-act="drawing" title="Desenho 2D: vistas cotadas deste modelo" aria-label="Desenho 2D"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3v4h4M8.5 11h7v5h-7zM8.5 18.5h7M8.5 17.5v2M15.5 17.5v2"/></svg></button>
+            <span>Desenho</span>
+          </div>
         </div>
         <div class="m3d-body">
           <aside class="m3d-side m3d-tree" aria-label="Peças"></aside>
           <div class="m3d-stage">
-            <input class="m3d-field m3d-name" type="text" aria-label="Nome do modelo">
             <div class="m3d-hint" hidden></div>
             <div class="m3d-tools">
               <label title="Encaixe na grade ao mover">Grade
@@ -418,8 +438,11 @@ window.Model3DStudio = {
               <button type="button" class="m3d-btn m3d-ruler-btn" data-act="ruler" title="Régua: segure e arraste até a grade" aria-label="Régua"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l3 3M13 7l2 2"/></svg></button>
             </div>
             <div class="m3d-busy">Calculando…</div>
+            <div class="m3d-timeline" role="toolbar" aria-label="Linha do tempo"></div>
           </div>
           <aside class="m3d-side m3d-props" aria-label="Propriedades"></aside>
+          <aside class="m3d-side m3d-history docked" aria-label="Versões e histórico do arquivo"></aside>
+          <aside class="m3d-side m3d-branches docked" aria-label="Ramos de edição"></aside>
         </div>
       </div>`;
     const root = main.firstElementChild;
@@ -428,13 +451,25 @@ window.Model3DStudio = {
     if (!window.Model3DFiles) await loadScriptOnce("./js/model3d/files-window.js");
     if (!this.combine) await loadScriptOnce("./js/model3d/tools.js");
     if (!this.startSketch) await loadScriptOnce("./js/model3d/sketch.js");
+    if (!this.openSketchElementMenu) await loadScriptOnce("./js/model3d/dimensions.js");
+    if (!this.startExtrude) await loadScriptOnce("./js/model3d/extrude.js");
+    if (!this.startRevolve) await loadScriptOnce("./js/model3d/revolve.js");
     if (!this.treeHTML) await loadScriptOnce("./js/model3d/parts.js");
     if (!this.startRefine) await loadScriptOnce("./js/model3d/refine.js");
     if (!this.placeImage) await loadScriptOnce("./js/model3d/images.js");
     if (!this.radialLayout) await loadScriptOnce("./js/model3d/radial-config.js");
-    if (!this.solveJoints) await import("./model3d/joints.js");
-    await import("./model3d/clipboard.js");
-    if (!this.massOf) await import("./model3d/materials.js");
+    if (!this.goToStep) await loadScriptOnce("./js/model3d/history.js");
+    if (!this.showStepCard) await loadScriptOnce("./js/model3d/steppreview.js");
+    this.bindHistory(root);
+    try {
+      if (!this.solveJoints) await import("./model3d/joints.js");
+      await import("./model3d/clipboard.js");
+      if (!this.massOf) await import("./model3d/materials.js");
+    } catch (e) {
+      console.error(e);
+      if (this.root === root && root.isConnected) this.showSceneError("files");
+      return;
+    }
     this.bindMaterials(root);
     window.Collab3D?.render();
     if (!this.openDrawing) await loadScriptOnce("./js/model3d/drawing.js");
@@ -464,7 +499,7 @@ window.Model3DStudio = {
       } catch (e) {
         this._viewPromise = null;
         console.error(e);
-        showToast("Não foi possível abrir a cena 3D.", "error");
+        if (this.root === root && root.isConnected) this.showSceneError(/module|fetch/i.test(e.message) ? "files" : "blocked");
         return;
       }
     }
@@ -480,6 +515,29 @@ window.Model3DStudio = {
     window.Model3DFiles.mount(root);
     this.bindImageDrop(root);
     this.refresh();
+    if (this.view.lost?.()) this.showSceneError("lost");
+  },
+
+  // Sem a cena 3D os botões não têm o que fazer: um aviso diz o que houve e como voltar
+  showSceneError(kind) {
+    const root = this.root;
+    if (!root?.isConnected) return;
+    this.clearSceneError();
+    const box = document.createElement("div");
+    box.className = "m3d-scene-error";
+    box.setAttribute("role", "alert");
+    const [title, text, action] = kind === "files"
+      ? ["Faltam arquivos da cena 3D", "O navegador não conseguiu carregá-los. Verifique a internet (ou se o servidor local do PaperDash está ligado) e recarregue. Seu modelo está salvo.", "Recarregar a página"]
+      : kind === "lost"
+      ? ["A cena 3D parou", "A placa de vídeo foi reiniciada (é comum depois de suspender o computador). Seu modelo está salvo.", "Recarregar a página"]
+      : ["O navegador não liberou o 3D", "Depois de a placa de vídeo reiniciar, o navegador pode bloquear o 3D deste site até ser fechado. Seu modelo está salvo: tente de novo e, se não der, feche o navegador por completo e abra outra vez (no Chrome e no Edge, o endereço chrome://restart faz isso).", "Tentar de novo"];
+    box.innerHTML = `<b>${title}</b><p>${text}</p><button type="button" class="m3d-btn on">${action}</button>`;
+    box.querySelector("button").addEventListener("click", () => (kind === "blocked" ? this.renderWorkspace() : location.reload()));
+    root.appendChild(box);
+  },
+
+  clearSceneError() {
+    this.root?.querySelector(".m3d-scene-error")?.remove();
   },
 
   bind(root) {
@@ -490,8 +548,15 @@ window.Model3DStudio = {
       const d = b.dataset;
       if (d.export) { this.toggleExportMenu(false); this.exportModel(d.export); }
       else if (d.act === "export") this.toggleExportMenu();
-      else if (d.act === "to-board") this.sendToBoard();
-      else if (d.act === "radial-editor") this.openRadialEditor();
+      else if (d.act === "ribbon") {
+        this.ribbonOpen = !this.ribbonOpen;
+        b.setAttribute("aria-expanded", String(this.ribbonOpen));
+        this.animateRibbon(root.querySelector(".m3d-ribbon"), this.ribbonOpen);
+      }
+      else if (d.act === "to-board") { this.toggleExportMenu(false); this.sendToBoard(); }
+      else if (d.act === "radial-editor") { this.toggleSettingsMenu(false); this.openRadialEditor(); }
+      else if (d.act === "settings") this.toggleSettingsMenu();
+      else if (d.act === "branching") this.toggleBranching();
       else if (d.act === "drawing") this.openDrawing();
       else if (d.act === "collab") window.Collab3D.toggle();
       else if (d.act === "files") window.Model3DFiles.toggle();
@@ -588,15 +653,40 @@ window.Model3DStudio = {
     menu.style.left = `${Math.round(clamp(x, window.innerWidth) - half)}px`;
     menu.style.top = `${Math.round(clamp(y, window.innerHeight) - half)}px`;
 
-    let hovered = null;
+    // Shift ou Ctrl sobre um botão com variantes troca o botão enquanto a tecla estiver apertada
+    let hovered = null, over = null, worn = null, wornKey = null;
+    const variant = (id, key) => this.TOOL_VARIANTS?.[id]?.[key];
+    const keyOf = (e) => (e.shiftKey ? "Shift" : e.ctrlKey ? "Control" : null);
+    const wear = (key) => {
+      const next = over && variant(over.dataset.itemId, key) ? over : null;
+      if (next === worn && (!next || key === wornKey)) return;
+      if (worn && worn !== next) this.swapRadialItem(menu, worn, entries.get(worn.dataset.itemId).item);
+      worn = next;
+      wornKey = next && key;
+      if (worn) this.swapRadialItem(menu, worn, variant(worn.dataset.itemId, key));
+      if (over) hover(over);
+    };
+    this.radialKeys = new AbortController();
+    for (const type of ["keydown", "keyup"]) {
+      window.addEventListener(type, (e) => {
+        if (e.key !== "Shift" && e.key !== "Control") return;
+        wear(type === "keydown" ? e.key : keyOf(e));
+      }, { signal: this.radialKeys.signal });
+    }
     const hover = (btn) => {
+      over = btn;
       hovered = btn?.dataset.itemId || null;
       menu.querySelectorAll("[data-item-id]").forEach((b) => b.setAttribute("data-hovered", String(b === btn)));
       const cap = menu.querySelector(".pdf-radial-caption");
       cap.textContent = btn?.dataset.label || "";
       cap.setAttribute("data-visible", String(!!btn));
     };
-    const choose = (id) => {
+    const choose = (id, key) => {
+      const other = variant(id, key)?.[0];
+      if (other) {
+        this.closeRadial();
+        return this.sketch ? this.setSketchTool(other) : this.startSketch(null, () => this.setSketchTool(other));
+      }
       if (id === "hub" && sub) return sub.back();
       const entry = entries.get(id);
       if (id === "next") return open(next);
@@ -605,17 +695,52 @@ window.Model3DStudio = {
       if (id !== "hub") entry?.run();
     };
     menu.querySelectorAll("[data-item-id]").forEach((b) => {
-      b.addEventListener("mouseenter", () => hover(b));
-      b.addEventListener("click", (e) => { e.stopPropagation(); choose(b.dataset.itemId); });
+      b.addEventListener("mouseenter", (e) => { hover(b); wear(keyOf(e)); });
+      // Saiu do botão: ele volta ao normal
+      b.addEventListener("mouseleave", () => { const was = over; over = null; wear(null); over = was; });
+      b.addEventListener("click", (e) => { e.stopPropagation(); choose(b.dataset.itemId, keyOf(e)); });
     });
     // Como na Lousa: clicar no anel confirma o item destacado
-    menu.querySelector(".pdf-radial-ring").addEventListener("click", () => { if (hovered && hovered !== "hub") choose(hovered); });
+    menu.querySelector(".pdf-radial-ring").addEventListener("click", (e) => { if (hovered && hovered !== "hub") choose(hovered, keyOf(e)); });
     menu.addEventListener("contextmenu", (e) => e.preventDefault());
     document.body.appendChild(menu);
     requestAnimationFrame(() => requestAnimationFrame(() => menu.setAttribute("data-open", "true")));
   },
 
+  // Troca o ícone de um botão do menu: a fatia atual sai para fora e para baixo e a nova chega por cima
+  swapRadialItem(menu, btn, [, label, path]) {
+    const slice = menu._radial?.list.find((i) => i.btn === btn)?.path;
+    const parts = [btn, slice].filter(Boolean);
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let old = [];
+    if (!still) {
+      menu.querySelectorAll(".m3d-radial-ghost").forEach((g) => g.remove());
+      old = parts.map((part) => {
+        const ghost = part.cloneNode(true);
+        ghost.removeAttribute("data-item-id");
+        ghost.classList.add("m3d-radial-ghost");
+        part.after(ghost);
+        return ghost;
+      });
+    }
+    btn.innerHTML = this.radialInner(path);
+    btn.title = btn.dataset.label = label;
+    btn.setAttribute("aria-label", label);
+    if (still) return;
+    const x = parseFloat(btn.style.getPropertyValue("--rx")) / 78, y = parseFloat(btn.style.getPropertyValue("--ry")) / 78;
+    const out = `${(x * 30).toFixed(1)}px ${(y * 30 + 26).toFixed(1)}px`;
+    const above = `${(x * 30).toFixed(1)}px ${(y * 30 - 26).toFixed(1)}px`;
+    for (const ghost of old) {
+      ghost.animate([{ translate: "0px 0px", opacity: 1 }, { translate: out, opacity: 0 }], { duration: 240, easing: "ease-in", fill: "forwards" })
+        .finished.finally(() => ghost.remove());
+    }
+    for (const part of parts) {
+      part.animate([{ translate: above, opacity: 0 }, { translate: "0px 0px", opacity: 1 }], { duration: 280, delay: 60, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" });
+    }
+  },
+
   closeRadial(instant) {
+    this.radialKeys?.abort();
     const menu = document.getElementById("m3d-context-menu");
     if (this.elementMarked) {
       this.elementMarked = false;
@@ -630,15 +755,46 @@ window.Model3DStudio = {
     return wasOpen;
   },
 
+  // Abre e recolhe a faixa de ferramentas: a altura cresce ou encolhe e a cena acompanha
+  animateRibbon(bar, open) {
+    bar.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    bar.hidden = false;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { bar.hidden = !open; return; }
+    const full = { height: `${bar.offsetHeight}px`, opacity: 1 };
+    // A margem negativa anula o espaço entre a faixa e os vizinhos enquanto ela está recolhida
+    const closed = { height: "0px", opacity: 0, paddingTop: 0, paddingBottom: 0, borderTopWidth: 0, borderBottomWidth: 0, marginTop: "-8px" };
+    const slide = bar.animate(open ? [closed, full] : [full, closed], { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: open ? "none" : "forwards" });
+    bar.querySelectorAll(".m3d-ribbon-group").forEach((group, i) => {
+      const away = { opacity: 0, transform: "translateY(-10px) scale(0.85)" }, here = { opacity: 1, transform: "none" };
+      group.animate(open ? [away, here] : [here, away], { duration: 200, delay: open ? 60 + i * 40 : 0, easing: "ease-out", fill: open ? "backwards" : "forwards" });
+    });
+    if (!open) slide.onfinish = () => {
+      bar.hidden = true;
+      bar.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    };
+  },
+
+  toggleSettingsMenu(force) {
+    const menu = this.root?.querySelector(".m3d-settings .m3d-menu");
+    if (!menu) return;
+    const open = force ?? menu.hidden;
+    menu.hidden = !open;
+    this.root.querySelector('[data-act="settings"]').setAttribute("aria-expanded", String(open));
+  },
+
   toggleExportMenu(force) {
     const menu = this.root?.querySelector(".m3d-menu");
     if (!menu) return;
     const open = force ?? menu.hidden;
     menu.hidden = !open;
+    // Como no SPICE: a seta mostra se a Lousa fica acima ou abaixo da Modelagem 3D na barra lateral
+    const ids = getOrderedModules().map((m) => m.id);
+    const label = menu.querySelector('[data-act="to-board"] b');
+    if (label) label.textContent = `${ids.indexOf("board") < ids.indexOf("model3d") ? "↑" : "↓"} Lousa`;
     this.root.querySelector('[data-act="export"]').setAttribute("aria-expanded", String(open));
   },
 
-  // Peças e Propriedades: ícones no menu superior que abrem como janelas
+  // Peças, Propriedades e Versões: ícones no menu superior que abrem como janelas
   togglePanel(key, open) {
     const win = (this.windows[key] ||= {});
     win.open = open ?? !win.open;
@@ -683,7 +839,7 @@ window.Model3DStudio = {
     const handle = e.target.closest(".m3d-grip, .m3d-side-head");
     if (!(dock || handle) || e.button !== 0 || (handle && e.target.closest("button"))) return;
     if (window.matchMedia("(max-width: 800px)").matches) return;
-    const key = dock ? dock.dataset.dock : handle.closest(".m3d-side").classList.contains("m3d-tree") ? "tree" : "props";
+    const key = dock ? dock.dataset.dock : ["tree", "props", "history", "branches"].find((k) => handle.closest(".m3d-side").classList.contains(`m3d-${k}`));
     const panel = this.root.querySelector(`.m3d-${key}`);
     const area = panel.parentElement;
     const source = dock || panel;
@@ -793,7 +949,7 @@ window.Model3DStudio = {
       <div class="m3d-actions">${btn('data-act="duplicate"', "Duplicar")}<button type="button" class="m3d-btn danger" data-act="delete">Excluir</button></div>` : sel ? `
       <label><span>Nome</span><input class="m3d-field" type="text" data-field="name" value="${esc(sel.name)}"></label>
       ${sel.type === "sketch" ? "" : "<h4>Medidas (mm)</h4>"}
-      ${Object.entries(sel.params).filter(([k]) => !["op", "mesh", "loops", "dir", "axis", "constraints", "onFace", "edges", "corners", "faces", "at", "normal", "format"].includes(k)).map(([k, v]) => num("params", k, size[k] || this.PARAM_LABELS[k] || k, v)).join("")}
+      ${Object.entries(sel.params).filter(([k]) => !["op", "mesh", "loops", "dir", "axis", "constraints", "onFace", "edges", "corners", "faces", "at", "normal", "format", "flip"].includes(k)).map(([k, v]) => num("params", k, size[k] || this.PARAM_LABELS[k] || k, v)).join("")}
       <h4>Posição (mm)</h4>
       ${["X", "Y", "Z"].map((a, i) => num("position", i, a, sel.position[i])).join("")}
       <h4>Rotação (graus)</h4>
@@ -816,6 +972,9 @@ window.Model3DStudio = {
     this.updateRuler();
     this.updateMeasures?.();
         this.updateJointMarks?.();
+    this.renderTimeline?.();
+    this.renderBranches?.();
+    this.renderVersions?.();
     this.syncImages?.();
   },
 
@@ -837,7 +996,7 @@ window.Model3DStudio = {
           this.view.setSketchLines(f.id, f.params.loops.flatMap((loop) => {
             const line = this.outline(loop);
             return line.slice(1).flatMap((p, i) => [line[i], p]);
-          }));
+          }), f.params.loops.filter((loop) => !loop.open).map((loop) => this.outline(loop)));
         }
         this.view.place(shown, this.selection.includes(f.id));
         continue;
@@ -868,6 +1027,7 @@ window.Model3DStudio = {
 // Clique fora ou Esc fecha a lista de exportação
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest(".m3d-export")) window.Model3DStudio.toggleExportMenu(false);
+  if (!e.target.closest(".m3d-settings")) window.Model3DStudio.toggleSettingsMenu(false);
   if (!e.target.closest("#m3d-context-menu")) window.Model3DStudio.closeRadial();
 }, true);
 // Como na Lousa: afastar o mouse do menu também fecha
@@ -879,7 +1039,9 @@ window.addEventListener("pointermove", (e) => {
 });
 document.addEventListener("wheel", () => window.Model3DStudio.closeRadial(), { capture: true, passive: true });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") window.Model3DStudio.toggleExportMenu(false);
+  if (e.key !== "Escape") return;
+  window.Model3DStudio.toggleExportMenu(false);
+  window.Model3DStudio.toggleSettingsMenu(false);
 });
 
 document.addEventListener("keydown", (e) => {
@@ -892,6 +1054,7 @@ document.addEventListener("keydown", (e) => {
   else if (mod && key === "z") studio.undo();
   else if (mod && key === "d") studio.duplicateSelected();
   else if (key === "delete" || key === "backspace") studio.removeSelected();
+  else if (key === "escape" && studio.planePick) studio.cancelPlanePick();
   else if (key === "escape") { if (!studio.closeRadial()) { if (studio.tool) studio.setTool(null); else studio.select(null); } }
   else return;
   e.preventDefault();

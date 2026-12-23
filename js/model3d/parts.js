@@ -103,9 +103,13 @@
       this.moveToFolder(itemIds, folder.id);
     },
 
+    // Aceita peças e imagens de referência
     moveToFolder(itemIds, folderId) {
       const ids = new Set(itemIds);
-      this.change((list) => list.forEach((f) => { if (ids.has(f.id)) f.folder = folderId || undefined; }));
+      const images = Object.entries(this.model.images || {}).filter(([id]) => ids.has(id));
+      images.forEach(([, placed]) => { placed.folder = folderId || undefined; });
+      if (images.length) this.save();
+      if (this.model.features.some((f) => ids.has(f.id))) this.change((list) => list.forEach((f) => { if (ids.has(f.id)) f.folder = folderId || undefined; }));
       this.refresh();
     },
 
@@ -113,7 +117,7 @@
     removeFolder(id) {
       this.model.folders = this.folders().filter((f) => f.id !== id);
       this.save();
-      this.moveToFolder(this.model.features.filter((f) => f.folder === id).map((f) => f.id), null);
+      this.moveToFolder([...this.model.features.filter((f) => f.folder === id).map((f) => f.id), ...Object.keys(this.model.images || {}).filter((key) => this.model.images[key].folder === id)], null);
     },
 
     toggleShown(id) {
@@ -135,6 +139,9 @@
       if (folder && name) {
         folder.name = name;
         this.save();
+      } else if (name && this.model.images?.[id]) {
+        this.renameImage(id, name);
+        window.Model3DFiles?.render();
       } else if (name) this.change((list) => { const f = list.find((i) => i.id === id); if (f) f.name = name; });
       this.refresh();
     },
@@ -157,16 +164,67 @@
           ${label(f.id, f.hole ? `${f.name} (furo)` : f.name, `data-pick="${f.id}"`, this.thumbHTML(f))}
           ${eye(f.id, f.visible !== false)}
         </div>${f.children ? this.historyRows(f.children, [f.id]) : ""}`;
+      // Imagens de referência colocadas neste modelo (as ocultas também, para voltar a mostrar)
+      const placedImages = Object.entries(this.model.images || {});
+      const imageRow = ([id, placed], inside) => {
+        const image = this.images?.find((i) => i.id === id);
+        if (!image) return "";
+        const url = this.cachedImage(id);
+        if (!url) this.imageUrl(id).then((loaded) => loaded && this.refreshTree());
+        const thumb = url ? `<img class="m3d-thumb" src="${url}" alt="">` : `<span class="m3d-thumb"></span>`;
+        return `
+          <div class="m3d-row${inside ? " inside" : ""}${this.selectedImage === id ? " on" : ""}" data-image="${id}" draggable="${this.renaming !== id}">
+            ${label(id, image.name, `data-image-pick="${id}"`, thumb)}
+            <button type="button" class="m3d-eye" data-image-eye="${id}" title="${placed.hidden ? "Mostrar" : "Ocultar"}">${EYE(!placed.hidden)}</button>
+          </div>`;
+      };
       const features = this.model.features;
       const folders = this.folders().map((folder) => `
         <div class="m3d-row m3d-folder" data-folder="${folder.id}">
           <button type="button" class="m3d-caret" data-caret="${folder.id}" title="${folder.closed ? "Abrir" : "Fechar"}">${folder.closed ? "▸" : "▾"}</button>
           ${label(folder.id, folder.name, `data-folder-name="${folder.id}"`, ICON.folder)}
           ${eye(folder.id, !folder.hidden)}
-        </div>${folder.closed ? "" : features.filter((f) => f.folder === folder.id).map((f) => row(f, true)).join("")}`).join("");
+        </div>${folder.closed ? "" : `<div class="m3d-folder-body" data-body="${folder.id}">${features.filter((f) => f.folder === folder.id).map((f) => row(f, true)).join("")
+          + placedImages.filter(([, p]) => p.folder === folder.id).map((entry) => imageRow(entry, true)).join("")}</div>`}`).join("");
       const loose = features.filter((f) => !this.folderOf(f)).map((f) => row(f, false)).join("");
-      return `${folders}${loose}
-        ${features.length || this.folders().length ? "" : "<p>Clique com o botão direito no espaço vazio para adicionar uma forma.</p>"}`;
+      const images = placedImages.filter(([, p]) => !this.folderOf(p)).map((entry) => imageRow(entry, false)).join("");
+      return `${folders}${loose}${images}
+        ${images || features.length || this.folders().length ? "" : "<p>Clique com o botão direito no espaço vazio para adicionar uma forma.</p>"}`;
+    },
+
+    // Abre ou fecha a pasta: o conteúdo desliza e os itens abaixo acompanham
+    toggleFolder(id) {
+      const folder = this.folders().find((f) => f.id === id);
+      const body = () => this.root.querySelector(`.m3d-folder-body[data-body="${id}"]`);
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const slide = (node, open) => {
+        const full = { height: `${node.offsetHeight}px`, opacity: 1, transform: "none" };
+        const shut = { height: "0px", opacity: 0, transform: "translateY(-6px)" };
+        return node.animate(open ? [shut, full] : [full, shut], { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: open ? "none" : "forwards" });
+      };
+      const set = (closed) => {
+        folder.closed = closed;
+        this.save();
+        this.refresh();
+      };
+      const shown = body();
+      if (!folder.closed && shown && !calm) {
+        if (shown.dataset.closing) return;
+        shown.dataset.closing = "true";
+        this.root.querySelector(`[data-caret="${id}"]`).textContent = "▸";
+        slide(shown, false).onfinish = () => set(true);
+        return;
+      }
+      set(!folder.closed);
+      const opened = body();
+      if (opened && !calm) slide(opened, true);
+    },
+
+    // Só a lista, sem redesenhar o resto da tela
+    refreshTree() {
+      // Trocar a lista no meio do deslize de uma pasta cortaria a animação
+      if ([...(this.root?.querySelectorAll(".m3d-folder-body") || [])].some((body) => body.getAnimations().length)) return;
+      if (this.root?.isConnected && this.model && !this.renaming) this.fillPanel("tree", "Peças", this.treeHTML() + (this.jointsHTML?.() || ""));
     },
 
     // Chamado depois de desenhar a janela: devolve o foco ao campo de renomear
@@ -183,14 +241,14 @@
         const b = e.target.closest("button");
         if (!b) return;
         const d = b.dataset;
+        if (d.imageEye) return this.isPlaced(d.imageEye) ? this.hideImage(d.imageEye) : this.placeImage(d.imageEye);
+        if (d.imagePick) {
+          if (e.detail === 2) return this.startRename(d.imagePick);
+          return this.isPlaced(d.imagePick) && this.view.selectImage(d.imagePick);
+        }
         // Segundo clique seguido no nome renomeia
         if (e.detail === 2 && (d.pick || d.folderName)) return this.startRename(d.pick || d.folderName);
-        if (d.caret) {
-          const folder = this.folders().find((f) => f.id === d.caret);
-          folder.closed = !folder.closed;
-          this.save();
-          this.refresh();
-        }
+        if (d.caret) this.toggleFolder(d.caret);
       });
       tree.addEventListener("keydown", (e) => {
         if (!e.target.classList.contains("m3d-rename")) return;
@@ -207,9 +265,9 @@
 
       // Arrastar um item para uma pasta (soltar fora de pasta tira de dentro)
       tree.addEventListener("dragstart", (e) => {
-        const row = e.target.closest?.("[data-item]");
+        const row = e.target.closest?.("[data-item], [data-image]");
         if (!row) return;
-        const id = row.dataset.item;
+        const id = row.dataset.item || row.dataset.image;
         const ids = this.selection.includes(id) ? this.selection : [id];
         e.dataTransfer.setData("application/x-m3d", JSON.stringify(ids));
         e.dataTransfer.effectAllowed = "move";
@@ -226,8 +284,10 @@
         const data = e.dataTransfer.getData("application/x-m3d");
         if (!data) return;
         e.preventDefault();
-        const inside = e.target.closest?.("[data-item]");
-        const target = dropRow(e)?.dataset.folder || (inside && this.model.features.find((f) => f.id === inside.dataset.item)?.folder);
+        // Soltar sobre um item de dentro de uma pasta vale como soltar na pasta
+        const inside = e.target.closest?.("[data-item], [data-image]");
+        const over = inside && (this.model.images?.[inside.dataset.image] || this.model.features.find((f) => f.id === inside.dataset.item));
+        const target = dropRow(e)?.dataset.folder || over?.folder;
         this.moveToFolder(JSON.parse(data), target);
       });
 
@@ -236,6 +296,11 @@
         if (step) {
           e.preventDefault();
           return this.openStepMenu(step.dataset.child.split("/"), e.clientX, e.clientY);
+        }
+        const image = e.target.closest("[data-image]")?.dataset.image;
+        if (image && !e.target.closest("input")) {
+          e.preventDefault();
+          return this.openImageItemMenu(image, e.clientX, e.clientY);
         }
         const item = e.target.closest("[data-item]");
         const folder = e.target.closest("[data-folder]");
@@ -338,8 +403,25 @@
       });
     },
 
-    openMoveMenu(x, y) {
-      const ids = [...this.selection];
+    // Imagem na lista: as mesmas opções de uma peça (sem medidas); mover e girar ficam no menu da cena
+    openImageItemMenu(id, x, y) {
+      const placed = this.model.images?.[id];
+      if (!placed) return;
+      if (this.isPlaced(id)) this.view.selectImage(id);
+      this.openRadial(x, y, [
+        ["rename", "Renomear", "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"],
+        ["folder", "Mover para pasta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 14h6M12 11v6"],
+        ["show", placed.hidden ? "Mostrar" : "Ocultar", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
+        ["remove", "Excluir", "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"],
+      ], (action) => {
+        if (action === "rename") this.startRename(id);
+        else if (action === "folder") this.openMoveMenu(x, y, [id]);
+        else if (action === "show") placed.hidden ? this.placeImage(id) : this.hideImage(id);
+        else this.confirmDeleteImage(id);
+      });
+    },
+
+    openMoveMenu(x, y, ids = [...this.selection]) {
       this.openRadial(x, y, [
         ...this.folders().slice(0, 6).map((f, i) => [f.id, `Para “${f.name}”`, `#${i + 1}`]),
         ["new", "Nova pasta com o item", "M12 5v14M5 12h14"],

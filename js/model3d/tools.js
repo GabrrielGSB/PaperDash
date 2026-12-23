@@ -144,6 +144,9 @@
 
     /* ---------------- ferramentas de clique: encostar e régua ---------------- */
     setTool(tool) {
+      this.cancelPlanePick?.();
+      this.cancelExtrude?.();
+      this.cancelRevolve?.();
       this.clearRefine?.();
       this.tool = tool;
       this.view.setPickMode(tool?.type === "stick" ? { skip: tool.id, dot: true } : tool?.type === "joint" ? (tool.from ? { skip: tool.child, dot: true } : { only: tool.child, dot: true }) : tool?.type === "refine" ? { only: tool.id, dot: tool.kind === "thread" } : null);
@@ -162,6 +165,7 @@
 
     // Clique na cena: primeiro a ferramenta ativa, depois a seleção
     pick(id, additive, hit) {
+      if (this.planePick) return this.pickSketchFace(hit);
       if (this.tool?.type === "refine") return this.refinePick(hit);
       if (this.tool?.type === "joint") return this.jointPick(id, hit);
       if (this.tool?.type === "stick") {

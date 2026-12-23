@@ -89,7 +89,7 @@
 
     renameImage(id, name) {
       const image = this.images.find((i) => i.id === id);
-      if (image) { image.name = name; this.saveImages(); }
+      if (image) { image.name = name; this.saveImages(); this.refreshTree?.(); }
     },
     moveImage(id, folderId) {
       const image = this.images.find((i) => i.id === id);
@@ -99,26 +99,63 @@
     async syncImages() {
       if (!this.view || !this.model) return;
       const model = this.model;
-      const shown = Object.entries(model.images || {}).filter(([, p]) => !p.hidden);
+      // O olho da pasta vale para as imagens dentro dela
+      const shown = Object.entries(model.images || {}).filter(([, p]) => !p.hidden && !this.folderOf?.(p)?.hidden);
       const urls = await Promise.all(shown.map(([id]) => this.imageUrl(id)));
       if (model !== this.model) return;
-      this.view.setImages(shown.map(([id, p], i) => ({ id, url: urls[i], x: p.x, y: p.y, w: p.w, h: p.h })).filter((i) => i.url));
+      this.refreshTree?.();
+      this.view.setImages(shown.map(([id, p], i) => ({ id, url: urls[i], x: p.x, y: p.y, z: p.z || 0, w: p.w, h: p.h, rx: p.rx || 0, ry: p.ry || 0, rot: p.rot || 0 })).filter((i) => i.url));
     },
 
     onImageEvent({ type, id, item, x, y }) {
       if (type === "select") {
         this.selectedImage = id;
         if (id && this.selection.length) this.select(null);
+        this.refreshTree?.();
       } else if (type === "change") {
-        Object.assign(this.model.images[item.id], { x: item.x, y: item.y, w: item.w, h: item.h });
+        Object.assign(this.model.images[item.id], { x: item.x, y: item.y, z: item.z || 0, w: item.w, h: item.h, rx: item.rx || 0, ry: item.ry || 0, rot: item.rot || 0 });
         this.save();
       } else if (type === "menu") {
         this.view.selectImage(id);
         this.openRadial(x, y, [
+          ["move", "Mover (setas)", "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"],
+          ["spatial", "Girar em 3D (anéis)", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12c0 5 18 5 18 0M12 3c-5 0-5 18 0 18"],
+          ["xy", "Deitar no plano XY", "M3 17l5-8h13l-5 8z"],
+          ["xz", "De pé no plano XZ", "M4 5h16v12H4zM2 21h20"],
+          ["yz", "De pé no plano YZ", "M7 3l10 5v13L7 16z"],
+          ["left", "Girar 90° para a esquerda", "M4 4v6h6M4.500 10a8 8 0 1 1 1.500 7"],
+          ["right", "Girar 90° para a direita", "M20 4v6h-6M19.500 10a8 8 0 1 0-1.500 7"],
+          ["folder", "Mover para pasta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 14h6M12 11v6"],
           ["hide", "Ocultar da cena", "M4 4l16 16M2 12s4-7 10-7c2 0 3.7.7 5.200 1.700M22 12s-4 7-10 7c-2 0-3.700-.7-5.200-1.700"],
           ["delete", "Excluir a imagem", "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"],
-        ], (action) => (action === "hide" ? this.hideImage(id) : this.confirmDeleteImage(id)));
+        ], (action) => {
+          if (action === "move" || action === "spatial") this.view.handleImage(id, action === "move" ? "translate" : "rotate");
+          else if (action === "xy" || action === "xz" || action === "yz") this.orientImage(id, action);
+          else if (action === "left" || action === "right") this.rotateImage(id, action === "left" ? 90 : -90);
+          else if (action === "folder") this.openMoveMenu(x, y, [id]);
+          else if (action === "hide") this.hideImage(id);
+          else this.confirmDeleteImage(id);
+        });
       }
+    },
+
+    // Gira a imagem em passos (positivo: sentido anti-horário, visto de cima)
+    rotateImage(id, degrees) {
+      const placed = this.model.images?.[id];
+      if (!placed) return;
+      placed.rot = ((((placed.rot || 0) + degrees) % 360) + 360) % 360;
+      this.save();
+      this.syncImages();
+    },
+
+    // Deita a imagem no chão (XY) ou a põe de pé num dos planos verticais, apoiada na grade
+    orientImage(id, plane) {
+      const placed = this.model.images?.[id];
+      if (!placed) return;
+      const [rx, ry] = { xy: [0, 0], xz: [90, 0], yz: [90, 90] }[plane];
+      Object.assign(placed, { rx, ry, rot: 0, z: plane === "xy" ? 0 : placed.h / 2 });
+      this.save();
+      this.syncImages();
     },
 
     confirmDeleteImage(id) {

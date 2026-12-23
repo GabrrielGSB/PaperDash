@@ -26,18 +26,18 @@ function arcOf(from, via, to) {
 
 // Desenho → primitivas do solucionador. Em contornos, o ponto n é o início do lado n.
 function primitives(loops, pinned) {
-  const list = [], arcs = [];
+  const list = [], arcs = [], held = [].concat(pinned || []);
   const point = (id, [x, y], fixed) => list.push({ type: "point", id, x, y, fixed: !!fixed });
   loops.forEach((loop, i) => {
     if (loop.type === "circle") {
-      point(`o${i}`, [loop.cx, loop.cy], pinned === `o${i}`);
+      point(`o${i}`, [loop.cx, loop.cy], held.includes(`o${i}`));
       list.push({ type: "circle", id: `c${i}`, c_id: `o${i}`, radius: loop.r });
     }
     if (loop.type !== "path") return;
     // Num contorno aberto (um lado foi apagado) o último ponto não é o primeiro
     const count = loop.segments.length + (loop.open ? 1 : 0);
     const nodes = [loop.start, ...loop.segments.map((s) => s.to)];
-    for (let n = 0; n < count; n++) point(`p${i}_${n}`, nodes[n], pinned === `p${i}_${n}`);
+    for (let n = 0; n < count; n++) point(`p${i}_${n}`, nodes[n], held.includes(`p${i}_${n}`));
     loop.segments.forEach((segment, n) => {
       const ends = [`p${i}_${n}`, `p${i}_${(n + 1) % count}`];
       const arc = segment.via && arcOf(nodes[n], segment.via, segment.to);
@@ -96,11 +96,34 @@ function constraint(loops, c, index) {
   }
 }
 
+// Profundidade de um arco: um ponto no meio dele, a essa distância da corda
+function depth(loops, c, index) {
+  const arc = describe(loops, c.refs[0]);
+  const loop = loops[c.refs[0].loop], n = c.refs[0].segment;
+  const from = n ? loop.segments[n - 1].to : loop.start, { via, to } = loop.segments[n];
+  const { center, radius } = arcOf(from, via, to);
+  const chord = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+  // meio do arco: do centro, na direção do meio da corda, para o lado onde o arco passa
+  let dir = [chord[0] - center[0], chord[1] - center[1]];
+  if (Math.hypot(...dir) < 1e-6) dir = [via[0] - center[0], via[1] - center[1]];
+  const k = radius / Math.hypot(...dir);
+  let top = [center[0] + dir[0] * k, center[1] + dir[1] * k];
+  if ((top[0] - chord[0]) * (via[0] - chord[0]) + (top[1] - chord[1]) * (via[1] - chord[1]) < 0) top = [center[0] - dir[0] * k, center[1] - dir[1] * k];
+  const q = `q${index}`, line = `h${index}`;
+  return [
+    { type: "point", id: q, x: top[0], y: top[1], fixed: false },
+    { type: "line", id: line, p1_id: arc.ends[0], p2_id: arc.ends[1] },
+    { type: "point_on_arc", id: `${q}a`, p_id: q, a_id: arc.id },
+    { type: "point_on_perp_bisector_ppp", id: `${q}b`, p_id: q, lp1_id: arc.ends[0], lp2_id: arc.ends[1] },
+    { type: "p2l_distance", id: `k${index}`, p_id: q, l_id: line, distance: c.value },
+  ];
+}
+
 // Devolve o desenho ajustado, ou null quando as restrições não podem valer juntas
 export function solve(gcs, loops, constraints, pinned) {
   const { list, arcs } = primitives(loops, pinned);
   gcs.clear_data();
-  gcs.push_primitives_and_params([...list, ...constraints.map((c, i) => constraint(loops, c, i))]);
+  gcs.push_primitives_and_params([...list, ...constraints.flatMap((c, i) => (c.type === "depth" ? depth(loops, c, i) : [constraint(loops, c, i)]))]);
   const status = gcs.solve();
   if (status > 1 || gcs.has_gcs_conflicting_constraints()) return null;
   gcs.apply_solution();

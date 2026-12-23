@@ -205,6 +205,32 @@
       const last = tool?.type === "refine" && this.refineBox ? [...tool.picks.values()].at(-1) : null;
       if (last && last.arrow === undefined) last.arrow = this.view.refArrow(tool.id, last);
       this.view?.setArrow(last?.arrow ? { ...last.arrow, value: tool.value, onChange: (value) => this.setRefineValue(value) } : null);
+      this.placeRefineBox();
+    },
+
+    // A caixa fica junto do local da operação (última escolha; sem escolha, o alto da peça) e a
+    // acompanha quando a vista muda. Ela vai para o lado oposto ao da seta só o bastante para não a cobrir
+    placeRefineBox() {
+      const tool = this.tool, box = this.refineBox?.box;
+      if (tool?.type !== "refine" || !box) return;
+      const arrow = [...tool.picks.values()].at(-1)?.arrow;
+      const bounds = arrow ? null : this.view.bounds(tool.id);
+      if (!arrow && !bounds) return;
+      const point = arrow?.point || [0, 1, 2].map((i) => (i === 2 ? bounds.max[2] : (bounds.min[i] + bounds.max[i]) / 2));
+      const area = this.view.el.getBoundingClientRect();
+      const [x, y] = this.view.worldScreen(point);
+      let dx = 0, dy = -1;
+      if (arrow) {
+        const [tx, ty] = this.view.worldScreen(point.map((v, i) => v + arrow.dir[i]));
+        const length = Math.hypot(tx - x, ty - y);
+        if (length > 0.5) { dx = (tx - x) / length; dy = (ty - y) / length; }
+      }
+      const w = box.offsetWidth, h = box.offsetHeight;
+      const reach = 70 + Math.abs(dx) * (w / 2) + Math.abs(dy) * (h / 2);
+      const clamp = (v, max) => Math.max(8, Math.min(max - 8, v));
+      box.classList.add("anchored");
+      box.style.left = `${Math.round(clamp(x - area.left + dx * reach - w / 2, area.width - w))}px`;
+      box.style.top = `${Math.round(clamp(y - area.top + dy * reach - h / 2, area.height - h))}px`;
     },
 
     openRefineBox() {
@@ -246,9 +272,11 @@
       view.appendChild(box);
       this.refineBox = { box, remove: () => { view.removeEventListener("wheel", wheel, { capture: true }); box.remove(); } };
       this.updateRefineArrow();
+      this.view.setFrameHook(() => this.placeRefineBox());
     },
 
     clearRefine() {
+      if (this.refineBox) this.view?.setFrameHook(null);
       this.refineBox?.remove();
       this.refineBox = null;
       this.view?.setPreview(null);

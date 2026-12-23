@@ -15,7 +15,8 @@ const primitive = ({ type, params: p }) => {
     if (p.r2 > 0) pen.lineTo([p.r2, p.h]);
     return pen.lineTo([0, p.h]).close().sketchOnPlane("XZ").revolve().translate([0, 0, -p.h / 2]);
   }
-  if (type === "torus") return rc.drawCircle(p.tube).translate(p.r, 0).sketchOnPlane("XZ").revolve();
+  // Perfil de um círculo só: em dois arcos, o toro sairia com duas faces e riscos na divisão
+  if (type === "torus") return rc.drawSingleCircle(p.tube).translate(p.r, 0).sketchOnPlane("XZ").revolve();
   throw new Error(`Forma desconhecida: ${type}`);
 };
 
@@ -87,8 +88,11 @@ function profileSolid(loops, make) {
 const extruded = ({ loops, h, dir }) => profileSolid(loops, (sketch) => sketch.extrude(h * dir).translate([0, 0, (-h * dir) / 2]));
 
 // O eixo passa pela origem do esboço; o resultado já vem centrado ao longo dele
-const revolved = ({ loops, axis, angle }) =>
-  profileSolid(loops, (sketch) => sketch.revolve(axis === "x" ? [1, 0, 0] : [0, 1, 0], { origin: [0, 0, 0], angle }));
+// (`flip` gira no sentido contrário: o mesmo ângulo em torno do eixo invertido)
+const revolved = ({ loops, axis, angle, flip }) => {
+  const way = flip ? -1 : 1;
+  return profileSolid(loops, (sketch) => sketch.revolve(axis === "x" ? [way, 0, 0] : [0, way, 0], { origin: [0, 0, 0], angle }));
+};
 
 // Acabamentos guardam as faces e arestas pela posição relativa na caixa da peça, mais a direção:
 // assim a escolha continua valendo quando as medidas de um passo anterior mudam
@@ -184,17 +188,17 @@ function findCorners(shape, refs, size) {
 const solidOf = (faces) => rc.makeSolid(faces.map((points) => rc.makePolygon(points)));
 
 // O material a tirar de um canto, sem mexer no resto das arestas.
-// Chanfro: um plano pelos três pontos a "size" do vértice. Filete: uma esfera que toca as três
-// arestas nesses pontos, o que deixa um arco tangente em cada face.
+// Chanfro: um plano pelos três pontos a "size" do vértice. Filete: o que, dessa mesma ponta, sobra fora
+// de uma esfera que toca as três arestas nesses pontos (deixa um arco tangente em cada face).
 function cornerTool(type, { vertex, directions: [a, b, c] }, size) {
   const at = (x, y, z) => vertex.map((v, i) => v + a[i] * x + b[i] * y + c[i] * z);
-  if (type === "chamfer") {
-    const points = [at(size, 0, 0), at(0, size, 0), at(0, 0, size)];
-    const middle = vertex.map((_, i) => (points[0][i] + points[1][i] + points[2][i]) / 3);
-    const [p, q, r] = points.map((point) => point.map((v, i) => middle[i] + (v - middle[i]) * 1.6));
-    const apex = vertex.map((v, i) => 2 * v - middle[i]);
-    return solidOf([[p, q, r], [apex, q, p], [apex, r, q], [apex, p, r]]);
-  }
+  // A ponta do canto: termina no plano dos três pontos e passa um pouco para fora das faces
+  const points = [at(size, 0, 0), at(0, size, 0), at(0, 0, size)];
+  const middle = vertex.map((_, i) => (points[0][i] + points[1][i] + points[2][i]) / 3);
+  const [p, q, r] = points.map((point) => point.map((v, i) => middle[i] + (v - middle[i]) * 1.6));
+  const apex = vertex.map((v, i) => 2 * v - middle[i]);
+  const tip = solidOf([[p, q, r], [apex, q, p], [apex, r, q], [apex, p, r]]);
+  if (type === "chamfer") return tip;
   // Centro da esfera: (C - V)·u = size para as três direções
   const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
   const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -203,14 +207,7 @@ function cornerTool(type, { vertex, directions: [a, b, c] }, size) {
   const [bc, ca, ab] = [cross(b, c), cross(c, a), cross(a, b)];
   const center = vertex.map((v, i) => v + (size * (bc[i] + ca[i] + ab[i])) / volume);
   const radius = Math.sqrt(Math.max(0, dot(center.map((v, i) => v - vertex[i]), center.map((v, i) => v - vertex[i])) - size * size));
-  const out = -size * 0.2;
-  const p = (x, y, z) => at(x ? size : out, y ? size : out, z ? size : out);
-  const block = solidOf([
-    [p(0, 0, 0), p(1, 0, 0), p(1, 1, 0), p(0, 1, 0)], [p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)],
-    [p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1)], [p(0, 1, 0), p(1, 1, 0), p(1, 1, 1), p(0, 1, 1)],
-    [p(0, 0, 0), p(0, 1, 0), p(0, 1, 1), p(0, 0, 1)], [p(1, 0, 0), p(1, 1, 0), p(1, 1, 1), p(1, 0, 1)],
-  ]);
-  return block.cut(rc.makeSphere(radius).translate(center));
+  return tip.cut(rc.makeSphere(radius).translate(center));
 }
 
 const isStep = (buffer) => new TextDecoder().decode(new Uint8Array(buffer, 0, Math.min(80, buffer.byteLength))).includes("ISO-10303");
@@ -306,6 +303,35 @@ const circleThrough = (a, b, c) => {
   return { c: center, r: Math.hypot(a[0] - center[0], a[1] - center[1]) };
 };
 
+// Superfícies que fecham em si mesmas (cilindro, cone, esfera, toro) têm uma aresta de emenda:
+// a mesma aresta aparece duas vezes na própria face. Ela não é um canto da peça, então não é desenhada.
+const withoutSeams = (shape, { lines, edgeGroups }) => {
+  const oc = rc.getOC();
+  const { TopAbs_EDGE, TopAbs_SHAPE } = oc.TopAbs_ShapeEnum;
+  const seams = new Set();
+  for (const face of shape.faces) {
+    const explorer = new oc.TopExp_Explorer(face.wrapped, TopAbs_EDGE, TopAbs_SHAPE);
+    const seen = [];
+    for (; explorer.More(); explorer.Next()) {
+      const edge = explorer.Current();
+      if (seen.some((other) => other.IsSame(edge))) seams.add(oc.ReplicadShapeHasher.HashCode(edge, rc.HASH_CODE_MAX));
+      seen.push(edge);
+    }
+    seen.forEach((edge) => edge.delete());
+    explorer.delete();
+    face.delete();
+  }
+  if (!seams.size) return { lines, edgeGroups };
+  const kept = { lines: [], edgeGroups: [] };
+  for (const group of edgeGroups) {
+    if (seams.has(group.edgeId)) continue;
+    // início e tamanho contam vértices; cada vértice são três números
+    kept.edgeGroups.push({ ...group, start: kept.lines.length / 3 });
+    for (let i = group.start * 3; i < (group.start + group.count) * 3; i++) kept.lines.push(lines[i]);
+  }
+  return kept;
+};
+
 const handlers = {
   async mesh({ feature, meshes }) {
     lost = 0;
@@ -316,7 +342,7 @@ const handlers = {
       // Peça importada tem uma aresta por triângulo: desenhar todas esconderia a forma
       // STL é só triângulo; STEP tem faces e arestas de verdade
       const imported = feature.type === "mesh" && !isStep(meshes[feature.params.mesh]);
-      const edges = imported ? { lines: [] } : shape.meshEdges({ tolerance: 0.05, angularTolerance: 0.2 });
+      const edges = imported ? { lines: [] } : withoutSeams(shape, shape.meshEdges({ tolerance: 0.05, angularTolerance: 0.2 }));
       const lines = edges.lines;
       return {
         vertices: Float32Array.from(mesh.vertices),

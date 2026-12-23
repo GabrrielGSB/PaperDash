@@ -2,13 +2,13 @@
 
 Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em 23/12/2026.
 
-## Onde você está: 27%
+## Onde você está: 29%
 
-`█████░░░░░░░░░░░░░░░` **27% feito** · 73% faltando
+`██████░░░░░░░░░░░░░░` **29% feito** · 71% faltando
 
-`███████░░░░░░░░░░░░░` **34%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
+`███████░░░░░░░░░░░░░` **35%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
 
-182 funções listadas: ✅ 42 feitas · 🟡 16 parciais · ⬜ 124 por fazer.
+182 funções listadas: ✅ 44 feitas · 🟡 17 parciais · ⬜ 121 por fazer.
 
 **Como a conta é feita:** ✅ vale 1, 🟡 vale meio e ⬜ vale zero; todos os itens têm o mesmo peso. A porcentagem mede **quantidade de funções, não esforço**: simulação, CAM ou eletrônica custam muito mais que um polígono no esboço.
 
@@ -18,11 +18,11 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 
 | Área | Feito | Parcial | Falta | Progresso |
 |---|---:|---:|---:|---:|
-| Esboço 2D | 6 | 0 | 18 | 25% |
+| Esboço 2D | 7 | 0 | 17 | 29% |
 | Restrições e cotas do esboço | 8 | 1 | 10 | 45% |
 | Criação de sólidos | 1 | 4 | 9 | 21% |
 | Modificação de sólidos | 8 | 2 | 7 | 53% |
-| Geometria de construção e histórico | 0 | 2 | 6 | 12% |
+| Geometria de construção e histórico | 0 | 3 | 5 | 19% |
 | Superfícies | 0 | 0 | 6 | 0% |
 | Formas livres (T-Spline) | 0 | 0 | 4 | 0% |
 | Malha | 1 | 1 | 5 | 21% |
@@ -35,7 +35,7 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 | Chapa metálica | 0 | 0 | 4 | 0% |
 | Eletrônica (PCB) | 0 | 0 | 3 | 0% |
 | Projeto generativo e automação | 0 | 0 | 3 | 0% |
-| Dados, colaboração e interface | 6 | 2 | 5 | 54% |
+| Dados, colaboração e interface | 7 | 2 | 4 | 62% |
 
 ## Ordem sugerida
 
@@ -55,7 +55,7 @@ Do que mais muda o uso no dia a dia para o que é mais especializado. Faça um i
 
 Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 
-### Esboço 2D — 25%
+### Esboço 2D — 29%
 
 | | Função | Observação |
 |:-:|---|---|
@@ -65,7 +65,7 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Círculo por centro e raio |  |
 | ✅ | Esboço sobre face de uma peça |  |
 | ✅ | Selecionar, mover e apagar trechos, com seleção por janela |  |
-| ⬜ | Retângulo por centro e por 3 pontos |  |
+| ✅ | Retângulo por centro e por 3 pontos |  |
 | ⬜ | Círculo por 2 ou 3 pontos e tangente |  |
 | ⬜ | Arco por centro e arco tangente |  |
 | ⬜ | Polígono regular |  |
@@ -149,16 +149,16 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ⬜ | Padrão ao longo de caminho |  |
 | ⬜ | Padrão de furos ou recursos (não só de peças) |  |
 
-### Geometria de construção e histórico — 12%
+### Geometria de construção e histórico — 19%
 
 | | Função | Observação |
 |:-:|---|---|
 | 🟡 | Árvore de peças com pastas e visibilidade |  |
-| 🟡 | Linha do tempo paramétrica | Há desfazer e passos dentro de grupos; sem linha do tempo |
+| 🟡 | Linha do tempo paramétrica | Barra de passos na cena: volta a qualquer ponto sem apagar os seguintes e insere ali; falta reabrir e editar um passo antigo |
 | ⬜ | Planos de construção (deslocado, em ângulo, por 3 pontos) |  |
 | ⬜ | Eixos de construção |  |
 | ⬜ | Pontos de construção |  |
-| ⬜ | Reordenar, suprimir e reverter passos |  |
+| 🟡 | Reordenar, suprimir e reverter passos | Dá para reverter; falta reordenar e suprimir |
 | ⬜ | Vários corpos por componente |  |
 | ⬜ | Configurações (variações da mesma peça) |  |
 
@@ -309,7 +309,7 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ⬜ | Scripts e complementos (API) |  |
 | ⬜ | Planilha de parâmetros (como a Spreadsheet do FreeCAD) |  |
 
-### Dados, colaboração e interface — 54%
+### Dados, colaboração e interface — 62%
 
 | | Função | Observação |
 |:-:|---|---|
@@ -322,7 +322,7 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | 🟡 | Colaboração em tempo real | Só na rede local |
 | 🟡 | Atalhos de teclado | Poucos, sem personalização |
 | ⬜ | Importar IGES, DXF, DWG, SAT e Parasolid |  |
-| ⬜ | Versões e histórico do arquivo |  |
+| ✅ | Versões e histórico do arquivo | Versões numeradas com descrição, miniatura, marco, restaurar e abrir cópia; Ctrl+S salva uma |
 | ⬜ | Comentários e marcações no modelo |  |
 | ⬜ | Unidades configuráveis (mm, cm, polegadas) |  |
 | ⬜ | Busca de comandos |  |

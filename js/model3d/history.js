@@ -1,0 +1,651 @@
+// Histórico da Modelagem 3D, completa o window.Model3DStudio:
+// - linha do tempo (embaixo): cada mudança vira um passo; dá para voltar a qualquer ponto sem apagar os
+//   seguintes, e fazer algo diferente ali abre outro ramo, que se troca na barra ou na janela de ramos;
+// - versões do arquivo: retratos do modelo com número e descrição, para abrir ou restaurar.
+(() => {
+  const LISTS = ["features", "joints"];
+  const LOOK = ["visible", "folder"]; // mostrar e organizar não são passos da peça
+  const BRANCHING = "paperdash-m3d-branching"; // "off" volta a inserir na linha única
+  const LIMIT = 400; // passos guardados; os mais antigos viram o ponto de partida
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const stateOf = (model) => ({ features: model.features, joints: model.joints || [] });
+
+  // O que mudou de um estado para o outro, item por item e campo por campo
+  const diff = (a, b) => {
+    const ops = [];
+    for (const list of LISTS) {
+      const before = new Map((a[list] || []).map((i) => [i.id, i]));
+      const after = new Set((b[list] || []).map((i) => i.id));
+      for (const id of before.keys()) if (!after.has(id)) ops.push({ list, id, remove: true });
+      (b[list] || []).forEach((item, index) => {
+        const old = before.get(item.id);
+        if (!old) return ops.push({ list, id: item.id, index, add: clone(item) });
+        const set = {}, unset = [], params = {}, dropped = [];
+        for (const key of new Set([...Object.keys(old), ...Object.keys(item)])) {
+          if (LOOK.includes(key) || same(old[key], item[key])) continue;
+          if (key === "params" && old.params && item.params) {
+            for (const p of new Set([...Object.keys(old.params), ...Object.keys(item.params)])) {
+              if (same(old.params[p], item.params[p])) continue;
+              if (item.params[p] === undefined) dropped.push(p);
+              else params[p] = clone(item.params[p]);
+            }
+          } else if (item[key] === undefined) unset.push(key);
+          else set[key] = clone(item[key]);
+        }
+        if (Object.keys(set).length || unset.length || Object.keys(params).length || dropped.length) ops.push({ list, id: item.id, set, unset, params, dropped });
+      });
+    }
+    return ops;
+  };
+
+  // Aplica um passo; o que depende de um item que não existe mais é ignorado
+  const apply = (state, ops) => {
+    for (const op of ops) {
+      const items = state[op.list];
+      const at = items.findIndex((i) => i.id === op.id);
+      if (op.remove) { if (at >= 0) items.splice(at, 1); continue; }
+      if (op.add) { if (at < 0) items.splice(Math.min(op.index, items.length), 0, clone(op.add)); continue; }
+      if (at < 0) continue;
+      const item = items[at];
+      Object.assign(item, clone(op.set));
+      op.unset.forEach((key) => delete item[key]);
+      if (item.params) {
+        Object.assign(item.params, clone(op.params));
+        op.dropped.forEach((key) => delete item.params[key]);
+      }
+    }
+    return state;
+  };
+
+  const ICONS = {
+    box: "M12 3l8 4.5v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12L4 7.500M12 12v9",
+    cylinder: "M5 6c0-4 14-4 14 0s-14 4-14 0v12c0 4 14 4 14 0V6",
+    sphere: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12c2 4 16 4 18 0",
+    cone: "M12 3l7 15c0 4-14 4-14 0zM5 18c0-3 14-3 14 0",
+    torus: "M12 6c12 0 12 12 0 12S0 6 12 6zM9 11c1 2 5 2 6 0",
+    sketch: "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3",
+    extrude: "M5 15l7 4 7-4-7-4zM12 11V3M9 6l3-3 3 3",
+    revolve: "M12 3v18M7 7c-5 2-5 8 0 10M17 7c5 2 5 8 0 10",
+    mesh: "M4 20L12 4l8 16zM8 12h8",
+    group: "M4 4h10v10H4zM10 10h10v10H10z",
+    move: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+    rotate: "M20 4v6h-6M19.500 10a8 8 0 1 0-1.500 7",
+    size: "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3",
+    rename: "M4 7V5h16v2M12 5v14M9 19h6",
+    remove: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+    joint: "M9 15l6-6M8 11l-3 3a4 4 0 0 0 5 5l3-3M16 13l3-3a4 4 0 0 0-5-5l-3 3",
+    edit: "M12 3l9 9-9 9-9-9z",
+  };
+  const icon = (kind) => `<svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[kind] || ICONS.edit}"/></svg>`;
+
+  const FORK = '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 13c0-4 10-3 10-8M17 5v0M7 4v0M7 20v0"/></svg>';
+  // Quantos passos iniciais duas sequências têm em comum
+  const shared = (a, b) => { let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++; return k; };
+
+  // Nome e ícone do passo a partir do que ele mudou
+  const describe = (ops, before) => {
+    const old = (op) => before[op.list].find((i) => i.id === op.id);
+    const parts = ops.filter((op) => op.list === "features");
+    const added = parts.filter((op) => op.add), removed = parts.filter((op) => op.remove), changed = parts.filter((op) => !op.add && !op.remove);
+    const many = (list, name) => (list.length === 1 ? name(list[0]) : `${list.length} peças`);
+    if (!parts.length) return { label: ops.some((op) => op.add) ? "Criar junta" : ops.some((op) => op.remove) ? "Remover junta" : "Editar junta", kind: "joint" };
+    if (added.length) {
+      const item = added[0].add;
+      const kind = ICONS[item.type] ? item.type : item.children ? "group" : "edit";
+      if (removed.length && item.children) return { label: `${item.name} (${removed.length} peças)`, kind };
+      if (removed.length) return { label: "Substituir peças", kind: "edit" };
+      return { label: added.length > 1 ? `Criar ${added.length} peças` : `Criar ${item.name}`, kind };
+    }
+    if (removed.length) return { label: `Excluir ${many(removed, (op) => old(op)?.name)}`, kind: "remove" };
+    const keys = new Set(changed.flatMap((op) => [...Object.keys(op.set), ...Object.keys(op.params).map((k) => `params.${k}`)]));
+    const who = many(changed, (op) => old(op)?.name);
+    if (keys.has("params.loops")) return { label: `Editar esboço de ${who}`, kind: "sketch" };
+    if ([...keys].some((k) => k.startsWith("params."))) return { label: `Medidas de ${who}`, kind: "size" };
+    if (keys.has("rotation")) return { label: `Girar ${who}`, kind: "rotate" };
+    if (keys.has("position")) return { label: `Mover ${who}`, kind: "move" };
+    if (keys.has("name")) return { label: `Renomear ${who}`, kind: "rename" };
+    return { label: `Editar ${who}`, kind: "edit" };
+  };
+
+  Object.assign(window.Model3DStudio, {
+    stepPool: new Map(), // id → passo, para o desfazer voltar a linha do tempo sem copiá-la inteira
+
+    branching() { return localStorage.getItem(BRANCHING) !== "off"; },
+
+    // Os ramos já criados ficam guardados: voltam a aparecer ao ligar de novo
+    toggleBranching() {
+      localStorage.setItem(BRANCHING, this.branching() ? "off" : "on");
+      this.syncBranching();
+      this.refresh();
+    },
+
+    syncBranching() {
+      this.root?.querySelector('[data-act="branching"]')?.setAttribute("aria-checked", String(this.branching()));
+    },
+
+    newStep(ops, before) {
+      return { id: this.uid("h"), at: new Date().toISOString(), ...describe(ops, before), ops };
+    },
+
+    // Modelo que ainda não tinha linha do tempo: cada peça que já existe vira um passo de criação
+    timeline(state = stateOf(this.model)) {
+      if (!this.model.timeline) {
+        const base = { features: [], joints: [] };
+        const built = { features: [], joints: [] };
+        const steps = [];
+        for (const list of LISTS) {
+          for (const item of state[list]) {
+            const before = clone(built);
+            built[list].push(item);
+            const ops = diff(before, built);
+            if (ops.length) steps.push(this.newStep(ops, before));
+          }
+        }
+        this.model.timeline = { base, steps, marker: steps.length, look: {} };
+      }
+      const line = this.model.timeline;
+      line.branches ||= [];
+      line.stash ||= {};
+      [...line.steps, ...Object.values(line.stash)].forEach((step) => this.stepPool.set(step.id, step));
+      return line;
+    },
+
+    replay(count) {
+      const line = this.timeline();
+      return line.steps.slice(0, count).reduce((state, step) => apply(state, step.ops), clone(line.base));
+    },
+
+    // Passos de um ramo (sem ramo, os da linha atual)
+    branchIds(id) {
+      const line = this.timeline();
+      this.syncBranch();
+      return line.branches.find((r) => r.id === id)?.ids || line.steps.map((s) => s.id);
+    },
+
+    // O modelo antes e depois do passo `index` de uma sequência, sem mexer no que está aberto
+    stepStates(ids, index) {
+      const line = this.timeline();
+      const step = this.stepPool.get(ids[index]);
+      if (!step) return null;
+      const before = ids.slice(0, index).reduce((state, id) => apply(state, this.stepPool.get(id)?.ops || []), clone(line.base));
+      const after = apply(clone(before), step.ops);
+      const branch = line.branches.find((r) => r.ids === ids)?.name;
+      return { step, before, after, branch };
+    },
+
+    // Põe um passo no ponto em que a linha está. Feito pelo usuário no meio dela, abre outro ramo
+    insertStep(ops, before, fork = false) {
+      if (!ops.length) return;
+      const line = this.model.timeline;
+      if (fork && this.branching() && line.marker < line.steps.length) {
+        // Igual ao passo seguinte: é só andar para a frente
+        if (same(ops, line.steps[line.marker].ops)) { line.marker++; return; }
+        if (this.forkLine(ops)) return;
+      }
+      const step = this.newStep(ops, before);
+      this.stepPool.set(step.id, step);
+      line.steps.splice(line.marker, 0, step);
+      line.marker++;
+      // Os passos mais antigos só viram ponto de partida se forem comuns a todos os ramos
+      while (line.steps.length > LIMIT && line.marker > 0 && line.branches.every((r) => r.id === line.branch || r.ids[0] === line.steps[0].id)) {
+        const first = line.steps.shift();
+        apply(line.base, first.ops);
+        line.branches.forEach((r) => { if (r.ids[0] === first.id) r.ids.shift(); });
+        line.marker--;
+      }
+      this.syncBranch();
+    },
+
+    syncBranch() {
+      const line = this.model.timeline;
+      const current = line.branches.find((r) => r.id === line.branch);
+      if (current) current.ids = line.steps.map((s) => s.id);
+    },
+
+    // Guarda à parte os passos dos ramos que não estão no atual
+    tidyStash() {
+      const line = this.model.timeline;
+      const here = new Set(line.steps.map((s) => s.id));
+      line.stash = {};
+      for (const branch of line.branches) {
+        for (const id of branch.ids) if (!here.has(id) && this.stepPool.has(id)) line.stash[id] = this.stepPool.get(id);
+      }
+    },
+
+    useBranch(id) {
+      const line = this.model.timeline;
+      this.syncBranch();
+      const branch = line.branches.find((r) => r.id === id);
+      line.steps = branch.ids.map((step) => this.stepPool.get(step)).filter(Boolean);
+      line.branch = id;
+      this.tidyStash();
+    },
+
+    // Prepara o ramo novo a partir do marcador; devolve true quando já existia um com essa mesma ação
+    forkLine(ops) {
+      const line = this.model.timeline;
+      const prefix = line.steps.slice(0, line.marker).map((s) => s.id);
+      this.syncBranch();
+      const twin = line.branches.find((r) => r.id !== line.branch && shared(r.ids, prefix) === prefix.length
+        && same(this.stepPool.get(r.ids[prefix.length])?.ops, ops));
+      if (twin) {
+        this.useBranch(twin.id);
+        line.marker++;
+        return true;
+      }
+      const create = (ids) => {
+        const n = Math.max(0, ...line.branches.map((r) => r.n)) + 1;
+        const branch = { id: this.uid("b"), n, name: `Ramo ${n}`, ids };
+        line.branches.push(branch);
+        return branch;
+      };
+      if (!line.branches.length) line.branch = create(line.steps.map((s) => s.id)).id;
+      line.branch = create(prefix).id;
+      line.steps = line.steps.slice(0, line.marker);
+      this.tidyStash();
+      return false;
+    },
+
+    // Mudanças feitas por fora (colaboração, por exemplo) entram como um passo antes de seguir
+    catchUp(state = stateOf(this.model)) {
+      const line = this.timeline(state);
+      const expected = this.replay(line.marker);
+      this.insertStep(diff(expected, state), expected);
+    },
+
+    recordStep(before) {
+      this.insertStep(diff(before, stateOf(this.model)), before, true);
+    },
+
+    // Posição da linha, leve o bastante para ir no desfazer
+    lineRef() {
+      const line = this.timeline();
+      this.syncBranch();
+      return { marker: line.marker, ids: line.steps.map((s) => s.id), branch: line.branch, branches: clone(line.branches), base: clone(line.base) };
+    },
+
+    restoreLine(ref) {
+      if (!ref || !this.model.timeline) return;
+      const steps = ref.ids.map((id) => this.stepPool.get(id)).filter(Boolean);
+      Object.assign(this.model.timeline, { steps, marker: Math.min(ref.marker, steps.length), branch: ref.branch, branches: clone(ref.branches || []) });
+      if (ref.base) this.model.timeline.base = clone(ref.base);
+      this.tidyStash();
+    },
+
+    // Volta (ou avança) o modelo até depois do passo `count`
+    goToStep(count) {
+      this.closeSketch?.();
+      this.setTool(null);
+      this.catchUp();
+      const line = this.model.timeline;
+      const next = Math.max(0, Math.min(line.steps.length, count));
+      if (next !== line.marker) this.showStep(next);
+    },
+
+    // Passa para outro ramo (no fim dele, ou depois do passo `count`)
+    switchBranch(id, count) {
+      this.closeSketch?.();
+      this.setTool(null);
+      this.catchUp();
+      const line = this.model.timeline;
+      if (!line.branches.some((r) => r.id === id)) return;
+      if (id !== line.branch) this.useBranch(id);
+      this.showStep(Math.max(0, Math.min(line.steps.length, count ?? line.steps.length)));
+    },
+
+    // Qualquer ramo pode sair. Excluir o que está em uso passa para o mais parecido com ele; excluir o
+    // único zera o desenho. Os passos comuns a outros ramos continuam neles
+    deleteBranch(id) {
+      this.closeSketch?.();
+      this.setTool(null);
+      this.catchUp();
+      const line = this.model.timeline;
+      this.syncBranch();
+      const only = !line.branches.length;
+      const branch = line.branches.find((r) => r.id === id);
+      if (!only && !branch) return;
+      const current = only || id === line.branch;
+      const question = only ? "Excluir o Ramo 1 e todos os passos? O desenho começa do zero."
+        : current ? `Excluir o ${branch.name}, que está em uso, e os passos só dele?`
+          : `Excluir o ${branch.name} e os passos só dele?`;
+      if (!confirm(question)) return;
+      // O desenho muda: o que havia fica também guardado como versão
+      if (current) this.saveVersion(only ? "Antes de excluir o histórico" : `Antes de excluir o ${branch.name}`, true);
+      this.undoStack.push(JSON.stringify([this.model.features, this.model.joints || [], this.lineRef()]));
+      this.redoStack = [];
+      if (only) {
+        Object.assign(line, { base: { features: [], joints: [] }, steps: [], marker: 0, look: {}, stash: {} });
+        Object.assign(this.model, { features: [], joints: [] });
+        this.childPath = null;
+        this.selection = [];
+      } else {
+        const others = line.branches.filter((r) => r.id !== id);
+        if (current) {
+          const [next] = [...others].sort((a, b) => shared(b.ids, branch.ids) - shared(a.ids, branch.ids) || b.n - a.n);
+          this.useBranch(next.id);
+          this.showStep(line.steps.length);
+        }
+        line.branches = others;
+        if (others.length < 2) { line.branches = []; delete line.branch; }
+        this.tidyStash();
+      }
+      this.save();
+      this.refresh();
+    },
+
+    showStep(next) {
+      const line = this.model.timeline;
+      // Guarda o que está oculto e em pasta, para a peça voltar igual quando a linha avançar
+      for (const f of this.model.features) line.look[f.id] = { visible: f.visible, folder: f.folder };
+      const state = this.replay(next);
+      for (const f of state.features) Object.assign(f, line.look[f.id]);
+      line.marker = next;
+      this.model.features = state.features;
+      this.model.joints = state.joints;
+      this.childPath = null;
+      this.selection = this.selection.filter((id) => state.features.some((f) => f.id === id));
+      this.save();
+      this.refresh();
+    },
+
+    // Onde os outros ramos saem do atual: nº de passos em comum → ramos
+    forks() {
+      const line = this.timeline();
+      this.syncBranch();
+      const ids = line.steps.map((s) => s.id), at = new Map();
+      for (const branch of this.branching() ? line.branches : []) {
+        if (branch.id === line.branch) continue;
+        const k = shared(ids, branch.ids);
+        at.set(k, [...(at.get(k) || []), branch]);
+      }
+      return at;
+    },
+
+    renderTimeline() {
+      const bar = this.root?.querySelector(".m3d-timeline");
+      if (!bar) return;
+      const line = this.timeline();
+      const nav = (to, title, path, off) => `<button type="button" class="m3d-btn" data-go="${to}" title="${title}" aria-label="${title}"${off ? " disabled" : ""}><svg width="13" height="13" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
+      const start = line.marker === 0, end = line.marker === line.steps.length;
+      const scroll = bar.querySelector(".m3d-steps")?.scrollLeft || 0;
+      const forks = this.forks();
+      const current = line.branches.find((r) => r.id === line.branch);
+      // Do ramo atual o clique vai ao anterior daquele ponto (e, do primeiro, ao mais novo)
+      const fork = (at) => {
+        const others = forks.get(at);
+        if (!others) return "";
+        const to = others.filter((r) => r.n < current.n).at(-1) || others.at(-1);
+        const title = escapeHtml(`Aqui há outro caminho: trocar para o ${to.name}`);
+        return `<button type="button" class="m3d-fork" data-branch="${to.id}" title="${title}" aria-label="${title}">${FORK}<b>${current.n}/${line.branches.length}</b></button>`;
+      };
+      bar.innerHTML = `
+        ${nav(0, "Ir para o começo", "M5 5h2.500v14H5zM19 5v14l-10-7z", start)}
+        ${nav(line.marker - 1, "Voltar um passo", "M17 5v14L6 12z", start)}
+        <div class="m3d-steps">
+          ${start ? '<span class="m3d-marker" title="Você está aqui"></span>' : ""}
+          ${fork(0)}
+          ${line.steps.map((step, i) => {
+            const title = escapeHtml(`${i + 1}. ${step.label} · ${new Date(step.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`);
+            return `<button type="button" class="m3d-step${i >= line.marker ? " ahead" : ""}" data-go="${i + 1}" title="${title}" aria-label="${title}">${icon(step.kind)}</button>${i + 1 === line.marker ? '<span class="m3d-marker" title="Você está aqui"></span>' : ""}${fork(i + 1)}`;
+          }).join("")}
+          ${line.steps.length ? "" : "<p>Os passos do modelo aparecem aqui.</p>"}
+        </div>
+        ${nav(line.marker + 1, "Avançar um passo", "M7 5v14l11-7z", end)}
+        ${nav(line.steps.length, "Ir para o fim", "M16.500 5H19v14h-2.500zM5 5l10 7-10 7z", end)}
+        ${this.branching() ? `<button type="button" class="m3d-btn m3d-dock" data-dock="branches" title="Expandir o histórico: ramos de edição" aria-label="Ramos de edição">${FORK}</button>` : ""}`;
+      const steps = bar.querySelector(".m3d-steps");
+      steps.scrollLeft = scroll;
+      // O ponto em que se está fica à vista
+      const marker = steps.querySelector(".m3d-marker");
+      if (marker) {
+        const x = marker.offsetLeft - steps.offsetLeft;
+        if (x < steps.scrollLeft || x > steps.scrollLeft + steps.clientWidth - 8) steps.scrollLeft = x - steps.clientWidth / 2;
+      }
+    },
+
+    // Janela de ramos: uma linha por ramo, saindo do ponto em que se separou
+    renderBranches() {
+      const panel = this.root?.querySelector(".m3d-branches");
+      if (!panel) return;
+      if (!this.branching()) return panel.classList.add("docked");
+      const line = this.timeline();
+      this.syncBranch();
+      const list = line.branches.length ? line.branches : [{ id: "", name: "Ramo 1", ids: line.steps.map((s) => s.id) }];
+      const W = 36, H = 44;
+      const x = (col) => 26 + col * W, y = (row) => H / 2 + row * H;
+      // Cada ramo sai daquele, anterior a ele, com quem tem mais passos em comum
+      const rows = list.map((branch, i) => {
+        let parent = -1, start = 0;
+        for (let j = 0; j < i; j++) {
+          const k = shared(list[j].ids, branch.ids);
+          if (parent < 0 || k > start) [parent, start] = [j, k];
+        }
+        return { branch, parent, start };
+      });
+      const owner = (row, col) => { while (rows[row].parent >= 0 && col < rows[row].start) row = rows[row].parent; return row; };
+      let paths = "", nodes = "";
+      rows.forEach(({ branch, parent, start }, i) => {
+        const current = branch.id === line.branch || !line.branches.length;
+        const cls = current ? ' class="on"' : "";
+        if (parent >= 0 && start < branch.ids.length) {
+          const from = owner(parent, start - 1);
+          paths += `<path${cls} d="M${x(start - 1)} ${y(from)}C${x(start - 1)} ${y(i)} ${x(start - 1)} ${y(i)} ${x(start)} ${y(i)}"/>`;
+        }
+        if (branch.ids.length > start + 1) paths += `<path${cls} d="M${x(start)} ${y(i)}H${x(branch.ids.length - 1)}"/>`;
+        if (parent < 0) paths += `<path${cls} d="M${x(-1) + 14} ${y(i)}H${x(0)}"/>`;
+        branch.ids.slice(start).forEach((id, n) => {
+          const col = start + n, step = this.stepPool.get(id);
+          if (!step) return;
+          const here = col + 1 === line.marker && line.steps[col]?.id === id;
+          const title = escapeHtml(`${branch.name} · ${col + 1}. ${step.label}`);
+          nodes += `<button type="button" class="m3d-node${line.steps[col]?.id === id ? " on" : ""}${here ? " here" : ""}" style="left:${x(col) - 15}px; top:${y(i) - 15}px" data-branch="${branch.id}" data-at="${col + 1}" title="${title}" aria-label="${title}">${icon(step.kind)}</button>`;
+        });
+      });
+      const width = x(Math.max(0, ...list.map((r) => r.ids.length - 1))) + 26;
+      const scroll = panel.querySelector(".m3d-graph")?.scrollLeft || 0;
+      this.fillPanel("branches", "Ramos de edição", line.steps.length ? `
+        <div class="m3d-lanes">
+          <ul>${list.map((b) => {
+            const current = b.id === line.branch || !line.branches.length;
+            return `<li data-id="${b.id}"${current ? ' class="on"' : ""}>
+              <input class="m3d-field" type="text" maxlength="60" value="${escapeHtml(b.name)}" aria-label="Nome do ramo"${b.id ? "" : " disabled"}>
+              ${current ? '<span title="Ramo em uso">●</span>' : '<button type="button" class="m3d-btn" data-b="go" title="Ir para este ramo">Ir</button>'}
+              <button type="button" class="m3d-btn" data-b="remove" title="${line.branches.length ? "Excluir este ramo" : "Excluir: o desenho começa do zero"}" aria-label="Excluir ${escapeHtml(b.name)}">✕</button>
+            </li>`;
+          }).join("")}</ul>
+          <div class="m3d-graph">
+            <div style="width:${width}px; height:${list.length * H}px">
+              <svg width="${width}" height="${list.length * H}" aria-hidden="true">${paths}</svg>${nodes}
+            </div>
+          </div>
+        </div>
+        ${line.branches.length ? "" : "<p>Volte a um passo e faça algo diferente para abrir outro ramo.</p>"}` : "<p>Os ramos aparecem depois dos primeiros passos do modelo.</p>");
+      const graph = panel.querySelector(".m3d-graph");
+      if (graph) graph.scrollLeft = scroll;
+    },
+
+    bindBranches(panel) {
+      panel.addEventListener("click", (e) => {
+        const node = e.target.closest(".m3d-node");
+        const id = e.target.closest("li")?.dataset.id;
+        const action = e.target.closest("[data-b]")?.dataset.b;
+        if (node) {
+          if (node.dataset.branch) this.switchBranch(node.dataset.branch, Number(node.dataset.at));
+          else this.goToStep(Number(node.dataset.at));
+        } else if (action === "go") this.switchBranch(id);
+        else if (action === "remove") this.deleteBranch(id);
+      });
+      panel.addEventListener("change", (e) => {
+        const branch = this.timeline().branches.find((r) => r.id === e.target.closest("li")?.dataset.id);
+        if (!branch) return;
+        branch.name = e.target.value.trim() || `Ramo ${branch.n}`;
+        this.save();
+        this.refresh();
+      });
+      panel.addEventListener("keydown", (e) => { if (e.target.matches("input")) e.stopPropagation(); });
+    },
+
+    /* ---------------- versões do arquivo ---------------- */
+    versions() { return (this.model.versions ||= []); },
+
+    versionData() {
+      const { features, joints = [], folders = [], images = {} } = this.model;
+      return clone({ features, joints, folders, images });
+    },
+
+    // Há algo que a última versão não guarda?
+    unsaved() {
+      const last = this.versions().at(-1);
+      return !last || !same(last.data, this.versionData());
+    },
+
+    saveVersion(note = "", quiet = false) {
+      if (!this.unsaved()) {
+        if (!quiet) showToast(`Nada mudou desde a versão ${this.versions().at(-1).n}.`, "info");
+        return null;
+      }
+      const version = {
+        id: this.uid("v"), n: (this.versions().at(-1)?.n || 0) + 1, at: new Date().toISOString(),
+        note: note.trim(), milestone: false, thumb: this.view?.thumbnail?.() || "", data: this.versionData(),
+      };
+      this.versions().push(version);
+      this.save();
+      this.renderVersions();
+      if (!quiet) showToast(`Versão ${version.n} salva.`, "success");
+      return version;
+    },
+
+    // A versão escolhida vira o estado atual; o que havia antes fica guardado como outra versão
+    restoreVersion(id) {
+      const version = this.versions().find((v) => v.id === id);
+      if (!version) return;
+      this.closeSketch?.();
+      this.setTool(null);
+      this.saveVersion(`Antes de restaurar a versão ${version.n}`, true);
+      const data = clone(version.data);
+      this.selection = [];
+      this.childPath = null;
+      this.model.folders = data.folders;
+      this.model.images = data.images;
+      this.change((list) => {
+        list.splice(0, list.length, ...data.features);
+        this.model.joints = data.joints;
+      });
+      this.save();
+      this.refresh();
+      this.saveVersion(`Restaurada da versão ${version.n}`, true);
+      showToast(`Versão ${version.n} restaurada.`, "success");
+    },
+
+    // Abre a versão como um modelo à parte, sem mexer neste
+    openVersionCopy(id) {
+      const version = this.versions().find((v) => v.id === id);
+      if (!version) return;
+      const copy = clone(this.model);
+      delete copy.versions;
+      delete copy.timeline;
+      Object.assign(copy, clone(version.data), { model_id: this.uid("m"), name: this.freeName(`${this.model.name} (V${version.n})`) });
+      this.models.push(copy);
+      this.persist(copy);
+      this.openModel(copy.model_id);
+    },
+
+    // Janela de versões: abre, move e redimensiona como Peças e Propriedades
+    renderVersions() {
+      const chip = this.root?.querySelector(".m3d-version-n");
+      if (!chip) return;
+      const last = this.model.versions?.at(-1);
+      chip.textContent = last ? `V${last.n}` : "";
+      chip.hidden = !last;
+      const panel = this.root.querySelector(".m3d-history");
+      // O que estava sendo digitado sobrevive ao redesenho
+      const draft = panel.querySelector("form input");
+      const typed = draft && panel.dataset.model === this.model.model_id ? draft.value : "";
+      const focused = document.activeElement === draft;
+      panel.dataset.model = this.model.model_id;
+      const list = [...this.versions()].reverse();
+      this.fillPanel("history", "Versões", `
+        <form>
+          <input class="m3d-field" type="text" maxlength="2000" placeholder="O que mudou?" aria-label="Descrição da versão" value="${escapeHtml(typed)}">
+          <button type="submit" class="m3d-btn" title="Ctrl+S">Salvar versão</button>
+        </form>
+        <ol>${list.map((v, i) => `
+          <li data-id="${v.id}">
+            ${v.thumb ? `<img src="${v.thumb}" alt="">` : "<span></span>"}
+            <div>
+              <p><b>V${v.n}</b>${i === 0 ? " · mais recente" : ""} <small>${new Date(v.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</small></p>
+              <span class="m3d-note" data-text="${escapeHtml(v.note)}"><textarea class="m3d-field" rows="1" maxlength="2000" placeholder="Sem descrição" aria-label="Descrição da versão ${v.n}">${escapeHtml(v.note)}</textarea></span>
+              <div>
+                <button type="button" class="m3d-btn" data-v="star" aria-pressed="${v.milestone}" aria-label="Marco" title="${v.milestone ? "Tirar o marco" : "Marco: destaca as versões importantes"}"><svg width="14" height="14" viewBox="0 -0.8 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.94 6.26 6.56.8-4.85 4.6 1.27 6.72L12 17.1l-5.92 3.28 1.27-6.72-4.85-4.6 6.56-.8z"/></svg></button>
+                <button type="button" class="m3d-btn" data-v="restore" title="O estado atual é guardado antes">Restaurar</button>
+                <button type="button" class="m3d-btn" data-v="copy" title="Abre como outro modelo">Abrir cópia</button>
+              </div>
+            </div>
+          </li>`).join("")}</ol>
+        ${list.length ? "" : "<p>Nenhuma versão ainda. Salve uma para poder voltar a ela depois.</p>"}`);
+      if (focused) panel.querySelector("form input").focus();
+    },
+
+    bindVersions(panel) {
+      panel.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const input = panel.querySelector("form input"), note = input.value;
+        input.value = "";
+        if (!this.saveVersion(note)) input.value = note;
+      });
+      // Guarda a cada tecla, para um redesenho da janela não perder o que está sendo escrito
+      panel.addEventListener("input", (e) => {
+        const version = this.versions().find((v) => v.id === e.target.closest("li")?.dataset.id);
+        if (!version) return;
+        version.note = e.target.value;
+        e.target.parentElement.dataset.text = e.target.value;
+        this.save();
+      });
+      panel.addEventListener("click", (e) => {
+        const action = e.target.closest("[data-v]")?.dataset.v;
+        const id = e.target.closest("li")?.dataset.id;
+        if (action === "copy") this.openVersionCopy(id);
+        else if (action === "restore") this.restoreVersion(id);
+        else if (action === "star") {
+          const version = this.versions().find((v) => v.id === id);
+          version.milestone = !version.milestone;
+          this.save();
+          this.renderVersions();
+        }
+      });
+      // Os atalhos da cena não agem enquanto se digita na janela
+      panel.addEventListener("keydown", (e) => { if (e.target.matches("input, textarea") && !(e.ctrlKey || e.metaKey)) e.stopPropagation(); });
+    },
+
+    bindHistory(root) {
+      this.bindVersions(root.querySelector(".m3d-history"));
+      this.bindBranches(root.querySelector(".m3d-branches"));
+      this.syncBranching();
+      const bar = root.querySelector(".m3d-timeline");
+      // A roda do mouse sobre a barra corre os passos para os lados, sem dar zoom na cena
+      bar.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const steps = bar.querySelector(".m3d-steps");
+        if (steps) steps.scrollLeft += (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 33 : 1);
+      }, { passive: false });
+      bar.addEventListener("click", (e) => {
+        const to = e.target.closest(".m3d-fork");
+        if (to) return this.switchBranch(to.dataset.branch);
+        const go = e.target.closest("[data-go]");
+        if (go && !go.disabled) this.goToStep(Number(go.dataset.go));
+      });
+    },
+  });
+
+  // Ctrl+S salva uma versão do modelo aberto
+  document.addEventListener("keydown", (e) => {
+    const studio = window.Model3DStudio;
+    if (APP.activeTab !== "model3d" || !studio.root?.isConnected || studio.sketch) return;
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "s") return;
+    e.preventDefault();
+    e.stopPropagation();
+    studio.saveVersion();
+  }, true);
+})();

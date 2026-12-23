@@ -61,6 +61,20 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     });
   };
 
+  // Suspender o computador costuma derrubar a placa de vídeo. O three.js refaz tudo quando o
+  // contexto volta (falta só redesenhar); se não voltar em alguns segundos, o estúdio é avisado
+  let lost = false, lostTimer = null;
+  renderer.domElement.addEventListener("webglcontextlost", () => {
+    lost = true;
+    lostTimer = setTimeout(() => window.Model3DStudio.showSceneError("lost"), 3000);
+  });
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    lost = false;
+    clearTimeout(lostTimer);
+    window.Model3DStudio.clearSceneError();
+    render();
+  });
+
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.addEventListener("change", render);
   // Esquerdo gira, meio arrasta a vista (a roda dá zoom); o direito abre menus e, arrastando, seleciona
@@ -127,9 +141,15 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   const sketches = new Map();
   const sketchAt = () => {
     ray.params.Line.threshold = 1.5;
-    return ray.intersectObjects([...sketches.values()].filter((l) => l.visible), false)[0];
+    // recursivo: a área fechada (filha das linhas) também vale
+    return ray.intersectObjects([...sketches.values()].filter((l) => l.visible), true)[0];
   };
-  const partAt = (e) => (hitAt(e) || sketchAt())?.object.userData.id || null;
+  // O esboço ganha quando está na frente do sólido (ou desenhado sobre a face dele)
+  const partAt = (e) => {
+    const solid = hitAt(e), sketch = sketchAt();
+    const hit = sketch && (!solid || sketch.distance <= solid.distance + 0.01) ? sketch : solid;
+    return hit?.object.userData.id || null;
+  };
   // Ponto clicado (peça ou chão), com a face e o vértice vizinho para a régua
   const pointAt = (e) => {
     const hit = hitAt(e);
@@ -154,11 +174,11 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       if (d < best) { best = d; snapped = v.clone(); }
     }
     const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-    return { point: hit.point.toArray(), normal: normal.toArray(), snapped: snapped.toArray() };
+    return { id: hit.object.userData.id, point: hit.point.toArray(), normal: normal.toArray(), snapped: snapped.toArray() };
   };
   const still = (e) => down && !dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 5;
   renderer.domElement.addEventListener("pointerup", (e) => {
-    if (!still(e)) return;
+    if (!still(e) || imageGizmo?.axis) return;
     const id = partAt(e);
     // Imagem de referência: só quando não há peça na frente nem ferramenta aberta
     const image = !id && canBox() ? refImages.hitAt(e.clientX, e.clientY) : null;
@@ -183,8 +203,18 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     camera, el, canvas: renderer.domElement, enabled: canBox, onBox,
     objects: () => [...parts.children, ...sketches.values()].filter((o) => o.visible && o.userData.id),
   });
+  // Setas e anéis próprios das imagens de referência, para movê-las e girá-las em qualquer eixo
+  let imageGizmo = null;
+  if (gizmo) {
+    imageGizmo = new gizmo.constructor(camera, renderer.domElement);
+    imageGizmo.setMode("rotate");
+    imageGizmo.setRotationSnap(THREE.MathUtils.degToRad(5));
+    imageGizmo.addEventListener("change", render);
+    imageGizmo.addEventListener("dragging-changed", (e) => { dragging = !!e.value; controls.enabled = !e.value; });
+    scene.add(imageGizmo.getHelper());
+  }
   refImages = createRefImages({
-    scene, camera, el, canvas: renderer.domElement, render, ray, onEvent: onImage, snap: () => snapStep,
+    gizmo: imageGizmo, scene, camera, el, canvas: renderer.domElement, render, ray, onEvent: onImage, snap: () => snapStep,
     blocked: { tool: () => !canBox(), part: (e) => !!partAt(e) },
   });
   arrow = createArrow({ scene, camera, el, canvas: renderer.domElement, render });
@@ -272,6 +302,15 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     return { origin: new THREE.Vector3(...plane.position), x, y, z };
   };
 
+  // Sólido translúcido ainda não criado (prévia da extrusão); vermelho quando vai cortar
+  let ghost = null;
+  const dropGhost = () => {
+    if (!ghost) return;
+    scene.remove(ghost);
+    for (const part of [ghost, ghost.children[0]]) { part.geometry.dispose(); part.material.dispose(); }
+    ghost = null;
+  };
+
   // Prévia de um acabamento: a forma nova por cima e a original quase transparente (ainda clicável)
   let preview = null;
   const dropPreview = () => {
@@ -290,6 +329,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
   return {
     el,
+    lost: () => lost,
     setPreview(id, data) {
       dropPreview();
       const original = data && meshes.get(id);
@@ -313,6 +353,62 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       render();
     },
     setFrameHook(fn) { frameHook = fn; render(); },
+
+    setGhost(data, position, rotation, cut) {
+      dropGhost();
+      if (data) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
+        geometry.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
+        geometry.setIndex(new THREE.BufferAttribute(data.triangles, 1));
+        ghost = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: cut ? 0xf87171 : 0x818cf8, roughness: 0.55, transparent: true, opacity: 0.6, depthWrite: false, depthTest: !cut }));
+        const edges = new THREE.BufferGeometry();
+        edges.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
+        ghost.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: cut ? 0xfca5a5 : 0xc7d2fe, depthTest: !cut })));
+        ghost.position.fromArray(position);
+        ghost.rotation.set(...rotation.map(THREE.MathUtils.degToRad));
+        scene.add(ghost);
+      }
+      render();
+    },
+
+    // Para revolucionar: como um desenho neste plano gira em torno de cada eixo do mundo. Eixo no próprio
+    // plano é direto; o perpendicular exige erguer o desenho (standing) até o plano conter o eixo
+    revolveFrames(plane, canStand) {
+      const f = frame(plane);
+      return ["X", "Y", "Z"].map((name, i) => {
+        const axis = new THREE.Vector3().setComponent(i, 1);
+        const flat = { name, ex: f.x.toArray(), ey: f.y.toArray(), rotation: plane.rotation, standing: false };
+        if (Math.abs(axis.dot(f.x)) > 0.999) return { ...flat, local: "x" };
+        if (Math.abs(axis.dot(f.y)) > 0.999) return { ...flat, local: "y" };
+        if (!canStand || Math.abs(axis.dot(f.z)) < 0.999) return { ...flat, local: null };
+        const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.x, axis, f.x.clone().cross(axis)));
+        return { name, local: "y", ex: f.x.toArray(), ey: axis.toArray(), standing: true, rotation: [e.x, e.y, e.z].map((r) => round(THREE.MathUtils.radToDeg(r))) };
+      });
+    },
+
+    // De frente para o plano não dá para ver a altura: inclina a câmera em volta do ponto
+    tiltFrom(plane, point) {
+      const f = frame(plane);
+      const from = camera.position.clone(), target = controls.target.clone();
+      const view = from.clone().sub(target).normalize();
+      if (Math.abs(view.dot(f.z)) < 0.9) return;
+      const center = new THREE.Vector3(...point);
+      const way = f.z.clone().addScaledVector(f.y, -0.9).addScaledVector(f.x, 0.6).normalize();
+      const end = center.clone().addScaledVector(way, from.distanceTo(target));
+      const begin = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - begin) / 300);
+        camera.position.lerpVectors(from, end, t);
+        controls.target.lerpVectors(target, center, t);
+        controls.update();
+        render();
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    },
+    // Direção do alvo até a câmera: diz de que lado a cena está sendo vista
+    viewSide() { return camera.position.clone().sub(controls.target).toArray(); },
 
     // Ponto de uma peça (ou plano) dado nas coordenadas dele
     offsetPoint(plane, [u, v, w]) {
@@ -356,6 +452,18 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
     },
 
+    // Ponto do mundo nas coordenadas de um plano (projeção perpendicular)
+    planeCoords(plane, point) {
+      const f = frame(plane);
+      const d = new THREE.Vector3(...point).sub(f.origin);
+      return [d.dot(f.x), d.dot(f.y)];
+    },
+    worldScreen(point) {
+      const p = new THREE.Vector3(...point).project(camera);
+      const r = renderer.domElement.getBoundingClientRect();
+      return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
+    },
+
     // Vira a câmera de frente para o plano
     lookAtPlane(plane) {
       const f = frame(plane);
@@ -380,8 +488,19 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
     bounds: boundsOf,
 
+    // Miniatura da cena como está na tela, para a lista de versões
+    thumbnail() {
+      renderer.render(scene, camera);
+      const source = renderer.domElement;
+      const small = document.createElement("canvas");
+      small.width = 192;
+      small.height = Math.round((192 * source.height) / source.width) || 108;
+      small.getContext("2d").drawImage(source, 0, 0, small.width, small.height);
+      return small.toDataURL("image/png");
+    },
+
     // Desenho de um esboço salvo: pontos no plano dele, de dois em dois
-    setSketchLines(id, points) {
+    setSketchLines(id, points, areas = []) {
       let line = sketches.get(id);
       if (!line) {
         line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
@@ -391,6 +510,16 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       }
       line.geometry.dispose();
       line.geometry = new THREE.BufferGeometry().setFromPoints(points.map(([u, v]) => new THREE.Vector3(u, v, 0.1)));
+      // Preenchimento leve dos contornos fechados: mostra onde dá para clicar
+      let fill = line.children[0];
+      if (!fill) {
+        fill = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+        fill.userData.id = id;
+        line.add(fill);
+      }
+      fill.geometry.dispose();
+      fill.geometry = new THREE.ShapeGeometry(areas.map((area) => new THREE.Shape(area.map(([u, v]) => new THREE.Vector2(u, v)))));
+      fill.position.z = 0.05;
       render();
     },
     localAxis,
@@ -415,6 +544,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     setPeerMarks(items) { peerMarks.set(items); },
     setImages(items) { refImages.set(items); },
     selectImage(id) { refImages.select(id); },
+    handleImage(id, mode) { refImages.spatial(id, mode); },
     groundAt(x, y) { return refImages.groundAt(x, y); },
     // Ponto do chão no meio da tela
     viewCenter() {
@@ -550,6 +680,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         line.rotation.set(...feature.rotation.map(THREE.MathUtils.degToRad));
         line.visible = feature.visible !== false;
         line.material.color.set(selected ? 0xf59e0b : 0x38bdf8);
+        line.children[0].material.color.copy(line.material.color);
+        line.children[0].material.opacity = selected ? 0.22 : 0.1;
         return render();
       }
       const mesh = meshes.get(feature.id);
@@ -582,6 +714,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         scene.remove(line);
         line.geometry.dispose();
         line.material.dispose();
+        line.children[0]?.geometry.dispose();
+        line.children[0]?.material.dispose();
         sketches.delete(id);
       }
       for (const [id, mesh] of meshes) {
