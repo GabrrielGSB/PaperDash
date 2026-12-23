@@ -2146,6 +2146,7 @@ const BoardEditor = {
       showToast("A lousa está vazia. Adicione elementos antes de exportar.", "info");
       return;
     }
+    await window.ensureVendor?.("html2canvas");
     if (typeof window.html2canvas !== "function") {
       showToast("Biblioteca de exportação PNG indisponível (verifique a conexão).", "error");
       return;

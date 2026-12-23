@@ -398,6 +398,59 @@ const APP = {
   }
 };
 
+/* ---------------- módulos baixáveis ---------------- */
+// Baixado = existe o cache do módulo. Sem o service worker (ou antes dele separar os módulos),
+// tudo conta como baixado. Módulo já carregado continua utilizável até recarregar a página
+const ModuleState = {
+  removed: new Set(),
+  loaded: {
+    board: () => typeof BoardEditor !== "undefined",
+    kanban: () => typeof KanbanBoard !== "undefined",
+    pdf: () => typeof window.PDFViewer !== "undefined",
+    cpp: () => typeof window.CppStudio !== "undefined",
+    markdown: () => typeof window.MarkdownStudio !== "undefined",
+    latex: () => typeof window.LatexStudio !== "undefined",
+    spice: () => typeof window.SpiceStudio !== "undefined",
+    model3d: () => typeof window.Model3DStudio !== "undefined"
+  },
+  get manifest() { return window.PAPERDASH_MODULE_MANIFEST; },
+  async refresh() {
+    if (!("caches" in window) || !this.manifest) return;
+    const keys = await caches.keys();
+    this.removed.clear();
+    if (!keys.includes("paperdash-modules-managed")) return;
+    for (const module of this.manifest.modules) {
+      const own = keys.filter((k) => k.startsWith(`paperdash-module-${module.id}-v`));
+      if (!own.length) this.removed.add(module.id);
+    }
+  },
+  canOpen(id) { return !this.removed.has(id) || !!this.loaded[id]?.(); }
+};
+window.ModuleState = ModuleState;
+
+// Lousa e Quadro trabalham desde a abertura: são carregados antes dos dados, se estiverem baixados
+async function loadBootModules() {
+  const wanted = (ModuleState.manifest?.modules || []).filter((m) => m.boot && ModuleState.canOpen(m.id) && !ModuleState.loaded[m.id]());
+  const afterLoad = document.readyState === "complete";
+  await Promise.all(wanted.flatMap((m) => m.boot).map((src) => new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = false; // executa na ordem em que foi pedido
+    script.onload = resolve;
+    script.onerror = () => { console.warn("Não carregou:", src); resolve(); };
+    document.head.appendChild(script);
+  })));
+  if (afterLoad && wanted.some((m) => m.id === "board")) window.Collab?.init();
+}
+
+const VENDORS = { mermaid: "./vendor/mermaid/mermaid.min.js", html2canvas: "./vendor/html2canvas/html2canvas.min.js" };
+const vendorLoads = {};
+function ensureVendor(name) {
+  if (window[name]) return Promise.resolve();
+  return (vendorLoads[name] ||= loadScriptOnce(VENDORS[name]).catch(() => { delete vendorLoads[name]; }));
+}
+window.ensureVendor = ensureVendor;
+
 const MODULES = [
   {
     id: "overview",
@@ -482,6 +535,12 @@ const MODULES = [
     label: "Modelagem 3D",
     short: "3D",
     icon: `<path stroke="none" d="M12 12l8-4.5v9L12 21V12z" fill="currentColor" fill-opacity="0.3"/><path stroke="none" d="M12 3l8 4.5-8 4.5-8-4.5L12 3z" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9l8-4.5M12 12L4 7.5M12 12v9"/>`
+  },
+  {
+    id: "storage",
+    label: "Armazenamento",
+    short: "Espaço",
+    icon: `<path stroke="none" d="M4 6c0 1.7 3.6 3 8 3s8-1.300 8-3v12c0 1.700-3.600 3-8 3s-8-1.300-8-3V6z" fill="currentColor" fill-opacity="0.16"/><ellipse cx="12" cy="6" rx="8" ry="3" fill="currentColor" fill-opacity="0.28"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>`
   }
 ];
 
@@ -1159,6 +1218,7 @@ async function renderMermaidDiagram(containerId, code) {
   const el = document.getElementById(containerId);
   if (!el || !code) return;
 
+  await ensureVendor("mermaid");
   if (window.mermaid) {
     try {
       const isDark = document.documentElement.classList.contains("dark");
@@ -1656,7 +1716,7 @@ async function restoreBackupPayload(parsed, options = {}) {
   if (Array.isArray(parsed.board_assets) && parsed.board_assets.length) {
     for (const asset of parsed.board_assets) {
       if (!asset?.asset_id || !asset?.data_url) continue;
-      BoardEditor.assetCache.set(asset.asset_id, asset.data_url);
+      if (typeof BoardEditor !== "undefined") BoardEditor.assetCache.set(asset.asset_id, asset.data_url);
       if (DB.available) {
         await DB.saveBoardAsset({
           asset_id: asset.asset_id,
@@ -1748,7 +1808,7 @@ async function restoreBackupPayload(parsed, options = {}) {
     APP.currentPaper = parsed.paper_data;
     APP.currentUserState = parsed.user_state || defaultUserState(paperId);
     loadStopwatchFromCurrentContext();
-    await BoardEditor.loadForCurrentContext();
+    if (typeof BoardEditor !== "undefined") await BoardEditor.loadForCurrentContext();
     if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
     renderHeader();
     renderNavigation();
@@ -1783,7 +1843,7 @@ async function buildPaperBackupPayload(targetPaper = null) {
     user_state: userState || defaultUserState(paperId)
   };
 
-  let boardRec = BoardEditor.board?.board_id === boardId
+  let boardRec = typeof BoardEditor !== "undefined" && BoardEditor.board?.board_id === boardId
     ? BoardEditor.board
     : (APP.boardMemory[boardId] || null);
   if (!boardRec && DB.available) {
@@ -1829,7 +1889,7 @@ async function buildPaperBackupPayload(targetPaper = null) {
           console.warn("Aviso ao ler imagem para backup:", err);
         }
       }
-      const cachedUrl = BoardEditor.assetCache.get(assetId);
+      const cachedUrl = typeof BoardEditor !== "undefined" ? BoardEditor.assetCache.get(assetId) : null;
       if (assetRec?.data_url) {
         boardAssets.push(assetRec);
       } else if (cachedUrl) {
@@ -1993,7 +2053,7 @@ function setEmptyWorkspace() {
   APP.currentPaper = null;
   APP.currentUserState = null;
   localStorage.removeItem("paperdash-last-paper");
-  BoardEditor.loadForCurrentContext();
+  if (typeof BoardEditor !== "undefined") BoardEditor.loadForCurrentContext();
   if (typeof KanbanBoard !== "undefined") KanbanBoard.loadForCurrentContext();
   renderHeader();
   renderNavigation();
@@ -2158,7 +2218,7 @@ document.addEventListener("keydown", (e) => {
   if (Array.from(dialogs).some(el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden")) return;
 
   const hasPaper = !!APP.currentPaper;
-  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice", "model3d"];
+  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice", "model3d", "storage"];
   const tabs = getOrderedModules().filter(m => !isNavTabHidden(m.id) && (hasPaper || free.includes(m.id))).map(m => m.id);
   if (!tabs.length) return;
   e.preventDefault();
@@ -2167,6 +2227,10 @@ document.addEventListener("keydown", (e) => {
   switchTab(tabs[i < 0 ? 0 : (i + step + tabs.length) % tabs.length]);
 });
 
+function moduleNavClass(id) {
+  return ModuleState.canOpen(id) ? "" : "storage-nav-missing ";
+}
+
 function renderNavigation() {
   const desktop = document.getElementById("desktop-nav");
   const mobile = document.getElementById("mobile-nav");
@@ -2174,10 +2238,10 @@ function renderNavigation() {
   const visibleModules = getOrderedModules().filter(m => !isNavTabHidden(m.id));
 
   desktop.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "storage";
     const active = enabled && APP.activeTab === m.id;
     return `
-      <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
+      <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="${moduleNavClass(m.id)}relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
         <span class="nav-icon-3d" data-active="${active ? 'true' : 'false'}">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
         </span>
@@ -2187,7 +2251,7 @@ function renderNavigation() {
   }).join("");
 
   const MOBILE_NAV_MAX = 6;
-  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d";
+  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "storage";
   const useOverflow = visibleModules.length > MOBILE_NAV_MAX;
   const mainMods = useOverflow ? visibleModules.slice(0, MOBILE_NAV_MAX - 1) : visibleModules;
   const moreMods = useOverflow ? visibleModules.slice(MOBILE_NAV_MAX - 1) : [];
@@ -2195,7 +2259,7 @@ function renderNavigation() {
     const enabled = forceActive || isEnabled(m);
     const active = forceActive || (enabled && APP.activeTab === m.id);
     return `
-      <button onclick="${onclick}" class="flex flex-col items-center justify-center py-1 rounded-lg transition-all duration-200 ${active ? 'text-brand-600 dark:text-brand-400 font-semibold' : enabled ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-600'}">
+      <button onclick="${onclick}" class="${moduleNavClass(m.id)}flex flex-col items-center justify-center py-1 rounded-lg transition-all duration-200 ${active ? 'text-brand-600 dark:text-brand-400 font-semibold' : enabled ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-600'}">
         <span class="nav-icon-3d mb-0.5 !w-7 !h-7" data-active="${active ? 'true' : 'false'}">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
         </span>
@@ -2243,7 +2307,7 @@ function renderMobileMoreSheet(moreMods, isEnabled) {
           const enabled = isEnabled(m);
           const active = enabled && APP.activeTab === m.id;
           return `
-            <button onclick="toggleMobileMoreSheet(false);switchTab('${m.id}')" class="mobile-more-item ${active ? 'is-active' : ''} ${enabled ? '' : 'is-disabled'}">
+            <button onclick="toggleMobileMoreSheet(false);switchTab('${m.id}')" class="mobile-more-item ${moduleNavClass(m.id)}${active ? 'is-active' : ''} ${enabled ? '' : 'is-disabled'}">
               <span class="nav-icon-3d mb-0.5 !w-7 !h-7" data-active="${active ? 'true' : 'false'}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
               </span>
@@ -3174,9 +3238,9 @@ function initDesktopNavDrag() {
   document.addEventListener("pointercancel", (e) => finishNavDrag(e, false));
 }
 
-function switchTab(tabId) {
+function switchTab(tabId, evenHidden = false) {
   if (Date.now() < _navDragSuppressClickUntil) return;
-  if (isNavTabHidden(tabId)) {
+  if (!evenHidden && isNavTabHidden(tabId)) {
     showToast("Esta aba está oculta nas Configurações.", "info");
     return;
   }
@@ -3326,8 +3390,32 @@ function loadLatexStudioModule() {
   return APP._latexStudioLoadPromise;
 }
 
+function loadStorageModule() {
+  return (APP._storageLoadPromise ||= loadScriptOnce("./js/storage-manager.js").catch((e) => {
+    APP._storageLoadPromise = null;
+    showToast("Não foi possível abrir o Armazenamento.", "error");
+    throw e;
+  }));
+}
+
+function showMissingModule(main, id) {
+  loadStorageModule().then(() => { if (APP.activeTab === id && !ModuleState.canOpen(id)) window.PaperStorage.renderMissing(main, id); });
+}
+
 function renderActiveModule() {
   const main = document.getElementById("main-content");
+  if (!ModuleState.canOpen(APP.activeTab)) {
+    syncPdfLayout();
+    showMissingModule(main, APP.activeTab);
+    return;
+  }
+
+  if (APP.activeTab === "storage") {
+    syncPdfLayout();
+    if (window.PaperStorage) return window.PaperStorage.renderWorkspace();
+    loadStorageModule().then(() => { if (APP.activeTab === "storage") window.PaperStorage.renderWorkspace(); });
+    return;
+  }
   if (APP.activeTab === "pdf") {
     syncPdfLayout();
     return;
@@ -4063,7 +4151,7 @@ function setTheme(theme) {
   localStorage.setItem("paperdash-theme", theme);
   renderAppSettingsOptions();
   if (APP.currentPaper && APP.activeTab === "overview") postRenderOverview();
-  if (APP.activeTab === "board") BoardEditor.renderNodesAndSvg();
+  if (APP.activeTab === "board" && typeof BoardEditor !== "undefined") BoardEditor.renderNodesAndSvg();
 }
 
 function toggleTheme() {
@@ -4368,6 +4456,7 @@ function setBoardSnapStepFromSettings(rawValue, isTyping = false) {
     if (!isTyping) renderAppSettingsOptions();
     return;
   }
+  if (typeof BoardEditor === "undefined") return;
   const clamped = BoardEditor.setSnapStep(parsed);
   const label = document.getElementById("app-board-snap-label");
   if (label) label.textContent = `${clamped}px`;
@@ -4614,6 +4703,7 @@ function loadScriptOnce(src) {
 window.loadScriptOnce = loadScriptOnce;
 
 function loadPdfViewerModule() {
+  if (!ModuleState.canOpen("pdf")) return Promise.reject(new Error("O Leitor de PDF não está baixado."));
   if (typeof window.PDFViewer !== "undefined" && typeof window.pdfjsLib !== "undefined") {
     return Promise.resolve(window.PDFViewer);
   }
@@ -4716,7 +4806,8 @@ function syncPdfLayout(forceRender = false) {
   const resizer = document.getElementById("workspace-split-resizer");
   if (!main || !panel) return;
 
-  const isPdfTab = APP.activeTab === "pdf";
+  if (!ModuleState.canOpen("pdf")) APP.pdfSplitOpen = false;
+  const isPdfTab = APP.activeTab === "pdf" && ModuleState.canOpen("pdf");
   const isBoardTab = APP.activeTab === "board";
   const isMarkdownTab = APP.activeTab === "markdown";
   const isLatexTab = APP.activeTab === "latex";
@@ -4814,6 +4905,7 @@ function closePdfSplit() {
 
 async function jumpToPdfPage(pageNum) {
   const p = Math.max(1, parseInt(pageNum, 10) || 1);
+  if (!ModuleState.canOpen("pdf")) return switchTab("pdf");
   if (window.innerWidth >= 1024) {
     if (APP.activeTab !== "pdf") APP.pdfSplitOpen = true;
     syncPdfLayout();
@@ -4852,7 +4944,7 @@ async function loadPaperById(paperId) {
   loadStopwatchFromCurrentContext();
   localStorage.setItem("paperdash-last-paper", paperId);
   if (window.LibraryExplorer) LibraryExplorer.refresh();
-  await BoardEditor.loadForCurrentContext();
+  if (typeof BoardEditor !== "undefined") await BoardEditor.loadForCurrentContext();
   if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
   renderHeader();
   renderNavigation();
@@ -4871,6 +4963,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   applyHeaderActionsVisibility();
   bindSectionHighlightEvents();
   renderStopwatchDisplay();
+  // Proteção contra limpeza automática, pedida sozinha (quem concede é o navegador)
+  navigator.storage?.persisted?.().then((on) => on || navigator.storage.persist?.()).catch(() => {});
+  // Limpeza de dados pedida na página Armazenamento: antes de qualquer módulo abrir os dados
+  if (localStorage.getItem("paperdash-clear-pending")) await loadStorageModule().then(() => window.PaperStorage.runPendingClear()).catch(console.warn);
+  await ModuleState.refresh().catch(console.warn);
+  await loadBootModules();
   if (typeof MusicPlayer !== "undefined") MusicPlayer.init();
   bindDeepDiveImageShortcuts();
   if (isNavTabHidden(APP.activeTab)) {

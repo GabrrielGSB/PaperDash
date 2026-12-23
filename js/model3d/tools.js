@@ -342,6 +342,7 @@
       const meshes = this.view.snapshot(features.map((f) => f.id));
       if (!meshes.length) return showToast("Não há peças sólidas visíveis para enviar.", "info");
       if (isNavTabHidden("board")) return showToast("A Lousa está oculta nas Configurações.", "info");
+      if (typeof BoardEditor === "undefined") return showToast("Baixe a Lousa em Armazenamento para enviar o modelo.", "info");
       try {
         await BoardEditor.addModel3dNode({ meshes }, this.model.name);
         switchTab("board");

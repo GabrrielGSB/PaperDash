@@ -26,14 +26,11 @@
   <link rel="stylesheet" href="./vendor/katex/katex.min.css" />
   <script defer src="./vendor/katex/katex.min.js"></script>
 
-  <!-- Mermaid.js local -->
-  <script defer src="./vendor/mermaid/mermaid.min.js"></script>
+  <!-- Mermaid e html2canvas são carregados na primeira vez que forem usados (ensureVendor) -->
 
   <!-- PDF.js local -->
   <!-- PDF.js é carregado sob demanda (lazy loading) ao abrir o Leitor de PDF -->
 
-  <!-- html2canvas local (exportação da Lousa em PNG) -->
-  <script defer src="./vendor/html2canvas/html2canvas.min.js"></script>
 
   <!-- Marked & DOMPurify locais (renderização Markdown segura na Lousa) -->
   <script defer src="./vendor/marked/marked.min.js"></script>
@@ -237,7 +234,7 @@
         <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
         <div id="app-version-badge"
           class="sidebar-label px-3 pt-2 text-[11px] font-mono text-slate-600 dark:text-slate-300 select-none">
-          versão: 1.10
+          versão: 1.11
         </div>
       </div>
     </aside>
@@ -662,6 +659,7 @@
           <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Tema da página</div>
           <div id="app-theme-options" class="space-y-2.5"></div>
         </div>
+        <button type="button" class="storage-btn storage-wide" onclick="closeModal('app-settings-modal'); switchTab('storage', true)">Armazenamento e módulos →</button>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Cronômetro e
               alarme</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -1773,33 +1771,14 @@
 
   <!-- ==================== SCRIPTS MODULARES ==================== -->
   <script defer src="./js/tutorial-data.js"></script>
+  <script defer src="./js/module-manifest.js"></script>
   <script defer src="./js/app.js"></script>
   <script defer src="./js/library-explorer.js"></script>
   <script defer src="./js/typing-rise.js"></script>
   <script defer src="./js/study-modules.js"></script>
-  <script defer src="./js/board-editor.js"></script>
-  <script defer src="./js/board-editor/board-cpp-defs.js"></script>
-  <script defer src="./js/board-editor/board-cpp-render.js"></script>
-  <script defer src="./js/board-editor/board-cpp-eval.js"></script>
-  <script defer src="./js/board-editor/board-cpp-runner.js"></script>
-  <script defer src="./js/board-editor/board-cpp-menus.js"></script>
-  <script defer src="./js/board-editor/board-cpp-vector.js"></script>
-  <script defer src="./js/board-editor/board-cpp-loop-blocks.js"></script>
-  <script defer src="./js/board-editor/board-cpp-math.js"></script>
-  <script defer src="./js/board-editor/board-cpp-ternary.js"></script>
-  <script defer src="./js/board-editor/board-cpp-map.js"></script>
-  <script defer src="./js/board-editor/board-cpp-set.js"></script>
-  <script defer src="./js/board-editor/board-cpp-adapter.js"></script>
-  <script defer src="./js/board-editor/board-custom-shapes.js"></script>
-  <script defer src="./js/board-editor/board-cad.js"></script>
-  <script defer src="./js/board-editor/board-radial-menu.js"></script>
-  <script defer src="./js/board-editor/board-radial-editor.js"></script>
-  <script defer src="./js/board-editor/board-arrows.js"></script>
-  <script defer src="./js/board-editor/board-clipboard.js"></script>
-  <script defer src="./js/board-editor/board-model3d.js"></script>
-  <script defer src="./js/collab.js"></script>
+  <!-- Lousa e Quadro são carregados pelo app.js, e só se estiverem baixados -->
   <script defer src="./js/model3d/collab3d.js"></script>
-  <script defer src="./js/kanban-board.js"></script>
+  <script defer src="./js/radial-sectors.js"></script>
   <script defer src="./js/gdrive-sync.js"></script>
   <script defer src="./js/folder-sync.js"></script>
   <script defer src="./js/music-player.js"></script>

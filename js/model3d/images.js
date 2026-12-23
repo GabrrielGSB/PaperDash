@@ -1,5 +1,17 @@
 // Imagens de referência: arquivos no gerenciador (com pastas) e onde cada modelo as coloca.
 (() => {
+  // Sem a Lousa baixada, a imagem é guardada como veio
+  const readImage = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error("imagem inválida"));
+      image.onload = () => resolve({ dataUrl: reader.result, width: image.naturalWidth, height: image.naturalHeight });
+      image.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
   const KEY = "paperdash-m3d-images";
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (_) { return []; } };
   const cache = new Map(); // id → data URL
@@ -25,7 +37,7 @@
       for (const file of files) {
         if (!file.type?.startsWith("image/")) continue;
         try {
-          const { dataUrl, width, height } = await BoardEditor.readAndNormalizeImage(file);
+          const { dataUrl, width, height } = typeof BoardEditor !== "undefined" ? await BoardEditor.readAndNormalizeImage(file) : await readImage(file);
           const id = this.uid("m3dimg");
           cache.set(id, dataUrl);
           if (DB.available) await DB.saveBoardAsset({ asset_id: id, data_url: dataUrl, mime: file.type, created_at: new Date().toISOString() });

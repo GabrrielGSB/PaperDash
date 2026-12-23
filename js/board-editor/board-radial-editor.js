@@ -30,7 +30,7 @@
       // Largura mínima e máxima (movimento horizontal) do menu lateral de ícones
       sidebarMinW: 150,
       sidebarMaxW: 360,
-      sidebarDefaultW: 210
+      sidebarDefaultW: 150 // abre na largura mínima
     },
 
     _adapter: null,

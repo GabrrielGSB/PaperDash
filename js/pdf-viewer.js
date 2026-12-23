@@ -3541,6 +3541,7 @@ Object.assign(PDFViewer, {
   LINK_TYPES: { kanban: "Cartão do Quadro", board: "Bloco da Lousa", markdown: "Markdown", latex: "LaTeX" },
 
   async listLinkTargets(type) {
+    if ((type === "kanban" && typeof KanbanBoard === "undefined") || (type === "board" && typeof BoardEditor === "undefined") || !ModuleState.canOpen(type)) return [];
     if (type === "kanban") {
       const ctx = KanbanBoard.getKanbanId();
       const rec = (KanbanBoard.kanban?.kanban_id === ctx ? KanbanBoard.kanban : APP.kanbanMemory[ctx]) || (DB.available ? await DB.getKanban(ctx) : null);
@@ -3670,6 +3671,8 @@ Object.assign(PDFViewer, {
     const t = link.target || {};
     const gone = () => showToast("O destino deste link não existe mais.", "info");
     try {
+      // Módulo do destino não baixado: a aba dele oferece o download
+      if (!ModuleState.canOpen(t.type)) return switchTab(t.type);
       if (t.type === "kanban" || t.type === "board") {
         const ctx = t.type === "kanban" ? KanbanBoard.getKanbanId() : BoardEditor.getBoardId();
         if (t.ctx !== ctx) return showToast("Este link aponta para o quadro de outro artigo.", "info");

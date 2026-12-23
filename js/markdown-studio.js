@@ -1267,6 +1267,7 @@ console.log(saudacao("Pesquisador"));
     },
 
     async renderMermaidIntoBox(box, graphDef) {
+      await window.ensureVendor?.("mermaid");
       if (!window.mermaid) {
         box.innerHTML = `<div class="text-xs text-amber-600 dark:text-amber-400">Mermaid não carregado.</div>`;
         return;
@@ -1829,6 +1830,7 @@ ${rendered}
     async exportPdf() {
       const doc = this.getActiveDoc();
       if (!doc) return;
+      await Promise.all([window.ensureVendor?.("html2canvas"), window.ensureVendor?.("mermaid")]);
       if (typeof window.html2canvas !== "function") {
         if (typeof showToast === "function") showToast("Biblioteca de exportação PDF não carregada.", "error");
         return;
