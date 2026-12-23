@@ -125,6 +125,10 @@ const PDFViewer = {
       next
         ? (APP.pdfMarkTool === "laser"
           ? "Caneta laser ativada — o traço some gradualmente após desenhar."
+          : APP.pdfMarkTool === "select"
+            ? "Modo de seleção — clique num desenho para mover ou redimensionar."
+          : APP.pdfMarkTool === "link"
+            ? "Modo de link — clique num ponto da página para criar um link."
           : APP.pdfMarkTool === "draw"
             ? "Modo mão livre ativado — desenhe sobre o PDF (duplo clique no centro para sair)."
             : "Modo de marcação ativado — selecione um trecho para grifar (duplo clique no centro para sair).")
@@ -134,7 +138,7 @@ const PDFViewer = {
   },
 
   setMarkTool(tool) {
-    if (tool !== "text" && tool !== "draw" && tool !== "laser") return;
+    if (tool !== "text" && tool !== "draw" && tool !== "laser" && tool !== "select" && tool !== "link") return;
     APP.pdfMarkTool = tool;
     APP.pendingPdfSelection = null;
     this.activeStroke = null;
@@ -377,12 +381,52 @@ const PDFViewer = {
       return list.map((item, idx) => ({ ...item, angle: -Math.PI / 2 + idx * step }));
     }
 
+    if (this.contextMenuPage === "shapes") {
+      const list = [
+        { id: "shape_rect", label: "Quadrado / retângulo (Shift: proporção igual)", active: this.activeShape === "rect", icon: `<rect x="4" y="5" width="16" height="14" rx="1.5"/>` },
+        { id: "shape_circle", label: "Círculo / elipse (Shift: círculo exato)", active: this.activeShape === "circle", icon: `<circle cx="12" cy="12" r="8.5"/>` },
+        { id: "shape_arrow", label: "Seta (Shift: ângulos de 45°)", active: this.activeShape === "arrow", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>` },
+        ...Object.entries(this.HIGHLIGHT_COLORS).map(([k, cfg]) => ({
+          id: `color_${k}`,
+          label: `Cor: ${cfg.label}`,
+          swatch: cfg.swatch,
+          active: APP.pdfHighlightColor === k
+        })),
+        {
+          id: "undo",
+          label: "Desfazer",
+          disabled: !hasStrokes,
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l4-4M3 10l4 4"/>`
+        }
+      ];
+      const step = (Math.PI * 2) / list.length;
+      return list.map((item, idx) => ({ ...item, angle: -Math.PI / 2 + idx * step }));
+    }
+
     const rootList = [
       {
         id: "draw",
         label: "Mão livre",
-        active: APP.pdfMarkTool === "draw",
+        active: APP.pdfMarkTool === "draw" && !this.activeShape,
         icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>`
+      },
+      {
+        id: "shapes",
+        label: "Formas",
+        active: APP.pdfMarkTool === "draw" && !!this.activeShape,
+        icon: `<rect x="3" y="3" width="9" height="9" rx="1"/><circle cx="16" cy="16" r="5"/>`
+      },
+      {
+        id: "select",
+        label: "Seleção (mover e redimensionar)",
+        active: APP.pdfMarkTool === "select",
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 3l14 8-6.2 1.6L9.5 19 5 3z"/>`
+      },
+      {
+        id: "link",
+        label: "Criar link",
+        active: APP.pdfMarkTool === "link",
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M13.8 10.2a4 4 0 00-5.6 0l-4 4a4 4 0 105.6 5.6l1.1-1.1m-.7-4.9a4 4 0 005.6 0l4-4a4 4 0 00-5.6-5.6l-1.1 1.1"/>`
       },
       {
         id: "laser",
@@ -415,7 +459,7 @@ const PDFViewer = {
 
   handleContextMenuItemClick(itemId) {
     if (itemId === "hub") {
-      if (this.contextMenuPage === "draw") {
+      if (this.contextMenuPage !== "root") {
         this.contextMenuPage = "root";
         this.contextMenuHoverId = null;
         this.renderPdfContextMenu();
@@ -424,11 +468,36 @@ const PDFViewer = {
       }
       return;
     }
+    if (itemId === "shapes") {
+      this.activeShape = this.activeShape || "rect";
+      this.setMarkTool("draw");
+      this.contextMenuPage = "shapes";
+      this.contextMenuHoverId = null;
+      this.renderPdfContextMenu();
+      return;
+    }
+    if (itemId && itemId.startsWith("shape_")) {
+      this.activeShape = itemId.slice(6);
+      this.setMarkTool("draw");
+      this.closePdfContextMenu();
+      return;
+    }
     if (itemId === "draw") {
+      this.activeShape = null;
       this.setMarkTool("draw");
       this.contextMenuPage = "draw";
       this.contextMenuHoverId = null;
       this.renderPdfContextMenu();
+      return;
+    }
+    if (itemId === "select") {
+      this.setMarkTool("select");
+      this.closePdfContextMenu();
+      return;
+    }
+    if (itemId === "link") {
+      this.setMarkTool("link");
+      this.closePdfContextMenu();
       return;
     }
     if (itemId === "laser") {
@@ -475,7 +544,7 @@ const PDFViewer = {
     if (cap) {
       let text = "";
       if (hoverId === "hub") {
-        text = this.contextMenuPage === "draw" ? "Voltar" : "Fechar menu";
+        text = this.contextMenuPage !== "root" ? "Voltar" : "Fechar menu";
       } else if (hoverId) {
         const match = this.getContextMenuItems().find(i => i.id === hoverId);
         text = match?.label || "";
@@ -533,7 +602,7 @@ const PDFViewer = {
     const items = this.getContextMenuItems();
     const radius = 78;
     const hoverShift = 8;
-    const isSub = this.contextMenuPage === "draw";
+    const isSub = this.contextMenuPage !== "root";
     const hubIcon = isSub
       ? `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M15.5 19l-7-7 7-7v14z"/></svg>`
       : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
@@ -581,13 +650,144 @@ const PDFViewer = {
     }
   },
 
+  // Seleção: move e redimensiona desenhos e formas (os grifos de texto ficam presos ao texto).
+  selectedStrokeId: null,
+
+  getStrokeById(id) {
+    return (APP.currentPdfAnnotations || []).find(a => a.id === id && a.kind === "stroke") || null;
+  },
+
+  getStrokeBounds(points) {
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  },
+
+  hitTestStroke(pageNum, px, py, wr) {
+    const strokes = (APP.currentPdfAnnotations || []).filter(a => a.kind === "stroke" && a.page === pageNum).reverse();
+    const near = strokes.find(st => {
+      const tol = Math.max(10, (st.width || 14) * (APP.pdfZoom || 1) / 2 + 6);
+      return st.points.some((p, i) => {
+        const q = st.points[i + 1] || p;
+        const ax = p[0] * wr.width, ay = p[1] * wr.height;
+        const dx = q[0] * wr.width - ax, dy = q[1] * wr.height - ay;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(px - ax - t * dx, py - ay - t * dy) <= tol;
+      });
+    });
+    if (near) return near;
+    // Clique dentro de um retângulo ou elipse também seleciona
+    return strokes.find(st => {
+      if (st.shape !== "rect" && st.shape !== "circle") return false;
+      const b = this.getStrokeBounds(st.points);
+      const x = px / wr.width, y = py / wr.height;
+      return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+    }) || null;
+  },
+
+  renderSelectionBox(wrap) {
+    if (!wrap) return;
+    wrap.querySelector(":scope > .pdf-select-box")?.remove();
+    const st = APP.pdfMarkMode && APP.pdfMarkTool === "select" ? this.getStrokeById(this.selectedStrokeId) : null;
+    if (!st || st.page !== parseInt(wrap.dataset.page, 10)) return;
+    const b = this.getStrokeBounds(st.points);
+    const box = document.createElement("div");
+    box.className = "pdf-select-box";
+    box.style.cssText = `left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%`;
+    box.innerHTML = ["nw", "ne", "sw", "se"].map(c => `<span class="pdf-select-handle" data-corner="${c}"></span>`).join("")
+      + `<button type="button" class="pdf-select-delete" title="Excluir (Delete)" aria-label="Excluir">×</button>`;
+    wrap.appendChild(box);
+  },
+
+  selectStroke(id) {
+    this.selectedStrokeId = id;
+    document.querySelectorAll("#pdf-viewport .pdf-page-wrap").forEach(w => this.renderSelectionBox(w));
+  },
+
+  async deleteSelectedStroke() {
+    const st = this.getStrokeById(this.selectedStrokeId);
+    if (!st) return;
+    APP.currentPdfAnnotations.splice(APP.currentPdfAnnotations.indexOf(st), 1);
+    this.selectStroke(null);
+    await this.persistCurrentPdfAnnotations();
+    this.renderPageDraws(st.page);
+    this.renderToolbar();
+  },
+
+  bindStrokeSelection(vp) {
+    let drag = null;
+    vp.addEventListener("pointerdown", (e) => {
+      if (!APP.pdfMarkMode || APP.pdfMarkTool !== "select" || !this.pdfDoc) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      const wrap = e.target.closest(".pdf-page-wrap");
+      if (!wrap) return;
+      e.preventDefault();
+      if (e.target.closest(".pdf-select-delete")) { this.deleteSelectedStroke(); return; }
+      const wr = wrap.getBoundingClientRect();
+      const pageNum = parseInt(wrap.dataset.page, 10);
+      const corner = e.target.closest(".pdf-select-handle")?.dataset.corner || null;
+      const st = corner
+        ? this.getStrokeById(this.selectedStrokeId)
+        : this.hitTestStroke(pageNum, e.clientX - wr.left, e.clientY - wr.top, wr);
+      this.selectStroke(st?.id || null);
+      if (!st) return;
+      try { wrap.setPointerCapture(e.pointerId); } catch (_) { }
+      drag = { pointerId: e.pointerId, st, wrap, wr, corner, x: e.clientX, y: e.clientY, orig: st.points, box: this.getStrokeBounds(st.points), moved: false };
+    });
+
+    vp.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const { box, wr, corner } = drag;
+      let dx = (e.clientX - drag.x) / wr.width, dy = (e.clientY - drag.y) / wr.height;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 3) return;
+      drag.moved = true;
+      let map;
+      if (corner) {
+        const west = corner.includes("w"), north = corner.includes("n");
+        const ax = west ? box.x + box.w : box.x, ay = north ? box.y + box.h : box.y;
+        const cx = west ? box.x : box.x + box.w, cy = north ? box.y : box.y + box.h;
+        const clamp = v => Math.min(1, Math.max(0, v));
+        let sx = box.w > 0.002 ? Math.max(0.05, (clamp(cx + dx) - ax) / (cx - ax)) : 1;
+        let sy = box.h > 0.002 ? Math.max(0.05, (clamp(cy + dy) - ay) / (cy - ay)) : 1;
+        if (e.shiftKey) sx = sy = Math.min(sx, sy);
+        map = ([x, y]) => [ax + (x - ax) * sx, ay + (y - ay) * sy];
+      } else {
+        dx = Math.min(1 - box.x - box.w, Math.max(-box.x, dx));
+        dy = Math.min(1 - box.y - box.h, Math.max(-box.y, dy));
+        map = ([x, y]) => [x + dx, y + dy];
+      }
+      drag.st.points = drag.orig.map(p => map(p).map(v => +v.toFixed(4)));
+      this.renderPageDraws(drag.st.page);
+    });
+
+    const end = async (e) => {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const { moved } = drag;
+      drag = null;
+      if (!moved) return;
+      this.lastStrokeFinishTime = performance.now();
+      await this.persistCurrentPdfAnnotations();
+      this.renderToolbar();
+    };
+    vp.addEventListener("pointerup", end);
+    vp.addEventListener("pointercancel", end);
+
+    document.addEventListener("keydown", (e) => {
+      if (!this.selectedStrokeId || !this.isPanelVisible()) return;
+      if (e.target.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      if (e.key === "Escape") this.selectStroke(null);
+      else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); this.deleteSelectedStroke(); }
+    });
+  },
+
   syncDrawLayersInteractive() {
     const vp = document.getElementById("pdf-viewport");
     if (!vp) return;
-    const isDraw = !!(APP.pdfMarkMode && (APP.pdfMarkTool === "draw" || APP.pdfMarkTool === "laser"));
+    const isDraw = !!(APP.pdfMarkMode && (APP.pdfMarkTool === "draw" || APP.pdfMarkTool === "laser" || APP.pdfMarkTool === "link"));
     vp.querySelectorAll(".pdf-draw-layer").forEach(svg => {
-      svg.setAttribute("data-drawing", isDraw ? "true" : "false");
+      svg.setAttribute("data-drawing", APP.pdfMarkMode && APP.pdfMarkTool === "select" ? "select" : isDraw ? "true" : "false");
     });
+    this.selectStroke(APP.pdfMarkMode && APP.pdfMarkTool === "select" ? this.selectedStrokeId : null);
   },
 
   renderSelectionPopover() {
@@ -661,6 +861,13 @@ const PDFViewer = {
     let top = rect.top - popH - 44;
     if (top < 12) {
       top = Math.min(window.innerHeight - popH - 12, rect.bottom + 44);
+    }
+
+    // posição escolhida arrastando a barra (relativa à seleção, como na Trilha de Seções)
+    const savedOff = getSecPopoverOffset("paperdash-pdf-popover-offset");
+    if (savedOff) {
+      left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.right + savedOff.dx));
+      top = Math.max(12, Math.min(window.innerHeight - popH - 12, rect.top + savedOff.dy));
     }
 
     pop.style.left = `${Math.round(left)}px`;
@@ -892,6 +1099,81 @@ const PDFViewer = {
       if (firstLaser) svg.insertBefore(path, firstLaser);
       else svg.appendChild(path);
     });
+    this.renderSelectionBox(svg.closest(".pdf-page-wrap"));
+  },
+
+  // Miniatura do desenho para o painel de marcações. Traços encostados (ex.: seta feita em duas
+  // vezes) aparecem juntos, com o traço do item em destaque e os vizinhos mais apagados.
+  strokePreviewSvg(ann) {
+    if (!ann.points?.length) return "";
+    const wrap = document.querySelector(`#pdf-viewport .pdf-page-wrap[data-page="${Number(ann.page)}"]`);
+    const zoom = APP.pdfZoom || 1;
+    const W = wrap?.clientWidth ? wrap.clientWidth / zoom : 612;
+    const H = wrap?.clientHeight ? wrap.clientHeight / zoom : 792;
+    const boxOf = st => {
+      const xs = st.points.map(pt => Number(pt[0]) * W);
+      const ys = st.points.map(pt => Number(pt[1]) * H);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    };
+    let others = (APP.currentPdfAnnotations || [])
+      .filter(a => a.kind === "stroke" && a.page === ann.page && a.id !== ann.id && a.points?.length)
+      .map(st => ({ st, box: boxOf(st) }));
+    const box = boxOf(ann);
+    const group = [ann];
+    for (let grew = true; grew;) {
+      grew = false;
+      others = others.filter(o => {
+        const [x0, y0, x1, y1] = o.box;
+        if (x0 > box[2] + 6 || x1 < box[0] - 6 || y0 > box[3] + 6 || y1 < box[1] - 6) return true;
+        box[0] = Math.min(box[0], x0); box[1] = Math.min(box[1], y0);
+        box[2] = Math.max(box[2], x1); box[3] = Math.max(box[3], y1);
+        group.unshift(o.st);
+        grew = true;
+        return false;
+      });
+    }
+    // tamanho mínimo para um ponto ou traço curto não virar um borrão enorme
+    const w = Math.max(box[2] - box[0] + 14, 60);
+    const h = Math.max(box[3] - box[1] + 14, 30);
+    const x = (box[0] + box[2]) / 2 - w / 2;
+    const y = (box[1] + box[3]) / 2 - h / 2;
+    const paths = group.map(st => {
+      const cfg = this.HIGHLIGHT_COLORS[st.color] || this.HIGHLIGHT_COLORS.yellow;
+      const isPen = st.style === "pen";
+      return `<path d="${escapeHtml(this.buildSmoothSvgPath(st.points))}" transform="scale(${W} ${H})" fill="none" stroke="${isPen ? cfg.strokePen : cfg.strokeHi}" stroke-width="${isPen ? 2 : 6}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity="${st === ann ? 1 : 0.45}"/>`;
+    }).join("");
+    return `<svg class="pdf-annot-preview" viewBox="${x} ${y} ${w} ${h}" preserveAspectRatio="xMidYMid meet" aria-label="Desenho">${paths}</svg>`;
+  },
+
+  // Formas: viram pontos de um traço comum, então salvar, apagar, desfazer e o painel já funcionam.
+  // Cada vértice é repetido para os cantos saírem retos no suavizador dos traços.
+  activeShape: null,
+
+  buildShapePoints(shape, start, end, wr, keepRatio) {
+    const ax = start[0] * wr.width, ay = start[1] * wr.height;
+    let bx = end[0] * wr.width, by = end[1] * wr.height;
+    if (keepRatio && shape === "arrow") {
+      const len = Math.hypot(bx - ax, by - ay);
+      const ang = Math.round(Math.atan2(by - ay, bx - ax) / (Math.PI / 4)) * (Math.PI / 4);
+      bx = ax + len * Math.cos(ang); by = ay + len * Math.sin(ang);
+    } else if (keepRatio) {
+      const side = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+      bx = ax + side * Math.sign(bx - ax || 1); by = ay + side * Math.sign(by - ay || 1);
+    }
+    let pts;
+    if (shape === "rect") {
+      pts = [[ax, ay], [bx, ay], [bx, by], [ax, by], [ax, ay]].flatMap(v => [v, v]);
+    } else if (shape === "circle") {
+      const cx = (ax + bx) / 2, cy = (ay + by) / 2, rx = Math.abs(bx - ax) / 2, ry = Math.abs(by - ay) / 2;
+      pts = Array.from({ length: 49 }, (_, i) => [cx + rx * Math.cos(i / 48 * Math.PI * 2), cy + ry * Math.sin(i / 48 * Math.PI * 2)]);
+    } else {
+      const len = Math.hypot(bx - ax, by - ay);
+      const head = Math.min(16, len * 0.35);
+      const ang = Math.atan2(by - ay, bx - ax);
+      const wing = turn => [bx - head * Math.cos(ang + turn), by - head * Math.sin(ang + turn)];
+      pts = [[ax, ay], [bx, by], wing(0.5), [bx, by], wing(-0.5)].flatMap(v => [v, v]);
+    }
+    return pts.map(([x, y]) => [+(x / wr.width).toFixed(4), +(y / wr.height).toFixed(4)]);
   },
 
   cancelActiveStroke() {
@@ -906,6 +1188,28 @@ const PDFViewer = {
     }
   },
 
+  strokeRedoStack: [],
+
+  // Identifica o estado das marcações, para o refazer só valer logo depois de um desfazer
+  getAnnotationsSignature() {
+    return `${this.getPdfKey()}|${(APP.currentPdfAnnotations || []).map(a => a.id).join(",")}`;
+  },
+
+  async redoStroke() {
+    const next = this.strokeRedoStack.pop();
+    if (!next) return;
+    if (next.expected !== this.getAnnotationsSignature()) {
+      this.strokeRedoStack = [];
+      return;
+    }
+    APP.currentPdfAnnotations.push(next.item);
+    await this.persistCurrentPdfAnnotations();
+    this.renderPageDraws(next.item.page);
+    this.renderToolbar();
+    this.renderPdfContextMenu();
+    showToast("Traço refeito.", "info");
+  },
+
   async undoLastStroke() {
     const list = APP.currentPdfAnnotations || [];
     let lastIdx = -1;
@@ -914,7 +1218,8 @@ const PDFViewer = {
     }
     if (lastIdx < 0) return;
     const page = list[lastIdx].page;
-    list.splice(lastIdx, 1);
+    const [removed] = list.splice(lastIdx, 1);
+    this.strokeRedoStack.push({ item: removed, expected: this.getAnnotationsSignature() });
     await this.persistCurrentPdfAnnotations();
     this.renderPageDraws(page);
     this.renderPageHighlights(page);
@@ -930,6 +1235,7 @@ const PDFViewer = {
 
     const list = (APP.currentPdfAnnotations || []).filter(h => h.page === pageNum);
     layer.innerHTML = "";
+    this.renderPageLinks(layer.closest(".pdf-page-wrap"), pageNum);
     if (!list.length) return;
 
     const frag = document.createDocumentFragment();
@@ -1698,7 +2004,7 @@ const PDFViewer = {
     drawSvg.setAttribute("class", "pdf-draw-layer");
     drawSvg.setAttribute("viewBox", "0 0 1 1");
     drawSvg.setAttribute("preserveAspectRatio", "none");
-    drawSvg.setAttribute("data-drawing", (APP.pdfMarkMode && (APP.pdfMarkTool === "draw" || APP.pdfMarkTool === "laser")) ? "true" : "false");
+    drawSvg.setAttribute("data-drawing", !APP.pdfMarkMode || APP.pdfMarkTool === "text" ? "false" : APP.pdfMarkTool === "select" ? "select" : "true");
 
     const textLayerDiv = document.createElement("div");
     textLayerDiv.className = "textLayer";
@@ -1996,6 +2302,11 @@ const PDFViewer = {
     const vp = document.getElementById("pdf-viewport");
     if (!vp) return;
     this.gesturesBound = true;
+
+    bindDraggableSelectionPopover(document.getElementById("pdf-selection-popover"), (left, top) => {
+      const rect = APP.pendingPdfSelection?.anchorRect;
+      if (rect) saveSecPopoverOffset(left - rect.right, top - rect.top, "paperdash-pdf-popover-offset");
+    });
 
     vp.addEventListener("scroll", () => {
       this.closePdfContextMenu();
@@ -2322,7 +2633,15 @@ const PDFViewer = {
         }
       }
 
+      const shape = !isLaser && this.activeShape ? this.activeShape : null;
+      if (shape && ctx) {
+        const cfg = this.HIGHLIGHT_COLORS[APP.pdfHighlightColor] || this.HIGHLIGHT_COLORS.yellow;
+        ctx.strokeStyle = cfg.strokePen;
+        ctx.lineWidth = this.getDrawStrokeWidth("pen") * (APP.pdfZoom || 1);
+      }
+
       this.activeStroke = {
+        shape,
         pointerId: e.pointerId,
         page: pageNum,
         svg,
@@ -2383,6 +2702,19 @@ const PDFViewer = {
       const wr = st.rect;
       if (!wr || wr.width <= 0 || wr.height <= 0) return;
 
+      if (st.shape) {
+        st.maxDistPx = Math.max(st.maxDistPx, Math.hypot(e.clientX - st.startClient.x, e.clientY - st.startClient.y));
+        const end = [Math.min(1, Math.max(0, (e.clientX - wr.left) / wr.width)), Math.min(1, Math.max(0, (e.clientY - wr.top) / wr.height))];
+        st.shapePoints = this.buildShapePoints(st.shape, st.points[0], end, wr, e.shiftKey);
+        if (st.ctx) {
+          st.ctx.clearRect(0, 0, wr.width, wr.height);
+          st.ctx.beginPath();
+          st.shapePoints.forEach(([x, y], i) => st.ctx[i ? "lineTo" : "moveTo"](x * wr.width, y * wr.height));
+          st.ctx.stroke();
+        }
+        return;
+      }
+
       const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
       const samples = (evs && evs.length) ? evs : [e];
       let added = false;
@@ -2432,12 +2764,12 @@ const PDFViewer = {
 
       st.liveCanvas?.remove();
 
-      if (st.maxDistPx < 6 || st.points.length < 2) {
+      if (st.maxDistPx < 6 || (st.shape ? !st.shapePoints : st.points.length < 2)) {
         return;
       }
 
       this.lastStrokeFinishTime = performance.now();
-      const simplifiedPoints = this.simplifyPdfPoints(st.points, 0.0012);
+      const simplifiedPoints = st.shape ? st.shapePoints : this.simplifyPdfPoints(st.points, 0.0012);
 
       const item = {
         id: "hl_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
@@ -2445,8 +2777,9 @@ const PDFViewer = {
         page: st.page,
         points: simplifiedPoints,
         color: APP.pdfHighlightColor,
-        style: APP.pdfDrawStyle,
-        width: this.getDrawStrokeWidth(APP.pdfDrawStyle),
+        style: st.shape ? "pen" : APP.pdfDrawStyle,
+        width: this.getDrawStrokeWidth(st.shape ? "pen" : APP.pdfDrawStyle),
+        ...(st.shape ? { shape: st.shape } : {}),
         comment: "",
         createdAt: new Date().toISOString()
       };
@@ -2460,6 +2793,15 @@ const PDFViewer = {
 
     vp.addEventListener("click", (e) => {
       if (!this.pdfDoc || !this.isPanelVisible()) return;
+      if (APP.pdfMarkMode && APP.pdfMarkTool === "link") {
+        const page = e.target.closest(".pdf-page-wrap");
+        if (!page) return;
+        const box = page.getBoundingClientRect();
+        this.openLinkPicker(parseInt(page.dataset.page, 10), (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+        return;
+      }
+      // Na ferramenta Seleção o clique só seleciona; não abre o comentário
+      if (APP.pdfMarkMode && APP.pdfMarkTool === "select") return;
       if (performance.now() - (this.lastStrokeFinishTime || 0) < 350) return;
       const selText = window.getSelection ? window.getSelection().toString().trim() : "";
       if (selText) return;
@@ -2505,16 +2847,21 @@ const PDFViewer = {
       }, { passive: false });
     });
 
+    this.bindStrokeSelection(vp);
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         this.closePdfContextMenu();
       }
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+      const key = e.key.toLowerCase();
+      const isRedo = (e.ctrlKey || e.metaKey) && !e.altKey && (key === "y" || (e.shiftKey && key === "z"));
+      if (isRedo || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === "z")) {
         if (APP.pdfMarkMode && APP.pdfMarkTool === "draw" && this.pdfDoc && this.isPanelVisible()) {
           const activeTag = document.activeElement?.tagName;
           if (activeTag !== "INPUT" && activeTag !== "TEXTAREA") {
             e.preventDefault();
-            this.undoLastStroke();
+            if (isRedo) this.redoStroke();
+            else this.undoLastStroke();
             return;
           }
         }
@@ -2559,6 +2906,7 @@ const PDFViewer = {
 
   getAnnotationVerticalPos(ann) {
     if (!ann) return 0;
+    if (ann.kind === "link") return ann.y;
     if (ann.kind === "stroke" && Array.isArray(ann.points) && ann.points.length) {
       return Math.min(...ann.points.map(p => (Array.isArray(p) ? p[1] : 0)));
     }
@@ -2641,7 +2989,7 @@ const PDFViewer = {
       ? rawItems.map(ann => {
         const cfg = this.HIGHLIGHT_COLORS[ann.color] || this.HIGHLIGHT_COLORS.yellow;
         const isStroke = ann.kind === "stroke";
-        const typeLabel = isStroke ? "À mão livre" : "Destaque";
+        const typeLabel = ann.kind === "link" ? "Link" : ann.shape ? ({ rect: "Retângulo", circle: "Elipse", arrow: "Seta" }[ann.shape] || "Forma") : isStroke ? "À mão livre" : "Destaque";
         const comment = (ann.comment || "").trim();
         const commentHtml = comment
           ? `<div class="text-[11px] text-slate-700 dark:text-slate-200 leading-snug pdf-annot-comment-clamp">${escapeHtml(comment)}</div>`
@@ -2657,6 +3005,8 @@ const PDFViewer = {
               </span>
               <span class="text-[10px] font-semibold tabular-nums text-slate-400 dark:text-slate-500 shrink-0">Pág. ${ann.page}</span>
             </div>
+            ${isStroke ? this.strokePreviewSvg(ann) : ""}
+            ${ann.kind === "link" ? `<div class="text-[11px] font-semibold text-slate-700 dark:text-slate-200">🔗 ${escapeHtml(ann.text)}</div>` : ""}
             ${commentHtml}
           </button>
         `;
@@ -3181,3 +3531,245 @@ function handlePdfFileSelect(e) {
   if (file) PDFViewer.readAndLoadFile(file);
   e.target.value = "";
 }
+
+// "const" não cria window.PDFViewer, e o carregador sob demanda (app.js) procura por ele
+window.PDFViewer = PDFViewer;
+
+// Links do PDF: um marcador na página que abre um cartão do Quadro, um bloco da Lousa,
+// um documento Markdown ou um arquivo LaTeX. Salvos junto das marcações (kind: "link").
+Object.assign(PDFViewer, {
+  LINK_TYPES: { kanban: "Cartão do Quadro", board: "Bloco da Lousa", markdown: "Markdown", latex: "LaTeX" },
+
+  async listLinkTargets(type) {
+    if (type === "kanban") {
+      const ctx = KanbanBoard.getKanbanId();
+      const rec = (KanbanBoard.kanban?.kanban_id === ctx ? KanbanBoard.kanban : APP.kanbanMemory[ctx]) || (DB.available ? await DB.getKanban(ctx) : null);
+      return (rec?.cards || []).map(c => ({ type, ctx, id: c.id, label: c.title || "Cartão sem título" }));
+    }
+    if (type === "board") {
+      const ctx = BoardEditor.getBoardId();
+      const rec = (BoardEditor.board?.board_id === ctx ? BoardEditor.board : APP.boardMemory[ctx]) || (DB.available ? await DB.getBoard(ctx) : null);
+      // Blocos agrupados (Ctrl+G) viram um destino só
+      const blocks = new Map();
+      (rec?.nodes || []).forEach((n, i) => {
+        const id = n.groupId || n.id;
+        if (!blocks.has(id)) blocks.set(id, []);
+        blocks.get(id).push(String(n.title || n.text || "").trim().split("\n")[0].slice(0, 60) || `Bloco ${i + 1} (${n.type})`);
+      });
+      return [...blocks].map(([id, names]) => ({
+        type, ctx, id, preview: this.boardPreviewSvg(rec, id),
+        label: names.length > 1 ? `Grupo: ${names.join(" + ").slice(0, 70)} (${names.length} blocos)` : names[0]
+      }));
+    }
+    if (type === "markdown") {
+      await loadMarkdownStudioModule();
+      return (window.MarkdownStudio.state.docs || []).map(d => ({ type, id: d.id, label: d.title || "Sem título.md" }));
+    }
+    await loadLatexStudioModule();
+    await window.LatexStudio.ensureInit();
+    return window.LatexStudio.state.projects.flatMap(p => (p.files || [])
+      .filter(f => f.kind !== "image")
+      .map(f => ({ type, projectId: p.id, id: f.id, label: `${p.name || p.title || "Projeto"} / ${f.path || f.name}` })));
+  },
+
+  // Miniatura do bloco (ou do grupo inteiro) na posição em que está na Lousa
+  boardPreviewSvg(rec, id) {
+    const mine = it => it.groupId === id || it.id === id;
+    const nodes = (rec.nodes || []).filter(mine);
+    const lines = [
+      ...(rec.arrows || []).filter(mine).map(a => [[a.x1, a.y1], [a.x2, a.y2]]),
+      ...(rec.strokes || []).filter(mine).map(st => st.points || [])
+    ].filter(l => l.length > 1);
+    const pts = [...nodes.flatMap(n => [[n.x, n.y], [n.x + n.w, n.y + n.h]]), ...lines.flat()];
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+    const x = Math.min(...xs) - 8, y = Math.min(...ys) - 8;
+    const w = Math.max(...xs) - x + 8, h = Math.max(...ys) - y + 8;
+    const scale = Math.max(w / 112, h / 68); // unidades da Lousa por pixel da miniatura
+    const paint = `fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5" vector-effect="non-scaling-stroke"`;
+    const shapes = nodes.map(n => {
+      const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+      const body = n.type === "ellipse"
+        ? `<ellipse cx="${cx}" cy="${cy}" rx="${n.w / 2}" ry="${n.h / 2}" ${paint}/>`
+        : n.type === "diamond"
+          ? `<polygon points="${cx},${n.y} ${n.x + n.w},${cy} ${cx},${n.y + n.h} ${n.x},${cy}" ${paint}/>`
+          : `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="${n.type === "pill" ? n.h / 2 : 8}" ${paint}/>`;
+      const text = String(n.title || n.text || "").trim().split("\n")[0];
+      const size = 9 * scale;
+      const max = Math.floor(n.w / (size * 0.55));
+      const label = text && max > 1
+        ? `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${size}" fill="#1e1b4b">${escapeHtml(text.length > max ? text.slice(0, max - 1) + "…" : text)}</text>`
+        : "";
+      return body + label;
+    }).join("");
+    const paths = lines.map(l => `<polyline points="${l.map(q => q.join(",")).join(" ")}" fill="none" stroke="#64748b" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`).join("");
+    return `<svg class="pdf-link-preview" viewBox="${x} ${y} ${w} ${h}" aria-hidden="true">${paths}${shapes}</svg>`;
+  },
+
+  closeLinkPicker() {
+    document.getElementById("pdf-link-picker")?.remove();
+  },
+
+  openLinkPicker(page, x, y) {
+    this.closeLinkPicker();
+    const el = document.createElement("div");
+    el.id = "pdf-link-picker";
+    el.innerHTML = `
+      <div class="pdf-link-dialog" role="dialog" aria-label="Criar link">
+        <div class="pdf-link-head"><strong>Criar link para…</strong><button type="button" data-close aria-label="Fechar">×</button></div>
+        <div class="pdf-link-tabs">${Object.entries(this.LINK_TYPES).map(([k, v]) => `<button type="button" data-type="${k}">${v}</button>`).join("")}</div>
+        <input type="search" placeholder="Filtrar…" aria-label="Filtrar">
+        <div class="pdf-link-list"></div>
+      </div>`;
+    document.body.appendChild(el);
+    const list = el.querySelector(".pdf-link-list");
+    const input = el.querySelector("input");
+    let items = [], current = "kanban";
+    const draw = () => {
+      const q = input.value.trim().toLowerCase();
+      const shown = items.map((t, i) => [t, i]).filter(([t]) => t.label.toLowerCase().includes(q));
+      list.innerHTML = shown.length
+        ? shown.map(([t, i]) => `<button type="button" data-i="${i}">${t.preview || ""}<span>${escapeHtml(t.label)}</span></button>`).join("")
+        : `<p>Nada encontrado aqui.</p>`;
+    };
+    const show = async (type) => {
+      current = type;
+      el.querySelectorAll("[data-type]").forEach(b => b.setAttribute("aria-selected", b.dataset.type === type));
+      list.innerHTML = `<p>Carregando…</p>`;
+      let found = [];
+      try { found = await this.listLinkTargets(type); }
+      catch (err) { console.warn("Erro ao listar destinos do link:", err); }
+      if (current !== type) return;
+      items = found;
+      draw();
+    };
+    input.addEventListener("input", draw);
+    el.addEventListener("keydown", e => { if (e.key === "Escape") this.closeLinkPicker(); e.stopPropagation(); });
+    el.addEventListener("click", async e => {
+      if (e.target === el || e.target.closest("[data-close]")) return this.closeLinkPicker();
+      const tab = e.target.closest("[data-type]");
+      if (tab) return show(tab.dataset.type);
+      const row = e.target.closest("[data-i]");
+      if (!row) return;
+      const { label, preview, ...target } = items[+row.dataset.i];
+      this.closeLinkPicker();
+      APP.currentPdfAnnotations.push({
+        id: "lk_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        kind: "link", page, x: +x.toFixed(4), y: +y.toFixed(4), target, text: label,
+        color: APP.pdfHighlightColor, comment: "", createdAt: new Date().toISOString()
+      });
+      await this.persistCurrentPdfAnnotations();
+      this.renderPageHighlights(page);
+      this.renderToolbar();
+      showToast("Link criado.", "success");
+    });
+    show(current);
+    input.focus();
+  },
+
+  async followLink(link) {
+    const t = link.target || {};
+    const gone = () => showToast("O destino deste link não existe mais.", "info");
+    try {
+      if (t.type === "kanban" || t.type === "board") {
+        const ctx = t.type === "kanban" ? KanbanBoard.getKanbanId() : BoardEditor.getBoardId();
+        if (t.ctx !== ctx) return showToast("Este link aponta para o quadro de outro artigo.", "info");
+      }
+      // Na Lousa a conferência é feita abaixo, pois o bloco pode ter sido agrupado depois do link
+      if (t.type !== "board" && !(await this.listLinkTargets(t.type)).some(x => x.id === t.id && x.projectId === t.projectId)) return gone();
+      if (t.type === "kanban") {
+        switchTab("kanban");
+        await KanbanBoard.renderWorkspace();
+        KanbanBoard.openCardModal(t.id);
+      } else if (t.type === "board") {
+        switchTab("board");
+        const nodes = BoardEditor.board?.nodes || [];
+        const hit = nodes.find(n => n.id === t.id || n.groupId === t.id);
+        if (!hit) return gone();
+        const members = hit.groupId ? nodes.filter(n => n.groupId === hit.groupId) : [hit];
+        const minX = Math.min(...members.map(n => n.x)), maxX = Math.max(...members.map(n => n.x + n.w));
+        const minY = Math.min(...members.map(n => n.y)), maxY = Math.max(...members.map(n => n.y + n.h));
+        // A Lousa é redesenhada e só ganha tamanho depois da troca de aba
+        let vp = null;
+        for (let i = 0; i < 40 && !vp?.clientWidth; i++) {
+          await new Promise(r => setTimeout(r, 50));
+          vp = document.getElementById("board-viewport");
+        }
+        if (!vp) return;
+        const view = BoardEditor.board.viewport;
+        // Se o grupo não couber na tela, afasta o zoom
+        view.zoom = Math.max(0.2, Math.min(view.zoom, (vp.clientWidth - 80) / (maxX - minX), (vp.clientHeight - 80) / (maxY - minY)));
+        view.panX = vp.clientWidth / 2 - (minX + maxX) / 2 * view.zoom;
+        view.panY = vp.clientHeight / 2 - (minY + maxY) / 2 * view.zoom;
+        BoardEditor.applyViewportTransform();
+        BoardEditor.selectedItems = hit.groupId ? BoardEditor.getGroupMembers(hit.groupId) : [{ kind: "node", id: hit.id }];
+        BoardEditor.renderNodesAndSvg();
+      } else if (t.type === "markdown") {
+        switchTab("markdown");
+        window.MarkdownStudio.selectDoc(t.id);
+      } else {
+        const studio = window.LatexStudio;
+        studio.state.activeProjectId = t.projectId;
+        studio.persistPrefs();
+        const proj = studio.getActiveProject();
+        proj.openFileIds = [...new Set([...(proj.openFileIds || []), t.id])];
+        proj.activeFileId = t.id;
+        switchTab("latex");
+      }
+    } catch (err) {
+      console.warn("Erro ao abrir link do PDF:", err);
+      showToast("Não foi possível abrir o link.", "info");
+    }
+  },
+
+  async removeLink(link) {
+    APP.currentPdfAnnotations.splice(APP.currentPdfAnnotations.indexOf(link), 1);
+    await this.persistCurrentPdfAnnotations();
+    this.renderPageHighlights(link.page);
+    this.renderToolbar();
+  },
+
+  renderPageLinks(wrap, pageNum) {
+    if (!wrap) return;
+    wrap.querySelectorAll(":scope > .pdf-link-chip").forEach(c => c.remove());
+    (APP.currentPdfAnnotations || []).filter(a => a.kind === "link" && a.page === pageNum).forEach(link => {
+      const chip = document.createElement("div");
+      chip.className = "pdf-link-chip";
+      chip.style.left = `${link.x * 100}%`;
+      chip.style.top = `${link.y * 100}%`;
+      chip.title = `${this.LINK_TYPES[link.target?.type] || "Link"}: ${link.text}`;
+      chip.innerHTML = `<button type="button" class="pdf-link-open">🔗 <span>${escapeHtml(link.text)}</span></button><button type="button" class="pdf-link-remove" title="Remover link" aria-label="Remover link">×</button>`;
+      const editing = () => APP.pdfMarkMode && (APP.pdfMarkTool === "select" || APP.pdfMarkTool === "link");
+      let drag = null, dragged = false;
+      chip.addEventListener("pointerdown", e => {
+        e.stopPropagation();
+        dragged = false;
+        if (!editing() || e.target.closest(".pdf-link-remove")) return;
+        drag = { x: e.clientX, y: e.clientY, ox: link.x, oy: link.y, wr: wrap.getBoundingClientRect() };
+      });
+      chip.addEventListener("pointermove", e => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!dragged && Math.hypot(dx, dy) < 4) return;
+        if (!dragged) chip.setPointerCapture(e.pointerId);
+        dragged = true;
+        link.x = +Math.min(1, Math.max(0, drag.ox + dx / drag.wr.width)).toFixed(4);
+        link.y = +Math.min(1, Math.max(0, drag.oy + dy / drag.wr.height)).toFixed(4);
+        chip.style.left = `${link.x * 100}%`;
+        chip.style.top = `${link.y * 100}%`;
+      });
+      const end = () => {
+        if (drag && dragged) this.persistCurrentPdfAnnotations();
+        drag = null;
+      };
+      chip.addEventListener("pointerup", end);
+      chip.addEventListener("pointercancel", end);
+      chip.addEventListener("click", e => {
+        e.stopPropagation();
+        if (e.target.closest(".pdf-link-remove")) this.removeLink(link);
+        else if (!dragged) this.followLink(link);
+      });
+      chip.addEventListener("dblclick", e => e.stopPropagation());
+      wrap.appendChild(chip);
+    });
+  }
+});

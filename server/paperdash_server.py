@@ -75,6 +75,8 @@ def main():
     port = int(os.environ.get("PORT") or (args[0] if args else 8123))
     # No Windows o reuso de endereço deixa dois servidores na mesma porta: melhor falhar.
     ThreadingHTTPServer.allow_reuse_address = os.name != "nt"
+    # A fila padrão (5) recusa conexões quando o navegador pede dezenas de arquivos de uma vez
+    ThreadingHTTPServer.request_queue_size = 128
     server = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, directory=ROOT_DIR))
     url = f"http://localhost:{port}/"
     print(f"PaperDash em {url} (Ctrl+C para sair)")

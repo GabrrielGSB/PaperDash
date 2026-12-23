@@ -99,7 +99,7 @@ Object.assign(BoardEditor, {
     } else if (page === "node-shape-edit") {
       const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
       const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(node);
-      const pctText = noFill ? "0%" : `${Math.round(fillOpacity * 100)}%`;
+      const pctText = noFill ? "100%" : `${Math.round((1 - fillOpacity) * 100)}%`;
       raw = [
         {
           id: "shape-fill-opacity",
@@ -833,7 +833,7 @@ Object.assign(BoardEditor, {
         el.style.background = this.applyAlphaToCssColor(pal.bg, nextOpacity);
       }
     }
-    const pctText = `${Math.round(nextOpacity * 100)}%`;
+    const pctText = `${Math.round((1 - nextOpacity) * 100)}%`;
     const label = `Transparência do fundo • ${pctText} (${captionHint})`;
     const btn = document.querySelector('#board-context-menu [data-item-id="shape-fill-opacity"]');
     if (btn) {
@@ -857,9 +857,12 @@ Object.assign(BoardEditor, {
     e.stopPropagation();
     const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
     if (!this.isGeometricShapeNode(node)) return;
-    const cur = typeof node.fillOpacity === "number" ? node.fillOpacity : 1;
-    const delta = e.deltaY < 0 ? 0.05 : -0.05;
-    const next = Math.min(1, Math.max(0.05, Math.round((cur + delta) * 20) / 20));
+    const cur = node.noFill ? 0 : (typeof node.fillOpacity === "number" ? node.fillOpacity : 1);
+    // Com Shift o passo é de 10%. Alguns navegadores trocam deltaY por deltaX quando Shift está apertado
+    const wheelDelta = e.deltaY || e.deltaX;
+    if (!wheelDelta) return;
+    const delta = (wheelDelta < 0 ? -0.01 : 0.01) * (e.shiftKey ? 10 : 1); // rolar para cima aumenta a transparência
+    const next = Math.min(1, Math.max(0, Math.round((cur + delta) * 100) / 100));
     if (next === cur && !node.noFill) return;
     if (this._nodeWheelHistoryId !== node.id) {
       this.pushHistory();
@@ -867,6 +870,7 @@ Object.assign(BoardEditor, {
     }
     clearTimeout(this._nodeWheelHistoryTimer);
     this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
+    this.fadeRadialMenuExcept("shape-fill-opacity");
     this.applyNodeFillOpacityUI(node, next, "role o mouse");
   },
 
@@ -902,6 +906,28 @@ Object.assign(BoardEditor, {
     }
   },
 
+  // Enquanto a roda do mouse ajusta um valor, o menu quase some para dar para ver o bloco atrás
+  fadeRadialMenuExcept(itemId) {
+    const menuEl = document.getElementById("board-context-menu");
+    if (!menuEl) return;
+    Array.from(menuEl.children).forEach(ch => {
+      if (ch.getAttribute("data-item-id") !== itemId) {
+        ch.style.transition = "opacity 0.15s ease";
+        ch.style.opacity = "0.1";
+      } else {
+        ch.style.opacity = "1";
+      }
+    });
+    clearTimeout(this._nodeWheelOpacityTimer);
+    this._nodeWheelOpacityTimer = setTimeout(() => {
+      const m = document.getElementById("board-context-menu");
+      if (!m) return;
+      Array.from(m.children).forEach(ch => {
+        ch.style.opacity = "";
+      });
+    }, 650);
+  },
+
   onNodeFontSizeWheel(e) {
     e.preventDefault();
     e.stopPropagation();
@@ -917,25 +943,7 @@ Object.assign(BoardEditor, {
     }
     clearTimeout(this._nodeWheelHistoryTimer);
     this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
-    const menuEl = document.getElementById("board-context-menu");
-    if (menuEl) {
-      Array.from(menuEl.children).forEach(ch => {
-        if (ch.getAttribute("data-item-id") !== "node-size") {
-          ch.style.transition = "opacity 0.15s ease";
-          ch.style.opacity = "0.1";
-        } else {
-          ch.style.opacity = "1";
-        }
-      });
-      clearTimeout(this._nodeWheelOpacityTimer);
-      this._nodeWheelOpacityTimer = setTimeout(() => {
-        const m = document.getElementById("board-context-menu");
-        if (!m) return;
-        Array.from(m.children).forEach(ch => {
-          ch.style.opacity = "";
-        });
-      }, 650);
-    }
+    this.fadeRadialMenuExcept("node-size");
     this.applyNodeFontSizeUI(node, next, "role o mouse");
   },
 

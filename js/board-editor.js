@@ -93,11 +93,11 @@ const BoardEditor = {
 
   COLORS: {
     yellow: { label: "Amarelo", bg: "#fef08a", border: "#eab308", text: "#422006", darkBg: "#fef08a", darkBorder: "#ca8a04", darkText: "#422006", swatch: "#facc15" },
-    blue: { label: "Azul", bg: "#dbeafe", border: "#3b82f6", text: "#1e3a8a", darkBg: "rgba(30, 58, 138, 0.72)", darkBorder: "#60a5fa", darkText: "#dbeafe", swatch: "#3b82f6" },
-    green: { label: "Verde", bg: "#dcfce7", border: "#22c55e", text: "#14532d", darkBg: "rgba(20, 83, 45, 0.72)", darkBorder: "#4ade80", darkText: "#dcfce7", swatch: "#22c55e" },
-    rose: { label: "Rosa", bg: "#ffe4e6", border: "#f43f5e", text: "#881337", darkBg: "rgba(136, 19, 55, 0.72)", darkBorder: "#fb7185", darkText: "#ffe4e6", swatch: "#f43f5e" },
-    violet: { label: "Roxo", bg: "#ede9fe", border: "#8b5cf6", text: "#4c1d95", darkBg: "rgba(76, 29, 149, 0.72)", darkBorder: "#a78bfa", darkText: "#ede9fe", swatch: "#8b5cf6" },
-    neutral: { label: "Neutro", bg: "#ffffff", border: "#cbd5e1", text: "#0f172a", darkBg: "rgba(30, 41, 59, 0.92)", darkBorder: "#475569", darkText: "#f1f5f9", swatch: "#94a3b8" }
+    blue: { label: "Azul", bg: "#dbeafe", border: "#3b82f6", text: "#1e3a8a", darkBg: "#162b6a", darkBorder: "#60a5fa", darkText: "#dbeafe", swatch: "#3b82f6" },
+    green: { label: "Verde", bg: "#dcfce7", border: "#22c55e", text: "#14532d", darkBg: "#0f3d27", darkBorder: "#4ade80", darkText: "#dcfce7", swatch: "#22c55e" },
+    rose: { label: "Rosa", bg: "#ffe4e6", border: "#f43f5e", text: "#881337", darkBg: "#620f2e", darkBorder: "#fb7185", darkText: "#ffe4e6", swatch: "#f43f5e" },
+    violet: { label: "Roxo", bg: "#ede9fe", border: "#8b5cf6", text: "#4c1d95", darkBg: "#371772", darkBorder: "#a78bfa", darkText: "#ede9fe", swatch: "#8b5cf6" },
+    neutral: { label: "Neutro", bg: "#ffffff", border: "#cbd5e1", text: "#0f172a", darkBg: "#1c2638", darkBorder: "#475569", darkText: "#f1f5f9", swatch: "#94a3b8" }
   },
 
   STROKE_COLORS: [
@@ -157,6 +157,7 @@ const BoardEditor = {
   tempPanFromDoubleClick: false,
 
   history: [],
+  redoStack: [],
 
   saveTimer: null,
 
@@ -350,6 +351,92 @@ const BoardEditor = {
     return false;
   },
 
+  // Deixa uma cópia do que vai ser apagado sumindo por cima da Lousa. Chamar antes de redesenhar.
+  fadeOutElements(items) {
+    const world = document.getElementById("board-world");
+    if (!world || !items.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const attrs = { node: "data-node-id", arrow: "data-arrow-id", stroke: "data-stroke-id", cad: "data-cad-id" };
+    const ns = "http://www.w3.org/2000/svg";
+    let svg = null;
+    const ghosts = [];
+    const strip = el => [el, ...el.querySelectorAll("*")].forEach(n => {
+      ["id", "data-node-id", "data-arrow-id", "data-stroke-id", "data-cad-id"].forEach(a => n.removeAttribute(a));
+      n.style.pointerEvents = "none";
+    });
+    items.slice(0, 200).forEach(({ kind, id }) => {
+      const sel = `[${attrs[kind]}="${id}"]`;
+      if (kind === "node") {
+        const el = document.querySelector(`#board-nodes .board-node${sel}`);
+        if (el) ghosts.push({ el: el.cloneNode(true), host: world });
+        return;
+      }
+      document.querySelectorAll(`#board-svg ${sel}`).forEach(el => {
+        // Alças de edição e áreas invisíveis de clique ficam de fora
+        if (el.parentElement.closest(sel) || el.tagName === "circle" || el.getAttribute("stroke") === "transparent") return;
+        if (!svg) {
+          svg = document.createElementNS(ns, "svg");
+          svg.setAttribute("width", "1");
+          svg.setAttribute("height", "1");
+          svg.setAttribute("overflow", "visible");
+          svg.setAttribute("class", "board-fade-layer");
+          world.appendChild(svg);
+        }
+        ghosts.push({ el: el.cloneNode(true), host: svg });
+      });
+    });
+    ghosts.forEach(({ el, host }) => {
+      strip(el);
+      el.classList.remove("is-selected");
+      el.classList.add("board-fade-out");
+      host.appendChild(el);
+    });
+    const added = [...ghosts.map(g => g.el), ...(svg ? [svg] : [])];
+    setTimeout(() => added.forEach(el => el.remove()), 320);
+  },
+
+  // Faz surgir o que acabou de ser colocado (tudo que não existia antes). Chamar depois de redesenhar.
+  popInNewElements(idsBefore) {
+    if (!this.board) return;
+    const added = [
+      ...this.board.nodes.filter(n => !idsBefore.has(n.id)).map(n => `#board-nodes .board-node[data-node-id="${n.id}"]`),
+      ...this.board.arrows.filter(a => !idsBefore.has(a.id)).map(a => `#board-svg [data-arrow-id="${a.id}"]`)
+    ];
+    if (!added.length) return;
+    const els = [...document.querySelectorAll(added.join(","))].filter(el => el.tagName !== "circle");
+    els.forEach(el => el.classList.add("board-pop-in"));
+    setTimeout(() => els.forEach(el => el.classList.remove("board-pop-in")), 550);
+  },
+
+  // Com a ferramenta de seta, passar o mouse sobre uma seta já mostra as alças dela
+  hoverSelectArrow(e) {
+    if (APP.activeTab !== "board" || !this.board || this.activeTool !== "arrow") return;
+    if (e.pointerType !== "mouse" || e.buttons || this.interaction || this.radialOpened) return;
+    if (document.getElementById("board-arrow-tail-editor")) return;
+    const el = e.target.closest?.("#board-svg [data-arrow-id], #board-svg [data-arrow-curve], #board-svg [data-arrow-elbow]");
+    const id = el ? (el.dataset.arrowId || el.dataset.arrowCurve || el.dataset.arrowElbow) : null;
+    if (id) {
+      if (this.isItemSelected("arrow", id)) return;
+      this.setSingleSelected("arrow", id);
+      this._hoverArrowId = id;
+    } else {
+      if (!this._hoverArrowId) return;
+      if (this.isItemSelected("arrow", this._hoverArrowId)) this.clearSelection();
+      this._hoverArrowId = null;
+    }
+    this.renderSvgLayer();
+  },
+
+  endShiftSelect() {
+    const prev = this._shiftPrevTool;
+    if (!prev) return;
+    this._shiftPrevTool = null;
+    // Se outra ferramenta foi escolhida enquanto o Shift estava apertado, ela fica
+    if (this.activeTool !== "select") return;
+    this.activeTool = prev;
+    this.updateViewportCursor();
+    this.updateToolbarUI();
+  },
+
   eraseAtClient(clientX, clientY, it) {
     if (!this.board) return;
     const wp = this.screenToWorld(clientX, clientY);
@@ -364,6 +451,12 @@ const BoardEditor = {
       this.pushHistory();
       it.pushed = true;
     }
+    this.fadeOutElements([
+      ...hitNodes.slice(-1).map(n => ({ kind: "node", id: n.id })),
+      ...hitArrows.map(a => ({ kind: "arrow", id: a.id })),
+      ...hitStrokes.map(s => ({ kind: "stroke", id: s.id })),
+      ...hitCad.map(c => ({ kind: "cad", id: c.id }))
+    ]);
     // Em cada passada apaga apenas o elemento mais ao topo sob a borracha: nós têm prioridade sobre traços/setas
     if (hitNodes.length) {
       const top = hitNodes[hitNodes.length - 1];
@@ -571,6 +664,7 @@ const BoardEditor = {
     this.clearSelection();
     this.editingNodeId = null;
     this.history = [];
+    this.redoStack = [];
     await this.hydrateBoardAssets();
     if (APP.activeTab === "board") {
       this.renderNodesAndSvg();
@@ -1007,6 +1101,7 @@ const BoardEditor = {
         }
       }
       if (this.paletteDrag) this.onPaletteDragMove(e);
+      this.hoverSelectArrow(e);
       if (this.interaction || this.pinchState || (APP.activeTab === "board" && !this.radialOpened && this.isCadTool?.(this.activeTool))) this.onViewportPointerMove(e);
       if (APP.activeTab === "board" && e.pointerType === "mouse" && !this.paletteDrag) {
         const radial = document.getElementById("board-context-menu");
@@ -1120,6 +1215,16 @@ const BoardEditor = {
       const tag = (document.activeElement?.tagName || "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable) return;
 
+      // Shift segurado: a ferramenta atual vira Selecionar até a tecla ser solta (no CAD o Shift trava o ângulo)
+      if (e.key === "Shift" && !e.repeat && !this.interaction && !this.radialOpened &&
+        this.activeTool !== "select" && !this.isCadTool?.(this.activeTool)) {
+        this._shiftPrevTool = this.activeTool;
+        this.activeTool = "select";
+        this.updateViewportCursor();
+        this.updateToolbarUI();
+        return;
+      }
+
       if ((this.isCadTool?.(this.activeTool) || this.cadDraft || e.key === "F8") && this.onCadKeyDown?.(e)) {
         return;
       }
@@ -1127,6 +1232,11 @@ const BoardEditor = {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && this.hasActiveStdinSession?.()) {
         e.preventDefault();
         this.sendCppInteractiveStdinChunk("", true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) {
+        e.preventDefault();
+        this.redo();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
@@ -1185,6 +1295,7 @@ const BoardEditor = {
     });
 
     window.addEventListener("keyup", (e) => {
+      if (e.key === "Shift") this.endShiftSelect();
       if (e.key === " ") {
         this.spaceHeld = false;
         this.updateViewportCursor();
@@ -1192,6 +1303,7 @@ const BoardEditor = {
     });
 
     window.addEventListener("blur", () => {
+      this.endShiftSelect();
       this.clipboardPreferBoard = false;
     });
 
@@ -2181,7 +2293,7 @@ const BoardEditor = {
 
   getNodeShapeStyleProps(node) {
     const fillOpacity = typeof node?.fillOpacity === "number"
-      ? Math.max(0.05, Math.min(1, node.fillOpacity))
+      ? Math.max(0, Math.min(1, node.fillOpacity))
       : 1;
     return {
       noFill: !!node?.noFill,
@@ -2455,14 +2567,8 @@ const BoardEditor = {
       this.closeRadialMenu();
       const def = this.getPaletteShapeDef(d.shapeType);
       if (!def) return;
-      const ghost = document.createElement("div");
-      ghost.className = "board-drag-ghost rounded-xl border-2 border-brand-500 bg-white/90 dark:bg-slate-900/90 flex items-center justify-center text-xs font-semibold text-brand-700 dark:text-brand-300";
-      const zoom = this.board?.viewport?.zoom || 1;
-      const gw = Math.max(90, Math.min(220, def.defaultW * zoom * 0.72));
-      const gh = Math.max(36, Math.min(160, def.defaultH * zoom * 0.72));
-      ghost.style.width = `${gw}px`;
-      ghost.style.height = `${gh}px`;
-      ghost.textContent = `${def.label} (${def.defaultW}×${def.defaultH})`;
+      const ghost = this.buildPaletteGhost(d.shapeType, def);
+      if (!ghost) return;
       document.body.appendChild(ghost);
       d.ghostEl = ghost;
     }
@@ -2493,7 +2599,19 @@ const BoardEditor = {
     const def = this.getPaletteShapeDef(shapeType);
     if (!def) return;
     this.pushHistory();
+    const idsBefore = new Set([...this.board.nodes, ...this.board.arrows].map(item => item.id));
 
+    this.addPaletteElement(shapeType, def, worldPos);
+
+    this.activeTool = "select";
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.updateToolbarUI();
+    this.popInNewElements(idsBefore);
+  },
+
+  // Coloca na Lousa o item escolhido no menu circular (sem salvar nem redesenhar)
+  addPaletteElement(shapeType, def, worldPos) {
     if (def.customShape) {
       this.instantiateCustomShape(def.customShape, worldPos);
     } else if (def.savedSubflow) {
@@ -2527,11 +2645,64 @@ const BoardEditor = {
       this.setSingleSelected("node", node.id);
       this.editingNodeId = null;
     }
+  },
 
-    this.activeTool = "select";
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-    this.updateToolbarUI();
+  // Prévia do próprio elemento, desenhado como ficará na Lousa. Ele entra na Lousa só o tempo de ser copiado.
+  buildPaletteGhost(shapeType, def) {
+    const board = this.board;
+    const { nodes, arrows } = board;
+    const selected = this.selectedItems, editing = this.editingNodeId;
+    const zoom = board.viewport?.zoom || 1;
+    const ghost = document.createElement("div");
+    ghost.className = "board-drag-preview";
+    board.nodes = nodes.slice();
+    board.arrows = arrows.slice();
+    try {
+      this.addPaletteElement(shapeType, def, { x: 0, y: 0 });
+      const node = board.nodes[nodes.length];
+      const arrow = board.arrows[arrows.length];
+      this.selectedItems = [];
+      this.renderNodesAndSvg();
+      const inner = document.createElement("div");
+      inner.style.cssText = `position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${zoom})`;
+      let w = 0, h = 0;
+      if (node) {
+        const el = document.querySelector(`#board-nodes .board-node[data-node-id="${node.id}"]`);
+        if (!el) return null;
+        const copy = el.cloneNode(true);
+        copy.style.left = "0px";
+        copy.style.top = "0px";
+        inner.appendChild(copy);
+        w = node.w;
+        h = node.h;
+      } else if (arrow) {
+        w = Math.abs(arrow.x2 - arrow.x1) || def.defaultW;
+        h = 24;
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("width", w);
+        svg.setAttribute("height", h);
+        svg.setAttribute("overflow", "visible");
+        svg.setAttribute("viewBox", `${Math.min(arrow.x1, arrow.x2)} ${arrow.y1 - h / 2} ${w} ${h}`);
+        document.querySelectorAll(`#board-svg [data-arrow-id="${arrow.id}"]`).forEach(el => {
+          if (el.tagName !== "circle" && el.getAttribute("stroke") !== "transparent") svg.appendChild(el.cloneNode(true));
+        });
+        inner.appendChild(svg);
+      } else {
+        return null;
+      }
+      inner.querySelectorAll("*").forEach(n => ["id", "data-node-id", "data-arrow-id"].forEach(attr => n.removeAttribute(attr)));
+      ghost.style.width = `${w * zoom}px`;
+      ghost.style.height = `${h * zoom}px`;
+      ghost.appendChild(inner);
+      return ghost;
+    } finally {
+      board.nodes = nodes;
+      board.arrows = arrows;
+      this.selectedItems = selected;
+      this.editingNodeId = editing;
+      this.renderNodesAndSvg();
+    }
   },
 
   clearPaletteGhost() {
@@ -2772,7 +2943,12 @@ const BoardEditor = {
       return;
     }
 
-    if (this.activeTool === "arrow") {
+    this._hoverArrowId = null;
+    if (this.activeTool === "arrow" && !e.target.closest("[data-arrow-id], [data-arrow-curve], [data-arrow-elbow]")) {
+      if (this.selectedItems.length) {
+        this.clearSelection();
+        this.renderSvgLayer();
+      }
       const wp = this.screenToWorld(e.clientX, e.clientY);
       const start = this.resolveArrowEndpointSnap(wp, e.shiftKey);
       const svg = document.getElementById("board-svg");
@@ -2955,7 +3131,8 @@ const BoardEditor = {
     }
 
     // Clique em área vazia com ferramenta Selecionar: região de seleção (azul da direita->esquerda, amarela da esquerda->direita)
-    if (!e.shiftKey && this.selectedItems.length) {
+    const additive = e.shiftKey && !this._shiftPrevTool;
+    if (!additive && this.selectedItems.length) {
       this.clearSelection();
       this.syncSelectionDOMClasses();
     }
@@ -2969,15 +3146,15 @@ const BoardEditor = {
       startWy: wp.y,
       endWx: wp.x,
       endWy: wp.y,
-      additive: !!e.shiftKey,
-      baseSelection: e.shiftKey ? [...this.selectedItems] : [],
+      additive,
+      baseSelection: additive ? [...this.selectedItems] : [],
       moved: false
     };
   },
 
   beginSelectionDrag(e, kind, id) {
     const unit = this.expandGroupSelection([{ kind, id }]);
-    if (e.shiftKey) {
+    if (e.shiftKey && !this._shiftPrevTool) {
       const unitKeys = new Set(unit.map(u => `${u.kind}:${u.id}`));
       if (this.isItemSelected(kind, id)) {
         this.selectedItems = this.selectedItems.filter(it => !unitKeys.has(`${it.kind}:${it.id}`));

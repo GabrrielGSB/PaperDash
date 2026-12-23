@@ -212,14 +212,32 @@ Object.assign(BoardEditor, {
     showToast("Grupo desfeito.", "info");
   },
 
-  pushHistory() {
-    if (!this.board) return;
-    const snapshot = JSON.stringify({
+  getHistorySnapshot() {
+    return JSON.stringify({
       nodes: this.board.nodes,
       arrows: this.board.arrows,
       strokes: this.board.strokes,
       cadShapes: this.board.cadShapes || []
     });
+  },
+
+  applyHistorySnapshot(snapshot) {
+    const state = JSON.parse(snapshot);
+    this.board.nodes = state.nodes || [];
+    this.board.arrows = state.arrows || [];
+    this.board.strokes = state.strokes || [];
+    this.board.cadShapes = state.cadShapes || [];
+    this.clearSelection();
+    this.editingNodeId = null;
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.refreshCppFlowOutputs(true);
+    this.updateToolbarUI();
+  },
+
+  pushHistory() {
+    if (!this.board) return;
+    const snapshot = this.getHistorySnapshot();
     if (this.history.length && this.history[this.history.length - 1] === snapshot) return;
     this.history.push(snapshot);
     if (this.history.length > 40) this.history.shift();
@@ -228,17 +246,23 @@ Object.assign(BoardEditor, {
 
   undo() {
     if (!this.board || !this.history.length) return;
-    const prev = JSON.parse(this.history.pop());
-    this.board.nodes = prev.nodes || [];
-    this.board.arrows = prev.arrows || [];
-    this.board.strokes = prev.strokes || [];
-    this.board.cadShapes = prev.cadShapes || [];
-    this.clearSelection();
-    this.editingNodeId = null;
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-    this.refreshCppFlowOutputs(true);
-    this.updateToolbarUI();
+    const current = this.getHistorySnapshot();
+    this.applyHistorySnapshot(this.history.pop());
+    this.redoStack.push({ state: current, expected: this.getHistorySnapshot() });
+  },
+
+  redo() {
+    if (!this.board || !this.redoStack.length) return;
+    const current = this.getHistorySnapshot();
+    const next = this.redoStack[this.redoStack.length - 1];
+    // Se algo mudou desde o desfazer, o refazer não vale mais (um simples clique não conta como mudança)
+    if (next.expected !== current) {
+      this.redoStack = [];
+      return;
+    }
+    this.redoStack.pop();
+    this.history.push(current);
+    this.applyHistorySnapshot(next.state);
   },
 
   hideMarqueeEl() {
@@ -448,6 +472,7 @@ Object.assign(BoardEditor, {
   deleteSelected() {
     if (!this.selectedItems.length || !this.board) return;
     this.pushHistory();
+    this.fadeOutElements(this.selectedItems);
     const nodeIds = new Set(this.selectedItems.filter(s => s.kind === "node").map(s => s.id));
     const arrowIds = new Set(this.selectedItems.filter(s => s.kind === "arrow").map(s => s.id));
     const strokeIds = new Set(this.selectedItems.filter(s => s.kind === "stroke").map(s => s.id));
@@ -472,6 +497,12 @@ Object.assign(BoardEditor, {
       return;
     }
     this.pushHistory();
+    this.fadeOutElements([
+      ...this.board.nodes.map(n => ({ kind: "node", id: n.id })),
+      ...this.board.arrows.map(a => ({ kind: "arrow", id: a.id })),
+      ...this.board.strokes.map(s => ({ kind: "stroke", id: s.id })),
+      ...(this.board.cadShapes || []).map(c => ({ kind: "cad", id: c.id }))
+    ]);
     this.board.nodes = [];
     this.board.arrows = [];
     this.board.strokes = [];

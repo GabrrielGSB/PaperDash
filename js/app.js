@@ -2124,6 +2124,25 @@ function toggleHiddenNavTab(tabId) {
   renderAppSettingsOptions();
 }
 
+// Setas para cima e para baixo trocam de menu, na ordem da barra lateral
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  // Quem está digitando ou com uma janela aberta continua usando as setas normalmente
+  if (e.target.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return;
+  const dialogs = document.querySelectorAll("[id$='-modal'], [role='dialog'], #pdf-link-picker");
+  if (Array.from(dialogs).some(el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden")) return;
+
+  const hasPaper = !!APP.currentPaper;
+  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice"];
+  const tabs = getOrderedModules().filter(m => !isNavTabHidden(m.id) && (hasPaper || free.includes(m.id))).map(m => m.id);
+  if (!tabs.length) return;
+  e.preventDefault();
+  const i = tabs.indexOf(APP.activeTab);
+  const step = e.key === "ArrowDown" ? 1 : -1;
+  switchTab(tabs[i < 0 ? 0 : (i + step + tabs.length) % tabs.length]);
+});
+
 function renderNavigation() {
   const desktop = document.getElementById("desktop-nav");
   const mobile = document.getElementById("mobile-nav");
@@ -2647,6 +2666,27 @@ document.addEventListener("contextmenu", (e) => {
   }, true);
 })();
 
+// Botão direito num canto vazio da barra lateral: traz todos os ícones de volta sem abrir as Configurações.
+document.addEventListener("contextmenu", (e) => {
+  if (!e.target.closest?.("#desktop-sidebar") || e.target.closest("button")) return;
+  e.preventDefault();
+  closeNavTabContextMenu();
+  const menu = document.createElement("div");
+  menu.id = "nav-tab-context-menu";
+  menu.className = "fixed p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl";
+  menu.innerHTML = `<button type="button" class="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left">
+    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><span>Mostrar todos</span></button>`;
+  menu.firstElementChild.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    closeNavTabContextMenu();
+    showAllNavTabs();
+  });
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - r.width - 8, e.clientX)))}px`;
+  menu.style.top = `${Math.round(Math.max(8, Math.min(window.innerHeight - r.height - 8, e.clientY)))}px`;
+});
+
 function openNavTabContextMenu(tabId, clientX, clientY, onlyLabel = "") {
   closeNavTabContextMenu();
   const menu = document.createElement("div");
@@ -2668,6 +2708,18 @@ function openNavTabContextMenu(tabId, clientX, clientY, onlyLabel = "") {
   }
 
   menu.appendChild(btn);
+  if (!onlyLabel) {
+    const only = document.createElement("button");
+    only.type = "button";
+    only.className = btn.className;
+    only.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg><span>Mostrar apenas</span>`;
+    only.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      closeNavTabContextMenu();
+      focusOnlyNavTab(tabId);
+    });
+    menu.appendChild(only);
+  }
   document.body.appendChild(menu);
 
   const r = menu.getBoundingClientRect();
