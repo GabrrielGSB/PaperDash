@@ -178,10 +178,17 @@ C1 out 0 1u
         console.warn("SPICE Studio: falha ao carregar circuitos:", e);
       }
     }
+    if (typeof projectRecords === "function") list = await projectRecords(list, (c) => window.DB.saveCircuit(c));
     state.circuits = list.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
 
     // Recupera espelho síncrono do localStorage caso tenha edição mais recente que o IndexedDB
-    const cached = readActiveFromLocalStorage();
+    let cached = readActiveFromLocalStorage();
+    if (cached && (!cached.paper_ref || cached.paper_ref === "global") && typeof legacyProjectRef === "function" && legacyProjectRef()) {
+      cached.paper_ref = legacyProjectRef();
+      try { await window.DB?.saveCircuit(cached); } catch (e) { console.warn(e); }
+      if (cached.paper_ref === currentPaperRef() && !state.circuits.some(c => c.circuit_id === cached.circuit_id)) state.circuits.unshift(cached);
+    }
+    if (cached && cached.paper_ref !== currentPaperRef()) cached = null;
     if (cached) {
       const idx = state.circuits.findIndex(c => c.circuit_id === cached.circuit_id);
       if (idx === -1) {
@@ -1358,6 +1365,7 @@ C1 out 0 1u
   }
 
   window.SpiceStudio = {
+    enterProject() { state.circuits = []; state.activeCircuitId = null; },
     renderWorkspace,
     onLayoutResize,
     openCircuit,

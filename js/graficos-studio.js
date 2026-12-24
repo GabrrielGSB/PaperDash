@@ -46,6 +46,8 @@
     };
   }
 
+  const graphs = async () => projectRecords(await db().getAllGraphs(), (g) => db().saveGraph(g));
+
   /* ---------- salvamento automático ---------- */
   function changed() {
     if (!app) return;
@@ -81,7 +83,8 @@
     main.appendChild(node);
     record = graph || { graph_id: uid("graf"), name: "Meu gráfico", createdAt: Date.now() };
     app = boot(node, store, graph, (target, type, fn) => target.addEventListener(type, fn, { signal }));
-    localStorage.setItem(LAST, record.graph_id);
+    record.paper_ref ||= projectRef();
+    localStorage.setItem(projectKey(LAST), record.graph_id);
     // Gráfico novo entra no banco já; o aberto só regrava quando mudar
     lastJSON = graph ? JSON.stringify(app.serialize()) : "";
     if (!graph) await save();
@@ -99,8 +102,8 @@
       return;
     }
     opening ||= (async () => {
-      const id = localStorage.getItem(LAST);
-      const all = await db().getAllGraphs();
+      const id = localStorage.getItem(projectKey(LAST));
+      const all = await graphs();
       await open(all.find((g) => g.graph_id === id) || all.sort((a, b) => b.updatedAt - a.updatedAt)[0] || null);
     })().finally(() => { opening = null; });
     return opening;
@@ -109,7 +112,7 @@
   /* ---------- gráficos salvos ---------- */
   async function renderFiles() {
     const menu = node.querySelector("#grafFilesMenu");
-    const all = (await db().getAllGraphs()).sort((a, b) => b.updatedAt - a.updatedAt);
+    const all = (await graphs()).sort((a, b) => b.updatedAt - a.updatedAt);
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     menu.innerHTML = `<div class="graf-file"><button type="button" class="graf-open" data-new>+ Novo gráfico</button></div>` + all.map((g) => `
       <div class="graf-file ${g.graph_id === record.graph_id ? "is-current" : ""}">
@@ -138,13 +141,13 @@
         filesSure = null;
         await db().deleteGraph(id);
         if (id !== record.graph_id) return renderFiles();
-        const rest = (await db().getAllGraphs()).sort((a, b) => b.updatedAt - a.updatedAt);
+        const rest = (await graphs()).sort((a, b) => b.updatedAt - a.updatedAt);
         record = null;
         return open(rest[0] || null);
       }
       await save();
       if (t.dataset.open === record.graph_id) return close();
-      const next = t.dataset.open ? (await db().getAllGraphs()).find((g) => g.graph_id === t.dataset.open) : null;
+      const next = t.dataset.open ? (await graphs()).find((g) => g.graph_id === t.dataset.open) : null;
       return open(next || null);
     });
     document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !e.target.closest(".graf-files")) close(); }, { signal });
@@ -3955,5 +3958,18 @@ return {
 
   }
 
-  window.GraficosStudio = { renderWorkspace };
+  // Usados pelo backup: grava o que está aberto e, depois de restaurar, relê tudo do banco
+  function reset() {
+    clearTimeout(saveTimer);
+    const old = app;
+    app = null;
+    old?.leave();
+    old?.dispose();
+    controller?.abort();
+    node?.remove();
+    node = null;
+    record = null;
+  }
+
+  window.GraficosStudio = { leaveProject: save, enterProject: reset, renderWorkspace };
 })();

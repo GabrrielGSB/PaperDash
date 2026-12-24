@@ -179,9 +179,11 @@ console.log(saudacao("Pesquisador"));
     };
   }
 
+  const storageKey = () => typeof projectKey === "function" ? projectKey(STORAGE_KEY) : STORAGE_KEY;
+
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(storageKey());
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.docs) && parsed.docs.length > 0) {
@@ -347,11 +349,22 @@ console.log(saudacao("Pesquisador"));
       return doc || null;
     },
 
+    leaveProject() {
+      if (this._saveTimer) this.saveNow();
+      clearTimeout(this._previewTimer);
+    },
+
+    enterProject() {
+      this.state = loadState();
+      this.explorer.cwd = "";
+      this.explorer.selected = this.explorer.renaming = null;
+    },
+
     saveNow() {
       clearTimeout(this._saveTimer);
       this._saveTimer = null;
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+        localStorage.setItem(storageKey(), JSON.stringify(this.state));
         this.setSaveStatus("Salvo");
       } catch (err) {
         console.warn("Falha ao salvar MarkdownStudio:", err);

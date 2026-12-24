@@ -7446,7 +7446,8 @@ html.dark .latex-studio-shell {
 
 /* Biblioteca Local: reaproveita a janela de arquivos e as cores do LaTeX Studio */
 .library-explorer-scope.latex-studio-shell { display: contents; }
-.library-explorer-win { z-index: 45; }
+/* duas classes: vence o z-index 70 das janelas de arquivos, para os diálogos ficarem por cima */
+.latex-studio-files-win.library-explorer-win { z-index: 45; }
 /* Pastas e documentos se descolam da tela com o mouse em cima */
 .library-explorer-scope .latex-studio-ex-tile { transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.15s ease; }
 .library-explorer-scope .latex-studio-ex-icon { transition: transform 0.2s ease, filter 0.2s ease; }

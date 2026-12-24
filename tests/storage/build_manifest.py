@@ -20,7 +20,7 @@ def first(front, rest):
     return front + [f for f in files(*rest) if f not in front]
 
 
-core = ["./", "./index.html", "./styles.css", "./manifest.webmanifest"] + files(
+core = ["./", "./index.html", "./boas-vindas.html", "./styles.css", "./manifest.webmanifest"] + files(
     "js/module-manifest.js", "js/tutorial-data.js", "js/app.js", "js/study-modules.js", "js/typing-rise.js",
     "js/radial-sectors.js", "js/model3d/collab3d.js", "js/storage-manager.js",
     "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512-maskable.png", "icons/icon-512.png",

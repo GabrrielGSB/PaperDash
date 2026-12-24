@@ -322,7 +322,7 @@
         let parsed;
         try { parsed = JSON.parse(text); } catch (_) { parsed = JSON.parse(autoEscapeLatexInJson(text)); }
         const paper = parsed.type === "backup" ? parsed.paper_data : parsed.type === "init" ? parsed : null;
-        if (!paper?.paper_id) throw new Error("JSON que não é do PaperDash");
+        if (parsed.type !== "backup" && !paper?.paper_id) throw new Error("JSON que não é do PaperDash");
         if (parsed.type === "backup") {
           showToastSequence(await restoreBackupPayload(parsed, { closeImportModal: false }), "success");
         } else {

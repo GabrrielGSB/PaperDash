@@ -458,6 +458,7 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
     },
 
     async saveProject(project) {
+      if (project && typeof projectRef === "function" && projectRef()) project.paper_ref ||= projectRef();
       if (!project || !project.id) return false;
       this._memProjects.set(project.id, JSON.parse(JSON.stringify(project)));
       const db = await this.openDB();
@@ -1148,10 +1149,31 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
     _acIndex: 0,
     _acRange: null,
 
+    async leaveProject() {
+      clearTimeout(this._previewTimer);
+      if (!this._initialized) return;
+      clearTimeout(this._saveTimer);
+      const proj = this.getActiveProject();
+      if (proj) await StorageManager.saveProject(proj);
+    },
+
+    enterProject() {
+      this._initialized = false;
+      this.state.projects = [];
+      this.state.activeProjectId = null;
+      this.state.lastPdfBase64 = "";
+      this.state.lastParse = null;
+      this.state.diagnostics = [];
+      this.state.rawLog = "";
+      this.explorer.cwd = "";
+      this.explorer.selected = this.explorer.renaming = null;
+    },
+
     async ensureInit() {
       if (this._initialized) return;
       this._initialized = true;
-      const loaded = await StorageManager.getAllProjects();
+      let loaded = await StorageManager.getAllProjects();
+      if (typeof projectRecords === "function") loaded = await projectRecords(loaded, (p) => StorageManager.saveProject(p));
       if (loaded && loaded.length) {
         this.state.projects = loaded;
         // Corrige automaticamente projetos de exemplo ja salvos sem \newtheorem{theorem}

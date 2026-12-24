@@ -19,11 +19,15 @@
     folderId: null,
     selected: null, // "model:<id>", "image:<id>" ou "folder:<id>"
     renaming: null,
-    folders: readJSON("paperdash-m3d-folders", []),
+    folders: readJSON(projectKey("paperdash-m3d-folders"), []),
     geometry: readJSON("paperdash-m3d-files", {}),
     el: null,
 
-    saveFolders() { localStorage.setItem("paperdash-m3d-folders", JSON.stringify(this.folders)); },
+    saveFolders() { localStorage.setItem(projectKey("paperdash-m3d-folders"), JSON.stringify(this.folders)); },
+    reload() {
+      this.folders = readJSON(projectKey("paperdash-m3d-folders"), []);
+      this.folderId = this.selected = this.renaming = null;
+    },
     saveGeometry() { localStorage.setItem("paperdash-m3d-files", JSON.stringify(this.geometry)); },
 
     // Cria a janela dentro da tela atual do estúdio (chamada a cada renderWorkspace)
@@ -40,6 +44,8 @@
               <button type="button" class="md-studio-ex-back-btn" data-fx="back" title="Voltar" aria-label="Voltar">←</button>
               <div class="md-studio-ex-crumbs"></div>
               <div class="md-studio-ex-actions">
+                ${action("import", "Importar JSON", "M12 3v12M7.5 10.5L12 15l4.5-4.5M4 17v3h16v-3")}
+                <input type="file" class="m3d-fx-import" accept=".json,application/json" multiple hidden>
                 ${action("new", "Novo modelo", "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M12 12v6M9 15h6")}
                 ${action("newfolder", "Nova pasta", `${FOLDER}M12 11v6M9 14h6`)}
               </div>
@@ -291,11 +297,21 @@
         const tile = e.target.closest(".md-studio-ex-tile");
         if (!e.target.closest(".md-studio-ex-ctx")) this.closeMenu();
         if (fx === "close") this.toggle(false);
+        else if (fx === "import") win.querySelector(".m3d-fx-import").click();
         else if (fx === "new") this.create("model");
         else if (fx === "newfolder") this.create("folder");
         else if (fx === "back") { this.folderId = this.path().at(-2)?.id ?? null; this.render(); }
         else if (crumb) { this.folderId = crumb.dataset.folder || null; this.render(); }
         else if (tile && !e.target.closest("input")) this.select(tile.dataset.key);
+      });
+      win.addEventListener("change", async (e) => {
+        if (!e.target.classList.contains("m3d-fx-import")) return;
+        for (const file of [...e.target.files]) {
+          const id = await window.Model3DStudio.importModelJSON(file, this.folderId);
+          if (id) this.selected = `model:${id}`;
+        }
+        e.target.value = "";
+        this.render();
       });
       win.addEventListener("dblclick", (e) => {
         const tile = e.target.closest(".md-studio-ex-tile");

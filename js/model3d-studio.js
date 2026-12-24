@@ -152,8 +152,8 @@ window.Model3DStudio = {
   },
 
   async load() {
-    this.models = (await DB.getAllModels3d()) || [];
-    const last = localStorage.getItem("paperdash-m3d-last");
+    this.models = await projectRecords(await DB.getAllModels3d(), (m) => DB.saveModel3d(m));
+    const last = localStorage.getItem(projectKey("paperdash-m3d-last"));
     this.model = this.models.find((m) => m.model_id === last) || this.models[0];
     if (!this.model) {
       this.model = this.newModel("Modelo 1");
@@ -164,15 +164,31 @@ window.Model3DStudio = {
 
   save() {
     this.persist(this.model);
-    localStorage.setItem("paperdash-m3d-last", this.model.model_id);
+    localStorage.setItem(projectKey("paperdash-m3d-last"), this.model.model_id);
   },
 
   persist(model) {
     model.updated_at = new Date().toISOString();
+    if (projectRef()) model.paper_ref ||= projectRef();
     clearTimeout(this.saveTimers[model.model_id]);
     this.saveTimers[model.model_id] = setTimeout(() => {
       DB.saveModel3d(model).catch(() => showToast("Não foi possível salvar o modelo.", "error"));
     }, 300);
+  },
+
+  // Troca de projeto: os cálculos em andamento são cancelados (as gravações pendentes seguem)
+  leaveProject() {
+    if (!this.model) return;
+    if (window.Collab3D?.session) window.Collab3D.leave();
+    this.cancelJobs(() => true);
+    this.resetHistory();
+  },
+
+  enterProject() {
+    this.model = null;
+    this.models = null;
+    this.reloadImages?.();
+    window.Model3DFiles?.reload();
   },
 
   /* ---------------- modelos (usados pelo gerenciador) ---------------- */
@@ -462,6 +478,7 @@ window.Model3DStudio = {
           <div class="m3d-export">
             <button type="button" class="m3d-btn" data-act="export" aria-haspopup="menu" aria-expanded="false">Exportar ▾</button>
             <div class="m3d-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-export="json"><b>JSON</b><span>Modelo completo, com histórico, para importar de volta</span></button>
               <button type="button" role="menuitem" data-export="stl"><b>STL</b><span>Para impressão 3D</span></button>
               <button type="button" role="menuitem" data-export="3mf"><b>3MF</b><span>Impressão 3D, com as peças separadas</span></button>
               <button type="button" role="menuitem" data-export="obj"><b>OBJ</b><span>Para programas de desenho 3D</span></button>

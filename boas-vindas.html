@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaperDash · Boas-vindas</title>
+<style>
+:root{--bg:#f8fafc;--card:#fff;--line:#e2e8f0;--text:#0f172a;--soft:#64748b;--brand:#4f46e5;--brand2:#7c3aed;--tint:#eef2ff;--shadow:0 10px 30px rgba(15,23,42,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#080d1c;--card:#111a2e;--line:#22304d;--text:#f1f5f9;--soft:#94a3b8;--brand:#6366f1;--brand2:#8b5cf6;--tint:#1c2350;--shadow:0 10px 30px rgba(0,0,0,.35)}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,"Segoe UI",sans-serif;overflow-x:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:3px solid var(--brand2);outline-offset:3px}
+#fog{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+/* logo ladeada pelos ícones dos módulos, todos em 3D */
+.crown{display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.4vw,22px);width:100%}
+.side{display:flex;gap:clamp(4px,.7vw,10px);perspective:700px}
+.side.left{justify-content:flex-end}
+.chip{--s:clamp(30px,3.9vw,54px);width:var(--s);height:var(--s);animation:chip-in .6s cubic-bezier(.2,1.5,.4,1) both;animation-delay:var(--d)}
+.chip i{display:grid;place-items:center;width:100%;height:100%;border-radius:28%;color:#fff;
+  background:linear-gradient(155deg,#8b90fa 0%,#6366f1 45%,#4f46e5 100%);
+  box-shadow:0 1px 0 #4338ca,0 2px 0 #4338ca,0 3px 0 #3f34bd,0 4px 0 #3730a3,0 5px 0 #312e81,0 14px 14px -8px rgba(30,27,75,.55);
+  transform:rotateY(var(--turn)) rotateX(10deg);animation:bob 4s ease-in-out infinite;animation-delay:var(--b);transition:filter .2s,scale .2s,transform .18s cubic-bezier(.2,1.6,.4,1),box-shadow .18s;cursor:pointer}
+.chip i:hover{scale:1.22;filter:brightness(1.18)}
+/* clique: a peça afunda, perdendo a espessura */
+.chip i:active,.chip.press i{transform:translateY(5px) rotateY(var(--turn)) rotateX(10deg) scale(.94);filter:brightness(.92);transition-duration:.05s;
+  box-shadow:0 1px 0 #312e81,0 4px 6px -4px rgba(30,27,75,.5)}
+.chip svg{width:62%;height:62%}
+.left .chip{--turn:24deg}.right .chip{--turn:-24deg}
+@keyframes chip-in{from{opacity:0;transform:translateX(var(--from)) scale(.3)}}
+@keyframes bob{50%{translate:0 -7px}}
+@media (max-width:820px){.crown{flex-direction:column}.side{flex-wrap:wrap;justify-content:center!important;max-width:320px}.logo{order:-1}.chip{--s:34px}}
+/* tablet em pé: há espaço para ícones e logo maiores */
+@media (min-width:600px) and (max-width:820px){.side{max-width:560px;gap:10px}.chip{--s:54px}.crown{gap:14px}.crown .logo{width:156px;height:156px;margin-bottom:14px}#hi .hello{margin-top:40px}}
+#tip{position:fixed;z-index:5;width:max-content;max-width:210px;padding:10px 13px;border-radius:12px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 26px rgba(2,6,23,.35);font-size:13px;line-height:1.35;text-align:center;color:var(--soft);pointer-events:none;opacity:0;visibility:hidden;translate:0 6px;transition:opacity .16s,translate .16s,visibility .16s}
+#tip b{display:block;margin-bottom:2px;color:var(--text);font-size:13.5px}
+#tip::after{content:"";position:absolute;left:var(--arrow);bottom:-6px;width:10px;height:10px;margin-left:-5px;rotate:45deg;background:var(--card);border:solid var(--line);border-width:0 1px 1px 0}
+#tip.on{opacity:1;visibility:visible;translate:0 0}
+/* na tela inicial nada é selecionável nem arrastável, mesmo com cliques repetidos */
+h1,#hi,#hi *,#pick,#pick *,#done,#done *,#tip{user-select:none;-webkit-user-select:none;-webkit-user-drag:none;-webkit-tap-highlight-color:transparent}
+/* título 3D: cópias deslocadas das letras formam a espessura, com uma sombra suave embaixo */
+.hello>span{--depth:#6b74a8;filter:drop-shadow(0 1px 0 var(--depth)) drop-shadow(0 1px 0 var(--depth)) drop-shadow(0 1px 0 var(--depth)) drop-shadow(0 1px 0 var(--depth)) drop-shadow(0 10px 10px rgba(2,6,23,.45))}
+.hello>.name{--depth:#312e81}
+@media (prefers-color-scheme:light){.hello>span{--depth:#a5b4fc}.hello>.name{--depth:#c7d2fe}}
+/* sombra que acompanha o mouse sobre as letras (--mx e --my vêm do script) */
+.hello>span{--spot:radial-gradient(circle 120px at var(--mx,-999px) var(--my,-999px),rgba(15,23,42,.45) 0,rgba(15,23,42,.24) 45%,transparent 100%);
+  background:var(--spot),linear-gradient(var(--text),var(--text));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hello>span.name{background:var(--spot),linear-gradient(90deg,var(--brand),var(--brand2),var(--brand));background-size:100% 100%,200% 100%;-webkit-background-clip:text;background-clip:text}
+/* troca de fonte: o título desfoca e volta devagar; a folga evita cortar as letras */
+.hello{transition:opacity .7s ease-in-out,filter .7s ease-in-out,scale .7s ease-in-out}
+.hello.swap{opacity:0;filter:blur(8px);scale:.98}
+.hello>span{padding:0 .04em .1em}
+@media (max-width:520px){.hello{min-height:2.4em}}
+#hi .primary svg{width:38px;height:38px;fill:#fff}
+/* o menu não tem fundo: a logo se estica até a área dele e se desfaz na névoa */
+.panel{width:100%;max-width:920px;padding:6px 20px 0}
+.panel .wrap{margin:0 auto}
+#pick.morphed{animation:none}
+#pick.morphed .tool{animation-name:tile-in;animation-timing-function:cubic-bezier(.2,1.4,.4,1)}
+@keyframes tile-in{from{opacity:0;transform:scale(.4)}}
+.morph{position:fixed;z-index:6;overflow:hidden;border-radius:28px;background:var(--bg);border:1px solid var(--line);box-shadow:0 24px 60px rgba(2,6,23,.45);display:grid;place-items:center;pointer-events:none}
+.morph i{position:absolute;inset:0;background:linear-gradient(155deg,#8b90fa 0%,#6366f1 45%,#4f46e5 100%)}
+.morph img{position:relative;width:112px;height:112px}
+/* voltar e concluir: botões redondos com seta */
+button.arrow{width:58px;height:58px;padding:0;border-radius:50%;display:grid;place-items:center;flex:none}
+.arrow svg{width:28px;height:28px}
+.ghost.arrow{background:var(--card);transition:transform .15s,border-color .2s,background-color .2s,color .2s}
+.ghost.arrow:hover{transform:translateY(-2px);background:#7c3aed;border-color:#7c3aed;color:#fff}
+/* avançar: em repouso é parecido com o voltar, um pouco mais claro; roxo só quando selecionado */
+button.primary.arrow{background:color-mix(in srgb,var(--card),#94a3b8 22%);border:1px solid color-mix(in srgb,var(--line),#94a3b8 30%);color:var(--text);box-shadow:var(--shadow);transition:transform .15s,background-color .2s,color .2s,box-shadow .2s}
+button.primary.arrow:hover,button.primary.arrow:focus-visible,button.primary.arrow:active{transform:translateY(-2px);background:linear-gradient(135deg,var(--brand),var(--brand2));border-color:transparent;color:#fff;box-shadow:0 14px 30px rgba(99,102,241,.5)}
+/* títulos dos dois grupos: maiores e um pouco para dentro */
+.head{width:100%;min-height:46px;padding:6px 10px 6px 18px;border-radius:14px;background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.head h2{font-family:'Ink Free','Segoe Print','Chalkboard SE','Comic Sans MS',cursive;font-size:22px;font-weight:700;text-transform:none;letter-spacing:.03em;color:var(--text)}
+/* nome do grupo no centro da área dos ícones; os atalhos ficam à direita */
+.panel .head{position:relative;justify-content:center;padding:6px 10px}
+.panel .head h2+div{position:absolute;right:10px}
+@media (max-width:640px){.panel .head{flex-direction:column;gap:4px}.panel .head h2+div{position:static}}
+/* mesmo volume do título de boas-vindas */
+#pick h1,#done h1{animation:rise .5s ease backwards;letter-spacing:.04em;transition:opacity .7s ease-in-out,filter .7s ease-in-out,scale .7s ease-in-out;--depth:#6b74a8;text-shadow:0 1px 0 var(--depth),0 2px 0 var(--depth),0 3px 0 var(--depth),0 4px 0 var(--depth),0 10px 14px rgba(2,6,23,.55)}
+@media (prefers-color-scheme:light){#pick h1,#done h1{--depth:#a5b4fc}}
+#pick h1{text-transform:uppercase}
+#done h1{font-size:clamp(34px,7vw,56px);line-height:1.15;text-align:center}
+/* atalhos: fundo branco iluminado ao passar o mouse */
+.head .link{transition:background-color .2s,color .2s,box-shadow .2s}
+.head .link:hover,.head .link:focus-visible{background:rgba(255,255,255,.72);color:#312e81;box-shadow:0 0 8px 1px rgba(255,255,255,.2)}
+#pick h1>span,#done h1>span{display:inline-block;animation:wave 4.5s ease-in-out calc(var(--d) + .5s) infinite}
+#pick h1.swap,#done h1.swap{opacity:0;filter:blur(8px);scale:.98}
+@media (max-width:520px){#pick h1{min-height:2.9em}}
+/* letra desenhada à mão (de forma, não cursiva) nos nomes, grupos e atalhos */
+button.tool,div.tool,#tip b,.head .link{font-family:'Ink Free','Segoe Print','Chalkboard SE','Comic Sans MS',cursive}
+.head .link{font-size:16px;color:#4f46e5}
+button.tool,div.tool{font-size:17px}
+#tip b{font-size:16px}
+/* a logo fica sempre na frente: o que é sugado passa por trás dela */
+.crown .logo{position:relative;z-index:3}
+/* dica do botão direito: mouse branco, botão direito fica roxo ao ser pressionado */
+.mouse-hint{position:absolute;z-index:7;width:46px;height:66px;margin-left:-23px;pointer-events:none;filter:drop-shadow(0 8px 10px rgba(2,6,23,.55));animation:hint .4s ease both}
+.mouse-hint svg{width:100%;height:100%;overflow:visible;animation:tap 1.2s ease-in-out .35s infinite}
+.mouse-hint .right{fill:#fff;animation:right-press 1.2s ease-in-out .35s infinite}
+.mouse-hint .ray{opacity:0;stroke:#a78bfa;stroke-width:3;stroke-linecap:round;fill:none;animation:ray 1.2s ease-in-out .35s infinite}
+@keyframes hint{from{opacity:0;translate:0 14px}}
+@keyframes right-press{30%,65%{fill:#8b5cf6}}
+@keyframes tap{35%,60%{transform:scale(.93)}}
+@keyframes ray{30%,65%{opacity:1}}
+/* tela de detalhes: cresce a partir do cartão clicado com o botão direito */
+.detail-back{position:fixed;inset:0;z-index:8;background:rgba(2,6,23,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.detail{position:fixed;z-index:9;left:50%;top:50%;translate:-50% -50%;width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:36px 34px 30px;border-radius:28px;background:var(--card);border:2px solid var(--brand);box-shadow:0 30px 80px rgba(2,6,23,.6);display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;user-select:none;-webkit-user-select:none;font-family:'Ink Free','Segoe Print','Chalkboard SE','Comic Sans MS',cursive}
+.detail .big{width:84px;height:84px;color:var(--brand);flex:none}
+.detail h3{font-size:30px;line-height:1.2}
+.detail p{font-size:18px;color:var(--text);max-width:500px}
+.detail ul{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px;width:100%;max-width:none;margin-top:4px}
+.detail li{padding:10px 14px;border-radius:12px;background:var(--tint);font-size:16px;text-align:left}
+.detail li b{display:block;font-size:17px;color:#a5b4fc}
+@media (prefers-color-scheme:light){.detail li b{color:#4338ca}}
+.detail .close{position:absolute;top:12px;right:12px;width:40px;height:40px;border-radius:50%;font:22px/1 system-ui,sans-serif;border:1px solid var(--line)}
+.detail .close:hover{background:#7c3aed;border-color:#7c3aed;color:#fff}
+/* Extras: só mostra o que a interface faz, não há o que escolher */
+.perks{list-style:none;width:100%}
+.perks li{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 10px;border-radius:18px;text-align:center;border:1px solid rgba(148,163,184,.18);background:rgba(148,163,184,.1);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-family:'Ink Free','Segoe Print','Chalkboard SE','Comic Sans MS',cursive}
+.perks svg{width:28px;height:28px;color:var(--brand)}
+.perks b{font-size:17px;line-height:1.2}
+.perks span{font-size:14px;line-height:1.35;color:var(--text);opacity:.8}
+.notice{max-width:520px;margin:10px auto 0;text-align:center;font-size:19px;color:var(--text);font-family:'Ink Free','Segoe Print','Chalkboard SE','Comic Sans MS',cursive}
+#done .foot{justify-content:center;gap:56px;margin-top:8px}
+/* caixa fosca, bem sutil, atrás do conteúdo da última tela */
+.frost{display:flex;flex-direction:column;align-items:center;width:max-content;min-width:min(620px,100%);max-width:100%;padding:36px 34px 20px;border-radius:28px;background:rgba(148,163,184,.09);border:1px solid rgba(148,163,184,.16);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+@media (max-width:520px){.frost{padding:26px 14px 12px}.frost .bar{max-width:calc(100vw - 64px)}}
+.screen{position:relative;min-height:100vh;display:none;flex-direction:column;align-items:center;justify-content:center;padding:32px 20px}
+.screen.on{display:flex;animation:fade .5s ease both}
+.screen.off{animation:leave .35s ease forwards}
+@keyframes fade{from{opacity:0}}
+@keyframes leave{to{opacity:0;transform:translateY(-18px)}}
+@keyframes rise{from{opacity:0;transform:translateY(22px)}}
+/* logo 3D: camadas fazem a espessura, um brilho na face e um balanço em perspectiva */
+.logo{width:124px;height:124px;perspective:600px;animation:pop .8s cubic-bezier(.2,1.5,.4,1) both}
+.cube{position:relative;width:100%;height:100%;transform-style:preserve-3d;animation:sway 6s ease-in-out infinite}
+.cube img{display:block;width:100%;height:100%;
+  filter:drop-shadow(1px 1px 0 #4338ca) drop-shadow(1px 1px 0 #4338ca) drop-shadow(1px 1px 0 #3f34bd) drop-shadow(1px 1px 0 #3a30ad) drop-shadow(1px 1px 0 #35299c) drop-shadow(1px 1px 0 #312e81) drop-shadow(6px 16px 18px rgba(30,27,75,.45))}
+.cube::after{content:"";position:absolute;inset:4.2%;border-radius:23%;pointer-events:none;
+  background:linear-gradient(145deg,rgba(255,255,255,.38) 0%,rgba(255,255,255,.08) 38%,transparent 52%,rgba(0,0,0,.14) 100%);
+  box-shadow:inset 1px 2px 1px rgba(255,255,255,.45),inset -1px -2px 2px rgba(0,0,0,.18)}
+@keyframes sway{0%,100%{transform:rotateX(12deg) rotateY(-18deg) translateY(0)}50%{transform:rotateX(6deg) rotateY(18deg) translateY(-8px)}}
+@keyframes pop{from{opacity:0;transform:scale(.3) rotate(-18deg)}}
+.hello{user-select:none;-webkit-user-select:none;cursor:default;margin-top:28px;font-size:clamp(34px,7vw,64px);font-weight:800;letter-spacing:-.02em;text-align:center;line-height:1.1}
+.hello span{display:inline-block;animation:rise .7s cubic-bezier(.2,.8,.2,1) var(--d) both,wave 4.5s ease-in-out calc(var(--d) + .7s) infinite}
+.hello .name{background:linear-gradient(90deg,var(--brand),var(--brand2),var(--brand));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise .7s cubic-bezier(.2,.8,.2,1) var(--d) both,shine 4s linear 1.4s infinite,wave 4.5s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes wave{50%{translate:0 -7px}}
+@keyframes shine{to{background-position:-200% 0}}
+.primary{padding:13px 34px;border-radius:14px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand2));box-shadow:0 10px 24px rgba(99,102,241,.35);transition:transform .15s,box-shadow .15s}
+.primary:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(99,102,241,.5)}
+/* botão 3D: face em degradê, "espessura" embaixo e sombra suave */
+/* backwards: depois de entrar, a animação não segura o transform e o hover funciona */
+#hi .primary{user-select:none;-webkit-user-select:none;margin-top:40px;position:relative;width:66px;height:66px;padding:0;border-radius:50%;display:grid;place-items:center;animation:rise .6s ease 1.1s backwards,bob 3.6s ease-in-out 1.7s infinite;
+  background:linear-gradient(180deg,#8287f7 0%,#6366f1 45%,#5b4be0 100%);
+  box-shadow:0 6px 0 #4338ca,0 16px 14px -10px rgba(30,27,75,.35);
+  transition:transform .22s cubic-bezier(.2,1.6,.4,1),box-shadow .22s ease,filter .22s ease}
+#hi .primary:hover{transform:translateY(-6px) scale(1.07);filter:brightness(1.12);
+  box-shadow:0 8px 0 #4338ca,0 26px 22px -14px rgba(99,102,241,.6)}
+#hi .primary:active{transform:translateY(3px) scale(1.01);transition-duration:.06s;
+  box-shadow:0 2px 0 #4338ca,0 8px 8px -6px rgba(30,27,75,.3)}
+#pick{justify-content:flex-start}
+.wrap{width:100%;max-width:880px}
+h1{font-size:clamp(22px,4vw,30px);text-align:center;margin:12px 0 28px;animation:rise .5s ease both}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 12px}
+h2{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--soft)}
+.link{font-size:13px;font-weight:600;color:var(--brand);padding:4px 8px;border-radius:8px}
+.link:hover{background:var(--tint)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tool{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 10px 16px;border-radius:18px;background:var(--card);border:2px solid var(--line);box-shadow:var(--shadow);font-weight:600;font-size:13.5px;text-align:center;animation:rise .45s ease both;animation-delay:var(--d);transition:border-color .2s,background-color .2s,opacity .2s,transform .15s}
+button.tool:hover{transform:translateY(-3px)}
+.tool svg{width:34px;height:34px;color:var(--brand)}
+.tool[aria-pressed="false"]{opacity:.55;box-shadow:none}
+.tool[aria-pressed="false"] svg{color:var(--soft)}
+.tool[aria-pressed="true"]{border-color:var(--brand);background:var(--tint)}
+.mark{position:absolute;top:9px;right:9px;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:12px;color:#fff}
+.tool[aria-pressed="true"] .mark{background:var(--brand);border-color:var(--brand);animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+.tool[aria-pressed="true"] .mark::after{content:"✓"}
+.core{cursor:default;border-style:dashed}
+.core .mark{border:0;color:var(--soft);font-size:13px}
+.foot{width:100%;max-width:880px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:28px;padding:12px}
+.ghost{padding:12px 20px;border-radius:14px;border:1px solid var(--line);font-weight:600}
+.bar{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:min(1010px,calc(100vw - 104px));margin:22px 0 36px}
+/* mesmos ícones 3D da barra lateral do app (.nav-icon-3d), só que maiores */
+.bar button{position:relative;z-index:0;width:52px;height:52px;padding:0;border-radius:16px;display:grid;place-items:center;color:#475569;background:linear-gradient(145deg,#fff 0%,#e2e8f0 100%);border:1px solid rgba(148,163,184,.35);box-shadow:0 3px 6px -1px rgba(15,23,42,.14),0 1px 2px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1.5px 0 rgba(148,163,184,.35);transition:translate .2s cubic-bezier(.22,1,.36,1),scale .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,color .2s ease;animation:pop .5s cubic-bezier(.2,1.5,.4,1) var(--d) backwards}
+.bar button:hover{translate:0 -1px;scale:1.06}
+.bar button[data-active="true"]{background:linear-gradient(145deg,#fff 0%,#ede9fe 100%);color:#6d28d9;border-color:rgba(139,92,246,.35);box-shadow:0 4px 12px rgba(139,92,246,.28),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1.5px 0 rgba(167,139,250,.35)}
+.bar button[data-active="true"]::before{content:"";position:absolute;inset:-18px;border-radius:999px;background:radial-gradient(circle,rgba(139,92,246,.55) 0%,rgba(124,58,237,.24) 45%,transparent 72%);filter:blur(8px);z-index:-1;pointer-events:none}
+.bar svg{width:27px;height:27px;filter:drop-shadow(0 1.5px 1.5px rgba(15,23,42,.22))}
+@media (prefers-color-scheme:dark){
+  .bar button{color:#cbd5e1;background:linear-gradient(145deg,#1e293b 0%,#0f172a 100%);border-color:rgba(71,85,105,.55);box-shadow:0 3px 8px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1.5px 0 rgba(0,0,0,.55)}
+  .bar button[data-active="true"]{background:linear-gradient(145deg,rgba(76,29,149,.65) 0%,rgba(30,27,75,.88) 100%);color:#ddd6fe;border-color:rgba(167,139,250,.45);box-shadow:0 4px 14px rgba(139,92,246,.35),inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1.5px 0 rgba(17,12,46,.65)}
+}
+@media (max-width:520px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="fog" aria-hidden="true"></canvas>
+<div id="tip" role="tooltip"></div>
+
+<section class="screen on" id="hi">
+  <div class="crown">
+    <div class="side left"></div>
+    <div class="logo" role="img" aria-label="Logo do PaperDash"><div class="cube"><img src="./icons/icon-512.png" alt="" draggable="false"></div></div>
+    <div class="side right"></div>
+  </div>
+  <p class="hello"><span style="--d:.35s">Boas-vindas</span> <span style="--d:.55s">ao</span> <span class="name" style="--d:.75s">PaperDash</span></p>
+  <button class="primary" data-go="pick" aria-label="Começar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
+</section>
+
+<section class="screen" id="pick">
+  <div class="panel">
+  <div class="wrap">
+    <h1><span style="--d:0s">Escolha</span> <span style="--d:.2s">suas</span> <span style="--d:.4s">ferramentas</span></h1>
+    <div class="head"><h2>Aprendizado</h2></div>
+    <div class="grid" id="core"></div>
+    <div class="head"><h2>Ferramentas</h2><div><button class="link" data-all="true">Marcar todas</button><button class="link" data-all="false">Nenhuma</button></div></div>
+    <div class="grid" id="extra"></div>
+    <div class="head"><h2>Extras</h2></div>
+    <ul class="grid perks">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l7 12-3 5H5l-3-5z"/><path d="M9 3l7 12M2 15h14M15 3L5 20"/></svg><b>Google Drive</b><span>Leve seu estudo para o Drive.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/><path d="M9 14l2 2 4-4"/></svg><b>Backup em pasta</b><span>Salva sozinho na pasta que você escolher.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><b>Player de música</b><span>Ouça música enquanto estuda.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></svg><b>Cronômetro e alarme</b><span>Controle o tempo de estudo.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5v13M12 6.5C9.5 4.800 6 4.800 3 6v13c3-1.200 6.500-1.200 9 .500 2.500-1.700 6-1.700 9-.500V6c-3-1.200-6.500-1.200-9 .500z"/></svg><b>Biblioteca</b><span>Todos os seus documentos em um lugar.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500a6 6 0 0 1 3.500 5.500"/></svg><b>Colaboração</b><span>Lousa e 3D em tempo real com outro aparelho.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M4 17v2a1.500 1.500 0 0 0 1.500 1.500h13A1.500 1.500 0 0 0 20 19v-2"/></svg><b>Sem internet</b><span>Instale como app e use offline.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><b>Tema claro e escuro</b><span>Do jeito que seus olhos preferem.</span></li>
+    </ul>
+  </div>
+  <div class="foot"><button class="ghost arrow" data-go="hi" aria-label="Voltar" title="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button class="primary arrow" data-go="done" aria-label="Concluir" title="Concluir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  </div>
+</section>
+
+<section class="screen" id="done">
+  <div class="frost">
+  <h1><span style="--d:0s">Tudo</span> <span style="--d:.18s">pronto!</span></h1>
+  <p class="notice">Essas são as ferramentas que irão carregar inicialmente.</p>
+  <div class="bar" id="bar"></div>
+  <div class="foot"><button class="ghost arrow" data-go="pick" aria-label="Voltar" title="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button class="primary arrow" id="open-app" aria-label="Abrir o PaperDash" title="Abrir o PaperDash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  </div>
+</section>
+
+<script>
+const MODULES = [{"id": "overview", "label": "Visão Geral", "icon": "<path stroke=\"none\" d=\"M5 10.5L12 4.5l7 6V19a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 19v-8.5z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M12 4.5l7 6V19a1.5 1.5 0 01-1.5 1.5H12V4.5z\" fill=\"currentColor\" fill-opacity=\"0.14\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 12l2-2m0 0l7-7 7 7M5 10v9a1 1 0 001 1h3m10-10l2 2m-2-2v9a1 1 0 01-1 1h-3\"/><path d=\"M9.5 20v-4.5a1.5 1.5 0 011.5-1.5h2a1.5 1.5 0 011.5 1.5V20\" fill=\"currentColor\" fill-opacity=\"0.28\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"}, {"id": "sections", "label": "Trilha de Seções", "icon": "<rect stroke=\"none\" x=\"6\" y=\"4.5\" width=\"13\" height=\"16\" rx=\"2\" fill=\"currentColor\" fill-opacity=\"0.14\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2\"/><rect stroke=\"none\" x=\"9\" y=\"3\" width=\"6\" height=\"3.5\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.32\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8.5 14l2.2 2.2 4.8-4.8\"/>"}, {"id": "glossary", "label": "Glossário", "icon": "<path stroke=\"none\" d=\"M3 6.5C5.2 5.2 9 5 12 6.5v12.5c-3-1.4-6.8-1.2-9 0V6.5z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M21 6.5C18.8 5.2 15 5 12 6.5v12.5c3-1.4 6.8-1.2 9 0V6.5z\" fill=\"currentColor\" fill-opacity=\"0.32\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 6.3v12.7m0-12.7C10.8 5.5 9.2 5 7.5 5S4.2 5.5 3 6.3v12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.4 4.5 1.2m0-12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.5 4.5 1.3v12.7c-1.2-.8-2.8-1.3-4.5-1.3s-3.3.5-4.5 1.3\"/>"}, {"id": "vault", "label": "Cofre Técnico", "icon": "<rect stroke=\"none\" x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><rect stroke=\"none\" x=\"8\" y=\"6\" width=\"8\" height=\"3.5\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.34\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h.01M12 13h.01M15 13h.01M9 16.5h.01M12 16.5h.01M15 16.5h.01\"/>"}, {"id": "results", "label": "Críticas", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"13\" width=\"4\" height=\"7\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.22\"/><rect stroke=\"none\" x=\"10\" y=\"9\" width=\"4\" height=\"11\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.32\"/><rect stroke=\"none\" x=\"16.5\" y=\"5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.45\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3.5 20V14a1 1 0 011-1h2a1 1 0 011 1v6m2.5 0V10a1 1 0 011-1h2a1 1 0 011 1v10m2.5 0V6a1 1 0 011-1h2a1 1 0 011 1v14\"/>"}, {"id": "study", "label": "Estudo Ativo", "icon": "<circle stroke=\"none\" cx=\"12\" cy=\"11\" r=\"4.5\" fill=\"currentColor\" fill-opacity=\"0.24\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9.7 17h4.6M12 3v1m6.4 1.6l-.7.7M21 12h-1M4 12H3m3.3-5.7l-.7-.7m2.8 9.9a5 5 0 117.1 0l-.5.5a3.4 3.4 0 00-1 2.4V19a2 2 0 11-4 0v-.5c0-.9-.4-1.8-1-2.4l-.5-.5z\"/>"}, {"id": "board", "label": "Lousa", "icon": "<rect stroke=\"none\" x=\"4\" y=\"4\" width=\"7\" height=\"7\" rx=\"1.5\" fill=\"currentColor\" fill-opacity=\"0.26\"/><rect stroke=\"none\" x=\"14\" y=\"13\" width=\"6\" height=\"7\" rx=\"1.5\" fill=\"currentColor\" fill-opacity=\"0.4\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 5a1 1 0 011-1h5a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 13a1 1 0 011-1h4a1 1 0 011 1v6a1 1 0 01-1 1h-4a1 1 0 01-1-1v-6zM11 7h4a2 2 0 012 2v3\"/>"}, {"id": "kanban", "label": "Quadro", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4\" width=\"4.5\" height=\"14\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.24\"/><rect stroke=\"none\" x=\"9.75\" y=\"4\" width=\"4.5\" height=\"9.5\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.34\"/><rect stroke=\"none\" x=\"16\" y=\"4\" width=\"4.5\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.44\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4.5 4h2.5a1 1 0 011 1v12a1 1 0 01-1 1H4.5a1 1 0 01-1-1V5a1 1 0 011-1zm6.25 0h2.5a1 1 0 011 1v7.5a1 1 0 01-1 1h-2.5a1 1 0 01-1-1V5a1 1 0 011-1zm6.25 0h2.5a1 1 0 011 1v10a1 1 0 01-1 1H17a1 1 0 01-1-1V5a1 1 0 011-1z\"/>"}, {"id": "pdf", "label": "Leitor de PDF", "icon": "<path stroke=\"none\" d=\"M5 4.5A1.5 1.5 0 016.5 3H13l5 5v11.5a1.5 1.5 0 01-1.5 1.5h-10A1.5 1.5 0 015 19.5v-15z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M13 3v4a1 1 0 001 1h4l-5-5z\" fill=\"currentColor\" fill-opacity=\"0.38\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 21h10a2 2 0 002-2V9.4a1 1 0 00-.3-.7l-5.4-5.4a1 1 0 00-.7-.3H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h6M9 17h4\"/>"}, {"id": "cpp", "label": "C/C++ Studio", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>"}, {"id": "markdown", "label": "Markdown Studio", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.5 15V9l3 3.5L12.5 9v6M17.5 9v6m0 0l-2-2m2 2l2-2\"/><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2.5\"/>"}, {"id": "latex", "label": "LaTeX Studio", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.5 9.5h4M8.5 9.5v5.5M12.5 11.5l3 3.5m0-3.5l-3 3.5\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>"}, {"id": "spice", "label": "SPICE Studio", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 13.5h2l1.5-4 3 7 1.5-3h4\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>"}, {"id": "model3d", "label": "3D Studio", "icon": "<path stroke=\"none\" d=\"M12 12l8-4.5v9L12 21V12z\" fill=\"currentColor\" fill-opacity=\"0.3\"/><path stroke=\"none\" d=\"M12 3l8 4.5-8 4.5-8-4.5L12 3z\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9l8-4.5M12 12L4 7.5M12 12v9\"/>"}, {"id": "graficos", "label": "Gráficos", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 7v9.5h10.5\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 14.5c1.8 0 1.8-5 3.6-5s1.8 5 3.6 5 1.8-3.4 3.3-3.4\"/><circle stroke=\"none\" cx=\"14.2\" cy=\"14.5\" r=\"1.35\" fill=\"currentColor\" fill-opacity=\"0.45\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>"}, {"id": "storage", "label": "Armazenamento", "icon": "<path stroke=\"none\" d=\"M4 6c0 1.7 3.6 3 8 3s8-1.300 8-3v12c0 1.700-3.600 3-8 3s-8-1.300-8-3V6z\" fill=\"currentColor\" fill-opacity=\"0.16\"/><ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\" fill=\"currentColor\" fill-opacity=\"0.28\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3\"/>"}];
+const CORE = ["overview","sections","glossary","vault","results","study","pdf","storage"];
+const LOCKED = "storage"; // a única que não pode ser desativada
+const chosen = new Set(); // tudo começa desmarcado
+const svg = (m) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${m.icon}</svg>`;
+const extras = MODULES.filter((m) => !CORE.includes(m.id));
+const $ = (s) => document.querySelector(s);
+
+const toggle = (m, delay) => `<button class="tool" style="--d:${delay}ms" data-tool="${m.id}" aria-pressed="${chosen.has(m.id)}"><span class="mark"></span>${svg(m)}${m.label}</button>`;
+$("#core").innerHTML = MODULES.filter((m) => CORE.includes(m.id)).map((m, i) => m.id !== LOCKED ? toggle(m, i * 40) :
+  `<div class="tool core" style="--d:${i * 40}ms"><span class="mark" title="Sempre ativa">🔒</span>${svg(m)}${m.label}</div>`).join("");
+$("#extra").innerHTML = extras.map((m, i) => toggle(m, 250 + i * 45)).join("");
+
+const TIPS = {
+  overview: "Resumo do projeto e do seu progresso.",
+  sections: "Resuma e detalhe as seções importantes para seus estudos.",
+  glossary: "Guarde os termos e suas definições.",
+  vault: "Reúna equações, provas e seus conceitos técnicos.",
+  results: "Anote resultados e críticas ao artigo.",
+  study: "Fixe o conteúdo com perguntas e revisão.",
+  board: "Desenhe e conecte ideias livremente.",
+  kanban: "Organize tarefas em colunas.",
+  pdf: "Leia e marque seus PDFs.",
+  cpp: "Escreva e rode código C/C++.",
+  markdown: "Escreva documentos em Markdown.",
+  latex: "Escreva documentos em LaTeX.",
+  spice: "Simule circuitos eletrônicos.",
+  model3d: "Modele, importe e exporte peças e montagens em 3D.",
+  graficos: "Crie e exporte gráficos personalizados a partir de equações e dados.",
+  storage: "Gerencie e controle dados, arquivos, backups e módulos.",
+};
+
+// balão único, preso à janela para não sair das bordas
+const tip = $("#tip");
+function showTip(chip) {
+  const m = MODULES.find((x) => x.id === chip.dataset.tip);
+  tip.innerHTML = `<b>${m.label}</b>${TIPS[m.id]}`;
+  const r = chip.firstElementChild.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const center = r.left + r.width / 2;
+  const left = Math.max(10, Math.min(center - w / 2, document.documentElement.clientWidth - w - 10));
+  tip.style.left = left + "px";
+  tip.style.top = r.top - h - 14 + "px";
+  tip.style.setProperty("--arrow", center - left + "px");
+  tip.classList.add("on");
+}
+const hideTip = () => tip.classList.remove("on");
+document.addEventListener("pointerover", (e) => { const c = e.target.closest("[data-tip]"); c ? showTip(c) : hideTip(); });
+document.addEventListener("focusin", (e) => { const c = e.target.closest("[data-tip]"); c ? showTip(c) : hideTip(); });
+addEventListener("scroll", hideTip);
+addEventListener("resize", hideTip);
+
+// o afundamento dura o bastante para ser visto mesmo num toque rápido
+function press(e) {
+  const c = e.target.closest(".chip");
+  if (!c) return;
+  c.classList.add("press");
+  clearTimeout(c.timer);
+  c.timer = setTimeout(() => c.classList.remove("press"), 170);
+}
+document.addEventListener("pointerdown", press);
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") press(e); });
+
+// posição do mouse relativa a cada palavra do título
+const words = document.querySelectorAll(".hello>span");
+function shade(x, y) {
+  words.forEach((w) => {
+    const r = w.getBoundingClientRect();
+    w.style.setProperty("--mx", x - r.left + "px");
+    w.style.setProperty("--my", y - r.top + "px");
+  });
+}
+document.addEventListener("pointermove", (e) => shade(e.clientX, e.clientY));
+document.documentElement.addEventListener("pointerleave", () => shade(-999, -999));
+
+// o título troca de fonte a cada 4 segundos (só fontes já instaladas no aparelho)
+const FONTS = [
+  "Inter, system-ui, 'Segoe UI', sans-serif",
+  "Georgia, serif",
+  "'Trebuchet MS', sans-serif",
+  "Consolas, 'Courier New', monospace",
+  "'Segoe Print', 'Comic Sans MS', cursive",
+  "Impact, 'Arial Narrow', sans-serif",
+  "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
+];
+const titles = [$(".hello"), $("#pick h1"), $("#done h1")]; // os títulos trocam juntos
+let font = 0;
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => {
+  titles.forEach((el) => el.classList.add("swap"));
+  setTimeout(() => {
+    font = (font + 1) % FONTS.length;
+    titles.forEach((el) => { el.style.fontFamily = FONTS[font]; el.classList.remove("swap"); });
+  }, 700);
+}, 4000);
+
+// play: os ícones colapsam na logo, e a logo se estica até virar o menu de escolha
+let opening = false;
+async function openMenu(button) {
+  if (opening) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return go("pick");
+  opening = true;
+  const running = [];
+  const play = (el, frames, options) => { const a = el.animate(frames, { fill: "forwards", ...options }); running.push(a); return a; };
+  const center = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+  const logo = $("#hi .logo");
+  const [x, y] = center(logo.getBoundingClientRect());
+
+  // 1. os ícones, dos mais próximos aos mais distantes, são puxados para dentro da logo
+  const chips = [...document.querySelectorAll("#hi .chip")].map((el) => {
+    const [cx, cy] = center(el.getBoundingClientRect());
+    return { el, dx: x - cx, dy: y - cy, dist: Math.hypot(x - cx, y - cy) };
+  }).sort((a, b) => a.dist - b.dist);
+  chips.forEach(({ el, dx, dy }, i) => play(el, [
+    { translate: "0 0", scale: 1, opacity: 1 },
+    { opacity: 1, offset: .7 },
+    { translate: `${dx}px ${dy}px`, scale: .2, opacity: 0 },
+  ], { duration: 560, delay: i * 28, easing: "cubic-bezier(.55,-.2,.7,.4)" }));
+  // o título e o botão são sugados logo em seguida
+  [$("#hi .hello"), button].forEach((el, i) => {
+    const [cx, cy] = center(el.getBoundingClientRect());
+    play(el, [
+      { translate: "0 0", scale: 1, opacity: 1 },
+      { opacity: 1, offset: .65 },
+      { translate: `${x - cx}px ${y - cy}px`, scale: .06, opacity: 0 },
+    ], { duration: 650, delay: 150 + i * 110, easing: "cubic-bezier(.55,-.2,.7,.4)" });
+  });
+  await play(logo, [{ scale: 1 }, { scale: 1.22, offset: .75 }, { scale: 1.1 }], { duration: 1080, easing: "ease-in-out" }).finished;
+
+  scrollTo(0, 0);
+
+  // 2. uma peça com a cara da logo se estica até tomar a tela inteira
+  const from = logo.getBoundingClientRect();
+  const morph = document.body.appendChild(document.createElement("div"));
+  morph.className = "morph";
+  morph.innerHTML = `<i></i><img src="./icons/icon-512.png" alt="">`;
+  const box = (r) => ({ left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+  play(logo, [{ opacity: 0 }, { opacity: 0 }], { duration: 1 });
+  const timing = { duration: 750, fill: "forwards", easing: "cubic-bezier(.7,0,.2,1)" };
+  morph.querySelector("i").animate([{ opacity: 1 }, { opacity: 1, offset: .2 }, { opacity: 0 }], timing);
+  // o ícone some rápido e sem crescer, antes de a peça se esticar de verdade
+  morph.querySelector("img").animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: .85 }], { duration: 220, fill: "forwards", easing: "ease-out" });
+  const full = { left: "0px", top: "0px", width: innerWidth + "px", height: innerHeight + "px" };
+  await morph.animate([{ ...box(from), borderRadius: "28px", borderColor: getComputedStyle(morph).borderColor }, { ...full, borderRadius: "0px", borderColor: "transparent" }], timing).finished;
+
+  // 3. a janela cheia se desfaz e revela o menu, com as opções aparecendo uma a uma
+  $("#hi").classList.remove("on");
+  $("#pick").classList.add("on", "morphed");
+  running.forEach((a) => a.cancel());
+  morph.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, delay: 80, fill: "forwards", easing: "ease-out" }).finished.then(() => morph.remove());
+  opening = false;
+}
+
+// dica do botão direito: aparece no primeiro mouse sobre um módulo, acompanha o módulo apontado
+// e só some de vez quando um módulo é aberto com o botão direito
+let hint = null, hinted = false;
+document.addEventListener("pointerover", (e) => {
+  const tool = e.target.closest("#pick .tool");
+  if (hinted || !tool || e.pointerType !== "mouse") return;
+  const screen = document.getElementById("pick");
+  if (!hint) {
+    hint = screen.appendChild(document.createElement("div"));
+    hint.className = "mouse-hint";
+    hint.setAttribute("aria-hidden", "true");
+    hint.innerHTML = `<svg viewBox="0 0 46 66">
+    <rect x="3" y="3" width="40" height="60" rx="20" fill="#f8fafc"/>
+    <path class="right" d="M23 3c11 0 20 9 20 20v5H23z"/>
+    <path d="M23 3v25M3 28h40" stroke="#94a3b8" stroke-width="2" fill="none"/>
+    <rect x="20" y="10" width="6" height="11" rx="3" fill="#94a3b8"/>
+    <rect x="3" y="3" width="40" height="60" rx="20" fill="none" stroke="#cbd5e1" stroke-width="2"/>
+    <path class="ray" d="M40 4l5-6M46 14l7-3"/>
+  </svg>`;
+  }
+  const r = tool.getBoundingClientRect(), base = screen.getBoundingClientRect();
+  hint.style.left = r.left - base.left + r.width / 2 + "px";
+  hint.style.top = r.bottom - base.top + 8 + "px";
+});
+
+// botão direito (ou toque longo) num módulo: o cartão cresce e vira a tela de detalhes
+const DETAILS = {
+  overview: ["A página inicial de cada documento. Antes de mergulhar no texto, ela mostra do que ele trata, qual problema ataca e como pretende resolvê-lo.", [["Leitura em camadas", "Resumo, Problema, Ideia Central, Contribuições, Premissas e Limitações. Os botões do topo filtram o que você quer ler agora."], ["Mapas visuais", "Um mapa do argumento e outro dos pré-requisitos para entender o estudo, em diagramas que podem ser ampliados. Você pode criar ou editar cada um."], ["Seu progresso", "Uma barra mostra quanto das seções você já marcou como entendido."], ["Para que serve", "Decidir se vale a leitura completa e retomar um estudo depois de dias sem precisar reler tudo."]]],
+  sections: ["O documento dividido em cartões, um para cada parte, para estudar um pedaço de cada vez sem se perder.", [["Resumo e pontos-chave", "O resumo e os pontos-chave podem ser editados em Markdown, com fórmulas em LaTeX."], ["Status de leitura", "Marque como A ler, Lendo, Entendido ou Revisar e veja o progresso avançar."], ["Aprofundamentos", "Blocos recolhidos com explicações extras, que você cria. Podem ser aninhados: um aprofundamento dentro de outro."], ["Grifos e comentários", "Destaque trechos em diferentes cores e crie anotações."], ["Ligação com o PDF", "O selo da página leva direto ao trecho original."]]],
+  glossary: ["Um dicionário do próprio documento. Os termos ficam sublinhados no texto e um clique mostra o significado sem tirar você da leitura.", [["Termos, siglas e símbolos", "Filtre pelo tipo e busque por nome."], ["Grupos", "Organize os termos por tema."], ["Autoteste", "Esconda as definições e tente lembrar antes de conferir."], ["Arquivar", "Tire da frente o que você já domina."], ["Primeira aparição", "Veja em que seção o termo surgiu."]]],
+  vault: ["O lugar das partes mais técnicas: equações, definições, teoremas e algoritmos, guardados com explicação para não virarem só símbolos.", [["Duas visões", "Leia a Intuição, o Formalismo e Premissas, ou os dois lado a lado."], ["Provas passo a passo", "Adicione demonstrações e revele uma etapa de cada vez."], ["Ligações", "Cada item aponta para sua seção e para os termos do glossário."]]],
+  results: ["O espaço para julgar o documento: o que ele diz ter alcançado e se as evidências sustentam isso.", [["Comparações", "Tabelas que colocam métodos e resultados lado a lado."], ["Reprodutibilidade", "Selos mostram se há código ou dados disponíveis."], ["Avaliação crítica", "Registre se os experimentos e argumentos convencem."], ["Limitações mapeadas", "Os pontos fracos reunidos em um só lugar."]]],
+  study: ["Transforma a leitura em treino de memória: em vez de reler, você tenta responder.", [["Flashcards", "Pense na resposta antes de revelar e marque Errei, Quase ou Dominei."], ["Níveis", "Conceito, aplicação e crítica, com filtros por nível e por situação."], ["Domínio", "Uma barra mostra o quanto você já aprendeu."], ["Dúvidas respondidas", "O histórico de perguntas feitas durante o estudo."]]],
+  pdf: ["O PDF original dentro do projeto, para ler e marcar ao lado das suas anotações.", [["Lado a lado", "Use o PDF ao lado de praticamente qualquer outro módulo."], ["Modos de leitura", "Tira longa, uma página com virada animada ou duas páginas."], ["Marcações", "Marca-texto, caneta, caneta laser e comentários."], ["Formas", "Retângulos, círculos, setas e uma seleção para mover e redimensionar."], ["Busca e links", "Encontre palavras, marque todas e crie links entre trechos."]]],
+  storage: ["Mostra tudo o que o PaperDash guarda no aparelho e deixa você no controle.", [["Espaço usado", "Quanto cada módulo e cada tipo de dado ocupa."], ["Módulos", "Baixe para usar sem internet ou exclua o que não usa."], ["Dados guardados", "Procure registros e arquivos para salvar ou apagar à vontade."], ["Proteção", "Veja se o navegador está protegendo os dados contra limpeza automática."], ["Backups", "Leve seu estudo para outro aparelho em um arquivo."]]],
+  board: ["Um quadro sem bordas para pensar desenhando. Cada documento tem a sua lousa.", [["Blocos", "Post-its, formas, texto em Markdown e LaTeX e imagens."], ["Fluxogramas e setas", "Setas que grudam nas bordas e acompanham os blocos."], ["Blocos de C/C++", "Monte um programa em fluxograma e execute."], ["Desenho", "Traço livre e ferramentas de precisão no estilo CAD."], ["Organização", "Grupos, subfluxos e menu circular no botão direito."], ["Compartilhar", "Exporte em PNG ou JSON e colabore em tempo real."]]],
+  kanban: ["Listas e cartões para organizar o que precisa ser feito, do fichamento à entrega.", [["Listas", "Crie, renomeie e arraste para reordenar."], ["Cartões", "Descrição, lista de verificação e imagem de capa."], ["Etiquetas e prioridade", "Cores, níveis de prioridade e filtros."], ["Prazos", "Hoje, amanhã, em 7 dias ou uma data específica."], ["Busca", "Ache cartões pelo nome ou pela etiqueta."]]],
+  cpp: ["Um ambiente para escrever e testar programas em C e C++ junto do material que você estuda.", [["Editor", "Escreva o código e compile."], ["Depurador", "Avance linha por linha, entre em funções e acompanhe a execução."], ["Notebook", "Várias células de código, cada uma testada separadamente."], ["Padrões e sistemas", "C++14, 17 ou 20 e perfis de Windows, Linux, macOS e Android."], ["Atenção", "Compilar exige o servidor local em Python."]]],
+  markdown: ["Um editor para notas, resumos e relatórios, com o resultado aparecendo enquanto você escreve.", [["Arquivos", "Documentos e pastas, com importação de .md."], ["Visualização", "Só o editor, só o resultado ou os dois divididos."], ["Formatação", "Títulos, listas, tabelas, imagens e links por botões."], ["Fórmulas e diagramas", "KaTeX para equações e Mermaid para diagramas."], ["Saída", "Copie como Markdown ou HTML, ou exporte o arquivo."]]],
+  latex: ["Para documentos acadêmicos com muitas equações: escreva em LaTeX e veja a folha ao lado.", [["Projeto", "Vários arquivos .tex e .bib, pastas e imagens."], ["Prévia", "Instantânea, ou o PDF real com o servidor local ligado."], ["Inserção rápida", "Equações, figuras, tabelas, matrizes, teoremas e citações."], ["Símbolos", "Uma paleta para quando você não lembra o comando."], ["Do artigo", "Traga as equações do documento aberto."]]],
+  spice: ["Um laboratório de circuitos: desenhe o esquema, simule e veja o que acontece antes de montar de verdade.", [["Esquemático", "Posicione componentes e ligue os fios."], ["Simulação", "Veja as formas de onda e o registro com as medidas."], ["Netlist", "O circuito em texto, editável por quem prefere."], ["Modelos", "Uma biblioteca de modelos e projetos prontos."], ["Saída", "Envie para a Lousa ou exporte relatório e JSON."]]],
+  model3d: ["Modelagem de peças e montagens direto no navegador, do sólido simples ao desenho técnico.", [["Sólidos", "Formas básicas para combinar e montar suas peças."], ["Histórico", "Linha do tempo: mude um passo antigo e abra outro ramo."], ["Desenho 2D", "Vistas com cotas geradas a partir do modelo."], ["Exportação", "Para impressão 3D, programas de desenho 3D ou CAD."], ["Colaboração", "Edite o mesmo modelo com outro aparelho da rede."]]],
+  graficos: ["Gera gráficos com qualidade de publicação a partir de equações e dados.", [["2D e 3D", "Curvas no plano ou superfícies no espaço."], ["Pontos notáveis", "Raízes e extremos marcados automaticamente."], ["Estilo", "Paletas, fontes, eixos, grade e legenda, inclusive estilos de periódico."], ["Recorte", "Exporte só o quadrante que interessa."], ["Exportação", "Ajuste e confira a prévia antes de salvar."]]],
+};
+let detail = null;
+function openDetail(card) {
+  if (detail) return;
+  const id = card.dataset.tool || LOCKED, m = MODULES.find((x) => x.id === id), [about, uses] = DETAILS[id];
+  hint?.remove();
+  hinted = true;
+  const back = document.body.appendChild(document.createElement("div"));
+  back.className = "detail-back";
+  const box = document.body.appendChild(document.createElement("div"));
+  box.className = "detail";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", m.label);
+  box.innerHTML = `<button class="close" aria-label="Fechar">✕</button>${svg(m).replace("<svg ", '<svg class="big" ')}<h3>${m.label}</h3><p>${about}</p><ul>${uses.map(([h, d]) => `<li><b>${h}</b><span>${d}</span></li>`).join("")}</ul>`;
+  detail = { card, box, back };
+  // terminada a abertura, a tela volta a seguir o CSS (e se ajusta se a janela mudar)
+  animateDetail(false).then(() => { if (!detail?.closing) box.getAnimations().forEach((a) => a.cancel()); }, () => {});
+  box.querySelector(".close").focus({ preventScroll: true });
+}
+// vai do cartão à tela (ou volta): a caixa estica, o ícone e o nome viajam junto
+function animateDetail(closing) {
+  const { card, box, back } = detail;
+  const ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 520;
+  const options = { duration: ms, easing: "cubic-bezier(.6,0,.2,1)", direction: closing ? "reverse" : "normal", fill: "both" };
+  const from = card.getBoundingClientRect(), to = box.getBoundingClientRect();
+  const rect = (r) => ({ left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px", translate: "0 0", maxHeight: "none" });
+  back.animate([{ opacity: 0 }, { opacity: 1 }], options);
+  const done = box.animate([
+    { ...rect(from), padding: "0px", borderRadius: "18px", overflow: "hidden" },
+    { ...rect(to), padding: "36px 34px 30px", borderRadius: "28px", overflow: "hidden" },
+  ], options).finished;
+  const travel = (mine, theirs) => {
+    const a = mine.getBoundingClientRect(), b = theirs.getBoundingClientRect();
+    // posição do mesmo elemento no cartão, comparada com a posição na tela
+    const dx = b.left + b.width / 2 - from.left - (a.left + a.width / 2 - to.left);
+    const dy = b.top + b.height / 2 - from.top - (a.top + a.height / 2 - to.top);
+    mine.animate([{ translate: `${dx}px ${dy}px`, scale: b.height / a.height }, { translate: "0 0", scale: 1 }], options);
+  };
+  const name = document.createRange();
+  name.selectNodeContents(card);
+  name.setStartAfter(card.querySelector("svg"));
+  travel(box.querySelector(".big"), card.querySelector("svg"));
+  travel(box.querySelector("h3"), name);
+  box.querySelectorAll("p, ul, .close").forEach((el) => el.animate([{ opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1 }], options));
+  card.style.visibility = "hidden";
+  return done;
+}
+async function closeDetail() {
+  if (!detail || detail.closing) return;
+  detail.closing = true;
+  // mede de novo sem as animações da abertura
+  [detail.box, ...detail.box.querySelectorAll("*")].forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+  await animateDetail(true);
+  const { card, box, back } = detail;
+  card.style.visibility = "";
+  box.remove();
+  back.remove();
+  detail = null;
+  card.focus?.({ preventScroll: true });
+}
+document.addEventListener("contextmenu", (e) => {
+  const card = e.target.closest("#pick .tool");
+  if (card) { e.preventDefault(); openDetail(card); }
+  else if (detail) e.preventDefault();
+});
+document.addEventListener("click", (e) => { if (detail && (e.target === detail.back || e.target.closest(".detail .close"))) closeDetail(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });
+
+// metade de cada lado; os mais próximos da logo entram primeiro
+const half = Math.ceil(MODULES.length / 2);
+const chip = (m, i, far, side) => `<span class="chip" tabindex="0" aria-label="${m.label}: ${TIPS[m.id]}" data-tip="${m.id}" style="--d:${.5 + far * .07}s;--b:${-i * .45}s;--from:${side}"><i>${svg(m)}</i></span>`;
+$(".side.left").innerHTML = MODULES.slice(0, half).map((m, i) => chip(m, i, half - 1 - i, "40px")).join("");
+$(".side.right").innerHTML = MODULES.slice(half).map((m, i) => chip(m, i + half, i, "-40px")).join("");
+
+function update() {
+  document.querySelectorAll("[data-tool]").forEach((b) => b.setAttribute("aria-pressed", chosen.has(b.dataset.tool)));
+}
+
+function go(id) {
+  const now = $(".screen.on");
+  now.classList.add("off");
+  setTimeout(() => {
+    now.classList.remove("on", "off", "morphed");
+    if (id === "done") $("#bar").innerHTML = MODULES.filter((m) => m.id === LOCKED || chosen.has(m.id))
+      .map((m, i) => `<button type="button" style="--d:${i * 50}ms" title="${m.label}" aria-label="${m.label}" data-active="false">${svg(m)}</button>`).join("");
+    $("#" + id).classList.add("on");
+    scrollTo(0, 0);
+  }, 320);
+}
+
+// a seta da direita leva para o PaperDash de verdade
+// guarda a escolha (mesma chave das Configurações do app) e não mostra esta tela de novo
+$("#open-app").addEventListener("click", () => {
+  try {
+    const hidden = MODULES.filter((m) => m.id !== LOCKED && !chosen.has(m.id)).map((m) => m.id);
+    localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(hidden));
+    localStorage.setItem("paperdash-welcome-done", "1");
+  } catch (_) { }
+  location.replace("./index.html");
+});
+
+// a seleção passeia sozinha pelos ícones, 0,7 s em cada um (o usuário não escolhe)
+let lit = 0;
+setInterval(() => {
+  const icons = document.querySelectorAll("#done.on #bar button");
+  if (!icons.length) { lit = 0; return; }
+  icons.forEach((b, i) => { b.dataset.active = String(i === lit % icons.length); });
+  lit++;
+}, 700);
+
+document.addEventListener("click", (e) => {
+  const tool = e.target.closest("[data-tool]"), all = e.target.closest("[data-all]"), next = e.target.closest("[data-go]");
+  if (tool) { const id = tool.dataset.tool; chosen.has(id) ? chosen.delete(id) : chosen.add(id); update(); }
+  if (all) { extras.forEach((m) => all.dataset.all === "true" ? chosen.add(m.id) : chosen.delete(m.id)); update(); }
+  if (next) { hideTip(); next.closest("#hi") ? openMenu(next) : go(next.dataset.go); }
+});
+update();
+
+/* ---------- névoa ---------- */
+const fog = $("#fog"), fx = fog.getContext("2d");
+const dark = matchMedia("(prefers-color-scheme: dark)");
+
+// Textura de névoa que se repete sem emendas (ruído em várias oitavas)
+function fogTile(color, seed) {
+  const N = 256, c = document.createElement("canvas"); c.width = c.height = N;
+  const x2 = c.getContext("2d"), img = x2.createImageData(N, N);
+  const rand = (x, y, p) => { const v = Math.sin(((x % p) * 127.1 + (y % p) * 311.7 + seed * 74.7)) * 43758.5453; return v - Math.floor(v); };
+  const ease = (v) => v * v * (3 - 2 * v);
+  const noise = (x, y, p) => {
+    const xi = Math.floor(x), yi = Math.floor(y), u = ease(x - xi), w = ease(y - yi);
+    const top = rand(xi, yi, p) * (1 - u) + rand(xi + 1, yi, p) * u;
+    const bottom = rand(xi, yi + 1, p) * (1 - u) + rand(xi + 1, yi + 1, p) * u;
+    return top * (1 - w) + bottom * w;
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0, amp = 0.55;
+    for (let p = 4; p <= 32; p *= 2) { v += amp * noise(x / N * p, y / N * p, p); amp *= 0.5; }
+    const alpha = Math.max(0, Math.min(1, (v - 0.34) * 2.1));
+    img.data.set([...color, Math.round(alpha * 255)], (y * N + x) * 4);
+  }
+  x2.putImageData(img, 0, 0);
+  return c;
+}
+
+// [tamanho na tela, velocidade x, velocidade y, opacidade]
+const LAYERS = [[1500, 22, 6, 0.55], [1000, -34, 10, 0.4], [700, 48, -14, 0.28]];
+let tiles = [];
+function paintTiles() {
+  const colors = dark.matches ? [[79, 70, 229], [139, 92, 246], [148, 163, 184]] : [[129, 140, 248], [167, 139, 250], [99, 102, 241]];
+  tiles = colors.map((color, i) => fogTile(color, i + 1));
+}
+function size() { fog.width = innerWidth; fog.height = innerHeight; }
+function drawFog(ms) {
+  const s = ms / 1000;
+  fx.clearRect(0, 0, fog.width, fog.height);
+  LAYERS.forEach(([side, vx, vy, alpha], i) => {
+    // a névoa anda e ondula de leve
+    const ox = ((s * vx + Math.sin(s * 0.21 + i * 2) * 60) % side + side) % side;
+    const oy = ((s * vy + Math.cos(s * 0.17 + i) * 50) % side + side) % side;
+    fx.globalAlpha = alpha * (0.85 + 0.15 * Math.sin(s * 0.4 + i * 1.7));
+    // um único preenchimento com a textura repetida: sem linhas nas emendas
+    const pattern = fx.createPattern(tiles[i], "repeat");
+    pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(side / tiles[i].width));
+    fx.fillStyle = pattern;
+    fx.fillRect(0, 0, fog.width, fog.height);
+  });
+}
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+function loop(ms) { drawFog(ms); if (!still.matches) requestAnimationFrame(loop); }
+paintTiles(); size();
+addEventListener("resize", () => { size(); drawFog(performance.now()); });
+dark.addEventListener("change", paintTiles);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

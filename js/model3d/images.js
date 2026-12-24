@@ -13,14 +13,15 @@
     reader.readAsDataURL(file);
   });
   const KEY = "paperdash-m3d-images";
-  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (_) { return []; } };
+  const read = () => { try { return JSON.parse(localStorage.getItem(projectKey(KEY))) || []; } catch (_) { return []; } };
   const cache = new Map(); // id → data URL
 
   Object.assign(window.Model3DStudio, {
     images: read(), // [{ id, name, folder_id, w, h }]
     selectedImage: null,
 
-    saveImages() { localStorage.setItem(KEY, JSON.stringify(this.images)); },
+    saveImages() { localStorage.setItem(projectKey(KEY), JSON.stringify(this.images)); },
+    reloadImages() { this.images = read(); this.selectedImage = null; },
 
     async imageUrl(id) {
       if (!cache.has(id)) {

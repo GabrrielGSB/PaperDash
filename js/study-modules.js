@@ -1845,13 +1845,13 @@ function buildSectionsHTML() {
             <div id="section-collapse-${escapeHtml(sec.id)}" class="section-collapse-wrap" data-open="${isOpen ? 'true' : 'false'}">
               <div class="section-collapse-inner">
                 <div class="p-4 sm:p-5 space-y-4">
-                  <p data-sec-id="${escapeHtml(sec.id)}" data-sec-hl-scope="summary" class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(sec.summary)}</p>
+                  <div data-sec-id="${escapeHtml(sec.id)}" data-sec-hl-scope="summary" class="board-md text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderSectionText(sec.summary)}</div>
 
                   ${(sec.key_points || []).length ? `
                     <div class="space-y-1.5">
                       <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Pontos-Chave</div>
                       <ul class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
-                        ${sec.key_points.map((kp, kpIdx) => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-1">•</span><span data-sec-id="${escapeHtml(sec.id)}" data-sec-hl-scope="kp-${kpIdx}">${renderRichText(kp)}</span></li>`).join("")}
+                        ${sec.key_points.map((kp, kpIdx) => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-1">•</span><div data-sec-id="${escapeHtml(sec.id)}" data-sec-hl-scope="kp-${kpIdx}" class="board-md min-w-0 flex-1">${renderSectionText(kp)}</div></li>`).join("")}
                       </ul>
                     </div>
                   ` : ""}
@@ -1969,6 +1969,12 @@ function insertLatexInSectionEditor(prefix, suffix, placeholder) {
   updateSectionEditPreview();
 }
 
+// Resumo e pontos-chave em Markdown. Sem as quebras de linha entre as tags, que contariam como texto
+// e deslocariam os grifos já salvos (eles são guardados por posição).
+function renderSectionText(text) {
+  return renderDeepDiveContent(text).replace(/>\n+</g, "><").trim();
+}
+
 function updateSectionEditPreview() {
   const previewEl = document.getElementById("section-edit-preview");
   if (!previewEl) return;
@@ -1982,10 +1988,10 @@ function updateSectionEditPreview() {
   }
 
   previewEl.innerHTML = `
-    ${summary.trim() ? `<p>${renderRichText(summary)}</p>` : ""}
+    ${summary.trim() ? `<div class="board-md">${renderSectionText(summary)}</div>` : ""}
     ${points.length ? `
       <ul class="space-y-1.5">
-        ${points.map(kp => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-0.5">•</span><span>${renderRichText(kp)}</span></li>`).join("")}
+        ${points.map(kp => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-0.5">•</span><div class="board-md min-w-0 flex-1">${renderSectionText(kp)}</div></li>`).join("")}
       </ul>
     ` : ""}
   `;

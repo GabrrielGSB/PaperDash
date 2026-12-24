@@ -1632,6 +1632,7 @@ async function processImport() {
               await DB.saveKanban(migratedKanban);
             }
             await migrateSpiceCircuitsPaperRef(blankId, parsed.paper_id);
+            await moveProjectContent(blankId, parsed.paper_id);
             await DB.deletePaper(blankId);
             await DB.deleteUserState(blankId);
           } catch (migErr) {
@@ -1751,18 +1752,235 @@ async function migrateSpiceCircuitsPaperRef(oldPaperId, newPaperId) {
   }
 }
 
+/* ---- Conteúdo por projeto ---- */
+// Os módulos leem o banco e o projeto aberto pelo window (const não vira propriedade dele)
+window.DB = DB;
+window.APP = APP;
+
+// APP.scopeId é o projeto aberto. Modelos, gráficos, Markdown, LaTeX e circuitos pertencem a um projeto.
+// O que já existia solto fica com o primeiro projeto aberto depois desta mudança ("legacy owner").
+const LEGACY_OWNER_KEY = "paperdash-legacy-owner";
+
+function projectRef(paperId = APP.scopeId) {
+  return paperId ? `paper:${paperId}` : null;
+}
+
+function legacyProjectRef() {
+  return projectRef(localStorage.getItem(LEGACY_OWNER_KEY) || APP.scopeId);
+}
+
+// Chave do localStorage do projeto aberto
+function projectKey(base, paperId = APP.scopeId) {
+  if (!paperId) return base;
+  const key = `${base}:${paperId}`;
+  if (localStorage.getItem(LEGACY_OWNER_KEY) === paperId && localStorage.getItem(key) === null) {
+    const old = localStorage.getItem(base);
+    if (old !== null) {
+      localStorage.removeItem(base);
+      try { localStorage.setItem(key, old); } catch (_) { localStorage.setItem(base, old); return base; }
+    }
+  }
+  return key;
+}
+
+// Registros do banco que são do projeto; os sem dono são adotados antes
+async function projectRecords(all, save, ref = projectRef()) {
+  const loose = legacyProjectRef();
+  for (const record of all || []) {
+    if ((!record.paper_ref || record.paper_ref === "global") && loose) {
+      record.paper_ref = loose;
+      await save(record);
+    }
+  }
+  return (all || []).filter(r => !loose || r.paper_ref === ref);
+}
+
+// Grava o que os módulos têm pendente (ainda no projeto atual)
+async function leaveProjectModules() {
+  for (const studio of [window.GraficosStudio, window.MarkdownStudio, window.LatexStudio, window.Model3DStudio, window.SpiceStudio]) {
+    try { await studio?.leaveProject?.(); } catch (err) { console.warn("Aviso ao trocar de projeto:", err); }
+  }
+}
+
+// Esquece o que está em memória; cada módulo relê o projeto atual ao ser desenhado
+function enterProjectModules() {
+  for (const studio of [window.GraficosStudio, window.MarkdownStudio, window.LatexStudio, window.Model3DStudio, window.SpiceStudio]) {
+    try { studio?.enterProject?.(); } catch (err) { console.warn("Aviso ao trocar de projeto:", err); }
+  }
+}
+
+async function switchProjectScope(paperId) {
+  const next = paperId || null;
+  if ((APP.scopeId || null) === next) return;
+  await leaveProjectModules();
+  APP.scopeId = next;
+  if (next && !localStorage.getItem(LEGACY_OWNER_KEY)) localStorage.setItem(LEGACY_OWNER_KEY, next);
+  enterProjectModules();
+}
+
+// Um projeto em branco substituído por um documento importado leva o conteúdo junto
+async function moveProjectContent(oldId, newId) {
+  await leaveProjectModules();
+  const from = projectRef(oldId), to = projectRef(newId);
+  for (const [all, save] of [["getAllModels3d", "saveModel3d"], ["getAllGraphs", "saveGraph"]]) {
+    for (const r of (await DB[all]()) || []) if (r.paper_ref === from) await DB[save]({ ...r, paper_ref: to });
+  }
+  for (const base of ["paperdash-m3d-folders", "paperdash-m3d-images", "paperdash-m3d-last", "paperdash-graficos-last", "paperdash_md_studio_v1"]) {
+    const value = localStorage.getItem(projectKey(base, oldId));
+    if (value === null) continue;
+    localStorage.removeItem(`${base}:${oldId}`);
+    localStorage.setItem(`${base}:${newId}`, value);
+  }
+  if (localStorage.getItem(LEGACY_OWNER_KEY) === oldId) localStorage.setItem(LEGACY_OWNER_KEY, newId);
+  enterProjectModules();
+}
+
+async function deleteProjectContent(paperId) {
+  const ref = projectRef(paperId);
+  for (const m of (await DB.getAllModels3d()) || []) if (m.paper_ref === ref) await DB.deleteModel3d(m.model_id);
+  for (const g of (await DB.getAllGraphs()) || []) if (g.paper_ref === ref) await DB.deleteGraph(g.graph_id);
+  for (const base of ["paperdash-m3d-folders", "paperdash-m3d-images", "paperdash-m3d-last", "paperdash-graficos-last", "paperdash_md_studio_v1"]) {
+    localStorage.removeItem(`${base}:${paperId}`);
+  }
+}
+
+/* ---- Modelagem 3D e Gráficos no backup ---- */
+// Malhas importadas são binárias; no JSON viram { $bin: tipo, data: base64 }
+function encodeBackupBinary(value) {
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+    const bytes = value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return { $bin: value.constructor.name, data: btoa(text) };
+  }
+  if (Array.isArray(value)) return value.map(encodeBackupBinary);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, encodeBackupBinary(v)]));
+  }
+  return value;
+}
+
+function decodeBackupBinary(value) {
+  if (Array.isArray(value)) return value.map(decodeBackupBinary);
+  if (!value || typeof value !== "object") return value;
+  if (typeof value.$bin === "string" && typeof value.data === "string") {
+    const buffer = Uint8Array.from(atob(value.data), c => c.charCodeAt(0)).buffer;
+    const Type = value.$bin !== "ArrayBuffer" && typeof window[value.$bin] === "function" ? window[value.$bin] : null;
+    return Type ? new Type(buffer) : buffer;
+  }
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, decodeBackupBinary(v)]));
+}
+
+function readStoredList(key) {
+  try {
+    const list = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(list) ? list : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function addWorkshopToBackup(payload, paperId) {
+  const ref = projectRef(paperId);
+  const key = base => paperId ? projectKey(base, paperId) : base;
+  try {
+    // O modelo em branco criado ao abrir a aba não conta
+    const models = (await projectRecords(await DB.getAllModels3d(), m => DB.saveModel3d(m), ref))
+      .filter(m => m.features?.length || m.versions?.length || Object.keys(m.images || {}).length
+        || m.folder_id || !/^Modelo( \d+)?$/.test(m.name || "")); // guardado numa pasta ou renomeado também conta
+    const folders = readStoredList(key("paperdash-m3d-folders"));
+    const images = [];
+    for (const image of readStoredList(key("paperdash-m3d-images"))) {
+      const asset = DB.available ? await DB.getBoardAsset(image.id) : null;
+      if (asset?.data_url) images.push({ ...image, data_url: asset.data_url });
+    }
+    if (models.length || folders.length || images.length) {
+      payload.model3d = { models: encodeBackupBinary(models), folders, images };
+    }
+  } catch (err) {
+    console.warn("Aviso ao ler os modelos 3D para backup:", err);
+  }
+  try {
+    await window.GraficosStudio?.leaveProject();
+    const graphs = await projectRecords(await DB.getAllGraphs(), g => DB.saveGraph(g), ref);
+    const presets = (await DB.getAllGraphPresets()) || [];
+    const styles = (await DB.getAllGraphStyleSnapshots()) || [];
+    if (graphs.length || presets.length || styles.length) payload.graphics = { graphs, presets, styles };
+  } catch (err) {
+    console.warn("Aviso ao ler os gráficos para backup:", err);
+  }
+}
+
+// Junta por identificador: o que já existe aqui só é trocado por uma cópia mais nova
+async function restoreModels3d(data, paperId) {
+  const current = new Map(((await DB.getAllModels3d()) || []).map(m => [m.model_id, m]));
+  const changed = [];
+  for (const raw of data.models || []) {
+    if (!raw?.model_id || !Array.isArray(raw.features)) continue;
+    const old = current.get(raw.model_id);
+    if (old && String(old.updated_at || "") >= String(raw.updated_at || "")) continue;
+    const model = decodeBackupBinary(raw);
+    if (paperId) model.paper_ref = projectRef(paperId);
+    await DB.saveModel3d(model);
+    changed.push(model);
+  }
+  const mergeList = (base, incoming) => {
+    const key = paperId ? projectKey(base, paperId) : base;
+    const list = readStoredList(key);
+    const ids = new Set(list.map(i => i.id));
+    const added = incoming.filter(i => i?.id && !ids.has(i.id));
+    if (added.length) localStorage.setItem(key, JSON.stringify(list.concat(added)));
+    return added;
+  };
+  mergeList("paperdash-m3d-folders", data.folders || []);
+  for (const image of data.images || []) {
+    if (!image?.id || !image.data_url || !DB.available) continue;
+    if (!(await DB.getBoardAsset(image.id))) {
+      await DB.saveBoardAsset({ asset_id: image.id, data_url: image.data_url, mime: "image/png", created_at: new Date().toISOString() });
+    }
+  }
+  mergeList("paperdash-m3d-images", (data.images || []).map(({ data_url, ...meta }) => meta));
+
+  return changed.length;
+}
+
+async function restoreGraphics(data, paperId) {
+  const graphs = new Map(((await DB.getAllGraphs()) || []).map(g => [g.graph_id, g]));
+  let restored = 0;
+  for (const graph of data.graphs || []) {
+    if (!graph?.graph_id) continue;
+    const old = graphs.get(graph.graph_id);
+    if (old && (old.updatedAt || 0) >= (graph.updatedAt || 0)) continue;
+    await DB.saveGraph(paperId ? { ...graph, paper_ref: projectRef(paperId) } : graph);
+    restored++;
+  }
+  const presets = (await DB.getAllGraphPresets()) || [];
+  const ids = new Set(presets.map(p => p.preset_id));
+  let number = presets.reduce((max, p) => Math.max(max, Number(p.presetNumber) || 0), 0);
+  for (const preset of data.presets || []) {
+    if (!preset?.preset_id || ids.has(preset.preset_id)) continue;
+    await DB.saveGraphPreset({ ...preset, presetNumber: ++number });
+  }
+  const styles = new Set(((await DB.getAllGraphStyleSnapshots()) || []).map(s => s.style_id));
+  for (const style of data.styles || []) {
+    if (style?.style_id && !styles.has(style.style_id)) await DB.saveGraphStyleSnapshot(style);
+  }
+  return restored;
+}
+
 async function restoreBackupPayload(parsed, options = {}) {
   const { closeImportModal = false } = options;
-  if (!parsed || parsed.type !== "backup" || !parsed.paper_data || !parsed.paper_data.paper_id) {
+  const paper = parsed?.paper_data || null;
+  const hasLoose = !!parsed && ["board", "kanban", "circuits", "pdf_annotations", "model3d", "graphics"].some(key => parsed[key]);
+  if (!parsed || parsed.type !== "backup" || (paper ? !paper.paper_id : !hasLoose)) {
     throw new Error('Backup inválido: faltando "paper_data.paper_id".');
   }
-  const paperId = parsed.paper_data.paper_id;
-  const boardId = `paper:${paperId}`;
-  const restoredItems = [
-    `Backup "${parsed.paper_data.meta?.title || paperId}" restaurado`,
-    "Conteúdo do documento carregado",
-    "Progresso e anotações locais restaurados"
-  ];
+  const paperId = paper?.paper_id || null;
+  const boardId = paper ? `paper:${paperId}` : "global-board";
+  const kanbanId = paper ? boardId : "global";
+  const restoredItems = paper
+    ? [`Backup "${paper.meta?.title || paperId}" restaurado`, "Conteúdo do documento carregado", "Progresso e anotações locais restaurados"]
+    : ["Backup restaurado"];
 
   if (Array.isArray(parsed.board_assets) && parsed.board_assets.length) {
     for (const asset of parsed.board_assets) {
@@ -1793,7 +2011,7 @@ async function restoreBackupPayload(parsed, options = {}) {
       await DB.saveBoard(boardRecord);
     }
     if (boardRecord.nodes.length || boardRecord.arrows.length || boardRecord.strokes.length) {
-      restoredItems.push("Lousa do documento restaurada");
+      restoredItems.push(paper ? "Lousa do documento restaurada" : "Lousa restaurada");
     }
   }
 
@@ -1801,7 +2019,7 @@ async function restoreBackupPayload(parsed, options = {}) {
     let restoredCircuits = 0;
     for (const c of parsed.circuits) {
       if (!c || !c.circuit_id) continue;
-      await DB.saveCircuit({ ...c, paper_ref: boardId });
+      await DB.saveCircuit({ ...c, paper_ref: paper ? boardId : "global" });
       restoredCircuits++;
     }
     if (restoredCircuits) restoredItems.push(`${restoredCircuits} circuito(s) SPICE restaurado(s)`);
@@ -1809,19 +2027,19 @@ async function restoreBackupPayload(parsed, options = {}) {
 
   if (parsed.kanban && typeof parsed.kanban === "object") {
     const kanbanRecord = {
-      kanban_id: boardId,
+      kanban_id: kanbanId,
       updated_at: parsed.kanban.updated_at || new Date().toISOString(),
       labels: Array.isArray(parsed.kanban.labels) ? parsed.kanban.labels : [],
       lists: Array.isArray(parsed.kanban.lists) ? parsed.kanban.lists : [],
       cards: Array.isArray(parsed.kanban.cards) ? parsed.kanban.cards : [],
       ...(Array.isArray(parsed.kanban.coverPalette) ? { coverPalette: parsed.kanban.coverPalette } : {})
     };
-    APP.kanbanMemory[boardId] = kanbanRecord;
+    APP.kanbanMemory[kanbanId] = kanbanRecord;
     if (DB.available) {
       await DB.saveKanban(kanbanRecord);
     }
     if (kanbanRecord.cards.length) {
-      restoredItems.push("Quadro do documento restaurado");
+      restoredItems.push(paper ? "Quadro do documento restaurado" : "Quadro restaurado");
     }
   }
 
@@ -1850,6 +2068,27 @@ async function restoreBackupPayload(parsed, options = {}) {
     restoredItems.push(`${restoredPdfAnnCount} marcação(ões) do PDF restaurada(s)`);
   }
 
+  if (parsed.model3d || parsed.graphics) await leaveProjectModules();
+  const targetId = paperId || APP.scopeId;
+  if (parsed.model3d) {
+    const count = await restoreModels3d(parsed.model3d, targetId);
+    if (count) restoredItems.push(`${count} modelo(s) 3D restaurado(s)`);
+  }
+  if (parsed.graphics) {
+    const count = await restoreGraphics(parsed.graphics, targetId);
+    if (count) restoredItems.push(`${count} gráfico(s) restaurado(s)`);
+  }
+  if (parsed.model3d || parsed.graphics) enterProjectModules();
+
+  if (!paper) {
+    // Nada de documento: o que estiver aberto continua, só relendo Lousa e Quadro
+    if (typeof BoardEditor !== "undefined") await BoardEditor.loadForCurrentContext();
+    if (typeof KanbanBoard !== "undefined") await KanbanBoard.loadForCurrentContext();
+    renderActiveModule();
+    if (closeImportModal) closeModal("import-modal");
+    return restoredItems;
+  }
+
   if (APP.activeTab === "pdf") APP.activeTab = "overview";
   if (DB.available) {
     await DB.savePaper(parsed.paper_data);
@@ -1869,16 +2108,18 @@ async function restoreBackupPayload(parsed, options = {}) {
   return restoredItems;
 }
 
-async function buildPaperBackupPayload(targetPaper = null) {
+// allowNoPaper: sem documento aberto, leva o que não pertence a um (Lousa e Quadro gerais, circuitos, modelos, gráficos)
+async function buildPaperBackupPayload(targetPaper = null, { allowNoPaper = false } = {}) {
   const paper = targetPaper || APP.currentPaper;
-  if (!paper) return null;
-  const paperId = paper.paper_id;
-  const boardId = `paper:${paperId}`;
-  const isCurrent = APP.currentPaper?.paper_id === paperId;
-  if (isCurrent) syncStopwatchToUserState(false);
+  if (!paper && !allowNoPaper) return null;
+  const paperId = paper?.paper_id || null;
+  const boardId = paper ? `paper:${paperId}` : "global-board";
+  const kanbanId = paper ? boardId : "global";
+  const isCurrent = paper ? APP.currentPaper?.paper_id === paperId : !APP.currentPaper;
+  if (paper && isCurrent) syncStopwatchToUserState(false);
 
   let userState = isCurrent ? APP.currentUserState : null;
-  if (!userState && DB.available) {
+  if (paper && !userState && DB.available) {
     try {
       userState = await DB.getUserState(paperId);
     } catch (err) {
@@ -1890,8 +2131,7 @@ async function buildPaperBackupPayload(targetPaper = null) {
     type: "backup",
     schema_version: "1.0",
     exported_at: new Date().toISOString(),
-    paper_data: paper,
-    user_state: userState || defaultUserState(paperId)
+    ...(paper ? { paper_data: paper, user_state: userState || defaultUserState(paperId) } : {})
   };
 
   let boardRec = typeof BoardEditor !== "undefined" && BoardEditor.board?.board_id === boardId
@@ -1920,7 +2160,7 @@ async function buildPaperBackupPayload(targetPaper = null) {
       .filter(n => (n.type === "image" || n.type === "model3d") && n.assetId)
       .map(n => n.assetId)
   );
-  for (const sec of (paper.sections || [])) {
+  for (const sec of (paper?.sections || [])) {
     for (const dd of (sec.deep_dive || [])) {
       const matches = String(dd.content || "").matchAll(/pd-asset:\/\/([a-zA-Z0-9_-]+)/g);
       for (const m of matches) {
@@ -1968,12 +2208,12 @@ async function buildPaperBackupPayload(targetPaper = null) {
     }
   }
 
-  let kanbanRec = (typeof KanbanBoard !== "undefined" && KanbanBoard.kanban?.kanban_id === boardId)
+  let kanbanRec = (typeof KanbanBoard !== "undefined" && KanbanBoard.kanban?.kanban_id === kanbanId)
     ? KanbanBoard.kanban
-    : (APP.kanbanMemory[boardId] || null);
+    : (APP.kanbanMemory[kanbanId] || null);
   if (!kanbanRec && DB.available) {
     try {
-      kanbanRec = await DB.getKanban(boardId);
+      kanbanRec = await DB.getKanban(kanbanId);
     } catch (err) {
       console.warn("Aviso ao ler quadro para backup:", err);
     }
@@ -1989,8 +2229,10 @@ async function buildPaperBackupPayload(targetPaper = null) {
     payload.kanban = JSON.parse(JSON.stringify(kanbanRec));
   }
 
-  const extras = ["documento", "seu progresso"];
-  const spiceCircuits = await getSpiceCircuitsForPaper(paperId);
+  const extras = paper ? ["documento", "seu progresso"] : [];
+  const spiceCircuits = paper
+    ? await getSpiceCircuitsForPaper(paperId)
+    : ((await DB.getAllCircuits().catch(() => [])) || []).filter(c => c && (!c.paper_ref || c.paper_ref === "global"));
   if (spiceCircuits.length) {
     payload.circuits = spiceCircuits.map(sanitizeSpiceCircuitForBackup);
   }
@@ -1998,6 +2240,9 @@ async function buildPaperBackupPayload(targetPaper = null) {
   if (hasKanbanContent) extras.push("quadro");
   if (payload.pdf_annotations?.length) extras.push("marcações do PDF");
   if (payload.circuits?.length) extras.push("circuitos SPICE");
+  await addWorkshopToBackup(payload, paperId);
+  if (payload.model3d) extras.push("modelos 3D");
+  if (payload.graphics) extras.push("gráficos");
   return { payload, extras };
 }
 
@@ -2014,19 +2259,21 @@ function buildPaperJsonFilename(paper) {
 }
 
 async function exportCurrentBackup() {
-  if (!APP.currentPaper) {
-    showToast("Nenhum documento aberto para exportar backup.", "info");
-    return;
-  }
-  const result = await buildPaperBackupPayload(APP.currentPaper);
+  const result = await buildPaperBackupPayload(APP.currentPaper, { allowNoPaper: true });
   if (!result) return;
   const { payload, extras } = result;
+  if (!APP.currentPaper && !extras.length) {
+    showToast("Ainda não há nada para exportar.", "info");
+    return;
+  }
 
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = buildPaperJsonFilename(APP.currentPaper);
+  a.download = APP.currentPaper
+    ? buildPaperJsonFilename(APP.currentPaper)
+    : `paperdash-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -2035,7 +2282,7 @@ async function exportCurrentBackup() {
   showToast(`Backup .json exportado (${extras.join(", ")}).`, "success");
 }
 
-async function createBlankProject() {
+async function createBlankProject({ quiet = false } = {}) {
   const paperId = `projeto-${Date.now().toString(36)}`;
   const blankPaper = {
     schema_version: "1.0",
@@ -2087,7 +2334,7 @@ async function createBlankProject() {
     APP.activeTab = APP.lastStudyTab || "overview";
   }
   await loadPaperById(paperId);
-  showToast("Novo projeto em branco criado. Dê duplo clique no título para renomear.", "success");
+  if (!quiet) showToast("Novo projeto em branco criado. Dê duplo clique no título para renomear.", "success");
 }
 
 // A Biblioteca é uma janela de arquivos (js/library-explorer.js).
@@ -2114,7 +2361,7 @@ function setEmptyWorkspace() {
 
 function confirmDeletePaper(paperId, title) {
   const confirmText = document.getElementById("confirm-modal-text");
-  const baseText = `Tem certeza que deseja excluir "${title}" e todas as suas anotações locais deste dispositivo?`;
+  const baseText = `Tem certeza que deseja excluir "${title}" e todas as suas anotações, modelos 3D e gráficos deste dispositivo?`;
   confirmText.textContent = baseText;
   getSpiceCircuitsForPaper(paperId).then(list => {
     if (list.length && confirmText.textContent === baseText) {
@@ -2130,14 +2377,14 @@ function confirmDeletePaper(paperId, title) {
     if (DB.available) {
       await DB.deletePaper(paperId);
       await DB.deleteUserState(paperId);
+      try { await deleteProjectContent(paperId); } catch (e) { console.warn(e); }
       try { await DB.deleteKanban(`paper:${paperId}`); } catch (e) { console.warn(e); }
       closeModal("confirm-modal");
       const remaining = await DB.getAllPapers();
       if (remaining.length) {
         await loadPaperById(remaining[0].paper_id);
       } else {
-        setEmptyWorkspace();
-        showToast("Biblioteca vazia. Importe um JSON ou clique em Tutorial.", "info");
+        await createBlankProject({ quiet: true });
       }
     } else {
       closeModal("confirm-modal");
@@ -2483,7 +2730,6 @@ function getHeaderMetaDisplayText(p) {
 
 function renderHeader() {
   const p = APP.currentPaper;
-  const backupBtn = document.getElementById("backup-btn");
   const titleEl = document.getElementById("header-paper-title");
   const titleInput = document.getElementById("header-paper-title-input");
   const metaEl = document.getElementById("header-paper-meta");
@@ -2511,11 +2757,9 @@ function renderHeader() {
     if (APP.progressAnim.rafId) cancelAnimationFrame(APP.progressAnim.rafId);
     APP.progressAnim = { rafId: null, paperId: null, currentPct: 0, leadPct: 0, targetPct: 0, understood: 0, total: 0 };
     setProgressVisuals(0, 0, 0, 0, 0);
-    if (backupBtn) backupBtn.classList.add("opacity-50");
     return;
   }
 
-  if (backupBtn) backupBtn.classList.remove("opacity-50");
   if (titleEl) {
     titleEl.textContent = p.meta?.title || p.paper_id;
     titleEl.title = "Duplo clique para editar o título";
@@ -3332,7 +3576,12 @@ function switchTab(tabId, evenHidden = false) {
   }, 140);
 }
 
+function isUntouchedProject(paper) {
+  return !!paper?._isBlankProject && !paper.sections?.length && !paper.overview?.tldr && !paper.glossary?.length;
+}
+
 function buildEmptyStateHTML() {
+  const blank = !!APP.currentPaper;
   return `
     <div class="min-h-[62vh] flex items-center justify-center">
       <div class="max-w-md w-full text-center p-8 rounded-3xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 shadow-sm space-y-5">
@@ -3342,9 +3591,9 @@ function buildEmptyStateHTML() {
           </svg>
         </div>
         <div class="space-y-1.5">
-          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Nenhum documento carregado</h2>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">${blank ? "Projeto em branco" : "Nenhum documento carregado"}</h2>
           <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-            A interface está vazia e pronta para uso. Importe um arquivo JSON, carregue um PDF ou abra o tutorial interativo para conhecer todos os módulos.
+            ${blank ? "Use os módulos à vontade." : "A interface está vazia e pronta para uso."} Importe um arquivo JSON, carregue um PDF ou abra o tutorial interativo para conhecer todos os módulos.
           </p>
         </div>
         <div class="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -3618,7 +3867,7 @@ function renderActiveModule() {
     return;
   }
 
-  if (!APP.currentPaper) {
+  if (!APP.currentPaper || (APP.activeTab === "overview" && isUntouchedProject(APP.currentPaper))) {
     main.innerHTML = buildEmptyStateHTML();
     syncPdfLayout();
     return;
@@ -5007,6 +5256,7 @@ async function loadPaperById(paperId) {
     state = defaultUserState(paperId);
     await DB.saveUserState(state);
   }
+  await switchProjectScope(paperId);
   APP.currentPaper = paper;
   APP.currentUserState = state;
   loadStopwatchFromCurrentContext();
@@ -5082,7 +5332,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       const initial = papers.find(p => p.paper_id === lastId) || papers[0];
       await loadPaperById(initial.paper_id);
     } else {
-      setEmptyWorkspace();
+      await createBlankProject({ quiet: true });
     }
   } catch (err) {
     console.error("Erro ao iniciar IndexedDB:", err);

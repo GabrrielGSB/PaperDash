@@ -359,7 +359,95 @@
       }
     },
 
+    // O modelo inteiro (peças, esboços, juntas, histórico, versões, malhas e imagens), sem depender da seleção
+    async exportModelJSON() {
+      const model = this.model;
+      const ids = new Set(Object.keys(model.images || {}));
+      (model.versions || []).forEach((v) => Object.keys(v.data?.images || {}).forEach((id) => ids.add(id)));
+      const images = [];
+      for (const id of ids) {
+        const meta = this.images.find((i) => i.id === id);
+        const data_url = await this.imageUrl(id);
+        if (meta && data_url) images.push({ ...meta, data_url });
+      }
+      const { paper_ref, folder_id, ...rest } = model;
+      const payload = { type: "paperdash-model3d", schema_version: "1.0", exported_at: new Date().toISOString(), model: encodeBackupBinary(rest), images };
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: "application/json" }));
+      link.download = `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    },
+
+    // Recria, dentro de rootId, as pastas de um backup; uma de mesmo nome no mesmo lugar é reaproveitada.
+    // Devolve o id antigo → id da pasta aqui
+    restoreFolders(saved, rootId) {
+      const manager = window.Model3DFiles;
+      const byId = new Map(saved.filter((f) => f?.id).map((f) => [f.id, f]));
+      const map = new Map();
+      const place = (id, seen = new Set()) => {
+        if (!byId.has(id) || seen.has(id)) return rootId; // pasta desconhecida (ou em círculo): fica onde se importou
+        if (map.has(id)) return map.get(id);
+        seen.add(id);
+        const folder = byId.get(id);
+        const parentId = folder.parentId ? place(folder.parentId, seen) : rootId;
+        let here = manager.folders.find((f) => (f.parentId || null) === (parentId || null) && f.name === folder.name);
+        if (!here) {
+          here = { id: this.uid("p"), name: folder.name || "Nova pasta", parentId };
+          manager.folders.push(here);
+        }
+        map.set(id, here.id);
+        return here.id;
+      };
+      byId.forEach((_, id) => place(id));
+      manager.saveFolders();
+      return map;
+    },
+
+    // Aceita o JSON de um modelo ou o backup geral do PaperDash (dele só o que é da Modelagem 3D é lido:
+    // modelos, pastas e imagens, na mesma organização).
+    // Sempre entram como modelos novos, na pasta indicada
+    async importModelJSON(file, folderId = null) {
+      let data;
+      try { data = JSON.parse(await file.text()); } catch (_) { data = null; }
+      const backup = data?.type === "backup";
+      const found = backup ? data.model3d?.models : data?.type === "paperdash-model3d" ? [data.model] : null;
+      const sources = (found || []).filter((m) => Array.isArray(m?.features));
+      const saved = (backup && data.model3d?.folders) || [];
+      if (!sources.length && !saved.length && !data?.model3d?.images?.length) {
+        showToast(backup ? `O backup "${file.name}" não tem modelos 3D.` : `"${file.name}" não é um modelo 3D nem um backup do PaperDash.`, "error");
+        return null;
+      }
+      const images = (backup ? data.model3d.images : data.images) || [];
+      const folders = this.restoreFolders(saved, folderId);
+      const folderFor = (id) => folders.get(id) || folderId;
+      // Do backup vêm todas as imagens do gerenciador; do arquivo de um modelo, as que ele usa
+      for (const { data_url, ...meta } of images) {
+        if (!meta.id || !String(data_url).startsWith("data:image/")) continue;
+        if (DB.available && !(await DB.getBoardAsset(meta.id))) {
+          await DB.saveBoardAsset({ asset_id: meta.id, data_url, mime: "image/png", created_at: new Date().toISOString() });
+        }
+        if (!this.images.some((i) => i.id === meta.id)) this.images.push({ ...meta, folder_id: folderFor(meta.folder_id) });
+      }
+      let last = null;
+      for (const source of sources) {
+        const model = decodeBackupBinary(source);
+        model.model_id = this.uid("m");
+        model.name = this.freeName(model.name || file.name.replace(/\.json$/i, ""));
+        model.folder_id = folderFor(model.folder_id);
+        delete model.paper_ref;
+        this.models.push(model);
+        this.persist(model);
+        last = model.model_id;
+      }
+      this.saveImages();
+      if (last) this.openModel(last);
+      if (sources.length > 1 || folders.size) showToast(`${sources.length} modelo(s) importado(s)${folders.size ? `, em ${folders.size} pasta(s)` : ""}.`, "success");
+      return last;
+    },
+
     async exportModel(format) {
+      if (format === "json") return this.exportModelJSON();
       const { list: visible, picked } = this.exportScope();
       const features = visible.filter((f) => !f.hole);
       if (!features.length) return showToast("Não há peças sólidas visíveis para exportar.", "info");
