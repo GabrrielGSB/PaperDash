@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.11.1",
+ "version": "1.12.0",
  "core": {
   "assets": [
    "./",
@@ -425,20 +425,44 @@
     "./vendor/replicad/replicad_single.js",
     "./vendor/replicad/replicad_single.wasm"
    ]
+  },
+  {
+   "id": "graficos",
+   "kind": "downloadable",
+   "assets": [
+    "./js/graficos-studio.js"
+   ],
+   "data": {
+    "idb": [
+     {
+      "db": "PaperDashDB",
+      "stores": [
+       "graphs",
+       "graph_presets",
+       "graph_style_snapshots"
+      ]
+     }
+    ],
+    "localStorage": [
+     "paperdash-graficos-*"
+    ]
+   },
+   "erases": "todos os gráficos salvos, os presets e os estilos de exportação",
+   "light": true
   }
  ],
  "sizes": {
   "./": 122903,
   "./index.html": 122903,
-  "./styles.css": 294440,
+  "./styles.css": 329301,
   "./manifest.webmanifest": 880,
   "./js/tutorial-data.js": 53487,
-  "./js/app.js": 202093,
+  "./js/app.js": 205392,
   "./js/study-modules.js": 205873,
   "./js/typing-rise.js": 41142,
   "./js/radial-sectors.js": 19265,
   "./js/model3d/collab3d.js": 17191,
-  "./js/storage-manager.js": 46882,
+  "./js/storage-manager.js": 46903,
   "./icons/icon-180.png": 3902,
   "./icons/icon-192.png": 4944,
   "./icons/icon-512-maskable.png": 13088,
@@ -590,7 +614,8 @@
   "./vendor/replicad/casting-vXEZqO1R.js": 41715,
   "./vendor/replicad/replicad.js": 709542,
   "./vendor/replicad/replicad_single.js": 60483,
-  "./vendor/replicad/replicad_single.wasm": 22942327
+  "./vendor/replicad/replicad_single.wasm": 22942327,
+  "./js/graficos-studio.js": 189452
  }
 };
 })(typeof self !== "undefined" ? self : this);

@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.11.1"  # versão do app; mude a cada release
+VERSION = "1.12.0"  # versão do app; mude a cada release
 
 
 def files(*patterns):
@@ -76,6 +76,9 @@ downloadable = [
            # Bibliotecas grandes: cache próprio, que não muda de nome a cada versão
            libCache="paperdash-3d-v1",
            libAssets=files("vendor/three/*.js", "vendor/replicad/*.js", "vendor/replicad/*.wasm")),
+    module("graficos", files("js/graficos-studio.js"),
+           {"idb": [{"db": PDB, "stores": ["graphs", "graph_presets", "graph_style_snapshots"]}], "localStorage": ["paperdash-graficos-*"]},
+           "todos os gráficos salvos, os presets e os estilos de exportação", light=True),
 ]
 
 every = core + shared + [a for m in extras + downloadable for a in m["assets"] + m.get("libAssets", [])

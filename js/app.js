@@ -7,7 +7,7 @@ const DB = {
   open() {
     return new Promise((resolve, reject) => {
       if (this.db) return resolve(this.db);
-      const req = indexedDB.open("PaperDashDB", 9);
+      const req = indexedDB.open("PaperDashDB", 10);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("papers")) {
@@ -45,6 +45,9 @@ const DB = {
         }
         if (!db.objectStoreNames.contains("models3d")) {
           db.createObjectStore("models3d", { keyPath: "model_id" });
+        }
+        for (const [store, keyPath] of [["graphs", "graph_id"], ["graph_presets", "preset_id"], ["graph_style_snapshots", "style_id"]]) {
+          if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath });
         }
       };
       req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
@@ -129,6 +132,44 @@ const DB = {
   async deleteModel3d(id) {
     delete APP.model3dMemory[id];
     if (this.available) await this._tx("models3d", "readwrite", s => s.delete(id));
+  },
+  async getAllGraphs() {
+    if (this.available) {
+      try { return await this._tx("graphs", "readonly", s => s.getAll()); } catch (e) { /* cai para memória */ }
+    }
+    return Object.values(APP.graphMemory);
+  },
+  async saveGraph(rec) {
+    APP.graphMemory[rec.graph_id] = rec;
+    if (this.available) await this._tx("graphs", "readwrite", s => s.put(rec));
+  },
+  async deleteGraph(id) {
+    delete APP.graphMemory[id];
+    if (this.available) await this._tx("graphs", "readwrite", s => s.delete(id));
+  },
+  async getAllGraphPresets() {
+    if (this.available) {
+      try { return await this._tx("graph_presets", "readonly", s => s.getAll()); } catch (e) { /* cai para memória */ }
+    }
+    return Object.values(APP.graphPresetMemory);
+  },
+  async saveGraphPreset(rec) {
+    APP.graphPresetMemory[rec.preset_id] = rec;
+    if (this.available) await this._tx("graph_presets", "readwrite", s => s.put(rec));
+  },
+  async deleteGraphPreset(id) {
+    delete APP.graphPresetMemory[id];
+    if (this.available) await this._tx("graph_presets", "readwrite", s => s.delete(id));
+  },
+  async getAllGraphStyleSnapshots() {
+    if (this.available) {
+      try { return await this._tx("graph_style_snapshots", "readonly", s => s.getAll()); } catch (e) { /* cai para memória */ }
+    }
+    return Object.values(APP.graphStyleMemory);
+  },
+  async saveGraphStyleSnapshot(rec) {
+    APP.graphStyleMemory[rec.style_id] = rec;
+    if (this.available) await this._tx("graph_style_snapshots", "readwrite", s => s.put(rec));
   },
   async getAllSpiceModels() {
     if (this.available) {
@@ -387,6 +428,9 @@ const APP = {
   spiceCircuitMemory: {},
   spiceModelMemory: {},
   model3dMemory: {},
+  graphMemory: {},
+  graphPresetMemory: {},
+  graphStyleMemory: {},
   progressAnim: {
     rafId: null,
     paperId: null,
@@ -411,7 +455,8 @@ const ModuleState = {
     markdown: () => typeof window.MarkdownStudio !== "undefined",
     latex: () => typeof window.LatexStudio !== "undefined",
     spice: () => typeof window.SpiceStudio !== "undefined",
-    model3d: () => typeof window.Model3DStudio !== "undefined"
+    model3d: () => typeof window.Model3DStudio !== "undefined",
+    graficos: () => typeof window.GraficosStudio !== "undefined"
   },
   get manifest() { return window.PAPERDASH_MODULE_MANIFEST; },
   async refresh() {
@@ -535,6 +580,12 @@ const MODULES = [
     label: "Modelagem 3D",
     short: "3D",
     icon: `<path stroke="none" d="M12 12l8-4.5v9L12 21V12z" fill="currentColor" fill-opacity="0.3"/><path stroke="none" d="M12 3l8 4.5-8 4.5-8-4.5L12 3z" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9l8-4.5M12 12L4 7.5M12 12v9"/>`
+  },
+  {
+    id: "graficos",
+    label: "Gráficos",
+    short: "Gráficos",
+    icon: `<rect stroke="none" x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 7v9.5h10.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 14.5c1.8 0 1.8-5 3.6-5s1.8 5 3.6 5 1.8-3.4 3.3-3.4"/><circle stroke="none" cx="14.2" cy="14.5" r="1.35" fill="currentColor" fill-opacity="0.45"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>`
   },
   {
     id: "storage",
@@ -2218,7 +2269,7 @@ document.addEventListener("keydown", (e) => {
   if (Array.from(dialogs).some(el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden")) return;
 
   const hasPaper = !!APP.currentPaper;
-  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice", "model3d", "storage"];
+  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice", "model3d", "graficos", "storage"];
   const tabs = getOrderedModules().filter(m => !isNavTabHidden(m.id) && (hasPaper || free.includes(m.id))).map(m => m.id);
   if (!tabs.length) return;
   e.preventDefault();
@@ -2238,7 +2289,7 @@ function renderNavigation() {
   const visibleModules = getOrderedModules().filter(m => !isNavTabHidden(m.id));
 
   desktop.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "storage";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "graficos" || m.id === "storage";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="${moduleNavClass(m.id)}relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
@@ -2251,7 +2302,7 @@ function renderNavigation() {
   }).join("");
 
   const MOBILE_NAV_MAX = 6;
-  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "storage";
+  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "graficos" || m.id === "storage";
   const useOverflow = visibleModules.length > MOBILE_NAV_MAX;
   const mainMods = useOverflow ? visibleModules.slice(0, MOBILE_NAV_MAX - 1) : visibleModules;
   const moreMods = useOverflow ? visibleModules.slice(MOBILE_NAV_MAX - 1) : [];
@@ -3520,6 +3571,23 @@ function renderActiveModule() {
       APP._model3dLoadPromise.then(open).catch(() => {
         APP._model3dLoadPromise = null;
         if (APP.activeTab === "model3d") main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/model3d-studio.js</code>.</div>`;
+      });
+    }
+    return;
+  }
+
+  if (APP.activeTab === "graficos") {
+    syncPdfLayout();
+    const open = () => {
+      if (APP.activeTab === "graficos") window.GraficosStudio.renderWorkspace();
+    };
+    if (window.GraficosStudio) open();
+    else {
+      main.innerHTML = `<div class="min-h-[50vh] flex items-center justify-center text-xs font-medium text-slate-500">Carregando Gráficos…</div>`;
+      APP._graficosLoadPromise ||= loadScriptOnce("./js/graficos-studio.js");
+      APP._graficosLoadPromise.then(open).catch(() => {
+        APP._graficosLoadPromise = null;
+        if (APP.activeTab === "graficos") main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo <code class="font-mono">js/graficos-studio.js</code>.</div>`;
       });
     }
     return;

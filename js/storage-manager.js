@@ -9,7 +9,7 @@
   const nameOf = (id) => (id === "core" ? "Núcleo do PaperDash" : MODULES.find((m) => m.id === id)?.label || manifest().extras.find((e) => e.id === id)?.label || id);
   const moduleOf = (id) => manifest().modules.find((m) => m.id === id);
 
-  const COLORS = { core: "#818cf8", board: "#38bdf8", kanban: "#34d399", pdf: "#f87171", cpp: "#60a5fa", markdown: "#94a3b8", latex: "#a78bfa", spice: "#fbbf24", model3d: "#2dd4bf", music: "#f472b6", library: "#94a3b8", "spice-wasm": "#f59e0b" };
+  const COLORS = { core: "#818cf8", board: "#38bdf8", kanban: "#34d399", pdf: "#f87171", cpp: "#60a5fa", markdown: "#94a3b8", latex: "#a78bfa", spice: "#fbbf24", model3d: "#2dd4bf", graficos: "#c084fc", music: "#f472b6", library: "#94a3b8", "spice-wasm": "#f59e0b" };
   const OWN_ICONS = {
     music: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     library: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 6.25v13m0-13C10.8 5.5 9.25 5 7.5 5S4.2 5.5 3 6.25v13c1.2-.75 2.75-1.25 4.5-1.25s3.3.5 4.5 1.25m0-13C13.2 5.5 14.75 5 16.5 5s3.3.5 4.5 1.25v13C19.8 18.5 18.25 18 16.5 18s-3.3.5-4.5 1.25"/>',

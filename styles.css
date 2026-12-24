@@ -8669,3 +8669,298 @@ html.dark .spice-dropdown-menu .spice-btn[aria-disabled="true"]:hover { opacity:
 .m3d-text-box > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .m3d-text-box input[name="size"] { width: 56px; }
 .m3d-text-box select { flex: 1; }
+
+/* ================= Gráficos (portado do protótipo aprovado) ================= */
+#main-content:has(> .graf-root) { display: flex; flex-direction: column; }
+@media (min-width: 768px) { #main-content:has(> .graf-root) { padding-bottom: 12px; } }
+#main-content > .graf-root { flex: 1 1 auto; height: calc(100dvh - 120px); min-height: 460px; }
+.graf-root { position: relative; display: flex; flex-direction: column; color: var(--text); font-size: 13px; }
+.graf-root > .graf-main { flex: 1; min-height: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--card); }
+.graf-root button, .graf-root [role="button"], .graf-root select, .graf-root summary, .graf-root input:not([type="checkbox"],[type="radio"]) { min-height:2rem }
+.graf-root { --bg:#f1f5f9; --bg-grad:#e2e8f0; --card:#ffffff; --card2:#f8fafc; --border:#e2e8f0; --border2:#cbd5e1; --text:#0f172a; --muted:#64748b; --faint:#94a3b8; --brand:#4f46e5; --brand2:#6366f1; --brand-soft:rgba(99,102,241,.12); --red:#dc2626; --red-soft:rgba(239,68,68,.12); --rail:rgba(255,255,255,.5); --shadow:0 10px 30px rgba(15,23,42,.08); --nav-text:#475569; --nav-hover:rgba(241,245,249,.8); --nav-active:#6d28d9; --nav-version:#475569; --plot-bg:#ffffff; --grid:rgba(100,116,139,.14); --grid-major:rgba(100,116,139,.26); --axis:rgba(71,85,105,.75); --label:#64748b; --overlay:rgba(255,255,255,.88); }
+html.dark .graf-root { --bg:#020617; --bg-grad:#0b1120; --card:#0f172a; --card2:#111c33; --border:#1e293b; --border2:#334155; --text:#f1f5f9; --muted:#94a3b8; --faint:#64748b; --brand:#818cf8; --brand2:#6366f1; --brand-soft:rgba(99,102,241,.18); --red:#f87171; --red-soft:rgba(248,113,113,.13); --rail:rgba(15,23,42,.3); --shadow:0 14px 34px rgba(0,0,0,.35); --nav-text:#cbd5e1; --nav-hover:rgba(30,41,59,.6); --nav-active:#c4b5fd; --nav-version:#cbd5e1; --plot-bg:#0a1120; --grid:rgba(100,116,139,.16); --grid-major:rgba(100,116,139,.30); --axis:rgba(148,163,184,.8); --label:#7d8da6; --overlay:rgba(15,23,42,.88); }
+.graf-root * { box-sizing:border-box }
+.graf-root button { font:inherit;cursor:pointer;color:inherit;background:none;border:none }
+.graf-root input { font:inherit;color:inherit }
+.graf-root .mono { font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace }
+.graf-root .graf-main { flex:1;min-width:0;display:flex;flex-direction:column;height:100% }
+.graf-root .topbar { flex:0 0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap; padding:8px 14px;border-bottom:1px solid var(--border); background:var(--rail); }
+.graf-root .graph-title { font-size:16px;font-weight:700;letter-spacing:-.01em; background:transparent;border:1px solid transparent;border-radius:10px; padding:5px 10px;width:210px;min-width:0; }
+.graf-root .graph-title:hover { border-color:var(--border) }
+.graf-root .graph-title:focus { outline:none;border-color:var(--brand2);background:var(--card) }
+.graf-root .topbar .spacer { flex:1 }
+.graf-root .segmented { display:inline-flex;gap:3px;padding:3px;border-radius:12px; border:1px solid var(--border);background:var(--card2); }
+.graf-root .segmented button { min-height:34px;padding:4px 16px;border-radius:9px; font-size:13.5px;font-weight:700;color:var(--muted);transition:.15s; }
+.graf-root .segmented button[aria-pressed="true"] { background:linear-gradient(145deg,#6366f1,#4f46e5);color:#fff; box-shadow:0 4px 12px rgba(79,70,229,.35); }
+.graf-root .icon-btn { width:40px;height:40px;border-radius:12px;display:inline-flex;flex:0 0 auto; align-items:center;justify-content:center;color:var(--muted); border:1px solid var(--border);background:var(--card2);transition:.15s; }
+.graf-root .icon-btn:hover { color:var(--brand);border-color:var(--brand2) }
+.graf-root .icon-btn[aria-pressed="true"] { color:var(--brand);border-color:var(--brand2);background:var(--brand-soft) }
+.graf-root .icon-btn svg { width:18px;height:18px }
+.graf-root .export-btn { height:40px;padding:0 14px;border-radius:12px;display:inline-flex;flex:0 0 auto; align-items:center;gap:7px;font-size:13.5px;font-weight:700;color:#fff; background:linear-gradient(145deg,#6366f1,#4f46e5); box-shadow:0 4px 12px rgba(79,70,229,.35);transition:.15s; }
+.graf-root .export-btn:hover { filter:brightness(1.1) }
+.graf-root .export-btn svg { width:17px;height:17px }
+.graf-root .workspace { flex:1;display:flex;min-height:0;min-width:0 }
+.graf-root .panel { flex:0 0 var(--panel-w,304px);width:var(--panel-w,304px); min-height:0;overflow-y:auto;overscroll-behavior:contain; border-right:1px solid var(--border);background:var(--card); display:flex;flex-direction:column; }
+.graf-root .panel-resizer { flex:0 0 14px;margin:0 -7px;position:relative;z-index:6; cursor:ew-resize;touch-action:none;outline:none; }
+.graf-root .panel-resizer::after { content:"";position:absolute;top:0;bottom:0;left:50%;width:3px; transform:translateX(-50%);border-radius:2px;background:transparent; transition:background .15s; }
+.graf-root .panel-resizer:hover::after, .graf-root .panel-resizer:focus-visible::after, .graf-root .panel-resizer.is-dragging::after { background:var(--brand2) }
+body.is-resizing-panel { user-select:none;-webkit-user-select:none }
+body.is-resizing-panel-x { cursor:ew-resize }
+body.is-resizing-panel-y { cursor:ns-resize }
+.graf-root .panel.is-resizing { transition:none!important }
+.graf-root .panel-head { display:flex;align-items:baseline;gap:8px;padding:14px 16px 8px; }
+.graf-root .panel-head h2 { font-size:14px;margin:0;letter-spacing:-.01em }
+.graf-root .panel-head .form { margin-left:auto;font-size:12px;color:var(--faint) }
+.graf-root .eq-row { display:flex;align-items:flex-start;gap:4px;flex-wrap:wrap; padding:6px 10px 6px 14px;border-bottom:1px solid var(--border); }
+.graf-root .eq-row:focus-within { background:var(--card2) }
+.graf-root .eq-dot { width:26px;height:36px;flex:0 0 auto;display:flex;align-items:center;justify-content:center; }
+.graf-root .eq-dot i { width:14px;height:14px;border-radius:50%;display:block; box-shadow:inset 0 1px 2px rgba(255,255,255,.5),0 1px 3px rgba(0,0,0,.35); transition:transform .15s; }
+.graf-root .eq-dot:hover i { transform:scale(1.2) }
+.graf-root .eq-row.is-hidden .eq-dot i { opacity:.3 }
+.graf-root .eq-prefix { flex:0 0 auto;padding-top:9px;font-size:13.5px;color:var(--faint); font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;user-select:none; }
+.graf-root .eq-input { flex:1;min-width:0;background:transparent;border:none;outline:none; font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14.5px;padding:7px 2px; }
+.graf-root .eq-row.is-hidden .eq-input { opacity:.42 }
+.graf-root .eq-row.has-error .eq-input { color:var(--red) }
+.graf-root .eq-actions { display:flex;flex:0 0 auto }
+.graf-root .eq-actions button { width:34px;height:36px;display:flex;align-items:center;justify-content:center; border-radius:9px;color:var(--faint);transition:.15s; }
+.graf-root .eq-actions button:hover { color:var(--brand);background:var(--brand-soft) }
+.graf-root .eq-actions button.del:hover { color:var(--red);background:var(--red-soft) }
+.graf-root .eq-actions svg { width:17px;height:17px }
+.graf-root .eq-error { flex:1 1 100%;padding:0 0 4px 30px;font-size:12px;color:var(--red); }
+.graf-root .add-row { display:flex;align-items:center;gap:4px;padding:8px 10px 8px 14px; border-bottom:1px solid var(--border); }
+.graf-root .add-row .plus { width:26px;height:36px;flex:0 0 auto;display:flex;align-items:center;justify-content:center; color:var(--brand);border-radius:9px; }
+.graf-root .add-row .plus:hover { background:var(--brand-soft) }
+.graf-root .add-row .plus svg { width:17px;height:17px }
+.graf-root .add-row input { flex:1;min-width:0;background:transparent;border:none;outline:none; font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px;padding:7px 2px; }
+.graf-root .add-row input::placeholder { color:var(--faint);font-family:Inter,system-ui,sans-serif;font-size:13px }
+.graf-root .panel-sec { padding:14px 16px 6px }
+.graf-root .panel-sec h3 { font-size:11.5px;margin:0 0 10px;color:var(--muted); text-transform:uppercase;letter-spacing:.07em;font-weight:700; }
+.graf-root .param { margin-bottom:14px }
+.graf-root .param-main { display:flex;align-items:center;gap:8px }
+.graf-root .param-letter { flex:0 0 auto;width:26px;height:26px;border-radius:8px; display:flex;align-items:center;justify-content:center; background:var(--brand-soft);color:var(--brand); font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; font-size:13.5px;font-weight:700;font-style:italic; }
+.graf-root .param input[type="range"] { flex:1;min-width:0;accent-color:var(--brand2);height:36px;margin:0 }
+.graf-root .param-val { flex:0 0 62px;width:62px;text-align:right;background:var(--card2); border:1px solid var(--border);border-radius:9px;padding:4px 7px; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:13px; }
+.graf-root .param-val:focus { outline:none;border-color:var(--brand2) }
+.graf-root .param-play { flex:0 0 auto;width:36px;height:36px;border-radius:10px; display:flex;align-items:center;justify-content:center;color:var(--muted); border:1px solid var(--border);background:var(--card2);transition:.15s; }
+.graf-root .param-play:hover { color:var(--brand);border-color:var(--brand2) }
+.graf-root .param-play[aria-pressed="true"] { color:var(--brand);border-color:var(--brand2);background:var(--brand-soft) }
+.graf-root .param-play svg { width:15px;height:15px }
+.graf-root .param-range { display:flex;align-items:center;gap:6px;margin:2px 0 0 34px;font-size:11.5px;color:var(--faint) }
+.graf-root .param-range input { width:54px;background:transparent;border:1px solid var(--border);border-radius:7px; padding:2px 5px;font-size:12px;text-align:center;min-height:26px; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--muted); }
+.graf-root .param-range input:focus { outline:none;border-color:var(--brand2) }
+.graf-root .mesh-row { display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);margin-bottom:10px }
+.graf-root .mesh-row input[type="range"] { flex:1;min-width:0;accent-color:var(--brand2);height:36px;margin:0 }
+.graf-root .mesh-row .val { font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--text);min-width:26px;text-align:right }
+.graf-root .chip-toggle { display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 12px; border:1px solid var(--border);border-radius:11px;background:var(--card2); font-size:13px;font-weight:600;color:var(--muted);transition:.15s; }
+.graf-root .chip-toggle[aria-pressed="true"] { color:var(--brand);border-color:var(--brand2);background:var(--brand-soft) }
+.graf-root .plot-wrap { flex:1;position:relative;min-width:0;min-height:0;background:var(--plot-bg) }
+.graf-root #plot { position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab }
+.graf-root #plot.dragging { cursor:grabbing }
+.graf-root .zoom-ctl { position:absolute;right:14px;bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))); display:flex;flex-direction:column;gap:6px;z-index:5; }
+.graf-root .zoom-ctl button { width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center; background:var(--overlay);backdrop-filter:blur(6px); border:1px solid var(--border);color:var(--muted);box-shadow:var(--shadow);transition:.15s; font-size:19px;font-weight:600;line-height:1; }
+.graf-root .zoom-ctl button:hover { color:var(--brand);border-color:var(--brand2) }
+.graf-root .zoom-ctl svg { width:18px;height:18px }
+.graf-root .coords { position:absolute;left:14px;bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))); z-index:5;padding:6px 10px;border-radius:10px; background:var(--overlay);backdrop-filter:blur(6px); border:1px solid var(--border);color:var(--muted); font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:12px; pointer-events:none;white-space:nowrap; }
+.graf-root .coords:empty { display:none }
+.graf-root .drawer-handle { display:none }
+@keyframes graf-toast-in {from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.graf-root .modal-backdrop { position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center; padding:18px;background:rgba(2,6,23,.62);backdrop-filter:blur(5px); }
+.graf-root .modal-backdrop[hidden] { display:none }
+.graf-root .modal { width:min(1180px,100%);height:min(860px,100%);display:flex;flex-direction:column; background:var(--card);border:1px solid var(--border2);border-radius:20px; box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden; animation:graf-modal-in .22s cubic-bezier(.22,1,.36,1); }
+@keyframes graf-modal-in {from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:none}}
+.graf-root .modal-head { flex:0 0 auto;display:flex;align-items:center;gap:10px; padding:14px 18px;border-bottom:1px solid var(--border); }
+.graf-root .modal-head h2 { font-size:16.5px;margin:0;letter-spacing:-.01em }
+.graf-root .modal-close { margin-left:auto;width:38px;height:38px;border-radius:11px;flex:0 0 auto; display:flex;align-items:center;justify-content:center;color:var(--muted); border:1px solid var(--border);background:var(--card2);transition:.15s; }
+.graf-root .modal-close:hover { color:var(--red);border-color:var(--red) }
+.graf-root .modal-close svg { width:17px;height:17px }
+.graf-root .modal-body { flex:1;display:flex;min-height:0;min-width:0 }
+.graf-root .preview-col { flex:1;min-width:0;display:flex;flex-direction:column;gap:10px; padding:16px;background:var(--card2);border-right:1px solid var(--border); }
+.graf-root .preview-frame { flex:1;min-height:0;display:flex;align-items:center;justify-content:center; }
+.graf-root .preview-checker { max-width:100%;max-height:100%;border-radius:10px;overflow:hidden;line-height:0; box-shadow:0 12px 36px rgba(2,6,23,.28);border:1px solid var(--border2); background: conic-gradient(#cbd5e1 25%,#f8fafc 0 50%,#cbd5e1 0 75%,#f8fafc 0) 0 0/22px 22px; }
+.graf-root #previewCanvas { display:block;width:100%;height:100%;touch-action:none;cursor:grab }
+.graf-root #previewCanvas.dragging { cursor:grabbing }
+.graf-root .preview-bar { flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap; }
+.graf-root .small-btn { min-height:36px;padding:0 12px;border-radius:10px;font-size:12.5px;font-weight:600; border:1px solid var(--border);background:var(--card);color:var(--muted);transition:.15s; display:inline-flex;align-items:center;gap:6px; }
+.graf-root .small-btn:hover { color:var(--brand);border-color:var(--brand2) }
+.graf-root .small-btn svg { width:15px;height:15px }
+.graf-root .controls-col { flex:0 0 348px;width:348px;min-height:0;overflow-y:auto;overscroll-behavior:contain; padding:6px 18px 18px; }
+.graf-root .ctl-sec { padding:14px 0 4px;border-bottom:1px solid var(--border) }
+.graf-root .ctl-sec:last-child { border-bottom:none }
+.graf-root .ctl-sec>h3 { font-size:11.5px;margin:0 0 12px;color:var(--muted); text-transform:uppercase;letter-spacing:.07em;font-weight:700; }
+.graf-root .ctl-row { display:flex;align-items:center;gap:10px;margin-bottom:11px;font-size:13px;color:var(--muted) }
+.graf-root .ctl-row>label { flex:0 0 104px }
+.graf-root .ctl-row input[type="range"] { flex:1;min-width:0;accent-color:var(--brand2);height:34px;margin:0 }
+.graf-root .ctl-row .val { flex:0 0 44px;text-align:right;color:var(--text);font-size:12.5px; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; }
+.graf-root .ctl-row select, .graf-root .ctl-row input[type="text"] { flex:1;min-width:0;min-height:38px;padding:6px 10px;border-radius:10px; border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:13.5px; }
+.graf-root .ctl-row select:focus, .graf-root .ctl-row input[type="text"]:focus { outline:none;border-color:var(--brand2) }
+.graf-root .ctl-row input[type="text"].mono { font-family:"JetBrains Mono",ui-monospace,Menlo,monospace }
+.graf-root .ctl-toggles { display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px }
+.graf-root .curve-card { border:1px solid var(--border);border-radius:14px;background:var(--card2); padding:11px 12px 3px;margin-bottom:12px; }
+.graf-root .curve-head { display:flex;align-items:center;gap:9px;margin-bottom:9px;min-width:0 }
+.graf-root .curve-head i { width:15px;height:15px;border-radius:50%;flex:0 0 auto; box-shadow:inset 0 1px 2px rgba(255,255,255,.5),0 1px 3px rgba(0,0,0,.35); }
+.graf-root .curve-head .eq { font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:13px; white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.graf-root .swatches { display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:11px }
+.graf-root .swatch { width:26px;height:26px;min-height:26px;border-radius:50%;flex:0 0 auto; box-shadow:inset 0 1px 2px rgba(255,255,255,.5),0 1px 3px rgba(0,0,0,.3); border:2px solid transparent;transition:transform .12s; }
+.graf-root .swatch:hover { transform:scale(1.15) }
+.graf-root .swatch[aria-pressed="true"] { border-color:var(--text) }
+.graf-root .color-pick { position:relative;width:30px;height:30px;flex:0 0 auto;border-radius:9px;overflow:hidden; border:1px solid var(--border2);cursor:pointer; }
+.graf-root .color-pick input { position:absolute;inset:0;width:100%;height:100%;cursor:pointer;padding:0;border:none;background:none }
+.graf-root .color-pick input::-webkit-color-swatch-wrapper { padding:0 }
+.graf-root .color-pick input::-webkit-color-swatch { border:none;border-radius:8px }
+.graf-root .color-pick input::-moz-color-swatch { border:none;border-radius:8px }
+.graf-root .curve-card .ctl-row>label { flex-basis:92px }
+.graf-root .curve-card .is-off { opacity:.38;pointer-events:none }
+.graf-root .seg-ctl { display:inline-flex;gap:3px;padding:3px;border-radius:11px;border:1px solid var(--border);background:var(--card2);flex-wrap:wrap }
+.graf-root .seg-ctl button { min-height:32px;padding:3px 11px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--muted);transition:.15s; }
+.graf-root .seg-ctl button[aria-pressed="true"] { background:linear-gradient(145deg,#6366f1,#4f46e5);color:#fff }
+.graf-root .quad-wrap { display:flex;gap:14px;align-items:stretch;margin-bottom:12px }
+.graf-root .quad-diagram { position:relative;flex:0 0 116px;width:116px;height:116px; display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr; border:1px solid var(--border2);border-radius:14px;overflow:hidden; background:var(--card2); }
+.graf-root .quad-diagram::before, .graf-root .quad-diagram::after { content:"";position:absolute;background:var(--faint);opacity:.8; z-index:2;pointer-events:none; }
+.graf-root .quad-diagram::before { left:50%;top:0;bottom:0;width:1.5px;transform:translateX(-50%) }
+.graf-root .quad-diagram::after { top:50%;left:0;right:0;height:1.5px;transform:translateY(-50%) }
+.graf-root .quad-cell { position:relative;z-index:1;display:flex;align-items:center;justify-content:center; font-size:16px;font-weight:700;color:var(--muted);transition:background .15s,color .15s; }
+.graf-root .quad-cell span { display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.15 }
+.graf-root .quad-cell small { font-size:9.5px;font-weight:500;opacity:.75;white-space:nowrap; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; }
+.graf-root .quad-cell:hover { background:var(--brand-soft);color:var(--brand) }
+.graf-root .quad-cell[aria-pressed="true"] { background:linear-gradient(145deg,#6366f1,#4f46e5);color:#fff; }
+.graf-root .quad-axis-label { position:absolute;z-index:3;pointer-events:none; font-size:10.5px;font-style:italic;font-weight:700;color:var(--faint); font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; }
+.graf-root .quad-axis-y { top:3px;left:calc(50% + 5px) }
+.graf-root .quad-axis-x { right:5px;top:calc(50% + 4px) }
+.graf-root .quad-side { flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center }
+.graf-root .quad-all { min-height:42px;padding:0 12px;border-radius:11px;font-size:13.5px;font-weight:700; border:1px solid var(--border);background:var(--card2);color:var(--muted);transition:.15s; }
+.graf-root .quad-all:hover { color:var(--brand);border-color:var(--brand2) }
+.graf-root .quad-all[aria-pressed="true"] { background:linear-gradient(145deg,#6366f1,#4f46e5);color:#fff;border-color:transparent; box-shadow:0 4px 12px rgba(79,70,229,.35); }
+.graf-root .preset-menu-wrap { position:relative;flex:0 0 auto }
+.graf-root .btn-presets { min-height:42px;padding:0 16px;border-radius:12px;font-size:14px;font-weight:700; border:1px solid var(--border);background:var(--card2);color:var(--muted);transition:.15s; display:inline-flex;align-items:center;gap:7px;white-space:nowrap; }
+.graf-root .btn-presets:hover { color:var(--brand);border-color:var(--brand2) }
+.graf-root .btn-presets[aria-expanded="true"] { color:var(--brand);border-color:var(--brand2);background:var(--brand-soft) }
+.graf-root .btn-presets svg { width:16px;height:16px;flex:0 0 auto }
+.graf-root .btn-presets .preset-chevron { display:inline-flex;transition:transform .18s }
+.graf-root .btn-presets .preset-chevron svg { width:14px;height:14px }
+.graf-root .btn-presets[aria-expanded="true"] .preset-chevron { transform:rotate(180deg) }
+.graf-root .preset-count { min-width:21px;height:21px;padding:0 6px;border-radius:999px; display:inline-flex;align-items:center;justify-content:center; background:var(--brand-soft);color:var(--brand); font-size:11.5px;font-weight:700; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; }
+.graf-root .preset-count[hidden] { display:none }
+.graf-root .preset-menu { position:absolute;left:0;bottom:calc(100% + 10px);z-index:40; width:min(372px,calc(100vw - 36px)); max-height:min(560px,calc(100dvh - 150px)); display:flex;flex-direction:column;gap:12px; padding:14px;border-radius:16px; background:var(--card);border:1px solid var(--border2); box-shadow:0 24px 60px rgba(0,0,0,.42); transform-origin:bottom left; animation:graf-preset-menu-in .18s cubic-bezier(.22,1,.36,1); }
+.graf-root .preset-menu[hidden] { display:none }
+.graf-root .preset-menu:focus { outline:none }
+@keyframes graf-preset-menu-in {from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+.graf-root .preset-menu-head { display:flex;align-items:center;gap:8px }
+.graf-root .preset-menu-head h3 { font-size:14.5px;margin:0;letter-spacing:-.01em }
+.graf-root .preset-menu-close { margin-left:auto;width:34px;height:34px;border-radius:10px;flex:0 0 auto; display:flex;align-items:center;justify-content:center;color:var(--muted); border:1px solid var(--border);background:var(--card2);transition:.15s; }
+.graf-root .preset-menu-close:hover { color:var(--red);border-color:var(--red) }
+.graf-root .preset-menu-close svg { width:15px;height:15px }
+.graf-root .preset-save-row { display:flex;gap:8px;flex:0 0 auto; border-top:1px solid var(--border);padding-top:12px; }
+.graf-root .preset-save-row input { flex:1;min-width:0;min-height:40px;padding:6px 11px;border-radius:11px; border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:13.5px; }
+.graf-root .preset-save-row input:focus { outline:none;border-color:var(--brand2) }
+.graf-root .preset-save-btn { flex:0 0 auto;min-height:40px;padding:0 14px;border-radius:11px; display:inline-flex;align-items:center;gap:7px; font-size:13px;font-weight:700;color:#fff; background:linear-gradient(145deg,#6366f1,#4f46e5); box-shadow:0 4px 12px rgba(79,70,229,.35);transition:.15s; }
+.graf-root .preset-save-btn:hover { filter:brightness(1.1) }
+.graf-root .preset-save-btn svg { width:15px;height:15px }
+.graf-root .preset-list { display:flex;flex-direction:column;gap:8px; min-height:0;overflow-y:auto;overscroll-behavior:contain; margin:-2px;padding:2px; }
+.graf-root .preset-list:empty { display:none }
+.graf-root .preset-item { display:flex;align-items:center;gap:4px;padding:4px 4px 4px 6px; border:1px solid var(--border);border-radius:13px;background:var(--card2); transition:border-color .15s,background .15s; }
+.graf-root .preset-item.is-active { border-color:var(--brand2);background:var(--brand-soft) }
+.graf-root .preset-apply { flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px; padding:6px 8px;border-radius:9px;text-align:left; }
+.graf-root .preset-apply:hover { background:var(--brand-soft) }
+.graf-root .preset-name { max-width:100%;font-size:13.5px;font-weight:700;color:var(--text); white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.graf-root .preset-meta { max-width:100%;font-size:11.5px;color:var(--faint); white-space:nowrap;overflow:hidden;text-overflow:ellipsis; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; }
+.graf-root .preset-icon-btn { flex:0 0 auto;width:36px;height:36px;border-radius:10px; display:flex;align-items:center;justify-content:center;color:var(--faint);transition:.15s; }
+.graf-root .preset-icon-btn:hover { color:var(--brand);background:var(--brand-soft) }
+.graf-root .preset-icon-btn.del:hover { color:var(--red);background:var(--red-soft) }
+.graf-root .preset-icon-btn svg { width:16px;height:16px }
+.graf-root .preset-confirm { flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:10px; font-size:12.5px;font-weight:700;color:#fff;background:var(--red);transition:.15s; }
+.graf-root .preset-confirm:hover { filter:brightness(1.1) }
+.graf-root .preset-rename-input { flex:1;min-width:0;min-height:38px;padding:5px 10px;border-radius:10px; border:1px solid var(--brand2);background:var(--card);color:var(--text);font-size:13.5px; }
+.graf-root .preset-rename-input:focus { outline:none }
+.graf-root .preset-item.is-editing { flex-wrap:wrap;padding:8px;border-color:var(--brand2) }
+.graf-root .preset-item.is-editing .preset-rename-input { flex:1 1 150px }
+.graf-root .preset-update-btn { flex:1 1 100%;min-height:38px;padding:0 12px;border-radius:10px; border:1px solid var(--brand2);background:var(--brand-soft);color:var(--brand); font-size:13px;font-weight:700;transition:.15s; display:inline-flex;align-items:center;justify-content:center;gap:7px; }
+.graf-root .preset-update-btn:hover { filter:brightness(1.08) }
+.graf-root .preset-update-btn svg { width:15px;height:15px }
+.graf-root .modal-foot { position:relative;z-index:30; flex:0 0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap; padding:13px 18px calc(13px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))); border-top:1px solid var(--border);background:var(--card); }
+.graf-root .modal-foot .size-info { font-size:12.5px;color:var(--faint);margin-right:auto; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; }
+.graf-root .btn-cancel { min-height:42px;padding:0 18px;border-radius:12px;font-size:14px;font-weight:600; border:1px solid var(--border);background:var(--card2);color:var(--muted);transition:.15s; }
+.graf-root .btn-cancel:hover { color:var(--text);border-color:var(--border2) }
+.graf-root .btn-export { min-height:42px;padding:0 22px;border-radius:12px;font-size:14px;font-weight:700;color:#fff; background:linear-gradient(145deg,#6366f1,#4f46e5); box-shadow:0 6px 16px rgba(79,70,229,.4);transition:.15s; display:inline-flex;align-items:center;gap:8px; }
+.graf-root .btn-export:hover { filter:brightness(1.1) }
+.graf-root .btn-export svg { width:17px;height:17px }
+.graf-root details.ctl-sec { padding:0 }
+.graf-root details.ctl-sec>summary { list-style:none;cursor:pointer;user-select:none; display:flex;align-items:center;gap:8px; padding:15px 0 13px;font-size:11.5px;color:var(--muted); text-transform:uppercase;letter-spacing:.07em;font-weight:700; }
+.graf-root details.ctl-sec>summary::-webkit-details-marker { display:none }
+.graf-root details.ctl-sec>summary::after { content:"";margin-left:auto;width:8px;height:8px;flex:0 0 auto; border-right:2px solid var(--faint);border-bottom:2px solid var(--faint); transform:rotate(45deg);transition:transform .18s; }
+.graf-root details.ctl-sec[open]>summary::after { transform:rotate(225deg) }
+.graf-root details.ctl-sec>summary:hover { color:var(--brand) }
+.graf-root .ctl-sec-body { padding-bottom:6px }
+.graf-root .ctl-subhead { font-size:11px;margin:14px 0 9px;color:var(--faint); text-transform:uppercase;letter-spacing:.06em;font-weight:700; }
+.graf-root .ctl-subhead:first-child { margin-top:0 }
+.graf-root .journal-grid { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px }
+.graf-root .journal-btn { min-height:42px;padding:6px 10px;border-radius:11px; border:1px solid var(--border);background:var(--card2); font-size:13.5px;font-weight:700;color:var(--muted);transition:.15s; display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px; }
+.graf-root .journal-btn small { font-size:10.5px;font-weight:500;color:var(--faint) }
+.graf-root .journal-btn:hover { color:var(--brand);border-color:var(--brand2) }
+.graf-root .journal-btn[aria-pressed="true"] { color:#fff;border-color:transparent; background:linear-gradient(145deg,#6366f1,#4f46e5); box-shadow:0 4px 12px rgba(79,70,229,.35); }
+.graf-root .journal-btn[aria-pressed="true"] small { color:rgba(255,255,255,.8) }
+.graf-root .journal-hint { font-size:12px;line-height:1.45;color:var(--faint);margin:-4px 0 12px }
+.graf-root .ctl-row input[type="number"] { flex:1;min-width:0;min-height:38px;padding:6px 10px;border-radius:10px; border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:13.5px; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; }
+.graf-root .ctl-row input[type="number"]:focus { outline:none;border-color:var(--brand2) }
+.graf-root .ctl-row .unit { flex:0 0 auto;font-size:12px;color:var(--faint) }
+.graf-root .num-grid { display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-bottom:11px }
+.graf-root .num-grid label { display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--muted);font-weight:600 }
+.graf-root .num-grid input { width:100%;min-width:0;min-height:38px;padding:6px 9px;border-radius:10px; border:1px solid var(--border);background:var(--card2);color:var(--text);font-size:13px; font-family:"JetBrains Mono",ui-monospace,Menlo,monospace; }
+.graf-root .num-grid input:focus { outline:none;border-color:var(--brand2) }
+.graf-root .ann-add { display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px }
+.graf-root .ann-item { border:1px solid var(--border);border-radius:14px;background:var(--card2); padding:10px 12px 2px;margin-bottom:10px; }
+.graf-root .ann-head { display:flex;align-items:center;gap:8px;margin-bottom:9px }
+.graf-root .ann-head .ann-kind { font-size:12.5px;font-weight:700;color:var(--text) }
+.graf-root .ann-del { margin-left:auto;width:34px;height:34px;border-radius:9px;flex:0 0 auto; display:flex;align-items:center;justify-content:center;color:var(--faint);transition:.15s; }
+.graf-root .ann-del:hover { color:var(--red);background:var(--red-soft) }
+.graf-root .ann-del svg { width:16px;height:16px }
+.graf-root .ann-item .ctl-row>label { flex-basis:86px }
+.graf-root .curve-card .ctl-row input[type="text"] { font-size:13px }
+.graf-root .is-off { opacity:.38;pointer-events:none }
+.graf-root .size-info { white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+@media (max-width:760px) {
+  .graf-root .workspace { flex-direction:column }
+  .graf-root .plot-wrap { flex:1;order:1 }
+  .graf-root .panel { order:3;flex:0 0 auto;width:auto;border-right:none; border-top:1px solid var(--border); max-height:46%;transition:max-height .35s cubic-bezier(.22,1,.36,1); padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)); }
+  .graf-root .panel.is-collapsed { max-height:46px!important;overflow:hidden }
+  .graf-root .panel-resizer { order:2;flex:0 0 16px;margin:-8px 0;cursor:ns-resize; }
+  .graf-root .panel-resizer::after { top:50%;bottom:auto;left:50%;width:44px;height:4px; transform:translate(-50%,-50%);background:var(--border2); }
+  .graf-root .panel-resizer:hover::after, .graf-root .panel-resizer:focus-visible::after, .graf-root .panel-resizer.is-dragging::after { background:var(--brand2) }
+  .graf-root .drawer-handle { display:flex;align-items:center;gap:8px;width:100%;min-height:46px; padding:0 16px;font-size:13.5px;font-weight:700;color:var(--muted); position:sticky;top:0;background:var(--card);z-index:2; }
+  .graf-root .drawer-handle svg { width:16px;height:16px;margin-left:auto;transition:transform .3s }
+  .graf-root .panel.is-collapsed .drawer-handle svg { transform:rotate(180deg) }
+  .graf-root .panel-head { display:none }
+  .graf-root .graph-title { width:130px;font-size:15px }
+  .graf-root .topbar { gap:6px;padding:8px 10px }
+  .graf-root .segmented button { padding:4px 12px }
+  .graf-root .export-btn { padding:0 10px }
+  .graf-root .modal-backdrop { padding:0 }
+  .graf-root .modal { width:100%;height:100dvh;border-radius:0;border:none }
+  .graf-root .modal-body { flex-direction:column }
+  .graf-root .preview-col { flex:0 0 auto;border-right:none;border-bottom:1px solid var(--border); padding:12px 14px 10px; }
+  .graf-root .preview-frame { flex:none;height:34dvh }
+  .graf-root .controls-col { flex:1;width:auto;padding:2px 16px 16px }
+  .graf-root .modal-foot { gap:8px;padding-left:12px;padding-right:12px }
+  .graf-root .modal-foot .size-info { display:none }
+  .graf-root .btn-presets { padding:0 10px;margin-right:auto;font-size:13px;gap:5px }
+  .graf-root .btn-cancel { padding:0 10px;font-size:13px }
+  .graf-root .btn-export { padding:0 12px;font-size:13px;gap:6px }
+  .graf-root .preset-menu { width:min(372px,calc(100vw - 24px));max-height:min(560px,calc(100dvh - 130px)) }
+  .graf-root .preset-save-btn { padding:0 11px }
+}
+@media (min-width:761px) {
+  .graf-root .panel { height:auto!important;max-height:none!important }
+}
+@media (prefers-reduced-motion:reduce) {
+  .graf-root * { animation-duration:.01ms!important;transition-duration:.01ms!important }
+}
+.graf-root [hidden] { display: none !important; }
+.graf-root .coords:empty { display: none; }
+.graf-root .graf-files { position: relative; }
+.graf-root .graf-files-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 260px; max-height: 340px; overflow: auto; padding: 6px; border: 1px solid var(--border2); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); }
+.graf-root .graf-file { display: flex; align-items: center; gap: 4px; }
+.graf-root .graf-file button { border-radius: 8px; padding: 6px 8px; }
+.graf-root .graf-file .graf-open { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.graf-root .graf-file button:hover { background: var(--brand-soft); }
+.graf-root .graf-file.is-current .graf-open { color: var(--brand); font-weight: 700; }
+.graf-root .graf-file .graf-del svg { width: 15px; height: 15px; }
+.graf-root .graf-file .graf-del.is-sure { background: var(--red-soft); color: var(--red); font-weight: 700; }
