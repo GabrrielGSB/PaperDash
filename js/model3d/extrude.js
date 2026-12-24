@@ -12,9 +12,9 @@
       const s = this.sketch;
       const center = [(u0 + u1) / 2, (v0 + v1) / 2];
       const move = ([u, v]) => [round(u - center[0]), round(v - center[1])];
-      const flat = loops.map((l) => (l.type === "circle" ? { ...l, cx: round(l.cx - center[0]), cy: round(l.cy - center[1]) }
+      const flat = loops.map((l) => (l.type === "circle" || l.type === "ellipse" ? { ...l, cx: round(l.cx - center[0]), cy: round(l.cy - center[1]) }
         : l.type === "rect" ? { ...l, x: round(l.x - center[0]), y: round(l.y - center[1]) }
-        : { ...l, start: move(l.start), segments: l.segments.map((g) => ({ ...g, to: move(g.to), ...(g.via && { via: move(g.via) }) })) }));
+        : { ...l, start: move(l.start), segments: l.segments.map((g) => ({ ...g, to: move(g.to), ...(g.via && { via: move(g.via) }), ...(g.pts && { pts: g.pts.map(move) }) })) }));
       const reopen = !!s.layer; // veio do desenho aberto: cancelar volta para ele
       const { layer, bar, coords, listeners, drag, ...data } = s;
       this.closeSketch();

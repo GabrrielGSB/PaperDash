@@ -8,7 +8,7 @@ Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em
 
 `███████░░░░░░░░░░░░░` **35%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
 
-182 funções listadas: ✅ 44 feitas · 🟡 17 parciais · ⬜ 121 por fazer.
+182 funções listadas: ✅ 53 feitas · 🟡 17 parciais · ⬜ 112 por fazer.
 
 **Como a conta é feita:** ✅ vale 1, 🟡 vale meio e ⬜ vale zero; todos os itens têm o mesmo peso. A porcentagem mede **quantidade de funções, não esforço**: simulação, CAM ou eletrônica custam muito mais que um polígono no esboço.
 
@@ -18,7 +18,7 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 
 | Área | Feito | Parcial | Falta | Progresso |
 |---|---:|---:|---:|---:|
-| Esboço 2D | 7 | 0 | 17 | 29% |
+| Esboço 2D | 16 | 0 | 8 | 67% |
 | Restrições e cotas do esboço | 8 | 1 | 10 | 45% |
 | Criação de sólidos | 1 | 4 | 9 | 21% |
 | Modificação de sólidos | 8 | 2 | 7 | 53% |
@@ -66,15 +66,15 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Esboço sobre face de uma peça |  |
 | ✅ | Selecionar, mover e apagar trechos, com seleção por janela |  |
 | ✅ | Retângulo por centro e por 3 pontos |  |
-| ⬜ | Círculo por 2 ou 3 pontos e tangente |  |
-| ⬜ | Arco por centro e arco tangente |  |
-| ⬜ | Polígono regular |  |
-| ⬜ | Elipse |  |
-| ⬜ | Rasgo (slot) |  |
-| ⬜ | Spline por pontos de ajuste e por pontos de controle |  |
-| ⬜ | Curva cônica |  |
-| ⬜ | Ponto |  |
-| ⬜ | Texto no esboço |  |
+| ✅ | Círculo por 2 ou 3 pontos e tangente | Variantes do botão Círculo: Shift, Ctrl e Alt (tangente a linhas retas) |
+| ✅ | Arco por centro e arco tangente | Variantes do botão Arco: Shift (pelo centro) e Ctrl (tangente à ponta de uma linha ou arco) |
+| ✅ | Polígono regular | Pelo centro; Shift circunscrito; Ctrl por um lado; 3 a 64 lados |
+| ✅ | Elipse | Centro, ponta de um eixo e largura; vira sólido |
+| ✅ | Rasgo (slot) | Pelos centros das pontas; Shift pelo meio; Ctrl pelo comprimento total |
+| ✅ | Spline por pontos de ajuste e por pontos de controle | Shift: pontos de controle; fecha no primeiro ponto ou junta com linhas |
+| ✅ | Curva cônica | Início, fim e vértice; rho pela roda ou pelo campo |
+| ✅ | Ponto | Gruda sobre linhas e curvas do esboço |
+| ✅ | Texto no esboço | Vira contornos que podem ser extrudados |
 | ⬜ | Filete e chanfro no esboço |  |
 | ⬜ | Aparar (trim), estender e quebrar |  |
 | ⬜ | Deslocar (offset) |  |

@@ -336,9 +336,16 @@
     },
 
     // Cópia só de leitura das peças visíveis, para o visualizador da Lousa
+    // O que o Exportar leva: as peças selecionadas; sem nenhuma selecionada, o modelo inteiro
+    exportScope() {
+      const parts = this.model.features.filter((f) => f.type !== "sketch");
+      const picked = parts.filter((f) => this.selection.includes(f.id));
+      return { list: (picked.length ? picked : parts).filter((f) => this.isShown(f)), picked: picked.length };
+    },
+
     async sendToBoard() {
       while (this.pending.size) await new Promise((resolve) => setTimeout(resolve, 100));
-      const features = this.model.features.filter((f) => this.isShown(f) && f.type !== "sketch" && !f.hole);
+      const features = this.exportScope().list.filter((f) => !f.hole);
       const meshes = this.view.snapshot(features.map((f) => f.id));
       if (!meshes.length) return showToast("Não há peças sólidas visíveis para enviar.", "info");
       if (isNavTabHidden("board")) return showToast("A Lousa está oculta nas Configurações.", "info");
@@ -353,7 +360,7 @@
     },
 
     async exportModel(format) {
-      const visible = this.model.features.filter((f) => this.isShown(f) && f.type !== "sketch");
+      const { list: visible, picked } = this.exportScope();
       const features = visible.filter((f) => !f.hole);
       if (!features.length) return showToast("Não há peças sólidas visíveis para exportar.", "info");
       if (features.length < visible.length) showToast("Furos soltos ficam fora do arquivo: agrupe o furo com a peça para ele cortar.", "info");
@@ -371,6 +378,7 @@
         link.href = URL.createObjectURL(blob);
         link.download = `${this.model.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}.${format}`;
         link.click();
+        if (picked) showToast(features.length === 1 ? "Exportada só a peça selecionada." : `Exportadas só as ${features.length} peças selecionadas.`, "success");
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       } catch (e) {
         showToast(`Falha ao exportar: ${e.message}`, "error");

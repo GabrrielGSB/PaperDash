@@ -8,8 +8,8 @@
   const AXES = [["+X (direita)", "−X (esquerda)"], ["+Y (para trás)", "−Y (para a frente)"], ["+Z (para cima)", "−Z (para baixo)"]];
   const PARAMS = { x: "Largura", y: "Profundidade", z: "Altura", r: "Raio", r2: "Raio do topo", h: "Altura", tube: "Raio do tubo", angle: "Ângulo", k: "Escala", radius: "Raio", thickness: "Espessura", distance: "Distância" };
   const UNIT = { angle: "°", k: "×" };
-  const LOOP = (l) => (l.type === "rect" ? `retângulo ${num(l.w)} × ${num(l.h)}` : l.type === "circle" ? `círculo Ø ${num(2 * l.r)}`
-    : `contorno de ${l.segments.length} ${l.segments.length === 1 ? "trecho" : "trechos"}${l.open ? " (aberto)" : ""}`);
+  const LOOP = (l) => (l.type === "ellipse" ? `elipse ${num(2 * l.rx)} × ${num(2 * l.ry)}` : l.type === "rect" ? `retângulo ${num(l.w)} × ${num(l.h)}` : l.type === "circle" ? `círculo Ø ${num(2 * l.r)}`
+    : !l.segments.length ? "ponto" : `contorno de ${l.segments.length} ${l.segments.length === 1 ? "trecho" : "trechos"}${l.open ? " (aberto)" : ""}`);
 
   let THREE = null, stage = null, card = null, current = null, timer = null, frame = 0;
   const meshes = new Map(); // malhas já calculadas, para o cartão abrir na hora

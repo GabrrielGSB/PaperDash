@@ -325,15 +325,19 @@
       const params = this.refineParams(tool);
       const top = clone(this.model.features.find((f) => f.id === tool.id));
       this.resolve(tool.path, [top]).params = params;
+      if (tool.applying) return;
+      tool.applying = true;
+      let data;
       try {
-        await this.call("mesh", { feature: top, meshes: this.meshesFor([top]) });
+        data = await this.call("mesh", { feature: top, meshes: this.meshesFor([top]) });
       } catch (e) {
+        tool.applying = false;
         return showToast(`Não foi possível aplicar: ${e.message}`, "error");
       }
       if (this.tool !== tool) return;
+      const seen = tool.picks.size > 0 || tool.kind !== "shell";
       this.setTool(null);
-      this.change((list) => { this.resolve(tool.path, list).params = params; });
-      this.refresh();
+      this.commitSmooth(top.id, top.id, seen, data, () => this.change((list) => { this.resolve(tool.path, list).params = params; }));
     },
 
     // Calcula uma prévia por vez; mudanças no meio do caminho pedem outra em seguida
@@ -409,16 +413,36 @@
       const kind = KINDS[tool.kind];
       const target = this.model.features.find((i) => i.id === tool.id);
       const feature = this.refineFeature(tool, extra);
-      this.setTool(null);
+      if (tool.applying) return;
+      tool.applying = true;
+      let data;
       try {
-        // Confere antes de mexer no modelo: raio grande demais não vira um passo quebrado
-        await this.call("mesh", { feature, meshes: this.meshesFor([feature]) });
+        // Confere antes de mexer no modelo: raio grande demais não vira um passo quebrado.
+        // A prévia fica na tela enquanto isso
+        data = await this.call("mesh", { feature, meshes: this.meshesFor([feature]) });
       } catch (e) {
+        if (this.tool === tool) this.setTool(null);
         return showToast(`Não foi possível aplicar ${kind.label.toLowerCase()}: ${e.message}`, "error");
       }
+      if (this.tool !== tool) return;
+      const seen = tool.picks.size > 0;
+      this.setTool(null);
       this.selection = [feature.id];
-      this.change((list) => list.splice(list.findIndex((f) => f.id === target.id), 1, feature));
-      this.refresh();
+      this.commitSmooth(target.id, feature.id, seen, data,
+        () => this.change((list) => list.splice(list.findIndex((f) => f.id === target.id), 1, feature)));
+    },
+
+    // Troca a forma antiga pela nova: a antiga se desfaz por cima da nova, já pronta.
+    // Se a prévia estava na tela (seen), a antiga já parte quase transparente, como era vista
+    commitSmooth(from, to, seen, data, commit) {
+      this.view?.dissolve?.(from, seen ? 0.12 : 1);
+      this.ready = { id: to, data };
+      try {
+        commit();
+        this.refresh();
+      } finally {
+        this.ready = null;
+      }
     },
   });
 

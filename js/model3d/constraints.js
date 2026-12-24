@@ -40,6 +40,7 @@ function primitives(loops, pinned) {
     for (let n = 0; n < count; n++) point(`p${i}_${n}`, nodes[n], held.includes(`p${i}_${n}`));
     loop.segments.forEach((segment, n) => {
       const ends = [`p${i}_${n}`, `p${i}_${(n + 1) % count}`];
+      if (segment.pts) return; // spline: o solucionador só cuida das pontas
       const arc = segment.via && arcOf(nodes[n], segment.via, segment.to);
       if (!arc) return list.push({ type: "line", id: `l${i}_${n}`, p1_id: ends[0], p2_id: ends[1] });
       // No solucionador o arco é sempre anti-horário
@@ -123,7 +124,7 @@ function depth(loops, c, index) {
 export function solve(gcs, loops, constraints, pinned) {
   const { list, arcs } = primitives(loops, pinned);
   gcs.clear_data();
-  gcs.push_primitives_and_params([...list, ...constraints.flatMap((c, i) => (c.type === "depth" ? depth(loops, c, i) : [constraint(loops, c, i)]))]);
+  gcs.push_primitives_and_params([...list, ...constraints.flatMap((c, i) => (["angle", "rx", "ry", "gap"].includes(c.type) ? [] : c.type === "depth" ? depth(loops, c, i) : [constraint(loops, c, i)]))]);
   const status = gcs.solve();
   if (status > 1 || gcs.has_gcs_conflicting_constraints()) return null;
   gcs.apply_solution();
@@ -150,6 +151,6 @@ export function solve(gcs, loops, constraints, pinned) {
   }
   // Uma solução que esmaga um lado ou um raio não serve
   const crushed = next.some((loop) => (loop.type === "circle" ? loop.r < 0.0005
-    : loop.type === "path" && loop.segments.some((s, n) => distance(n ? loop.segments[n - 1].to : loop.start, s.to) < 0.0005)));
+    : loop.type === "path" && loop.segments.some((s, n) => !s.pts && distance(n ? loop.segments[n - 1].to : loop.start, s.to) < 0.0005)));
   return crushed ? null : next;
 }

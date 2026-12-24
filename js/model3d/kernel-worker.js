@@ -1,5 +1,6 @@
 // Kernel da Modelagem 3D (OpenCascade via replicad), fora da thread da tela.
 import * as rc from "../../vendor/replicad/replicad.js";
+import "./spline.js";
 import initOpenCascade from "../../vendor/replicad/replicad_single.js";
 
 const ready = initOpenCascade({
@@ -53,20 +54,39 @@ function readSTL(buffer) {
 
 const drawing = (loop) => {
   if (loop.type === "circle") return rc.drawCircle(loop.r).translate(loop.cx, loop.cy);
+  if (loop.type === "ellipse") {
+    // O motor quer o maior raio primeiro
+    const tall = loop.ry > loop.rx;
+    return rc.drawEllipse(tall ? loop.ry : loop.rx, tall ? loop.rx : loop.ry).rotate(loop.angle + (tall ? 90 : 0)).translate(loop.cx, loop.cy);
+  }
   if (loop.type === "rect") {
     const { x, y, w, h } = loop;
     return rc.draw([x, y]).lineTo([x + w, y]).lineTo([x + w, y + h]).lineTo([x, y + h]).close();
   }
   const pen = rc.draw(loop.start);
-  for (const s of loop.segments) s.via ? pen.threePointsArcTo(s.to, s.via) : pen.lineTo(s.to);
+  let from = loop.start;
+  for (const s of loop.segments) {
+    if (s.pts) for (const [c1, c2, end] of globalThis.splineBeziers(from, s)) pen.cubicBezierCurveTo(end, c1, c2);
+    else if (s.via) pen.threePointsArcTo(s.to, s.via);
+    else pen.lineTo(s.to);
+    from = s.to;
+  }
   return pen.close();
 };
 
 // Um ponto do contorno e um polígono aproximado dele, para saber o que está dentro do quê
 const sample = (loop) => {
   if (loop.type === "circle") return Array.from({ length: 32 }, (_, i) => [loop.cx + loop.r * Math.cos((i / 16) * Math.PI), loop.cy + loop.r * Math.sin((i / 16) * Math.PI)]);
+  if (loop.type === "ellipse") {
+    const a = (loop.angle * Math.PI) / 180;
+    return Array.from({ length: 32 }, (_, i) => {
+      const u = loop.rx * Math.cos((i / 16) * Math.PI), v = loop.ry * Math.sin((i / 16) * Math.PI);
+      return [loop.cx + u * Math.cos(a) - v * Math.sin(a), loop.cy + u * Math.sin(a) + v * Math.cos(a)];
+    });
+  }
   if (loop.type === "rect") return [[loop.x, loop.y], [loop.x + loop.w, loop.y], [loop.x + loop.w, loop.y + loop.h], [loop.x, loop.y + loop.h]];
-  return [loop.start, ...loop.segments.flatMap((s) => (s.via ? [s.via, s.to] : [s.to]))];
+  return [loop.start, ...loop.segments.flatMap((s, n) => (s.pts ? globalThis.splinePoints(n ? loop.segments[n - 1].to : loop.start, s, 8).slice(1)
+    : s.via ? [s.via, s.to] : [s.to]))];
 };
 const inside = ([x, y], polygon) => polygon.reduce((odd, [ax, ay], i) => {
   const [bx, by] = polygon[(i + 1) % polygon.length];

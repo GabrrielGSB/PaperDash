@@ -12,8 +12,10 @@
     const loop = ref && loops[ref.loop];
     if (!loop) return null;
     if (loop.type === "circle") return "circle";
+    if (loop.type === "ellipse") return "ellipse";
     if (ref.segment === undefined) return null;
-    return loop.type === "path" && loop.segments[ref.segment].via ? "arc" : "line";
+    const g = loop.type === "path" && loop.segments[ref.segment];
+    return g?.pts ? "spline" : g?.via ? "arc" : "line";
   };
   const sameRef = (a, b) => a.loop === b.loop && a.segment === b.segment;
   // Um retângulo vira contorno de quatro lados (mesma ordem) quando recebe uma restrição
@@ -21,34 +23,209 @@
 
   const TOOLS = [
     ["select", "Selecionar", "M5 3l14 8-6 2-3 6z"],
-    ["line", "Linha", "M5 19L19 5M5 19a1 1 0 1 0 0 .01M19 5a1 1 0 1 0 0 .01"],
-    ["arc", "Arco", "M4 18C6 8 14 5 20 8"],
-    ["rect", "Retângulo", "M4 6h16v12H4z"],
-    ["circle", "Círculo", "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"],
+    ["line", "Linha", "M6.800 17.200L17.200 6.800M2.500 19a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0zM16.500 5a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0z"],
+    ["arc", "Arco", "M3 18A9.200 9.200 0 1 1 21 18M1.5 18a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM10.5 7a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM19.5 18a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    ["rect", "Retângulo", "M4 6h16v12H4zM2.5 18a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM18.5 6a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    ["circle", "Círculo", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 12l6.400-6.400M10.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    ["polygon", "Polígono", "M12 3l9 6.600-3.400 10.600H6.400L3 9.600zM12 12.500l9-2.900M10.5 12.5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM19.5 9.6a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    ["ellipse", "Elipse", "M3 12a9 6.500 0 1 0 18 0a9 6.500 0 1 0-18 0zM12 12h9M12 12V5.500M10.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM19.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM10.5 5.5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    ["slot", "Rasgo", "M7 7h10a5 5 0 0 1 0 10H7A5 5 0 0 1 7 7zM5.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM15.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    ["spline", "Spline por pontos de ajuste", "M3 17C7 3 11 3 12 12s5 9 9-5M1.5 17a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM10.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM19.5 7a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    ["conic", "Curva cônica", "M4 19C8 5 16 5 20 19M4 19L12 5l8 14M2.5 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM10.5 5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM18.5 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    ["point", "Ponto", "M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM12 3v4M12 17v4M3 12h4M17 12h4"],
+    ["text", "Texto", "M5 6V4h14v2M12 4v16M9 20h6"],
   ];
 
   // Com Shift ou Ctrl, o botão do menu circular vira uma variante
   const VARIANTS = { rect: {
-    Shift: ["rectcenter", "Retângulo pelo centro", "M4 6h16v12H4zM12 9v6M9 12h6"],
-    Control: ["rect3", "Retângulo por 3 pontos", "M3 14L14 4l7 7-11 10zM3 14h.01M14 4h.01M21 11h.01"],
+    Shift: ["rectcenter", "Retângulo pelo centro", "M4 5h16v14H4zM12 12l8-7M10.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM18.5 5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    Control: ["rect3", "Retângulo por 3 pontos", "M3 10L15 4l5 10-12 6zM1.5 10a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM13.5 4a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM18.5 14a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+  }, arc: {
+    Shift: ["arccenter", "Arco pelo centro", "M20 19A15 15 0 0 0 5 4M5 19V8M5 19h11M3.5 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM3.5 4a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM18.5 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    Control: ["arctan", "Arco tangente", "M3 19h9a9 9 0 0 0 9-9V8M10.5 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM19.5 6a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+  }, polygon: {
+    Shift: ["polycircum", "Polígono circunscrito", "M12 3l9 6.600-3.400 10.600H6.400L3 9.600zM12 12.500l4.500-6.200M10.5 12.5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM15 6.3a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    Control: ["polyedge", "Polígono por um lado", "M12 3l9 6.600-3.400 10.600H6.400L3 9.600zM4.9 20.2a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM16.1 20.2a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+  }, slot: {
+    Shift: ["slotcenter", "Rasgo pelo centro", "M7 7h10a5 5 0 0 1 0 10H7A5 5 0 0 1 7 7zM12 12h5M10.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM15.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    Control: ["slotends", "Rasgo pelo comprimento total", "M7 7h10a5 5 0 0 1 0 10H7A5 5 0 0 1 7 7zM0.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM20.5 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+  }, spline: {
+    Shift: ["splinectl", "Spline por pontos de controle", "M3 18C5 6 19 6 21 18M3 18L7 5M7 5h10M17 5l4 13M5.5 5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM15.5 5a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+  }, circle: {
+    Shift: ["circle2", "Círculo por 2 pontos", "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0zM6.300 17.700L17.700 6.300M4.8 17.7a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM16.2 6.3a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    Control: ["circle3", "Círculo por 3 pontos", "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0zM10.5 4a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM3.6 16a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0zM17.4 16a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0z"],
+    Alt: ["circletan", "Círculo tangente", "M3 3v18h18M3 14a7 7 0 1 0 14 0a7 7 0 1 0-14 0z"],
   } };
+  // Ferramenta → botão do menu que a representa
+  const baseTool = (tool) => Object.keys(VARIANTS).find((id) => Object.values(VARIANTS[id]).some((v) => v[0] === tool)) || tool;
+  const POLYGONS = ["polygon", "polycircum", "polyedge"];
+  const SLOTS = ["slot", "slotcenter", "slotends"];
+  const SPLINES = ["spline", "splinectl"];
+  // Ponto solto: um contorno aberto sem nenhum trecho
+  const lone = (loop) => loop?.type === "path" && !loop.segments.length;
+  const TOOL_HINTS = {
+    text: "Clique onde o texto começa.",
+    point: "Clique para colocar um ponto; perto de uma linha ou curva, ele gruda nela.",
+    conic: "Clique no início, no fim e no vértice. A roda do mouse muda o rho (0,5 é parábola).",
+    spline: "Clique nos pontos por onde a curva passa. Enter, botão direito ou clique no último ponto termina; no primeiro, fecha.",
+    splinectl: "Clique nos pontos de controle. Enter, botão direito ou clique no último ponto termina; no primeiro, fecha.",
+    slot: "Clique nos centros das duas pontas e num terceiro ponto para a largura.",
+    slotcenter: "Clique no meio do rasgo, no centro de uma ponta e num ponto para a largura.",
+    slotends: "Clique nos dois extremos do rasgo e num terceiro ponto para a largura.",
+    ellipse: "Clique no centro, na ponta de um eixo e num terceiro ponto para a largura.",
+    polygon: "Clique no centro e num vértice. A roda do mouse ou as teclas + e − mudam os lados.",
+    polycircum: "Clique no centro e no meio de um lado. A roda do mouse ou as teclas + e − mudam os lados.",
+    polyedge: "Clique nas duas pontas de um lado. A roda do mouse ou as teclas + e − mudam os lados.",
+    arccenter: "Clique no centro, no começo do arco e onde ele termina.",
+    arctan: "Clique na ponta solta de uma linha ou arco e depois onde o arco termina.",
+    circle2: "Clique nas duas pontas de um diâmetro.",
+    circle3: "Clique em três pontos por onde o círculo passa.",
+    circletan: "Clique em duas linhas e depois onde der o raio, ou numa terceira linha.",
+  };
+
+  /* Polígono regular: contorno fechado de n lados iguais */
+  const regularPolygon = (tool, a, p, n) => {
+    const size = dist(a, p);
+    if (size < 0.001) return null;
+    const step = (Math.PI * 2) / n;
+    let center = a, r = size, first = Math.atan2(p[1] - a[1], p[0] - a[0]);
+    if (tool === "polycircum") { r = size / Math.cos(Math.PI / n); first += Math.PI / n; }
+    if (tool === "polyedge") {
+      // Os dois pontos são um lado; o polígono fica à esquerda de quem vai do primeiro ao segundo
+      const apothem = size / (2 * Math.tan(Math.PI / n));
+      center = [(a[0] + p[0]) / 2 - ((p[1] - a[1]) / size) * apothem, (a[1] + p[1]) / 2 + ((p[0] - a[0]) / size) * apothem];
+      r = size / (2 * Math.sin(Math.PI / n));
+      first = Math.atan2(a[1] - center[1], a[0] - center[0]);
+    }
+    const nodes = Array.from({ length: n }, (_, k) => [round(center[0] + r * Math.cos(first + step * k)), round(center[1] + r * Math.sin(first + step * k))]);
+    return { type: "path", start: nodes[0], segments: [...nodes.slice(1), nodes[0]].map((to) => ({ to: [...to] })), sides: n, r: round(r) };
+  };
+
+  /* Rasgo: duas retas paralelas fechadas por duas meias-voltas. `a` e `b` são os dois primeiros cliques */
+  const slotShape = (tool, a, b, p) => {
+    const size = dist(a, b);
+    if (size < 0.001) return null;
+    const u = [(b[0] - a[0]) / size, (b[1] - a[1]) / size], n = [-u[1], u[0]];
+    const r = Math.abs((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]);
+    if (r < 0.001) return null;
+    const along = (q, k, side = 0) => [round(q[0] + u[0] * k + n[0] * side), round(q[1] + u[1] * k + n[1] * side)];
+    // Centros das duas pontas, conforme o que os cliques marcaram
+    let c1 = a, c2 = b;
+    if (tool === "slotcenter") c1 = [2 * a[0] - b[0], 2 * a[1] - b[1]];
+    if (tool === "slotends") {
+      if (size <= 2 * r + 0.001) return null; // mais largo que comprido não é rasgo
+      c1 = along(a, r);
+      c2 = along(b, -r);
+    }
+    const start = along(c1, 0, -r);
+    return {
+      type: "path", start,
+      segments: [{ to: along(c2, 0, -r) }, { to: along(c2, 0, r), via: along(c2, r) }, { to: along(c1, 0, r) }, { to: [...start], via: along(c1, -r) }],
+      slot: [round(dist(c1, c2) + 2 * r), round(2 * r)],
+    };
+  };
+
+  /* Arcos: tudo acaba num trecho "vai até to passando por via" */
+  const TURN = Math.PI * 2;
+  const angleFrom = (center, p) => Math.atan2(p[1] - center[1], p[0] - center[0]);
+  const onCircle = (center, r, a) => [round(center[0] + r * Math.cos(a)), round(center[1] + r * Math.sin(a))];
+  // Arco pelo centro: o giro acompanha o ponteiro, então dá para passar de meia volta para qualquer lado
+  const arcByCenter = (draft, p) => {
+    const { c, a } = draft;
+    const r = dist(c, a), begin = angleFrom(c, a);
+    const near = draft.sweep || 0;
+    let sweep = angleFrom(c, p) - begin;
+    sweep = near + Math.atan2(Math.sin(sweep - near), Math.cos(sweep - near));
+    if (Math.abs(sweep) >= TURN) sweep %= TURN;
+    draft.sweep = sweep;
+    return Math.abs(sweep) < 0.01 ? null : { from: a, via: onCircle(c, r, begin + sweep / 2), to: onCircle(c, r, begin + sweep), r: round(r) };
+  };
+  // Arco tangente: sai de `start` na direção `dir` e chega em p
+  const arcTangent = ({ start, dir }, p) => {
+    const n = [-dir[1], dir[0]], v = [p[0] - start[0], p[1] - start[1]];
+    const side = n[0] * v[0] + n[1] * v[1];
+    if (Math.abs(side) < 1e-4) return null;
+    const k = (v[0] ** 2 + v[1] ** 2) / (2 * side);
+    const c = [start[0] + n[0] * k, start[1] + n[1] * k], r = Math.abs(k);
+    const begin = angleFrom(c, start), mod = (x) => ((x % TURN) + TURN) % TURN;
+    const sweep = k > 0 ? mod(angleFrom(c, p) - begin) : -mod(begin - angleFrom(c, p));
+    return { from: start, via: onCircle(c, r, begin + sweep / 2), to: [...p], r: round(r) };
+  };
+
+  /* Círculos tangentes: cada linha vira n·x = c, com n de tamanho 1 */
+  const lineOf = ([a, b]) => {
+    const length = dist(a, b), n = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
+    return { a, b, n, c: n[0] * a[0] + n[1] * a[1] };
+  };
+  const offset = (l, p) => l.n[0] * p[0] + l.n[1] * p[1] - l.c;
+  // Tangente a duas linhas, no canto em que o ponteiro está; o ponteiro dá o raio
+  const tangentTwo = (l, m, p, step) => {
+    const snapped = (r) => (step ? Math.round(r / step) * step : r);
+    const s = Math.sign(offset(l, p)) || 1, t = Math.sign(offset(m, p)) || 1;
+    const cross = l.n[0] * m.n[1] - l.n[1] * m.n[0];
+    if (Math.abs(cross) < 1e-6) {
+      // Paralelas: o raio é a metade da distância e o ponteiro escolhe o lugar ao longo delas
+      const gap = offset(m, l.a), r = Math.abs(gap) / 2;
+      const move = gap / 2 - offset(l, p);
+      const flip = Math.sign(l.n[0] * m.n[0] + l.n[1] * m.n[1]) || 1;
+      return r > 0.0005 && flip ? { center: [p[0] + l.n[0] * move, p[1] + l.n[1] * move], r } : null;
+    }
+    const meet = [(l.c * m.n[1] - m.c * l.n[1]) / cross, (l.n[0] * m.c - m.n[0] * l.c) / cross];
+    // Direção em que as distâncias (com os sinais do canto) às duas linhas crescem iguais
+    const u = [(s * m.n[1] - t * l.n[1]) / cross, (t * l.n[0] - s * m.n[0]) / cross];
+    const size = u[0] ** 2 + u[1] ** 2;
+    const along = ((p[0] - meet[0]) * u[0] + (p[1] - meet[1]) * u[1]) / size;
+    const r = snapped(Math.max(0, along));
+    return r > 0.0005 ? { center: [meet[0] + u[0] * r, meet[1] + u[1] * r], r } : null;
+  };
+  // Tangente a três linhas: das soluções, a que encosta dentro dos próprios lados e mais perto do ponteiro
+  const tangentThree = (lines, p) => {
+    const det = (q) => q[0][0] * (q[1][1] * q[2][2] - q[1][2] * q[2][1]) - q[0][1] * (q[1][0] * q[2][2] - q[1][2] * q[2][0]) + q[0][2] * (q[1][0] * q[2][1] - q[1][1] * q[2][0]);
+    let best = null;
+    for (let signs = 0; signs < 8; signs++) {
+      // n·centro − s·r = c em cada linha
+      const rows = lines.map((l, i) => [l.n[0], l.n[1], signs & (1 << i) ? 1 : -1]);
+      const d = det(rows);
+      if (Math.abs(d) < 1e-6) continue;
+      const [x, y, r] = [0, 1, 2].map((k) => det(rows.map((row, i) => row.map((v, j) => (j === k ? lines[i].c : v)))) / d);
+      if (!(r > 0.0005)) continue;
+      const touching = lines.filter((l) => {
+        const t = ((x - l.a[0]) * (l.b[0] - l.a[0]) + (y - l.a[1]) * (l.b[1] - l.a[1])) / dist(l.a, l.b) ** 2;
+        return t > -0.001 && t < 1.001;
+      }).length;
+      const away = dist([x, y], p);
+      if (!best || touching > best.touching || (touching === best.touching && away < best.away)) best = { center: [x, y], r, touching, away };
+    }
+    return best;
+  };
+
+  // Círculo e elipse são um elemento só, sem lados nem vértices
+  const whole = (loop) => loop.type === "circle" || loop.type === "ellipse";
+  // Elipse {cx, cy, rx, ry, angle}: rx acompanha o ângulo (em graus), ry é perpendicular
+  const ellipseAt = ({ cx, cy, rx, ry, angle }, t) => {
+    const a = (angle * Math.PI) / 180;
+    return [cx + rx * Math.cos(t) * Math.cos(a) - ry * Math.sin(t) * Math.sin(a), cy + rx * Math.cos(t) * Math.sin(a) + ry * Math.sin(t) * Math.cos(a)];
+  };
+  const ellipsePoints = (loop, n = 64) => Array.from({ length: n + 1 }, (_, i) => ellipseAt(loop, (i / n) * Math.PI * 2));
 
   // Contorno de cada desenho como pontos (os arcos entram pelo ponto do meio)
   const pointsOf = (loop) =>
     loop.type === "rect" ? [[loop.x, loop.y], [loop.x + loop.w, loop.y], [loop.x + loop.w, loop.y + loop.h], [loop.x, loop.y + loop.h]]
     : loop.type === "circle" ? [[loop.cx - loop.r, loop.cy], [loop.cx + loop.r, loop.cy], [loop.cx, loop.cy - loop.r], [loop.cx, loop.cy + loop.r]]
-    : [loop.start, ...loop.segments.flatMap((s) => (s.via ? [s.via, s.to] : [s.to]))];
+    : loop.type === "ellipse" ? [0, 1, 2, 3].map((k) => ellipseAt(loop, (k * Math.PI) / 2).map(round))
+    : [loop.start, ...loop.segments.flatMap((s) => (s.via ? [s.via, s.to] : [...(s.pts || []), s.to]))];
 
   const boxOf = (loops) => {
-    const all = loops.flatMap(pointsOf);
+    // Numa elipse girada as pontas dos eixos não bastam: a caixa sai do contorno
+    const all = loops.flatMap((l) => (l.type === "ellipse" ? ellipsePoints(l) : pointsOf(l)));
     return [0, 1].map((i) => [Math.min(...all.map((p) => p[i])), Math.max(...all.map((p) => p[i]))]);
   };
 
   const shifted = (loop, du, dv) => {
     const move = (p) => [round(p[0] + du), round(p[1] + dv)];
     if (loop.type === "rect") return { ...loop, x: round(loop.x + du), y: round(loop.y + dv) };
-    if (loop.type === "circle") return { ...loop, cx: round(loop.cx + du), cy: round(loop.cy + dv) };
-    return { type: "path", ...(loop.open && { open: true }), start: move(loop.start), segments: loop.segments.map((s) => (s.via ? { to: move(s.to), via: move(s.via) } : { to: move(s.to) })) };
+    if (whole(loop)) return { ...loop, cx: round(loop.cx + du), cy: round(loop.cy + dv) };
+    return { type: "path", ...(loop.open && { open: true }), ...(loop.word && { word: { ...loop.word, at: move(loop.word.at) } }), start: move(loop.start), segments: loop.segments.map((s) => (s.pts ? { to: move(s.to), pts: s.pts.map(move), ...(s.ctrl && { ctrl: true }), ...(s.rho && { rho: s.rho }) } : s.via ? { to: move(s.to), via: move(s.via) } : { to: move(s.to) })) };
   };
 
   // Contorno como corrente de trechos que lembram de onde vieram (para levar as restrições junto)
@@ -56,7 +233,7 @@
   const endOf = (chain) => chain.segments.at(-1)?.to || chain.start;
   const reversed = (chain) => {
     const nodes = [chain.start, ...chain.segments.map((g) => g.to)];
-    return { start: endOf(chain), segments: chain.segments.map((g, i) => ({ ...g, to: nodes[i] })).reverse() };
+    return { start: endOf(chain), segments: chain.segments.map((g, i) => ({ ...g, to: nodes[i], ...(g.pts && { pts: [...g.pts].reverse() }) })).reverse() };
   };
   const meets = (a, b) => dist(a, b) < 0.0005;
   // Desenhos 16×16 dos símbolos de restrição
@@ -86,7 +263,7 @@
       if (!chain.segments.length) continue;
       chain.segments.forEach((g, segment) => g.src && where.set(g.src, { loop: next.length, segment }));
       const open = !meets(chain.start, endOf(chain));
-      next.push({ type: "path", ...(open && { open: true }), start: chain.start, segments: chain.segments.map((g) => (g.via ? { to: g.to, via: g.via } : { to: g.to })) });
+      next.push({ type: "path", ...(open && { open: true }), start: chain.start, segments: chain.segments.map((g) => (g.pts ? { to: g.to, pts: g.pts, ...(g.ctrl && { ctrl: true }), ...(g.rho && { rho: g.rho }) } : g.via ? { to: g.to, via: g.via } : { to: g.to })) });
     }
     const kept = constraints.map((c) => ({ ...c, refs: c.refs.map((r) => where.get(`${r.loop}:${r.segment ?? ""}`)) })).filter((c) => c.refs.every(Boolean));
     return [next, kept];
@@ -322,6 +499,7 @@
       this.cancelExtrude?.();
       this.cancelRevolve?.();
       const s = this.sketch;
+      this.closeSketchText?.();
       if (!s) return;
       this.sketch = null;
       s.layer?.remove();
@@ -370,13 +548,28 @@
       bar.addEventListener("change", (e) => {
         e.stopPropagation();
         const t = e.target;
-        if (t.dataset.dim) this.setSketchDim(t.dataset.dim, num(t.value));
+        if (t.dataset.sides !== undefined) this.setPolygonSides(num(t.value));
+        else if (t.dataset.rho !== undefined) this.setConicRho(num(t.value));
+        else if (t.dataset.dim) this.setSketchDim(t.dataset.dim, num(t.value));
       });
 
       // Botões do mouse na cena: o esquerdo desenha e o direito abre as ferramentas.
       // O meio e a roda continuam com a câmera.
       s.listeners = new AbortController();
       const options = { capture: true, signal: s.listeners.signal };
+
+      // Desenhando um polígono, a roda muda o número de lados (Ctrl+roda continua dando zoom)
+      this.view.el.addEventListener("wheel", (e) => {
+        if (!e.ctrlKey && s.draft && s.tool === "conic") {
+          e.preventDefault();
+          e.stopPropagation();
+          return this.setConicRho(this.conicRho + ((e.deltaY || e.deltaX) < 0 ? 0.05 : -0.05));
+        }
+        if (e.ctrlKey || !s.draft || !POLYGONS.includes(s.tool)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.setPolygonSides(this.polygonSides + ((e.deltaY || e.deltaX) < 0 ? 1 : -1));
+      }, { capture: true, passive: false, signal: s.listeners.signal });
       const canvas = this.view.el.querySelector("canvas");
       let down = null;
       const mine = (e) => e.target === canvas && e.button !== 1;
@@ -397,6 +590,7 @@
         down = null;
         if (e.button === 0) this.sketchUp(e, moved, start);
         else if (!moved) {
+          if (SPLINES.includes(s.draft?.type)) return this.finishSpline();
           const found = s.tool === "select" && e.target === canvas && this.pickSketch(e);
           if (found && found.point === undefined) this.openSketchElementMenu(found, e.clientX, e.clientY);
           else this.openSketchMenu(e.clientX, e.clientY);
@@ -405,9 +599,16 @@
       window.addEventListener("keydown", (e) => {
         if (APP.activeTab !== "model3d" || e.target.closest?.("input, textarea, select") || document.getElementById("board-radial-editor-backdrop")) return;
         const key = e.key.toLowerCase();
-        if (key === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) this.projectSketch();
+        if (key === "enter" && SPLINES.includes(s.draft?.type)) this.finishSpline();
+        // Shift+Enter com nada escolhido salva o esboço e sai dele
+        else if (key === "enter" && e.shiftKey && !s.picked && !s.multi?.length && !s.refs.length) {
+          this.closeRadial(true);
+          this.saveSketch();
+        } else if (POLYGONS.includes(s.tool) && ["+", "=", "-"].includes(key) && !e.ctrlKey && !e.metaKey) {
+          this.setPolygonSides(this.polygonSides + (key === "-" ? -1 : 1));
+        } else if (key === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) this.projectSketch();
         else if (key === "escape") {
-          if (this.closeRadial()) {} else if (s.refs.length) { s.refs = []; this.renderSketchBar(); this.drawSketch(); } else if (s.draft) { s.draft = null; this.drawSketch(); } else this.cancelSketch();
+          if (this.closeRadial()) {} else if (s.anglePick) s.anglePick = null; else if (s.refs.length) { s.refs = []; this.renderSketchBar(); this.drawSketch(); } else if (s.draft) { s.draft = null; this.drawSketch(); } else this.cancelSketch();
         } else if (key === "delete" || key === "backspace") this.eraseSketchPick();
         else if ((e.ctrlKey || e.metaKey) && key === "z") this.undoSketch();
         else if (!((e.ctrlKey || e.metaKey) && (key === "y" || key === "d"))) return;
@@ -429,12 +630,39 @@
       this.drawSketch();
     },
 
+    conicRho: 0.5,
+    // Vale para a cônica escolhida; sem escolha, para as próximas
+    setConicRho(n) {
+      const s = this.sketch;
+      if (Number.isFinite(n)) {
+        const rho = Math.min(0.95, Math.max(0.05, Math.round(n * 1000) / 1000));
+        const g = s.picked && s.loops[s.picked.loop]?.segments?.[s.picked.segment];
+        if (g?.rho && s.tool === "select") {
+          this.keep();
+          const loops = JSON.parse(JSON.stringify(s.loops));
+          loops[s.picked.loop].segments[s.picked.segment].rho = rho;
+          s.loops = loops;
+        } else this.conicRho = rho;
+      }
+      this.renderSketchBar();
+      this.drawSketch();
+    },
+    polygonSides: 6,
+    setPolygonSides(n) {
+      if (Number.isFinite(n)) this.polygonSides = Math.min(64, Math.max(3, Math.round(n)));
+      this.renderSketchBar();
+      this.drawSketch();
+    },
+
     setSketchTool(tool) {
       const s = this.sketch;
       // Arco e linha fazem parte do mesmo contorno
       if (!(s.draft?.type === "path" && (tool === "line" || tool === "arc"))) s.draft = null;
       if (s.draft) delete s.draft.end;
       s.tool = tool;
+      s.anglePick = null;
+      this.closeSketchText?.();
+      if (TOOL_HINTS[tool]) showToast(TOOL_HINTS[tool], "info");
       s.picked = s.extra = s.hover = null;
       s.multi = [];
       this.renderSketchBar();
@@ -444,12 +672,11 @@
     openSketchMenu(x, y) {
       const s = this.sketch;
       const items = TOOLS.map((t) => [...t]);
-      if (!s.edit || s.kind === "sketch") items.push(...this.solidItems(!!s.onFace));
       items.push(["cancel", "Cancelar o esboço", "M6 6l12 12M18 6L6 18"]);
       this.openRadial(x, y, items, (id) => {
         if (id === "cancel") this.cancelSketch();
-        else if (!this.solidChoice(id, x, y, (type, options) => { Object.assign(s, options); this.finishSketch(type); })) this.setSketchTool(id);
-      }, ["rectcenter", "rect3"].includes(s.tool) ? "rect" : s.tool, false, "sketch");
+        else this.setSketchTool(id);
+      }, baseTool(s.tool), false, "sketch");
     },
 
     /* ---------------- extrudar e revolucionar (pelo menu circular) ---------------- */
@@ -493,10 +720,15 @@
       const raw = this.view.planeLocal(s.plane, e.clientX, e.clientY);
       if (!raw) return null;
       const near = (p) => { const q = this.view.planeScreen(s.plane, p); return Math.hypot(q[0] - e.clientX, q[1] - e.clientY) < 10; };
-      const existing = [...s.loops.flatMap(pointsOf), ...(s.draft?.type === "path" ? pointsOf(s.draft) : []), [0, 0]]
+      const existing = [...s.loops.flatMap(pointsOf), ...(s.draft?.type === "path" ? pointsOf(s.draft) : []), ...(SPLINES.includes(s.draft?.type) || s.draft?.type === "conic" ? s.draft.pts : []), [0, 0]]
         .filter((p) => !(s.drag && s.drag.skip?.(p)));
       const hit = existing.find(near);
       if (hit) return [...hit];
+      // O ponto (ao colocar ou arrastar) gruda sobre as linhas e curvas já desenhadas
+      if (s.tool === "point" || (s.drag && lone(s.drag.original))) {
+        const onCurve = this.nearestOnSketch(raw, [e.clientX, e.clientY]);
+        if (onCurve) return onCurve;
+      }
       const step = this.snap;
       const point = raw.map((v) => round(step ? Math.round(v / step) * step : v));
       const last = s.draft?.type === "path" ? (s.draft.segments.at(-1)?.to || s.draft.start) : null;
@@ -508,6 +740,53 @@
         }
       }
       return point;
+    },
+
+    // Lugar mais próximo sobre alguma linha ou curva, se estiver sob o ponteiro (retas, círculos e
+    // arcos são exatos; elipses, splines e cônicas, por amostragem fina)
+    nearestOnSketch(raw, at) {
+      const s = this.sketch;
+      let best = null, range = 10;
+      const offer = (p) => {
+        const d = dist(this.view.planeScreen(s.plane, p), at);
+        if (d < range) { range = d; best = [round(p[0]), round(p[1])]; }
+      };
+      const onLine = (a, b) => {
+        const v = [b[0] - a[0], b[1] - a[1]];
+        const t = Math.max(0, Math.min(1, ((raw[0] - a[0]) * v[0] + (raw[1] - a[1]) * v[1]) / (v[0] ** 2 + v[1] ** 2 || 1)));
+        offer([a[0] + v[0] * t, a[1] + v[1] * t]);
+      };
+      const polyline = (points) => points.forEach((p, k) => k && onLine(points[k - 1], p));
+      const onCircle = (c, r) => {
+        const d = dist(raw, c);
+        if (d > 1e-9) offer([c[0] + ((raw[0] - c[0]) * r) / d, c[1] + ((raw[1] - c[1]) * r) / d]);
+      };
+      const onArc = (from, via, to) => {
+        const d = 2 * (from[0] * (via[1] - to[1]) + via[0] * (to[1] - from[1]) + to[0] * (from[1] - via[1]));
+        if (Math.abs(d) < 1e-9) return onLine(from, to);
+        const [sa, sb, sc] = [from, via, to].map(([x, y]) => x * x + y * y);
+        const c = [(sa * (via[1] - to[1]) + sb * (to[1] - from[1]) + sc * (from[1] - via[1])) / d, (sa * (to[0] - via[0]) + sb * (from[0] - to[0]) + sc * (via[0] - from[0])) / d];
+        const turn = (p) => Math.atan2(p[1] - c[1], p[0] - c[0]);
+        const full = Math.PI * 2, mod = (v) => ((v % full) + full) % full;
+        const sweep = mod(turn(to) - turn(from)), angle = mod(turn(raw) - turn(from));
+        // Fora da abertura do arco não vale: as pontas já são pontos de encaixe
+        if (mod(turn(via) - turn(from)) <= sweep ? angle <= sweep : angle >= sweep) onCircle(c, dist(c, from));
+      };
+      for (const loop of s.loops) {
+        if (loop.type === "circle") onCircle([loop.cx, loop.cy], loop.r);
+        else if (loop.type === "ellipse") polyline(ellipsePoints(loop, 720));
+        else if (loop.type === "rect") polyline(this.outline(loop));
+        else {
+          let from = loop.start;
+          for (const g of loop.segments) {
+            if (g.pts) polyline(splinePoints(from, g, 64));
+            else if (g.via) onArc(from, g.via, g.to);
+            else onLine(from, g.to);
+            from = g.to;
+          }
+        }
+      }
+      return best;
     },
 
     keep() {
@@ -535,7 +814,7 @@
       const s = this.sketch;
       let loops = clone(s.loops);
       let constraints = clone(s.constraints);
-      const refs = [s.picked, s.extra].filter(Boolean).map(({ loop, segment }) => (loops[loop].type === "circle" ? { loop } : { loop, segment }));
+      const refs = [s.picked, s.extra].filter(Boolean).map(({ loop, segment }) => (whole(loops[loop]) ? { loop } : { loop, segment }));
       for (const { loop } of refs) {
         if (loops[loop].type !== "rect") continue;
         loops[loop] = asPath(loops[loop]);
@@ -605,8 +884,19 @@
 
     sketchDown(e) {
       const s = this.sketch;
+      if (s.anglePick) return this.pickAngleLine(e);
       if (s.tool !== "select") return;
       const found = this.pickSketch(e);
+      // Um texto é escolhido e arrastado inteiro
+      const word = found && !e.shiftKey && s.loops[found.loop].word;
+      if (word) {
+        const group = this.wordRefs(word.id);
+        this.setSketchSelection(group);
+        s.refs = [];
+        s.drag = { group, word: true, found, from: this.view.planeLocal(s.plane, e.clientX, e.clientY), original: clone(s.loops), saved: false };
+        this.renderSketchBar();
+        return this.drawSketch();
+      }
       // Com vários escolhidos, arrastar um deles (ou uma ponta deles) leva o grupo inteiro
       const group = this.selectedSketch();
       if (!e.shiftKey && found && group.length > 1 && group.some((r) => this.holds(r, found))) {
@@ -666,9 +956,11 @@
       const next = original.map((source, i) => {
         const sides = new Set(group.filter((r) => r.loop === i).map((r) => r.segment));
         if (!group.some((r) => r.loop === i)) return source;
-        if (source.type === "circle") { pinned ||= `o${i}`; return shifted(source, du, dv); }
+        if (whole(source)) { pinned ||= `o${i}`; return shifted(source, du, dv); }
+        if (lone(source)) return shifted(source, du, dv);
         if (source.type === "rect" && sides.size === 4) return shifted(source, du, dv);
         const loop = source.type === "rect" ? asPath(source) : clone(source);
+        if (loop.word) loop.word.at = move(loop.word.at);
         const count = loop.segments.length + (loop.open ? 1 : 0);
         const moving = new Set([...sides].flatMap((k) => [k, (k + 1) % count]));
         const nodes = [loop.start, ...loop.segments.map((g) => g.to)].slice(0, count).map((p, n) => (moving.has(n) ? move(p) : p));
@@ -676,6 +968,7 @@
         loop.segments.forEach((g, k) => {
           g.to = nodes[(k + 1) % count];
           if (g.via && sides.has(k)) g.via = move(g.via);
+          if (g.pts && sides.has(k)) g.pts = g.pts.map(move);
         });
         pinned ||= `p${i}_${[...moving][0]}`;
         return loop;
@@ -709,10 +1002,10 @@
       const used = new Set(s.loops.flatMap((l, i) => (l.type === "path" && l.open && l.segments.length ? [i] : [])));
       const chains = [...used].map((i) => chainOf(s.loops[i], i));
       const sides = s.loops.flatMap((l) => {
-        if (l.type === "circle") return [];
+        if (whole(l)) return [];
         const path = l.type === "rect" ? asPath(l) : l;
         const nodes = [path.start, ...path.segments.map((g) => g.to)];
-        return path.segments.map((g, k) => [nodes[k], g.to, g.via]);
+        return path.segments.flatMap((g, k) => (g.pts ? [] : [[nodes[k], g.to, g.via]]));
       });
       const isNew = (from, { to, via }) => {
         if (same(from, to) || sides.some(([a, b, v]) => !v === !via && (!via || same(v, via)) && ((same(a, from) && same(b, to)) || (same(a, to) && same(b, from))))) return false;
@@ -776,8 +1069,12 @@
           const nodes = [loop.start, ...loop.segments.map((g) => g.to)];
           const point = nodes.findIndex((p) => dist(screen(p), at) < 9);
           if (point >= 0) return { loop: i, point: loop.open ? point : point % loop.segments.length };
+          for (const [n, g] of loop.segments.entries()) {
+            const handle = g.pts ? g.pts.findIndex((p) => dist(screen(p), at) < 9) : -1;
+            if (handle >= 0) return { loop: i, segment: n, handle };
+          }
           const segment = loop.segments.findIndex((g, n) => {
-            const line = this.outline(g.via ? { from: nodes[n], ...g } : null) || [nodes[n], g.to];
+            const line = this.outline(g.via || g.pts ? { from: nodes[n], ...g } : null) || [nodes[n], g.to];
             return line.some((p, k) => k && toSegment(screen(line[k - 1]), screen(p)) < 7);
           });
           if (segment >= 0) return { loop: i, segment };
@@ -795,6 +1092,14 @@
       if (s.drag?.group) {
         const point = this.view.planeLocal(s.plane, e.clientX, e.clientY);
         if (point && down) this.moveGroup(point);
+      } else if (s.drag?.found.handle !== undefined) {
+        const point = this.sketchPoint(e);
+        if (!point || !down) return;
+        const { found } = s.drag;
+        if (!s.drag.saved) { this.keep(); s.drag.saved = true; }
+        const loops = clone(s.loops);
+        loops[found.loop].segments[found.segment].pts[found.handle] = point;
+        s.loops = loops;
       } else if (s.drag) {
         const point = this.sketchPoint(e);
         if (!point || !down) return;
@@ -857,7 +1162,7 @@
     joinEnds() {
       const s = this.sketch;
       const touch = (a, b) => dist(a, b) < 0.01;
-      const open = (l) => l.type === "path" && l.open;
+      const open = (l) => l.type === "path" && l.open && !lone(l);
       const closeUp = (chain) => {
         // Com um trecho só não há área para fechar
         if (chain.segments.length > 1 && touch(chain.start, endOf(chain))) chain.segments.at(-1).to = [...chain.start];
@@ -893,7 +1198,7 @@
       const s = this.sketch;
       if (s.drag) {
         // Clique sem arrastar num elemento do grupo escolhe só ele
-        if (s.drag.group && !moved) this.setSketchSelection([s.drag.found]);
+        if (s.drag.group && !s.drag.word && !moved) this.setSketchSelection([s.drag.found]);
         const { group, found, saved } = s.drag;
         s.drag = null;
         if (saved) this.joinEnds();
@@ -904,7 +1209,59 @@
       const p = this.sketchPoint(e);
       if (!p || s.tool === "select") return;
       const d = s.draft;
-      if (s.tool === "rect3") {
+      if (s.tool === "text") {
+        this.openSketchText(p, e.clientX, e.clientY);
+      } else if (s.tool === "point") {
+        if (!s.loops.some((l) => lone(l) && dist(l.start, p) < 0.0005)) {
+          this.keep();
+          s.loops = [...s.loops, { type: "path", open: true, start: [...p], segments: [] }];
+          this.renderSketchBar();
+        }
+      } else if (s.tool === "conic") {
+        if (!d) s.draft = { type: s.tool, pts: [p] };
+        else if (d.pts.some((q) => dist(p, q) < 0.0005)) return;
+        else if (d.pts.length < 2) d.pts.push(p);
+        else {
+          const [start, end] = d.pts;
+          // Vértice na própria reta não dá curva
+          if (Math.abs((end[0] - start[0]) * (p[1] - start[1]) - (end[1] - start[1]) * (p[0] - start[0])) < 0.001) return showToast("O vértice precisa ficar fora da reta entre as pontas.", "info");
+          s.draft = { start: [...start] };
+          this.addSegment({ to: end, pts: [p], rho: this.conicRho });
+        }
+      } else if (SPLINES.includes(s.tool)) {
+        if (!d) s.draft = { type: s.tool, pts: [p] };
+        else if (d.pts.length > 1 && dist(p, d.pts[0]) < 0.0005) this.finishSpline(true);
+        else if (dist(p, d.pts.at(-1)) < 0.0005) this.finishSpline();
+        else d.pts.push(p);
+      } else if (s.tool === "arccenter") {
+        if (!d) s.draft = { type: s.tool, c: p };
+        else if (!d.a) {
+          if (dist(p, d.c) > 0.0005) d.a = p;
+        } else {
+          const arc = arcByCenter(d, p);
+          if (arc) {
+            s.draft = { start: [...arc.from] };
+            this.addSegment({ to: arc.to, via: arc.via });
+          }
+        }
+      } else if (s.tool === "arctan") {
+        if (!d) {
+          const end = this.pickEnd(e);
+          if (end) s.draft = { type: s.tool, ...end };
+          else showToast("Clique na ponta solta de uma linha ou arco.", "info");
+        } else this.addTangentArc(p);
+      } else if (s.tool === "circletan") {
+        this.tangentClick(e, p);
+      } else if (s.tool === "circle3") {
+        if (!d) s.draft = { type: s.tool, a: p };
+        else if (!d.b) {
+          if (dist(p, d.a) > 0.0005) d.b = p;
+        } else {
+          const shape = this.shapeFrom(d, p);
+          if (shape) this.addLoop(shape);
+          else showToast("Os três pontos estão em linha reta.", "info");
+        }
+      } else if (s.tool === "rect3" || s.tool === "ellipse" || SLOTS.includes(s.tool)) {
         // Dois cliques fazem o primeiro lado (em qualquer ângulo) e o terceiro dá a altura
         if (!d) {
           const first = moved ? this.sketchPoint({ clientX: press.x, clientY: press.y }) : p;
@@ -913,7 +1270,16 @@
           if (dist(p, d.a) > 0.0005) d.b = p;
         } else {
           const shape = this.shapeFrom(d, p);
-          if (shape) {
+          if (shape?.slot) {
+            delete shape.slot;
+            this.addLoop(shape);
+            // Tangências e paralelas mantêm a forma de rasgo ao arrastar ou cotar
+            const loop = s.loops.length - 1;
+            const tie = (type, a, b) => ({ type, refs: [{ loop, segment: a }, { loop, segment: b }] });
+            s.constraints.push(tie("tangent", 0, 1), tie("tangent", 2, 1), tie("tangent", 2, 3), tie("tangent", 0, 3), tie("parallel", 0, 2));
+            this.renderSketchBar();
+          } else if (shape?.type === "ellipse") this.addLoop(shape);
+          else if (shape) {
             this.addLoop(shape);
             // Os ângulos retos ficam amarrados: arrastar um canto ou cotar um lado mantém o retângulo
             const loop = s.loops.length - 1;
@@ -921,7 +1287,7 @@
             this.renderSketchBar();
           }
         }
-      } else if (s.tool === "rect" || s.tool === "rectcenter" || s.tool === "circle") {
+      } else if (["rect", "rectcenter", "circle", "circle2", ...POLYGONS].includes(s.tool)) {
         if (!d) {
           // Arrastar também funciona: o primeiro ponto é onde o botão foi apertado
           const first = moved ? this.sketchPoint({ clientX: press.x, clientY: press.y }) : p;
@@ -929,6 +1295,8 @@
           if (!moved) return this.drawSketch();
         }
         const shape = this.shapeFrom(s.draft, p);
+        // Os lados e o raio do polígono são só para o rótulo da prévia
+        if (shape?.sides) { delete shape.sides; delete shape.r; }
         if (shape) this.addLoop(shape);
       } else if (!d) {
         if (s.tool === "arc") showToast("Clique no início, no fim e num ponto do meio do arco.", "info");
@@ -944,8 +1312,151 @@
       this.drawSketch();
     },
 
+    // Ponta solta sob o ponteiro e a direção em que o contorno segue a partir dela
+    pickEnd(e) {
+      const s = this.sketch, at = [e.clientX, e.clientY];
+      let best = null, range = 12;
+      s.loops.forEach((loop) => {
+        if (loop.type !== "path" || !loop.open || lone(loop)) return;
+        const line = this.outline(loop);
+        const curved = [loop.segments[0], loop.segments.at(-1)].map((g) => !!g.via);
+        const free = [loop.segments[0], loop.segments.at(-1)].map((g) => !!g.pts);
+        [[line[0], line[1], 0], [line.at(-1), line.at(-2), 1]].forEach(([point, before, end]) => {
+          const d = dist(this.view.planeScreen(s.plane, point), at);
+          if (d >= range) return;
+          let dir = [point[0] - before[0], point[1] - before[1]];
+          if (curved[end]) {
+            // Num arco a corda só aproxima: a tangente exata é a perpendicular ao raio na ponta
+            const n = line.length - 1;
+            const trio = end ? [line[n], line[n - 8], line[n - 16]] : [line[0], line[8], line[16]];
+            const [a, b, c] = trio;
+            const det = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+            if (Math.abs(det) > 1e-9) {
+              const [sa, sb, sc] = trio.map(([x, y]) => x * x + y * y);
+              const center = [(sa * (b[1] - c[1]) + sb * (c[1] - a[1]) + sc * (a[1] - b[1])) / det, (sa * (c[0] - b[0]) + sb * (a[0] - c[0]) + sc * (b[0] - a[0])) / det];
+              const across = [center[1] - point[1], point[0] - center[0]];
+              const sign = Math.sign(across[0] * dir[0] + across[1] * dir[1]) || 1;
+              dir = [across[0] * sign, across[1] * sign];
+            }
+          }
+          const size = Math.hypot(...dir);
+          if (!size) return;
+          range = d;
+          best = { start: [...point], dir: [dir[0] / size, dir[1] / size], straight: !curved[end] && !free[end] };
+        });
+      });
+      return best;
+    },
+
+    addTangentArc(p) {
+      const s = this.sketch;
+      const { start, straight } = s.draft;
+      const arc = arcTangent(s.draft, p);
+      if (!arc) return showToast("Ali sairia uma reta: escolha um ponto para um dos lados.", "info");
+      s.draft = { start: [...start] };
+      this.addSegment({ to: arc.to, via: arc.via });
+      if (!straight) return;
+      // Amarra a tangência entre o trecho novo e a linha de onde ele saiu
+      s.loops.forEach((loop, index) => {
+        if (loop.type !== "path") return;
+        const nodes = [loop.start, ...loop.segments.map((g) => g.to)];
+        const k = loop.segments.findIndex((g) => g.via && dist(g.via, arc.via) < 0.002);
+        if (k < 0) return;
+        const count = loop.segments.length;
+        const line = [(k - 1 + count) % count, (k + 1) % count].find((n) => n !== k && !loop.segments[n].via
+          && [nodes[n], nodes[n + 1]].some((q) => dist(q, start) < 0.002));
+        if (line === undefined) return;
+        const constraints = [...s.constraints, { type: "tangent", refs: [{ loop: index, segment: line }, { loop: index, segment: k }] }];
+        const solved = this.solver?.(s.loops, constraints);
+        if (solved) Object.assign(s, { loops: solved, constraints });
+      });
+      this.renderSketchBar();
+    },
+
+    // Lado reto sob o ponteiro (arcos e círculos não entram)
+    pickLine(e) {
+      const s = this.sketch, at = [e.clientX, e.clientY];
+      let best = null, range = 8;
+      s.loops.forEach((loop, i) => {
+        const count = loop.type === "rect" ? 4 : loop.segments?.length || 0;
+        for (let segment = 0; segment < count; segment++) {
+          if (loop.segments?.[segment].via || loop.segments?.[segment].pts) continue;
+          const ends = this.sideOf({ loop: i, segment });
+          const [a, b] = ends.map((q) => this.view.planeScreen(s.plane, q));
+          const v = [b[0] - a[0], b[1] - a[1]];
+          const t = Math.max(0, Math.min(1, ((at[0] - a[0]) * v[0] + (at[1] - a[1]) * v[1]) / (v[0] ** 2 + v[1] ** 2 || 1)));
+          const d = dist(at, [a[0] + v[0] * t, a[1] + v[1] * t]);
+          if (d < range) { range = d; best = { loop: i, segment, ends }; }
+        }
+      });
+      return best;
+    },
+
+    // O círculo tangente como está agora: três linhas se o ponteiro está numa terceira, senão duas e o raio
+    tangentShape(draft, p, third) {
+      if (draft.refs.length < 2) return null;
+      const lines = draft.refs.map((ref) => lineOf(ref.ends));
+      const extra = third && !draft.refs.some((r) => sameRef(r, third)) ? third : null;
+      const found = extra ? tangentThree([...lines, lineOf(extra.ends)], p) : tangentTwo(lines[0], lines[1], p, this.snap);
+      return found && {
+        refs: extra ? [...draft.refs, extra] : draft.refs,
+        circle: { type: "circle", cx: round(found.center[0]), cy: round(found.center[1]), r: round(found.r) },
+      };
+    },
+
+    tangentClick(e, p) {
+      const s = this.sketch;
+      const line = this.pickLine(e);
+      const draft = s.draft || { type: "circletan", refs: [] };
+      if (draft.refs.length < 2) {
+        if (!line) return showToast("Clique numa linha reta do esboço.", "info");
+        if (!draft.refs.some((r) => sameRef(r, line))) draft.refs.push(line);
+        s.draft = draft;
+        return;
+      }
+      // O ponto sem encaixe: o raio segue o ponteiro
+      const found = this.tangentShape(draft, this.view.planeLocal(s.plane, e.clientX, e.clientY) || p, line);
+      if (!found) return showToast("Não há círculo tangente nessa posição.", "info");
+      const loops = clone(s.loops), constraints = clone(s.constraints);
+      for (const { loop } of found.refs) {
+        if (loops[loop].type !== "rect") continue;
+        loops[loop] = asPath(loops[loop]);
+        constraints.push(...["horizontal", "vertical", "horizontal", "vertical"].map((type, segment) => ({ type, refs: [{ loop, segment }] })));
+      }
+      loops.push(found.circle);
+      constraints.push(...found.refs.map(({ loop, segment }) => ({ type: "tangent", refs: [{ loop, segment }, { loop: loops.length - 1 }] })));
+      // Sem o solucionador (ou em conflito com o que já há), o círculo entra sem as amarras
+      const solved = this.solver?.(loops, constraints);
+      if (!solved) return this.addLoop(found.circle);
+      this.keep();
+      Object.assign(s, { loops: solved, constraints, draft: null });
+      this.renderSketchBar();
+    },
+
     shapeFrom(draft, p) {
       const a = draft.a;
+      if (POLYGONS.includes(draft.type)) return regularPolygon(draft.type, a, p, this.polygonSides);
+      if (draft.type === "circle2") {
+        const r = round(dist(a, p) / 2);
+        return r > 0.0005 ? { type: "circle", cx: round((a[0] + p[0]) / 2), cy: round((a[1] + p[1]) / 2), r } : null;
+      }
+      if (draft.type === "circle3") {
+        const b = draft.b;
+        if (!b) return null;
+        const d = 2 * (a[0] * (b[1] - p[1]) + b[0] * (p[1] - a[1]) + p[0] * (a[1] - b[1]));
+        if (Math.abs(d) < 1e-6) return null;
+        const [sa, sb, sp] = [a, b, p].map(([x, y]) => x * x + y * y);
+        const center = [(sa * (b[1] - p[1]) + sb * (p[1] - a[1]) + sp * (a[1] - b[1])) / d, (sa * (p[0] - b[0]) + sb * (a[0] - p[0]) + sp * (b[0] - a[0])) / d];
+        return { type: "circle", cx: round(center[0]), cy: round(center[1]), r: round(dist(center, a)) };
+      }
+      if (SLOTS.includes(draft.type)) return draft.b ? slotShape(draft.type, a, draft.b, p) : null;
+      if (draft.type === "ellipse") {
+        // Centro, ponta do primeiro eixo e um ponto que dá a largura (distância à reta desse eixo)
+        const b = draft.b;
+        if (!b) return null;
+        const rx = dist(a, b), ry = Math.abs((p[0] - a[0]) * (a[1] - b[1]) + (p[1] - a[1]) * (b[0] - a[0])) / rx;
+        return rx > 0.0005 && ry > 0.0005 ? { type: "ellipse", cx: a[0], cy: a[1], rx: round(rx), ry: round(ry), angle: round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI) } : null;
+      }
       if (draft.type === "rectcenter") {
         // O primeiro ponto é o meio; o segundo, um canto
         const du = Math.abs(p[0] - a[0]), dv = Math.abs(p[1] - a[1]);
@@ -991,7 +1502,7 @@
         else { loop.start = next; if (!loop.open) loop.segments.at(-1).to = next; }
         pinned = `p${found.loop}_${n}`;
       } else {
-        if ((dim === "w" || dim === "h") && value <= 0) return;
+        if (["w", "h", "rx", "ry"].includes(dim) && value <= 0) return;
         loop[dim] = value;
         if (loop.type === "circle") pinned = `o${found.loop}`;
       }
@@ -1023,7 +1534,7 @@
       }
       const canvas = this.view.el.querySelector("canvas").getBoundingClientRect();
       const screen = (p) => { const q = this.view.planeScreen(s.plane, p); return [q[0] - canvas.left, q[1] - canvas.top]; };
-      const all = s.loops.flatMap((loop, i) => (loop.type === "circle" ? [{ loop: i }]
+      const all = s.loops.flatMap((loop, i) => (whole(loop) ? [{ loop: i }]
         : Array.from({ length: loop.type === "rect" ? 4 : loop.segments.length }, (_, segment) => ({ loop: i, segment }))));
       const hits = all.filter((ref) => {
         const line = this.sideOf(ref).map(screen);
@@ -1042,7 +1553,7 @@
       this.keep();
       const gone = new Map(); // contorno → lados apagados, ou null para o contorno todo
       for (const { loop, segment } of refs) {
-        if (segment === undefined || s.loops[loop].type === "circle") gone.set(loop, null);
+        if (segment === undefined || whole(s.loops[loop])) gone.set(loop, null);
         else if (gone.get(loop) !== null) gone.set(loop, (gone.get(loop) || new Set()).add(segment));
       }
       const pieces = [];
@@ -1078,7 +1589,7 @@
       if (!refs.length) return null;
       const taken = new Map(); // contorno → lados, ou null para o contorno todo
       for (const { loop, segment } of refs) {
-        if (segment === undefined || s.loops[loop].type === "circle") taken.set(loop, null);
+        if (segment === undefined || whole(s.loops[loop])) taken.set(loop, null);
         else if (taken.get(loop) !== null) taken.set(loop, (taken.get(loop) || new Set()).add(segment));
       }
       const pieces = [], dropped = new Set();
@@ -1113,17 +1624,34 @@
       s.loops.push(...loops.map((l) => shifted(l, shift, -shift)));
       s.constraints.push(...constraints.map((c) => ({ ...c, refs: c.refs.map((r) => ({ ...r, loop: r.loop + base })) })));
       this.setSketchTool("select");
-      this.setSketchSelection(loops.flatMap((l, i) => (l.type === "circle" ? [{ loop: base + i }]
+      this.setSketchSelection(loops.flatMap((l, i) => (whole(l) ? [{ loop: base + i }]
         : Array.from({ length: l.type === "rect" ? 4 : l.segments.length }, (_, segment) => ({ loop: base + i, segment })))));
       this.renderSketchBar();
       this.drawSketch();
     },
 
     // Trecho novo: fica solto, ou emenda nas pontas soltas que tocar (e fecha o contorno se der a volta)
+    // Fecha o rascunho da spline num trecho só; `close` volta ao primeiro ponto
+    finishSpline(close = false) {
+      const s = this.sketch;
+      const d = s.draft;
+      if (!d || !SPLINES.includes(d.type)) return;
+      const points = close ? [...d.pts, [...d.pts[0]]] : d.pts;
+      // Fechada precisa de três pontos diferentes; aberta, de dois
+      if (points.length < (close ? 4 : 2)) {
+        if (close) return showToast("Para fechar a curva são precisos pelo menos três pontos.", "info");
+        s.draft = null;
+        return this.drawSketch();
+      }
+      s.draft = { start: [...points[0]] };
+      this.addSegment({ to: points.at(-1), pts: points.slice(1, -1), ...(d.type === "splinectl" && { ctrl: true }) });
+      this.drawSketch();
+    },
+
     addSegment(segment) {
       const s = this.sketch;
       const draft = { start: s.draft.start, segments: [segment] };
-      const touching = (p, skip) => s.loops.findIndex((l, i) => i !== skip && l.type === "path" && l.open && (meets(l.start, p) || meets(endOf(l), p)));
+      const touching = (p, skip) => s.loops.findIndex((l, i) => i !== skip && l.type === "path" && l.open && !lone(l) && (meets(l.start, p) || meets(endOf(l), p)));
       const a = touching(draft.start);
       let start = draft.start, segments = draft.segments;
       if (a >= 0) {
@@ -1189,16 +1717,21 @@
     },
 
     // Pontos do lado apontado (ou do círculo inteiro)
+    // Contorno deslocado (usado pela cota de distância)
+    shiftLoop(loop, du, dv) {
+      return shifted(loop, du, dv);
+    },
+
     sideOf(ref) {
       const loop = this.sketch.loops[ref?.loop];
       if (!loop) return null;
-      if (loop.type === "circle") return this.outline(loop);
+      if (whole(loop)) return this.outline(loop);
       if (ref.segment === undefined) return null;
       if (loop.type === "rect") return this.outline(loop).slice(ref.segment, ref.segment + 2);
       const g = loop.segments[ref.segment];
       if (!g) return null;
       const from = ref.segment ? loop.segments[ref.segment - 1].to : loop.start;
-      return g.via ? this.outline({ from, ...g }) : [from, g.to];
+      return g.via || g.pts ? this.outline({ from, ...g }) : [from, g.to];
     },
 
     renderSketchBar() {
@@ -1206,6 +1739,7 @@
       const field = (label, attr, value) => `<label>${label}<input class="m3d-field" type="text" inputmode="decimal" ${attr} value="${value}"></label>`;
       const btn = (attr, label, extra = "") => `<button type="button" class="m3d-btn ${extra}" ${attr}>${label}</button>`;
       let dims = "", rules = "";
+      const rho = s.tool === "conic" ? this.conicRho : s.tool === "select" && s.picked ? s.loops[s.picked.loop]?.segments?.[s.picked.segment]?.rho : null;
       if (s.picked && s.loops[s.picked.loop]) {
         const first = kindOf(s.loops, s.picked), second = kindOf(s.loops, s.extra);
         const round_ = (k) => k === "circle" || k === "arc";
@@ -1217,13 +1751,14 @@
         } else if (first === "line") offer.push("horizontal", "vertical", "length");
         else if (round_(first)) offer.push("radius");
         rules = offer.map((t) => btn(`data-con="${t}"`, t === "length" ? "Fixar comprimento" : t === "radius" ? "Fixar raio" : LABELS[t])).join("")
-          + s.constraints.map((c, i) => (c.refs.some((r) => r.loop === s.picked.loop && (r.segment === undefined || s.picked.segment === undefined || r.segment === s.picked.segment))
+          + s.constraints.map((c, i) => (!["angle", "rx", "ry", "gap"].includes(c.type) && c.refs.some((r) => r.loop === s.picked.loop && (r.segment === undefined || s.picked.segment === undefined || r.segment === s.picked.segment))
             ? btn(`data-uncon="${i}" title="Tirar esta restrição"`, `${LABELS[c.type]}${c.value ? ` ${String(round(c.value)).replace(".", ",")}` : ""} ✕`, "chip") : "")).join("");
         const loop = s.loops[s.picked.loop];
         // Lado escolhido: o comprimento aparece sobre ele e o Delete apaga só ele
         const side = s.picked.segment !== undefined;
         if (!side) {
           if (loop.type === "circle") dims = field("Raio", 'data-dim="r"', round(loop.r));
+          if (loop.type === "ellipse") dims = field("Raio 1", 'data-dim="rx"', round(loop.rx)) + field("Raio 2", 'data-dim="ry"', round(loop.ry)) + field("Ângulo (°)", 'data-dim="angle"', round(loop.angle));
           // Num ponto não se oferece apagar o contorno inteiro (o Delete continua valendo)
           if (s.picked.point === undefined) dims += btn('data-do="erase"', "Apagar contorno", "danger");
         }
@@ -1236,6 +1771,8 @@
         ${s.refs?.length ? `<div>${btn('data-do="project"', `Projetar ${s.refs.length} (P)`)}</div>` : ""}
         ${rules ? `<div>${rules}</div>` : ""}
         ${dims ? `<div>${dims}</div>` : ""}
+        ${POLYGONS.includes(s.tool) ? `<div>${field("Lados", "data-sides", this.polygonSides)}</div>` : ""}
+        ${rho ? `<div>${field("Rho", "data-rho", String(rho).replace(".", ","))}</div>` : ""}
       `;
       this.showHint(); // sem dica no topo durante o esboço
     },
@@ -1244,9 +1781,11 @@
     outline(loop) {
       if (!loop) return null;
       if (loop.type === "rect") return [...pointsOf(loop), [loop.x, loop.y]];
+      if (loop.type === "ellipse") return ellipsePoints(loop);
       if (loop.type === "circle") {
         return Array.from({ length: 65 }, (_, i) => [loop.cx + loop.r * Math.cos((i / 32) * Math.PI), loop.cy + loop.r * Math.sin((i / 32) * Math.PI)]);
       }
+      if (loop.pts) return splinePoints(loop.from, loop);
       if (loop.from) {
         // Arco por três pontos
         const [ax, ay] = loop.from, [bx, by] = loop.via, [cx, cy] = loop.to;
@@ -1266,7 +1805,7 @@
       const points = [loop.start];
       for (const segment of loop.segments) {
         const from = points.at(-1);
-        points.push(...(segment.via ? this.outline({ from, ...segment }).slice(1) : [segment.to]));
+        points.push(...(segment.via || segment.pts ? this.outline({ from, ...segment }).slice(1) : [segment.to]));
       }
       return points;
     },
@@ -1285,22 +1824,30 @@
         for (const ref of [s.extra?.loop === i ? s.extra : null, loop.type !== "path" && picked ? s.picked : null]) {
           if (!ref) continue;
           const line = this.outline(loop);
-          if (loop.type === "circle") out += poly(line, "loop picked");
+          if (whole(loop)) out += poly(line, "loop picked");
           else if (ref.segment === undefined) continue;
           else if (loop.type === "rect") out += poly([line[ref.segment], line[ref.segment + 1]], "loop picked");
           else {
             const g = loop.segments[ref.segment], from = ref.segment ? loop.segments[ref.segment - 1].to : loop.start;
-            out += poly(g.via ? this.outline({ from, ...g }) : [from, g.to], "loop picked");
+            out += poly(g.via || g.pts ? this.outline({ from, ...g }) : [from, g.to], "loop picked");
           }
         }
         if (loop.type === "path") {
           const nodes = [loop.start, ...loop.segments.map((g) => g.to)];
           if (picked && s.picked.segment !== undefined) {
             const g = loop.segments[s.picked.segment], from = nodes[s.picked.segment];
-            out += poly(g.via ? this.outline({ from, ...g }) : [from, g.to], "loop picked");
+            out += poly(g.via || g.pts ? this.outline({ from, ...g }) : [from, g.to], "loop picked");
           }
-          out += nodes.map((p, n) => dot(p, picked && s.picked.point === n ? "node picked" : "node")).join("");
-        } else if (s.tool === "select") out += pointsOf(loop).map((p) => dot(p)).join("");
+          loop.segments.forEach((g, k) => {
+            if (!g.pts || (s.tool !== "select" && !picked)) return;
+            // Nos pontos de controle, a linha tracejada mostra o que puxa a curva
+            if (g.ctrl || g.rho) out += poly([nodes[k], ...g.pts, g.to], "draft");
+            out += g.pts.map((p) => dot(p)).join("");
+          });
+          const kind = lone(loop) ? "node lone" : "node";
+          // As letras de um texto ficam sem os pontos: seriam centenas
+          if (!loop.word) out += nodes.map((p, n) => dot(p, picked && s.picked.point === n ? `${kind} picked` : kind)).join("");
+        } else if (s.tool === "select" && !loop.word) out += pointsOf(loop).map((p) => dot(p)).join("");
       });
       const d = s.draft, c = s.cursor;
       if (d?.type === "path") {
@@ -1308,16 +1855,52 @@
         out += poly(this.outline(d), "draft");
         if (c) out += d.end ? poly(this.outline({ from: last, via: c, to: d.end }), "draft") : poly([last, c], "draft");
         out += [d.start, ...d.segments.map((g) => g.to)].map((p) => dot(p)).join("");
+      } else if (d?.type === "conic") {
+        const [start, end] = d.pts;
+        if (!end) out += c ? poly([start, c], "draft") : "";
+        else if (c && dist(c, start) > 0.0005 && dist(c, end) > 0.0005) {
+          out += poly([start, c, end], "draft") + poly(splinePoints(start, { to: end, pts: [c], rho: this.conicRho }), "draft");
+          const [x, y] = at(c).split(",");
+          out += `<text x="${Number(x) + 10}" y="${Number(y) - 10}">rho ${String(this.conicRho).replace(".", ",")}</text>`;
+        }
+        out += d.pts.map((p) => dot(p)).join("");
+      } else if (SPLINES.includes(d?.type)) {
+        const points = c && dist(c, d.pts.at(-1)) > 0.0005 ? [...d.pts, c] : d.pts;
+        const ctrl = d.type === "splinectl";
+        if (ctrl) out += poly(points, "draft");
+        if (points.length > 1) out += poly(splinePoints(points[0], { to: points.at(-1), pts: points.slice(1, -1), ctrl }), "draft");
+        out += d.pts.map((p) => dot(p)).join("");
+      } else if (d?.type === "arccenter" || d?.type === "arctan") {
+        const arc = c && (d.type === "arctan" ? arcTangent(d, c) : d.a && arcByCenter(d, c));
+        if (d.type === "arccenter") out += dot(d.c) + (d.a ? dot(d.a) : c ? poly([d.c, c], "draft") : "");
+        else out += dot(d.start);
+        if (arc) out += poly(this.outline(arc), "draft");
+        const radius = arc?.r || (d.type === "arccenter" && !d.a && c ? round(dist(d.c, c)) : null);
+        if (radius && c) {
+          const [x, y] = at(c).split(",");
+          out += `<text x="${Number(x) + 10}" y="${Number(y) - 10}">R ${String(radius).replace(".", ",")} mm</text>`;
+        }
+      } else if (d?.type === "circletan") {
+        for (const ref of d.refs) out += poly(ref.ends, "loop picked");
+        const line = s.mouse && this.pickLine(s.mouse);
+        if (line) out += poly(line.ends, "loop picked");
+        const raw = s.mouse && this.view.planeLocal(s.plane, s.mouse.clientX, s.mouse.clientY);
+        const found = raw && this.tangentShape(d, raw, line);
+        if (found) {
+          out += poly(this.outline(found.circle), "draft");
+          const [x, y] = at(raw).split(",");
+          out += `<text x="${Number(x) + 10}" y="${Number(y) - 10}">R ${String(found.circle.r).replace(".", ",")} mm</text>`;
+        }
       } else if (d && c) {
         const shape = this.shapeFrom(d, c);
         let label = null;
-        if (d.type === "rect3" && !shape) {
+        if ((d.type === "rect3" || d.type === "circle3" || d.type === "ellipse" || SLOTS.includes(d.type)) && !shape) {
           // Ainda no primeiro lado
           out += poly([d.a, d.b || c], "draft") + dot(d.a);
           label = `${round(dist(d.a, d.b || c))}`;
         } else if (shape) {
           out += poly(this.outline(shape), "draft");
-          label = shape.type === "rect" ? `${shape.w} × ${shape.h}` : shape.type === "circle" ? `R ${shape.r}`
+          label = shape.slot ? shape.slot.join(" × ") : shape.sides ? `${shape.sides} lados · R ${shape.r}` : shape.type === "rect" ? `${shape.w} × ${shape.h}` : shape.type === "circle" ? `R ${shape.r}` : shape.type === "ellipse" ? `${shape.rx} × ${shape.ry}`
             : `${round(dist(d.a, d.b))} × ${round(dist(d.b, shape.segments[1].to))}`;
         }
         if (d.type === "rectcenter") out += dot(d.a);
@@ -1348,6 +1931,7 @@
       // Símbolo de cada restrição ao lado do elemento, como no Fusion (do lado oposto ao do comprimento)
       const badges = new Map(); // elemento → restrições que valem nele
       for (const c of s.constraints) {
+        if (["angle", "rx", "ry", "gap"].includes(c.type)) continue; // só mede, não ganha símbolo
         for (const ref of c.refs) {
           const key = `${ref.loop}:${ref.segment ?? ""}`;
           if (!badges.has(key)) badges.set(key, { ref, types: [] });
@@ -1399,7 +1983,7 @@
       const refs = this.selectedSketch();
       const ref = refs[0], loop = ref && s.loops[ref.loop];
       if (!loop || refs.some((r) => r.loop !== ref.loop)) return [];
-      if (loop.type === "circle") return [["Centro do círculo", [loop.cx, loop.cy], ["cx", "cy"]]];
+      if (whole(loop)) return [[loop.type === "circle" ? "Centro do círculo" : "Centro da elipse", [loop.cx, loop.cy], ["cx", "cy"]]];
       const rows = [];
       if (refs.length === 1 && ref.point !== undefined) {
         rows.push(["Ponto", ref.point ? loop.segments[ref.point - 1].to : loop.start, ["px", "py"]]);
@@ -1411,7 +1995,8 @@
           ({ to, via } = loop.segments[ref.segment]);
         }
         const middle = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
-        if (!via) rows.push(["Centro da reta", middle]);
+        if (loop.segments?.[ref.segment].pts) {}
+        else if (!via) rows.push(["Centro da reta", middle]);
         else {
           const [ax, ay] = from, [bx, by] = via, [cx, cy] = to;
           const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
@@ -1429,7 +2014,7 @@
       if (loop.type === "rect") return [loop.x + loop.w / 2, loop.y + loop.h / 2];
       const points = [loop.start];
       for (const segment of loop.segments) {
-        points.push(...(segment.via ? this.outline({ from: points.at(-1), ...segment }).slice(1) : [segment.to]));
+        points.push(...(segment.via || segment.pts ? this.outline({ from: points.at(-1), ...segment }).slice(1) : [segment.to]));
       }
       let area = 0, x = 0, y = 0;
       points.forEach(([u, v], i) => {

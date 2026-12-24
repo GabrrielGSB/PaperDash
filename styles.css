@@ -4898,6 +4898,9 @@ html.dark .typing-cpp-preproc {
   height: 224px;
 }
 
+/* Quem recebe o ponteiro é o setor (no anel), não o botão */
+.radial-ed-ring-box { touch-action: none; }
+.radial-ed-ring-box .radial-ed-ring-item { pointer-events: none; }
 .radial-ed-ring-item:hover {
   z-index: 5;
   background: #1e3a8a;
@@ -4907,17 +4910,16 @@ html.dark .typing-cpp-preproc {
   transform: translate(calc(-50% + var(--rx-hover, 0px)), calc(-50% + var(--ry-hover, 0px))) scale(1.16);
 }
 
-.radial-ed-drop-dot {
-  position: absolute;
-  width: 44px;
-  height: 44px;
-  border-radius: 9999px;
-  border: 2.5px dashed #4f46e5;
-  background: rgba(99, 102, 241, 0.18);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 7;
-}
+.radial-ed-drop { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 4; }
+/* Arrastando, os setores são os da prévia: os fixos, o feixe e os atalhos da borda saem de cena */
+.radial-ed-ring-box.is-dragging :is(.radial-fx, .radial-keys) { display: none; }
+.radial-ed-ring-box.is-dragging .radial-ed-drop { z-index: 0; }
+.radial-ed-ring-box.is-dragging .radial-ed-ring-item { z-index: 2; background: transparent; border-color: transparent; box-shadow: none; animation: none; transition: opacity 0.15s ease;
+  transform: translate(calc(-50% + var(--rx, 0px)), calc(-50% + var(--ry, 0px))) !important; }
+.radial-ed-ring-box.is-dragging .radial-ed-preview { opacity: 0.5; }
+.radial-ed-ring-box.is-dragging .radial-ed-replaced { opacity: 0; }
+.radial-ed-preview[hidden] { display: none; }
+.radial-ed-drop .radial-ed-drop-slot { fill: rgba(99, 102, 241, 0.28); stroke: #6366f1; stroke-width: 2; stroke-dasharray: 5 4; }
 
 .radial-ed-save-btn {
   position: absolute;
@@ -4951,22 +4953,19 @@ html.dark .typing-cpp-preproc {
   box-shadow: 0 -8px 20px rgba(5, 150, 105, 0.32);
 }
 
-.radial-ed-ghost {
-  position: fixed;
-  width: 44px;
-  height: 44px;
-  border-radius: 9999px;
-  background: #4f46e5;
-  color: #ffffff;
-  border: 2px solid #ffffff;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.42);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transform: translate(-50%, -50%) scale(1.08);
-  pointer-events: none;
-  z-index: 1130;
-}
+/* O que está no ponteiro: a própria fatia do menu (um ponto no cursor, com o desenho e o ícone em volta) */
+.radial-ed-ghost { position: fixed; width: 0; height: 0; color: #ffffff; pointer-events: none; z-index: 1130; }
+.radial-ed-ghost > svg { position: absolute; width: 224px; height: 224px; overflow: visible; }
+.radial-ed-ghost path { fill: rgba(79, 70, 229, 0.92); stroke: #c7d2fe; stroke-width: 1.5; stroke-linejoin: round; filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.45)); }
+/* Botão do miolo pronto para receber o ícone arrastado */
+.radial-ed-ring-box .pdf-radial-hub-btn[data-ed-hub] { transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
+.radial-ed-ring-box .pdf-radial-hub-btn.is-target { transform: scale(1.3); background: #4f46e5; color: #ffffff; box-shadow: 0 0 0 3px rgba(199, 210, 254, 0.85); }
+.radial-ed-ghost { transition: opacity 0.18s ease; }
+.radial-ed-ghost path { transition: fill 0.15s ease, stroke 0.15s ease; }
+.radial-ed-ghost.is-removing path { fill: rgba(220, 38, 38, 0.92); stroke: #fecaca; }
+.radial-ed-ghost.is-over-hub { opacity: 0.4; }
+.radial-ed-ghost.is-landed { opacity: 0; }
+.radial-ed-ghost > span { position: absolute; transform: translate(-50%, -50%); display: flex; }
 
 .radial-ed-ctx-menu {
   position: fixed;
@@ -8151,6 +8150,7 @@ body:has(#confirm-modal:not(.hidden)) .m3d .md-studio-files-win { z-index: 40; }
 .m3d-sketch text.cota { pointer-events: auto; cursor: move; fill: #7dd3fc; user-select: none; }
 .m3d-len-input { position: absolute; z-index: 4; width: 80px; text-align: center; transform: translate(-50%, -50%); }
 .m3d-sketch .node { fill: #0f172a; stroke: #38bdf8; stroke-width: 2; }
+.m3d-sketch .node.lone { fill: #38bdf8; stroke: #ffffff; }
 .m3d-sketch .node.picked { fill: #f59e0b; }
 .m3d-sketch .cursor { fill: #facc15; }
 .m3d-sketch text { fill: #fff; font-size: 12px; font-weight: 700; paint-order: stroke; stroke: #0f172a; stroke-width: 4px; }
@@ -8246,7 +8246,7 @@ body:has(#confirm-modal:not(.hidden)) .m3d .md-studio-files-win { z-index: 40; }
 .m3d-menu[hidden] { display: none; }
 .m3d-menu button { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border-radius: 8px; text-align: left; }
 .m3d-menu button { transition: background 0.15s, box-shadow 0.15s, transform 0.15s; }
-.m3d-menu button:hover, .m3d-export > .m3d-btn:hover, .m3d-settings > .m3d-btn:hover, .m3d-bar > .m3d-btn:hover { background: #4f46e5; border-color: #8b5cf6; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); }
+.m3d-menu button:hover, .m3d-export > .m3d-btn:hover, .m3d-settings > .m3d-btn:hover, .m3d-bar > .m3d-btn:hover, .m3d-docks > .m3d-btn:hover, .m3d-help > .m3d-btn:hover { background: #4f46e5; border-color: #8b5cf6; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); }
 .m3d-menu button:hover span { opacity: 0.85; }
 .m3d-menu span { font-size: 11px; opacity: 0.65; }
 .m3d-btn { padding: 6px 10px; border-radius: 10px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); font-weight: 600;
@@ -8338,11 +8338,12 @@ body:has(#confirm-modal:not(.hidden)) .m3d .md-studio-files-win { z-index: 40; }
 .m3d-history form .m3d-field { flex: 1 1 110px; min-width: 0; }
 .m3d-history ol { display: flex; flex-direction: column; gap: 8px; }
 .m3d-history li { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; border-radius: 10px; border: 1px solid var(--m3d-border); }
-.m3d-history li > img, .m3d-history li > span { flex-shrink: 0; width: 88px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--m3d-soft); }
+.m3d-history li > img, .m3d-history li > span { flex-shrink: 0; width: 76px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--m3d-soft); }
 .m3d-history li > div { display: flex; flex-direction: column; gap: 5px; flex: 1 1 160px; min-width: 0; font-size: 12px; }
 .m3d-history li > div > div { display: flex; flex-wrap: wrap; gap: 4px; }
-.m3d-history li .m3d-btn { padding: 3px 7px; font-size: 11px; }
+.m3d-history li .m3d-btn { padding: 3px 5px; font-size: 11px; }
 .m3d-history small { opacity: 0.65; }
+.m3d-history li .m3d-btn[data-v="delete"] { display: inline-flex; align-items: center; justify-content: center; width: 28px; padding: 0; min-height: 24px; background: #e11d48; border-color: #e11d48; color: #fff; }
 /* A descrição cresce só para baixo: uma cópia invisível do texto dá a altura à caixa */
 .m3d-note { display: grid; }
 .m3d-note::after { content: attr(data-text) " "; visibility: hidden; white-space: pre-wrap; }
@@ -8396,6 +8397,9 @@ body:has(#confirm-modal:not(.hidden)) .m3d .md-studio-files-win { z-index: 40; }
 .m3d-row.on { background: rgba(99, 102, 241, 0.22); }
 .m3d-row-name { flex: 1; min-width: 0; text-align: left; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m3d-eye { padding: 4px 8px; opacity: 0.6; }
+.m3d-cotas-eye.off { opacity: 0.25; }
+/* Cotas dos esboços salvos, na cena: só para ler */
+.m3d-scene-cotas text.cota { pointer-events: none; }
 .m3d-actions { display: flex; gap: 6px; margin-top: 12px; }
 .m3d-stage { position: relative; flex: 1; min-width: 0; min-height: 320px; border-radius: 14px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); overflow: hidden; }
 .m3d-canvas { position: absolute; inset: 0; touch-action: none; }
@@ -8620,3 +8624,48 @@ html:not(.dark) .radial-sectors .pdf-radial-item[data-hovered="true"] { animatio
 }
 
 .storage-missing [data-progress] { width: 100%; }
+
+/* Atalho de teclado na borda do menu circular, curvado junto com ela */
+.radial-keys { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 3; }
+.radial-key { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.radial-key.is-on { transform: translate(var(--lx), var(--ly)); }
+.radial-key-band { fill: none; stroke: #0f172a; stroke-width: 12; stroke-linecap: round; }
+.radial-key text { fill: #fff; font-size: 8.5px; font-weight: 700; letter-spacing: 0; }
+html.dark .radial-key-band { stroke: #f1f5f9; }
+html.dark .radial-key text { fill: #0f172a; }
+@media (prefers-reduced-motion: reduce) { .radial-key { transition: none; } }
+.radial-ed-capture { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; font-size: 12px; color: #e2e8f0; white-space: nowrap; }
+.radial-ed-capture span { font-size: 10.5px; opacity: 0.7; }
+
+/* Botão "?" da Modelagem 3D: janela com os atalhos, que desce ao abrir */
+.m3d-help { position: relative; }
+.m3d-help > .m3d-btn { height: 100%; }
+.m3d-menu.m3d-help-menu { left: auto; right: 0; width: 360px; max-height: min(70vh, 520px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 12px; gap: 0; z-index: 40; animation: m3d-help-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: top right; }
+.m3d-menu.m3d-help-menu[hidden] { display: none; }
+@keyframes m3d-help-in { from { opacity: 0; transform: translateY(-10px) scaleY(0.92); } }
+@media (prefers-reduced-motion: reduce) { .m3d-menu.m3d-help-menu { animation: none; } }
+.m3d-help-menu h4 { margin: 10px 0 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; opacity: 0.6; flex-shrink: 0; }
+.m3d-help-menu dl { display: grid; grid-template-columns: minmax(0, 42%) 1fr; gap: 5px 10px; align-items: start; flex-shrink: 0; font-size: 11.5px; line-height: 1.35; }
+.m3d-help-menu kbd { display: inline-block; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--m3d-border); border-bottom-width: 2px; font: 600 10.5px/1.5 ui-monospace, monospace; }
+.m3d-help-menu p { font-size: 11.5px; opacity: 0.7; flex-shrink: 0; }
+
+/* Janela do botão "?" (Lousa e SPICE) */
+.keys-help { position: fixed; z-index: 1000; width: 360px; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: #fff; color: #334155; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3); animation: keys-help-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: top right; }
+html.dark .keys-help { border-color: #334155; background: #0f172a; color: #e2e8f0; }
+@keyframes keys-help-in { from { opacity: 0; transform: translateY(-10px) scaleY(0.92); } }
+@media (prefers-reduced-motion: reduce) { .keys-help { animation: none; } }
+.keys-help h4 { margin: 10px 0 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; opacity: 0.6; }
+.keys-help dl { display: grid; grid-template-columns: minmax(0, 42%) 1fr; gap: 5px 10px; align-items: start; font-size: 11.5px; line-height: 1.35; }
+.keys-help kbd { display: inline-block; padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(100, 116, 139, 0.45); border-bottom-width: 2px; font: 600 10.5px/1.5 ui-monospace, monospace; }
+.keys-help p { font-size: 11.5px; opacity: 0.7; }
+
+/* Opção indisponível dos menus Exportar (Lousa oculta): apagada e sem o destaque ao passar o mouse */
+.m3d-menu button[aria-disabled="true"], .m3d-menu button[aria-disabled="true"]:hover { opacity: 0.45; cursor: not-allowed; background: rgba(148, 163, 184, 0.18); border-color: transparent; color: inherit; transform: none; box-shadow: none; }
+.spice-dropdown-menu .spice-btn[aria-disabled="true"], .spice-dropdown-menu .spice-btn[aria-disabled="true"]:hover,
+html.dark .spice-dropdown-menu .spice-btn[aria-disabled="true"]:hover { opacity: 0.45; cursor: not-allowed; background: rgba(148, 163, 184, 0.18); transform: none; box-shadow: none; }
+
+/* Caixa do texto do esboço */
+.m3d-text-box { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 6px; width: 260px; padding: 8px; border-radius: 12px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); font-size: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.m3d-text-box > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.m3d-text-box input[name="size"] { width: 56px; }
+.m3d-text-box select { flex: 1; }

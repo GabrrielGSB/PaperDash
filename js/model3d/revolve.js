@@ -158,9 +158,9 @@
       const frame = r.axes.find((a) => a.name === r.axis);
       const { center, position } = this.revolvePlacement(frame, r.box2, r.data.plane, r.data.onFace);
       const move = ([u, v]) => [round(u - center[0]), round(v - center[1])];
-      const loops = r.loops.map((l) => (l.type === "circle" ? { ...l, cx: round(l.cx - center[0]), cy: round(l.cy - center[1]) }
+      const loops = r.loops.map((l) => (l.type === "circle" || l.type === "ellipse" ? { ...l, cx: round(l.cx - center[0]), cy: round(l.cy - center[1]) }
         : l.type === "rect" ? { ...l, x: round(l.x - center[0]), y: round(l.y - center[1]) }
-        : { ...l, start: move(l.start), segments: l.segments.map((g) => ({ ...g, to: move(g.to), ...(g.via && { via: move(g.via) }) })) }));
+        : { ...l, start: move(l.start), segments: l.segments.map((g) => ({ ...g, to: move(g.to), ...(g.via && { via: move(g.via) }), ...(g.pts && { pts: g.pts.map(move) }) })) }));
       try {
         const data = await this.call("mesh", { feature: { type: "revolve", params: { loops, axis: frame.local, angle: r.angle, ...(r.flip && { flip: true }) } }, meshes: {} });
         if (this.revolving !== r) return;

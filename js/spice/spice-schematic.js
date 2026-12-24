@@ -1753,6 +1753,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "pdf-radial-item spice-radial-item";
+        btn.dataset.itemId = item.id;
         btn.setAttribute("data-hovered", "false");
         btn.style.setProperty("--rx", rx + "px");
         btn.style.setProperty("--ry", ry + "px");
@@ -1824,24 +1825,7 @@
                 const r = svg.getBoundingClientRect();
                 if (up.clientX >= r.left && up.clientX <= r.right && up.clientY >= r.top && up.clientY <= r.bottom) {
                   const w = clientToWorld(up.clientX, up.clientY);
-                  const px = snap(w.x), py = snap(w.y);
-                  pushUndo();
-                  const id = sym.kind === "ground"
-                    ? `GND_${Date.now().toString(36).slice(-4)}`
-                    : sym.kind === "net_label"
-                      ? `LBL_${Date.now().toString(36).slice(-4)}`
-                      : nextRefDes(sym.prefix);
-                  state.components.push(Object.assign(
-                    { id, kind: sym.kind, x: px, y: py, rot: drag.rot, flipX: false, flipY: false },
-                    clone(sym.defaults || {})
-                  ));
-                  markAdded(id);
-                  clearSelection();
-                  state.selectedCompIds.add(id);
-                  syncPrimarySelection();
-                  renderAll();
-                  notify();
-                  svg.focus({ preventScroll: true });
+                  placeSymbol(sym, snap(w.x), snap(w.y), drag.rot);
                   return;
                 }
               }
@@ -1869,6 +1853,56 @@
         });
       }
     }
+
+    // Coloca um componente do menu circular no esquemático
+    function placeSymbol(sym, x, y, rot) {
+      pushUndo();
+      const id = sym.kind === "ground"
+        ? `GND_${Date.now().toString(36).slice(-4)}`
+        : sym.kind === "net_label"
+          ? `LBL_${Date.now().toString(36).slice(-4)}`
+          : nextRefDes(sym.prefix);
+      state.components.push(Object.assign(
+        { id, kind: sym.kind, x, y, rot, flipX: false, flipY: false },
+        clone(sym.defaults || {})
+      ));
+      markAdded(id);
+      clearSelection();
+      state.selectedCompIds.add(id);
+      syncPrimarySelection();
+      renderAll();
+      notify();
+      svg.focus({ preventScroll: true });
+    }
+
+    // Atalhos do menu circular: o mesmo que escolher o ícone, no ponto do mouse
+    const shortcuts = {
+      active: () => svg.isConnected && !!svg.getClientRects().length,
+      describe(id) {
+        const label = buildSpiceRadialCatalog().map.get(id)?.label;
+        return label && (id.startsWith("page:") ? `Abrir o submenu "${label}"` : label);
+      },
+      run(id, x, y) {
+        const at = root.RadialShortcuts.within(svg, x, y);
+        const w = clientToWorld(at.x, at.y);
+        closeRadialMenu();
+        if (id === "__wire__") {
+          setTool("wire");
+          state.wireStart = [snap(w.x), snap(w.y)];
+          renderPreview();
+          svg.focus({ preventScroll: true });
+        } else if (id.startsWith("page:")) {
+          openRadialMenu(at.x, at.y, w.x, w.y);
+          radialPageStack.push("main");
+          radialPage = id.slice(5);
+          renderRadialMenuPage(radialPage, false);
+        } else {
+          const sym = S().getSymbol(id);
+          if (sym) placeSymbol(sym, snap(w.x), snap(w.y), 0);
+        }
+      },
+    };
+    (root.RadialShortcutRunners ||= {}).spice = shortcuts;
 
     function openRadialMenu(clientX, clientY, worldX, worldY) {
       closeSettingsPopover();
@@ -2237,6 +2271,7 @@
         }
         closeInlineEditor(false);
         window.removeEventListener("keydown", onGlobalKeydown);
+        if (root.RadialShortcutRunners?.spice === shortcuts) delete root.RadialShortcutRunners.spice;
         window.removeEventListener("pointerdown", onGlobalPointerDown, true);
         document.removeEventListener("pointerdown", onDocPointerDown, true);
         container.innerHTML = "";

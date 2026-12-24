@@ -96,7 +96,7 @@
       this._adapter = adapter;
 
       const saved = adapter.loadConfig() || { sections: {} };
-      const draft = { sections: {} };
+      const draft = { sections: {}, shortcuts: { ...saved.shortcuts } };
       for (const sec of this._getEditablePages()) {
         const defItems = this._getDefaultPageItems(sec.id);
         const savedSec = saved.sections?.[sec.id];
@@ -128,6 +128,15 @@
           };
         }
       }
+      // O anel e o arrasto contam as posições de `items`: um item salvo que já não existe (e por isso
+      // não é desenhado) deslocaria todos os seguintes. Ele fica guardado à parte e volta ao salvar
+      const catalog = this._getCatalogMap();
+      for (const [secId, sec] of Object.entries(draft.sections)) {
+        const own = new Set(this._getDefaultPageItems(secId).map(it => it.id));
+        const exists = (id) => own.has(id) || catalog.has(id);
+        sec.unknown = sec.items.filter(id => !exists(id));
+        sec.items = [...new Set(sec.items.filter(exists))];
+      }
       this._draft = draft;
 
       const L = this.LIMITS;
@@ -154,6 +163,7 @@
     },
 
     close() {
+      this._stopCapture();
       document.getElementById("board-radial-editor-item-ctx")?.remove();
       document.getElementById("board-radial-editor-ghost")?.remove();
       document.getElementById("board-radial-editor-backdrop")?.remove();
@@ -206,6 +216,11 @@
             delete sections[secId];
           }
         }
+      }
+
+      for (const sec of Object.values(sections)) {
+        if (sec.unknown?.length) sec.items = [...sec.items, ...sec.unknown];
+        delete sec.unknown;
       }
 
       const adapter = this._adapter;
@@ -325,11 +340,9 @@
             data-ed-ring-id="${esc(it.id)}"
             data-swatch="${it.swatch ? "true" : "false"}"
             data-active="${it.active ? "true" : "false"}"
-            onpointerdown="RadialMenuEditor.onRingPointerDown(event, ${idx})"
-            oncontextmenu="RadialMenuEditor.openItemContextMenu(event, ${idx})"
-            title="${esc(it.label)} (${it.id.startsWith("page:") ? "clique: abrir submenu • " : ""}arraste para mover • botão direito: ocultar)"
+            title="${esc(it.label)} (${it.id.startsWith("page:") ? "clique: abrir submenu • " : ""}arraste para mover • botão direito: ocultar ou criar atalho)${this._draft.shortcuts[it.id] ? ` • atalho: ${esc(this._draft.shortcuts[it.id])}` : ""}"
             aria-label="${esc(it.label)}"
-            style="--rx:${rx}px; --ry:${ry}px; --rx-hover:${rxh}px; --ry-hover:${ryh}px; touch-action:none; cursor:grab;"
+            style="--rx:${rx}px; --ry:${ry}px; --rx-hover:${rxh}px; --ry-hover:${ryh}px;"
             class="pdf-radial-item radial-ed-ring-item">
             ${this._renderItemInner(it)}
           </button>
@@ -350,21 +363,24 @@
         : null;
 
       return `
-        <div id="board-radial-editor-ring" class="radial-ed-ring-box" data-open="true">
+        <div id="board-radial-editor-ring" class="radial-ed-ring-box" data-open="true"
+          onpointerdown="RadialMenuEditor.onRingPress(event)" onpointermove="RadialMenuEditor.onRingHover(event)"
+          oncontextmenu="RadialMenuEditor.onRingContext(event)">
           <div class="pdf-radial-ring"></div>
-          <div id="board-radial-editor-drop-dot" class="radial-ed-drop-dot hidden"></div>
+          <svg class="radial-ed-drop" viewBox="-112 -112 224 224" aria-hidden="true"></svg>
           ${itemsHtml}
           <div class="pdf-radial-hub" style="${hasExtraHub ? "gap:6px;" : ""}">
             <button type="button"
               class="pdf-radial-hub-btn"
               style="${hasExtraHub ? "width:34px; height:34px;" : ""}${!isSub ? " cursor:default;" : ""}"
-              ${isSub ? `onclick="RadialMenuEditor.goBackSection()" title="Voltar" aria-label="Voltar"` : `tabindex="-1" aria-hidden="true"`}>
+              ${isSub ? `data-ed-hub="back" onclick="RadialMenuEditor.goBackSection()" title="Voltar" aria-label="Voltar"` : `tabindex="-1" aria-hidden="true"`}>
               ${hubIcon}
             </button>
             ${hasNextPage ? `
               <button type="button"
                 class="pdf-radial-hub-btn"
                 style="width:34px; height:34px;"
+                data-ed-hub="next"
                 onclick="RadialMenuEditor.enterSection('${esc(nextSecId)}')"
                 title="${esc(nextMeta?.label || "Próximo submenu")}" aria-label="${esc(nextMeta?.label || "Próximo submenu")}">
                 <svg class="w-4 h-4 pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M8.5 5l7 7-7 7V5z"/></svg>
@@ -373,6 +389,7 @@
               <button type="button"
                 class="pdf-radial-hub-btn"
                 style="width:34px; height:34px;"
+                data-ed-hub="add"
                 onclick="RadialMenuEditor.addSubmenu()"
                 title="Adicionar novo submenu" aria-label="Adicionar novo submenu">
                 <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
@@ -493,6 +510,57 @@
     },
 
     addSubmenu() {
+      const id = this._createSubmenu();
+      if (id) this.enterSection(id);
+    },
+
+    // Botão do miolo sob o ponteiro (voltar, próximo submenu ou criar um): soltar ali manda o ícone para lá
+    _hubAt(clientX, clientY) {
+      return document.elementFromPoint(clientX, clientY)?.closest("#board-radial-editor-ring [data-ed-hub]") || null;
+    },
+
+    _markHub(clientX, clientY) {
+      const hub = this._hubAt(clientX, clientY);
+      // A fatia fica translúcida para o botão aparecer por baixo
+      document.getElementById("board-radial-editor-ghost")?.classList.toggle("is-over-hub", !!hub);
+      document.querySelectorAll("#board-radial-editor-ring [data-ed-hub]").forEach((b) => b.classList.toggle("is-target", b === hub));
+    },
+
+    _moveToHub(kind, itemId, ghost) {
+      const st = this._state;
+      const sec = this._draft?.sections?.[st?.activeSection];
+      if (!st || !sec) return;
+      // A fatia se apaga sobre o botão
+      ghost?.removeAttribute("id");
+      ghost?.classList.add("is-landed");
+      setTimeout(() => ghost?.remove(), 200);
+
+      const stack = st.sectionStack || [];
+      let targetId = kind === "back" ? stack[stack.length - 1] || "main" : kind === "next" ? this._getNextSectionId(st.activeSection, this._draft) : null;
+      let target = this._draft.sections[targetId];
+      // Um submenu não pode guardar o atalho para ele mesmo
+      if (targetId && itemId === `page:${targetId}`) return this.render();
+      if (target && !target.items.includes(itemId) && target.items.length >= target.maxItems) {
+        if (target.maxItems >= 16) {
+          this.render();
+          return typeof showToast === "function" && showToast("Esse menu já está cheio.", "info");
+        }
+        target.maxItems += 1;
+      }
+      if (kind === "add") {
+        targetId = this._createSubmenu();
+        target = this._draft.sections[targetId];
+      }
+      if (!target) return this.render();
+      if (!target.items.includes(itemId)) target.items.push(itemId);
+      sec.items = sec.items.filter((id) => id !== itemId);
+      this.render();
+      const label = this._getEditablePages().find((p) => p.id === targetId)?.label || target.label || targetId;
+      if (typeof showToast === "function") showToast(`Ícone movido para ${label}.`, "success");
+    },
+
+    // Cria o submenu seguinte ao atual e devolve o id dele
+    _createSubmenu() {
       if (!this._allowAddSubmenu()) return;
       const st = this._state;
       const draft = this._draft;
@@ -532,7 +600,7 @@
         isCustomSubmenu: true
       };
       curSec.nextSectionId = newId;
-      this.enterSection(newId);
+      return newId;
     },
 
     enterSection(sectionId) {
@@ -688,74 +756,178 @@
       const ghost = document.createElement("div");
       ghost.id = "board-radial-editor-ghost";
       ghost.className = "radial-ed-ghost";
-      ghost.style.left = `${Math.round(clientX)}px`;
-      ghost.style.top = `${Math.round(clientY)}px`;
-      ghost.innerHTML = this._renderItemInner(itemObj);
+      ghost.innerHTML = `<svg viewBox="-112 -112 224 224" aria-hidden="true"><path/></svg><span>${this._renderItemInner(itemObj)}</span>`;
+      // A fatia tem a largura que o ícone terá no anel (um de fora abre mais um setor)
+      const sec = this._draft?.sections?.[this._state?.activeSection];
+      const count = sec ? Math.min(sec.maxItems, sec.items.length + (sec.items.includes(itemObj.id) ? 0 : 1)) : 8;
+      ghost.dataset.half = Math.PI / Math.max(3, count);
       document.body.appendChild(ghost);
+      this._moveGhost(ghost, clientX, clientY);
       return ghost;
     },
 
-    _computeDropInfo(clientX, clientY) {
+    // O ponteiro segura a fatia pelo ícone; ela gira para continuar virada para fora do anel
+    _moveGhost(ghost, clientX, clientY) {
+      const ring = document.getElementById("board-radial-editor-ring")?.getBoundingClientRect();
+      const dx = ring ? clientX - (ring.left + ring.width / 2) : 0, dy = ring ? clientY - (ring.top + ring.height / 2) : 0;
+      this._drawGhost(ghost, clientX, clientY, dx || dy ? Math.atan2(dy, dx) : -Math.PI / 2, Number(ghost.dataset.half));
+    },
+
+    // Bem longe do anel, soltar oculta o ícone (o mesmo que o botão direito → Ocultar)
+    _farFromRing(clientX, clientY) {
+      const r = document.getElementById("board-radial-editor-ring")?.getBoundingClientRect();
+      return !!r && Math.hypot(clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2)) > r.width / 2 + 56;
+    },
+
+    _drawGhost(ghost, clientX, clientY, angle, half) {
+      Object.assign(ghost, { at: { x: clientX, y: clientY, angle, half } });
+      const point = (r, a) => `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
+      const a = angle - half + 0.012, b = angle + half - 0.012;
+      ghost.querySelector("path").setAttribute("d", `M${point(47, a)}L${point(111, a)}A111 111 0 0 1 ${point(111, b)}L${point(47, b)}A47 47 0 0 0 ${point(47, a)}Z`);
+      const svg = ghost.querySelector("svg");
+      svg.style.left = `${(-112 - Math.cos(angle) * 78).toFixed(2)}px`;
+      svg.style.top = `${(-112 - Math.sin(angle) * 78).toFixed(2)}px`;
+      ghost.style.left = `${clientX.toFixed(2)}px`;
+      ghost.style.top = `${clientY.toFixed(2)}px`;
+    },
+
+    // Entrada: já com o anel refeito, a fatia desliza de onde foi solta até o lugar dela e se desfaz sobre ele
+    _landGhost(ghost, itemId) {
+      if (!ghost) return;
+      const ring = document.getElementById("board-radial-editor-ring");
+      const buttons = [...(ring?.querySelectorAll("[data-ed-ring-idx]") || [])];
+      const button = buttons.find((b) => b.dataset.edRingId === itemId);
+      if (!button || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return ghost.remove();
+      const r = ring.getBoundingClientRect();
+      const angle = Math.atan2(parseFloat(button.style.getPropertyValue("--ry")), parseFloat(button.style.getPropertyValue("--rx")));
+      const to = { x: r.left + r.width / 2 + Math.cos(angle) * 78, y: r.top + r.height / 2 + Math.sin(angle) * 78, angle, half: Math.min(Math.PI / buttons.length, Math.PI * 0.45) };
+      const from = ghost.at;
+      const turn = Math.atan2(Math.sin(to.angle - from.angle), Math.cos(to.angle - from.angle));
+      ghost.removeAttribute("id"); // um arrasto novo não mexe nesta, que está pousando
+      button.style.visibility = "hidden";
+      let start = 0, done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        button.style.visibility = "";
+        ghost.classList.add("is-landed");
+        setTimeout(() => ghost.remove(), 200);
+      };
+      const step = (now) => {
+        if (done) return;
+        start ||= now;
+        const t = Math.min(1, (now - start) / 260);
+        const k = 1 - Math.pow(1 - t, 3);
+        const mix = (a, b) => a + (b - a) * k;
+        this._drawGhost(ghost, mix(from.x, to.x), mix(from.y, to.y), from.angle + turn * k, mix(from.half, to.half));
+        if (t < 1) requestAnimationFrame(step);
+        else finish();
+      };
+      requestAnimationFrame(step);
+      setTimeout(finish, 600); // janela em segundo plano não roda a animação
+    },
+
+    // O alvo é o setor sob o ponteiro (do miolo até a borda), como o menu é desenhado.
+    // `inserting`: um ícone de fora abre mais um setor, então a divisão já conta com ele
+    _computeDropInfo(clientX, clientY, inserting = false) {
       const ringEl = document.getElementById("board-radial-editor-ring");
       if (!ringEl) return null;
       const r = ringEl.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const dist = Math.hypot(clientX - cx, clientY - cy);
-      if (dist > r.width / 2 + 34) return null;
+      const dx = clientX - (r.left + r.width / 2), dy = clientY - (r.top + r.height / 2);
+      const dist = Math.hypot(dx, dy);
+      // No miolo não há setor: soltar ali desiste
+      if (dist < 40 || dist > r.width / 2 + 34) return null;
 
-      const st = this._state;
-      const sec = this._draft?.sections?.[st?.activeSection];
+      const sec = this._draft?.sections?.[this._state?.activeSection];
       if (!sec) return null;
-
       const count = Math.min(sec.items.length, sec.maxItems);
-      let hoverIdx = -1;
-      let bestBtnDist = 28;
-      ringEl.querySelectorAll("[data-ed-ring-idx]").forEach(btn => {
-        const br = btn.getBoundingClientRect();
-        const bx = br.left + br.width / 2;
-        const by = br.top + br.height / 2;
-        const bd = Math.hypot(clientX - bx, clientY - by);
-        if (bd < bestBtnDist) {
-          bestBtnDist = bd;
-          hoverIdx = Number(btn.getAttribute("data-ed-ring-idx"));
-        }
-      });
-
-      const rawAng = Math.atan2(clientY - cy, clientX - cx);
-      let normAng = rawAng + Math.PI / 2;
-      while (normAng < 0) normAng += Math.PI * 2;
-      while (normAng >= Math.PI * 2) normAng -= Math.PI * 2;
-
-      const slotCount = Math.max(1, count);
-      const targetSlot = hoverIdx >= 0
-        ? hoverIdx
-        : Math.min(count, Math.round((normAng / (Math.PI * 2)) * slotCount) % Math.max(1, count + 1));
-
-      const previewAngle = hoverIdx >= 0
-        ? -Math.PI / 2 + hoverIdx * ((Math.PI * 2) / Math.max(1, count))
-        : rawAng;
-
-      return {
-        cx,
-        cy,
-        hoverIdx,
-        targetSlot,
-        previewX: Math.round(r.width / 2 + Math.cos(previewAngle) * 78),
-        previewY: Math.round(r.height / 2 + Math.sin(previewAngle) * 78)
-      };
+      const slots = Math.max(1, inserting && count < sec.maxItems ? count + 1 : count);
+      const step = (Math.PI * 2) / slots;
+      // O primeiro setor é centrado no topo; os outros seguem no sentido horário
+      const fromTop = (Math.atan2(dy, dx) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
+      const slot = Math.floor((fromTop + step / 2) / step) % slots;
+      return { targetSlot: slot, hoverIdx: slot < count ? slot : -1, angle: -Math.PI / 2 + slot * step, half: Math.min(step / 2, Math.PI * 0.45) };
     },
 
-    _updateDropDot(info) {
-      const dot = document.getElementById("board-radial-editor-drop-dot");
-      if (!dot) return;
-      if (!info) {
-        dot.classList.add("hidden");
-        return;
-      }
-      dot.style.left = `${info.previewX}px`;
-      dot.style.top = `${info.previewY}px`;
-      dot.classList.remove("hidden");
+    // Prévia ao vivo do arrasto: o anel se refaz sem o ícone que está no mouse e, perto de um setor,
+    // abre ali o lugar onde ele vai cair. Devolve { show(info), stop() }
+    _startLive(itemObj) {
+      const ring = document.getElementById("board-radial-editor-ring");
+      const sec = this._draft?.sections?.[this._state?.activeSection];
+      const svg = ring?.querySelector(".radial-ed-drop");
+      if (!sec || !svg) return { show() {}, stop() {} };
+      const buttons = [...ring.querySelectorAll("[data-ed-ring-idx]")];
+      const source = buttons.find((b) => b.dataset.edRingId === itemObj.id);
+      const full = !source && buttons.length >= sec.maxItems;
+      const slice = () => svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+      const place = (el, angle, half) => ({ el, path: slice(), angle, half, to: angle, toHalf: half });
+      const others = buttons.filter((b) => b !== source).map((b) => place(b,
+        Math.atan2(parseFloat(b.style.getPropertyValue("--ry")), parseFloat(b.style.getPropertyValue("--rx"))),
+        Math.min(Math.PI / buttons.length, Math.PI * 0.45)));
+      if (source) source.style.display = "none";
+
+      // O lugar de destino: o próprio ícone, apagado, no setor tracejado
+      const ghost = document.createElement("div");
+      ghost.className = "pdf-radial-item radial-ed-ring-item radial-ed-preview";
+      ghost.innerHTML = this._renderItemInner(itemObj);
+      ghost.hidden = true;
+      ring.appendChild(ghost);
+      const slot = place(ghost, 0, 0);
+      slot.path.setAttribute("class", "radial-ed-drop-slot");
+      others.forEach((o) => o.path.setAttribute("class", "radial-slice"));
+      ring.classList.add("is-dragging");
+
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      let frame = 0, shown = false;
+      const point = (r, a) => `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
+      const draw = (n) => {
+        const a = n.angle - n.half + 0.012, b = n.angle + n.half - 0.012;
+        const large = b - a > Math.PI ? 1 : 0;
+        n.path.setAttribute("d", `M${point(47, a)}L${point(111, a)}A111 111 0 ${large} 1 ${point(111, b)}L${point(47, b)}A47 47 0 ${large} 0 ${point(47, a)}Z`);
+        n.el.style.setProperty("--rx", `${(Math.cos(n.angle) * 78).toFixed(2)}px`);
+        n.el.style.setProperty("--ry", `${(Math.sin(n.angle) * 78).toFixed(2)}px`);
+      };
+      // Cada quadro anda uma fração do que falta, sempre pelo caminho mais curto do círculo
+      const tick = () => {
+        let moving = false;
+        for (const n of shown ? [...others, slot] : others) {
+          const turn = Math.atan2(Math.sin(n.to - n.angle), Math.cos(n.to - n.angle));
+          const grow = n.toHalf - n.half;
+          const k = still || (Math.abs(turn) < 0.004 && Math.abs(grow) < 0.004) ? 1 : 0.24;
+          n.angle += turn * k;
+          n.half += grow * k;
+          if (k < 1) moving = true;
+          draw(n);
+        }
+        frame = moving ? requestAnimationFrame(tick) : 0;
+      };
+
+      const show = (info) => {
+        const gap = info && !full ? info.targetSlot : null;
+        const list = [...others];
+        if (gap !== null) list.splice(gap, 0, slot);
+        const step = (Math.PI * 2) / Math.max(1, list.length);
+        list.forEach((n, i) => {
+          n.to = -Math.PI / 2 + i * step;
+          n.toHalf = Math.min(step / 2, Math.PI * 0.45);
+        });
+        // Menu cheio: o ícone novo entra no lugar do que está sob o mouse
+        const replaced = info && full ? others[info.hoverIdx] : null;
+        others.forEach((n) => n.el.classList.toggle("radial-ed-replaced", n === replaced));
+        const visible = gap !== null || !!replaced;
+        if (visible) {
+          const at = replaced || slot;
+          // Aparecendo agora, o lugar já nasce no setor certo em vez de voar até lá
+          if (!shown || replaced) Object.assign(slot, { angle: at.to, half: at.toHalf, to: at.to, toHalf: at.toHalf });
+          if (replaced) draw(slot);
+        }
+        shown = visible;
+        ghost.hidden = !visible;
+        slot.path.style.display = visible ? "" : "none";
+        if (!frame) frame = requestAnimationFrame(tick);
+      };
+      show(null);
+      return { show, stop: () => cancelAnimationFrame(frame) };
     },
 
     onSidebarPointerDown(e, itemId, hasChildren) {
@@ -771,26 +943,26 @@
       const startY = e.clientY;
       let dragging = false;
       let ghost = null;
+      let live = null;
+      const inserting = () => !this._draft?.sections?.[this._state?.activeSection]?.items.includes(itemId);
 
       const onMove = (ev) => {
         if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
           dragging = true;
           ghost = this._spawnGhost(itemObj, ev.clientX, ev.clientY);
+          live = this._startLive(itemObj);
         }
         if (!dragging) return;
-        if (ghost) {
-          ghost.style.left = `${Math.round(ev.clientX)}px`;
-          ghost.style.top = `${Math.round(ev.clientY)}px`;
-        }
-        this._updateDropDot(this._computeDropInfo(ev.clientX, ev.clientY));
+        if (ghost) this._moveGhost(ghost, ev.clientX, ev.clientY);
+        live.show(this._computeDropInfo(ev.clientX, ev.clientY, inserting()));
+        this._markHub(ev.clientX, ev.clientY);
       };
 
       const onUp = (ev) => {
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
-        ghost?.remove();
-        this._updateDropDot(null);
+        live?.stop();
 
         if (!dragging) {
           if (hasChildren) {
@@ -799,9 +971,13 @@
           return;
         }
 
-        const drop = this._computeDropInfo(ev.clientX, ev.clientY);
-        if (!drop) return;
-        this._dropSidebarItemIntoRing(itemId, drop);
+        const hub = ev.type === "pointerup" && this._hubAt(ev.clientX, ev.clientY);
+        if (hub) return this._moveToHub(hub.dataset.edHub, itemId, ghost);
+        const drop = ev.type === "pointerup" && this._computeDropInfo(ev.clientX, ev.clientY, inserting());
+        // Soltou fora: o anel volta como era
+        if (drop) this._dropSidebarItemIntoRing(itemId, drop);
+        else this.render();
+        this._landGhost(ghost, itemId);
       };
 
       window.addEventListener("pointermove", onMove);
@@ -836,9 +1012,46 @@
         return;
       }
 
+      this.render();
       if (typeof showToast === "function") {
         showToast(`Limite máximo de ${sec.maxItems} ícones atingido nesta seção.`, "info");
       }
+    },
+
+    // O setor inteiro pega o ícone dele, igual ao menu de verdade: os botões em si não recebem o ponteiro
+    // (eles se sobrepõem e se erguem no destaque, e o clique caía no vizinho ou em nada)
+    _ringIndexAt(e) {
+      if (e.target.closest?.(".pdf-radial-hub")) return -1;
+      const ringEl = document.getElementById("board-radial-editor-ring");
+      const count = ringEl?.querySelectorAll("[data-ed-ring-idx]").length;
+      if (!count) return -1;
+      const r = ringEl.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const dist = Math.hypot(dx, dy);
+      if (dist < 47 || dist > 122) return -1;
+      const step = (Math.PI * 2) / count;
+      const fromTop = (Math.atan2(dy, dx) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
+      return Math.floor((fromTop + step / 2) / step) % count;
+    },
+
+    onRingPress(e) {
+      const idx = this._ringIndexAt(e);
+      if (idx >= 0) this.onRingPointerDown(e, idx);
+    },
+
+    onRingContext(e) {
+      const idx = this._ringIndexAt(e);
+      if (idx >= 0) this.openItemContextMenu(e, idx);
+      else e.preventDefault();
+    },
+
+    // A dica e o cursor são os do setor sob o ponteiro
+    onRingHover(e) {
+      const ringEl = e.currentTarget;
+      const idx = this._ringIndexAt(e);
+      const title = idx >= 0 ? ringEl.querySelector(`[data-ed-ring-idx="${idx}"]`).title : "";
+      if (ringEl.title !== title) ringEl.title = title;
+      ringEl.style.cursor = idx >= 0 ? "grab" : "";
     },
 
     onRingPointerDown(e, fromIdx) {
@@ -860,30 +1073,26 @@
       const startY = e.clientY;
       let dragging = false;
       let ghost = null;
+      let live = null;
 
       const onMove = (ev) => {
         if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
           dragging = true;
           ghost = this._spawnGhost(itemObj, ev.clientX, ev.clientY);
-          const srcBtn = document.querySelector(`#board-radial-editor-ring [data-ed-ring-idx="${fromIdx}"]`);
-          if (srcBtn) srcBtn.style.opacity = "0.28";
+          live = this._startLive(itemObj);
         }
         if (!dragging) return;
-        if (ghost) {
-          ghost.style.left = `${Math.round(ev.clientX)}px`;
-          ghost.style.top = `${Math.round(ev.clientY)}px`;
-        }
-        this._updateDropDot(this._computeDropInfo(ev.clientX, ev.clientY));
+        if (ghost) this._moveGhost(ghost, ev.clientX, ev.clientY);
+        ghost?.classList.toggle("is-removing", this._farFromRing(ev.clientX, ev.clientY));
+        live.show(this._computeDropInfo(ev.clientX, ev.clientY));
+        this._markHub(ev.clientX, ev.clientY);
       };
 
       const onUp = (ev) => {
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
-        ghost?.remove();
-        this._updateDropDot(null);
-        const srcBtn = document.querySelector(`#board-radial-editor-ring [data-ed-ring-idx="${fromIdx}"]`);
-        if (srcBtn) srcBtn.style.opacity = "";
+        live?.stop();
 
         if (!dragging) {
           if (itemId.startsWith("page:")) {
@@ -894,15 +1103,23 @@
           }
           return;
         }
-        const drop = this._computeDropInfo(ev.clientX, ev.clientY);
-        if (!drop) return;
-
-        const toIdx = drop.hoverIdx >= 0 ? drop.hoverIdx : Math.min(sec.items.length - 1, drop.targetSlot);
-        if (toIdx !== fromIdx && toIdx >= 0 && toIdx < sec.items.length) {
+        const hub = ev.type === "pointerup" && this._hubAt(ev.clientX, ev.clientY);
+        if (hub) return this._moveToHub(hub.dataset.edHub, itemId, ghost);
+        if (ev.type === "pointerup" && this._farFromRing(ev.clientX, ev.clientY)) {
+          // A fatia vermelha se apaga onde foi solta
+          ghost?.removeAttribute("id");
+          ghost?.classList.add("is-landed");
+          setTimeout(() => ghost?.remove(), 200);
+          return this.hideItem(fromIdx);
+        }
+        const drop = ev.type === "pointerup" && this._computeDropInfo(ev.clientX, ev.clientY);
+        const toIdx = drop ? Math.min(sec.items.length - 1, drop.targetSlot) : -1;
+        if (toIdx >= 0 && toIdx !== fromIdx) {
           const [moved] = sec.items.splice(fromIdx, 1);
           sec.items.splice(toIdx, 0, moved);
-          this.render();
         }
+        this.render();
+        this._landGhost(ghost, itemId);
       };
 
       window.addEventListener("pointermove", onMove);
@@ -923,7 +1140,9 @@
       menu.id = "board-radial-editor-item-ctx";
       menu.setAttribute("onpointerdown", "event.stopPropagation()");
       const left = Math.max(8, Math.min(window.innerWidth - 160, Math.round(e.clientX)));
-      const top = Math.max(8, Math.min(window.innerHeight - 60, Math.round(e.clientY)));
+      const top = Math.max(8, Math.min(window.innerHeight - 130, Math.round(e.clientY)));
+      const itemId = sec.items[idx];
+      const shortcut = this._draft.shortcuts[itemId];
       menu.style.left = `${left}px`;
       menu.style.top = `${top}px`;
       menu.className = "radial-ed-ctx-menu";
@@ -934,11 +1153,20 @@
           </svg>
           <span>Ocultar</span>
         </button>
+        <button type="button" onclick="RadialMenuEditor.captureShortcut(${idx})" class="radial-ed-ctx-btn">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>
+          <span>${shortcut ? `Trocar atalho (${esc(shortcut)})` : "Inserir atalho"}</span>
+        </button>
+        ${shortcut ? `<button type="button" onclick="RadialMenuEditor.removeShortcut(${idx})" class="radial-ed-ctx-btn">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          <span>Remover atalho</span>
+        </button>` : ""}
       `;
       document.body.appendChild(menu);
 
       const onOut = (ev) => {
         if (!ev.target.closest("#board-radial-editor-item-ctx")) {
+          this._stopCapture();
           document.getElementById("board-radial-editor-item-ctx")?.remove();
           window.removeEventListener("pointerdown", onOut, true);
         }
@@ -951,7 +1179,53 @@
       const st = this._state;
       const sec = this._draft?.sections?.[st?.activeSection];
       if (!st || !sec || idx < 0 || idx >= sec.items.length) return;
-      sec.items.splice(idx, 1);
+      const [itemId] = sec.items.splice(idx, 1);
+      // Item que saiu de todos os menus não fica com atalho escondido
+      if (!Object.values(this._draft.sections).some((s) => s.items.includes(itemId))) delete this._draft.shortcuts[itemId];
+      this.render();
+    },
+
+    // O menu do item passa a esperar a combinação; Esc ou um clique fora desiste
+    captureShortcut(idx) {
+      const menu = document.getElementById("board-radial-editor-item-ctx");
+      const itemId = this._draft?.sections?.[this._state?.activeSection]?.items[idx];
+      if (!menu || !itemId) return;
+      this._stopCapture();
+      menu.innerHTML = `<div class="radial-ed-capture" role="status"><b>Pressione o atalho</b><span>Ex.: H, Shift+H, Ctrl+H · Esc cancela</span></div>`;
+      menu.style.left = `${Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, parseFloat(menu.style.left)))}px`;
+      const onKey = (e) => {
+        if (!menu.isConnected) return this._stopCapture();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const keys = window.RadialShortcuts?.combo(e);
+        if (!keys) return;
+        this._stopCapture();
+        menu.remove();
+        if (e.key === "Escape") return;
+        // Um atalho vale para um item só
+        const taken = Object.keys(this._draft.shortcuts).find((id) => id !== itemId && this._draft.shortcuts[id] === keys);
+        if (taken) delete this._draft.shortcuts[taken];
+        this._draft.shortcuts[itemId] = keys;
+        this.render();
+        if (typeof showToast === "function") {
+          const name = taken && (this._getCatalogMap().get(taken)?.label || taken);
+          showToast(taken ? `${keys} saiu de "${name}" e veio para este item. Salve o menu.` : `Atalho ${keys} definido. Salve o menu.`, "info");
+        }
+      };
+      window.addEventListener("keydown", onKey, true);
+      this._capture = onKey;
+    },
+
+    _stopCapture() {
+      if (this._capture) window.removeEventListener("keydown", this._capture, true);
+      this._capture = null;
+    },
+
+    removeShortcut(idx) {
+      document.getElementById("board-radial-editor-item-ctx")?.remove();
+      const itemId = this._draft?.sections?.[this._state?.activeSection]?.items[idx];
+      if (!itemId) return;
+      delete this._draft.shortcuts[itemId];
       this.render();
     }
   };

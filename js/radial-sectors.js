@@ -107,6 +107,7 @@
       }
     }
     for (const menu of touched) {
+      window.RadialShortcuts?.label(menu);
       if (menu.querySelector(".radial-fx")) update(menu);
       else decorate(menu);
     }
@@ -114,7 +115,8 @@
 
   // 3D e SPICE só destacavam com o mouse em cima do botão; aqui o setor inteiro vale
   let current = null;
-  const fire = (btn, types) => types.forEach((type) => btn.dispatchEvent(new MouseEvent(type)));
+  // Os eventos repassados levam as teclas apertadas: é por elas que um botão troca de variante
+  const fire = (btn, types, from) => types.forEach((type) => btn.dispatchEvent(new MouseEvent(type, { shiftKey: from.shiftKey, ctrlKey: from.ctrlKey, altKey: from.altKey })));
   document.addEventListener("pointermove", (e) => {
     const menu = e.target.closest?.("#m3d-context-menu, .spice-radial-menu");
     if (!menu?._radial) { current = null; return; }
@@ -126,9 +128,9 @@
       ? menu._radial.list.find((s) => !s.btn.disabled && Math.abs(turn(angle - s.angle)) <= s.half)?.btn || null
       : null;
     if (hit === current && (!hit || hit.dataset.hovered === "true")) return;
-    if (current && current !== hit) fire(current, ["pointerleave"]);
+    if (current && current !== hit) fire(current, ["pointerleave"], e);
     current = hit;
-    if (hit) fire(hit, ["mouseenter", "pointerenter"]);
+    if (hit) fire(hit, ["mouseenter", "pointerenter"], e);
   }, true);
 
   // Na prévia do editor não há código de destaque: o setor sob o mouse acende
@@ -157,4 +159,212 @@
     btn.dispatchEvent(new PointerEvent("pointerdown", e));
     addEventListener("pointerup", () => btn.click(), { once: true });
   }, true);
+})();
+
+/* Atalhos de teclado para os itens dos menus circulares. Cada módulo guarda os seus junto do próprio menu
+   (campo `shortcuts`: id do item → "Ctrl+H") e registra em window.RadialShortcutRunners como executá-los:
+   { active(): o módulo está na tela, run(id, x, y): faz o que o ícone faria, com o mouse em x,y }. */
+(() => {
+  const STORES = {
+    board: { key: "paperdash-radial-menu-config", menu: "#board-context-menu" },
+    spice: { key: "paperdash-spice-radial-menu-config-v2", menu: ".spice-radial-menu" },
+    m3d: { key: "paperdash-m3d-radial-menu", menu: "#m3d-context-menu" },
+  };
+  const read = (name) => {
+    try { return JSON.parse(localStorage.getItem(STORES[name].key))?.shortcuts || {}; } catch (_) { return {}; }
+  };
+
+  // A tecla apertada como texto: "H", "Shift+H", "Ctrl+Alt+2". Só modificadoras não formam atalho
+  const combo = (e) => {
+    if (["Control", "Shift", "Alt", "Meta", "AltGraph", "CapsLock", "Dead", "Unidentified"].includes(e.key)) return null;
+    const code = /^(?:Key|Digit|Numpad)([A-Z0-9])$/.exec(e.code || "")?.[1];
+    const key = code || (e.key === " " ? "Espaço" : e.key.length === 1 ? e.key.toUpperCase() : e.key);
+    return [(e.ctrlKey || e.metaKey) && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", key].filter(Boolean).join("+");
+  };
+
+  const NS = "http://www.w3.org/2000/svg";
+  const RIM = 111; // raio da borda de fora do menu, onde o atalho fica
+  const node = (name, attrs, parent) => {
+    const el = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    parent.appendChild(el);
+    return el;
+  };
+
+  // Escreve o atalho na borda do setor, acompanhando a curva do menu (no menu aberto e na prévia do editor).
+  // Só redesenha quando algo muda: quem observa o menu chama de novo a cada alteração nele
+  function label(menu) {
+    const editor = menu.id === "board-radial-editor-ring";
+    const name = !editor && Object.keys(STORES).find((n) => menu.matches(STORES[n].menu));
+    if (!editor && !name) return;
+    const map = editor ? window.RadialMenuEditor?._draft?.shortcuts || {} : read(name);
+    const angle = (btn) => Math.atan2(parseFloat(btn.style.getPropertyValue("--ry")), parseFloat(btn.style.getPropertyValue("--rx")));
+    const items = [...menu.querySelectorAll(".pdf-radial-item:not(.m3d-radial-ghost)")]
+      .map((btn) => ({ btn, angle: angle(btn), text: map[btn.dataset.itemId || btn.dataset.edRingId] || "" }));
+    const tagged = items.filter((i) => i.text && Number.isFinite(i.angle));
+    let svg = menu.querySelector(":scope > .radial-keys");
+    if (!tagged.length) return svg?.remove();
+    if (!svg) svg = node("svg", { class: "radial-keys", viewBox: "-112 -112 224 224", "aria-hidden": "true" }, menu);
+    const sig = JSON.stringify(tagged.map((i) => [i.angle.toFixed(3), i.text]));
+    if (svg.dataset.sig !== sig) {
+      svg.dataset.sig = sig;
+      svg.replaceChildren();
+      const uid = `radial-key-${menu.id || "spice"}`;
+      tagged.forEach((item, n) => {
+        const g = node("g", { class: "radial-key" }, svg);
+        g.style.setProperty("--lx", `${(Math.cos(item.angle) * 9).toFixed(2)}px`);
+        g.style.setProperty("--ly", `${(Math.sin(item.angle) * 9).toFixed(2)}px`);
+        const band = node("path", { class: "radial-key-band" }, g);
+        const track = node("path", { id: `${uid}-${n}`, fill: "none" }, g);
+        const text = node("text", { dy: "0.35em", "text-anchor": "middle" }, g);
+        const path = node("textPath", { href: `#${uid}-${n}`, startOffset: "50%" }, text);
+        path.textContent = item.text;
+        const length = text.getComputedTextLength() || item.text.length * 5.2;
+        // Embaixo o arco corre no sentido contrário, para o texto não ficar de cabeça para baixo
+        const flip = Math.sin(item.angle) > 0.2;
+        const arc = (half) => {
+          const at = (a) => `${(Math.cos(a) * RIM).toFixed(2)} ${(Math.sin(a) * RIM).toFixed(2)}`;
+          const side = flip ? -half : half;
+          return `M${at(item.angle - side)}A${RIM} ${RIM} 0 0 ${flip ? 0 : 1} ${at(item.angle + side)}`;
+        };
+        track.setAttribute("d", arc((length / 2 + 4) / RIM));
+        band.setAttribute("d", arc(Math.max(2, length / 2 - 1) / RIM));
+      });
+    }
+    // O atalho sobe junto com o setor destacado
+    tagged.forEach((item, n) => svg.children[n].classList.toggle("is-on", item.btn.dataset.hovered === "true" && !item.btn.disabled));
+  }
+
+  let pointer = { x: -1, y: -1 };
+  addEventListener("pointermove", (e) => { pointer = { x: e.clientX, y: e.clientY }; }, true);
+
+  addEventListener("keydown", (e) => {
+    if (e.repeat || document.getElementById("board-radial-editor-backdrop")) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable='true']")) return;
+    const confirming = document.getElementById("confirm-modal");
+    if (confirming && !confirming.classList.contains("hidden")) return;
+    const keys = combo(e);
+    if (!keys) return;
+    for (const [name, runner] of Object.entries(window.RadialShortcutRunners || {})) {
+      if (!runner.active()) continue;
+      const id = Object.entries(read(name)).find(([, value]) => value === keys)?.[0];
+      if (!id) continue;
+      // O atalho escolhido pela pessoa vale mais que o do módulo
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      runner.run(id, pointer.x, pointer.y);
+      return;
+    }
+  }, true);
+
+  // Ponto do mouse dentro da área do módulo; fora dela, o centro
+  const within = (area, x, y) => {
+    const r = area.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? { x, y } : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+
+  window.RadialShortcuts = { combo, label, within, read };
+})();
+
+/* Janela do botão "?" da Lousa e do SPICE: os atalhos criados no menu circular e os fixos do módulo */
+(() => {
+  // Atalhos fixos: ao criar ou mudar um no código, atualize aqui
+  const MODULES = {
+    board: { title: "Atalhos da Lousa", sections: [
+      ["Ferramentas", [
+        ["V", "Selecionar"],
+        ["A", "Seta"],
+        ["P", "Desenho livre"],
+        ["Shift (segurar)", "Selecionar, até soltar a tecla"],
+      ]],
+      ["Navegação", [
+        ["Espaço+arrastar", "Mover a lousa"],
+        ["Botão do meio ou direito + arrastar", "Mover a lousa"],
+        ["Clique duplo, segurar e arrastar", "Mover a lousa"],
+        ["Roda do mouse", "Aproximar e afastar"],
+      ]],
+      ["Edição", [
+        ["Ctrl+Z", "Desfazer"],
+        ["Ctrl+Y · Ctrl+Shift+Z", "Refazer"],
+        ["Ctrl+C · Ctrl+V", "Copiar e colar (Ctrl+V também cola imagens)"],
+        ["Ctrl+G · Ctrl+Shift+G", "Agrupar e desagrupar"],
+        ["Shift+clique", "Somar ou tirar da seleção"],
+        ["Delete · Backspace", "Apagar o selecionado"],
+        ["Ctrl+Enter", "Executar o fluxo C/C++ selecionado; no editor de um bloco, confirmar o texto"],
+        ["Esc", "Fechar o menu ou a janela aberta, ou sair do editor"],
+      ]],
+      ["Desenho CAD", [
+        ["F8", "Ligar ou desligar o modo Ortho (90°)"],
+        ["Shift", "Travar o ângulo enquanto desenha"],
+        ["Números · Tab", "Digitar a medida e alternar entre os campos"],
+        ["Enter", "Confirmar a medida ou terminar a polilinha"],
+        ["C", "Fechar a polilinha"],
+        ["Esc", "Cancelar o traço"],
+      ]],
+    ] },
+    spice: { title: "Atalhos do SPICE Studio", sections: [
+      ["Esquemático", [
+        ["W", "Desenhar fio (de novo, volta a selecionar)"],
+        ["R", "Girar o selecionado (ou o componente sendo arrastado)"],
+        ["H", "Espelhar o selecionado"],
+        ["Delete · Backspace", "Apagar o selecionado"],
+        ["Ctrl+Z", "Desfazer"],
+        ["Ctrl+Y · Ctrl+Shift+Z", "Refazer"],
+        ["Ctrl+C · Ctrl+V", "Copiar e colar"],
+        ["Shift+clique", "Somar ou tirar da seleção"],
+        ["Clique duplo", "Editar o componente"],
+        ["Esc", "Fechar menus e voltar a selecionar"],
+      ]],
+      ["Navegação", [
+        ["Espaço+arrastar", "Mover o esquemático"],
+        ["Botão do meio ou direito + arrastar", "Mover o esquemático"],
+        ["Roda do mouse", "Aproximar e afastar"],
+        ["Shift+roda", "Mover o esquemático"],
+      ]],
+      ["Netlist", [["Ctrl+Enter", "Simular (no editor de netlist)"]]],
+    ] },
+  };
+
+  let panel = null, anchor = null;
+
+  function close() {
+    panel?.remove();
+    anchor?.setAttribute("aria-expanded", "false");
+    panel = anchor = null;
+  }
+
+  // Abre ou fecha a janela do módulo logo abaixo do botão
+  function toggle(name, button) {
+    const open = anchor !== button;
+    close();
+    if (!open) return;
+    const { title, sections } = MODULES[name];
+    const runner = window.RadialShortcutRunners?.[name];
+    const mine = Object.entries(window.RadialShortcuts.read(name)).map(([id, keys]) => [keys, runner?.describe?.(id) || id]);
+    const list = (rows) => `<dl>${rows.map(([keys, text]) => `<dt><kbd>${escapeHtml(keys)}</kbd></dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>`;
+    panel = document.createElement("div");
+    panel.className = "keys-help";
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", title);
+    panel.innerHTML = `<h4>Seus atalhos do menu circular</h4>
+      ${mine.length ? list(mine) : "<p>Nenhum ainda. Em Configurações → Editar o menu circular, clique com o botão direito num ícone e escolha Inserir atalho.</p>"}
+      ${sections.map(([heading, rows]) => `<h4>${heading}</h4>${list(rows)}`).join("")}`;
+    panel.addEventListener("wheel", (e) => e.stopPropagation());
+    panel.addEventListener("pointerdown", (e) => e.stopPropagation());
+    (document.fullscreenElement || document.body).appendChild(panel);
+    anchor = button;
+    anchor.setAttribute("aria-expanded", "true");
+    const r = button.getBoundingClientRect();
+    panel.style.top = `${Math.round(r.bottom + 6)}px`;
+    panel.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - panel.offsetWidth - 8, r.right - panel.offsetWidth)))}px`;
+    panel.style.maxHeight = `${Math.round(Math.min(520, window.innerHeight - r.bottom - 16))}px`;
+  }
+
+  addEventListener("pointerdown", (e) => {
+    if (panel && !panel.contains(e.target) && !anchor.contains(e.target)) close();
+  }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, true);
+  addEventListener("resize", close);
+
+  window.ShortcutsHelp = { toggle, close };
 })();

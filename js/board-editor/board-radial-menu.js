@@ -1064,3 +1064,40 @@ Object.assign(BoardEditor, {
     `;
   }
 });
+
+// Atalhos do menu circular na Lousa: o mesmo que escolher o ícone, com o elemento caindo onde o mouse está
+(window.RadialShortcutRunners ||= {}).board = {
+  active: () => APP.activeTab === "board" && !!BoardEditor.board && !!document.getElementById("board-viewport")?.offsetParent,
+  describe(id) {
+    const label = BoardEditor.getRadialItemCatalogMap().get(id)?.label;
+    return label && (id.startsWith("page:") ? `Abrir o submenu "${label}"` : label);
+  },
+  run(id, x, y) {
+    const editor = BoardEditor;
+    const at = window.RadialShortcuts.within(document.getElementById("board-viewport"), x, y);
+    const item = editor.getRadialItemCatalogMap().get(id);
+    if (!item) return;
+    editor.closeRadialMenu();
+    if (item.dragShape) {
+      const def = editor.getPaletteShapeDef(item.dragShape);
+      if (!def) return;
+      editor.pushHistory();
+      const before = new Set([...editor.board.nodes, ...editor.board.arrows].map((i) => i.id));
+      editor.addPaletteElement(item.dragShape, def, editor.screenToWorld(at.x, at.y));
+      editor.activeTool = "select";
+      editor.scheduleSave();
+      editor.renderNodesAndSvg();
+      editor.updateToolbarUI();
+      editor.popInNewElements(before);
+    } else if (id === "shape-action:image") {
+      editor.triggerImageUpload(editor.screenToWorld(at.x, at.y));
+    } else if (id.startsWith("page:")) {
+      editor.openRadialMenuAt(at.x, at.y);
+      editor.handleRadialItemClick(id);
+    } else {
+      editor.handleRadialItemClick(id);
+      if (!editor.radialOpened) editor.contextMenuPage = "main";
+      editor.updateToolbarUI();
+    }
+  },
+};

@@ -48,6 +48,8 @@
     return canvas.toDataURL();
   }
 
+  const COTAS = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6v12M20 6v12M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/></svg>`;
+
   Object.assign(window.Model3DStudio, {
     thumbs: new Map(),
     drawSolid,
@@ -120,6 +122,10 @@
       this.moveToFolder([...this.model.features.filter((f) => f.folder === id).map((f) => f.id), ...Object.keys(this.model.images || {}).filter((key) => this.model.images[key].folder === id)], null);
     },
 
+    toggleCotas(id) {
+      this.change((list) => { const f = list.find((i) => i.id === id); if (f) f.hideCotas = !f.hideCotas; });
+    },
+
     toggleShown(id) {
       const folder = this.folders().find((f) => f.id === id);
       if (folder) {
@@ -162,6 +168,7 @@
       const row = (f, inside) => `
         <div class="m3d-row${inside ? " inside" : ""}${this.selection.includes(f.id) ? " on" : ""}" data-item="${f.id}" draggable="${this.renaming !== f.id}">
           ${label(f.id, f.hole ? `${f.name} (furo)` : f.name, `data-pick="${f.id}"`, this.thumbHTML(f))}
+          ${this.hasCotas(f) ? `<button type="button" class="m3d-eye m3d-cotas-eye${f.hideCotas ? " off" : ""}" data-cotas="${f.id}" title="${f.hideCotas ? "Mostrar cotas" : "Ocultar cotas"}" aria-label="${f.hideCotas ? "Mostrar cotas" : "Ocultar cotas"}" aria-pressed="${!f.hideCotas}">${COTAS}</button>` : ""}
           ${eye(f.id, f.visible !== false)}
         </div>${f.children ? this.historyRows(f.children, [f.id]) : ""}`;
       // Imagens de referência colocadas neste modelo (as ocultas também, para voltar a mostrar)
@@ -390,6 +397,7 @@
         ["rename", "Renomear", "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"],
         ["folder", "Mover para pasta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 14h6M12 11v6"],
         ["show", f.visible === false ? "Mostrar" : "Ocultar", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
+        ...(this.hasCotas(f) ? [["cotas", f.hideCotas ? "Mostrar cotas" : "Ocultar cotas", "M4 6v12M20 6v12M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"]] : []),
         ["remove", "Excluir", "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"],
       ], (action) => {
         if (action === "tune") this.editRefine([id]);
@@ -398,6 +406,7 @@
         else if (action === "rename") this.startRename(id);
         else if (action === "folder") this.openMoveMenu(x, y);
         else if (action === "show") this.toggleShown(id);
+        else if (action === "cotas") this.toggleCotas(id);
         else if (this.solidChoice(action, x, y, (type, options) => this.solidFromSaved(id, type, options))) return;
         else this.removeSelected();
       });

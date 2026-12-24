@@ -4,7 +4,7 @@
 // - versões do arquivo: retratos do modelo com número e descrição, para abrir ou restaurar.
 (() => {
   const LISTS = ["features", "joints"];
-  const LOOK = ["visible", "folder"]; // mostrar e organizar não são passos da peça
+  const LOOK = ["visible", "folder", "hideCotas"]; // mostrar e organizar não são passos da peça
   const BRANCHING = "paperdash-m3d-branching"; // "off" volta a inserir na linha única
   const LIMIT = 400; // passos guardados; os mais antigos viram o ponto de partida
   const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -309,35 +309,36 @@
       const question = only ? "Excluir o Ramo 1 e todos os passos? O desenho começa do zero."
         : current ? `Excluir o ${branch.name}, que está em uso, e os passos só dele?`
           : `Excluir o ${branch.name} e os passos só dele?`;
-      if (!confirm(question)) return;
-      // O desenho muda: o que havia fica também guardado como versão
-      if (current) this.saveVersion(only ? "Antes de excluir o histórico" : `Antes de excluir o ${branch.name}`, true);
-      this.undoStack.push(JSON.stringify([this.model.features, this.model.joints || [], this.lineRef()]));
-      this.redoStack = [];
-      if (only) {
-        Object.assign(line, { base: { features: [], joints: [] }, steps: [], marker: 0, look: {}, stash: {} });
-        Object.assign(this.model, { features: [], joints: [] });
-        this.childPath = null;
-        this.selection = [];
-      } else {
-        const others = line.branches.filter((r) => r.id !== id);
-        if (current) {
-          const [next] = [...others].sort((a, b) => shared(b.ids, branch.ids) - shared(a.ids, branch.ids) || b.n - a.n);
-          this.useBranch(next.id);
-          this.showStep(line.steps.length);
+      window.Model3DFiles.confirm(question, () => {
+        // O desenho muda: o que havia fica também guardado como versão
+        if (current) this.saveVersion(only ? "Antes de excluir o histórico" : `Antes de excluir o ${branch.name}`, true);
+        this.undoStack.push(JSON.stringify([this.model.features, this.model.joints || [], this.lineRef()]));
+        this.redoStack = [];
+        if (only) {
+          Object.assign(line, { base: { features: [], joints: [] }, steps: [], marker: 0, look: {}, stash: {} });
+          Object.assign(this.model, { features: [], joints: [] });
+          this.childPath = null;
+          this.selection = [];
+        } else {
+          const others = line.branches.filter((r) => r.id !== id);
+          if (current) {
+            const [next] = [...others].sort((a, b) => shared(b.ids, branch.ids) - shared(a.ids, branch.ids) || b.n - a.n);
+            this.useBranch(next.id);
+            this.showStep(line.steps.length);
+          }
+          line.branches = others;
+          if (others.length < 2) { line.branches = []; delete line.branch; }
+          this.tidyStash();
         }
-        line.branches = others;
-        if (others.length < 2) { line.branches = []; delete line.branch; }
-        this.tidyStash();
-      }
-      this.save();
-      this.refresh();
+        this.save();
+        this.refresh();
+      });
     },
 
     showStep(next) {
       const line = this.model.timeline;
       // Guarda o que está oculto e em pasta, para a peça voltar igual quando a linha avançar
-      for (const f of this.model.features) line.look[f.id] = { visible: f.visible, folder: f.folder };
+      for (const f of this.model.features) line.look[f.id] = { visible: f.visible, folder: f.folder, hideCotas: f.hideCotas };
       const state = this.replay(next);
       for (const f of state.features) Object.assign(f, line.look[f.id]);
       line.marker = next;
@@ -551,6 +552,20 @@
       this.openModel(copy.model_id);
     },
 
+    // Apaga só o retrato guardado; o modelo atual não muda
+    deleteVersion(id) {
+      const model = this.model;
+      const version = this.versions().find((v) => v.id === id);
+      if (!version) return;
+      window.Model3DFiles.confirm(`Excluir a versão ${version.n}? Isso não pode ser desfeito. O modelo atual não muda.`, () => {
+        if (this.model !== model) return;
+        model.versions = this.versions().filter((v) => v.id !== id);
+        this.save();
+        this.renderVersions();
+        showToast(`Versão ${version.n} excluída.`, "success");
+      });
+    },
+
     // Janela de versões: abre, move e redimensiona como Peças e Propriedades
     renderVersions() {
       const chip = this.root?.querySelector(".m3d-version-n");
@@ -580,6 +595,7 @@
                 <button type="button" class="m3d-btn" data-v="star" aria-pressed="${v.milestone}" aria-label="Marco" title="${v.milestone ? "Tirar o marco" : "Marco: destaca as versões importantes"}"><svg width="14" height="14" viewBox="0 -0.8 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.94 6.26 6.56.8-4.85 4.6 1.27 6.72L12 17.1l-5.92 3.28 1.27-6.72-4.85-4.6 6.56-.8z"/></svg></button>
                 <button type="button" class="m3d-btn" data-v="restore" title="O estado atual é guardado antes">Restaurar</button>
                 <button type="button" class="m3d-btn" data-v="copy" title="Abre como outro modelo">Abrir cópia</button>
+                <button type="button" class="m3d-btn" data-v="delete" aria-label="Excluir a versão ${v.n}" title="Excluir esta versão"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
               </div>
             </div>
           </li>`).join("")}</ol>
@@ -607,6 +623,7 @@
         const id = e.target.closest("li")?.dataset.id;
         if (action === "copy") this.openVersionCopy(id);
         else if (action === "restore") this.restoreVersion(id);
+        else if (action === "delete") this.deleteVersion(id);
         else if (action === "star") {
           const version = this.versions().find((v) => v.id === id);
           version.milestone = !version.milestone;

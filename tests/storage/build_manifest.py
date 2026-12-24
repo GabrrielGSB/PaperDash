@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.11.0"  # versão do app; mude a cada release
+VERSION = "1.11.1"  # versão do app; mude a cada release
 
 
 def files(*patterns):

@@ -39,6 +39,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   let queued = false;
   let ruler = null;
   let frameHook = null;
+  let overlayHook = null; // desenho por cima da cena que acompanha a câmera (cotas dos esboços)
   let arrow = null;
   let measures = null;
   let jointMarks = null;
@@ -58,7 +59,39 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       refImages?.update();
       renderer.render(scene, camera);
       frameHook?.();
+      overlayHook?.();
     });
+  };
+
+  // Peça que surge cresce a partir do próprio centro; a excluída encolhe e some
+  const entering = new Set();
+  const noMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fade = (mesh, ms, shape, done) => {
+    const lines = mesh.children[0];
+    const solid = mesh.userData.opacity ?? 1, seeThrough = mesh.material.transparent;
+    const center = mesh.geometry.boundingBox || (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox);
+    const middle = center.getCenter(new THREE.Vector3());
+    for (const m of [mesh.material, lines.material]) { m.transparent = true; m.needsUpdate = true; }
+    const draw = (t) => {
+      const [scale, alpha] = shape(t);
+      mesh.scale.setScalar(scale);
+      mesh.position.copy(mesh.userData.base || mesh.position).add(middle.clone().multiplyScalar(1 - scale).applyEuler(mesh.rotation));
+      mesh.material.opacity = solid * alpha;
+      lines.material.opacity = alpha;
+      render();
+    };
+    const begin = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - begin) / ms));
+      draw(t);
+      if (t < 1) return requestAnimationFrame(step);
+      mesh.material.transparent = seeThrough;
+      lines.material.transparent = false;
+      mesh.material.needsUpdate = lines.material.needsUpdate = true;
+      done?.();
+    };
+    draw(0);
+    requestAnimationFrame(step);
   };
 
   // Suspender o computador costuma derrubar a placa de vídeo. O three.js refaz tudo quando o
@@ -353,6 +386,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       render();
     },
     setFrameHook(fn) { frameHook = fn; render(); },
+    setOverlayHook(fn) { overlayHook = fn; render(); },
 
     setGhost(data, position, rotation, cut) {
       dropGhost();
@@ -369,6 +403,12 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         ghost.rotation.set(...rotation.map(THREE.MathUtils.degToRad));
         scene.add(ghost);
       }
+      render();
+    },
+
+    moveGhost(position) {
+      if (!ghost) return;
+      ghost.position.fromArray(position);
       render();
     },
 
@@ -696,7 +736,62 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       if (m.transparent !== !!feature.hole) { m.transparent = !!feature.hole; m.needsUpdate = true; }
       m.opacity = feature.hole ? 0.4 : 1;
       m.depthWrite = !feature.hole;
+      mesh.userData.opacity = m.opacity;
+      mesh.userData.base = mesh.position.clone();
+      if (entering.delete(feature.id) && mesh.visible && !noMotion()) {
+        fade(mesh, 320, (t) => [1 - 0.4 * (1 - t) ** 3, 1 - (1 - t) ** 2]);
+      }
       render();
+    },
+
+    // A próxima vez que esta peça for posta na cena, ela surge animada
+    appear(id) {
+      entering.add(id);
+    },
+
+    // A forma atual da peça fica por cima como um fantasma que some, revelando a que entra no lugar
+    dissolve(id, from = 1) {
+      const mesh = meshes.get(id);
+      if (!mesh || !mesh.visible || noMotion()) return;
+      const material = mesh.material.clone();
+      Object.assign(material, { transparent: true, opacity: from, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const old = new THREE.Mesh(mesh.geometry, material);
+      const lines = new THREE.LineSegments(mesh.children[0].geometry, mesh.children[0].material.clone());
+      Object.assign(lines.material, { transparent: true, opacity: from, depthWrite: false });
+      old.add(lines);
+      old.position.copy(mesh.position);
+      old.rotation.copy(mesh.rotation);
+      scene.add(old);
+      const begin = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, Math.max(0, (now - begin) / 450));
+        material.opacity = lines.material.opacity = from * (1 - t * t * (3 - 2 * t));
+        render();
+        if (t < 1) return requestAnimationFrame(step);
+        scene.remove(old);
+        for (const part of [old, lines]) { part.geometry.dispose(); part.material.dispose(); }
+        render();
+      };
+      requestAnimationFrame(step);
+    },
+
+    // Tira a peça da cena aos poucos; já não dá para clicar nela enquanto some
+    vanish(id) {
+      entering.delete(id);
+      const mesh = meshes.get(id);
+      if (!mesh || !mesh.visible || noMotion()) return;
+      hover.clear();
+      if (gizmo?.object === mesh) gizmo.detach();
+      meshes.delete(id);
+      scene.add(mesh);
+      fade(mesh, 260, (t) => [1 - 0.4 * t * t, 1 - t], () => {
+        scene.remove(mesh);
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+        mesh.children[0].geometry.dispose();
+        mesh.children[0].material.dispose();
+        render();
+      });
     },
 
     attach(id) {

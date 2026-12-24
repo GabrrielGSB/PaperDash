@@ -989,6 +989,13 @@ const BoardEditor = {
             </button>
           </div>
 
+          <!-- Ajuda: atalhos da Lousa -->
+          <button type="button" id="board-help-fab" onclick="ShortcutsHelp.toggle('board', this)" onpointerdown="event.stopPropagation()"
+            title="Atalhos da Lousa" aria-label="Atalhos da Lousa" aria-haspopup="dialog" aria-expanded="false"
+            class="absolute top-4 right-4 z-30 w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center transition active:scale-95">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3.1c-1.1.6-1.7 1.3-1.7 2.4v.5M12 19h.01"/></svg>
+          </button>
+
           <!-- Botões flutuantes da Lousa (JSON da lousa + Tela cheia + Configurações) -->
           <div class="absolute bottom-4 right-4 z-30 flex items-end gap-2.5" onpointerdown="event.stopPropagation()">
             <button type="button" id="board-collab-fab" onclick="Collab.toggle()"

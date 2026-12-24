@@ -747,6 +747,7 @@ C1 out 0 1u
             <button type="button" id="spice-save-example-btn" class="spice-btn spice-btn-save-dark" title="Salvar este esquemático na raiz dos Arquivos">Salvar</button>
           </div>
           <div class="spice-topbar-group">
+            <button type="button" class="spice-btn" onclick="ShortcutsHelp.toggle('spice', this)" title="Atalhos do SPICE Studio" aria-label="Atalhos do SPICE Studio" aria-haspopup="dialog" aria-expanded="false">?</button>
             <select id="spice-engine-sel" class="pd-select spice-topbar-sel" title="Motor de simulação">
               <option value="auto">Motor: Auto</option>
               <option value="wasm">Motor: WASM</option>
@@ -970,6 +971,7 @@ C1 out 0 1u
       exportBtn.onclick = (e) => {
         e.stopPropagation();
         const willOpen = exportMenu.classList.contains("hidden");
+        updateSendBoardButtonArrow();
         exportMenu.classList.toggle("hidden", !willOpen);
         exportBtn.setAttribute("aria-expanded", String(willOpen));
       };
@@ -985,7 +987,11 @@ C1 out 0 1u
     document.getElementById("spice-copy-md-btn").onclick = () => { closeExportMenu(); copyMarkdownReport(); };
     document.getElementById("spice-import-json-btn").onclick = () => { closeExportMenu(); openImportJsonModal(); };
     bindImportJsonModal();
-    document.getElementById("spice-send-board-btn").onclick = () => { closeExportMenu(); sendActiveCircuitToBoard(); };
+    document.getElementById("spice-send-board-btn").onclick = () => {
+      if (window.isNavTabHidden?.("board")) return showToast("A Lousa está oculta. Ative-a em Configurações para enviar.", "info");
+      closeExportMenu();
+      sendActiveCircuitToBoard();
+    };
     document.getElementById("spice-offline-btn").onclick = () => {
       if (state.status !== "downloading") downloadWasmForOffline().catch(() => {});
     };
@@ -1298,7 +1304,12 @@ C1 out 0 1u
 
   function updateSendBoardButtonArrow() {
     const btn = document.getElementById("spice-send-board-btn");
-    if (btn) btn.textContent = `${getBoardNavArrow()} Lousa`;
+    if (!btn) return;
+    // Lousa oculta nas configurações: a opção fica apagada, com um traço no lugar da seta
+    const off = window.isNavTabHidden?.("board");
+    btn.textContent = `${off ? "—" : getBoardNavArrow()} Lousa`;
+    btn.setAttribute("aria-disabled", String(!!off));
+    btn.title = off ? "A Lousa está oculta. Ative-a em Configurações para enviar." : "Enviar cópia do esquemático para a Lousa";
   }
 
   async function sendActiveCircuitToBoard() {

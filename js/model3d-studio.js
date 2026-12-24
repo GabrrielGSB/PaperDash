@@ -284,17 +284,77 @@ window.Model3DStudio = {
 
   selected() { return this.model?.features.find((f) => f.id === this.selectedId) || null; },
 
-  addShape(type) {
+  addShape(type, at) {
     const def = this.SHAPES[type];
     const count = this.model.features.filter((f) => f.type === type).length + 1;
     const p = { ...def.params };
-    const height = p.z || p.h || (type === "torus" ? p.tube * 2 : p.r * 2);
     const feature = {
       id: this.uid("f"), type, name: `${def.label} ${count}`, params: p,
-      position: [0, 0, height / 2], rotation: [0, 0, 0], visible: true,
+      position: [at?.[0] || 0, at?.[1] || 0, this.restHeight(type)], rotation: [0, 0, 0], visible: true,
     };
-    this.selectedId = feature.id;
+    // A forma entra sem seleção: quem quiser mexer nela clica depois
+    this.selectedId = null;
     this.change((list) => list.push(feature));
+  },
+
+  // Altura do centro de uma forma nova apoiada no chão
+  restHeight(type) {
+    const p = this.SHAPES[type].params;
+    return (p.z || p.h || (type === "torus" ? p.tube * 2 : p.r * 2)) / 2;
+  },
+
+  // Segurar uma forma no menu circular e arrastar: a prévia segue o mouse sobre o chão e solta onde ficar
+  holdShape(type, down) {
+    if (down.button !== 0 || !this.SHAPES[type] || this.sketch || this.tool) return;
+    // No toque o botão segura o ponteiro, e ele sai da tela junto com o menu
+    if (down.target.hasPointerCapture?.(down.pointerId)) down.target.releasePointerCapture(down.pointerId);
+    const stop = new AbortController();
+    let dragging = false, data = null, spot = null;
+    // Ponto do chão sob o mouse, encaixado na grade; nada se o mouse estiver fora da cena
+    const under = (x, y) => {
+      const over = document.elementFromPoint(x, y);
+      if (over?.tagName !== "CANVAS" || !this.view.el.contains(over)) return null;
+      const point = this.view.groundAt(x, y);
+      return point && point.map((v) => (this.snap ? Math.round(v / this.snap) * this.snap : v));
+    };
+    let shown = false;
+    const draw = () => {
+      if (stop.signal.aborted || !data) return;
+      const position = spot && [...spot, this.restHeight(type)];
+      if (position && shown) return this.view.moveGhost(position);
+      this.view.setGhost(position ? data : null, position, [0, 0, 0]);
+      shown = !!position;
+    };
+    const end = () => {
+      stop.abort();
+      if (shown) this.view.setGhost(null);
+    };
+    const on = (name, fn) => window.addEventListener(name, fn, { signal: stop.signal, capture: true });
+    on("pointermove", (e) => {
+      if (e.pointerId !== down.pointerId) return;
+      if (!dragging) {
+        if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 8) return;
+        dragging = true;
+        this.closeRadial(true);
+        const feature = { id: "ghost", type, name: "", params: { ...this.SHAPES[type].params }, position: [0, 0, 0], rotation: [0, 0, 0], visible: true };
+        this.call("mesh", { feature, meshes: {} }).then((mesh) => { data = mesh; draw(); }).catch(() => {});
+      }
+      spot = under(e.clientX, e.clientY);
+      draw();
+    });
+    on("pointerup", (e) => {
+      if (e.pointerId !== down.pointerId) return;
+      const at = dragging && under(e.clientX, e.clientY);
+      end();
+      if (at) this.addShape(type, at);
+    });
+    on("pointercancel", end);
+    on("keydown", (e) => {
+      if (e.key !== "Escape" || !dragging) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      end();
+    });
   },
 
   removeSelected() {
@@ -355,19 +415,29 @@ window.Model3DStudio = {
       const fix2 = (v) => Math.round(v * 1000) / 1000;
       const radial = Math.abs(sx - 1) > Math.abs(sy - 1) ? sx : sy;
       const p = f.params;
+      // Elipse esticada continua elipse: os novos eixos saem dos dois raios já transformados
+      const stretchEllipse = (l, kx, ky) => {
+        const a = (l.angle * Math.PI) / 180;
+        const u = [l.rx * Math.cos(a) * kx, l.rx * Math.sin(a) * ky], v = [-l.ry * Math.sin(a) * kx, l.ry * Math.cos(a) * ky];
+        const turn = Math.atan2(2 * (u[0] * v[0] + u[1] * v[1]), u[0] ** 2 + u[1] ** 2 - v[0] ** 2 - v[1] ** 2) / 2;
+        const major = [0, 1].map((i) => u[i] * Math.cos(turn) + v[i] * Math.sin(turn));
+        const minor = [0, 1].map((i) => v[i] * Math.cos(turn) - u[i] * Math.sin(turn));
+        const r3 = (n) => Math.round(n * 1000) / 1000 || 0;
+        return { type: "ellipse", cx: r3(l.cx * kx), cy: r3(l.cy * ky), rx: r3(Math.hypot(...major)), ry: r3(Math.hypot(...minor)), angle: r3((Math.atan2(major[1], major[0]) * 180) / Math.PI) };
+      };
       // Esticar muda as medidas: as cotas amarradas deixam de valer
       if (p.constraints) p.constraints = p.constraints.filter((c) => !c.value);
       if (f.type === "extrude") {
         // O contorno estica em X e Y; a altura, em Z
-        p.loops = p.loops.map((l) => l.type === "rect" ? { type: "rect", x: fix2(l.x * sx), y: fix2(l.y * sy), w: fix(l.w * sx), h: fix(l.h * sy) }
+        p.loops = p.loops.map((l) => l.type === "ellipse" ? stretchEllipse(l, sx, sy) : l.type === "rect" ? { type: "rect", x: fix2(l.x * sx), y: fix2(l.y * sy), w: fix(l.w * sx), h: fix(l.h * sy) }
           : l.type === "circle" ? { type: "circle", cx: fix2(l.cx * sx), cy: fix2(l.cy * sy), r: fix(l.r * radial) }
-          : { type: "path", start: [fix2(l.start[0] * sx), fix2(l.start[1] * sy)], segments: l.segments.map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, [fix2(v[0] * sx), fix2(v[1] * sy)]]))) });
+          : { type: "path", start: [fix2(l.start[0] * sx), fix2(l.start[1] * sy)], segments: l.segments.map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => { const to = (q) => [fix2(q[0] * sx), fix2(q[1] * sy)]; return [k, k === "ctrl" || k === "rho" ? v : k === "pts" ? v.map(to) : to(v)]; }))) });
         p.h = fix(p.h * sz);
       } else if (f.type === "revolve") {
         const all = (v) => fix2(v * changed);
-        p.loops = p.loops.map((l) => l.type === "rect" ? { type: "rect", x: all(l.x), y: all(l.y), w: all(l.w), h: all(l.h) }
+        p.loops = p.loops.map((l) => l.type === "ellipse" ? stretchEllipse(l, changed, changed) : l.type === "rect" ? { type: "rect", x: all(l.x), y: all(l.y), w: all(l.w), h: all(l.h) }
           : l.type === "circle" ? { type: "circle", cx: all(l.cx), cy: all(l.cy), r: all(l.r) }
-          : { type: "path", start: l.start.map(all), segments: l.segments.map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.map(all)]))) });
+          : { type: "path", start: l.start.map(all), segments: l.segments.map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, k === "ctrl" || k === "rho" ? v : k === "pts" ? v.map((q) => q.map(all)) : v.map(all)]))) });
       } else if (f.children || f.type === "mesh") { p.k = Math.max(0.01, Math.round((p.k || 1) * changed * 1000) / 1000); }
       else if (f.type === "box") { p.x = fix(p.x * sx); p.y = fix(p.y * sy); p.z = fix(p.z * sz); }
       else if (f.type === "cylinder") { p.r = fix(p.r * radial); p.h = fix(p.h * sz); }
@@ -402,6 +472,10 @@ window.Model3DStudio = {
           <button type="button" class="m3d-btn" data-act="collab" title="Colaborar: editar este modelo junto com outro aparelho da rede" aria-label="Colaborar"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M17.5 14.3A6.5 6.5 0 0 1 21.5 20"/></svg></button>
           <input class="m3d-field m3d-name" type="text" aria-label="Nome do modelo">
           <span class="m3d-docks">
+            <div class="m3d-help">
+              <button type="button" class="m3d-btn" data-act="help" title="Atalhos da Modelagem 3D" aria-label="Atalhos da Modelagem 3D" aria-haspopup="dialog" aria-expanded="false"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3.1c-1.1.6-1.7 1.3-1.7 2.4v.5M12 19h.01"/></svg></button>
+              <div class="m3d-menu m3d-help-menu" role="dialog" aria-label="Atalhos da Modelagem 3D" hidden></div>
+            </div>
             <button type="button" class="m3d-btn" data-act="ribbon" title="Ferramentas" aria-label="Ferramentas" aria-expanded="${!!this.ribbonOpen}"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM8 8V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3M3 13h18M10 13v2h4v-2"/></svg></button>
             <button type="button" class="m3d-btn m3d-dock m3d-versions-btn" data-dock="history" title="Versões e histórico do arquivo (clique ou arraste para a cena; Ctrl+S salva uma versão)" aria-label="Versões e histórico do arquivo"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.700L3 8M3 3v5h5M12 7v5l3 2"/></svg><span class="m3d-version-n" hidden></span></button>
             <button type="button" class="m3d-btn m3d-dock" data-dock="tree" title="Peças (clique ou arraste para a cena)" aria-label="Peças">
@@ -450,8 +524,10 @@ window.Model3DStudio = {
 
     if (!window.Model3DFiles) await loadScriptOnce("./js/model3d/files-window.js");
     if (!this.combine) await loadScriptOnce("./js/model3d/tools.js");
+    if (!window.splineBeziers) await loadScriptOnce("./js/model3d/spline.js");
     if (!this.startSketch) await loadScriptOnce("./js/model3d/sketch.js");
     if (!this.openSketchElementMenu) await loadScriptOnce("./js/model3d/dimensions.js");
+    if (!this.openSketchText) await loadScriptOnce("./js/model3d/sketch-text.js");
     if (!this.startExtrude) await loadScriptOnce("./js/model3d/extrude.js");
     if (!this.startRevolve) await loadScriptOnce("./js/model3d/revolve.js");
     if (!this.treeHTML) await loadScriptOnce("./js/model3d/parts.js");
@@ -553,9 +629,14 @@ window.Model3DStudio = {
         b.setAttribute("aria-expanded", String(this.ribbonOpen));
         this.animateRibbon(root.querySelector(".m3d-ribbon"), this.ribbonOpen);
       }
-      else if (d.act === "to-board") { this.toggleExportMenu(false); this.sendToBoard(); }
+      else if (d.act === "to-board") {
+        if (isNavTabHidden("board")) return showToast("A Lousa está oculta. Ative-a em Configurações para enviar.", "info");
+        this.toggleExportMenu(false);
+        this.sendToBoard();
+      }
       else if (d.act === "radial-editor") { this.toggleSettingsMenu(false); this.openRadialEditor(); }
       else if (d.act === "settings") this.toggleSettingsMenu();
+      else if (d.act === "help") this.toggleHelpMenu();
       else if (d.act === "branching") this.toggleBranching();
       else if (d.act === "drawing") this.openDrawing();
       else if (d.act === "collab") window.Collab3D.toggle();
@@ -571,6 +652,7 @@ window.Model3DStudio = {
       else if (d.mirror) this.mirror(Number(d.mirror));
       else if (d.repeat) this.repeatSelected(d.repeat === "circle");
       else if (d.eye) this.toggleShown(d.eye);
+      else if (d.cotas) this.toggleCotas(d.cotas);
       else if (d.pick && e.detail !== 2) this.select(d.pick, e.shiftKey || e.ctrlKey || e.metaKey);
       else if (d.dock) { if (Date.now() > this.dockClickUntil) this.togglePanel(d.dock); }
       else if (d.close) this.togglePanel(d.close);
@@ -617,6 +699,8 @@ window.Model3DStudio = {
   // `page` liga o menu à personalização (radial-config.js); `sub` vem de um submenu
   openRadial(x, y, items, onChoose, active, disabled, page, sub) {
     this.closeRadial(true);
+    // Um atalho só quer saber o que este menu ofereceria agora, sem mostrá-lo
+    if (this.radialProbe) return this.radialProbe.push({ items, onChoose, disabled });
     const layout = page && this.radialLayout ? this.radialLayout(page, items, onChoose)
       : { list: items.map((item) => ({ item, run: () => onChoose(item[0]) })), next: null };
     const entries = new Map(layout.list.map((e) => [e.item[0], e]));
@@ -655,8 +739,9 @@ window.Model3DStudio = {
 
     // Shift ou Ctrl sobre um botão com variantes troca o botão enquanto a tecla estiver apertada
     let hovered = null, over = null, worn = null, wornKey = null;
-    const variant = (id, key) => this.TOOL_VARIANTS?.[id]?.[key];
-    const keyOf = (e) => (e.shiftKey ? "Shift" : e.ctrlKey ? "Control" : null);
+    // Um menu pode trazer as próprias variantes (items.variants); sem elas, valem as das ferramentas
+    const variant = (id, key) => (items.variants || this.TOOL_VARIANTS)?.[id]?.[key];
+    const keyOf = (e) => (e.shiftKey ? "Shift" : e.ctrlKey ? "Control" : e.altKey ? "Alt" : null);
     const wear = (key) => {
       const next = over && variant(over.dataset.itemId, key) ? over : null;
       if (next === worn && (!next || key === wornKey)) return;
@@ -669,7 +754,9 @@ window.Model3DStudio = {
     this.radialKeys = new AbortController();
     for (const type of ["keydown", "keyup"]) {
       window.addEventListener(type, (e) => {
-        if (e.key !== "Shift" && e.key !== "Control") return;
+        if (!["Shift", "Control", "Alt"].includes(e.key)) return;
+        // Soltar o Alt levaria o foco para o menu do navegador
+        if (e.key === "Alt") e.preventDefault();
         wear(type === "keydown" ? e.key : keyOf(e));
       }, { signal: this.radialKeys.signal });
     }
@@ -685,6 +772,7 @@ window.Model3DStudio = {
       const other = variant(id, key)?.[0];
       if (other) {
         this.closeRadial();
+        if (items.variants) return onChoose(other);
         return this.sketch ? this.setSketchTool(other) : this.startSketch(null, () => this.setSketchTool(other));
       }
       if (id === "hub" && sub) return sub.back();
@@ -697,11 +785,18 @@ window.Model3DStudio = {
     menu.querySelectorAll("[data-item-id]").forEach((b) => {
       b.addEventListener("mouseenter", (e) => { hover(b); wear(keyOf(e)); });
       // Saiu do botão: ele volta ao normal
-      b.addEventListener("mouseleave", () => { const was = over; over = null; wear(null); over = was; });
+      b.addEventListener("mouseleave", (e) => {
+        // Passar do ícone para o resto do próprio setor mantém a variante
+        if (e.relatedTarget?.classList.contains("pdf-radial-ring")) return;
+        const was = over; over = null; wear(null); over = was;
+      });
       b.addEventListener("click", (e) => { e.stopPropagation(); choose(b.dataset.itemId, keyOf(e)); });
+      b.addEventListener("pointerdown", (e) => this.holdShape(b.dataset.itemId, e));
     });
     // Como na Lousa: clicar no anel confirma o item destacado
     menu.querySelector(".pdf-radial-ring").addEventListener("click", (e) => { if (hovered && hovered !== "hub") choose(hovered, keyOf(e)); });
+    // O setor inteiro vale como o ícone, também para arrastar
+    menu.querySelector(".pdf-radial-ring").addEventListener("pointerdown", (e) => { if (hovered) this.holdShape(hovered, e); });
     menu.addEventListener("contextmenu", (e) => e.preventDefault());
     document.body.appendChild(menu);
     requestAnimationFrame(() => requestAnimationFrame(() => menu.setAttribute("data-open", "true")));
@@ -730,11 +825,13 @@ window.Model3DStudio = {
     const x = parseFloat(btn.style.getPropertyValue("--rx")) / 78, y = parseFloat(btn.style.getPropertyValue("--ry")) / 78;
     const out = `${(x * 30).toFixed(1)}px ${(y * 30 + 26).toFixed(1)}px`;
     const above = `${(x * 30).toFixed(1)}px ${(y * 30 - 26).toFixed(1)}px`;
-    for (const ghost of old) {
+    // Do botão só o desenho se move: se ele próprio saísse do lugar, escaparia do mouse e desfaria a troca
+    const moving = (part) => (part.matches("button") ? [...part.children].filter((c) => !c.classList.contains("radial-key")) : [part]);
+    for (const ghost of old.flatMap(moving)) {
       ghost.animate([{ translate: "0px 0px", opacity: 1 }, { translate: out, opacity: 0 }], { duration: 240, easing: "ease-in", fill: "forwards" })
-        .finished.finally(() => ghost.remove());
+        .finished.finally(() => (ghost.closest(".m3d-radial-ghost") || ghost).remove());
     }
-    for (const part of parts) {
+    for (const part of parts.flatMap(moving)) {
       part.animate([{ translate: above, opacity: 0 }, { translate: "0px 0px", opacity: 1 }], { duration: 280, delay: 60, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" });
     }
   },
@@ -782,6 +879,15 @@ window.Model3DStudio = {
     this.root.querySelector('[data-act="settings"]').setAttribute("aria-expanded", String(open));
   },
 
+  toggleHelpMenu(force) {
+    const menu = this.root?.querySelector(".m3d-help-menu");
+    if (!menu) return;
+    const open = force ?? menu.hidden;
+    if (open) menu.innerHTML = this.shortcutsHelp();
+    menu.hidden = !open;
+    this.root.querySelector('[data-act="help"]').setAttribute("aria-expanded", String(open));
+  },
+
   toggleExportMenu(force) {
     const menu = this.root?.querySelector(".m3d-menu");
     if (!menu) return;
@@ -790,7 +896,13 @@ window.Model3DStudio = {
     // Como no SPICE: a seta mostra se a Lousa fica acima ou abaixo da Modelagem 3D na barra lateral
     const ids = getOrderedModules().map((m) => m.id);
     const label = menu.querySelector('[data-act="to-board"] b');
-    if (label) label.textContent = `${ids.indexOf("board") < ids.indexOf("model3d") ? "↑" : "↓"} Lousa`;
+    if (label) {
+      // Lousa oculta nas configurações: a opção fica apagada, com um traço no lugar da seta
+      const off = isNavTabHidden("board"), option = label.parentElement;
+      label.textContent = `${off ? "—" : ids.indexOf("board") < ids.indexOf("model3d") ? "↑" : "↓"} Lousa`;
+      option.setAttribute("aria-disabled", String(off));
+      option.title = off ? "A Lousa está oculta. Ative-a em Configurações para enviar." : "Enviar este modelo para a Lousa";
+    }
     this.root.querySelector('[data-act="export"]').setAttribute("aria-expanded", String(open));
   },
 
@@ -978,11 +1090,28 @@ window.Model3DStudio = {
     this.syncImages?.();
   },
 
+  // Anima só o que foi criado ou excluído: abrir outro modelo ou trocar peças por outra (agrupar, restaurar) não conta
+  animateParts(ids) {
+    const solids = new Set(this.model.features.filter((f) => f.type !== "sketch").map((f) => f.id));
+    const last = this.shownParts;
+    if (last?.model === this.model.model_id && last.view === this.view) {
+      const added = [...solids].filter((id) => !last.ids.has(id));
+      const removed = [...last.ids].filter((id) => !ids.has(id));
+      if (!added.length || !removed.length) {
+        added.forEach((id) => this.view.appear?.(id));
+        removed.forEach((id) => this.view.vanish?.(id));
+      }
+    }
+    this.shownParts = { model: this.model.model_id, view: this.view, ids: solids };
+  },
+
   // Recalcula só as formas cujas medidas mudaram; mover e girar não passam pelo motor
   syncScene() {
     const features = this.model.features;
     const ids = new Set(features.map((f) => f.id));
+    this.animateParts(ids);
     this.view.keepOnly(ids);
+    this.view.setOverlayHook?.(() => this.drawSceneCotas?.());
     const editing = this.sketch?.kind === "sketch" ? this.sketch.edit[0] : null;
     for (const id of this.meshKeys.keys()) if (!ids.has(id)) this.meshKeys.delete(id);
     for (const f of features) {
@@ -1005,7 +1134,7 @@ window.Model3DStudio = {
       this.view.place(shown, this.selection.includes(f.id));
       if (this.meshKeys.get(f.id) === key) continue;
       this.meshKeys.set(f.id, key);
-      this.call("mesh", { feature: f, meshes: this.meshesFor([f]) }).then((data) => {
+      const show = (data) => {
         const now = this.model.features.find((i) => i.id === f.id);
         if (!now || this.meshKeys.get(f.id) !== key) return;
         this.view.setGeometry(f.id, data);
@@ -1014,7 +1143,13 @@ window.Model3DStudio = {
         if (now.id === this.selectedId) this.view.attach(now.id);
         this.updateMeasures?.();
         this.updateJointMarks?.();
-      }).catch((e) => {
+      };
+      // Forma já calculada ao confirmar uma operação: entra agora, sem um instante com a antiga ou sem nada
+      if (this.ready?.id === f.id) {
+        show(this.ready.data);
+        continue;
+      }
+      this.call("mesh", { feature: f, meshes: this.meshesFor([f]) }).then(show).catch((e) => {
         this.meshKeys.delete(f.id);
         if (e.cancelled) return;
         showToast(`Não foi possível criar "${f.name}": ${e.message}`, "error");
@@ -1028,6 +1163,7 @@ window.Model3DStudio = {
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest(".m3d-export")) window.Model3DStudio.toggleExportMenu(false);
   if (!e.target.closest(".m3d-settings")) window.Model3DStudio.toggleSettingsMenu(false);
+  if (!e.target.closest(".m3d-help")) window.Model3DStudio.toggleHelpMenu(false);
   if (!e.target.closest("#m3d-context-menu")) window.Model3DStudio.closeRadial();
 }, true);
 // Como na Lousa: afastar o mouse do menu também fecha
@@ -1042,6 +1178,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   window.Model3DStudio.toggleExportMenu(false);
   window.Model3DStudio.toggleSettingsMenu(false);
+  window.Model3DStudio.toggleHelpMenu(false);
 });
 
 document.addEventListener("keydown", (e) => {
