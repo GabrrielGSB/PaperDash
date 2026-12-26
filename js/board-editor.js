@@ -908,7 +908,8 @@ const BoardEditor = {
         nodes: Array.isArray(rec.nodes) ? rec.nodes : [],
         arrows: Array.isArray(rec.arrows) ? rec.arrows : [],
         strokes: Array.isArray(rec.strokes) ? rec.strokes : [],
-        cadShapes: Array.isArray(rec.cadShapes) ? rec.cadShapes : []
+        cadShapes: Array.isArray(rec.cadShapes) ? rec.cadShapes : [],
+        ...(Array.isArray(rec.cadVariables) && { cadVariables: rec.cadVariables })
       }
       : this.createEmptyBoard(boardId);
     APP.boardMemory[boardId] = this.board;
@@ -1500,10 +1501,6 @@ const BoardEditor = {
         return;
       }
 
-      if ((this.isCadTool?.(this.activeTool) || this.cadDraft || e.key === "F8") && this.onCadKeyDown?.(e)) {
-        return;
-      }
-
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && this.hasActiveStdinSession?.()) {
         e.preventDefault();
         this.sendCppInteractiveStdinChunk("", true);
@@ -1614,14 +1611,6 @@ const BoardEditor = {
 
   setTool(tool) {
     this.tempPanFromDoubleClick = false;
-    if (!this.isCadTool?.(tool)) {
-      this.cadDraft = null;
-      this.cadHoverSnap = null;
-      this.hideCadHud?.();
-    } else if (this.cadDraft && this.cadDraft.tool !== tool) {
-      this.cadDraft = null;
-      this.hideCadHud?.();
-    }
     this.activeTool = tool;
     if (tool === "draw") this.warmChalk();
     if (tool !== "select") {
@@ -1653,6 +1642,7 @@ const BoardEditor = {
   },
 
   updateToolbarUI() {
+    window.CadSketch?.sync();
     const zoomLbl = document.getElementById("board-zoom-label");
     if (zoomLbl && this.board) {
       const pct = `${Math.round(this.board.viewport.zoom * 100)}%`;
@@ -2461,6 +2451,7 @@ const BoardEditor = {
     vp.style.backgroundPosition = `${panX}px ${panY}px`;
     this.renderZoomLabel();
     this.positionContextBar();
+    window.CadSketch?.S?.view.hook?.();
   },
 
   zoomAtPoint(newZoom, clientX, clientY) {
@@ -2584,8 +2575,14 @@ const BoardEditor = {
   },
 
   onViewportDoubleClick(e) {
-    if (this.isCadTool?.(this.activeTool) && this.cadDraft) {
-      this.onCadDoubleClick?.(e);
+    // Duplo clique num desenho técnico abre as ferramentas dele, já com ele escolhido
+    // (achado pela posição: o clique prende o ponteiro na Lousa, e o alvo do evento é ela, não o traço)
+    if (this.activeTool !== "select" || e.target.closest("[data-node-id], button, input")) return;
+    const wp = this.screenToWorld(e.clientX, e.clientY), tol = 9 / (this.board.viewport.zoom || 1);
+    const cad = [...(this.board.cadShapes || [])].reverse().find(c => this.isPointNearCadShape(wp, c, tol));
+    if (cad && this.cadLoop(cad)) {
+      window.CadSketch.pickOnOpen = cad.id;
+      this.setTool("cad:select");
     }
   },
 
@@ -2889,7 +2886,7 @@ const BoardEditor = {
     }
 
     // No tablet/toque, dois cliques rápidos abrem o menu circular (ou edição de texto em blocos)
-    if (e.pointerType !== "mouse" && this.activePointers.size === 1 && !e.target.closest("[data-resize-handle], [data-arrow-endpoint]")) {
+    if (e.pointerType !== "mouse" && this.activePointers.size === 1 && !e.target.closest("[data-resize-handle], [data-cad-handle], [data-arrow-endpoint]")) {
       this._pendingTapCandidate = {
         pointerId: e.pointerId,
         x: e.clientX,
@@ -2900,7 +2897,7 @@ const BoardEditor = {
       this._pendingTapCandidate = null;
     }
 
-    if (e.pointerType === "mouse" && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.target.closest("[data-resize-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]")) {
+    if (e.pointerType === "mouse" && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.target.closest("[data-resize-handle], [data-cad-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]")) {
       this._pendingMouseClick = {
         pointerId: e.pointerId,
         x: e.clientX,
@@ -2917,7 +2914,7 @@ const BoardEditor = {
 
     if (e.pointerType !== "mouse" && scrollableHit && this.activePointers.size === 1 &&
       !this.spaceHeld && this.activeTool !== "draw" && this.activeTool !== "arrow" &&
-      !e.target.closest("[data-resize-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]")) {
+      !e.target.closest("[data-resize-handle], [data-cad-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]")) {
       this.interaction = {
         mode: "scroll-node",
         pointerId: e.pointerId,
@@ -2935,7 +2932,7 @@ const BoardEditor = {
     }
 
     const hasSelection = this.selectedItems.length > 0;
-    const hitSelectedHandle = hasSelection && !!e.target.closest("[data-resize-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]");
+    const hitSelectedHandle = hasSelection && !!e.target.closest("[data-resize-handle], [data-cad-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]");
     const hitArrowEl = e.target.closest("[data-arrow-id]");
     const hitStrokeEl = e.target.closest("[data-stroke-id]");
     const hitCadEl = e.target.closest("[data-cad-id]");
@@ -3050,10 +3047,7 @@ const BoardEditor = {
       return;
     }
 
-    if (this.isCadTool?.(this.activeTool)) {
-      this.onCadPointerDown?.(e);
-      return;
-    }
+    if (this.isCadTool?.(this.activeTool)) return; // quem desenha é a camada do board-cad-sketch.js
 
     this._hoverArrowId = null;
     if (this.activeTool === "arrow" && !e.target.closest("[data-arrow-id], [data-arrow-curve], [data-arrow-elbow]")) {
@@ -3198,6 +3192,9 @@ const BoardEditor = {
       return;
     }
 
+    const cadHandle = e.target.closest("[data-cad-handle]");
+    if (cadHandle) return this.startCadHandle(e, cadHandle);
+
     const arrowEndpoint = e.target.closest("[data-arrow-endpoint]");
     if (arrowEndpoint) {
       const arrId = arrowEndpoint.dataset.arrowId;
@@ -3328,8 +3325,12 @@ const BoardEditor = {
 
     if (!anchor) return;
 
+    // Desenhos presos aos escolhidos (cota, ponto em comum, letras do mesmo texto) vão junto
+    const linkedCad = [...this.linkedCadIds(origCadShapes.map(c => c.id))].filter(id => !origCadShapes.some(c => c.id === id));
+    for (const id of linkedCad) origCadShapes.push(JSON.parse(JSON.stringify(this.findItem("cad", id))));
+
     let oMinX = Infinity, oMinY = Infinity, oMaxX = -Infinity, oMaxY = -Infinity;
-    const selectedKeys = new Set(this.selectedItems.map(s => `${s.kind}:${s.id}`));
+    const selectedKeys = new Set([...this.selectedItems.map(s => `${s.kind}:${s.id}`), ...linkedCad.map(id => `cad:${id}`)]);
     for (const sel of this.selectedItems) {
       const item = this.findItem(sel.kind, sel.id);
       const b = item ? this.getElementBox(sel.kind, item) : null;
@@ -3433,10 +3434,6 @@ const BoardEditor = {
       }
     }
     const it = this.interaction;
-    if (!it && this.isCadTool?.(this.activeTool)) {
-      this.onCadPointerMove?.(e);
-      return;
-    }
     if (!it || e.pointerId !== it.pointerId) return;
     const zoom = this.board.viewport.zoom;
 
@@ -3678,6 +3675,8 @@ const BoardEditor = {
       this.positionContextBar();
       return;
     }
+
+    if (it.mode === "cad-handle") return this.moveCadHandle(e);
 
     if (it.mode === "move-arrow-endpoint") {
       const wp = this.screenToWorld(e.clientX, e.clientY);
@@ -4212,6 +4211,8 @@ const BoardEditor = {
       this.endRotateSelection(it);
       return;
     }
+
+    if (it.mode === "cad-handle") return this.endCadHandle(it);
 
     if (it.mode === "resize-node" || it.mode === "move-arrow-endpoint" || it.mode === "move-arrow-elbow" || it.mode === "move-arrow-waypoint" || it.mode === "move-arrow-curve" || it.mode === "move-arrow-curvepoint") {
       this.updateAnchorPreview(false, null);

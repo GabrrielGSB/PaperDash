@@ -457,7 +457,7 @@ const ModuleState = {
     markdown: () => typeof window.MarkdownStudio !== "undefined",
     latex: () => typeof window.LatexStudio !== "undefined",
     spice: () => typeof window.SpiceStudio !== "undefined",
-    model3d: () => typeof window.Model3DStudio !== "undefined",
+    model3d: () => !!window.Model3DStudio?.combine, // a Lousa carrega só o esboço dele
     graficos: () => typeof window.GraficosStudio !== "undefined"
   },
   get manifest() { return window.PAPERDASH_MODULE_MANIFEST; },

@@ -10033,6 +10033,18 @@ html.dark #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slat
 html #app-settings-modal .pd-sec > summary.text-slate-400 { color: inherit; }
 html #app-settings-modal .pd-sec > summary.text-slate-400:is(:hover, :focus-visible) { color: #fff; }
 
+/* Desenho técnico da Lousa: as ferramentas do esboço 3D por cima dela. Os traços são os da própria Lousa, com a cor de cada um;
+   da camada aparecem os pontos, o que está escolhido, o rascunho e as cotas */
+.board-sketch { --m3d-panel: #ffffff; --m3d-border: #e2e8f0; --m3d-text: #334155; --m3d-soft: #f1f5f9; position: absolute; inset: 0; z-index: 20; overflow: hidden; touch-action: none; font-size: 12px; color: var(--m3d-text); }
+html.dark .board-sketch { --m3d-panel: #0f172a; --m3d-border: #1e293b; --m3d-text: #cbd5e1; --m3d-soft: #1e293b; }
+.board-sketch > canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.board-sketch .m3d-sketch polyline.loop:not(.picked) { stroke: transparent; }
+.board-sketch .m3d-sketch .axis { display: none; }
+.board-sketch .m3d-sketch-bar { bottom: 16px; }
+.board-sketch .m3d-coords { bottom: 64px; right: 84px; } /* acima dos botões do canto */
+.board-cad-cota, .board-cad-measure { font-family: inherit; user-select: none; }
+.board-cad-measure { fill: #ffffff; stroke: #0f172a; stroke-width: 4px; paint-order: stroke; pointer-events: none; }
+
 /* Tela cheia da Lousa: os outros botões se apagam e o de sair desliza até o lugar do de configurações */
 #board-viewport #board-fullscreen-btn { z-index: 1; transition: translate 0.4s cubic-bezier(0.22, 1, 0.36, 1), scale 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease; }
 #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) {

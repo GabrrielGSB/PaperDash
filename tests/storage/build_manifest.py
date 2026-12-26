@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.13.5"  # versão do app; mude a cada release
+VERSION = "1.13.6"  # versão do app; mude a cada release
 
 
 def files(*patterns):
@@ -26,7 +26,10 @@ core = ["./", "./index.html", "./boas-vindas.html", "./styles.css", "./manifest.
     "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512-maskable.png", "icons/icon-512.png",
     "vendor/tailwind.min.css", "vendor/fonts/*")
 shared = files("vendor/katex/katex.min.*", "vendor/katex/fonts/*.woff2", "vendor/marked/marked.min.js",
-               "vendor/dompurify/purify.min.js", "vendor/mermaid/mermaid.min.js", "vendor/html2canvas/html2canvas.min.js")
+               "vendor/dompurify/purify.min.js", "vendor/mermaid/mermaid.min.js", "vendor/html2canvas/html2canvas.min.js",
+               # O esboço 2D: da Modelagem 3D e do desenho técnico da Lousa
+               "js/model3d-studio.js", *["js/model3d/%s.js" % n for n in "sketch-tools sketch dimensions sketch-text sketch-edit constraints spline marquee".split()],
+               "vendor/planegcs/index.js", "vendor/planegcs/sketch/*.js", "vendor/planegcs/planegcs_dist/*.js", "vendor/planegcs/planegcs_dist/*.wasm")
 
 PDB = "PaperDashDB"
 extras = [
@@ -49,8 +52,8 @@ downloadable = [
            {"idb": [{"db": PDB, "stores": ["boards", "board_assets"]}],
             "localStorage": ["paperdash-board-*", "paperdash_custom_shapes_v1", "paperdash_saved_subflows_v1", "paperdash-radial-menu-config", "paperdash-programming-os"]},
            "todos os quadros da Lousa e as imagens guardadas (inclusive as usadas na Modelagem 3D e nos estudos)",
-           boot=["./js/board-editor.js"] + ["./js/board-editor/board-%s.js" % n for n in
-                 "cpp-defs cpp-render cpp-eval cpp-runner cpp-menus cpp-vector cpp-loop-blocks cpp-math cpp-ternary cpp-map cpp-set cpp-adapter custom-shapes cad radial-menu radial-editor arrows rotate elements colors text-styles files resize-guides pens chalk sounds clipboard model3d help".split()] + ["./js/collab.js"]),
+           boot=["./js/model3d/spline.js", "./js/model3d/sketch-tools.js", "./js/board-editor.js"] + ["./js/board-editor/board-%s.js" % n for n in
+                 "cpp-defs cpp-render cpp-eval cpp-runner cpp-menus cpp-vector cpp-loop-blocks cpp-math cpp-ternary cpp-map cpp-set cpp-adapter custom-shapes cad cad-sketch radial-menu radial-editor arrows rotate elements colors text-styles files resize-guides pens chalk sounds clipboard model3d help".split()] + ["./js/collab.js"]),
     module("kanban", files("js/kanban-board.js"),
            {"idb": [{"db": PDB, "stores": ["kanbans"]}], "localStorage": ["paperdash-kanban-*"]},
            "todos os quadros e cartões", boot=["./js/kanban-board.js"], light=True),
@@ -69,8 +72,7 @@ downloadable = [
            "os circuitos e os modelos .model/.subckt",
            subitems=[{"id": "spice-wasm", "label": "Motor ngspice WASM", "cacheName": "paperdash-spice-wasm-v1",
                       "assets": files("vendor/ngspice-wasm/ngspice-engine.mjs", "vendor/ngspice-wasm/ngspice.wasm")}]),
-    module("model3d", files("js/model3d-studio.js") + [f for f in files("js/model3d/*.js") if not f.endswith("collab3d.js")]
-           + files("vendor/planegcs/index.js", "vendor/planegcs/sketch/*.js", "vendor/planegcs/planegcs_dist/*.js", "vendor/planegcs/planegcs_dist/*.wasm"),
+    module("model3d", [f for f in files("js/model3d/*.js") if not f.endswith("collab3d.js") and f not in shared],
            {"idb": [{"db": PDB, "stores": ["models3d"]}, {"db": "paperdash-m3d-cache", "stores": ["meshes"]}], "localStorage": ["paperdash-m3d-*"]},
            "todos os modelos 3D",
            # Bibliotecas grandes: cache próprio, que não muda de nome a cada versão

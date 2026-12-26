@@ -29,7 +29,7 @@ for item in m["modules"]:
     if item["id"] not in ids:
         errors.append("id sem aba em MODULES: " + item["id"])
     for a in item.get("boot", []):
-        if a not in item["assets"]:
+        if a not in item["assets"] and a not in m["shared"]:
             errors.append("boot fora dos assets: " + a)
 precached = set(m["core"]["assets"] + m["shared"] + [a for e in m["extras"] for a in e["assets"]])
 for a in re.findall(r'<(?:script|link)[^>]+(?:src|href)="(\./[^"]+)"', (ROOT / "index.html").read_text(encoding="utf-8")):

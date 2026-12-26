@@ -15,7 +15,7 @@ Object.assign(BoardEditor, {
     { id: "code-cond", label: "C/C++ (Condicionais)" },
     { id: "code-loops", label: "C/C++ (Loops)" },
     { id: "cad", label: "Desenho CAD" },
-    { id: "cad-snap", label: "CAD Precisão / OSNAP" }
+    { id: "cad-edit", label: "Desenho CAD (2)" },
   ],
 
   loadRadialMenuConfig() {
@@ -27,6 +27,7 @@ Object.assign(BoardEditor, {
         this._radialMenuConfigCache = parsed;
         this.moveStrokeColorToPens(parsed);
         this.addSlotVariants(parsed);
+        this.renewCadPages(parsed);
         return this._radialMenuConfigCache;
       }
     } catch (_) { }
@@ -56,6 +57,10 @@ Object.assign(BoardEditor, {
   SLOT_KEYS: { shift: "Shift", ctrl: "Ctrl", alt: "Alt" },
   DEFAULT_SLOT_VARIANTS: {
     main: { "tool:select": { shift: "tool:pan" } },
+    // As variantes das ferramentas de desenho são as mesmas do esboço 3D
+    ...Object.fromEntries(["cad", "cad-edit"].map(page => [page, Object.fromEntries(Object.entries(window.SketchTools.VARIANTS)
+      .filter(([id]) => ["fillet", "trim", "pattern"].includes(id) === (page === "cad-edit"))
+      .map(([id, v]) => [`cad:${id}`, Object.fromEntries(Object.entries(v).map(([key, item]) => [{ Shift: "shift", Control: "ctrl", Alt: "alt" }[key], `cad:${item[0]}`]))]))]))
   },
 
   // Menu arrumado antes de existirem as teclas: "Mover tela" passa para o Shift de "Selecionar".
@@ -69,6 +74,25 @@ Object.assign(BoardEditor, {
       main.variants["tool:select"] = { shift: "tool:pan" };
     }
     this.saveRadialMenuConfig(cfg);
+  },
+
+  // Menu arrumado antes de a Lousa ter as ferramentas do esboço: as páginas do desenho CAD voltam ao padrão
+  renewCadPages(cfg) {
+    if (!cfg.sections.cad || cfg.sections["cad-edit"]) return;
+    delete cfg.sections.cad;
+    delete cfg.sections["cad-snap"];
+    this.saveRadialMenuConfig(cfg);
+  },
+
+  // Ferramentas do esboço (js/model3d/sketch-tools.js): na primeira página as que desenham, na segunda as que modificam
+  cadToolItems(second) {
+    const { TOOLS, VARIANTS } = window.SketchTools, edits = ["fillet", "trim", "offset", "mirror", "pattern"], sides = this.cadPolygonSides || 6;
+    return TOOLS.filter(([id]) => edits.includes(id) === second)
+      .flatMap(([id, label, d]) => [[id, label.replace(/ \(.*$/, ""), d], ...Object.values(VARIANTS[id] || {})])
+      .map(([id, label, d]) => ({
+        id: `cad:${id}`, label: id === "polygon" ? `Polígono • ${sides} lados (role o mouse)` : id === "select" ? "Selecionar e modificar" : label,
+        active: this.activeTool === `cad:${id}`, icon: `<path stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`, ...(id === "polygon" && { sizeBadge: String(sides) })
+      }));
   },
 
   saveRadialMenuConfig(cfg) {
@@ -493,29 +517,8 @@ Object.assign(BoardEditor, {
         { id: "shape:cpp-while", dragShape: "cpp-while", label: "WHILE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12a3.5 3.5 0 116-2.4M15.5 7.5v2.2h-2.2"/>` },
         { id: "shape:cpp-do-while", dragShape: "cpp-do-while", label: "DO / WHILE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3.5 3.5 0 11-6 2.4M8.5 16.5v-2.2h2.2"/>` }
       ];
-    } else if (page === "cad") {
-      const sides = this.cadPolygonSides || 6;
-      raw = [
-        { id: "cad:line", label: "Linha (CAD)", active: this.activeTool === "cad:line", icon: `<line x1="5" y1="19" x2="19" y2="5" stroke-linecap="round"/><circle cx="5" cy="19" r="1.8" fill="currentColor"/><circle cx="19" cy="5" r="1.8" fill="currentColor"/>` },
-        { id: "cad:polyline", label: "Polilinha (Enter finaliza, C fecha)", active: this.activeTool === "cad:polyline", icon: `<polyline points="4,17 9,7 15,15 20,6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="17" r="1.5" fill="currentColor"/><circle cx="9" cy="7" r="1.5" fill="currentColor"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/><circle cx="20" cy="6" r="1.5" fill="currentColor"/>` },
-        { id: "cad:rect", label: "Retângulo 2 Pontos", active: this.activeTool === "cad:rect", icon: `<rect x="5" y="6" width="14" height="12" rx="0.5"/><circle cx="5" cy="6" r="1.6" fill="currentColor"/><circle cx="19" cy="18" r="1.6" fill="currentColor"/>` },
-        { id: "cad:circle", label: "Círculo (Centro + Raio)", active: this.activeTool === "cad:circle", icon: `<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-dasharray="2.5 2" d="M12 12l6.5-4.5"/>` },
-        { id: "cad:arc", label: "Arco 3 Pontos", active: this.activeTool === "cad:arc", icon: `<path stroke-linecap="round" d="M5 17a9 9 0 0114 0"/><circle cx="5" cy="17" r="1.5" fill="currentColor"/><circle cx="12" cy="8.5" r="1.5" fill="currentColor"/><circle cx="19" cy="17" r="1.5" fill="currentColor"/>` },
-        { id: "cad:polygon", label: `Polígono Regular • ${sides} lados (role o mouse)`, active: this.activeTool === "cad:polygon", sizeBadge: String(sides), icon: `<polygon points="12,3.5 19.4,7.8 19.4,16.2 12,20.5 4.6,16.2 4.6,7.8" stroke-linejoin="round"/>` },
-        { id: "cad:dimension", label: "Cota / Medição", active: this.activeTool === "cad:dimension", icon: `<path stroke-linecap="round" d="M4 16h16M4 12v8M20 12v8M8 10h8"/>` },
-        { id: "page:cad-snap", label: "Precisão / OSNAP", active: this.cadOrtho || this.cadOsnap?.enabled, icon: `<circle cx="12" cy="12" r="6"/><path stroke-linecap="round" d="M12 3v3M12 18v3M3 12h3M18 12h3"/>` }
-      ];
-    } else if (page === "cad-snap") {
-      const os = this.cadOsnap || {};
-      raw = [
-        { id: "cad-opt:ortho", label: `Modo Ortho (F8) • ${this.cadOrtho ? "Ligado" : "Desligado"}`, active: !!this.cadOrtho, badge: "ORTHO" },
-        { id: "cad-opt:osnap-all", label: `OSNAP Geral • ${os.enabled ? "Ligado" : "Desligado"}`, active: !!os.enabled, badge: "OSNAP" },
-        { id: "cad-opt:endpoint", label: `Endpoint • ${os.endpoint ? "On" : "Off"}`, active: !!(os.enabled && os.endpoint), icon: `<rect x="6" y="6" width="12" height="12" rx="1"/>` },
-        { id: "cad-opt:midpoint", label: `Midpoint • ${os.midpoint ? "On" : "Off"}`, active: !!(os.enabled && os.midpoint), icon: `<polygon points="12,5 19,18 5,18" stroke-linejoin="round"/>` },
-        { id: "cad-opt:center", label: `Center • ${os.center ? "On" : "Off"}`, active: !!(os.enabled && os.center), icon: `<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>` },
-        { id: "cad-opt:intersection", label: `Intersection • ${os.intersection ? "On" : "Off"}`, active: !!(os.enabled && os.intersection), icon: `<path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>` },
-        { id: "cad-opt:perpendicular", label: `Perpendicular • ${os.perpendicular ? "On" : "Off"}`, active: !!(os.enabled && os.perpendicular), icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19h14M12 19V5M12 13h6v6"/>` }
-      ];
+    } else if (page === "cad" || page === "cad-edit") {
+      raw = this.cadToolItems(page === "cad-edit");
     } else {
       const wText = `${this.formatDrawWidth(this.drawWidth)}px`;
       const arrow = this.getDefaultRadialPageItems("arrow").find(it => it.id === `arrow-style:${this.arrowStyle}`);
@@ -556,6 +559,7 @@ Object.assign(BoardEditor, {
     }
     if (page === "code-blocks") return "code-extra";
     if (page === "code-extra") return "code-tertiary";
+    if (page === "cad") return "cad-edit";
     return null;
   },
 
@@ -720,7 +724,7 @@ Object.assign(BoardEditor, {
         this.contextMenuPage = "code-tertiary";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
-      } else if (this.contextMenuPage === "cad-snap") {
+      } else if (this.contextMenuPage === "cad-edit") {
         this.contextMenuPage = "cad";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
@@ -923,29 +927,10 @@ Object.assign(BoardEditor, {
       this.renderRadialMenu();
       return;
     }
-    if (itemId === "page:cad-snap") {
-      this.contextMenuPage = "cad-snap";
-      this.contextMenuHoverId = null;
-      this.renderRadialMenu();
-      return;
-    }
     if (itemId.startsWith("cad:")) {
       this.setTool(itemId);
       this.updateViewportCursor();
       this.closeRadialMenu();
-      return;
-    }
-    if (itemId.startsWith("cad-opt:")) {
-      const opt = itemId.slice(8);
-      if (opt === "ortho") {
-        this.cadOrtho = !this.cadOrtho;
-      } else if (opt === "osnap-all" && this.cadOsnap) {
-        this.cadOsnap.enabled = !this.cadOsnap.enabled;
-      } else if (this.cadOsnap && opt in this.cadOsnap) {
-        this.cadOsnap[opt] = !this.cadOsnap[opt];
-      }
-      this.renderRadialMenu();
-      this.renderSvgLayer?.();
       return;
     }
     if (itemId === "page:draw") {
@@ -1335,7 +1320,7 @@ Object.assign(BoardEditor, {
     const hubNextPage = nextSecValid
       ? {
           id: `page:${nextSecId}`,
-          title: cfg.sections?.[nextSecId]?.label || (nextSecId === "code-extra" ? "Mais blocos" : "Mais opções")
+          title: cfg.sections?.[nextSecId]?.label || (nextSecId === "code-extra" ? "Mais blocos" : nextSecId === "cad-edit" ? "Modificar o desenho" : "Mais opções")
         }
       : null;
     const hasExtraHub = !!hubNextPage;

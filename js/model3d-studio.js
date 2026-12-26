@@ -651,6 +651,7 @@ window.Model3DStudio = {
     if (!window.MeshCache) await loadScriptOnce("./js/model3d/meshcache.js");
     if (!this.combine) await loadScriptOnce("./js/model3d/tools.js");
     if (!window.splineBeziers) await loadScriptOnce("./js/model3d/spline.js");
+    if (!window.SketchTools) await loadScriptOnce("./js/model3d/sketch-tools.js");
     if (!this.startSketch) await loadScriptOnce("./js/model3d/sketch.js");
     if (!this.openSketchElementMenu) await loadScriptOnce("./js/model3d/dimensions.js");
     if (!this.mountMotion) await loadScriptOnce("./js/model3d/motion.js");

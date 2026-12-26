@@ -1,6 +1,5 @@
 // PaperDash BoardEditor - board-cad.js
 Object.assign(BoardEditor, {
-  cadOrtho: false,
   cadOsnap: {
     enabled: true,
     endpoint: true,
@@ -10,8 +9,7 @@ Object.assign(BoardEditor, {
     perpendicular: true
   },
   cadPolygonSides: 6,
-  cadDraft: null,
-  cadHoverSnap: null,
+  cadSketchOpen: false, // as ferramentas de desenho estão por cima da Lousa (board-cad-sketch.js)
 
   isCadTool(tool) {
     return typeof tool === "string" && tool.startsWith("cad:");
@@ -123,6 +121,10 @@ Object.assign(BoardEditor, {
   getCadShapeSegments(item) {
     if (!item) return [];
     const k = item.cadKind;
+    if (k === "sketch") {
+      const pts = this.cadLoopPoints(item.loop);
+      return pts.length === 1 ? [[...pts[0], ...pts[0]]] : pts.slice(1).map((p, i) => [...pts[i], ...p]);
+    }
     if (k === "line" || k === "dimension") {
       return [[Number(item.x1) || 0, Number(item.y1) || 0, Number(item.x2) || 0, Number(item.y2) || 0]];
     }
@@ -157,6 +159,12 @@ Object.assign(BoardEditor, {
   getCadShapeBox(item) {
     if (!item) return null;
     const k = item.cadKind;
+    if (k === "sketch") {
+      const pts = this.cadLoopPoints(item.loop);
+      if (!pts.length) return null;
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+    }
     if (k === "line") {
       const x1 = Number(item.x1) || 0, y1 = Number(item.y1) || 0;
       const x2 = Number(item.x2) || 0, y2 = Number(item.y2) || 0;
@@ -203,6 +211,10 @@ Object.assign(BoardEditor, {
   translateCadShape(item, dx, dy) {
     if (!item) return item;
     const k = item.cadKind;
+    if (k === "sketch") {
+      this.translateCadLoop(item, dx, dy);
+      return item;
+    }
     if (k === "line" || k === "dimension") {
       item.x1 = this._cadRound((item.x1 || 0) + dx);
       item.y1 = this._cadRound((item.y1 || 0) + dy);
@@ -235,7 +247,12 @@ Object.assign(BoardEditor, {
 
   cloneCadShape(item, dx = 0, dy = 0, newId = null) {
     const copy = JSON.parse(JSON.stringify(item));
-    if (newId) copy.id = newId;
+    if (newId) {
+      copy.id = newId;
+      // A cópia não fica presa aos desenhos do original
+      if (copy.rules) copy.rules = copy.rules.filter(rule => !rule.refs?.some(r => r.item));
+      if (copy.loop?.word) copy.loop.word.id = `${copy.loop.word.id}_c`;
+    }
     if (dx || dy) this.translateCadShape(copy, dx, dy);
     return copy;
   },
@@ -294,6 +311,12 @@ Object.assign(BoardEditor, {
     const cadShapes = this.board.cadShapes || [];
     for (const item of cadShapes) {
       if (options.excludeId && item.id === options.excludeId) continue;
+      if (item.cadKind === "sketch") {
+        if (!item.loop || item.loop.word) continue;
+        for (const { kind, p } of this.cadLoopSnaps(item.loop)) if (osnap[kind]) pushCand(p[0], p[1], kind, kind === "center" ? 3 : kind === "midpoint" ? 2 : 1);
+        if (item.loop.type === "rect" || item.loop.segments?.every(g => !g.via && !g.pts)) allSegs.push(...this.getCadShapeSegments(item));
+        continue;
+      }
       if (item.cadKind === "circle") {
         if (osnap.center) pushCand(item.cx, item.cy, "center", 3);
         if (osnap.endpoint) {
@@ -420,6 +443,7 @@ Object.assign(BoardEditor, {
     return candidates[0];
   },
 
+  // applyCadOrtho, computeCadDraftGeometry e renderCadOverlaySvg são do editor de símbolos do SPICE (js/spice/spice-design-editor.js)
   applyCadOrtho(origin, target, shiftHeld = false) {
     if (!origin || (!this.cadOrtho && !shiftHeld)) return target;
     const dx = target.x - origin.x;
@@ -432,27 +456,6 @@ Object.assign(BoardEditor, {
       x: this._cadRound(origin.x + dist * Math.cos(snappedAngle)),
       y: this._cadRound(origin.y + dist * Math.sin(snappedAngle))
     };
-  },
-
-  resolveCadPointFromClient(clientX, clientY, { origin = null, shiftKey = false } = {}) {
-    const raw = this.screenToWorld(clientX, clientY);
-    const snap = this.findCadSnapPoint(raw.x, raw.y, { origin });
-    if (snap) {
-      return { x: snap.x, y: snap.y, snap };
-    }
-    const base = this.snapEnabled
-      ? { x: this.snap(raw.x), y: this.snap(raw.y) }
-      : { x: this._cadRound(raw.x), y: this._cadRound(raw.y) };
-    const pt = origin ? this.applyCadOrtho(origin, base, shiftKey) : base;
-    return { x: pt.x, y: pt.y, snap: null };
-  },
-
-  _parseCadNumeric(str) {
-    if (typeof str !== "string") return null;
-    const trimmed = str.trim();
-    if (!trimmed || trimmed === "-" || trimmed === "." || trimmed === "-.") return null;
-    const num = Number(trimmed);
-    return Number.isFinite(num) ? num : null;
   },
 
   computeCadDraftGeometry() {
@@ -563,474 +566,6 @@ Object.assign(BoardEditor, {
     };
   },
 
-  commitCadShape(shapeObj) {
-    const arr = this.ensureBoardCadShapes();
-    this.pushHistory();
-    arr.push(shapeObj);
-    this.cadDraft = null;
-    this.cadHoverSnap = null;
-    this.hideCadHud();
-    this.scheduleSave();
-    this.renderSvgLayer();
-    this.checkCustomShapeBounds?.();
-    return shapeObj;
-  },
-
-  finishCadPolyline(closed = false) {
-    const d = this.cadDraft;
-    if (!d || d.tool !== "cad:polyline") return false;
-    const pts = (d.points || []).map(p => [this._cadRound(p.x), this._cadRound(p.y)]);
-    if (pts.length < 2 || (closed && pts.length < 3)) {
-      this.cancelCadDraft(false);
-      return false;
-    }
-    const shape = this._createCadShapeObject({
-      cadKind: "polyline",
-      points: pts,
-      closed: !!closed
-    });
-    this.commitCadShape(shape);
-    return true;
-  },
-
-  cancelCadDraft(resetToSelect = false) {
-    this.cadDraft = null;
-    this.cadHoverSnap = null;
-    this.hideCadHud();
-    if (resetToSelect && this.isCadTool(this.activeTool)) {
-      this.setTool("select");
-    } else {
-      this.renderSvgLayer?.();
-    }
-  },
-
-  onCadPointerDown(e) {
-    if (!this.board || !this.isCadTool(this.activeTool)) return false;
-    if (e.button !== 0 && e.pointerType === "mouse") return false;
-
-    const tool = this.activeTool;
-    const hasDraft = !!(this.cadDraft && this.cadDraft.tool === tool);
-    const origin = hasDraft && this.cadDraft.points.length
-      ? (tool === "cad:rect" || tool === "cad:circle" || tool === "cad:polygon"
-          ? this.cadDraft.points[0]
-          : this.cadDraft.points[this.cadDraft.points.length - 1])
-      : null;
-
-    const pt = this.resolveCadPointFromClient(e.clientX, e.clientY, { origin, shiftKey: e.shiftKey });
-
-    if (!hasDraft) {
-      this.cadDraft = {
-        tool,
-        points: [{ x: pt.x, y: pt.y }],
-        cursor: { x: pt.x, y: pt.y },
-        clientX: e.clientX,
-        clientY: e.clientY,
-        snap: pt.snap,
-        inputField: 0,
-        inputBuf0: "",
-        inputBuf1: "",
-        shiftKey: !!e.shiftKey
-      };
-      this.cadHoverSnap = pt.snap;
-      this.updateCadHud();
-      this.renderSvgLayer();
-      return true;
-    }
-
-    // Update cursor and finish or advance
-    this.cadDraft.cursor = { x: pt.x, y: pt.y };
-    this.cadDraft.clientX = e.clientX;
-    this.cadDraft.clientY = e.clientY;
-    this.cadDraft.snap = pt.snap;
-    const geom = this.computeCadDraftGeometry();
-
-    if (tool === "cad:line") {
-      const target = geom?.target || pt;
-      if (Math.hypot(target.x - geom.p0.x, target.y - geom.p0.y) < 0.5) return true;
-      this.commitCadShape(this._createCadShapeObject({
-        cadKind: "line",
-        x1: this._cadRound(geom.p0.x),
-        y1: this._cadRound(geom.p0.y),
-        x2: this._cadRound(target.x),
-        y2: this._cadRound(target.y)
-      }));
-      return true;
-    }
-
-    if (tool === "cad:dimension") {
-      const target = geom?.target || pt;
-      if (Math.hypot(target.x - geom.p0.x, target.y - geom.p0.y) < 0.5) return true;
-      this.commitCadShape(this._createCadShapeObject({
-        cadKind: "dimension",
-        x1: this._cadRound(geom.p0.x),
-        y1: this._cadRound(geom.p0.y),
-        x2: this._cadRound(target.x),
-        y2: this._cadRound(target.y)
-      }));
-      return true;
-    }
-
-    if (tool === "cad:polyline") {
-      const target = geom?.target || pt;
-      const lastPt = this.cadDraft.points[this.cadDraft.points.length - 1];
-      if (Math.hypot(target.x - lastPt.x, target.y - lastPt.y) >= 0.5) {
-        const firstPt = this.cadDraft.points[0];
-        if (this.cadDraft.points.length >= 3 && Math.hypot(target.x - firstPt.x, target.y - firstPt.y) <= 2) {
-          this.finishCadPolyline(true);
-          return true;
-        }
-        this.cadDraft.points.push({ x: target.x, y: target.y });
-        this.cadDraft.inputBuf0 = "";
-        this.cadDraft.inputBuf1 = "";
-        this.cadDraft.inputField = 0;
-        this.updateCadHud();
-        this.renderSvgLayer();
-      }
-      return true;
-    }
-
-    if (tool === "cad:rect") {
-      if (!geom || geom.w < 0.5 || geom.h < 0.5) return true;
-      this.commitCadShape(this._createCadShapeObject({
-        cadKind: "rect",
-        x: geom.x,
-        y: geom.y,
-        w: geom.w,
-        h: geom.h
-      }));
-      return true;
-    }
-
-    if (tool === "cad:circle") {
-      if (!geom || geom.r < 0.5) return true;
-      this.commitCadShape(this._createCadShapeObject({
-        cadKind: "circle",
-        cx: this._cadRound(geom.center.x),
-        cy: this._cadRound(geom.center.y),
-        r: geom.r
-      }));
-      return true;
-    }
-
-    if (tool === "cad:polygon") {
-      if (!geom || geom.r < 0.5) return true;
-      this.commitCadShape(this._createCadShapeObject({
-        cadKind: "polygon",
-        cx: this._cadRound(geom.center.x),
-        cy: this._cadRound(geom.center.y),
-        r: geom.r,
-        sides: geom.sides,
-        rotation: geom.rotation,
-        points: geom.points
-      }));
-      return true;
-    }
-
-    if (tool === "cad:arc") {
-      if (this.cadDraft.points.length === 1) {
-        if (Math.hypot(pt.x - this.cadDraft.points[0].x, pt.y - this.cadDraft.points[0].y) < 0.5) return true;
-        this.cadDraft.points.push({ x: pt.x, y: pt.y });
-        this.updateCadHud();
-        this.renderSvgLayer();
-        return true;
-      }
-      if (this.cadDraft.points.length >= 2) {
-        const p1 = this.cadDraft.points[0];
-        const pm = this.cadDraft.points[1];
-        const p2 = { x: pt.x, y: pt.y };
-        if (Math.hypot(p2.x - pm.x, p2.y - pm.y) < 0.5) return true;
-        const arc = this.computeArcFrom3Points(p1, pm, p2);
-        this.commitCadShape(this._createCadShapeObject({
-          cadKind: "arc",
-          ...arc
-        }));
-        return true;
-      }
-    }
-
-    return true;
-  },
-
-  onCadPointerMove(e) {
-    if (!this.board || !this.isCadTool(this.activeTool) || this.radialOpened) return false;
-    const d = this.cadDraft;
-    const origin = (d && d.points?.length)
-      ? (d.tool === "cad:rect" || d.tool === "cad:circle" || d.tool === "cad:polygon"
-          ? d.points[0]
-          : d.points[d.points.length - 1])
-      : null;
-
-    const pt = this.resolveCadPointFromClient(e.clientX, e.clientY, { origin, shiftKey: e.shiftKey });
-    this.cadHoverSnap = pt.snap;
-    if (d) {
-      d.cursor = { x: pt.x, y: pt.y };
-      d.clientX = e.clientX;
-      d.clientY = e.clientY;
-      d.snap = pt.snap;
-      d.shiftKey = !!e.shiftKey;
-      this.updateCadHud();
-    } else {
-      this.updateCadHoverHud(e.clientX, e.clientY, pt);
-    }
-    this.renderSvgLayer();
-    return true;
-  },
-
-  onCadDoubleClick(e) {
-    if (this.cadDraft && this.cadDraft.tool === "cad:polyline") {
-      e?.preventDefault?.();
-      e?.stopPropagation?.();
-      this.finishCadPolyline(false);
-      return true;
-    }
-    return false;
-  },
-
-  onCadKeyDown(e) {
-    if (!this.board) return false;
-    const inCad = this.isCadTool(this.activeTool) || !!this.cadDraft;
-    if (!inCad && e.key !== "F8") return false;
-
-    if (e.key === "F8") {
-      e.preventDefault();
-      this.cadOrtho = !this.cadOrtho;
-      if (this.cadDraft) this.updateCadHud();
-      this.renderSvgLayer?.();
-      if (typeof showToast === "function") {
-        showToast(this.cadOrtho ? "Modo Ortho (90°) ativado." : "Modo Ortho desativado.", "info");
-      }
-      return true;
-    }
-
-    if (!inCad) return false;
-
-    if (e.key === "Escape") {
-      e.preventDefault();
-      if (this.cadDraft) {
-        this.cancelCadDraft(false);
-      } else {
-        this.cancelCadDraft(true);
-      }
-      return true;
-    }
-
-    const d = this.cadDraft;
-    if (!d) return false;
-
-    if (e.key === "Tab") {
-      e.preventDefault();
-      d.inputField = d.inputField === 0 ? 1 : 0;
-      this.updateCadHud();
-      return true;
-    }
-
-    if (e.key === "Backspace") {
-      e.preventDefault();
-      if (d.inputField === 0) d.inputBuf0 = d.inputBuf0.slice(0, -1);
-      else d.inputBuf1 = d.inputBuf1.slice(0, -1);
-      this.updateCadHud();
-      this.renderSvgLayer();
-      return true;
-    }
-
-    if ((e.key === "c" || e.key === "C") && d.tool === "cad:polyline" && d.points.length >= 3) {
-      e.preventDefault();
-      this.finishCadPolyline(true);
-      return true;
-    }
-
-    if (/^[0-9.\-]$/.test(e.key)) {
-      e.preventDefault();
-      const key = d.inputField === 0 ? "inputBuf0" : "inputBuf1";
-      if (e.key === "." && d[key].includes(".")) return true;
-      if (e.key === "-" && d[key].length > 0) return true;
-      d[key] += e.key;
-      this.updateCadHud();
-      this.renderSvgLayer();
-      return true;
-    }
-
-    if (e.key === "Enter") {
-      e.preventDefault();
-      const hasNumeric = this._parseCadNumeric(d.inputBuf0) !== null || this._parseCadNumeric(d.inputBuf1) !== null;
-      if (d.tool === "cad:polyline" && !hasNumeric) {
-        this.finishCadPolyline(false);
-        return true;
-      }
-      const geom = this.computeCadDraftGeometry();
-      if (!geom) return true;
-
-      if (d.tool === "cad:line" || d.tool === "cad:dimension") {
-        if (Math.hypot(geom.target.x - geom.p0.x, geom.target.y - geom.p0.y) >= 0.5) {
-          this.commitCadShape(this._createCadShapeObject({
-            cadKind: d.tool === "cad:dimension" ? "dimension" : "line",
-            x1: this._cadRound(geom.p0.x),
-            y1: this._cadRound(geom.p0.y),
-            x2: this._cadRound(geom.target.x),
-            y2: this._cadRound(geom.target.y)
-          }));
-        }
-        return true;
-      }
-      if (d.tool === "cad:polyline" && hasNumeric) {
-        const last = d.points[d.points.length - 1];
-        if (Math.hypot(geom.target.x - last.x, geom.target.y - last.y) >= 0.5) {
-          d.points.push({ x: geom.target.x, y: geom.target.y });
-          d.inputBuf0 = "";
-          d.inputBuf1 = "";
-          d.inputField = 0;
-          this.updateCadHud();
-          this.renderSvgLayer();
-        }
-        return true;
-      }
-      if (d.tool === "cad:rect" && geom.w >= 0.5 && geom.h >= 0.5) {
-        this.commitCadShape(this._createCadShapeObject({
-          cadKind: "rect",
-          x: geom.x,
-          y: geom.y,
-          w: geom.w,
-          h: geom.h
-        }));
-        return true;
-      }
-      if (d.tool === "cad:circle" && geom.r >= 0.5) {
-        this.commitCadShape(this._createCadShapeObject({
-          cadKind: "circle",
-          cx: this._cadRound(geom.center.x),
-          cy: this._cadRound(geom.center.y),
-          r: geom.r
-        }));
-        return true;
-      }
-      if (d.tool === "cad:polygon" && geom.r >= 0.5) {
-        this.commitCadShape(this._createCadShapeObject({
-          cadKind: "polygon",
-          cx: this._cadRound(geom.center.x),
-          cy: this._cadRound(geom.center.y),
-          r: geom.r,
-          sides: geom.sides,
-          rotation: geom.rotation,
-          points: geom.points
-        }));
-        return true;
-      }
-      return true;
-    }
-
-    return false;
-  },
-
-  _ensureCadHudEl() {
-    const vp = document.getElementById("board-viewport");
-    if (!vp) return null;
-    let hud = document.getElementById("board-cad-hud");
-    if (!hud) {
-      hud = document.createElement("div");
-      hud.id = "board-cad-hud";
-      hud.style.cssText = "position:absolute; z-index:45; pointer-events:none; display:none; align-items:center; gap:6px; padding:4px 8px; border-radius:8px; background:rgba(15,23,42,0.94); color:#f8fafc; border:1px solid #334155; font-family:ui-monospace,monospace; font-size:11px; font-weight:600; box-shadow:0 8px 20px rgba(2,6,23,0.35); white-space:nowrap;";
-      vp.appendChild(hud);
-    }
-    return hud;
-  },
-
-  hideCadHud() {
-    const hud = document.getElementById("board-cad-hud");
-    if (hud) hud.style.display = "none";
-  },
-
-  _positionCadHud(hud, clientX, clientY) {
-    const vp = document.getElementById("board-viewport");
-    if (!vp || !hud) return;
-    const rect = vp.getBoundingClientRect();
-    const x = Math.max(8, Math.min(rect.width - 230, (clientX - rect.left) + 16));
-    const y = Math.max(8, Math.min(rect.height - 44, (clientY - rect.top) + 18));
-    hud.style.left = `${Math.round(x)}px`;
-    hud.style.top = `${Math.round(y)}px`;
-  },
-
-  _cadSnapBadgeText(snap) {
-    if (!snap) return "";
-    const labels = {
-      endpoint: { txt: "ENDPOINT", color: "#4ade80" },
-      midpoint: { txt: "MIDPOINT", color: "#22d3ee" },
-      center: { txt: "CENTER", color: "#facc15" },
-      intersection: { txt: "INTERSEC", color: "#f87171" },
-      perpendicular: { txt: "PERP", color: "#c084fc" }
-    };
-    const info = labels[snap.kind] || { txt: "SNAP", color: "#94a3b8" };
-    return `<span style="color:${info.color}; font-size:10px; font-weight:700; margin-left:2px;">[${info.txt}]</span>`;
-  },
-
-  updateCadHoverHud(clientX, clientY, pt) {
-    const hud = this._ensureCadHudEl();
-    if (!hud) return;
-    if (!pt?.snap && !this.cadOrtho) {
-      hud.style.display = "none";
-      return;
-    }
-    const parts = [];
-    if (pt?.snap) parts.push(this._cadSnapBadgeText(pt.snap));
-    if (this.cadOrtho) parts.push(`<span style="color:#38bdf8; font-size:10px;">ORTHO</span>`);
-    hud.innerHTML = `<span style="color:#cbd5e1;">X:${Math.round(pt.x)} Y:${Math.round(pt.y)}</span>` + parts.join(" ");
-    hud.style.display = "inline-flex";
-    this._positionCadHud(hud, clientX, clientY);
-  },
-
-  updateCadHud() {
-    const d = this.cadDraft;
-    const hud = this._ensureCadHudEl();
-    if (!hud || !d) {
-      if (hud) hud.style.display = "none";
-      return;
-    }
-    const geom = this.computeCadDraftGeometry();
-    const boxStyle = (active) => active
-      ? "padding:1px 5px; border-radius:4px; background:#1e293b; border:1px solid #38bdf8; color:#ffffff;"
-      : "padding:1px 4px; border-radius:4px; color:#cbd5e1;";
-
-    let body = "";
-    if (d.tool === "cad:line" || d.tool === "cad:polyline" || d.tool === "cad:dimension") {
-      const lTxt = d.inputBuf0 !== "" ? d.inputBuf0 : (geom ? geom.len.toFixed(1) : "0.0");
-      const aTxt = d.inputBuf1 !== "" ? d.inputBuf1 : (geom ? geom.angleDeg.toFixed(1) : "0.0");
-      body = `<span style="${boxStyle(d.inputField === 0)}">L: ${escapeHtml(lTxt)}px</span>`
-        + `<span style="${boxStyle(d.inputField === 1)}">∠: ${escapeHtml(aTxt)}°</span>`;
-      if (d.tool === "cad:polyline") {
-        body += `<span style="color:#94a3b8; font-size:10px;">(${d.points.length} pts${d.points.length >= 3 ? " • C fecha" : ""})</span>`;
-      }
-    } else if (d.tool === "cad:rect") {
-      const wTxt = d.inputBuf0 !== "" ? d.inputBuf0 : (geom ? geom.w.toFixed(1) : "0.0");
-      const hTxt = d.inputBuf1 !== "" ? d.inputBuf1 : (geom ? geom.h.toFixed(1) : "0.0");
-      body = `<span style="${boxStyle(d.inputField === 0)}">L: ${escapeHtml(wTxt)}px</span>`
-        + `<span style="${boxStyle(d.inputField === 1)}">A: ${escapeHtml(hTxt)}px</span>`;
-    } else if (d.tool === "cad:circle" || d.tool === "cad:polygon") {
-      const rTxt = d.inputBuf0 !== "" ? d.inputBuf0 : (geom ? geom.r.toFixed(1) : "0.0");
-      const degVal = geom ? ((-geom.rotation * 180 / Math.PI) % 360 + 360) % 360 : 0;
-      const aTxt = d.inputBuf1 !== "" ? d.inputBuf1 : degVal.toFixed(1);
-      body = `<span style="${boxStyle(d.inputField === 0)}">R: ${escapeHtml(rTxt)}px</span>`;
-      if (d.tool === "cad:polygon") {
-        body += `<span style="${boxStyle(d.inputField === 1)}">∠: ${escapeHtml(aTxt)}°</span>`
-          + `<span style="color:#a5b4fc; font-size:10px;">${this.cadPolygonSides} lados</span>`;
-      }
-    } else if (d.tool === "cad:arc") {
-      if (d.points.length === 1) {
-        body = `<span style="color:#e2e8f0;">Arco 2/3: clique no ponto da curva</span>`;
-      } else {
-        const rTxt = geom?.arc?.r ? `${geom.arc.r.toFixed(1)}px` : "--";
-        body = `<span style="color:#e2e8f0;">Arco 3/3: clique no fim (R: ${rTxt})</span>`;
-      }
-    }
-
-    const orthoBadge = (this.cadOrtho || d.shiftKey)
-      ? `<span style="color:#38bdf8; font-size:10px; font-weight:700;">ORTHO</span>`
-      : "";
-    const snapBadge = this._cadSnapBadgeText(d.snap);
-
-    hud.innerHTML = body + orthoBadge + snapBadge;
-    hud.style.display = "inline-flex";
-    this._positionCadHud(hud, d.clientX || 0, d.clientY || 0);
-  },
-
   buildCadShapeSvgMarkup(item, opts = {}) {
     if (!item) return "";
     const forBoard = !!opts.forBoard;
@@ -1042,6 +577,11 @@ Object.assign(BoardEditor, {
     const dashAttr = item.dashed ? ' stroke-dasharray="7 5"' : "";
     const veAttr = forBoard ? "" : ' vector-effect="non-scaling-stroke"';
     const k = item.cadKind;
+
+    if (k === "sketch") {
+      const html = this.buildCadSketchMarkup(item, { forBoard, isSelected: isSel, hex, sw, veAttr });
+      return forBoard ? `<g data-cad-id="${item.id}" style="cursor:move; pointer-events:all;">${html}</g>` : html;
+    }
 
     let shapeEl = "";
     let hitEl = "";
@@ -1239,7 +779,8 @@ Object.assign(BoardEditor, {
     const next = Math.max(3, Math.min(16, (this.cadPolygonSides || 6) + delta));
     if (next === this.cadPolygonSides) return;
     this.cadPolygonSides = next;
-    const label = `Polígono Regular • ${next} lados (role o mouse)`;
+    if (window.CadSketch?.S) window.CadSketch.S.polygonSides = next;
+    const label = `Polígono • ${next} lados (role o mouse)`;
     const btn = document.querySelector('#board-context-menu [data-item-id="cad:polygon"]');
     if (btn) {
       btn.setAttribute("title", label);

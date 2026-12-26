@@ -925,11 +925,12 @@ Object.assign(BoardEditor, {
     const cadHtml = (this.board.cadShapes || []).map(c =>
       this.buildCadShapeSvgMarkup?.(c, { forBoard: true, isSelected: this.isItemSelected("cad", c.id) }) || ""
     ).join("");
-    const cadOverlayHtml = this.renderCadOverlaySvg?.() || "";
+    const cadOverlayHtml = this.cadHandlesMarkup?.() || "";
 
     svg.innerHTML = defsHtml + groupOutlinesHtml + strokesHtml + cadHtml + arrowsHtml + cadOverlayHtml + `<g id="board-anchor-overlay" pointer-events="none">${this.anchorPreviewHtml || ""}</g><g id="board-guides-overlay" pointer-events="none">${this.alignGuidesHtml || ""}</g>`;
     this.syncCppPortConnectionDots();
     if (this._customShapeDraft) this.checkCustomShapeBounds?.();
+    window.CadSketch?.pull();
   },
 
   getCppFuncAnchors(node) {
