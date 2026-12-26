@@ -171,7 +171,7 @@ export function createLooks({ scene, camera, renderer, controls, el, meshes, ren
     dropDecals(mesh);
     mesh.userData.decalKey = key;
     for (const decal of list) {
-      const src = studio.decalSource?.(decal);
+      const src = studio.decalSource(decal);
       if (!src) continue;
       // Guardado em fração da caixa da peça: acompanha a mudança de medida
       mesh.geometry.computeBoundingBox();

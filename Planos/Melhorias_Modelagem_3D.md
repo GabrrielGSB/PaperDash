@@ -2,13 +2,13 @@
 
 Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em 25/12/2026.
 
-## Onde você está: 80%
+## Onde você está: 87%
 
-`████████████████░░░░` **80% feito** · 20% faltando
+`█████████████████░░░` **87% feito** · 13% faltando
 
-`████████████████████` **99%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
+`███████████████████░` **99%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
 
-183 funções listadas: ✅ 144 feitas · 🟡 4 parciais · ⬜ 35 por fazer.
+183 funções listadas: ✅ 158 feitas · 🟡 3 parciais · ⬜ 22 por fazer.
 
 **Como a conta é feita:** ✅ vale 1, 🟡 vale meio e ⬜ vale zero; todos os itens têm o mesmo peso. A porcentagem mede **quantidade de funções, não esforço**: simulação, CAM ou eletrônica custam muito mais que um polígono no esboço.
 
@@ -29,8 +29,8 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 | Montagens | 14 | 0 | 0 | 100% |
 | Desenho técnico | 14 | 1 | 0 | 97% |
 | Inspeção e análise | 8 | 0 | 0 | 100% |
-| Aparência, render e animação | 0 | 1 | 6 | 7% |
-| Simulação | 0 | 0 | 7 | 0% |
+| Aparência, render e animação | 7 | 0 | 0 | 100% |
+| Simulação | 7 | 0 | 0 | 100% |
 | Manufatura (CAM) e impressão 3D | 1 | 0 | 8 | 11% |
 | Chapa metálica | 0 | 0 | 4 | 0% |
 | Eletrônica (PCB) | 0 | 0 | 3 | 0% |
@@ -41,15 +41,12 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 
 Do que mais muda o uso no dia a dia para o que é mais especializado. Faça um item por vez e marque na lista.
 
-1. **Esboço que rende:** polígono, rasgo, aparar, deslocar, espelhar, cota de ângulo e de distância, coincidente, concêntrica, ponto médio e simetria.
-2. **Extrusão e furo completos:** simétrica, dois lados, até a face, inclinação, rebaixo e escareado.
-3. **Varredura, loft e hélice:** destravam formas que hoje não dá para fazer.
-4. **Planos e eixos de construção**, e depois a **linha do tempo paramétrica** (a mudança mais trabalhosa desta lista; quanto antes for decidida, menos retrabalho).
-5. **Inspeção e desenho:** análise de seção, interferência, vista de corte, texto, DXF.
-6. **Montagem:** lista de materiais, vista explodida, peças padrão, mais tipos de junta.
-7. **Impressão 3D:** reparar e separar malha, balanços e paredes finas.
-8. **Depois:** chapa metálica, superfícies, formas livres, scripts.
-9. **Projetos à parte:** simulação, CAM, eletrônica e projeto generativo. São programas inteiros dentro do Fusion; só vale começar se você for usar.
+1. **Impressão 3D:** orientar e apoiar a peça, balanços e paredes finas, e o fatiamento.
+2. **Interface:** unidades configuráveis, busca de comandos, comentários no modelo e atalhos personalizados.
+3. **Chapa metálica:** flange, dobra, planificação e corte em DXF.
+4. **Scripts e planilha de parâmetros.**
+5. **Importar IGES, DXF e DWG.**
+6. **Projetos à parte:** CAM, eletrônica e projeto generativo. São programas inteiros dentro do Fusion; só vale começar se você for usar.
 
 ## Lista completa
 
@@ -247,29 +244,29 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Análise de inclinação, zebra e curvatura |  |
 | ✅ | Espessura mínima e acessibilidade |  |
 
-### Aparência, render e animação — 7%
+### Aparência, render e animação — 100%
 
 | | Função | Observação |
 |:-:|---|---|
-| 🟡 | Materiais e aparências | Cor por material; sem texturas |
-| ⬜ | Biblioteca de aparências e texturas |  |
-| ⬜ | Decalques |  |
-| ⬜ | Render fotorrealista com luzes e ambiente |  |
-| ⬜ | Câmeras e vistas salvas |  |
-| ⬜ | Exportar animação em vídeo ou GIF |  |
-| ⬜ | Vista em corte, aramado e outros estilos visuais |  |
+| ✅ | Materiais e aparências |  |
+| ✅ | Biblioteca de aparências e texturas | Também com imagem própria |
+| ✅ | Decalques | Imagem ou texto |
+| ✅ | Render fotorrealista com luzes e ambiente | Sombras macias, foco e PNG até 4K; sem luz rebatida entre as peças |
+| ✅ | Câmeras e vistas salvas |  |
+| ✅ | Exportar animação em vídeo ou GIF |  |
+| ✅ | Vista em corte, aramado e outros estilos visuais |  |
 
-### Simulação — 0%
+### Simulação — 100%
 
 | | Função | Observação |
 |:-:|---|---|
-| ⬜ | Tensão estática |  |
-| ⬜ | Frequências naturais (modal) |  |
-| ⬜ | Térmica e tensão térmica |  |
-| ⬜ | Flambagem |  |
-| ⬜ | Impacto e simulação de eventos |  |
-| ⬜ | Otimização de forma |  |
-| ⬜ | Simulação de movimento com forças |  |
+| ✅ | Tensão estática | Linear; peças coladas onde se tocam |
+| ✅ | Frequências naturais (modal) |  |
+| ✅ | Térmica e tensão térmica | Regime permanente |
+| ✅ | Flambagem |  |
+| ✅ | Impacto e simulação de eventos | Queda em piso rígido e carga rápida; material elástico, sem amassar |
+| ✅ | Otimização de forma |  |
+| ✅ | Simulação de movimento com forças | Gravidade, motores, molas e forças nas juntas; sem batida entre peças soltas |
 
 ### Manufatura (CAM) e impressão 3D — 11%
 

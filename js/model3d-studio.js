@@ -665,6 +665,8 @@ window.Model3DStudio = {
     if (!window.StandardParts) await loadScriptOnce("./js/model3d/standard-data.js");
     if (!this.openTool) await loadScriptOnce("./js/model3d/assembly.js");
     if (!this.openSection) await loadScriptOnce("./js/model3d/inspect.js");
+    if (!this.openLooks) await loadScriptOnce("./js/model3d/appearance.js");
+    if (!this.openStudy) await loadScriptOnce("./js/model3d/simulate.js");
     if (!this.isSurface) await loadScriptOnce("./js/model3d/surface.js");
     if (!window.SubD) await loadScriptOnce("./js/model3d/subd.js");
     if (!this.editForm) await loadScriptOnce("./js/model3d/forms.js");
@@ -1342,6 +1344,22 @@ window.Model3DStudio = {
       ["inertia", "Massa e momentos de inércia", "M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 3v5M12 16v5M3 12h5M16 12h5M18.500 5.500a9 9 0 0 1 2 3M20.500 5v3.500H17", "openInertia"],
       ["check", "Análise de superfície: inclinação, zebra e curvatura", "M3 17C7 5 17 5 21 17M7 10.500l2 9M12 8v12M17 10.500l-2 9", "openSurfaceCheck"],
       ["walls", "Espessura das paredes e alcance da ferramenta", "M4 4h5v16H4zM15 4h5v16h-5zM9 12h6M11 10l-2 2 2 2M13 10l2 2-2 2", "openWalls"],
+    ]],
+    ["Aparência", [
+      ["looks", "Aparências: biblioteca de materiais e texturas", "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 3a14 14 0 0 1 0 18M4 8.500c5 2.500 11 2.500 16 0M4 15.500c5-2.500 11-2.500 16 0", "openLooks"],
+      ["decals", "Decalques: imagem ou texto colado na peça", "M4 4h16v10l-6 6H4zM20 14h-6v6M8 9h8M8 13h4", "openDecals"],
+      ["views", "Vistas salvas, lente e estilo visual", "M3 7h4l2-3h6l2 3h4v12H3zM12 13m-3.500 0a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0", "openViews"],
+      ["render", "Render: imagem realista com luzes e ambiente", "M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400", "openRender"],
+      ["record", "Gravar animação em vídeo ou GIF", "M3 6h12v12H3zM15 10l6-3v10l-6-3M9 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0", "openRecord"],
+    ]],
+    ["Simulação", [
+      ["static", "Tensão estática: forças, apoios e fator de segurança", "M3 20h18M5 20V9M5 9c5 0 9 1 14 5M19 4v7M16.500 8.500L19 11l2.500-2.500", "openStatic"],
+      ["modal", "Frequências naturais (vibração)", "M2 12c2-8 4-8 6 0s4 8 6 0 4-8 6 0M22 5v14", "openModal"],
+      ["thermal", "Calor e tensão térmica", "M10 4a2 2 0 1 1 4 0v9.500a4.500 4.500 0 1 1-4 0zM12 9v8M18 5h3M18 9h3", "openThermal"],
+      ["buckling", "Flambagem: a carga que entorta uma peça esbelta", "M12 1.500v3M10 3l2 2 2-2M12 5.500c6 5 6 8 0 13M6 21h12M12 5.500v13", "openBuckling"],
+      ["impact", "Impacto: queda ou carga rápida", "M4 21h16M8 3h8v8H8zM5 17l3-2M19 17l-3-2M12 13v5", "openImpact"],
+      ["shape", "Otimização de forma: tirar material sem perder rigidez", "M3 6h18v12H3zM8 12a2 2 0 1 0 .01 0M14 9.500l4 0-2 5zM12 6v12", "openShape"],
+      ["motion", "Movimento com forças: gravidade, motores e molas", "M12 3v3M12 6L6 17M6 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M12 6l5 9M14.500 19a8 8 0 0 0 5-5M20 17.500V14h-3.500", "openMotionForces"],
     ]],
   ],
   ribbonTools() {

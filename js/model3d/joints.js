@@ -107,6 +107,13 @@ Object.assign(window.Model3DStudio, {
   },
 
   /* ---------------- animação: só na tela, o modelo salvo não muda ---------------- */
+  canAnimate() { return (this.model.joints || []).some(movable); },
+  // Para gravar: a animação anda por quem grava, e não pelo relógio
+  beginRecordJoints() {
+    this.stopAnimation(true);
+    const joints = this.model.joints.map((j) => ({ ...j })), scratch = { features: this.model.features.map((f) => ({ ...f })), joints };
+    this.animation = { scratch, start: new Map(joints.map((j) => [j.id, { ...j }])), since: null, held: null, still: new Map(scratch.features.map((f) => [f.id, f.position.join() + f.rotation.join()])) };
+  },
   startAnimation() {
     this.closeTool?.();
     if (this.animation || !(this.model.joints || []).some(movable)) return;

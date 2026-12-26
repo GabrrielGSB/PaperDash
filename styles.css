@@ -9467,6 +9467,44 @@ html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shad
 .m3d-tool-progress em { display: block; height: 100%; width: 0; background: #818cf8; transition: width 0.2s; }
 .m3d-big { font-size: 18px; }
 .m3d-tool-body td small { opacity: 0.7; }
+.m3d-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; width: 440px; max-width: 100%; }
+.m3d-look { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; border: 1px solid transparent; font-size: 10px; line-height: 1.2; text-align: center; }
+.m3d-look img { width: 52px; height: 52px; border-radius: 50%; background: var(--m3d-soft); }
+.m3d-look:hover, .m3d-look:focus-visible { border-color: var(--m3d-border); background: var(--m3d-soft); }
+.m3d-look.active { border-color: #818cf8; }
+.m3d-toolpanel input[type="color"], .m3d-render input[type="color"] { width: 34px; height: 26px; padding: 2px; border-radius: 6px; border: 1px solid var(--m3d-border); background: transparent; cursor: pointer; }
+.m3d-saved-view { display: flex; gap: 8px; align-items: center; }
+.m3d-saved-view > button { width: 96px; height: 60px; flex-shrink: 0; overflow: hidden; border-radius: 8px; border: 1px solid var(--m3d-border); background: var(--m3d-soft); }
+.m3d-saved-view > button:hover { border-color: #818cf8; }
+.m3d-saved-view img { width: 100%; height: 100%; object-fit: cover; }
+.m3d-saved-view > div { display: flex; flex-direction: column; gap: 4px; }
+.m3d-sim-row > span { min-width: 88px; }
+.m3d-sim-row small { opacity: 0.75; }
+.m3d-sim-adds { flex-wrap: wrap; max-width: 460px; }
+.m3d-sim-adds [aria-pressed="true"], .m3d-toolpanel .m3d-btn[aria-pressed="true"] { background: #4f46e5; color: #fff; }
+.m3d-sim-modes { display: flex; flex-wrap: wrap; gap: 6px; max-width: 460px; }
+.m3d-sim-out { margin: 0; padding-left: 16px; list-style: disc; max-width: 460px; font-size: 12px; line-height: 1.6; }
+.m3d-toolpanel .m3d-warn { color: #d97706; max-width: 460px; }
+.m3d-toolpanel details { font-size: 12px; max-width: 460px; }
+.m3d-toolpanel summary { cursor: pointer; padding: 2px 0; }
+.m3d-sim-props { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: end; padding: 4px 0; }
+.m3d-sim-props b { flex: 1 0 100%; }
+.m3d-sim-props label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
+.m3d-sim-plot { margin: 0; max-width: 460px; }
+.m3d-sim-plot figcaption { font-size: 11px; opacity: 0.85; }
+.m3d-sim-plot svg { width: 100%; display: block; }
+.m3d-sim-plot text { font-size: 10px; fill: currentColor; opacity: 0.8; }
+.m3d-picking .m3d-measure, .m3d-picking .m3d-joint { pointer-events: none; }
+/* Render: a imagem de um lado e os controles do outro */
+.m3d-render { position: absolute; inset: 0; z-index: 30; display: flex; gap: 8px; padding: 8px; border-radius: 12px; background: var(--m3d-panel); }
+.m3d-render-stage { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; overflow: hidden; background: var(--m3d-soft); }
+.m3d-render canvas { background: repeating-conic-gradient(#d4d4d8 0 25%, #f4f4f5 0 50%) 0 0 / 20px 20px; max-width: 100%; max-height: 100%; display: block; touch-action: none; }
+.m3d-render aside { width: 250px; flex-shrink: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.m3d-render aside header { display: flex; justify-content: space-between; align-items: center; }
+.m3d-render aside label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 6px; }
+.m3d-render aside label > * { min-width: 0; width: 100%; }
+.m3d-render aside p { opacity: 0.8; line-height: 1.4; }
+@media (max-width: 720px) { .m3d-render { flex-direction: column; } .m3d-render aside { width: 100%; max-height: 45%; } }
 .m3d-picker-link { display: flex; align-items: center; gap: 6px; }
 .m3d-standard { display: flex; gap: 12px; align-items: center; }
 .m3d-standard > div { display: flex; flex-direction: column; gap: 6px; }

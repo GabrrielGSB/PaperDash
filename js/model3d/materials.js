@@ -38,7 +38,7 @@ Object.assign(window.Model3DStudio, {
 
   // Cor na cena: a escolhida para a peça; sem ela, a do material
   tintOf(f) {
-    return f.color || MATERIALS[f.material || this.model?.material]?.[2];
+    return f.color || this.ownLook?.(f)?.color || (this.ownLook?.(f) && this.lookOf(f)?.color) || MATERIALS[f.material || this.model?.material]?.[2];
   },
 
   densityOf(f) {
