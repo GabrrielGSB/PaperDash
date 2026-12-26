@@ -684,6 +684,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
     // Peça ou esboço salvo sob o ponteiro
     itemAt(clientX, clientY) { return partAt({ clientX, clientY }); },
+    // Peso do último desenho, para a janela de desempenho
+    stats() { const { render: r, memory: m } = renderer.info; return { triangles: r.triangles, calls: r.calls, geometries: m.geometries, textures: m.textures }; },
 
     // Deixa a peça quase invisível sem tirá-la do alcance do clique: a prévia aparece no lugar dela
     veil(id, on) {

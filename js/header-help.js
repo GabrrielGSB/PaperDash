@@ -15,6 +15,7 @@
     gdrive: ["Backup em pasta", "Guarda cópias em uma pasta do computador, por exemplo a do Google Drive.", ["Escolha a pasta uma vez", "Duplo clique em um arquivo o restaura"]],
     theme: ["Tema da página", "Alterna entre o tema claro e o escuro.", ["Vale para todos os módulos"]],
     tutorial: ["Tutoriais", "Assista a tutoriais ou grave os seus.", ["Clique para ver os tutoriais da pasta", "Criando um, <kbd>T</kbd> recolhe e abre a janela"]],
+    perf: ["Desempenho", "Mostra se a interface está fluida: FPS, travadas, animações, memória e processador.", ["Clique para abrir e fechar", "<b>Gravar um teste</b> mede qualquer coisa que você fizer até clicar em Parar", "Com a janela fechada, nada é medido"]],
     settings: ["Configurações", "Ajusta a aparência e as preferências do PaperDash.", ["Escolha quais botões aparecem no menu superior", "Ligue ou desligue estas janelinhas de ajuda"]],
   };
 

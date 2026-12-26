@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.13.9",
+ "version": "1.14.0",
  "core": {
   "assets": [
    "./",
@@ -13,6 +13,7 @@
    "./js/module-manifest.js",
    "./js/tutorial-data.js",
    "./js/header-help.js",
+   "./js/perf-monitor.js",
    "./js/tour-copy.js",
    "./js/tutorial-engine.js",
    "./js/tutorial-timeline.js",
@@ -541,19 +542,20 @@
   }
  ],
  "sizes": {
-  "./": 123705,
-  "./index.html": 123705,
+  "./": 124374,
+  "./index.html": 124374,
   "./boas-vindas.html": 58194,
-  "./styles.css": 438930,
+  "./styles.css": 447386,
   "./manifest.webmanifest": 848,
   "./js/tutorial-data.js": 53069,
-  "./js/header-help.js": 5121,
+  "./js/header-help.js": 5393,
+  "./js/perf-monitor.js": 46411,
   "./js/tour-copy.js": 3665,
   "./js/tutorial-engine.js": 63681,
   "./js/tutorial-timeline.js": 91474,
   "./js/tutorial-colors.js": 12605,
   "./js/tutorial-library.js": 11980,
-  "./js/app.js": 228865,
+  "./js/app.js": 229356,
   "./js/study-modules.js": 239182,
   "./js/typing-rise.js": 40053,
   "./js/radial-sectors.js": 26939,
@@ -763,7 +765,7 @@
   "./js/model3d/textures.js": 15855,
   "./js/model3d/tools.js": 34884,
   "./js/model3d/viewcube.js": 5049,
-  "./js/model3d/viewport.js": 66484,
+  "./js/model3d/viewport.js": 66708,
   "./vendor/three/OrbitControls.js": 41020,
   "./vendor/three/TransformControls.js": 51890,
   "./vendor/three/three.core.js": 1500994,
