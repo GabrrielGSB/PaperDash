@@ -63,17 +63,19 @@
     openElementMenu(x, y) {
       const found = this.view.elementAt(x, y);
       const f = found && this.model.features.find((i) => i.id === found.id);
-      if (!f || this.selection.includes(f.id)) return false;
+      if (!f || this.selection.includes(f.id) || this.isFreeForm?.(f)) return false;
       if (this.selection.length) this.select(null);
       const face = found.kind === "face";
       const exact = f.type !== "mesh" || f.params.format === "step";
+      const sheet = this.isSurface(f); // superfície aberta: sem acabamentos de sólido
       const existing = this.findMeasure(f.id, found);
       const items = [
         ...(exact ? [["measure", existing ? "Remover medida" : "Medir", RULER_ICON]] : []),
-        ...(exact ? Object.entries(KINDS).filter(([kind]) => face || kind !== "shell").map(([kind, k]) => [kind, k.label, k.icon]) : []),
+        ...(exact && !sheet ? Object.entries(KINDS).filter(([kind]) => face || kind !== "shell").map(([kind, k]) => [kind, k.label, k.icon]) : []),
         ...(face ? [["sketch", "Esboçar nesta face", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"]] : []),
         ...(face && exact ? [["thicken", "Engrossar", this.SOLID_ICONS.thicken]] : []),
-        ...(face && exact ? [["faceops", "Editar face", this.SOLID_ICONS.faceops]] : []),
+        ...(face && exact && !sheet ? [["faceops", "Editar face", this.SOLID_ICONS.faceops]] : []),
+        ...(exact && found.kind !== "vertex" ? [["surfaceops", "Superfície", this.SOLID_ICONS.surfaces]] : []),
         ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct],
       ];
       if (!items.length) return false;
@@ -84,6 +86,7 @@
         if (action === "sketch") return this.startSketch(found);
         if (action === "thicken") return this.startOperation("thicken", { id: f.id, face: found });
         if (action === "faceops") return this.openFaceMenu(f.id, found, x, y);
+        if (action === "surfaceops") return this.openSurfaceElementMenu(f.id, found, x + side, y, () => this.openElementMenu(x, y));
         if (action === "construct") return this.openConstructMenu(x + side, y, found, () => this.openElementMenu(x, y));
         if (action === "fullfillet") return this.startOperation("fullfillet", { id: f.id, face: face ? found : null });
         if (action === "measure") return this.toggleMeasure(f.id, found);
@@ -195,9 +198,11 @@
 
     openRefineKinds(id, x, y) {
       const f = this.model.features.find((i) => i.id === id);
-      const items = Object.entries(KINDS).map(([kind, k]) => [kind, k.label, k.icon]);
-      items.push(["splitbody", "Dividir corpo", this.SOLID_ICONS.splitbody], ...(f?.children?.length ? [["patternfeature", "Repetir recurso", this.SOLID_ICONS.patternfeature]] : []));
-      items.variants = PLAIN_VARIANT;
+      const sheet = this.isSurface(f);
+      const items = sheet ? [["trim", "Aparar superfície", this.SOLID_ICONS.trim]] : Object.entries(KINDS).map(([kind, k]) => [kind, k.label, k.icon]);
+      if (!sheet) items.push(["splitbody", "Dividir corpo", this.SOLID_ICONS.splitbody], ...(f?.children?.length ? [["patternfeature", "Repetir recurso", this.SOLID_ICONS.patternfeature]] : []));
+      items.push(["continuity", "Continuidade", this.SOLID_ICONS.continuity]);
+      if (!sheet) items.variants = PLAIN_VARIANT;
       this.openRadial(x, y, items, (kind) => (KINDS[kind] || kind === "hole" || kind === "bolt" ? this.startRefine(kind, id) : this.startOperation(kind, { id })));
     },
 

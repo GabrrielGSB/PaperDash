@@ -144,6 +144,8 @@
 
     combine(op) {
       const parts = this.selectedList().filter((f) => !this.isFlat(f));
+      if (parts.some((f) => this.isFreeForm?.(f))) return showToast("Converta a forma livre em sólido primeiro (botão direito nela).", "info");
+      if (op !== "component" && parts.some((f) => this.isSurface(f))) return showToast("Superfícies não se unem nem se subtraem: costure ou engrosse primeiro.", "info");
       if (parts.length < 2) return showToast("Selecione duas ou mais peças (Shift + clique).", "info");
       // Um componente entre os escolhidos recebe os outros como mais corpos
       const home = op === "component" && parts.find((f) => f.type === "group" && f.params.op === "component");
@@ -207,7 +209,7 @@
         const c = clone(child);
         Object.assign(c, this.view.compose(group, child));
         if (k !== 1) {
-          if (c.children || c.type === "mesh") c.params.k = round((c.params.k || 1) * k);
+          if (c.children || c.type === "mesh" || c.type === "form") c.params.k = round((c.params.k || 1) * k);
           else for (const key of Object.keys(c.params)) c.params[key] = round(c.params[key] * k);
         }
         c.id = this.uid("f");
@@ -276,9 +278,10 @@
       this.cancelRevolve?.();
       this.cancelOperation?.();
       this.clearRefine?.();
+      this.clearForm?.();
       const was = this.tool;
       this.tool = tool;
-      this.view.setPickMode(tool?.type === "stick" ? { skip: tool.id, dot: true } : tool?.type === "joint" ? (tool.from ? { skip: tool.child, dot: true } : { only: tool.child, dot: true }) : tool?.type === "refine" ? { only: tool.id, dot: tool.kind === "thread" } : null);
+      this.view.setPickMode(tool?.type === "form" ? { only: "form-cage" } : tool?.type === "stick" ? { skip: tool.id, dot: true } : tool?.type === "joint" ? (tool.from ? { skip: tool.child, dot: true } : { only: tool.child, dot: true }) : tool?.type === "refine" ? { only: tool.id, dot: tool.kind === "thread" } : null);
       this.showHint();
       this.updateMeasures?.();
       this.updateJointMarks?.();
@@ -302,6 +305,8 @@
         return plane ? this.openPickedPlane({ plane: { position: plane.position, rotation: plane.rotation }, onFace: null }) : this.pickSketchFace(hit);
       }
       if (this.operating) return this.operationPick(id, hit);
+      // Editando uma forma livre, o clique é da gaiola (formcage.js)
+      if (this.tool?.type === "form") return;
       if (this.tool?.type === "refine") return this.refinePick(hit);
       if (this.tool?.type === "joint") return this.jointPick(id, hit);
       if (this.tool?.type === "stick") {
@@ -617,11 +622,12 @@
       const many = parts.length > 1;
       const hole = parts.every((f) => f.hole);
       if (this.tool?.type === "refine") return this.openRefineMenu(x, y);
+      if (!many && this.isFreeForm?.(parts[0])) return this.openFormPartMenu(x, y);
       const face = this.view.faceAt(x, y);
       const items = [
         ["translate", "Mover", ICON.translate],
         ...(many
-          ? [["group", "Agrupar", ICON.group], ["component3d", "Criar componente (corpos separados)", "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10M8 5l8 4"], ["subtract", "Subtrair (do 1º selecionado)", ICON.subtract], ["intersect", "Interseção", ICON.intersect], ["align", "Alinhar", ICON.align], ["fill", "Preencher contorno", this.SOLID_ICONS.fill]]
+          ? [...(parts.every((f) => this.isSurface(f)) ? [["stitch", "Costurar superfícies", this.SOLID_ICONS.stitch]] : []), ["group", "Agrupar", ICON.group], ["component3d", "Criar componente (corpos separados)", "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10M8 5l8 4"], ["subtract", "Subtrair (do 1º selecionado)", ICON.subtract], ["intersect", "Interseção", ICON.intersect], ["align", "Alinhar", ICON.align], ["fill", "Preencher contorno", this.SOLID_ICONS.fill]]
           : [["rotate", "Girar", ICON.rotate], ["scale", "Escalar", ICON.scale]]),
         ["hole", hole ? "Tornar sólido" : "Tornar furo", hole ? ICON.solid : ICON.hole],
         ["mirror", "Espelhar", ICON.mirror],
@@ -630,6 +636,7 @@
           ...(face ? [["sketch", "Esboçar nesta face", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"]] : []),
           ...(parts[0].params.loops ? [["editsketch", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"]] : [])]),
         ...(!many && this.refineLabel?.(parts[0]) ? [["tune", `Editar ${this.refineLabel(parts[0])}`, "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"]] : []),
+        ...(!many && parts[0].type === "form" ? [["formedit", "Editar forma livre", this.SOLID_ICONS.formedit], ["formfree", "Voltar a forma livre", this.SOLID_ICONS.formfree]] : []),
         ...(!many && parts[0].children ? [["ungroup", parts[0].type === "group" ? "Desagrupar" : "Remover o acabamento", ICON.ungroup]] : []),
         ["remove", "Excluir", ICON.remove],
       ];
@@ -640,9 +647,12 @@
           this.refresh();
         } else if (action === "group" || action === "subtract" || action === "intersect") this.combine(action);
         else if (action === "component3d") this.combine("component");
+        else if (action === "stitch") this.startOperation("stitch", { ids: parts.map((f) => f.id) });
         else if (action === "fill") this.startOperation("fill", { ids: parts.map((f) => f.id) });
         else if (action === "hole") this.toggleHole();
         else if (action === "ungroup") this.ungroup();
+        else if (action === "formedit") this.editForm(parts[0].id);
+        else if (action === "formfree") this.unconvertForm(parts[0].id);
         else if (action === "sketch") this.startSketch(face);
         else if (action === "editsketch") this.editSketch();
         else if (action === "remove") this.removeSelected();

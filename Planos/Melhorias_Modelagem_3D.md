@@ -2,13 +2,13 @@
 
 Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em 25/12/2026.
 
-## Onde você está: 58%
+## Onde você está: 64%
 
-`████████████░░░░░░░░` **58% feito** · 42% faltando
+`█████████████░░░░░░░` **64% feito** · 36% faltando
 
 `████████████████░░░░` **78%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
 
-183 funções listadas: ✅ 103 feitas · 🟡 7 parciais · ⬜ 73 por fazer.
+183 funções listadas: ✅ 113 feitas · 🟡 7 parciais · ⬜ 63 por fazer.
 
 **Como a conta é feita:** ✅ vale 1, 🟡 vale meio e ⬜ vale zero; todos os itens têm o mesmo peso. A porcentagem mede **quantidade de funções, não esforço**: simulação, CAM ou eletrônica custam muito mais que um polígono no esboço.
 
@@ -23,8 +23,8 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 | Criação de sólidos | 15 | 0 | 0 | 100% |
 | Modificação de sólidos | 17 | 0 | 0 | 100% |
 | Geometria de construção e histórico | 8 | 0 | 0 | 100% |
-| Superfícies | 0 | 0 | 6 | 0% |
-| Formas livres (T-Spline) | 0 | 0 | 4 | 0% |
+| Superfícies | 6 | 0 | 0 | 100% |
+| Formas livres (T-Spline) | 4 | 0 | 0 | 100% |
 | Malha | 1 | 1 | 5 | 21% |
 | Montagens | 3 | 1 | 10 | 25% |
 | Desenho técnico | 5 | 2 | 8 | 40% |
@@ -163,25 +163,25 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Vários corpos por componente | Criar componente: os corpos andam juntos sem se unir, cada um com o próprio olho |
 | ✅ | Configurações (variações da mesma peça) | Ferramentas → Configurações: tabela com medidas, parâmetros, visibilidade e passos suprimidos |
 
-### Superfícies — 0%
+### Superfícies — 100%
 
 | | Função | Observação |
 |:-:|---|---|
-| ⬜ | Extrusão, revolução, varredura e loft de superfície |  |
-| ⬜ | Remendo (patch) |  |
-| ⬜ | Superfície regrada |  |
-| ⬜ | Deslocar superfície |  |
-| ⬜ | Aparar, estender e costurar (stitch) |  |
-| ⬜ | Análise de continuidade |  |
+| ✅ | Extrusão, revolução, varredura e loft de superfície | Esboço salvo → Outros sólidos → Superfícies; aceita desenho aberto |
+| ✅ | Remendo (patch) | Dentro de um desenho fechado ou sobre bordas que fecham um contorno |
+| ✅ | Superfície regrada | Sai de uma borda com distância e ângulo; bordas retas ou circulares |
+| ✅ | Deslocar superfície | Cópia paralela de faces de uma peça ou superfície |
+| ✅ | Aparar, estender e costurar (stitch) | Aparar por plano ou desenho; estender bordas retas ou circulares; costura que fecha um volume vira sólido |
+| ✅ | Análise de continuidade | Arestas coloridas (G0, G1, G2 e borda aberta) e listras de zebra |
 
-### Formas livres (T-Spline) — 0%
+### Formas livres (T-Spline) — 100%
 
 | | Função | Observação |
 |:-:|---|---|
-| ⬜ | Primitivas de forma livre |  |
-| ⬜ | Puxar vértices, arestas e faces |  |
-| ⬜ | Subdividir, vincar e suavizar |  |
-| ⬜ | Converter forma livre em sólido |  |
+| ✅ | Primitivas de forma livre | Botão direito no vazio → Forma livre: caixa, plano, cilindro, esfera e toro, com medidas e número de faces (ainda não testado no navegador) |
+| ✅ | Puxar vértices, arestas e faces | Editar forma: escolha pontos, arestas e faces na gaiola e arraste as setas (mover, girar, escalar); Extrudar cria paredes novas; sem simetria (ainda não testado no navegador) |
+| ✅ | Subdividir, vincar e suavizar | Subdividir faces, inserir laço, vincar arestas e suavizar pontos; a superfície é de subdivisão (Catmull-Clark), sem as junções em T do T-Spline (ainda não testado no navegador) |
+| ✅ | Converter forma livre em sólido | Cada face da gaiola vira uma face B-spline; gaiola fechada dá sólido e aberta dá superfície; nos cantos onde não se encontram quatro faces a curva é aproximada (ainda não testado no navegador) |
 
 ### Malha — 21%
 

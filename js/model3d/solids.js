@@ -50,7 +50,8 @@
     // Submenu do esboço salvo com os outros jeitos de virar sólido
     openSolidMenu(id, x, y) {
       const items = ["sweep", "loft", "pipe", "rib", "web", "emboss"].map((kind) => [kind, OPS[kind].label, ICONS[kind]]);
-      this.openRadial(x, y, items, (kind) => this.startOperation(kind, { id }), undefined, false, undefined, { back: () => this.openItemMenu(id, x, y) });
+      items.push(["surfaces", "Superfícies", ICONS.surfaces]);
+      this.openRadial(x, y, items, (kind) => (kind === "surfaces" ? this.openSurfaceSketchMenu(id, x, y) : this.startOperation(kind, { id })), undefined, false, undefined, { back: () => this.openItemMenu(id, x, y) });
     },
 
     // `id`: o esboço (ou a peça das faces); `ids`: as peças do preenchimento

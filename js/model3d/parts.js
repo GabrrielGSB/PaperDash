@@ -485,6 +485,7 @@
       const items = [
         ...(label ? [["tune", `Editar ${label}`, "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"]] : []),
         ...(!this.isFlat(f) || f.type === "plane" ? [["measures", "Editar medidas", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3"]] : []),
+        ...(f.type === "form" ? [["formedit", "Editar forma livre", this.SOLID_ICONS.formedit]] : []),
         ...(f.params.loops ? [["edit", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"]] : []),
         ...solid,
         ...(f.type === "plane" ? [["sketchon", "Esboçar neste plano", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"]] : []),
@@ -502,6 +503,7 @@
         if (action === "tune") this.editRefine([id]);
         else if (action === "measures") this.togglePanel("props", true);
         else if (action === "edit") this.editSketch();
+        else if (action === "formedit") this.editForm(id);
         else if (action === "rename") this.startRename(id);
         else if (action === "folder") this.openMoveMenu(x, y);
         else if (action === "show") this.toggleShown(id);

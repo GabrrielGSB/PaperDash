@@ -15,7 +15,7 @@
   }));
 
   // Muda o motor, muda a chave: forma calculada pela versão anterior não é reaproveitada
-  const KERNEL = ["kernel-worker", "kernel-modify", "kernel-scale", "spline"];
+  const KERNEL = ["kernel-worker", "kernel-modify", "kernel-surface", "kernel-scale", "kernel-form", "subd", "spline"];
   const kernelMark = () => (kernel ||= Promise.all(KERNEL.map((name) => fetch(`./js/model3d/${name}.js`).then((r) => r.text()))).then((texts) => {
     const text = texts.join("");
     let hash = 2166136261;

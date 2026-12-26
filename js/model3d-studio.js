@@ -495,6 +495,11 @@ window.Model3DStudio = {
       const changed = [sx, sy, sz].find((s) => Math.abs(s - 1) > 1e-3);
       if (!changed) return;
       this.meshKeys.delete(id); // a malha foi esticada na tela: sempre recalcular a partir das medidas
+      // Forma livre: esticar os pontos da gaiola é exato em qualquer direção
+      if (f.type === "form") {
+        f.params = { ...f.params, cage: { ...f.params.cage, v: f.params.cage.v.map((p) => p.map((c, i) => Math.round(c * [sx, sy, sz][i] * 1000) / 1000)) } };
+        return;
+      }
       const fix = (v) => Math.max(0.001, Math.round(v * 1000) / 1000);
       const fix2 = (v) => Math.round(v * 1000) / 1000;
       const radial = Math.abs(sx - 1) > Math.abs(sy - 1) ? sx : sy;
@@ -652,6 +657,9 @@ window.Model3DStudio = {
     if (!this.previewModify) await loadScriptOnce("./js/model3d/modify.js");
     if (!this.placeConstruction) await loadScriptOnce("./js/model3d/construct.js");
     if (!this.openConfigs) await loadScriptOnce("./js/model3d/configs.js");
+    if (!this.isSurface) await loadScriptOnce("./js/model3d/surface.js");
+    if (!window.SubD) await loadScriptOnce("./js/model3d/subd.js");
+    if (!this.editForm) await loadScriptOnce("./js/model3d/forms.js");
     if (!this.setMeasure) await loadScriptOnce("./js/model3d/references.js");
     if (!this.treeHTML) await loadScriptOnce("./js/model3d/parts.js");
     if (!this.startRefine) await loadScriptOnce("./js/model3d/refine.js");
@@ -689,7 +697,7 @@ window.Model3DStudio = {
         onBox: (ids, additive, drag) => this.boxSelect(ids, additive, drag),
         onDimension: (...args) => this.editDimension(...args),
         onContext: (id, x, y) => {
-          if (this.finishMarks?.() || this.operating) return;
+          if (this.finishMarks?.() || this.operating || this.tool?.type === "form") return;
           const sketched = id && this.isFlat(this.model.features.find((f) => f.id === id));
           if (!this.tool && !sketched && !this.selection.includes(id) && this.openElementMenu?.(x, y)) return;
           if (id) { if (!this.selection.includes(id)) this.select(id); this.openPartMenu(x, y); }
@@ -710,6 +718,7 @@ window.Model3DStudio = {
     if (this.mode) this.view.setGizmoMode(this.mode);
     this.view.setSnap(this.snap);
     this.clearRefine?.();
+    this.clearForm?.();
     this.tool = null;
     root.querySelector(".m3d-snap").value = String(this.snap);
     this.bind(root);
@@ -780,6 +789,9 @@ window.Model3DStudio = {
       else if (d.act === "hole") this.toggleHole();
       else if (d.act === "ungroup") this.ungroup();
       else if (d.act === "editsketch") this.editSketch();
+      else if (d.act === "editform") this.editForm(this.selectedId);
+      else if (d.act === "convertform") this.convertForm(this.selectedId);
+      else if (d.act === "freeform") this.unconvertForm(this.selectedId);
       else if (d.coil) this.setCoil(d.coil);
       else if (d.act === "removechild") this.removeChild();
       else if (d.child) this.selectChild(d.child.split("/"));
@@ -827,10 +839,11 @@ window.Model3DStudio = {
   openShapeMenu(x, y) {
     this.openRadial(x, y, [...this.shapeItems(),
       ["sketch", "Desenhar esboço", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"],
+      ["form", "Forma livre", this.SOLID_ICONS.form],
       ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct],
       ["import", "Importar STL ou STEP", "M12 4v11M7.5 11L12 15.5 16.5 11M4 17v3h16v-3"],
       ...(this.otherModels?.().length ? [["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]] : [])],
-      (type) => (type === "construct" ? this.openConstructMenu(x, y, null, () => this.openShapeMenu(x, y)) : type === "component" ? this.openComponentMenu(x, y) : type === "sketch" ? this.startSketch() : type === "import" ? this.importSTL() : this.addShape(type)), undefined, false, "main");
+      (type) => (type === "form" ? this.openFormMenu(x, y, () => this.openShapeMenu(x, y)) : type === "construct" ? this.openConstructMenu(x, y, null, () => this.openShapeMenu(x, y)) : type === "component" ? this.openComponentMenu(x, y) : type === "sketch" ? this.startSketch() : type === "import" ? this.importSTL() : this.addShape(type)), undefined, false, "main");
   },
 
   // Menu circular igual ao da Lousa (mesmas classes .pdf-radial-*, medidas e animação)
@@ -1280,10 +1293,11 @@ window.Model3DStudio = {
       ${this.childPath ? "" : this.jointHTML?.(sel) || ""}
       ${this.childPath ? "" : this.materialHTML?.([sel]) || ""}
       ${sel.params.loops ? `<div class="m3d-actions">${btn('data-act="editsketch"', "Editar esboço")}</div>` : ""}
+      ${sel.type === "form" && !this.childPath ? `<div class="m3d-actions">${btn('data-act="editform"', "Editar forma")}${sel.params.solid ? btn('data-act="freeform"', "Voltar a forma livre") : btn('data-act="convertform"', "Converter em sólido")}</div>` : ""}
       ${this.childPath
         ? `<p>Passo dentro do grupo: a posição é relativa a ele.</p>
           <div class="m3d-actions"><button type="button" class="m3d-btn danger" data-act="removechild">Excluir este passo</button></div>`
-        : `${this.isFlat(sel) ? "" : `<div class="m3d-actions">${btn('data-act="hole"', sel.hole ? "Tornar sólido" : "Tornar furo")}${sel.children ? btn('data-act="ungroup"', sel.type === "group" ? "Desagrupar" : "Remover acabamento") : ""}</div>
+        : `${this.isFlat(sel) ? "" : `<div class="m3d-actions">${this.isFreeForm?.(sel) ? "" : btn('data-act="hole"', sel.hole ? "Tornar sólido" : "Tornar furo")}${sel.children ? btn('data-act="ungroup"', sel.type === "group" ? "Desagrupar" : "Remover acabamento") : ""}</div>
           ${extras()}`}
           <div class="m3d-actions">
             <button type="button" class="m3d-btn" data-act="duplicate" title="Ctrl+D">Duplicar</button>
@@ -1353,6 +1367,17 @@ window.Model3DStudio = {
         this.view.place(shown, this.lit(f.id));
         continue;
       }
+      // Forma livre (ou a que está em edição): a superfície sai da própria gaiola, sem passar pelo motor
+      if (f.type === "form" && (this.isFreeForm(f) || (this.tool?.type === "form" && this.tool.id === f.id))) {
+        const scale = window.SubD.scaleOf(f);
+        const key = JSON.stringify(["livre", f.params.cage, scale]);
+        if (this.meshKeys.get(f.id) !== key) {
+          this.meshKeys.set(f.id, key);
+          this.view.setGeometry(f.id, window.SubD.display(f.params.cage, scale));
+        }
+        this.view.place(shown, this.lit(f.id));
+        continue;
+      }
       const key = JSON.stringify([f.type, f.params, !!f.mirror, f.children]);
       this.view.place(shown, this.lit(f.id));
       if (this.meshKeys.get(f.id) === key) continue;
@@ -1382,6 +1407,7 @@ window.Model3DStudio = {
     const picked = this.selection.join();
     if (picked !== this.modeFor) { this.modeFor = picked; this.mode = null; }
     this.view.attach(this.mode && this.selectedId, this.selection);
+    this.syncForm?.();
   },
 };
 

@@ -9,6 +9,7 @@ import { createMeasures } from "./measures.js";
 import { createBoxSelect } from "./boxselect.js";
 import { createRefImages } from "./refimages.js";
 import { createTableButtons, showTutorial } from "./tablebuttons.js";
+import { createFormCage } from "./formcage.js";
 
 export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage, onTableButton }) {
   const el = document.createElement("div");
@@ -346,6 +347,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     blocked: { tool: () => !canBox(), part: (e) => !!partAt(e) },
   });
   arrow = createArrow({ scene, camera, el, canvas: renderer.domElement, render });
+  // Gaiola das formas livres: enquanto uma seta dela é arrastada, a câmera fica parada
+  const formCage = createFormCage({ scene, camera, el, canvas: renderer.domElement, render, Gizmo: gizmo?.constructor, onDrag: (on) => { dragging = on; controls.enabled = !on; } });
   measures = createMeasures({ scene, camera, el, canvas: renderer.domElement, render });
   // Indicadores das juntas: o mesmo desenho por cima da cena, em outra camada
   jointMarks = createMeasures({ scene, camera, el, canvas: renderer.domElement, render });
@@ -466,6 +469,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   // Sólido translúcido ainda não criado (prévia da extrusão); vermelho quando vai cortar
   let ghost = null;
   let cellGroup = null;
+  let analysis = null;
   const dropGhost = () => {
     if (!ghost) return;
     scene.remove(ghost);
@@ -696,6 +700,48 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     // O plano `plane` visto de dentro da peça `base` (posição e rotação relativas a ela)
     relativeTo(base, plane) {
       return fromMatrix(matrixOf({ position: base.position, rotation: base.rotation }).invert().multiply(matrixOf(plane)));
+    },
+
+    // Arestas coloridas pela análise de continuidade, por cima da peça
+    setAnalysis(list, position, rotation) {
+      if (analysis) {
+        scene.remove(analysis);
+        analysis.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+        analysis = null;
+      }
+      if (list) {
+        analysis = new THREE.Group();
+        analysis.position.fromArray(position);
+        analysis.rotation.set(...rotation.map(THREE.MathUtils.degToRad));
+        const colors = { 0: 0xf87171, 1: 0xfacc15, 2: 0x4ade80, free: 0x38bdf8 };
+        for (const { points, grade } of list) {
+          const segments = points.slice(1).flatMap((p, i) => [new THREE.Vector3(...points[i]), new THREE.Vector3(...p)]);
+          const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segments), new THREE.LineBasicMaterial({ color: colors[grade], depthTest: false }));
+          line.renderOrder = 10;
+          analysis.add(line);
+        }
+        scene.add(analysis);
+      }
+      render();
+    },
+
+    // Listras de reflexo (zebra): quebram ou dobram onde as faces não se continuam bem
+    setZebra(id, on) {
+      const mesh = meshes.get(id);
+      if (!mesh || !!mesh.userData.plain === on) return;
+      if (on) {
+        mesh.userData.plain = mesh.material;
+        mesh.material = new THREE.ShaderMaterial({
+          side: THREE.DoubleSide,
+          vertexShader: "varying vec3 vN; varying vec3 vP; void main() { vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }",
+          fragmentShader: "varying vec3 vN; varying vec3 vP; void main() { vec3 r = reflect(normalize(vP), normalize(vN)); float s = step(0.5, fract(r.y * 8.0)); gl_FragColor = vec4(mix(vec3(0.07), vec3(0.93), s), 1.0); }",
+        });
+      } else {
+        mesh.material.dispose();
+        mesh.material = mesh.userData.plain;
+        mesh.userData.plain = null;
+      }
+      render();
     },
 
     // Volumes do preenchimento de contorno: os escolhidos cheios, os outros quase só nas arestas
@@ -989,6 +1035,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     restoreRefs(id, params) { return hover.restore(id, params); },
     refArrow(id, ref) { return hover.arrowFor(id, ref); },
     setArrow(info) { arrow.set(info); },
+    setFormCage(info) { formCage.set(info); },
     setMeasures(items) { measures.set(items); },
     setJointMarks(items) { jointMarks.set(items); },
     setPeerMarks(items) { peerMarks.set(items); },
@@ -1191,8 +1238,13 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       mesh.rotation.set(...feature.rotation.map(THREE.MathUtils.degToRad));
       mesh.visible = feature.visible !== false;
       // Furos aparecem cinza e translúcidos
-      const m = mesh.material;
-      m.color.set(feature.hole ? 0x94a3b8 : window.Model3DStudio.tintOf?.(feature) || 0x818cf8);
+      const m = mesh.userData.plain || mesh.material;
+      const surface = window.Model3DStudio.isSurface?.(feature);
+      // Forma livre ainda não convertida: lilás
+      const free = window.Model3DStudio.isFreeForm?.(feature);
+      m.color.set(feature.hole ? 0x94a3b8 : surface && !free ? 0x2dd4bf : window.Model3DStudio.tintOf?.(feature) || (free ? 0xa78bfa : 0x818cf8));
+      const side = surface ? THREE.DoubleSide : THREE.FrontSide;
+      if (m.side !== side) { m.side = side; m.needsUpdate = true; }
       outline(mesh, selected);
       if (m.transparent !== !!feature.hole) { m.transparent = !!feature.hole; m.needsUpdate = true; }
       m.opacity = feature.hole ? 0.4 : 1;

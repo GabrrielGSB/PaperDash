@@ -1,7 +1,9 @@
 // Kernel da Modelagem 3D (OpenCascade via replicad), fora da thread da tela.
 import * as rc from "../../vendor/replicad/replicad.js";
 import "./spline.js";
+import { buildForm } from "./kernel-form.js";
 import { stretch, volumeOf } from "./kernel-scale.js";
+import { continuity, createSurfaces } from "./kernel-surface.js";
 import { draftFaces, findFaces, fullRound, offsetFaces, piecesOf, pushPull, cutters, removeFaces, replaceFace, splitFaces } from "./kernel-modify.js";
 import initOpenCascade from "../../vendor/replicad/replicad_single.js";
 
@@ -588,6 +590,7 @@ function nearest(cells, refs) {
   return chosen;
 }
 
+const surfaces = createSurfaces({ wireOf, frameOf, drawn, placed, findFaces, startingAt, toolsOf, miss: () => lost++ });
 
 /* ---------- padrão de recursos ---------- */
 // Repete o que o último passo fez na peça (o que ele pôs e o que ele tirou)
@@ -1006,12 +1009,14 @@ async function build(feature, meshes) {
   else if (feature.type === "coil") shape = coiled(feature.params);
   else if (feature.type === "fill") shape = await filled(feature, meshes);
   else if (feature.type === "pattern") shape = await patterned(feature, meshes);
+  else if (feature.type === "surface") shape = await surfaces.build(feature, meshes);
+  else if (feature.type === "form") shape = buildForm(feature.params);
   else if (["fillet", "chamfer", "shell", "thread", "rib", "web", "emboss", "thicken"].includes(feature.type) || MODIFY[feature.type]) shape = await refined(feature, meshes);
   else shape = primitive(feature);
   if (feature.mirror) shape = shape.mirror("YZ");
   const k = feature.params.k;
   if (k && k !== 1) shape = shape.scale(k, [0, 0, 0]);
-  return stretched(shape, feature.params);
+  return feature.type === "form" ? shape : stretched(shape, feature.params);
 }
 
 // Escala própria de cada eixo (nas coordenadas da peça), além da escala por igual
@@ -1115,7 +1120,7 @@ function creased({ vertices, triangles }) {
   return out;
 }
 
-const isStretched = (f) => (["sx", "sy", "sz"].some((key) => (f.params?.[key] ?? 1) !== 1)) || !!f.children?.some(isStretched);
+const isStretched = (f) => (f.type !== "form" && ["sx", "sy", "sz"].some((key) => (f.params?.[key] ?? 1) !== 1)) || !!f.children?.some(isStretched);
 
 // Centro de massa pela malha (tetraedros até a origem)
 function meshCenter(shape) {
@@ -1143,6 +1148,18 @@ const shown = ({ shape, volume, center }) => {
 };
 
 const handlers = {
+  // Arestas coloridas pela continuidade entre as faces vizinhas
+  async continuity({ feature, meshes }) {
+    const shape = await build(feature, meshes);
+    return continuity(shape);
+  },
+
+  // Os pedaços em que um corte deixaria a superfície
+  async trimPieces({ feature, meshes, tool }) {
+    const shape = await build(feature, meshes);
+    return surfaces.pieces(shape, toolsOf(shape, tool)).map(({ shape: face, area, center }) => shown({ shape: face, volume: area, center }));
+  },
+
   // Os corpos em que um corte deixaria a peça, cada um com a malha para mostrar
   async pieces({ feature, meshes, tool }) {
     const shape = await build(feature, meshes);
@@ -1185,6 +1202,8 @@ const handlers = {
         edgeGroups: facets ? Array.from({ length: facets.lines.length / 6 }, (_, i) => ({ start: i * 2, count: 2, edgeId: i })) : imported ? [] : edges.edgeGroups,
         imported,
         lost,
+        // Superfície que fechou um volume vira sólido
+        solid: feature.type === "surface" ? surfaces.isClosed(shape) : undefined,
       };
     } finally {
       shape.delete();
