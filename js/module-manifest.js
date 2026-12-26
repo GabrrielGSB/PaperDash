@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.13.3",
+ "version": "1.13.4",
  "core": {
   "assets": [
    "./",
@@ -156,6 +156,7 @@
     "./js/board-editor/board-cpp-vector.js",
     "./js/board-editor/board-custom-shapes.js",
     "./js/board-editor/board-elements.js",
+    "./js/board-editor/board-files.js",
     "./js/board-editor/board-model3d.js",
     "./js/board-editor/board-pens.js",
     "./js/board-editor/board-radial-editor.js",
@@ -208,6 +209,7 @@
     "./js/board-editor/board-elements.js",
     "./js/board-editor/board-colors.js",
     "./js/board-editor/board-text-styles.js",
+    "./js/board-editor/board-files.js",
     "./js/board-editor/board-resize-guides.js",
     "./js/board-editor/board-pens.js",
     "./js/board-editor/board-chalk.js",
@@ -530,7 +532,7 @@
   "./": 124056,
   "./index.html": 124056,
   "./boas-vindas.html": 58194,
-  "./styles.css": 413797,
+  "./styles.css": 413796,
   "./manifest.webmanifest": 848,
   "./js/tutorial-data.js": 53069,
   "./js/header-help.js": 4908,
@@ -539,7 +541,7 @@
   "./js/tutorial-timeline.js": 91474,
   "./js/tutorial-colors.js": 12605,
   "./js/tutorial-library.js": 11919,
-  "./js/app.js": 222250,
+  "./js/app.js": 228789,
   "./js/study-modules.js": 239182,
   "./js/typing-rise.js": 40053,
   "./js/radial-sectors.js": 26253,
@@ -594,7 +596,7 @@
   "./js/library-explorer.js": 23307,
   "./js/gdrive-sync.js": 41929,
   "./js/folder-sync.js": 19106,
-  "./js/board-editor.js": 260000,
+  "./js/board-editor.js": 248335,
   "./js/board-editor/board-arrows.js": 58637,
   "./js/board-editor/board-cad.js": 49665,
   "./js/board-editor/board-chalk.js": 17872,
@@ -614,6 +616,7 @@
   "./js/board-editor/board-cpp-vector.js": 43444,
   "./js/board-editor/board-custom-shapes.js": 82748,
   "./js/board-editor/board-elements.js": 6677,
+  "./js/board-editor/board-files.js": 25207,
   "./js/board-editor/board-model3d.js": 10177,
   "./js/board-editor/board-pens.js": 8855,
   "./js/board-editor/board-radial-editor.js": 58067,
@@ -624,7 +627,7 @@
   "./js/board-editor/board-text-styles.js": 16009,
   "./js/collab.js": 16385,
   "./js/kanban-board.js": 129663,
-  "./js/pdf-viewer.js": 165473,
+  "./js/pdf-viewer.js": 165670,
   "./vendor/pdfjs/pdf.min.js": 320004,
   "./vendor/pdfjs/pdf.worker.min.js": 1087212,
   "./js/cpp-studio.js": 65590,

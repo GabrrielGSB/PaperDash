@@ -3674,6 +3674,8 @@ Object.assign(PDFViewer, {
       // Módulo do destino não baixado: a aba dele oferece o download
       if (!ModuleState.canOpen(t.type)) return switchTab(t.type);
       if (t.type === "kanban" || t.type === "board") {
+        // O bloco pode estar em outro arquivo da Lousa deste documento
+        if (t.type === "board" && BoardIndex.read().files.some(f => f.id === t.ctx)) await BoardEditor.openBoardFile(t.ctx);
         const ctx = t.type === "kanban" ? KanbanBoard.getKanbanId() : BoardEditor.getBoardId();
         if (t.ctx !== ctx) return showToast("Este link aponta para o quadro de outro artigo.", "info");
       }

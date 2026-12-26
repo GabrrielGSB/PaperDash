@@ -255,7 +255,6 @@ const BoardEditor = {
 
   settingsOpen: false,
 
-  jsonMenuOpen: false,
 
   anchorPreviewHtml: "",
 
@@ -870,7 +869,7 @@ const BoardEditor = {
   },
 
   getBoardId() {
-    return APP.currentPaper?.paper_id ? `paper:${APP.currentPaper.paper_id}` : "global-board";
+    return BoardIndex.read().current; // o arquivo aberto (board-files.js)
   },
 
   createEmptyBoard(boardId) {
@@ -886,6 +885,7 @@ const BoardEditor = {
   },
 
   async loadForCurrentContext() {
+    await this.flushBoardSave();
     const boardId = this.getBoardId();
     let rec = APP.boardMemory[boardId] || null;
     if (!rec && DB.available) {
@@ -919,6 +919,7 @@ const BoardEditor = {
       this.applyViewportTransform();
       this.updateToolbarUI();
     }
+    window.BoardFiles?.render();
   },
 
   async hydrateBoardAssets() {
@@ -1100,13 +1101,8 @@ const BoardEditor = {
     APP.boardMemory[this.board.board_id] = boardToPersist;
     if (!DB.available) return;
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(async () => {
-      try {
-        await DB.saveBoard(boardToPersist);
-      } catch (e) {
-        console.warn("Erro ao salvar lousa:", e);
-      }
-    }, 300);
+    this._pendingBoard = boardToPersist;
+    this.saveTimer = setTimeout(() => this.flushBoardSave(), 300);
   },
 
   genId(prefix) {
@@ -1186,8 +1182,6 @@ const BoardEditor = {
         <!-- Lousa infinita -->
         <input type="file" id="board-image-input" accept="image/*" multiple class="hidden"
           onchange="BoardEditor.handleImageFileInput(event)" />
-        <input type="file" id="board-json-input" accept=".json,application/json" class="hidden"
-          onchange="BoardEditor.handleBoardJsonInput(event)" />
         <div id="board-viewport" data-board-bg="${escapeHtml(this.bgStyle || 'dots')}" class="board-viewport flex-1 min-w-0 min-h-0"
           onpointerdown="BoardEditor.onViewportPointerDown(event)"
           ondblclick="BoardEditor.onViewportDoubleClick?.(event)"
@@ -1224,14 +1218,8 @@ const BoardEditor = {
 
           <!-- Janela flutuante de configurações da Lousa -->
           <div id="board-settings-popover" onpointerdown="event.stopPropagation()" onwheel="event.stopPropagation()"
-            style="bottom: 7.25rem; touch-action: pan-y; overscroll-behavior: contain;"
-            class="hidden absolute right-4 z-40 w-72 sm:w-80 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
-          </div>
-
-          <!-- Janela flutuante de JSON exclusivo da Lousa -->
-          <div id="board-json-popover" onpointerdown="event.stopPropagation()" onwheel="event.stopPropagation()"
-            style="bottom: 4.75rem; touch-action: pan-y; overscroll-behavior: contain;"
-            class="hidden absolute right-4 z-40 w-72 sm:w-80 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+            style="bottom: 4.5rem; touch-action: pan-y; overscroll-behavior: contain;"
+            class="hidden absolute right-4 z-40 w-72 sm:w-80 overflow-hidden">
           </div>
 
           <!-- Painel de colaboração (js/collab.js) -->
@@ -1255,7 +1243,7 @@ const BoardEditor = {
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3.1c-1.1.6-1.7 1.3-1.7 2.4v.5M12 19h.01"/></svg>
           </button>
 
-          <!-- Botões flutuantes da Lousa (JSON da lousa + Tela cheia + Configurações) -->
+          <!-- Botões flutuantes da Lousa (arquivos + Tela cheia + Configurações) -->
           <div class="absolute bottom-4 right-4 z-30 flex items-end gap-2.5" onpointerdown="event.stopPropagation()">
             <button type="button" id="board-collab-fab" onclick="Collab.toggle()"
               title="Colaborar em tempo real" aria-label="Colaborar em tempo real"
@@ -1264,13 +1252,11 @@ const BoardEditor = {
                 <circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M17.5 14.3A6.5 6.5 0 0 1 21.5 20" />
               </svg>
             </button>
-            <button type="button" id="board-json-fab" onclick="BoardEditor.toggleBoardJsonPopover()"
-              title="JSON da lousa (salvar / carregar)"
-              aria-label="JSON da lousa"
-              aria-expanded="${this.jsonMenuOpen ? 'true' : 'false'}"
+            <button type="button" id="board-files-fab" onclick="BoardFiles.toggle()"
+              title="Lousas" aria-label="Lousas" aria-haspopup="dialog" aria-expanded="false"
               class="w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center transition active:scale-95">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M8 5a2 2 0 00-2 2v3a2 2 0 01-2 2 2 2 0 012 2v3a2 2 0 002 2m8-14a2 2 0 012 2v3a2 2 0 002 2 2 2 0 00-2 2v3a2 2 0 01-2 2" />
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
               </svg>
             </button>
             <div class="flex flex-col items-center gap-2">
@@ -1297,6 +1283,7 @@ const BoardEditor = {
       </div>
     `;
 
+    window.BoardFiles?.mount(document.getElementById("board-shell"));
     this.renderNodesAndSvg();
     this.applyViewportTransform();
     this.updateToolbarUI();
@@ -1454,9 +1441,6 @@ const BoardEditor = {
         if (!e.target.closest("#board-settings-popover") && !e.target.closest("#board-settings-fab")) {
           this.closeSettingsPopover();
         }
-        if (!e.target.closest("#board-json-popover") && !e.target.closest("#board-json-fab")) {
-          this.closeBoardJsonPopover();
-        }
       }
     });
 
@@ -1476,8 +1460,8 @@ const BoardEditor = {
           this.closeSettingsPopover();
           return;
         }
-        if (this.jsonMenuOpen) {
-          this.closeBoardJsonPopover();
+        if (window.BoardFiles?.open) {
+          window.BoardFiles.toggle(false);
           return;
         }
         if (this.boardFullscreen && !this.editingFullscreen) {
@@ -1716,7 +1700,6 @@ const BoardEditor = {
     const pop = document.getElementById("board-settings-popover");
     if (!pop) return;
     this.closeRadialMenu();
-    this.closeBoardJsonPopover();
     this.settingsOpen = true;
     pop.classList.remove("hidden");
     this.renderSettingsPopover();
@@ -1768,271 +1751,6 @@ const BoardEditor = {
     const pop = document.getElementById("board-settings-popover");
     if (pop && this.settingsOpen) this.animateSettingsPopover(pop, true);
     this.settingsOpen = false;
-  },
-
-  toggleBoardJsonPopover() {
-    if (this.jsonMenuOpen) this.closeBoardJsonPopover();
-    else this.openBoardJsonPopover();
-  },
-
-  openBoardJsonPopover() {
-    const pop = document.getElementById("board-json-popover");
-    if (!pop) return;
-    this.closeRadialMenu();
-    this.closeSettingsPopover();
-    this.jsonMenuOpen = true;
-    pop.classList.remove("hidden");
-    const fab = document.getElementById("board-json-fab");
-    if (fab) {
-      fab.setAttribute("aria-expanded", "true");
-      fab.classList.add("ring-2", "ring-brand-500/30", "border-brand-500", "text-brand-600", "dark:text-brand-300");
-    }
-    this.renderBoardJsonPopover();
-  },
-
-  closeBoardJsonPopover() {
-    const pop = document.getElementById("board-json-popover");
-    this.jsonMenuOpen = false;
-    if (pop) pop.classList.add("hidden");
-    const fab = document.getElementById("board-json-fab");
-    if (fab) {
-      fab.setAttribute("aria-expanded", "false");
-      fab.classList.remove("ring-2", "ring-brand-500/30", "border-brand-500", "text-brand-600", "dark:text-brand-300");
-    }
-  },
-
-  renderBoardJsonPopover() {
-    const pop = document.getElementById("board-json-popover");
-    if (!pop) return;
-    const nodesCount = this.board?.nodes?.length || 0;
-    const arrowsCount = this.board?.arrows?.length || 0;
-    const strokesCount = this.board?.strokes?.length || 0;
-
-    pop.innerHTML = `
-      <div class="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-        <div>
-          <div class="text-xs font-bold text-slate-900 dark:text-white">JSON da Lousa</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400">Exportar ou substituir apenas esta lousa</div>
-        </div>
-        <button type="button" onclick="BoardEditor.closeBoardJsonPopover()" aria-label="Fechar"
-          class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
-
-      <div class="p-3.5 space-y-2.5">
-        <div class="px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between">
-          <span>Conteúdo atual</span>
-          <span class="font-semibold tabular-nums text-slate-800 dark:text-slate-100">${nodesCount} formas • ${arrowsCount} setas • ${strokesCount} traços</span>
-        </div>
-
-        <button type="button" onclick="BoardEditor.exportBoardJson()"
-          class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span>Baixar JSON da lousa</span>
-        </button>
-
-        <button type="button" onclick="BoardEditor.triggerBoardJsonImport()"
-          class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-sm transition">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-          </svg>
-          <span>Carregar JSON na lousa</span>
-        </button>
-
-        <p class="text-[10.5px] leading-snug text-slate-500 dark:text-slate-400 px-0.5">
-          Ao carregar, apenas os elementos da lousa serão substituídos — o documento, anotações e quadro permanecem intactos.
-        </p>
-      </div>
-    `;
-  },
-
-  buildBoardJsonFilename() {
-    let base = "lousa";
-    if (typeof buildPaperJsonFilename === "function" && APP.currentPaper) {
-      base = buildPaperJsonFilename(APP.currentPaper).replace(/\.json$/i, "");
-    } else if (APP.currentPaper?.meta?.title || APP.currentPaper?.paper_id) {
-      base = (APP.currentPaper.meta?.title || APP.currentPaper.paper_id)
-        .replace(/[<>:"/\\|?*\u0000-\u001F]/g, " - ")
-        .replace(/\s+/g, " ")
-        .replace(/^[.\s]+|[.\s]+$/g, "")
-        .trim() || "lousa";
-    }
-    return `${base.slice(0, 108).trim()} - lousa.json`;
-  },
-
-  async exportBoardJson() {
-    if (!this.board) return;
-    if (this.editingNodeId) {
-      this.commitNodeEdit(this.editingNodeId);
-    }
-    const nodes = this.board.nodes || [];
-    const arrows = this.board.arrows || [];
-    const strokes = this.board.strokes || [];
-    if (!nodes.length && !arrows.length && !strokes.length) {
-      showToast("A lousa está vazia. Adicione elementos antes de exportar.", "info");
-      return;
-    }
-
-    const payload = {
-      schema_version: "paperdash_board_v1",
-      exported_at: new Date().toISOString(),
-      paper_title: APP.currentPaper?.meta?.title || APP.currentPaper?.paper_id || "",
-      board: JSON.parse(JSON.stringify(this.board))
-    };
-
-    const assetIds = [...new Set(
-      nodes.filter(n => (n.type === "image" || n.type === "model3d") && n.assetId).map(n => n.assetId)
-    )];
-    if (assetIds.length) {
-      const boardAssets = [];
-      for (const assetId of assetIds) {
-        let assetRec = null;
-        if (typeof DB !== "undefined" && DB.available) {
-          try {
-            assetRec = await DB.getBoardAsset(assetId);
-          } catch (err) {
-            console.warn("Aviso ao ler imagem da lousa para exportação:", err);
-          }
-        }
-        const cachedUrl = this.assetCache.get(assetId);
-        if (assetRec?.data_url) {
-          boardAssets.push(assetRec);
-        } else if (cachedUrl) {
-          boardAssets.push({
-            asset_id: assetId,
-            data_url: cachedUrl,
-            mime: "image/png",
-            created_at: new Date().toISOString()
-          });
-        }
-      }
-      if (boardAssets.length) payload.board_assets = boardAssets;
-    }
-
-    const fileName = this.buildBoardJsonFilename();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-
-    this.closeBoardJsonPopover();
-    showToast(`JSON da lousa "${fileName}" salvo.`, "success");
-  },
-
-  triggerBoardJsonImport() {
-    const input = document.getElementById("board-json-input");
-    if (!input) return;
-    input.value = "";
-    input.click();
-  },
-
-  async handleBoardJsonInput(event) {
-    const file = event?.target?.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text);
-      await this.applyImportedBoardPayload(parsed);
-    } catch (err) {
-      console.error("Erro ao carregar JSON da lousa:", err);
-      showToast("Arquivo JSON inválido ou corrompido.", "error");
-    } finally {
-      if (event?.target) event.target.value = "";
-    }
-  },
-
-  async applyImportedBoardPayload(parsed) {
-    if (!parsed || typeof parsed !== "object") {
-      showToast("JSON inválido: estrutura não reconhecida.", "error");
-      return;
-    }
-
-    let rawBoard = null;
-    if (parsed.board && typeof parsed.board === "object") {
-      rawBoard = parsed.board;
-    } else if (Array.isArray(parsed.nodes) || Array.isArray(parsed.arrows) || Array.isArray(parsed.strokes) || Array.isArray(parsed.cadShapes)) {
-      rawBoard = parsed;
-    }
-
-    if (!rawBoard || (!Array.isArray(rawBoard.nodes) && !Array.isArray(rawBoard.arrows) && !Array.isArray(rawBoard.strokes) && !Array.isArray(rawBoard.cadShapes))) {
-      showToast("JSON inválido: nenhum conteúdo de lousa encontrado.", "error");
-      return;
-    }
-
-    if (Array.isArray(parsed.board_assets) && parsed.board_assets.length) {
-      for (const asset of parsed.board_assets) {
-        if (!asset?.asset_id || !asset?.data_url) continue;
-        this.assetCache.set(asset.asset_id, asset.data_url);
-        if (typeof DB !== "undefined" && DB.available) {
-          try {
-            await DB.saveBoardAsset({
-              asset_id: asset.asset_id,
-              data_url: asset.data_url,
-              mime: asset.mime || "image/png",
-              created_at: asset.created_at || new Date().toISOString()
-            });
-          } catch (err) {
-            console.warn("Aviso ao salvar imagem importada da lousa:", err);
-          }
-        }
-      }
-    }
-
-    if (this.editingNodeId) {
-      this.commitNodeEdit(this.editingNodeId);
-    }
-    this.pushHistory();
-
-    const boardId = this.getBoardId();
-    const nextBoard = {
-      board_id: boardId,
-      updated_at: new Date().toISOString(),
-      viewport: {
-        panX: 120,
-        panY: 80,
-        zoom: 1,
-        ...(rawBoard.viewport && typeof rawBoard.viewport === "object" ? rawBoard.viewport : {})
-      },
-      nodes: Array.isArray(rawBoard.nodes) ? JSON.parse(JSON.stringify(rawBoard.nodes)) : [],
-      arrows: Array.isArray(rawBoard.arrows) ? JSON.parse(JSON.stringify(rawBoard.arrows)) : [],
-      strokes: Array.isArray(rawBoard.strokes) ? JSON.parse(JSON.stringify(rawBoard.strokes)) : [],
-      cadShapes: Array.isArray(rawBoard.cadShapes) ? JSON.parse(JSON.stringify(rawBoard.cadShapes)) : []
-    };
-
-    this.board = nextBoard;
-    APP.boardMemory[boardId] = nextBoard;
-    this._groupStack = [];
-    document.getElementById("board-cpp-group-breadcrumb")?.remove();
-    this.clearSelection();
-    this.editingNodeId = null;
-
-    if (typeof DB !== "undefined" && DB.available) {
-      try {
-        await DB.saveBoard(nextBoard);
-      } catch (err) {
-        console.warn("Erro ao persistir lousa importada:", err);
-        this.scheduleSave();
-      }
-    }
-
-    this.renderNodesAndSvg();
-    this.applyViewportTransform();
-    this.updateToolbarUI();
-    await this.hydrateBoardAssets();
-    this.closeBoardJsonPopover();
-
-    showToast(
-      `Lousa carregada (${nextBoard.nodes.length} formas, ${nextBoard.arrows.length} setas, ${nextBoard.strokes.length} traços).`,
-      "success"
-    );
   },
 
   toggleZoomLock() {

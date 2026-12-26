@@ -88,6 +88,8 @@ const DB = {
   savePdfAnnotations(record) { return this._tx("pdf_annotations", "readwrite", s => s.put(record)); },
   getBoard(boardId) { return this._tx("boards", "readonly", s => s.get(boardId)); },
   saveBoard(record) { return this._tx("boards", "readwrite", s => s.put(record)); },
+  deleteBoard(boardId) { return this._tx("boards", "readwrite", s => s.delete(boardId)); },
+  getBoardKeys() { return this._tx("boards", "readonly", s => s.getAllKeys()); },
   getBoardAsset(assetId) { return this._tx("board_assets", "readonly", s => s.get(assetId)); },
   saveBoardAsset(record) { return this._tx("board_assets", "readwrite", s => s.put(record)); },
   getKanban(kanbanId) { return this._tx("kanbans", "readonly", s => s.get(kanbanId)); },
@@ -1815,6 +1817,113 @@ async function switchProjectScope(paperId) {
   enterProjectModules();
 }
 
+/* ---- arquivos da Lousa (a janela é js/board-editor/board-files.js) ----
+   Cada documento tem um índice: { files: [{ id, name, folderId }], folders: [{ id, name, parentId }], current }.
+   A primeira lousa guarda o id de antes de haver arquivos ("paper:<id>"); as outras são "paper:<id>#<código>" */
+const BoardIndex = {
+  _cache: {},
+  base(paperId = APP.currentPaper?.paper_id) { return paperId ? `paper:${paperId}` : "global-board"; },
+  key(base) { return `paperdash-board-files:${base}`; },
+
+  read(base = this.base()) {
+    if (this._cache[base]) return this._cache[base];
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(this.key(base))); } catch (_) { /* índice ilegível: recomeça e recupera as lousas do banco */ }
+    const index = {
+      files: Array.isArray(saved?.files) ? saved.files.filter(f => f?.id && f.name) : [],
+      folders: Array.isArray(saved?.folders) ? saved.folders.filter(f => f?.id && f.name) : [],
+      current: saved?.current
+    };
+    if (!index.files.length) index.files.push({ id: base, name: "Lousa", folderId: null });
+    if (!index.files.some(f => f.id === index.current)) index.current = index.files[0].id;
+    return (this._cache[base] = index);
+  },
+
+  write(index, base = this.base()) {
+    this._cache[base] = index;
+    try { localStorage.setItem(this.key(base), JSON.stringify(index)); } catch (e) { console.warn("Aviso ao guardar os arquivos da Lousa:", e); }
+  },
+
+  freeName(index, wanted) {
+    const names = new Set(index.files.map(f => f.name));
+    let name = wanted;
+    for (let i = 2; names.has(name); i++) name = `${wanted} ${i}`;
+    return name;
+  },
+
+  // Lousa que está no banco e sumiu do índice volta para a lista
+  async adoptLost(base = this.base()) {
+    if (!DB.available) return;
+    const index = this.read(base), known = new Set(index.files.map(f => f.id));
+    const lost = ((await DB.getBoardKeys().catch(() => [])) || []).filter(id => String(id).startsWith(`${base}#`) && !known.has(id));
+    if (!lost.length) return;
+    lost.forEach(id => index.files.push({ id, name: this.freeName(index, "Lousa recuperada"), folderId: null }));
+    this.write(index, base);
+  },
+
+  record(id) {
+    let live = typeof BoardEditor !== "undefined" && BoardEditor.board?.board_id === id ? BoardEditor.board : null;
+    const root = live && BoardEditor._groupStack?.[0]; // dentro de um grupo, a lousa inteira está na base da pilha
+    if (root) live = { ...live, viewport: root.parentViewport || live.viewport, nodes: root.parentNodes || live.nodes, arrows: root.parentArrows || live.arrows, strokes: root.parentStrokes || live.strokes, cadShapes: root.parentCadShapes || live.cadShapes };
+    return Promise.resolve(live || APP.boardMemory[id] || (DB.available ? DB.getBoard(id).catch(() => null) : null));
+  },
+
+  // Backup: os ids vão sem o documento na frente, para valer em outro
+  async pack(base) {
+    const index = this.read(base);
+    if (index.files.length === 1 && !index.folders.length && index.files[0].id === base && index.files[0].name === "Lousa") return null;
+    const strip = id => id.slice(base.length), files = [];
+    for (const f of index.files) files.push({ id: strip(f.id), name: f.name, folderId: f.folderId || null, board: JSON.parse(JSON.stringify(await this.record(f.id))) });
+    return { files, folders: index.folders, current: strip(index.current) };
+  },
+
+  async unpack(data, base) {
+    const index = this.read(base);
+    let count = 0;
+    for (const f of Array.isArray(data?.files) ? data.files : []) {
+      if (!f?.name || typeof f.id !== "string" || (f.id && f.id[0] !== "#")) continue;
+      const id = base + f.id;
+      if (f.board && typeof f.board === "object") {
+        APP.boardMemory[id] = { ...f.board, board_id: id };
+        if (DB.available) await DB.saveBoard(APP.boardMemory[id]);
+      }
+      index.files = [...index.files.filter(old => old.id !== id), { id, name: String(f.name), folderId: f.folderId || null }];
+      count++;
+    }
+    const folders = (Array.isArray(data?.folders) ? data.folders : []).filter(f => f?.id && f.name);
+    index.folders = [...index.folders.filter(old => !folders.some(f => f.id === old.id)), ...folders];
+    if (index.files.some(f => f.id === base + data?.current)) index.current = base + data.current;
+    this.write(index, base);
+    return count;
+  },
+
+  async move(from, to) {
+    if (localStorage.getItem(this.key(from)) === null) return;
+    const index = this.read(from), rename = id => to + id.slice(from.length);
+    for (const f of index.files) {
+      const rec = await this.record(f.id);
+      if (rec) {
+        APP.boardMemory[rename(f.id)] = { ...rec, board_id: rename(f.id) };
+        if (DB.available) await DB.saveBoard(APP.boardMemory[rename(f.id)]);
+      }
+    }
+    this.write({ files: index.files.map(f => ({ ...f, id: rename(f.id) })), folders: index.folders, current: rename(index.current) }, to);
+    await this.clear(from);
+  },
+
+  // Apaga as lousas extras e o índice de um documento
+  async clear(base) {
+    for (const id of ((DB.available && await DB.getBoardKeys().catch(() => [])) || [])) {
+      if (!String(id).startsWith(`${base}#`)) continue;
+      delete APP.boardMemory[id];
+      await DB.deleteBoard(id);
+    }
+    delete this._cache[base];
+    localStorage.removeItem(this.key(base));
+  }
+};
+window.BoardIndex = BoardIndex;
+
 // Um projeto em branco substituído por um documento importado leva o conteúdo junto
 async function moveProjectContent(oldId, newId) {
   await leaveProjectModules();
@@ -1828,12 +1937,14 @@ async function moveProjectContent(oldId, newId) {
     localStorage.removeItem(`${base}:${oldId}`);
     localStorage.setItem(`${base}:${newId}`, value);
   }
+  await BoardIndex.move(from, to);
   if (localStorage.getItem(LEGACY_OWNER_KEY) === oldId) localStorage.setItem(LEGACY_OWNER_KEY, newId);
   enterProjectModules();
 }
 
 async function deleteProjectContent(paperId) {
   const ref = projectRef(paperId);
+  await BoardIndex.clear(ref);
   for (const m of (await DB.getAllModels3d()) || []) if (m.paper_ref === ref) await DB.deleteModel3d(m.model_id);
   for (const g of (await DB.getAllGraphs()) || []) if (g.paper_ref === ref) await DB.deleteGraph(g.graph_id);
   for (const base of ["paperdash-m3d-folders", "paperdash-m3d-images", "paperdash-m3d-last", "paperdash-graficos-last", "paperdash_md_studio_v1"]) {
@@ -1968,7 +2079,7 @@ async function restoreGraphics(data, paperId) {
 async function restoreBackupPayload(parsed, options = {}) {
   const { closeImportModal = false } = options;
   const paper = parsed?.paper_data || null;
-  const hasLoose = !!parsed && ["board", "kanban", "circuits", "pdf_annotations", "model3d", "graphics"].some(key => parsed[key]);
+  const hasLoose = !!parsed && ["board", "board_files", "kanban", "circuits", "pdf_annotations", "model3d", "graphics"].some(key => parsed[key]);
   if (!parsed || parsed.type !== "backup" || (paper ? !paper.paper_id : !hasLoose)) {
     throw new Error('Backup inválido: faltando "paper_data.paper_id".');
   }
@@ -1994,20 +2105,25 @@ async function restoreBackupPayload(parsed, options = {}) {
     }
   }
 
-  if (parsed.board && typeof parsed.board === "object") {
+  if (typeof BoardEditor !== "undefined") await BoardEditor.flushBoardSave(); // o que faltava gravar não pode cair por cima do restaurado
+  if (parsed.board_files && typeof parsed.board_files === "object") {
+    const count = await BoardIndex.unpack(parsed.board_files, boardId);
+    if (count) restoredItems.push(count === 1 ? "1 lousa restaurada" : `${count} lousas restauradas`);
+  } else if (parsed.board && typeof parsed.board === "object") {
     const boardRecord = {
       board_id: boardId,
       updated_at: parsed.board.updated_at || new Date().toISOString(),
       viewport: { panX: 120, panY: 80, zoom: 1, ...(parsed.board.viewport || {}) },
       nodes: Array.isArray(parsed.board.nodes) ? parsed.board.nodes : [],
       arrows: Array.isArray(parsed.board.arrows) ? parsed.board.arrows : [],
-      strokes: Array.isArray(parsed.board.strokes) ? parsed.board.strokes : []
+      strokes: Array.isArray(parsed.board.strokes) ? parsed.board.strokes : [],
+      cadShapes: Array.isArray(parsed.board.cadShapes) ? parsed.board.cadShapes : []
     };
     APP.boardMemory[boardId] = boardRecord;
     if (DB.available) {
       await DB.saveBoard(boardRecord);
     }
-    if (boardRecord.nodes.length || boardRecord.arrows.length || boardRecord.strokes.length) {
+    if (boardRecord.nodes.length || boardRecord.arrows.length || boardRecord.strokes.length || boardRecord.cadShapes.length) {
       restoredItems.push(paper ? "Lousa do documento restaurada" : "Lousa restaurada");
     }
   }
@@ -2145,15 +2261,19 @@ async function buildPaperBackupPayload(targetPaper = null, { allowNoPaper = fals
   const hasBoardContent = !!(boardRec && (
     (boardRec.nodes && boardRec.nodes.length) ||
     (boardRec.arrows && boardRec.arrows.length) ||
-    (boardRec.strokes && boardRec.strokes.length)
+    (boardRec.strokes && boardRec.strokes.length) ||
+    (boardRec.cadShapes && boardRec.cadShapes.length)
   ));
 
   if (hasBoardContent) {
     payload.board = JSON.parse(JSON.stringify(boardRec));
   }
+  // Mais de uma lousa, ou lousa com nome ou pasta: vão todas ("board" continua, para versões antigas do app)
+  const boardFiles = await BoardIndex.pack(boardId);
+  if (boardFiles) payload.board_files = boardFiles;
 
   const assetIdSet = new Set(
-    (boardRec?.nodes || [])
+    [boardRec, ...(boardFiles?.files || []).map(f => f.board)].flatMap(b => b?.nodes || [])
       .filter(n => (n.type === "image" || n.type === "model3d") && n.assetId)
       .map(n => n.assetId)
   );
@@ -2233,7 +2353,8 @@ async function buildPaperBackupPayload(targetPaper = null, { allowNoPaper = fals
   if (spiceCircuits.length) {
     payload.circuits = spiceCircuits.map(sanitizeSpiceCircuitForBackup);
   }
-  if (hasBoardContent) extras.push("lousa");
+  if (boardFiles?.files.length > 1) extras.push("lousas");
+  else if (hasBoardContent || boardFiles) extras.push("lousa");
   if (hasKanbanContent) extras.push("quadro");
   if (payload.pdf_annotations?.length) extras.push("marcações do PDF");
   if (payload.circuits?.length) extras.push("circuitos SPICE");

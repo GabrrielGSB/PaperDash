@@ -8242,8 +8242,8 @@ html.dark .m3d { --m3d-panel: #0f172a; --m3d-border: #1e293b; --m3d-text: #cbd5e
 .m3d-scene-error p { max-width: 460px; font-size: 13px; line-height: 1.5; opacity: 0.8; }
 .m3d-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .m3d-sep { width: 1px; height: 20px; background: var(--m3d-border); margin: 0 2px; }
-/* A confirmação de exclusão fica por cima da janela de modelos */
-body:has(#confirm-modal:not(.hidden)) .m3d .md-studio-files-win { z-index: 40; }
+/* A confirmação fica na frente de tudo, inclusive das janelas de arquivos de qualquer módulo e da tela cheia */
+#confirm-modal { z-index: 1600; }
 .m3d-tools { position: absolute; left: 8px; bottom: 8px; z-index: 2; display: flex; align-items: center; gap: 8px; }
 .m3d-tools label { display: flex; align-items: center; gap: 6px; opacity: 0.85; }
 .m3d-hint { position: absolute; z-index: 2; padding: 4px 10px; border-radius: 9999px; background: rgba(15, 23, 42, 0.92); color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none; }
