@@ -1250,10 +1250,9 @@ Object.assign(BoardEditor, {
 
   getCppNodeBorderStyle(node) {
     if (!node?.color || node.color === "neutral") return "";
-    const c = this.COLORS[node.color];
-    if (!c) return "";
-    const isDark = document.documentElement.classList.contains("dark");
-    const col = isDark ? c.darkBorder : c.border;
+    const isDark = document.documentElement.classList.contains("dark"), c = this.COLORS[node.color];
+    const col = this.isHexColor(node.color) ? node.color : c && (isDark ? c.darkBorder : c.border);
+    if (!col) return "";
     return `border: 2px solid ${col}; box-shadow: 0 8px 24px -4px ${col}55, 0 2px 8px -2px ${col}33;`;
   }
 });

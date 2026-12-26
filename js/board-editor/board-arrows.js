@@ -90,6 +90,16 @@ Object.assign(BoardEditor, {
   })(),
 
   getNodeAnchors(node) {
+    const anchors = this.getUprightNodeAnchors(node);
+    if (!node?.angle) return anchors;
+    return anchors.map(a => {
+      const [x, y] = this.fromNodeSpace(a.x, a.y, node);
+      return { ...a, x: Math.round(x), y: Math.round(y) };
+    });
+  },
+
+  // Os pontos de encaixe como se o bloco não estivesse girado
+  getUprightNodeAnchors(node) {
     if (!node) return [];
     if (node.type === "cpp-func") {
       return this.getCppFuncAnchors(node);
@@ -227,10 +237,8 @@ Object.assign(BoardEditor, {
           return { x: match.x, y: match.y };
         }
       }
-      return {
-        x: Math.round(n.x + n.w * bind.rx),
-        y: Math.round(n.y + n.h * bind.ry)
-      };
+      const [x, y] = this.fromNodeSpace(n.x + n.w * bind.rx, n.y + n.h * bind.ry, n);
+      return { x: Math.round(x), y: Math.round(y) };
     };
     for (const arr of this.board.arrows) {
       if (arr.startBind) {
@@ -298,7 +306,8 @@ Object.assign(BoardEditor, {
     const len = Math.hypot(dx, dy) || 1;
     const ux = dx / len;
     const uy = dy / len;
-    const raw = (a.tailText || "").trim();
+    const editing = this._tailEdit?.id === a.id; // durante a escrita, a etiqueta acompanha o que está sendo digitado
+    const raw = (editing ? this._tailEdit.draft : a.tailText || "").trim();
     const hasText = !!raw;
     const displayText = hasText ? raw : "Texto";
     const boxW = Math.max(46, Math.round(displayText.length * 7.4 + 18));
@@ -319,65 +328,73 @@ Object.assign(BoardEditor, {
     };
   },
 
+  // Escreve sobre a própria etiqueta: ela continua desenhada na seta e só o texto passa a ser um campo sem fundo nem borda
   beginArrowTailEdit(arrowId) {
     const arr = this.board?.arrows.find(a => a.id === arrowId);
-    const vp = document.getElementById("board-viewport");
-    if (!arr || !vp) return;
-    if (typeof arr.tailText !== "string") arr.tailText = "";
-    const g = this.getArrowTailLabelGeometry(arr);
-    if (!g) return;
+    const world = document.getElementById("board-world");
+    if (!arr || !world) return;
+    if (this._tailEdit?.id === arrowId && document.getElementById("board-arrow-tail-editor")) return;
+    document.getElementById("board-arrow-tail-editor")?.blur(); // conclui a edição de outra seta
 
-    document.getElementById("board-arrow-tail-editor-wrap")?.remove();
-    document.getElementById("board-arrow-tail-editor")?.remove();
-    const sc = this.worldToScreen(g.tx, g.ty);
-    const zoom = this.board.viewport?.zoom || 1;
-    const wPx = Math.max(110, Math.round(Math.max(g.boxW, 90) * zoom));
-    const left = Math.max(8, Math.min(vp.clientWidth - wPx - 8, sc.x - wPx / 2));
-    const top = Math.max(8, Math.min(vp.clientHeight - 36, sc.y - 16));
-
-    const wrap = document.createElement("div");
-    wrap.id = "board-arrow-tail-editor-wrap";
-    wrap.style.cssText = `position:absolute; left:${Math.round(left)}px; top:${Math.round(top)}px; width:${wPx}px; z-index:45;`;
+    const before = arr.tailText;
+    if (typeof before !== "string") arr.tailText = "";
+    this._tailEdit = { id: arrowId, draft: arr.tailText };
 
     const inp = document.createElement("input");
     inp.id = "board-arrow-tail-editor";
     inp.type = "text";
-    inp.value = arr.tailText || "";
-    inp.placeholder = "Texto da seta...";
-    inp.className = "w-full px-2.5 py-1 rounded-lg border-2 border-brand-500 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white shadow-lg outline-none";
+    inp.value = arr.tailText;
+    inp.placeholder = "Texto";
+    inp.setAttribute("aria-label", "Texto da seta");
+    inp.autocomplete = "off";
+    inp.dataset.typingRise = "1"; // letras animadas, como nos outros campos de escrita (js/typing-rise.js)
+    const host = document.createElement("div");
+    host.className = "board-arrow-tail-host";
+    host.appendChild(inp);
 
-    let committed = false;
+    // Fica nas coordenadas da Lousa, então segue o zoom e o deslocamento
+    const fit = () => {
+      const g = this.getArrowTailLabelGeometry(arr);
+      host.style.cssText = `left:${g.minX}px; top:${g.minY}px; width:${g.boxW}px; height:${g.boxH}px; --tail-ink:${this.resolveStrokeHex(arr.colorId || "ink")};`;
+      this.renderSvgLayer();
+      this.positionContextBar();
+    };
+
+    let done = false;
     const finish = (save) => {
-      if (committed) return;
-      committed = true;
-      const nextVal = inp.value.trim();
-      wrap.remove();
-      if (save && nextVal !== (arr.tailText || "")) {
+      if (done) return;
+      done = true;
+      const text = save ? inp.value.trim() : (before || "");
+      this._tailEdit = null;
+      host.remove();
+      if (typeof before !== "string") delete arr.tailText;
+      if (text !== (before || "")) {
         this.pushHistory();
-        arr.tailText = nextVal;
+        // Apagar todo o texto tira a etiqueta, menos na "Seta com texto", que sempre tem uma
+        if (text || arr.style === "labeled") arr.tailText = text;
+        else delete arr.tailText;
         this.scheduleSave();
       }
       this.renderNodesAndSvg();
-      this.renderContextBar();
     };
 
-    wrap.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-    inp.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    ["pointerdown", "click", "dblclick"].forEach(type => inp.addEventListener(type, ev => ev.stopPropagation()));
+    inp.addEventListener("input", () => {
+      this._tailEdit.draft = inp.value;
+      fit();
+    });
     inp.addEventListener("keydown", (ev) => {
       ev.stopPropagation();
-      if (ev.key === "Enter") {
-        ev.preventDefault();
-        finish(true);
-      } else if (ev.key === "Escape") {
-        ev.preventDefault();
-        finish(false);
-      }
+      if (ev.key !== "Enter" && ev.key !== "Escape") return;
+      ev.preventDefault();
+      finish(ev.key === "Enter");
     });
     inp.addEventListener("blur", () => finish(true));
 
-    wrap.appendChild(inp);
-    vp.appendChild(wrap);
-    inp.focus();
+    world.appendChild(host);
+    fit();
+    if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(host); // depois do "input" acima: mede a etiqueta já ajustada
+    inp.focus({ preventScroll: true });
     inp.select();
   },
 
@@ -640,6 +657,16 @@ Object.assign(BoardEditor, {
     this.renderNodesAndSvg();
   },
 
+  toggleRoundedOnContextArrow() {
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    this.pushHistory();
+    if (arr.rounded) delete arr.rounded;
+    else arr.rounded = true;
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+  },
+
   toggleCurvedOnContextArrow() {
     const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
     if (!arr) return;
@@ -722,6 +749,21 @@ Object.assign(BoardEditor, {
     return clean.map(p => `${p[0]},${p[1]}`).join(" ");
   },
 
+  // Caminho em cotovelo com os cantos em curva. Num trecho curto, a curva encolhe para caber
+  roundedElbowPath(pts, radius = 16) {
+    const p = pts.filter((q, i) => !i || Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) >= 0.5);
+    const at = v => v.map(n => Number(n.toFixed(2))).join(" ");
+    let d = `M ${at(p[0])}`;
+    for (let i = 1; i < p.length - 1; i++) {
+      const [a, b, c] = [p[i - 1], p[i], p[i + 1]];
+      const before = Math.hypot(b[0] - a[0], b[1] - a[1]), after = Math.hypot(c[0] - b[0], c[1] - b[1]);
+      const r = Math.min(radius, before / 2, after / 2);
+      const near = (q, len) => [b[0] + (q[0] - b[0]) * r / len, b[1] + (q[1] - b[1]) * r / len];
+      d += ` L ${at(near(a, before))} Q ${at(b)} ${at(near(c, after))}`;
+    }
+    return `${d} L ${at(p[p.length - 1])}`;
+  },
+
   getArrowRenderEnd(x1, y1, x2, y2, strokeWidth = 2.5) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -735,18 +777,28 @@ Object.assign(BoardEditor, {
     };
   },
 
+  arrowMarkerId(colorId) {
+    return this.isHexColor(colorId) ? `x${colorId.slice(1)}` : colorId || "ink";
+  },
+
   renderSvgLayer() {
     const svg = document.getElementById("board-svg");
     if (!svg || !this.board) return;
+    if (this._tailEdit && !document.getElementById("board-arrow-tail-editor")) this._tailEdit = null; // a Lousa foi refeita no meio da escrita
     const single = this.getSingleSelected();
 
-    const defsHtml = `<defs>${this.STROKE_COLORS.map(c => {
+    // As pontas das setas nas cores do app e nas escolhidas pela pessoa
+    const custom = [...new Set([...this.board.arrows.map(a => a.colorId), ...this.strokeColors, this.drawColorId])].filter(c => this.isHexColor(c)).map(c => ({ id: this.arrowMarkerId(c), light: c, dark: c }));
+    const defsHtml = `<defs>${[...this.STROKE_COLORS, ...custom].map(c => {
       const hex = this.isDarkMode() ? c.dark : c.light;
       return `
         <marker id="board-arrow-${c.id}" viewBox="0 0 10 10" refX="5.0" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse">
           <path d="M 0.5 1.4 L 9.4 5 L 0.5 8.6 L 2.3 5 Z" fill="${hex}" />
+        </marker>
+        <marker id="board-arrow-${c.id}-round" viewBox="0 0 10 10" refX="5.0" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse">
+          <path d="M 1.7 2.6 L 8.2 5 L 1.7 7.4 L 3 5 Z" fill="${hex}" stroke="${hex}" stroke-width="2.4" stroke-linejoin="round" />
         </marker>`;
-    }).join("")}</defs>`;
+    }).join("")}${this.LIGHT_3D}</defs>`;
 
     this.renderSmudges(svg);
     const strokesHtml = this.board.strokes.filter(s => !this.isSmudge(s)).map(s => {
@@ -765,14 +817,15 @@ Object.assign(BoardEditor, {
       const hex = this.resolveStrokeHex(a.colorId || "ink");
       const isSel = this.isItemSelected("arrow", a.id);
       const showEndpoints = single?.kind === "arrow" && single.id === a.id;
-      const sw = a.width || 2.5;
+      const sw = a.width || 2.5, dash = Math.max(1, sw / 2.5); // o pontilhado abre junto com a grossura
       const isDashed = !!(a.dashed || a.style === "dashed");
       const isCppCodeId = (nid) => {
         const nd = nid ? this.board.nodes.find(item => item.id === nid) : null;
         return !!(nd && (nd.type === "cpp" || nd.type === "cpp-input" || nd.type === "cpp-func" || nd.type === "cpp-op" || nd.type === "cpp-output" || nd.type === "cpp-matrix" || nd.type === "cpp-class" || nd.type === "cpp-if" || nd.type === "cpp-switch" || nd.type === "cpp-for" || nd.type === "cpp-while" || nd.type === "cpp-do-while" || nd.type === "cpp-global" || nd.type === "cpp-random" || nd.type === "cpp-cast" || nd.type === "cpp-delay" || nd.type === "cpp-struct" || nd.type === "cpp-string" || nd.type === "cpp-math" || nd.type === "cpp-ternary" || nd.type === "cpp-map" || nd.type === "cpp-set" || nd.type === "cpp-adapter" || nd.type === "cpp-vector" || nd.type === "cpp-stdin" || nd.type === "cpp-plot" || nd.type === "cpp-csv" || nd.type === "cpp-group" || nd.type === "cpp-loop-iter" || nd.type === "cpp-loop-ret" || (nd.type === "custom-shape" && Array.isArray(nd.innerNodes) && nd.innerNodes.length > 0)));
       };
       const noHead = !!(a.noHead || a.style === "line" || isCppCodeId(a.startBind?.nodeId) || isCppCodeId(a.endBind?.nodeId));
-      const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${a.colorId || "ink"})"`;
+      const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${this.arrowMarkerId(a.colorId)}${a.rounded ? "-round" : ""})"`;
+      const cap = a.rounded ? "round" : "butt";
       const tailG = this.getArrowTailLabelGeometry(a);
       const tailBg = this.isDarkMode() ? "#0f172a" : "#ffffff";
       const tailBorder = tailG?.hasText ? hex : (this.isDarkMode() ? "#475569" : "#94a3b8");
@@ -785,12 +838,13 @@ Object.assign(BoardEditor, {
           <text x="${tailG.tx}" y="${tailG.ty}" text-anchor="middle" dominant-baseline="central"
             fill="${tailTextColor}" font-size="12" font-weight="${tailG.hasText ? '600' : '500'}"
             font-style="${tailG.hasText ? 'normal' : 'italic'}"
-            font-family="system-ui, -apple-system, sans-serif">${escapeHtml(tailG.displayText)}</text>
+            font-family="system-ui, -apple-system, sans-serif">${this._tailEdit?.id === a.id ? "" : escapeHtml(tailG.displayText)}</text>
         </g>` : "";
       if (a.style === "elbow") {
         const pts = this.getElbowPoints(a);
         const fullPtsStr = pts.map(p => `${p[0]},${p[1]}`).join(" ");
         const renderPtsStr = noHead ? fullPtsStr : this.getElbowRenderPointsStr(pts, sw);
+        const shape = str => a.rounded ? `path d="${this.roundedElbowPath(str.split(" ").map(p => p.split(",").map(Number)))}"` : `polyline points="${str}"`;
         const hasWaypoints = Array.isArray(a.waypoints) && a.waypoints.length > 0;
         const axis = a.elbowAxis || (Math.abs(a.y2 - a.y1) > Math.abs(a.x2 - a.x1) ? "v" : "h");
         const hx = (pts[1][0] + pts[2][0]) / 2;
@@ -800,9 +854,9 @@ Object.assign(BoardEditor, {
           : `<rect data-arrow-elbow="${a.id}" x="${hx - 5}" y="${hy - 5}" width="10" height="10" rx="2" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:${axis === "v" ? "ns-resize" : "ew-resize"}; pointer-events:all;" />`;
         return `
           <g>
-            <polyline data-arrow-id="${a.id}" points="${fullPtsStr}" fill="none" stroke="transparent" stroke-width="18" stroke-linejoin="round" style="cursor:move; pointer-events:stroke;" />
-            ${isSel ? `<polyline points="${renderPtsStr}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="8" stroke-linejoin="round" stroke-linecap="butt" pointer-events="none" />` : ""}
-            <polyline data-arrow-id="${a.id}" points="${renderPtsStr}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
+            <${shape(fullPtsStr)} data-arrow-id="${a.id}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" stroke-linejoin="round" style="cursor:move; pointer-events:stroke;" />
+            ${isSel ? `<${shape(renderPtsStr)} fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linejoin="round" stroke-linecap="butt" pointer-events="none" />` : ""}
+            <${shape(renderPtsStr)} data-arrow-id="${a.id}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
             ${showEndpoints ? `
               <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
               ${midHandlesHtml}
@@ -820,9 +874,9 @@ Object.assign(BoardEditor, {
         ).join("");
         return `
           <g>
-            <path data-arrow-id="${a.id}" d="${g.fullD}" fill="none" stroke="transparent" stroke-width="18" style="cursor:move; pointer-events:stroke;" />
-            ${isSel ? `<path d="${curvePathD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="8" stroke-linecap="butt" pointer-events="none" />` : ""}
-            <path data-arrow-id="${a.id}" d="${curvePathD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
+            <path data-arrow-id="${a.id}" d="${g.fullD}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
+            ${isSel ? `<path d="${curvePathD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
+            <path data-arrow-id="${a.id}" d="${curvePathD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
             ${showEndpoints ? `
               <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
               ${curveHandlesHtml}
@@ -834,9 +888,9 @@ Object.assign(BoardEditor, {
       const rc = noHead ? { x2: a.x2, y2: a.y2 } : this.getArrowRenderEnd(a.x1, a.y1, a.x2, a.y2, sw);
       return `
         <g>
-          <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${a.x2}" y2="${a.y2}" stroke="transparent" stroke-width="18" style="cursor:move; pointer-events:stroke;" />
-          ${isSel ? `<line x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="#2563eb" stroke-opacity="0.3" stroke-width="8" stroke-linecap="butt" pointer-events="none" />` : ""}
-          <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="butt" ${isDashed ? 'stroke-dasharray="7 5"' : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
+          <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${a.x2}" y2="${a.y2}" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
+          ${isSel ? `<line x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
+          <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
           ${showEndpoints ? `
             <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
             <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />

@@ -768,7 +768,7 @@ Object.assign(BoardEditor, {
     const ptOutside = (px, py) => px < f.x - tol || px > f.x + f.w + tol || py < f.y - tol || py > f.y + f.h + tol;
 
     for (const n of (this.board.nodes || [])) {
-      if (n.x < f.x - tol || n.y < f.y - tol || (n.x + (n.w || 0)) > f.x + f.w + tol || (n.y + (n.h || 0)) > f.y + f.h + tol) {
+      if (this.getNodeCorners(n).some(([px, py]) => ptOutside(px, py))) {
         outOfBounds = true;
         break;
       }
@@ -1031,6 +1031,15 @@ Object.assign(BoardEditor, {
   computeCustomElementsTightBounds(nodes, strokes, arrows, cadShapes = []) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const n of (nodes || [])) {
+      if (n.angle) {
+        for (const [px, py] of this.getNodeCorners(n)) {
+          minX = Math.min(minX, px);
+          minY = Math.min(minY, py);
+          maxX = Math.max(maxX, px);
+          maxY = Math.max(maxY, py);
+        }
+        continue;
+      }
       minX = Math.min(minX, Number(n.x) || 0);
       minY = Math.min(minY, Number(n.y) || 0);
       maxX = Math.max(maxX, (Number(n.x) || 0) + (Number(n.w) || 80));
@@ -1110,7 +1119,8 @@ Object.assign(BoardEditor, {
       const txt = (!forIcon && n.text && String(n.text).trim())
         ? `<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central" fill="${pal.text}" font-size="${n.fontSize || 13}" font-weight="600" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(String(n.text).trim().split("\n")[0])}</text>`
         : "";
-      return geom + txt;
+      if (n.effect3d && !forIcon) geom = `<g style="filter:${this.filter3d(n)}">${geom}</g>`;
+      return n.angle ? `<g transform="rotate(${n.angle} ${x + w / 2} ${y + h / 2})">${geom}${txt}</g>` : geom + txt;
     }).join("");
 
     const strokesSvg = (elements.strokes || []).map(s => {
@@ -1126,6 +1136,7 @@ Object.assign(BoardEditor, {
       const sw = forIcon ? Math.max(Number(a.width) || 2.5, Math.max(baseW, baseH) / 16) : (a.width || 2.5);
       const dash = (a.dashed || a.style === "dashed") ? ' stroke-dasharray="7 5"' : "";
       if (a.style === "elbow") {
+        if (a.rounded) return `<path d="${this.roundedElbowPath(this.getElbowPoints(a))}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"${dash} />`;
         const pts = this.getElbowPoints(a).map(p => `${p[0]},${p[1]}`).join(" ");
         return `<polyline points="${pts}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"${dash} />`;
       }

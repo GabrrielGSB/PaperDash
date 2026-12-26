@@ -8,7 +8,7 @@ Object.assign(BoardEditor, {
 
   renderModel3dNodeHTML(n, isSel, handles, showHandles) {
     // Com cor escolhida: borda e luz de fundo nela. Neutro fica sem luz.
-    const color = n.color && n.color !== "neutral" && this.COLORS[n.color]?.swatch;
+    const color = n.color && n.color !== "neutral" && (this.isHexColor(n.color) ? n.color : this.COLORS[n.color]?.swatch);
     return `
       <div data-node-id="${n.id}" style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px;${color ? ` --m3d-color:${color};` : ""}"
         class="board-node board-m3d ${color ? "is-tinted" : ""} ${isSel ? "is-selected" : ""}">

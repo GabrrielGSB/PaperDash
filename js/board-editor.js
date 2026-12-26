@@ -278,6 +278,11 @@ const BoardEditor = {
       this.snapEnabled = !!parsed.snapEnabled;
       this.helpButtonEnabled = parsed.helpButtonEnabled !== false;
       this.writingSounds = parsed.writingSounds !== false;
+      this.elementBorder = parsed.elementBorder !== false;
+      this.elementEffect3d = !!parsed.elementEffect3d;
+      this.loadElementColors(parsed.elementColors);
+      this.loadStrokeColors(parsed.strokeColors);
+      if (Array.isArray(parsed.textColors)) this.textColors = [...new Set(parsed.textColors.filter(c => this.isHexColor(c)))].slice(0, this.TEXT_COLORS_MAX);
       if (typeof parsed.alignGuidesEnabled === "boolean") {
         this.alignGuidesEnabled = parsed.alignGuidesEnabled;
       }
@@ -286,6 +291,7 @@ const BoardEditor = {
       }
       this.applyBackgroundSize(parsed.bgGridSize);
       if (this.PEN_STYLES?.some(p => p.id === parsed.drawPen)) this.drawPen = parsed.drawPen;
+      if (this.ARROW_STYLES.includes(parsed.arrowStyle)) this.arrowStyle = parsed.arrowStyle;
       const step = Math.round(Number(parsed.snapStep));
       if (Number.isFinite(step) && step >= 1 && step <= 200) {
         this.SNAP_STEP = step;
@@ -300,8 +306,14 @@ const BoardEditor = {
         snapEnabled: this.snapEnabled,
         helpButtonEnabled: this.helpButtonEnabled,
         writingSounds: this.writingSounds,
+        elementBorder: this.elementBorder,
+        elementEffect3d: this.elementEffect3d,
+        elementColors: this.elementColors,
+        strokeColors: this.strokeColors,
+        textColors: this.textColors,
         bgGridSize: this.bgGridSize,
         drawPen: this.drawPen,
+        arrowStyle: this.arrowStyle,
         alignGuidesEnabled: this.alignGuidesEnabled,
         bgStyle: this.bgStyle,
         snapStep: this.SNAP_STEP
@@ -527,6 +539,10 @@ const BoardEditor = {
 
   getElementBox(kind, item) {
     if (kind === "node") {
+      if (item.angle) {
+        const corners = this.getNodeCorners(item), xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+        return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+      }
       return { minX: item.x, minY: item.y, maxX: item.x + item.w, maxY: item.y + item.h };
     }
     if (kind === "arrow") {
@@ -620,7 +636,7 @@ const BoardEditor = {
       host.appendChild(el);
     });
     const added = [...ghosts.map(g => g.el), ...(svg ? [svg] : [])];
-    setTimeout(() => added.forEach(el => el.remove()), 320);
+    setTimeout(() => added.forEach(el => el.remove()), 520);
   },
 
   // Faz surgir o que acabou de ser colocado (tudo que não existia antes). Chamar depois de redesenhar.
@@ -1102,11 +1118,13 @@ const BoardEditor = {
   },
 
   resolveStrokeHex(colorId) {
+    if (this.isHexColor(colorId)) return colorId;
     const entry = this.STROKE_COLORS.find(c => c.id === colorId) || this.STROKE_COLORS[0];
     return this.isDarkMode() ? entry.dark : entry.light;
   },
 
   resolveNodePalette(colorKey) {
+    if (this.isHexColor(colorKey)) return this.paletteFromHex(colorKey);
     const p = this.COLORS[colorKey] || this.COLORS.neutral;
     const dark = this.isDarkMode();
     return {
@@ -1191,6 +1209,15 @@ const BoardEditor = {
           <div id="board-context-bar"
             class="hidden absolute z-30 items-center gap-1 px-2 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-lg">
           </div>
+          <!-- Girar a seleção (js/board-editor/board-rotate.js) -->
+          <svg id="board-rotate-guide" hidden aria-hidden="true"></svg>
+          <button type="button" id="board-rotate-handle" hidden title="Girar (Shift: ajuste fino)" aria-label="Girar"
+            onpointerdown="BoardEditor.startRotateSelection(event)" onclick="event.stopPropagation()" ondblclick="event.stopPropagation()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.6M20 4v7h-7"/></svg>
+          </button>
+          <div id="board-rotate-label" hidden aria-live="polite"></div>
+          <div id="board-color-arc" hidden role="group" aria-label="Cor do elemento" onpointerdown="event.stopPropagation()" onwheel="BoardEditor.onArcWheel(event)"
+            onclick="event.stopPropagation()" ondblclick="event.stopPropagation()"></div>
           <div id="board-marquee"
             class="hidden pointer-events-none absolute z-30 rounded-sm">
           </div>
@@ -1295,10 +1322,11 @@ const BoardEditor = {
         const pts = Array.from(this.radialPinchPointers.values());
         const isNodeSize = this.canRadialPinchNodeSize();
         const node = isNodeSize ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
+        const arrow = this.contextMenuPage === "arrow-edit" ? this.board?.arrows.find(a => a.id === this.contextArrowId) : null;
         this.radialPinchState = {
-          mode: isNodeSize ? "node-size" : "draw-width",
+          mode: isNodeSize ? "node-size" : arrow ? "arrow-width" : "draw-width",
           startDist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
-          startValue: isNodeSize ? (node?.fontSize || 13) : this.drawWidth,
+          startValue: isNodeSize ? (node?.fontSize || 13) : arrow ? this.arrowWidth(arrow) : this.drawWidth,
           historyPushed: false
         };
         this._suppressRadialOutsideCloseUntil = Date.now() + 500;
@@ -1326,6 +1354,16 @@ const BoardEditor = {
                   }
                   this.applyNodeFontSizeUI(node, next, "gesto de pinça");
                 }
+              }
+            } else if (this.radialPinchState.mode === "arrow-width") {
+              const arrow = this.board?.arrows.find(a => a.id === this.contextArrowId);
+              const next = Math.min(24, Math.max(0.5, Math.round((this.radialPinchState.startValue + deltaPx / 14) * 2) / 2));
+              if (arrow && next !== this.arrowWidth(arrow)) {
+                if (!this.radialPinchState.historyPushed) {
+                  this.pushHistory();
+                  this.radialPinchState.historyPushed = true;
+                }
+                this.applyArrowWidthUI(arrow, next, "gesto de pinça");
               }
             } else {
               const rawNext = this.radialPinchState.startValue + deltaPx / 14;
@@ -1395,9 +1433,17 @@ const BoardEditor = {
       this.onViewportPointerUp(e);
     });
 
+    // Clicar em qualquer lugar fora do elemento (na Lousa, nos botões, na barra lateral) conclui o texto
+    window.addEventListener("pointerdown", (e) => {
+      if (!this.editingNodeId || this.editingFullscreen || !document.getElementById(`board-node-textarea-${this.editingNodeId}`)) return;
+      // A roda de estilos do texto e o seletor de cores dela fazem parte da edição
+      if (this._textSel && e.target.closest?.("#board-context-menu, .kb-color-popover")) return;
+      if (!e.target.closest?.(`[data-node-id="${this.editingNodeId}"]`)) this.commitNodeEdit(this.editingNodeId);
+    }, true);
+
     window.addEventListener("pointerdown", (e) => {
       if (APP.activeTab === "board") {
-        if (this.radialOpened && !e.target.closest("#board-context-menu") && !e.target.closest("#board-saved-subflow-ctx-menu") && !e.target.closest("#board-custom-shape-ctx-menu")) {
+        if (this.radialOpened && !e.target.closest("#board-context-menu, .kb-color-popover") && !e.target.closest("#board-saved-subflow-ctx-menu") && !e.target.closest("#board-custom-shape-ctx-menu")) {
           if (this.canRadialPinch() && e.pointerType !== "mouse") {
             this._radialOutsideTapId = this.radialPinchPointers.size <= 1 ? e.pointerId : null;
           } else {
@@ -2047,11 +2093,9 @@ const BoardEditor = {
           const on = origNodeMap.get(bind.nodeId);
           const nx = on ? on.x : nd.x;
           const ny = on ? on.y : nd.y;
-          return {
-            x: nx + (nd.w || 0) * (bind.rx ?? 0.5),
-            y: ny + (nd.h || 0) * (bind.ry ?? 0.5),
-            isMoving: !!on
-          };
+          const [x, y] = this.fromNodeSpace(nx + (nd.w || 0) * (bind.rx ?? 0.5), ny + (nd.h || 0) * (bind.ry ?? 0.5),
+            { x: nx, y: ny, w: nd.w || 0, h: nd.h || 0, angle: nd.angle });
+          return { x, y, isMoving: !!on };
         };
 
         for (const arr of this.board.arrows) {
@@ -2335,6 +2379,11 @@ const BoardEditor = {
           <span>Agora: ${this.backgroundType().label} · ${this.backgroundOption().label}</span>
         </button>
 
+        <button type="button" onclick="BoardEditor.openFromSettings(this, (from) => BoardEditor.openElementSettings(from))" class="opt-action">
+          <b>Elementos</b>
+          <span>Como os novos elementos aparecem</span>
+        </button>
+
         <button type="button" role="switch" aria-checked="${this.zoomLocked}" onclick="BoardEditor.toggleZoomLock()" class="opt-toggle">
           <b>Trava de zoom</b>
           <span>Impede alterar o zoom da lousa (roda, pinça e botões).</span>
@@ -2347,7 +2396,7 @@ const BoardEditor = {
 
         <button type="button" role="switch" aria-checked="${this.alignGuidesEnabled}" onclick="BoardEditor.toggleAlignGuides()" class="opt-toggle">
           <b>Linhas de alinhamento</b>
-          <span>Exibe guias de topo, meio e base ao mover elementos.</span>
+          <span>Exibe guias ao mover e ao redimensionar, e encaixa no mesmo tamanho.</span>
         </button>
 
         <button type="button" role="switch" aria-checked="${this.writingSounds}" onclick="BoardEditor.toggleWritingSounds()" class="opt-toggle">
@@ -2481,6 +2530,12 @@ const BoardEditor = {
           if (n) {
             el.style.left = `${n.x - originX}px`;
             el.style.top = `${n.y - originY}px`;
+            // O html2canvas não conhece a propriedade rotate, só transform
+            if (n.angle) {
+              el.style.rotate = "";
+              el.style.transform = `rotate(${n.angle}deg)`;
+            }
+            if (n.effect3d) this.embedEffect3d(el, n);
           }
           el.classList.remove("is-selected");
           el.querySelectorAll(".board-resize-handle").forEach(h => h.remove());
@@ -2618,6 +2673,7 @@ const BoardEditor = {
 
   isPointInNodeBox(wp, node) {
     if (!wp || !node) return false;
+    wp = this.toNodeSpace(wp, node);
     return wp.x >= node.x && wp.x <= node.x + node.w && wp.y >= node.y && wp.y <= node.y + node.h;
   },
 
@@ -2947,7 +3003,7 @@ const BoardEditor = {
         color: def.defaultColor,
         text: def.defaultText || ""
       };
-      this.board.nodes.push(node);
+      this.board.nodes.push(this.applyElementDefaults(node));
       this.setSingleSelected("node", node.id);
       this.editingNodeId = null;
     }
@@ -3287,7 +3343,7 @@ const BoardEditor = {
       if (this.arrowStyle === "dashed") line.setAttribute("stroke-dasharray", "7 5");
       const noHead = this.arrowStyle === "line";
       if (!noHead) {
-        line.setAttribute("marker-end", `url(#board-arrow-${this.drawColorId})`);
+        line.setAttribute("marker-end", `url(#board-arrow-${this.arrowMarkerId(this.drawColorId)})`);
       }
       svg?.appendChild(line);
       this.updateAnchorPreview(!e.shiftKey, start.bind);
@@ -3704,7 +3760,7 @@ const BoardEditor = {
 
     if (it.mode === "create-arrow") {
       const wp = this.screenToWorld(e.clientX, e.clientY);
-      const end = this.resolveArrowEndpointSnap(wp, e.shiftKey);
+      const end = this.alignArrowEnd(it, this.resolveArrowEndpointSnap(wp, e.shiftKey), { x: it.x1, y: it.y1 }, e.shiftKey);
       it.x2 = end.x;
       it.y2 = end.y;
       it.endBind = end.bind;
@@ -3810,11 +3866,16 @@ const BoardEditor = {
       return;
     }
 
+    if (it.mode === "rotate-selection") {
+      this.moveRotateSelection(it, e);
+      return;
+    }
+
     if (it.mode === "resize-node") {
-      const dx = (e.clientX - it.startX) / zoom;
-      const dy = (e.clientY - it.startY) / zoom;
       const node = this.board.nodes.find(n => n.id === it.nodeId);
       if (!node) return;
+      // Num bloco girado, o arraste é lido no sentido dos lados dele
+      const [dx, dy] = this.rotatePoint((e.clientX - it.startX) / zoom, (e.clientY - it.startY) / zoom, 0, 0, -(node.angle || 0));
       const minW = node.type === "image" ? 16 : (node.type === "cpp-cast" ? 130 : (node.type === "cpp-string" ? 195 : (node.type === "cpp-ternary" ? 200 : (node.type === "cpp-math" ? 185 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter") ? 215 : (node.type === "cpp-group" ? 140 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 220 : (this.snapEnabled ? 48 : 64))))))));
       const minH = node.type === "image" ? 16 : (node.type === "cpp-cast" ? 150 : (node.type === "cpp-string" ? 118 : (node.type === "cpp-ternary" ? 150 : (node.type === "cpp-math" ? 128 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter") ? 135 : (node.type === "cpp-group" ? 96 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 140 : (this.snapEnabled ? 48 : 44))))))));
       let { x, y, w, h } = it.orig;
@@ -3838,7 +3899,9 @@ const BoardEditor = {
         y = top;
         h = bottom - top;
       }
-      if (node.type === "image" && node.aspectRatio && it.dir.length === 2 && !e.shiftKey) {
+      const keepRatio = node.type === "image" && !!node.aspectRatio && it.dir.length === 2 && !e.shiftKey;
+      ({ x, y, w, h } = this.snapResize(it, node, { x, y, w, h }, { minW, minH, zoom, free: e.shiftKey, keepRatio }));
+      if (keepRatio) {
         const targetH = Math.max(minH, Math.round(w / node.aspectRatio));
         if (it.dir.includes("n")) y = (it.orig.y + it.orig.h) - targetH;
         h = targetH;
@@ -3847,6 +3910,13 @@ const BoardEditor = {
       node.y = Math.round(y);
       node.w = Math.round(w);
       node.h = Math.round(h);
+      if (node.angle) {
+        // O giro é em torno do centro, que mudou: recoloca o bloco para o lado oposto ficar parado
+        const o = it.orig;
+        const [mx, my] = this.rotatePoint(node.x + node.w / 2, node.y + node.h / 2, o.x + o.w / 2, o.y + o.h / 2, node.angle);
+        node.x = Number((mx - node.w / 2).toFixed(2));
+        node.y = Number((my - node.h / 2).toFixed(2));
+      }
       const el = document.querySelector(`[data-node-id="${node.id}"]`);
       if (el) {
         el.style.left = `${node.x}px`;
@@ -3857,6 +3927,7 @@ const BoardEditor = {
           this.updateCppGroupMiniatureLayout?.(node, el);
         }
       }
+      this.drawResizeGuides(it, node, zoom);
       if (this.syncBoundArrows()) {
         this.renderSvgLayer();
       }
@@ -3868,7 +3939,7 @@ const BoardEditor = {
       const wp = this.screenToWorld(e.clientX, e.clientY);
       const arr = this.board.arrows.find(a => a.id === it.arrowId);
       if (!arr) return;
-      const res = this.resolveArrowEndpointSnap(wp, e.shiftKey);
+      const res = this.alignArrowEnd(it, this.resolveArrowEndpointSnap(wp, e.shiftKey), this.arrowEndRef(arr, it.which), e.shiftKey);
       if (it.which === "start") {
         arr.x1 = res.x;
         arr.y1 = res.y;
@@ -4002,6 +4073,7 @@ const BoardEditor = {
         if (it.mode === "create-arrow") {
           it.liveLine?.remove();
           this.updateAnchorPreview(false, null);
+          this.setAlignGuidesHtml("");
         }
         if (it.mode === "marquee-select") this.hideMarqueeEl();
         if (it.mode === "move-selection") {
@@ -4325,6 +4397,7 @@ const BoardEditor = {
     if (it.mode === "create-arrow") {
       it.liveLine?.remove();
       this.updateAnchorPreview(false, null);
+      this.setAlignGuidesHtml("");
       const len = Math.hypot(it.x2 - it.x1, it.y2 - it.y1);
       if (len >= 12) {
         this.pushHistory();
@@ -4391,8 +4464,14 @@ const BoardEditor = {
       return;
     }
 
+    if (it.mode === "rotate-selection") {
+      this.endRotateSelection(it);
+      return;
+    }
+
     if (it.mode === "resize-node" || it.mode === "move-arrow-endpoint" || it.mode === "move-arrow-elbow" || it.mode === "move-arrow-waypoint" || it.mode === "move-arrow-curve" || it.mode === "move-arrow-curvepoint") {
       this.updateAnchorPreview(false, null);
+      if (it.mode === "resize-node" || it.mode === "move-arrow-endpoint") this.setAlignGuidesHtml("");
       this.scheduleSave();
       if (it.mode === "move-arrow-endpoint") this.refreshCppFlowOutputs(true);
       this.updateToolbarUI();
@@ -4478,31 +4557,33 @@ const BoardEditor = {
       const hasText = !!(n.text && n.text.trim());
       const isMdNode = n.type === "text";
       const renderedContent = hasText
-        ? (isMdNode ? renderMarkdownRichText(n.text) : renderRichText(n.text, false))
+        ? this.renderStyledText(n.text, isMdNode, n.textStyles)
         : (def.placeholder ? `<span class="opacity-45 italic text-xs">${escapeHtml(def.placeholder)}</span>` : "");
 
       const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(n);
       const effectiveBg = noFill ? "transparent" : this.applyAlphaToCssColor(pal.bg, fillOpacity);
+      const faceBg = this.faceBackground(n, effectiveBg);
+      const depthCss = n.effect3d ? ` box-shadow:${this.boxShadow3d(n)};` : "";
       const borderCss = noBorder ? "none" : `2px ${dashedBorder ? "dashed" : "solid"} ${pal.border}`;
       const svgFill = noFill ? "none" : pal.bg;
       const svgFillOpAttr = (!noFill && fillOpacity < 1) ? ` fill-opacity="${fillOpacity.toFixed(2)}"` : "";
       const svgStroke = noBorder ? "none" : pal.border;
       const svgDashAttr = (!noBorder && dashedBorder) ? ' stroke-dasharray="6 4"' : "";
 
-      let shapeStyles = `background:${effectiveBg}; border:${borderCss}; color:${pal.text}; border-radius:14px;`;
+      let shapeStyles = `background:${faceBg}; border:${borderCss}; color:${pal.text}; border-radius:14px;${depthCss}`;
       let shapeBgSvg = "";
       let contentPadding = "p-3";
 
       if (n.type === "postit") {
-        shapeStyles = `background:${pal.bg}; border:1.5px solid ${pal.border}; color:${pal.text}; border-radius:6px; box-shadow:0 8px 20px rgba(15,23,42,0.14);`;
+        shapeStyles = `background:${pal.bg}; border:${noBorder ? "none" : `1.5px solid ${pal.border}`}; color:${pal.text}; border-radius:6px; box-shadow:0 8px 20px rgba(15,23,42,0.14);`;
       } else if (n.type === "text") {
         const isNeutral = n.color === "neutral";
-        shapeStyles = `background:${isNeutral ? "transparent" : pal.bg}; border:${isNeutral ? "none" : `1.5px solid ${pal.border}`}; color:${pal.text}; border-radius:10px;`;
+        shapeStyles = `background:${isNeutral ? "transparent" : pal.bg}; border:${isNeutral || noBorder ? "none" : `1.5px solid ${pal.border}`}; color:${pal.text}; border-radius:10px;`;
       } else if (n.type === "ellipse") {
-        shapeStyles = `background:${effectiveBg}; border:${borderCss}; color:${pal.text}; border-radius:9999px;`;
+        shapeStyles = `background:${faceBg}; border:${borderCss}; color:${pal.text}; border-radius:9999px;${depthCss}`;
         contentPadding = "p-5 flex items-center justify-center text-center";
       } else if (n.type === "pill") {
-        shapeStyles = `background:${effectiveBg}; border:${borderCss}; color:${pal.text}; border-radius:9999px;`;
+        shapeStyles = `background:${faceBg}; border:${borderCss}; color:${pal.text}; border-radius:9999px;${depthCss}`;
         contentPadding = "px-6 py-3 flex items-center justify-center text-center";
       } else if (n.type === "diamond") {
         shapeStyles = `background:transparent; border:none; color:${pal.text};`;
@@ -4541,6 +4622,8 @@ const BoardEditor = {
             <polygon data-shape-svg-el="1" points="14,2 86,2 98,50 86,98 14,98 2,50" fill="${svgFill}"${svgFillOpAttr} stroke="${svgStroke}" stroke-width="2"${svgDashAttr} stroke-linejoin="round" vector-effect="non-scaling-stroke" />
           </svg>`;
       }
+
+      if (n.effect3d && shapeBgSvg) shapeBgSvg = this.addSvgEffect3d(n, shapeBgSvg);
 
       if (n.type === "spice-circuit") {
         const metrics = n.summaryMetrics && typeof n.summaryMetrics === "object"
@@ -4588,10 +4671,6 @@ const BoardEditor = {
         `;
       }
       const useInlineSplit = isEditing && isMdNode && this.editingSplitView;
-      const isSplitVert = this.splitOrientation === "vertical";
-      const splitRatio = Math.min(80, Math.max(20, Number(this.splitRatio) || 50));
-      const editW = useInlineSplit ? (isSplitVert ? Math.max(n.w, 340) : Math.max(n.w, 520)) : n.w;
-      const editH = useInlineSplit ? (isSplitVert ? Math.max(n.h, 340) : Math.max(n.h, 240)) : n.h;
       const draftVal = (isEditing && this._editingDraftId === n.id && typeof this._editingDraftText === "string")
         ? this._editingDraftText
         : (n.text || "");
@@ -4599,62 +4678,35 @@ const BoardEditor = {
       return `
         <div data-node-id="${n.id}"
           ondblclick="BoardEditor.beginNodeEdit('${n.id}')"
-          style="left:${n.x}px; top:${n.y}px; width:${editW}px; height:${editH}px; ${isEditing ? 'z-index:20;' : ''} ${shapeStyles}"
+          style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; ${isEditing ? 'z-index:20;' : ''} ${shapeStyles}"
           class="board-node ${isSel ? "is-selected" : ""}">
           ${shapeBgSvg}
           ${isEditing ? `
-            <div class="relative z-10 w-full h-full flex flex-col p-2 gap-1.5" data-node-editor-controls="1">
-              <div id="board-node-split-container-${n.id}" class="flex-1 min-h-0 flex ${useInlineSplit ? (isSplitVert ? 'flex-col' : 'flex-row') : 'flex-col'}">
-                <div ${useInlineSplit ? `id="board-node-editor-pane-${n.id}" style="${this.splitPreviewOnly ? 'display:none;' : (isSplitVert ? `height:${splitRatio}%; width:100%;` : `width:${splitRatio}%; height:100%;`)} flex:0 0 auto;"` : ''} class="${useInlineSplit ? 'min-w-0 min-h-0 flex flex-col shrink-0' : 'flex-1 min-w-0 min-h-0 flex flex-col'}">
-                  <textarea id="board-node-textarea-${n.id}" data-typing-rise="1" data-typing-syntax="1" data-typing-md="${isMdNode ? "1" : "0"}"
-                    onkeydown="BoardEditor.onEditorKeyDown(event, '${n.id}')"
-                    oninput="BoardEditor.onInlineMdInput('${n.id}', this.value)"
-                    placeholder="${isMdNode ? "Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)" : "Escreva texto ou LaTeX ($...$ / $$...$$)"}"
-                    class="w-full flex-1 min-h-0 resize-none rounded-lg ${useInlineSplit ? 'bg-white/85 dark:bg-slate-950 board-split-deep' : 'bg-white/85 dark:bg-slate-900/85'} text-slate-900 dark:text-slate-100 p-2 text-xs leading-relaxed border border-brand-400 focus:outline-none">${escapeHtml(draftVal)}</textarea>
-                </div>
-                ${useInlineSplit ? `
-                  <div id="board-node-split-resizer-${n.id}" data-board-split-resizer="inline" data-node-id="${n.id}" style="touch-action:none; ${this.splitPreviewOnly ? 'display:none;' : ''}"
-                    title="Arraste para redimensionar (duplo clique para 50/50)"
-                    class="board-split-resizer shrink-0 flex items-center justify-center relative z-20 select-none ${isSplitVert ? 'w-full h-2 cursor-row-resize my-1' : 'h-full w-2 cursor-col-resize mx-1'}">
-                    <button type="button" onpointerdown="event.stopPropagation();" onclick="event.stopPropagation(); BoardEditor.toggleSplitOrientation();"
-                      title="${isSplitVert ? 'Split View: Lado a lado' : 'Split View: Cima e baixo'}"
-                      aria-label="Alternar orientação do Split View"
-                      class="p-1 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-400 shadow-sm transition relative z-30">
-                      <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
-                      </svg>
-                    </button>
-                  </div>
-                  <div data-md-preview-scroll="1" class="relative flex-1 min-w-0 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950 board-split-deep p-2 overflow-y-auto">
-                    ${this.splitPreviewOnly ? `
-                      <div class="flex justify-start mb-1">
-                        <button type="button" onclick="BoardEditor.restoreSplitEditor('${n.id}')" title="Mostrar editor Markdown" aria-label="Mostrar editor Markdown"
-                          class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition">
-                          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                          </svg>
-                        </button>
-                      </div>
-                    ` : ""}
-                    <div id="board-node-md-preview-${n.id}" ondblclick="event.stopPropagation(); BoardEditor.jumpToPreviewWordInEditor(event, '${n.id}')" class="board-node-content board-md text-xs leading-relaxed"></div>
-                  </div>
-                ` : ""}
+            <div class="relative z-10 board-inline-edit ${contentPadding} leading-relaxed${this.isHexColor(n.color) || (n.color === "yellow" && this.isDarkMode()) ? " is-paper" : ""}" data-node-editor-controls="1"
+              onclick="if (event.target === this) this.querySelector('textarea').focus()"
+              style="--node-ink:${pal.text}; align-items:stretch; justify-content:${justifyMap[valign] || "flex-start"}; text-align:${align === "justify" ? "left" : align}; font-size:${fontSize}px;">
+              <textarea id="board-node-textarea-${n.id}" rows="1" data-typing-rise="1" data-typing-syntax="1" data-typing-md="${isMdNode ? "1" : "0"}"
+                onkeydown="BoardEditor.onEditorKeyDown(event, '${n.id}')"
+                oninput="BoardEditor.onInlineMdInput('${n.id}', this.value)"
+                oncontextmenu="BoardEditor.onTextContextMenu(event, '${n.id}')" onscroll="BoardEditor.scheduleTextHighlights()"
+                aria-label="Texto do elemento" placeholder="Escreva...">${escapeHtml(draftVal)}</textarea>
+            </div>
+            ${useInlineSplit ? `
+            <div class="board-split-preview" data-node-editor-controls="1" style="${this.splitPreviewSpot(n)} width:${n.w}px; height:${n.h}px; ${shapeStyles}">
+              <div data-md-preview-scroll="1" class="board-node-content ${contentPadding} leading-relaxed"
+                ondblclick="event.stopPropagation(); BoardEditor.jumpToPreviewWordInEditor(event, '${n.id}')"
+                style="display:flex; flex-direction:column; justify-content:${justifyMap[valign] || "flex-start"}; text-align:${align}; font-size:${fontSize}px;">
+                <div id="board-node-md-preview-${n.id}" class="w-full board-md" style="margin-top:${mt}; margin-bottom:${mb};"></div>
               </div>
-              <div class="flex items-center justify-between gap-1 shrink-0">
-                <span class="text-[10px] opacity-75 font-mono">${isMdNode ? "MD • $LaTeX$" : "$LaTeX$"}</span>
-                <div class="flex items-center gap-1">
-                  ${isMdNode ? `
+            </div>
+            ` : ""}
+            ${isMdNode ? `
+            <div class="board-edit-tools${this.worldToScreen(n.x, n.y).y < 52 ? " is-below" : ""}" data-node-editor-controls="1">
                     <button type="button" onclick="BoardEditor.toggleInlineSplit('${n.id}')" title="Split View (Markdown ao vivo)" aria-label="Split View"
                       class="p-1 rounded-md border transition ${this.editingSplitView ? 'border-brand-500 bg-brand-600 text-white' : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}">
                       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M12 4v16"/></svg>
                     </button>
                     ${this.editingSplitView ? `
-                      <button type="button" onclick="BoardEditor.toggleSplitOrientation()" title="${isSplitVert ? 'Split View: Lado a lado' : 'Split View: Cima e baixo'}" aria-label="Alternar orientação do Split View"
-                        class="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
-                        ${isSplitVert
-                ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M12 4v16"/></svg>`
-                : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 12h18"/></svg>`}
-                      </button>
                       <button type="button" onclick="BoardEditor.toggleSplitScrollSync()" title="${this.splitScrollSync ? 'Rolagem sincronizada: Ligada' : 'Sincronizar rolagem no Split View'}" aria-label="Sincronizar rolagem no Split View" aria-pressed="${this.splitScrollSync ? 'true' : 'false'}"
                         class="p-1 rounded-md border transition ${this.splitScrollSync ? 'border-brand-500 bg-brand-600 text-white' : 'border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
@@ -4664,12 +4716,8 @@ const BoardEditor = {
                       class="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
                       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>
                     </button>
-                  ` : ""}
-                  <button type="button" onclick="BoardEditor.commitNodeEdit('${n.id}')"
-                    class="px-2 py-0.5 rounded-md bg-brand-600 text-white text-[11px] font-semibold">Concluir</button>
-                </div>
-              </div>
             </div>
+            ` : ""}
           ` : `
             <div class="relative z-10 board-node-content ${contentPadding} leading-relaxed"
               style="display:flex; flex-direction:column; justify-content:${justifyMap[valign] || "flex-start"}; text-align:${align}; font-size:${fontSize}px;${(n.type === "ellipse" || n.type === "diamond" || n.type === "rect") ? " overflow:hidden;" : ""}">
@@ -4682,21 +4730,22 @@ const BoardEditor = {
         </div>
       `;
     }).join("");
+    this.applyNodeAngles();
     this.mountModel3dViewers?.(nodesHost);
 
     if (this.editingNodeId && !this.editingFullscreen) {
       const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
       if (ta) {
-        ta.focus();
+        this.fitInlineEditor(this.editingNodeId);
+        ta.focus({ preventScroll: true });
         ta.setSelectionRange(ta.value.length, ta.value.length);
         if (typeof initTypingRiseMirrors === "function") {
           initTypingRiseMirrors(ta.parentElement);
         }
       }
       const pv = document.getElementById(`board-node-md-preview-${this.editingNodeId}`);
-      if (pv && ta && typeof renderMarkdownRichText === "function") {
-        pv.innerHTML = renderMarkdownRichText(ta.value);
-      }
+      if (pv && ta) pv.innerHTML = this.renderStyledText(ta.value, true, this._editingStyles);
+      this.scheduleTextHighlights();
     }
 
     this._nodeScrollMap.forEach((pos, id) => {
@@ -5071,17 +5120,33 @@ const BoardEditor = {
       return;
     }
     if (!node || node.type === "spice-symbol" || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-loop-iter" || node.type === "cpp-loop-ret" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv") return;
+    if (this.editingNodeId === nodeId) return; // dois cliques dentro do texto só selecionam a palavra
     this.setSingleSelected("node", nodeId);
     this.editingNodeId = nodeId;
     this.editingFullscreen = false;
     this._editingDraftId = nodeId;
     this._editingDraftText = node.text || "";
+    this._stylesText = node.text || "";
+    this._editingStyles = this.cleanTextStyles(node.textStyles, this._stylesText.length);
     this.renderNodesAndSvg();
+  },
+
+  // A área de escrita tem a altura do texto (assim ele respeita o alinhamento vertical), até o limite da caixa
+  fitInlineEditor(nodeId) {
+    const ta = document.getElementById(`board-node-textarea-${nodeId}`), box = ta?.closest(".board-inline-edit");
+    if (!box) return;
+    const cs = getComputedStyle(box), scrolled = ta.scrollTop;
+    const room = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    ta.style.height = "auto";
+    ta.style.height = `${Math.max(16, Math.min(room, ta.scrollHeight))}px`;
+    ta.scrollTop = scrolled;
   },
 
   onInlineMdInput(nodeId, val) {
     this._editingDraftId = nodeId;
     this._editingDraftText = val;
+    this.trackTextEdit(val);
+    this.fitInlineEditor(nodeId);
     if (!this.editingSplitView) return;
     clearTimeout(this._mdPreviewTimer);
     if (this._mdPreviewIdleId && typeof cancelIdleCallback === "function") {
@@ -5094,9 +5159,7 @@ const BoardEditor = {
       const renderPreview = () => {
         this._mdPreviewIdleId = 0;
         const pv = document.getElementById(`board-node-md-preview-${nodeId}`);
-        if (pv && typeof renderMarkdownRichText === "function") {
-          pv.innerHTML = renderMarkdownRichText(val);
-        }
+        if (pv) pv.innerHTML = this.renderStyledText(this._stylesText, true, this._editingStyles);
       };
       if (len > 15000 && typeof requestIdleCallback === "function") {
         this._mdPreviewIdleId = requestIdleCallback(renderPreview, { timeout: 600 });
@@ -5117,19 +5180,11 @@ const BoardEditor = {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       e.preventDefault();
       e.stopPropagation();
-      const mode = resizer.dataset.boardSplitResizer;
-      const nodeId = resizer.dataset.nodeId || "";
-      const container = mode === "fullscreen"
-        ? document.getElementById("board-md-fs-grid")
-        : document.getElementById(`board-node-split-container-${nodeId}`);
-      const pane = mode === "fullscreen"
-        ? document.getElementById("board-md-fs-editor-pane")
-        : document.getElementById(`board-node-editor-pane-${nodeId}`);
+      const container = document.getElementById("board-md-fs-grid");
+      const pane = document.getElementById("board-md-fs-editor-pane");
       if (!container || !pane) return;
       dragState = {
         pointerId: e.pointerId,
-        mode,
-        nodeId,
         container,
         pane,
         resizer,
@@ -5202,23 +5257,16 @@ const BoardEditor = {
           }
         }
       }
-      const { mode, nodeId, collapsedEditor } = dragState;
+      const { collapsedEditor } = dragState;
       dragState = null;
       document.body.classList.remove("select-none");
       localStorage.setItem("paperdash-board-split-ratio", String(Math.round(this.splitRatio)));
       if (collapsedEditor) {
         this.splitPreviewOnly = true;
-        if (mode === "fullscreen") {
-          this.syncFullscreenEditorUI();
-        } else {
-          this.renderNodesAndSvg();
-          if (nodeId) this.updateInlineMdPreview(nodeId);
-        }
+        this.syncFullscreenEditorUI();
         return;
       }
-      const ta = mode === "fullscreen"
-        ? document.getElementById("board-md-fs-textarea")
-        : document.getElementById(`board-node-textarea-${nodeId}`);
+      const ta = document.getElementById("board-md-fs-textarea");
       if (ta && typeof syncTypingRiseGeometry === "function") {
         syncTypingRiseGeometry(ta);
       }
@@ -5253,7 +5301,7 @@ const BoardEditor = {
 
       if (this.editingNodeId && this.editingSplitView) {
         const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
-        const previewWrap = document.querySelector(`#board-node-split-container-${this.editingNodeId} [data-md-preview-scroll]`);
+        const previewWrap = document.querySelector(`#board-nodes [data-node-id="${this.editingNodeId}"] [data-md-preview-scroll]`);
         if (t === ta && previewWrap) {
           this._syncSplitScroll(ta, previewWrap);
         } else if (t === previewWrap && ta) {
@@ -5268,16 +5316,7 @@ const BoardEditor = {
       e.stopPropagation();
       this.splitRatio = 50;
       localStorage.setItem("paperdash-board-split-ratio", "50");
-      if (this.editingFullscreen) {
-        this.syncFullscreenEditorUI();
-      } else if (this.editingNodeId) {
-        const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
-        if (ta) {
-          this._editingDraftId = this.editingNodeId;
-          this._editingDraftText = ta.value;
-        }
-        this.renderNodesAndSvg();
-      }
+      if (this.editingFullscreen) this.syncFullscreenEditorUI();
     });
   },
 
@@ -5320,46 +5359,42 @@ const BoardEditor = {
         const nodeId = this.editingNodeId;
         requestAnimationFrame(() => {
           const ta = document.getElementById(`board-node-textarea-${nodeId}`);
-          const previewWrap = document.querySelector(`#board-node-split-container-${nodeId} [data-md-preview-scroll]`);
+          const previewWrap = document.querySelector(`#board-nodes [data-node-id="${nodeId}"] [data-md-preview-scroll]`);
           if (ta && previewWrap) this._syncSplitScroll(ta, previewWrap);
         });
       }
     }
   },
 
+  // Só na tela cheia: na Lousa o resultado fica sempre ao lado da caixa
   toggleSplitOrientation() {
-    if (this.editingNodeId && !this.editingFullscreen) {
-      const ta = document.getElementById(`board-node-textarea-${this.editingNodeId}`);
-      if (ta) {
-        this._editingDraftId = this.editingNodeId;
-        this._editingDraftText = ta.value;
-      }
-    }
     this.splitOrientation = this.splitOrientation === "vertical" ? "horizontal" : "vertical";
     localStorage.setItem("paperdash-board-split-orientation", this.splitOrientation);
-    if (this.editingFullscreen) {
-      this.syncFullscreenEditorUI();
-      requestAnimationFrame(() => {
-        const fsTa = document.getElementById("board-md-fs-textarea");
-        if (fsTa && typeof syncTypingRiseGeometry === "function") {
-          syncTypingRiseGeometry(fsTa);
-        }
+    this.syncFullscreenEditorUI();
+    requestAnimationFrame(() => {
+      const fsTa = document.getElementById("board-md-fs-textarea");
+      if (fsTa && typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(fsTa);
+    });
+  },
+
+  // O resultado fica ao lado da caixa, do mesmo tamanho: à direita, ou à esquerda se ali não couber ou já houver algo
+  splitPreviewSpot(n) {
+    const gap = 16, border = n.color === "neutral" || n.noBorder ? 0 : 1.5;
+    const vp = document.getElementById("board-viewport");
+    const sides = ["left", "right"].map(prop => {
+      const x = prop === "left" ? n.x + n.w + gap : n.x - n.w - gap;
+      const visible = this.worldToScreen(x, 0).x >= 0 && this.worldToScreen(x + n.w, 0).x <= (vp?.clientWidth || Infinity);
+      const free = !this.board.nodes.some(o => {
+        const b = o.id !== n.id && this.getElementBox("node", o);
+        return b && b.minX < x + n.w && b.maxX > x && b.minY < n.y + n.h && b.maxY > n.y;
       });
-    } else if (this.editingNodeId) {
-      this.renderNodesAndSvg();
-      if (this.splitScrollSync && this.editingSplitView) {
-        const nodeId = this.editingNodeId;
-        requestAnimationFrame(() => {
-          const ta = document.getElementById(`board-node-textarea-${nodeId}`);
-          const previewWrap = document.querySelector(`#board-node-split-container-${nodeId} [data-md-preview-scroll]`);
-          if (ta && previewWrap) this._syncSplitScroll(ta, previewWrap);
-        });
-      }
-    }
+      return { prop, visible, free };
+    });
+    const side = sides.find(s => s.visible && s.free) || sides.find(s => s.visible) || sides[0];
+    return `${side.prop}:calc(100% + ${gap + border}px); top:${-border}px;`;
   },
 
   toggleInlineSplit(nodeId) {
-    this.splitPreviewOnly = false;
     this.bindBoardSplitResizerOnce();
     const ta = document.getElementById(`board-node-textarea-${nodeId}`);
     if (ta) {
@@ -5454,9 +5489,7 @@ const BoardEditor = {
       if (prevMatches) occIndex = prevMatches.length;
     }
 
-    if (this.splitPreviewOnly) {
-      this.restoreSplitEditor(inlineNodeId);
-    }
+    if (isFs && this.splitPreviewOnly) this.restoreSplitEditor();
 
     const ta = isFs
       ? document.getElementById("board-md-fs-textarea")
@@ -5504,31 +5537,17 @@ const BoardEditor = {
     }
   },
 
-  restoreSplitEditor(inlineNodeId = null) {
+  restoreSplitEditor() {
     this.splitPreviewOnly = false;
     if (!Number.isFinite(this.splitRatio) || this.splitRatio < 20) {
       this.splitRatio = 50;
       localStorage.setItem("paperdash-board-split-ratio", "50");
     }
-    if (this.editingFullscreen) {
-      this.syncFullscreenEditorUI();
-      const ta = document.getElementById("board-md-fs-textarea");
-      if (ta) {
-        ta.focus();
-        if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
-      }
-    } else {
-      const nid = inlineNodeId || this.editingNodeId;
-      this.renderNodesAndSvg();
-      if (nid) {
-        this.updateInlineMdPreview(nid);
-        const ta = document.getElementById(`board-node-textarea-${nid}`);
-        if (ta) {
-          ta.focus();
-          if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
-        }
-      }
-    }
+    this.syncFullscreenEditorUI();
+    const ta = document.getElementById("board-md-fs-textarea");
+    if (!ta) return;
+    ta.focus();
+    if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
   },
 
   syncFullscreenEditorUI() {
@@ -5610,8 +5629,8 @@ const BoardEditor = {
         ? "border-brand-500 bg-brand-600 text-white"
         : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"}`;
     }
-    if (isSplit && previewEl && fsTa && typeof renderMarkdownRichText === "function") {
-      previewEl.innerHTML = renderMarkdownRichText(fsTa.value);
+    if (isSplit && previewEl && fsTa) {
+      previewEl.innerHTML = this.renderStyledText(fsTa.value, true, this._editingStyles);
     }
   },
 
@@ -5630,6 +5649,7 @@ const BoardEditor = {
   onFullscreenMdInput(val) {
     this._editingDraftId = this.editingNodeId;
     this._editingDraftText = val;
+    this.trackTextEdit(val);
     if (!this.fullscreenSplitView) return;
     clearTimeout(this._fsMdPreviewTimer);
     if (this._fsMdPreviewIdleId && typeof cancelIdleCallback === "function") {
@@ -5642,9 +5662,7 @@ const BoardEditor = {
       const renderPreview = () => {
         this._fsMdPreviewIdleId = 0;
         const pv = document.getElementById("board-md-fs-preview");
-        if (pv && typeof renderMarkdownRichText === "function") {
-          pv.innerHTML = renderMarkdownRichText(val);
-        }
+        if (pv) pv.innerHTML = this.renderStyledText(this._stylesText, true, this._editingStyles);
       };
       if (len > 15000 && typeof requestIdleCallback === "function") {
         this._fsMdPreviewIdleId = requestIdleCallback(renderPreview, { timeout: 600 });
@@ -5655,7 +5673,7 @@ const BoardEditor = {
   },
 
   onFullscreenKeyDown(e) {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    if ((e.ctrlKey || e.metaKey || e.shiftKey) && e.key === "Enter") {
       e.preventDefault();
       this.commitNodeEdit(this.editingNodeId);
     } else if (e.key === "Escape") {
@@ -5676,7 +5694,7 @@ const BoardEditor = {
   },
 
   onEditorKeyDown(e, nodeId) {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    if ((e.ctrlKey || e.metaKey || e.shiftKey) && e.key === "Enter") {
       e.preventDefault();
       this.commitNodeEdit(nodeId);
     } else if (e.key === "Escape") {
@@ -5692,13 +5710,21 @@ const BoardEditor = {
     const node = this.board?.nodes.find(n => n.id === nodeId);
     if (node && ta) {
       const next = ta.value;
-      if (next !== (node.text || "")) {
+      this.trackTextEdit(next);
+      const styles = this.cleanTextStyles(this._editingStyles, next.length);
+      if (next !== (node.text || "") || JSON.stringify(styles) !== JSON.stringify(node.textStyles || [])) {
         this.pushHistory();
         node.text = next;
+        if (styles.length) node.textStyles = styles;
+        else delete node.textStyles;
         this.scheduleSave();
       }
     }
     this.editingNodeId = null;
+    if (this._textSel) {
+      this._textSel = null; // concluiu com a roda aberta: não há mais seleção para retomar
+      this.closeRadialMenu();
+    }
     this.editingFullscreen = false;
     this._editingDraftId = null;
     this._editingDraftText = null;
@@ -5712,6 +5738,8 @@ const BoardEditor = {
     if (!this.selectedItems.length || this.editingNodeId) {
       bar.classList.add("hidden");
       bar.classList.remove("flex");
+      this.renderColorArc();
+      this.positionRotateHandle();
       return;
     }
 
@@ -5782,29 +5810,15 @@ const BoardEditor = {
           html = `
             <button type="button" onclick="BoardEditor.resetImageAspect('${node.id}')" title="Restaurar proporção original"
               class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Proporção</button>
-            <button type="button" onclick="BoardEditor.duplicateSelected()" title="Duplicar"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Duplicar</button>
-            <button type="button" onclick="BoardEditor.deleteSelected()" title="Excluir"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">Excluir</button>
           `;
         } else if (node.type === "custom-shape") {
           const hasSub = Array.isArray(node.innerNodes) && node.innerNodes.length > 0;
           html = `
-            ${Object.entries(this.COLORS).map(([key, c]) => `
-              <button type="button" onclick="BoardEditor.setSelectedColor('${key}')" title="${c.label}"
-                class="w-4 h-4 rounded-full border ${node.color === key ? 'ring-2 ring-brand-500 ring-offset-1' : 'border-slate-300 dark:border-slate-600'}"
-                style="background:${c.swatch};"></button>
-            `).join("")}
-            <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
             ${hasSub ? `
               <button type="button" onclick="BoardEditor.enterCppGroup('${node.id}')" title="Abrir Subfluxo (Zoom)"
                 style="background:#4f46e5; color:#ffffff;"
                 class="px-2 py-0.5 rounded-lg text-[11px] font-semibold hover:opacity-90">Zoom</button>
             ` : ""}
-            <button type="button" onclick="BoardEditor.duplicateSelected()" title="Duplicar"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Duplicar</button>
-            <button type="button" onclick="BoardEditor.deleteSelected()" title="Excluir"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">Excluir</button>
           `;
         } else if (node.type === "cpp-group") {
           html = `
@@ -5815,88 +5829,49 @@ const BoardEditor = {
               class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Renomear</button>
             <button type="button" onclick="BoardEditor.ungroupCppGroupNode('${node.id}')" title="Desagrupar Subfluxo"
               class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Desagrupar</button>
-            <button type="button" onclick="BoardEditor.duplicateSelected()" title="Duplicar"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Duplicar</button>
-            <button type="button" onclick="BoardEditor.deleteSelected()" title="Excluir"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">Excluir</button>
           `;
         } else {
           const canSingleSubflow = this.isCppFlowBlockType?.(node.type) && node.type !== "cpp-group";
           html = `
-            ${Object.entries(this.COLORS).map(([key, c]) => `
-              <button type="button" onclick="BoardEditor.setSelectedColor('${key}')" title="${c.label}"
-                class="w-4 h-4 rounded-full border ${node.color === key ? 'ring-2 ring-brand-500 ring-offset-1' : 'border-slate-300 dark:border-slate-600'}"
-                style="background:${c.swatch};"></button>
-            `).join("")}
-            <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
             ${canSingleSubflow ? `
               <button type="button" onclick="BoardEditor.groupSelectionIntoCppGroup()" title="Criar Subfluxo a partir deste bloco"
                 style="background:#4f46e5; color:#ffffff;"
                 class="px-2 py-0.5 rounded-lg text-[11px] font-semibold hover:opacity-90">Subfluxo</button>
             ` : ""}
-            <button type="button" onclick="BoardEditor.duplicateSelected()" title="Duplicar"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Duplicar</button>
-            <button type="button" onclick="BoardEditor.deleteSelected()" title="Excluir"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">Excluir</button>
           `;
         }
-      } else if (single.kind === "arrow") {
-        const arr = this.board.arrows.find(a => a.id === single.id);
-        if (!arr) { bar.classList.add("hidden"); return; }
-        html = `
-          ${this.STROKE_COLORS.map(c => `
-            <button type="button" onclick="BoardEditor.setSelectedArrowColor('${c.id}')" title="${c.label}"
-              class="w-4 h-4 rounded-full border ${(arr.colorId || 'ink') === c.id ? 'ring-2 ring-brand-500 ring-offset-1' : 'border-slate-300'}"
-              style="background:${c.swatch};"></button>
-          `).join("")}
-          <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
-          ${(arr.style === "labeled" || typeof arr.tailText === "string") ? `
-            <button type="button" onclick="BoardEditor.beginArrowTailEdit('${arr.id}')"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-950/60 dark:hover:text-brand-300 transition">Texto</button>
-          ` : ""}
-          <button type="button" onclick="BoardEditor.deleteSelected()"
-            class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">Excluir</button>
-        `;
-      } else if (single.kind === "stroke") {
-        html = `
-          <span class="text-[11px] text-slate-500 dark:text-slate-400 px-1">Traço livre</span>
-          <button type="button" onclick="BoardEditor.deleteSelected()"
-            class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">Excluir</button>
-        `;
       } else if (single.kind === "cad") {
         const cad = (this.board.cadShapes || []).find(c => c.id === single.id);
         if (!cad) { bar.classList.add("hidden"); return; }
         html = `
-          ${this.STROKE_COLORS.map(c => `
-            <button type="button" onclick="BoardEditor.setSelectedCadColor('${c.id}')" title="${c.label}"
-              class="w-4 h-4 rounded-full border ${(cad.colorId || 'ink') === c.id ? 'ring-2 ring-brand-500 ring-offset-1' : 'border-slate-300'}"
-              style="background:${c.swatch};"></button>
-          `).join("")}
-          <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
           ${cad.cadKind !== "dimension" ? `
             <button type="button" onclick="BoardEditor.toggleSelectedCadDashed()"
               class="px-2 py-0.5 rounded-lg text-[11px] font-semibold ${cad.dashed ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'} hover:opacity-90">Tracejado</button>
           ` : ""}
-          <button type="button" onclick="BoardEditor.deleteSelected()"
-            class="px-2 py-0.5 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">Excluir</button>
         `;
       }
     }
 
     bar.innerHTML = html;
-    bar.classList.remove("hidden");
-    bar.classList.add("flex");
+    bar.classList.toggle("hidden", !html.trim());
+    bar.classList.toggle("flex", !!html.trim());
+    this.renderColorArc();
     this.positionContextBar();
   },
 
   positionContextBar() {
+    this.positionRotateHandle();
     const bar = document.getElementById("board-context-bar");
     const vp = document.getElementById("board-viewport");
-    if (!bar || !vp || !this.selectedItems.length || this.editingNodeId || bar.classList.contains("hidden")) return;
+    const arc = document.getElementById("board-color-arc");
+    if (!bar || !vp || !this.selectedItems.length || this.editingNodeId) return;
+    const showBar = !bar.classList.contains("hidden"), showArc = !!arc && !arc.hidden;
+    if (!showBar && !showArc) return;
 
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
+    let maxY = -Infinity;
     for (const sel of this.selectedItems) {
       let item = null;
       if (sel.kind === "node") item = this.board.nodes.find(n => n.id === sel.id);
@@ -5908,27 +5883,24 @@ const BoardEditor = {
       minX = Math.min(minX, b.minX);
       minY = Math.min(minY, b.minY);
       maxX = Math.max(maxX, b.maxX);
+      maxY = Math.max(maxY, b.maxY);
     }
     if (!Number.isFinite(minX)) return;
 
     const pt = this.worldToScreen((minX + maxX) / 2, minY);
+    if (this._rotateSpot) pt.y = Math.min(pt.y, this._rotateSpot.y - 14); // o botão de girar pode estar em cima
     const bw = bar.offsetWidth || 200;
     const bh = bar.offsetHeight || 34;
+    let stacked = null;
+    if (showArc) {
+      const bottom = Math.max(this.worldToScreen(0, maxY).y, this._rotateSpot ? this._rotateSpot.y + 15 : -Infinity);
+      stacked = this.placeColorArc(arc, { x: pt.x, top: pt.y, bottom, barHeight: showBar ? bh : 0, width: vp.clientWidth, height: vp.clientHeight });
+    }
+    if (!showBar) return;
     const left = Math.max(8, Math.min(vp.clientWidth - bw - 8, pt.x - bw / 2));
-    const top = pt.y - bh - 12 < 8 ? Math.min(vp.clientHeight - bh - 8, pt.y + 18) : pt.y - bh - 12;
+    const top = stacked ? stacked.barTop : pt.y - bh - 12 < 8 ? Math.min(vp.clientHeight - bh - 8, pt.y + 18) : pt.y - bh - 12;
     bar.style.left = `${Math.round(left)}px`;
     bar.style.top = `${Math.round(top)}px`;
-  },
-
-  setSelectedColor(colorKey) {
-    const single = this.getSingleSelected();
-    if (single?.kind !== "node") return;
-    const n = this.board.nodes.find(item => item.id === single.id);
-    if (!n || n.color === colorKey) return;
-    this.pushHistory();
-    n.color = colorKey;
-    this.scheduleSave();
-    this.renderNodesAndSvg();
   },
 
   resetImageAspect(nodeId) {
@@ -5936,17 +5908,6 @@ const BoardEditor = {
     if (!n || !n.aspectRatio) return;
     this.pushHistory();
     n.h = Math.max(48, Math.round(n.w / n.aspectRatio));
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-  },
-
-  setSelectedArrowColor(colorId) {
-    const single = this.getSingleSelected();
-    if (single?.kind !== "arrow") return;
-    const a = this.board.arrows.find(item => item.id === single.id);
-    if (!a || a.colorId === colorId) return;
-    this.pushHistory();
-    a.colorId = colorId;
     this.scheduleSave();
     this.renderNodesAndSvg();
   }

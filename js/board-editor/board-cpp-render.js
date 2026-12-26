@@ -3235,7 +3235,8 @@ Object.assign(BoardEditor, {
               if (anch) return { x: anch.x, y: anch.y };
             }
             if (typeof bind.rx === "number" && typeof bind.ry === "number") {
-              return { x: target.x + target.w * bind.rx, y: target.y + target.h * bind.ry };
+              const [x, y] = this.fromNodeSpace(target.x + target.w * bind.rx, target.y + target.h * bind.ry, target);
+              return { x, y };
             }
           }
         }
@@ -3250,7 +3251,8 @@ Object.assign(BoardEditor, {
       }).join("");
 
       nodesHtml = innerNodes.map(m => {
-        const raw = this.renderCppNodeHTML(m, false, [], false);
+        const html = this.renderCppNodeHTML(m, false, [], false);
+        const raw = m.angle ? html.replace('style="', `style="rotate:${Number(m.angle) || 0}deg; `) : html;
         return raw.replace(/\bdata-(node-id|cpp-ports|cpp-node-editor|cpp-out-preview|cpp-plot-body|cpp-out-timing|resize-handle)=/g, "data-mini-$1=");
       }).join("");
     } finally {

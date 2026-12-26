@@ -85,6 +85,8 @@ Object.assign(BoardEditor, {
   },
 
   closeRadialMenu() {
+    if (this._textSel) this.endTextStyle();
+    this._strokeArmed = null;
     document.getElementById("board-saved-subflow-ctx-menu")?.remove();
     document.getElementById("board-custom-shape-ctx-menu")?.remove();
     const menu = document.getElementById("board-context-menu");
@@ -108,16 +110,12 @@ Object.assign(BoardEditor, {
 
   getDefaultRadialPageItems(page = "main") {
     let raw = [];
+    if (page === "text-style") return this.textStyleItems();
     if (page === "draw") {
-      raw = this.STROKE_COLORS.map(c => ({
-        id: `color:${c.id}`,
-        label: `Cor: ${c.label}`,
-        swatch: c.swatch,
-        active: this.drawColorId === c.id
-      }));
+      raw = this.strokeColorItems();
     } else if (page === "pens") {
       raw = [
-        { id: "page:draw", label: "Cor do traço", swatch: (this.STROKE_COLORS.find(c => c.id === this.drawColorId) || this.STROKE_COLORS[0]).swatch },
+        { id: "page:draw", label: "Cor do traço", swatch: this.strokeSwatch(this.drawColorId) },
         ...this.PEN_STYLES.map(p => ({ id: `pen:${p.id}`, label: p.label, active: this.drawPen === p.id, icon: p.icon }))
       ];
     } else if (page === "node-shape-edit") {
@@ -151,6 +149,12 @@ Object.assign(BoardEditor, {
           icon: `<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" fill-opacity="0.38" stroke="none"/>`
         },
         {
+          id: "shape-toggle-3d",
+          label: node?.effect3d ? "Tirar efeito 3D" : "Efeito 3D",
+          active: !!node?.effect3d,
+          icon: `<path stroke="none" d="M16 8l4-4v12l-4 4zM4 8l4-4h12l-4 4z" fill="currentColor" fill-opacity="0.32"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h12v12H4zM4 8l4-4h12v12l-4 4M16 8l4-4"/>`
+        },
+        {
           id: "shape-bring-front",
           label: "Trazer para frente",
           icon: `<rect x="8" y="4" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="4" y="8" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>`
@@ -163,7 +167,7 @@ Object.assign(BoardEditor, {
       ];
     } else if (page === "node-text-edit") {
       const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
-      const { align, valign, fontSize } = this.getNodeTextProps(node);
+      const { fontSize } = this.getNodeTextProps(node);
       const fsText = `${fontSize}px`;
       raw = [
         {
@@ -173,6 +177,21 @@ Object.assign(BoardEditor, {
           sizeBadge: fsText,
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5h16v2M12 5v14m-3 0h6"/>`
         },
+        {
+          id: "page:text-align",
+          label: "Alinhamento do texto",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16M4 9.500h10M4 14h16M4 18.500h7"/>`
+        },
+        {
+          id: "node-one-line",
+          label: "Deixar em uma linha só",
+          disabled: !node?.text?.trim(),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10M6.500 8.500L3 12l3.500 3.500M17.500 8.500L21 12l-3.500 3.500"/>`
+        }
+      ];
+    } else if (page === "text-align") {
+      const { align, valign } = this.getNodeTextProps(this.board?.nodes.find(n => n.id === this.contextNodeId));
+      raw = [
         {
           id: "node-align:right",
           label: "Alinhar texto à direita",
@@ -204,6 +223,12 @@ Object.assign(BoardEditor, {
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M7 10h10M5 14h14M8 18h8"/>`
         },
         {
+          id: "node-align:justify",
+          label: "Justificar (linhas do mesmo comprimento)",
+          active: align === "justify",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>`
+        },
+        {
           id: "node-align:left",
           label: "Alinhar texto à esquerda",
           active: align === "left",
@@ -218,7 +243,15 @@ Object.assign(BoardEditor, {
       const sNode = arr?.startBind?.nodeId ? this.board?.nodes.find(n => n.id === arr.startBind.nodeId) : null;
       const eNode = arr?.endBind?.nodeId ? this.board?.nodes.find(n => n.id === arr.endBind.nodeId) : null;
       const isCppPair = !!(sNode && eNode && (this.isCppFlowBlockType?.(sNode.type) || (sNode.type === "custom-shape" && sNode.innerNodes?.length)) && (this.isCppFlowBlockType?.(eNode.type) || (eNode.type === "custom-shape" && eNode.innerNodes?.length)));
+      const widthText = `${this.formatDrawWidth(this.arrowWidth(arr))}px`;
       raw = [
+        {
+          id: "arrow-width",
+          label: `Grossura • ${widthText} (role o mouse)`,
+          active: true,
+          sizeBadge: widthText,
+          icon: `<path stroke="none" fill="currentColor" d="M3 5.500h18v1H3zM3 10.500h18v2.500H3zM3 16.500h18v4.500H3z"/>`
+        },
         {
           id: "arrow-add-point",
           label: "Adicionar ponto (90°)",
@@ -234,6 +267,12 @@ Object.assign(BoardEditor, {
           label: isDashed ? "Remover pontilhado" : "Tornar pontilhada",
           active: isDashed,
           icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 3.5" d="M5 19L17 7"/><path stroke-linecap="round" stroke-linejoin="round" d="M11 5h8v8"/>`
+        },
+        {
+          id: "arrow-toggle-rounded",
+          label: arr?.rounded ? "Bordas retas" : "Arredondar bordas",
+          active: !!arr?.rounded,
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19v-6a7 7 0 0 1 7-7h7"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.500 2.500L19 6l-3.500 3.500"/>`
         },
         {
           id: "arrow-toggle-curved",
@@ -303,7 +342,7 @@ Object.assign(BoardEditor, {
     } else if (page === "shapes") {
       raw = [
         { id: "shape:postit", dragShape: "postit", label: "Post-it", icon: `<rect x="4" y="4" width="16" height="16" rx="2.5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8"/><path d="M14 20v-4a1 1 0 011-1h5" stroke="#ca8a04" stroke-width="1.5" fill="none"/>` },
-        { id: "shape:text", dragShape: "text", label: "Texto / Markdown", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M12 6v12m-4 0h8"/>` },
+        { id: "shape:text", dragShape: "text", label: "Texto / Markdown", icon: `<rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 13l2.900-6.500L11.800 13M7 10.800h3.800M17.800 8.600V13"/><circle cx="15.900" cy="10.900" r="2"/><path stroke-linecap="round" stroke-opacity="0.6" d="M6 16.700h8.500"/><path stroke-linecap="round" stroke="#a78bfa" d="M17.800 15.400v2.600"/>` },
         { id: "shape:rect", dragShape: "rect", label: "Retângulo", icon: `<rect x="3" y="5" width="18" height="14" rx="3"/>` },
         { id: "shape:ellipse", dragShape: "ellipse", label: "Elipse", icon: `<ellipse cx="12" cy="12" rx="8.5" ry="7"/>` },
         { id: "shape:diamond", dragShape: "diamond", label: "Losango", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
@@ -457,10 +496,11 @@ Object.assign(BoardEditor, {
       ];
     } else {
       const wText = `${this.formatDrawWidth(this.drawWidth)}px`;
+      const arrow = this.getDefaultRadialPageItems("arrow").find(it => it.id === `arrow-style:${this.arrowStyle}`);
       raw = [
         { id: "tool:select", label: "Selecionar", active: this.activeTool === "select", icon: this.getToolIconSvg("select") },
         { id: "tool:pan", label: "Mover tela", active: this.activeTool === "pan", icon: this.getToolIconSvg("pan") },
-        { id: "page:arrow", label: "Setas", active: this.activeTool === "arrow", icon: this.getToolIconSvg("arrow") },
+        { id: "page:arrow", label: `Setas: ${arrow.label} (dois cliques: tipos)`, active: this.activeTool === "arrow", icon: arrow.icon },
         { id: "tool:draw", label: `${this.drawPenLabel()} • ${wText} (role o mouse; dois cliques: estilos)`, active: this.activeTool === "draw", icon: this.getToolIconSvg("draw"), sizeBadge: wText },
         { id: "tool:erase", label: "Borracha (ou segure ~1s na lousa)", active: this.activeTool === "erase", icon: this.getToolIconSvg("erase") },
         { id: "page:shapes", label: "Formas (arrastar)", icon: `<rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><polygon points="12,13 18,20 6,20"/>` },
@@ -508,10 +548,12 @@ Object.assign(BoardEditor, {
       const defaultMap = new Map(defaults.map(it => [it.id, it]));
       const catalog = this.getRadialItemCatalogMap();
       const mapped = sec.items
-        .map(id => defaultMap.get(id) || catalog.get(id))
+        .map(id => defaultMap.get(id) || defaultMap.get(id.replace(/^color:/, "stroke-delete:")) || catalog.get(id)) // o × fica no lugar da cor
         .filter(Boolean);
       const maxN = Number(sec.maxItems);
       raw = Number.isFinite(maxN) && maxN > 0 ? mapped.slice(0, maxN) : mapped;
+      // Página de cores arrumada no editor antes de haver cores próprias: as novas, o + e o × entram mesmo assim
+      if (page === "draw") raw = [...raw, ...defaults.filter(it => !raw.includes(it) && !/^color:[a-z]/.test(it.id))];
     }
 
     const step = (Math.PI * 2) / Math.max(1, raw.length);
@@ -546,7 +588,7 @@ Object.assign(BoardEditor, {
       if (this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode)) {
         label = "Estilo da forma (fundo e contorno)";
       } else {
-        label = (this.contextMenuPage === "main" || (this.contextMenuPage === "node-shape-edit" && !this._nodeShapeFromTextEdit) || this.contextMenuPage === "arrow-edit" || this.contextMenuPage === "node-text-edit")
+        label = (this.contextMenuPage === "main" || this.contextMenuPage === "text-style" || (this.contextMenuPage === "node-shape-edit" && !this._nodeShapeFromTextEdit) || this.contextMenuPage === "arrow-edit" || this.contextMenuPage === "node-text-edit")
           ? "Fechar menu"
           : "Voltar";
       }
@@ -559,8 +601,34 @@ Object.assign(BoardEditor, {
   },
 
   handleRadialItemClick(itemId) {
+    if (Date.now() < this._radialHoldUntil) return; // o soltar do dedo depois de segurar uma cor
+    if (this._strokeArmed && !itemId.startsWith("stroke-delete:")) {
+      this._strokeArmed = null; // tocar em outro lugar da roda só esconde o ×
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "stroke-add" || itemId.startsWith("stroke-delete:")) {
+      this.onStrokeColorItem(itemId);
+      return;
+    }
+    if (itemId.startsWith("tstyle:")) {
+      this.onTextStyleItem(itemId);
+      return;
+    }
+    if (itemId === "hub" && this.contextMenuPage === "text-style") {
+      this.closeRadialMenu();
+      return;
+    }
     if (itemId === "hub") {
-      if (this.contextMenuPage === "flowchart" || this.contextMenuPage === "custom-shapes") {
+      if (this.contextMenuPage === "text-align") {
+        this.contextMenuPage = "node-text-edit";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "draw") {
+        this.contextMenuPage = this._strokeColorFrom || "pens"; // volta para onde ela foi aberta
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "flowchart" || this.contextMenuPage === "custom-shapes") {
         this.contextMenuPage = "shapes";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
@@ -613,7 +681,7 @@ Object.assign(BoardEditor, {
       this.renderRadialMenu();
       return;
     }
-    if (itemId === "node-size" || itemId === "shape-fill-opacity") {
+    if (itemId === "node-size" || itemId === "arrow-width" || itemId === "shape-fill-opacity") {
       return;
     }
     if (itemId === "shape-toggle-no-fill") {
@@ -628,6 +696,10 @@ Object.assign(BoardEditor, {
       this.toggleContextNodeShapeProp("noBorder");
       return;
     }
+    if (itemId === "shape-toggle-3d") {
+      this.toggleContextNodeShapeProp("effect3d");
+      return;
+    }
     if (itemId === "shape-bring-front" || itemId === "shape-send-back") {
       const idx = this.board?.nodes.findIndex(n => n.id === this.contextNodeId) ?? -1;
       if (idx >= 0) {
@@ -639,6 +711,12 @@ Object.assign(BoardEditor, {
         this.renderNodesAndSvg();
       }
       this.closeRadialMenu();
+      return;
+    }
+    if (itemId === "node-one-line") {
+      const id = this.contextNodeId;
+      this.closeRadialMenu();
+      this.fitNodeToOneLine(id);
       return;
     }
     if (itemId.startsWith("node-align:")) {
@@ -661,6 +739,11 @@ Object.assign(BoardEditor, {
     }
     if (itemId === "arrow-toggle-dashed") {
       this.toggleDashedOnContextArrow();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "arrow-toggle-rounded") {
+      this.toggleRoundedOnContextArrow();
       this.renderRadialMenu();
       return;
     }
@@ -713,16 +796,24 @@ Object.assign(BoardEditor, {
       return;
     }
     if (itemId === "page:arrow") {
-      this.activeTool = "arrow";
-      this.arrowStyle = "solid";
+      // Como no desenho livre: um clique usa a seta escolhida, dois abrem os tipos
+      const now = performance.now(), again = now - (this._arrowClickAt || -1000) < 420;
+      this._arrowClickAt = again ? 0 : now;
+      if (!again || !this.radialOpened) {
+        this.setTool("arrow");
+        this.updateViewportCursor();
+        this.renderRadialMenu();
+        return;
+      }
       this.contextMenuPage = "arrow";
       this.contextMenuHoverId = null;
-      this.updateToolbarUI();
+      this.renderRadialMenu();
       return;
     }
     if (itemId.startsWith("arrow-style:")) {
       const st = itemId.slice(12);
-      this.arrowStyle = ["dashed", "elbow", "curved", "line", "labeled"].includes(st) ? st : "solid";
+      this.arrowStyle = this.ARROW_STYLES.includes(st) ? st : "solid";
+      this.savePrefs();
       this.activeTool = "arrow";
       this.updateToolbarUI();
       this.renderRadialMenu();
@@ -824,6 +915,8 @@ Object.assign(BoardEditor, {
     }
   },
 
+  ARROW_STYLES: ["solid", "line", "dashed", "elbow", "curved", "labeled"],
+
   drawPenLabel() {
     return this.drawPen === "pen" ? "Desenho livre" : `Desenho livre: ${this.penOf({ pen: this.drawPen }).label}`;
   },
@@ -840,8 +933,12 @@ Object.assign(BoardEditor, {
     return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "node-text-edit" && !!this.contextNodeId;
   },
 
+  canRadialPinchArrow() {
+    return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "arrow-edit" && !!this.contextArrowId;
+  },
+
   canRadialPinch() {
-    return this.canRadialPinchWidth() || this.canRadialPinchNodeSize();
+    return this.canRadialPinchWidth() || this.canRadialPinchNodeSize() || this.canRadialPinchArrow();
   },
 
   toggleContextNodeShapeProp(prop) {
@@ -878,7 +975,7 @@ Object.assign(BoardEditor, {
           else s.removeAttribute("fill-opacity");
         });
       } else {
-        el.style.background = this.applyAlphaToCssColor(pal.bg, nextOpacity);
+        el.style.background = this.faceBackground(node, this.applyAlphaToCssColor(pal.bg, nextOpacity));
       }
     }
     const pctText = `${Math.round((1 - nextOpacity) * 100)}%`;
@@ -920,6 +1017,45 @@ Object.assign(BoardEditor, {
     this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
     this.fadeRadialMenuExcept("shape-fill-opacity");
     this.applyNodeFillOpacityUI(node, next, "role o mouse");
+  },
+
+  // Alarga o elemento até nenhuma linha ser cortada pela largura dele. As quebras feitas com Enter continuam
+  fitNodeToOneLine(nodeId) {
+    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const el = node && document.querySelector(`#board-nodes > [data-node-id="${nodeId}"]`), content = el?.querySelector(":scope > .board-node-content");
+    if (!content || !node.text?.trim()) return;
+
+    // Mede uma cópia do texto já pronto (Markdown, fórmulas, letras de vários tamanhos), sem limite de largura
+    const probe = content.cloneNode(true);
+    probe.style.cssText += "position:absolute; left:0; top:0; width:max-content; height:auto; visibility:hidden; white-space:nowrap; overflow:visible; contain:none; content-visibility:visible;";
+    probe.querySelectorAll("*").forEach(child => { child.style.contentVisibility = "visible"; });
+    el.appendChild(probe);
+    // Folga maior que a barra de rolagem (6px): se ela surgir por um instante, não corta a linha e some sozinha
+    const MAX = 8000, SLACK = 8;
+    const w = Math.max(64, Math.min(MAX, Math.ceil(probe.offsetWidth + el.offsetWidth - el.clientWidth) + SLACK));
+    const needed = Math.ceil(probe.offsetHeight + el.offsetHeight - el.clientHeight) + 1;
+    probe.remove();
+    // A célula de texto fica da altura do texto; as formas e os post-its só crescem se faltar espaço
+    const h = Math.max(node.type === "text" ? 32 : node.h, needed);
+    if (w === node.w && h === node.h) return;
+
+    this.pushHistory();
+    const { align, valign } = this.getNodeTextProps(node), old = { x: node.x, y: node.y, w: node.w, h: node.h };
+    node.w = w;
+    node.h = h;
+    // O texto fica onde estava: o elemento cresce para o lado oposto ao do alinhamento
+    let x = old.x + (old.w - w) * (align === "center" ? 0.5 : align === "right" ? 1 : 0), y = old.y + (old.h - h) * (valign === "middle" ? 0.5 : valign === "bottom" ? 1 : 0);
+    if (node.angle) {
+      const [mx, my] = this.rotatePoint(x + w / 2, y + h / 2, old.x + old.w / 2, old.y + old.h / 2, node.angle);
+      x = mx - w / 2;
+      y = my - h / 2;
+    }
+    node.x = Math.round(x);
+    node.y = Math.round(y);
+    this.syncBoundArrows();
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    if (w === MAX) showToast("O texto é longo demais para uma linha só; o elemento foi até a largura máxima.", "info");
   },
 
   setContextNodeTextProp(prop, value) {
@@ -982,8 +1118,7 @@ Object.assign(BoardEditor, {
     const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
     if (!node || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
     const cur = typeof node.fontSize === "number" ? node.fontSize : 13;
-    const delta = e.deltaY < 0 ? 1 : -1;
-    const next = Math.min(72, Math.max(8, cur + delta));
+    const next = Math.min(72, Math.max(8, cur + this.fontWheelStep(e)));
     if (next === cur) return;
     if (this._nodeWheelHistoryId !== node.id) {
       this.pushHistory();
@@ -993,6 +1128,45 @@ Object.assign(BoardEditor, {
     this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
     this.fadeRadialMenuExcept("node-size");
     this.applyNodeFontSizeUI(node, next, "role o mouse");
+  },
+
+  arrowWidth(arr) { return Number(arr?.width) || 2.5; },
+
+  // A linha e a ponta engrossam juntas: a ponta é desenhada na proporção da linha
+  applyArrowWidthUI(arr, next, captionHint = "role o mouse") {
+    arr.width = next;
+    this.scheduleSave();
+    this.renderSvgLayer();
+    const wText = `${this.formatDrawWidth(next)}px`, label = `Grossura • ${wText} (${captionHint})`;
+    const btn = document.querySelector('#board-context-menu [data-item-id="arrow-width"]');
+    if (btn) {
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      const badgeEl = btn.querySelector("[data-draw-width-badge]");
+      if (badgeEl) badgeEl.textContent = wText;
+    }
+    const cap = document.querySelector("#board-context-menu .pdf-radial-caption");
+    if (cap && (this.contextMenuHoverId === "arrow-width" || captionHint === "gesto de pinça")) {
+      cap.textContent = label;
+      cap.setAttribute("data-visible", "true");
+    }
+  },
+
+  onArrowWidthWheel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    const cur = this.arrowWidth(arr), next = Math.min(24, Math.max(0.5, cur + this.fontWheelStep(e) * 0.5));
+    if (next === cur) return;
+    if (this._nodeWheelHistoryId !== arr.id) {
+      this.pushHistory();
+      this._nodeWheelHistoryId = arr.id;
+    }
+    clearTimeout(this._nodeWheelHistoryTimer);
+    this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
+    this.fadeRadialMenuExcept("arrow-width");
+    this.applyArrowWidthUI(arr, next);
   },
 
   applyDrawWidthUI(next, captionHint = "role o mouse") {
@@ -1035,7 +1209,7 @@ Object.assign(BoardEditor, {
     const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
     const isTextShapeHub = this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode);
     const isSub = (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit)
-      || (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");
+      || (this.contextMenuPage !== "main" && this.contextMenuPage !== "text-style" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");
     const hubIcon = isTextShapeHub
       ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.5"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.35"/></svg>`
       : isSub
@@ -1065,7 +1239,9 @@ Object.assign(BoardEditor, {
           ${it.customShapeId ? `oncontextmenu="BoardEditor.openCustomShapeMenuCtx(event, '${it.customShapeId}')"` : ""}
           ${it.id === "tool:draw" ? `onwheel="BoardEditor.onDynamicWidthWheel(event)"` : ""}
           ${it.id === "cad:polygon" ? `onwheel="BoardEditor.onCadPolygonSidesWheel(event)"` : ""}
+          ${it.id === "tstyle:size" ? `onwheel="BoardEditor.onTextSizeWheel(event)"` : ""}
           ${it.id === "node-size" ? `onwheel="BoardEditor.onNodeFontSizeWheel(event)"` : ""}
+          ${it.id === "arrow-width" ? `onwheel="BoardEditor.onArrowWidthWheel(event)"` : ""}
           ${it.id === "shape-fill-opacity" ? `onwheel="BoardEditor.onNodeFillOpacityWheel(event)"` : ""}
           onmouseenter="BoardEditor.updateRadialHoverUI('${it.id}')"
           onclick="event.stopPropagation(); ${it.dragShape ? "" : `BoardEditor.handleRadialItemClick('${it.id}')`}"
@@ -1141,6 +1317,7 @@ Object.assign(BoardEditor, {
       editor.triggerImageUpload(editor.screenToWorld(at.x, at.y));
     } else if (id.startsWith("page:")) {
       editor.openRadialMenuAt(at.x, at.y);
+      if (id === "page:arrow") editor._arrowClickAt = performance.now(); // o atalho abre os tipos direto
       editor.handleRadialItemClick(id);
     } else {
       editor.handleRadialItemClick(id);

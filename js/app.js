@@ -1063,7 +1063,8 @@ function getBoardMarkedInstance() {
     return escapeHtml(raw);
   };
   renderer.heading = (text, level, raw) => {
-    const base = slugifyMarkdownHeading(text || raw) || `secao-${level}`;
+    // As marcas de estilo da Lousa (board-text-styles.js) não fazem parte do título
+    const base = slugifyMarkdownHeading(String(text || raw).replace(/[\uE000-\uF8FF]/g, "")) || `secao-${level}`;
     let slug = base;
     if (_currentMdSlugCounts) {
       const count = _currentMdSlugCounts.get(base) || 0;

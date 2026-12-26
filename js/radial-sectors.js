@@ -170,13 +170,15 @@
   const way = (target, menu) => {
     const button = target.closest("button");
     const id = (b) => b?.dataset.itemId || b?.dataset.hubAction || "";
+    // Setas da Lousa: um clique só ativa a ferramenta, sem trocar de menu
+    const opens = (b) => id(b).startsWith("page:") && id(b) !== "page:arrow";
     if (button?.classList.contains("pdf-radial-hub-btn")) {
       if (button.previousElementSibling?.classList.contains("pdf-radial-hub-btn")) return 1;
       return button.title === "Voltar" ? -1 : 0;
     }
-    if (button) return id(button).startsWith("page:") ? 1 : 0;
+    if (button) return opens(button) ? 1 : 0;
     // Clique no setor: vale o item aceso
-    return target.closest(".pdf-radial-ring") && menu.querySelector('[data-item-id^="page:"][data-hovered="true"]') ? 1 : 0;
+    return target.closest(".pdf-radial-ring") && opens(menu.querySelector('[data-item-id^="page:"][data-hovered="true"]')) ? 1 : 0;
   };
 
   document.addEventListener("click", (e) => {
@@ -337,8 +339,12 @@
         ["Ctrl+C · Ctrl+V", "Copiar e colar (Ctrl+V também cola imagens)"],
         ["Ctrl+G · Ctrl+Shift+G", "Agrupar e desagrupar"],
         ["Shift+clique", "Somar ou tirar da seleção"],
+        ["Shift ao girar", "Girar devagar, sem travar nos ângulos retos"],
         ["Delete · Backspace", "Apagar o selecionado"],
-        ["Ctrl+Enter", "Executar o fluxo C/C++ selecionado; no editor de um bloco, confirmar o texto"],
+        ["Clique duplo num elemento", "Escrever nele"],
+        ["Selecionar um trecho + botão direito", "Cor e tamanho daquelas letras"],
+        ["Shift+Enter", "Concluir o texto (clicar fora também conclui)"],
+        ["Ctrl+Enter", "Executar o fluxo C/C++ selecionado"],
         ["Esc", "Fechar o menu ou a janela aberta, ou sair do editor"],
       ]],
       ["Desenho CAD", [
