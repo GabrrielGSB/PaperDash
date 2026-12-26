@@ -9420,6 +9420,32 @@ html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shad
 .m3d-configs-actions { display: flex; gap: 8px; align-items: center; }
 .m3d-configs-actions select { max-width: 220px; }
 
+/* Janelas da faixa Ferramentas (montagem, análises, aparência e simulação) */
+.m3d-ribbon-row { display: flex; gap: 4px; }
+.m3d-tool.active { border-color: #818cf8; color: #818cf8; }
+.m3d-toolpanel { width: max-content; max-width: min(620px, calc(100% - 24px)); z-index: 6; }
+.m3d-tool-body { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; }
+.m3d-tool-body h4 { margin: 4px 0 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.65; }
+.m3d-tool-body p { margin: 0; max-width: 460px; line-height: 1.45; opacity: 0.8; }
+.m3d-tool-body > .m3d-btn { align-self: flex-start; }
+.m3d-tool-body table { border-collapse: collapse; }
+.m3d-tool-body tr.on td { background: rgba(129, 140, 248, 0.16); }
+.m3d-tool-body button:disabled { opacity: 0.45; cursor: default; }
+.m3d-relation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.m3d-relation > input[data-relation-field="name"] { width: 130px; }
+.m3d-relation input[type="range"] { flex: 1 1 160px; }
+.m3d-toolpanel .m3d-short { width: 74px; }
+.m3d-toolpanel .m3d-row-name { max-width: 260px; }
+.m3d-toolpanel .m3d-bom input { width: 150px; }
+.m3d-toolpanel .m3d-bom input[data-field-name="code"] { width: 84px; }
+.m3d-picker-link { display: flex; align-items: center; gap: 6px; }
+.m3d-standard { display: flex; gap: 12px; align-items: center; }
+.m3d-standard > div { display: flex; flex-direction: column; gap: 6px; }
+.m3d-standard label { display: flex; align-items: center; gap: 6px; }
+.m3d-standard-view { width: 150px; height: 150px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 10px; background: var(--m3d-soft); }
+.m3d-standard-view img { max-width: 100%; max-height: 100%; }
+@media (max-width: 560px) { .m3d-standard { flex-direction: column; align-items: stretch; } }
+
 /* Medida com conta: o resultado ao lado do nome e a fórmula na linha de baixo, inteira */
 .m3d-props label.m3d-driven { display: grid; grid-template-columns: 1fr auto; row-gap: 4px; }
 .m3d-props label.m3d-driven input { grid-column: 1 / -1; grid-row: 2; width: 100%; border-color: #818cf8; font-family: ui-monospace, monospace; }

@@ -58,6 +58,7 @@
     startOperation(kind, { id, ids, face, edge } = {}) {
       // Cada operação pode trazer os próprios passos: start, build, onPick, preview, apply… (ver modify.js)
       const op = OPS[kind];
+      this.closeTool?.();
       this.closeSketch();
       this.setTool(null);
       const source = id && this.model.features.find((f) => f.id === id);

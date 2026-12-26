@@ -1,7 +1,7 @@
 importScripts("./js/module-manifest.js");
 const MANIFEST = self.PAPERDASH_MODULE_MANIFEST;
 // Cache do núcleo (suba o número a cada mudança) e um cache por módulo baixável, só de quem foi baixado
-const CACHE_NAME = "paperdash-pwa-v702";
+const CACHE_NAME = "paperdash-pwa-v703";
 const MODULE_PREFIX = "paperdash-module-";
 // Existe depois que o app passou a separar os módulos: sem ele, nada é tratado como "não baixado"
 const MARKER = "paperdash-modules-managed";

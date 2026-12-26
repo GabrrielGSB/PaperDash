@@ -2,102 +2,11 @@
 // referência (parent) e a posição da móvel passa a sair da junta: ângulo e/ou distância.
 import * as THREE from "../../vendor/three/three.module.js";
 
-const TYPES = {
-  rigid: { label: "Fixa", icon: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z" },
-  revolute: { label: "Revolução", turn: true, icon: "M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5M12 12h.01" },
-  slider: { label: "Deslizante", slide: true, icon: "M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3" },
-  cylindrical: { label: "Cilíndrica", turn: true, slide: true, icon: "M7 6c0-4 10-4 10 0v12c0 4-10 4-10 0zM7 6c0 4 10 4 10 0M9 14h6" },
-};
-
-const round = (v) => Math.round(v * 1000) / 1000 || 0;
-const vec = (a) => new THREE.Vector3(...a);
-const RAD = THREE.MathUtils.degToRad, DEG = THREE.MathUtils.radToDeg;
-
-const matrixOf = (f) => new THREE.Matrix4().compose(vec(f.position),
-  new THREE.Quaternion().setFromEuler(new THREE.Euler(...f.rotation.map(RAD))),
-  new THREE.Vector3(f.mirror ? -1 : 1, 1, 1));
-
-// Referência guardada nos eixos da peça: ponto p, eixo z e direção x
-const toWorld = (f, frame) => {
-  const m = matrixOf(f), linear = new THREE.Matrix3().setFromMatrix4(m);
-  return {
-    p: vec(frame.p).applyMatrix4(m),
-    z: vec(frame.z).applyMatrix3(linear).normalize(),
-    x: vec(frame.x).applyMatrix3(linear).normalize(),
-  };
-};
-const toLocal = (f, point, normal) => {
-  const inverse = matrixOf(f).invert();
-  const z = vec(normal).normalize().applyMatrix3(new THREE.Matrix3().setFromMatrix4(inverse)).normalize();
-  const x = new THREE.Vector3(Math.abs(z.x) < 0.9 ? 1 : 0, Math.abs(z.x) < 0.9 ? 0 : 1, 0);
-  x.addScaledVector(z, -x.dot(z)).normalize();
-  const list = (v) => v.toArray().map((n) => Math.round(n * 1e6) / 1e6 || 0);
-  return { p: list(vec(point).applyMatrix4(inverse)), z: list(z), x: list(x) };
-};
-
-// Ângulo de a até b, girando em torno de axis
-const angleAbout = (a, b, axis) => {
-  const flat = b.clone().addScaledVector(axis, -b.dot(axis)).normalize();
-  return DEG(Math.atan2(a.clone().cross(flat).dot(axis), a.dot(flat)));
-};
-const limit = (v, joint) => Math.min(joint.max ?? Infinity, Math.max(joint.min ?? -Infinity, v));
-
-// Posição e rotação da peça móvel: as duas faces encostam (eixos z opostos)
-const poseOf = (parent, child, joint) => {
-  const a = toWorld(parent, joint.a), type = TYPES[joint.type];
-  const z = a.z.clone().negate();
-  const x = a.x.clone().applyAxisAngle(a.z, RAD(joint.base + (type.turn ? joint.angle : 0)));
-  const origin = a.p.clone().addScaledVector(a.z, type.slide ? joint.slide : 0);
-  const flip = new THREE.Vector3(child.mirror ? -1 : 1, 1, 1);
-  const zl = vec(joint.b.z).multiply(flip), xl = vec(joint.b.x).multiply(flip);
-  const world = new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z);
-  const local = new THREE.Matrix4().makeBasis(xl, zl.clone().cross(xl), zl);
-  const rotation = world.multiply(local.transpose());
-  const position = origin.sub(vec(joint.b.p).multiply(flip).applyMatrix4(rotation));
-  const e = new THREE.Euler().setFromRotationMatrix(rotation);
-  return { position: position.toArray().map(round), rotation: [e.x, e.y, e.z].map((r) => round(DEG(r))) };
-};
-
-// A peça móvel foi arrastada: o movimento vira ângulo e distância da junta (o resto é descartado)
-const absorb = (parent, child, joint) => {
-  const a = toWorld(parent, joint.a), b = toWorld(child, joint.b), type = TYPES[joint.type];
-  if (type.slide) joint.slide = round(limit(b.p.clone().sub(a.p).dot(a.z), { min: joint.slideMin, max: joint.slideMax }));
-  if (type.turn) {
-    const angle = angleAbout(a.x, b.x, a.z) - joint.base;
-    joint.angle = round(limit(((angle + 540) % 360) - 180, joint));
-  }
-};
-
-const poseKey = (f) => JSON.stringify([f.position, f.rotation, !!f.mirror]);
-
-// Recoloca todas as peças móveis, das referências para as pontas. `before` é o estado anterior à mudança
-function solve(model, before) {
-  if (!model.joints?.length) return;
-  const byId = new Map(model.features.map((f) => [f.id, f]));
-  // Um acabamento (filete, casca...) troca a peça por outra que a guarda: a junta vai junto
-  const wrapper = (id) => model.features.find((f) => f.type !== "group" && f.children?.some((c) => c.id === id));
-  for (const joint of model.joints) {
-    for (const end of ["parent", "child"]) if (!byId.has(joint[end])) joint[end] = wrapper(joint[end])?.id || joint[end];
-  }
-  model.joints = model.joints.filter((j) => byId.has(j.parent) && byId.has(j.child));
-  const old = new Map((before?.features || []).map((f) => [f.id, f]));
-  const oldJoints = new Map((before?.joints || []).map((j) => [j.id, JSON.stringify(j)]));
-  const done = new Set();
-  const place = (joint) => {
-    if (done.has(joint.id)) return;
-    done.add(joint.id);
-    const above = model.joints.find((j) => j.child === joint.parent);
-    if (above) place(above);
-    const parent = byId.get(joint.parent), child = byId.get(joint.child);
-    const was = old.get(child.id), base = old.get(parent.id);
-    if (was && base && poseKey(was) !== poseKey(child) && poseKey(base) === poseKey(parent) && oldJoints.get(joint.id) === JSON.stringify(joint)) absorb(parent, child, joint);
-    Object.assign(child, poseOf(parent, child, joint));
-  };
-  model.joints.forEach(place);
-}
+import { animate, builtJoint, groupRecord, idleJoints, isJoint, KEYS, limited, movable, poseOf, round, slideAxes, solve, toLocal, toWorld, TYPES, vec, wouldLoop, angleAbout } from "./joints-solve.js";
+import { stopAtContact, touching } from "./contact.js";
 
 // Desenho do movimento que a junta permite, em volta do ponto e do eixo dela
-function symbol(type, origin, z, x, size) {
+function symbol(type, origin, z, x, size, way = x) {
   const y = z.clone().cross(x);
   const at = (u, v, w) => origin.clone().addScaledVector(x, u).addScaledVector(y, v).addScaledVector(z, w).toArray();
   const lines = [];
@@ -111,13 +20,18 @@ function symbol(type, origin, z, x, size) {
     const back = [Math.sin(angle), -Math.cos(angle)], out = [Math.cos(angle), Math.sin(angle)];
     for (const side of [-1, 1]) segment([u, v, 0], [u + (back[0] + out[0] * side * 0.6) * size * 0.35, v + (back[1] + out[1] * side * 0.6) * size * 0.35, 0]);
   }
-  if (type.slide) {
-    // Seta dupla ao longo do eixo
-    const half = size * 1.8;
-    segment([0, 0, -half], [0, 0, half]);
-    for (const end of [-1, 1]) {
-      for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) segment([0, 0, end * half], [u * size * 0.25, v * size * 0.25, end * (half - size * 0.45)]);
-    }
+  // Seta dupla ao longo de cada direção em que desliza
+  const arrow = (d, u, v) => {
+    const half = size * 1.8, point = (a, b, c) => origin.clone().addScaledVector(d, a).addScaledVector(u, b).addScaledVector(v, c).toArray();
+    lines.push(point(-half, 0, 0), point(half, 0, 0));
+    for (const end of [-1, 1]) for (const [b, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) lines.push(point(end * half, 0, 0), point(end * (half - size * 0.45), b * size * 0.25, c * size * 0.25));
+  };
+  if (type.slide && !type.along) arrow(z, x, y);
+  if (type.along) arrow(way, z.clone().cross(way), z);
+  if (type.flat) arrow(z.clone().cross(way), way, z);
+  if (type.free) {
+    // Esfera: mais dois círculos em volta do centro
+    for (const [u, v] of [[x, z], [y, z]]) for (let i = 0; i < 48; i++) for (const k of [i, i + 1]) { const t = (k / 48) * Math.PI * 2; lines.push(origin.clone().addScaledVector(u, Math.cos(t) * size).addScaledVector(v, Math.sin(t) * size).toArray()); }
   }
   if (!type.turn && !type.slide) {
     // Fixa: um quadrado travado sobre o ponto
@@ -130,27 +44,8 @@ function symbol(type, origin, z, x, size) {
   return lines;
 }
 
-// Faixa percorrida na animação. Sem limites, o giro é contínuo e o deslize vai de 0 a 20 mm
-const span = (min, max, size) => (min === undefined && max === undefined ? [0, size] : [min ?? max - size, max ?? min + size]);
-// Vaivém suave entre os extremos, começando de onde a junta está
-const swing = ([low, high], now, cycles) => {
-  if (high === low) return low;
-  const start = Math.acos(1 - 2 * Math.min(1, Math.max(0, (now - low) / (high - low))));
-  return low + ((high - low) * (1 - Math.cos(start + cycles * Math.PI * 2))) / 2;
-};
-const poseValues = (joint, start, seconds) => {
-  const type = TYPES[joint.type], cycles = seconds / (joint.period || 4);
-  if (type.turn) {
-    joint.angle = joint.min === undefined && joint.max === undefined
-      ? (start.angle + cycles * 360) % 360
-      : swing(span(joint.min, joint.max, 90), start.angle, cycles);
-  }
-  if (type.slide) joint.slide = swing(span(joint.slideMin, joint.slideMax, 20), start.slide, cycles);
-};
-const movable = (joint) => (TYPES[joint.type].turn || TYPES[joint.type].slide) && !joint.still;
-
 // Ponto e direção da junta. Numa aresta circular vale o centro do círculo e o eixo dele
-function anchorOf(spot, bounds) {
+function anchorOf(spot, bounds, free) {
   const points = spot.kind === "edge" ? spot.ref?.points : null;
   if (points?.length >= 6) {
     const ends = new Map();
@@ -174,19 +69,51 @@ function anchorOf(spot, bounds) {
       return { point: center.toArray(), normal: normal.toArray() };
     }
   }
+  // Junta esférica numa face de esfera: o centro dela
+  if (free && spot.kind === "face" && spot.ref?.face?.length >= 12) {
+    const list = spot.ref.face.map((v) => vec(v.toArray ? v.toArray() : v)), o = list[0], A = new THREE.Matrix4(), rows = Array.from({ length: 4 }, () => [0, 0, 0, 0]), right = [0, 0, 0, 0];
+    for (const q of list) {
+      const d = q.clone().sub(o), row = [2 * d.x, 2 * d.y, 2 * d.z, 1], w = d.lengthSq();
+      row.forEach((a, i) => { right[i] += a * w; row.forEach((c, j) => { rows[i][j] += a * c; }); });
+    }
+    A.set(...rows.flat());
+    if (Math.abs(A.determinant()) > 1e-9) {
+      const x = new THREE.Vector4(...right).applyMatrix4(A.invert()), center = new THREE.Vector3(x.x, x.y, x.z).add(o), r = center.distanceTo(o);
+      if (list.every((q) => Math.abs(q.distanceTo(center) - r) < Math.max(0.02, r * 0.005))) return { point: center.toArray(), normal: spot.normal };
+    }
+  }
   return { point: spot.point, normal: spot.normal };
 }
 
 Object.assign(window.Model3DStudio, {
   JOINT_TYPES: TYPES,
-  solveJoints(before) { solve(this.model, before); },
+  JOINT_KEYS: KEYS,
+  isJoint,
+  realJoints() { return (this.model.joints || []).filter(isJoint); },
+  groupRecord,
+  jointWay: (joint, parent) => toWorld(parent, joint.a).z.toArray(),
+  idleJoints() { return idleJoints(this.model); },
+  solveJoints(before) {
+    solve(this.model, before);
+    if (!before || !this.view || !(this.model.joints || []).some((j) => j.type === "contact" && !j.off)) return;
+    // Conjunto de contato: o movimento para onde as peças encostam
+    const parts = before.features.filter((f) => this.view.geometryOf(f.id));
+    const now = { features: this.model.features, joints: this.model.joints };
+    const stopped = stopAtContact({ ...before, features: parts }, now, (id) => this.view.geometryOf(id));
+    if (!stopped) return;
+    for (const f of this.model.features) { const s = stopped.features.find((i) => i.id === f.id); if (s) Object.assign(f, { position: s.position, rotation: s.rotation }); }
+    for (const j of this.model.joints.filter(isJoint)) { const s = stopped.joints.find((i) => i.id === j.id); if (s) for (const key of TYPES[j.type].keys) j[key] = s[key]; }
+    showToast("As peças encostaram: o movimento parou no contato.", "info");
+  },
 
   /* ---------------- animação: só na tela, o modelo salvo não muda ---------------- */
   startAnimation() {
+    this.closeTool?.();
     if (this.animation || !(this.model.joints || []).some(movable)) return;
     const joints = this.model.joints.map((j) => ({ ...j }));
     const scratch = { features: this.model.features.map((f) => ({ ...f })), joints };
-    this.animation = { scratch, start: new Map(joints.map((j) => [j.id, { angle: j.angle || 0, slide: j.slide || 0 }])), since: null };
+    this.animation = { scratch, start: new Map(joints.map((j) => [j.id, { ...j }])), since: null, held: null };
+    this.animation.still = new Map(scratch.features.map((f) => [f.id, f.position.join() + f.rotation.join()]));
     this.view.attach(null);
     this.view.setJointMarks([]);
     this.renderPlayer();
@@ -202,11 +129,25 @@ Object.assign(window.Model3DStudio, {
   },
 
   animationFrame(seconds) {
-    const { scratch, start } = this.animation;
-    for (const joint of scratch.joints) if (movable(joint)) poseValues(joint, start.get(joint.id), seconds);
+    const run = this.animation, { scratch, start, still } = run, values = (list) => list.map((j) => ({ ...j }));
+    const last = values(scratch.joints);
+    animate(scratch.joints, start, seconds);
     solve(scratch);
-    const children = new Set(scratch.joints.map((j) => j.child));
-    for (const f of scratch.features) if (children.has(f.id)) this.view.place({ ...f, visible: this.isShown(f) }, this.selection.includes(f.id));
+    if (scratch.joints.some((j) => j.type === "contact" && !j.off)) {
+      const geometry = (id) => this.view.geometryOf(id);
+      run.free ??= touching(scratch, geometry).length === 0 || !touching({ features: this.model.features, joints: scratch.joints }, geometry).length;
+      // Bateu: a cena espera no último quadro livre até o movimento voltar
+      if (run.free && touching(scratch, geometry).length) {
+        scratch.joints.forEach((j, i) => Object.assign(j, last[i]));
+        solve(scratch);
+      }
+    }
+    for (const f of scratch.features) {
+      const key = f.position.join() + f.rotation.join();
+      if (still.get(f.id) === key) continue;
+      still.set(f.id, key);
+      this.view.place({ ...f, visible: this.isShown(f) }, this.selection.includes(f.id));
+    }
   },
 
   // restore: devolve as peças ao lugar (um refresh já faz isso sozinho)
@@ -247,18 +188,20 @@ Object.assign(window.Model3DStudio, {
     if (this.animation) return;
     const byId = new Map(this.model.features.map((f) => [f.id, f]));
     const items = [];
-    for (const joint of busy ? [] : this.model.joints || []) {
+    const idle = this.idleJoints();
+    for (const joint of busy ? [] : this.realJoints()) {
       const parent = byId.get(joint.parent), child = byId.get(joint.child);
       if (!parent || !child || !this.isShown(parent) || !this.isShown(child)) continue;
       const type = TYPES[joint.type], a = toWorld(parent, joint.a);
-      const origin = a.p.clone().addScaledVector(a.z, type.slide ? joint.slide : 0);
+      const [way, side] = slideAxes(joint, a), origin = a.p.clone().addScaledVector(way, type.slide ? joint.slide || 0 : 0);
+      if (type.flat) origin.addScaledVector(side, joint.slide2 || 0);
       const box = this.view.bounds(child.id);
       const size = box ? Math.max(3, Math.min(20, Math.max(...box.max.map((v, i) => v - box.min[i])) * 0.35)) : 8;
       const badge = origin.clone().addScaledVector(a.x, size * 2);
-      const value = [type.turn ? `${String(joint.angle).replace(".", ",")}°` : "", type.slide ? `${String(joint.slide).replace(".", ",")} mm` : ""].filter(Boolean).join(" · ");
+      const value = type.keys.map((key) => `${String(joint[key] || 0).replace(".", ",")}${KEYS[key].unit === "°" ? "°" : " mm"}`).join(" · ");
       items.push({
-        color: 0x34d399, className: "m3d-joint", title: `${joint.name}: clique para editar`,
-        lines: [symbol(type, origin, a.z, a.x, size), [origin.toArray(), badge.toArray()]],
+        color: idle.has(joint.id) ? 0x94a3b8 : 0x34d399, className: "m3d-joint", title: `${joint.name}: clique para editar${idle.has(joint.id) ? " (sem efeito: outra junta ou grupo já prende esta peça)" : ""}`,
+        lines: [symbol(type, origin, a.z, a.x, size, way), [origin.toArray(), badge.toArray()]],
         texts: [{
           at: badge.toArray(), text: `${type.label}${value ? ` ${value}` : ""}`,
           icon: `<svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="${type.icon}"/></svg>`,
@@ -269,10 +212,15 @@ Object.assign(window.Model3DStudio, {
     this.view.setJointMarks(items);
   },
 
-  openJointMenu(id, x, y) {
+  // `built`: a junta sai do lugar em que as peças já estão, sem mover nenhuma
+  openJointMenu(id, x, y, built) {
     if (this.model.features.filter((f) => !this.isFlat(f)).length < 2) return showToast("Uma junta precisa de duas peças.", "info");
-    this.openRadial(x, y, Object.entries(TYPES).map(([type, t]) => [type, `Junta ${t.label.toLowerCase()}`, t.icon]),
-      (type) => this.setTool({ type: "joint", kind: type, child: id, hint: "Clique na face, aresta ou vértice DESTA peça que vai encaixar · Esc cancela" }));
+    const items = Object.entries(TYPES).map(([type, t]) => [type, `${built ? "Como está: " : "Junta "}${t.label.toLowerCase()}`, t.icon]);
+    items.push(built ? ["moved", "Voltar às juntas que encostam as peças", "M9 7L4 12l5 5M4 12h16"] : ["built", "Junta como construída (sem mover as peças)", "M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6"]);
+    this.openRadial(x, y, items, (type) => {
+      if (type === "built" || type === "moved") return this.openJointMenu(id, x, y, type === "built");
+      this.setTool({ type: "joint", kind: type, child: id, built, hint: built ? "Clique onde fica o eixo da junta: face, aresta ou vértice de qualquer uma das duas peças · Esc cancela" : "Clique na face, aresta ou vértice DESTA peça que vai encaixar · Esc cancela" });
+    }, undefined, false, undefined, built && { back: () => this.openJointMenu(id, x, y) });
   },
 
   // Primeiro clique: na peça que se move; segundo: na de referência
@@ -280,30 +228,36 @@ Object.assign(window.Model3DStudio, {
     const tool = this.tool;
     const spot = hit?.element?.();
     if (!spot) return;
-    const bounds = this.view.bounds(spot.id);
+    const bounds = this.view.bounds(spot.id), free = TYPES[tool.kind].free;
     if (!tool.from) {
-      if (spot.id !== tool.child) return;
-      tool.from = anchorOf(spot, bounds);
-      tool.hint = "Agora clique na outra peça, onde ela vai se apoiar · Esc cancela";
+      if (!tool.built && spot.id !== tool.child) return;
+      tool.from = anchorOf(spot, bounds, free);
+      // O eixo já está na outra peça: não falta nada
+      if (tool.built && spot.id !== tool.child) return this.addJoint(spot.id, tool.from);
+      tool.hint = tool.built ? "Agora clique na outra peça, em qualquer ponto · Esc cancela" : "Agora clique na outra peça, onde ela vai se apoiar · Esc cancela";
       return this.setTool(tool);
     }
     if (spot.id === tool.child) return;
-    const joints = this.model.joints || [];
+    this.addJoint(spot.id, anchorOf(spot, bounds, free));
+  },
+
+  addJoint(parentId, to) {
+    const tool = this.tool, joints = this.model.joints || [];
     // A referência não pode depender da própria peça que vai se mover
-    for (let j = joints.find((i) => i.child === spot.id); j; j = joints.find((i) => i.child === j.parent)) {
-      if (j.parent === tool.child) return showToast("Essa peça já depende da outra: a junta formaria um ciclo.", "warning");
-    }
-    const parent = this.model.features.find((f) => f.id === spot.id);
+    if (wouldLoop({ features: this.model.features, joints: joints.filter((j) => j.child !== tool.child) }, parentId, tool.child)) return showToast("Essa peça já depende da outra (ou está no mesmo grupo rígido): a junta formaria um ciclo.", "warning");
+    const parent = this.model.features.find((f) => f.id === parentId);
     const child = this.model.features.find((f) => f.id === tool.child);
-    const to = anchorOf(spot, bounds);
     const joint = {
       id: this.uid("j"), type: tool.kind, parent: parent.id, child: child.id,
       name: `${TYPES[tool.kind].label} ${joints.filter((j) => j.type === tool.kind).length + 1}`,
-      a: toLocal(parent, to.point, to.normal), b: toLocal(child, tool.from.point, tool.from.normal),
       base: 0, angle: 0, slide: 0,
     };
-    // Começa girada o mínimo possível em relação a como a peça já está
-    joint.base = round(angleAbout(toWorld(parent, joint.a).x, toWorld(child, joint.b).x, toWorld(parent, joint.a).z));
+    if (tool.built) Object.assign(joint, builtJoint(parent, child, tool.from.point, tool.from.normal), { built: true });
+    else {
+      Object.assign(joint, { a: toLocal(parent, to.point, to.normal), b: toLocal(child, tool.from.point, tool.from.normal) });
+      // Começa girada o mínimo possível em relação a como a peça já está
+      joint.base = round(angleAbout(toWorld(parent, joint.a).x, toWorld(child, joint.b).x, toWorld(parent, joint.a).z));
+    }
     this.setTool(null);
     this.selection = [child.id];
     this.change(() => { this.model.joints = [...joints.filter((j) => j.child !== child.id), joint]; });
@@ -321,8 +275,7 @@ Object.assign(window.Model3DStudio, {
         const number = parseFloat(String(value).replace(",", "."));
         if (Number.isFinite(number) && (key !== "period" || number > 0)) joint[key] = round(number);
         else delete joint[key];
-        joint.angle = round(limit(joint.angle || 0, joint));
-        joint.slide = round(limit(joint.slide || 0, { min: joint.slideMin, max: joint.slideMax }));
+        for (const k of TYPES[joint.type].keys) joint[k] = round(limited(joint, k, joint[k] || 0));
       }
     });
     this.refresh();
@@ -330,39 +283,41 @@ Object.assign(window.Model3DStudio, {
 
   // Bloco da junta nas Propriedades da peça móvel
   jointHTML(f) {
-    const joint = (this.model.joints || []).find((j) => j.child === f.id);
-    if (!joint) return "";
+    const joint = this.realJoints().find((j) => j.child === f.id);
+    if (!joint) return this.relationsHTML(f);
     const type = TYPES[joint.type];
     const parent = this.model.features.find((i) => i.id === joint.parent);
     const field = (key, label) => `<label><span>${label}</span><input class="m3d-field" type="number" step="any" data-joint="${joint.id}" data-joint-key="${key}" value="${joint[key] ?? ""}"></label>`;
     return `<h4>Junta ${type.label.toLowerCase()}</h4>
-      <p>Presa em “${escapeHtml(parent?.name || "?")}”.</p>
-      ${type.turn ? `${field("angle", "Ângulo (°)")}${field("min", "Mínimo")}${field("max", "Máximo")}` : ""}
-      ${type.slide ? `${field("slide", "Distância (mm)")}${field("slideMin", "Mínimo")}${field("slideMax", "Máximo")}` : ""}
-      ${type.turn || type.slide ? `<h4>Animação</h4>
+      <p>Presa em “${escapeHtml(parent?.name || "?")}”${joint.built ? ", como construída" : ""}.${this.idleJoints().has(joint.id) ? " Sem efeito: outra junta ou um grupo rígido já prende esta peça." : ""}</p>
+      ${type.along ? field("way", "Direção (°)") : ""}
+      ${type.keys.map((key) => `${field(key, `${type.along && key === "slide" && type.flat ? "Distância X" : KEYS[key].label} (${KEYS[key].unit})`)}${field(KEYS[key].min, "Mínimo")}${field(KEYS[key].max, "Máximo")}`).join("")}
+      ${type.keys.length ? `<h4>Animação</h4>
       <label><span>Participa</span><input type="checkbox" data-joint="${joint.id}" data-joint-key="still" ${joint.still ? "" : "checked"}></label>
       ${field("period", "Ciclo (s)")}` : ""}
       <div class="m3d-actions"><button type="button" class="m3d-btn" data-joint="${joint.id}" data-joint-key="flip">Inverter lado</button>
-      <button type="button" class="m3d-btn danger" data-joint="${joint.id}" data-joint-key="remove">Remover junta</button></div>`;
+      <button type="button" class="m3d-btn danger" data-joint="${joint.id}" data-joint-key="remove">Remover junta</button></div>${this.relationsHTML(f)}`;
   },
 
   // Lista das juntas na janela Peças: clicar escolhe a peça móvel
   jointsHTML() {
     const name = (id) => escapeHtml(this.model.features.find((f) => f.id === id)?.name || "?");
-    const joints = this.model.joints || [];
-    if (!joints.length) return "";
-    return `<h4>Juntas</h4>${joints.map((j) => `<div class="m3d-row"><button type="button" class="m3d-row-name" data-joint-pick="${j.child}" title="${name(j.child)} presa em ${name(j.parent)}">${escapeHtml(j.name)} · ${name(j.child)} → ${name(j.parent)}</button></div>`).join("")}`;
+    const joints = this.realJoints(), others = this.relationsList();
+    if (!joints.length) return others;
+    return `<h4>Juntas</h4>${joints.map((j) => `<div class="m3d-row"><button type="button" class="m3d-row-name" data-joint-pick="${j.child}" title="${name(j.child)} presa em ${name(j.parent)}">${escapeHtml(j.name)} · ${name(j.child)} → ${name(j.parent)}</button></div>`).join("")}${others}`;
   },
 
   bindJoints(root) {
     root.addEventListener("change", (e) => {
       const d = e.target.dataset;
-      if (d.joint) this.setJoint(d.joint, d.jointKey, e.target.type === "checkbox" ? e.target.checked : e.target.value);
+      if (d.relationField) this.setRelation(d.relation, d.relationField, e.target);
+      else if (d.joint) this.setJoint(d.joint, d.jointKey, e.target.type === "checkbox" ? e.target.checked : e.target.value);
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") this.stopAnimation(true); });
     root.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (b?.dataset.jointPick) this.select(b.dataset.jointPick);
+      else if (b?.dataset.relation) this.relationAction(b.dataset.relation, b.dataset.do);
       else if (b?.dataset.joint) this.setJoint(b.dataset.joint, b.dataset.jointKey);
     });
   },
@@ -373,13 +328,13 @@ Object.assign(window.Model3DStudio, {
   },
 
   // O modelo inteiro como uma peça só (grupo), com cópias das peças visíveis
-  componentOf(source) {
+  componentOf(source, op = "group") {
     const parts = structuredClone(source.features.filter((f) => !this.isFlat(f) && f.visible !== false));
     // As contas citam peças do outro modelo: vêm só os valores
     const plain = (list) => list.forEach((f) => { delete f.expr; if (f.children) plain(f.children); });
     plain(parts);
     for (const f of parts) f.id = this.uid("f");
-    return this.groupOf(parts, "group");
+    return this.groupOf(parts, op);
   },
 
   // Janela de escolha com a prévia de cada modelo
@@ -391,13 +346,15 @@ Object.assign(window.Model3DStudio, {
     box.className = "m3d-picker";
     box.innerHTML = `<header><strong>Inserir outro modelo</strong><button type="button" class="m3d-btn" aria-label="Fechar">✕</button></header>
       <div class="m3d-picker-list">${models.map((m) => `<button type="button" class="m3d-picker-card" data-model="${m.model_id}">
-        <span class="m3d-picker-view">Gerando prévia…</span><span class="m3d-picker-name">${escapeHtml(m.name)}</span></button>`).join("")}</div>`;
+        <span class="m3d-picker-view">Gerando prévia…</span><span class="m3d-picker-name">${escapeHtml(m.name)}</span></button>`).join("")}</div>
+      <label class="m3d-picker-link" title="Mudou no arquivo de origem? A peça daqui avisa e se atualiza"><input type="checkbox" data-linked checked> Manter vínculo com o modelo de origem</label>`;
     box.addEventListener("click", (e) => {
       e.stopPropagation();
       const button = e.target.closest("button");
       if (!button) return;
+      const linked = box.querySelector("[data-linked]").checked;
       this.closeComponentMenu();
-      if (button.dataset.model) this.insertComponent(button.dataset.model);
+      if (button.dataset.model) this.insertComponent(button.dataset.model, linked);
     });
     this.root.appendChild(box);
     const area = this.root.getBoundingClientRect(), size = box.getBoundingClientRect();
@@ -431,12 +388,13 @@ Object.assign(window.Model3DStudio, {
     }
   },
 
-  insertComponent(modelId) {
+  insertComponent(modelId, linked) {
     const source = this.models.find((m) => m.model_id === modelId);
     if (!source?.features.some((f) => !this.isFlat(f) && f.visible !== false)) return;
     // Arquivos STL importados acompanham as peças
     if (source.meshes) this.model.meshes = { ...source.meshes, ...this.model.meshes };
-    const group = this.componentOf(source);
+    const group = this.componentOf(source, linked ? "component" : "group");
+    if (linked) group.source = this.sourceMark(source, group);
     group.name = this.model.features.some((f) => f.name === source.name) ? `${source.name} ${this.model.features.length + 1}` : source.name;
     // Ao lado do que já existe, para não nascer por cima
     const right = Math.max(-Infinity, ...this.model.features.map((f) => this.view.bounds(f.id)?.max[0] ?? -Infinity));

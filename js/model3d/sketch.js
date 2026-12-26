@@ -454,6 +454,7 @@
     // face: { id, point, normal } para desenhar numa face; sem ela, o plano é escolhido antes
     // then: o que fazer com o esboço já aberto (por exemplo, escolher a ferramenta)
     startSketch(face, then) {
+      this.closeTool?.();
       if (!face) return this.pickSketchPlane(then);
       this.openSketch({ plane: this.view.planeFromFace(face), loops: [], h: 10, onFace: face.id || null, edit: null });
       then?.();

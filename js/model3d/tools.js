@@ -1,5 +1,5 @@
 // Fase 2 da Modelagem 3D: furo, grupo e operações booleanas, alinhar, espelhar, repetir,
-// encaixe em face, régua e importação de STL. Completa o window.Model3DStudio.
+// encaixe em face, régua e exportação. Completa o window.Model3DStudio.
 (() => {
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const round = (v) => Math.round(v * 1000) / 1000;
@@ -56,7 +56,8 @@
         .map((f) => ({ f, box: this.view.boundsOf(f.id) })).filter((i) => i.box);
       if (!items.length) return showToast("Não há peças para centralizar.", "info");
       const over = (a, b) => [0, 1, 2].every((k) => a.min[k] < b.max[k] && b.min[k] < a.max[k]);
-      const tied = (a, b) => (this.model.joints || []).some((j) => [j.parent, j.child].includes(a.f.id) && [j.parent, j.child].includes(b.f.id))
+      const members = (j) => (j.type === "group" ? j.parts.map((p) => p.id) : [j.parent, j.child]);
+      const tied = (a, b) => (this.model.joints || []).some((j) => members(j).includes(a.f.id) && members(j).includes(b.f.id))
         || ((a.f.hole || b.f.hole) && over(a.box, b.box));
       const blocks = [];
       for (const item of items) {
@@ -273,6 +274,7 @@
 
     /* ---------------- ferramentas de clique: encostar e régua ---------------- */
     setTool(tool) {
+      if (tool) this.closeTool?.();
       this.cancelPlanePick?.();
       this.cancelExtrude?.();
       this.cancelRevolve?.();
@@ -425,7 +427,7 @@
         : f.type === "sphere" ? 2 * p.r
         : null;
       const ratio = value / (exact || box.size[axis]);
-      const uniform = local < 0 || ["sphere", "torus", "mesh", "revolve", "sweep", "loft", "pipe", "coil"].includes(f.type) || !!f.children;
+      const uniform = local < 0 || ["sphere", "torus", "mesh", "revolve", "sweep", "loft", "pipe", "coil", "standard"].includes(f.type) || !!f.children;
       const round_ = !uniform && (f.type === "cylinder" || f.type === "cone") && local < 2;
       const scale = [0, 1, 2].map((i) => (uniform || i === local || (round_ && i < 2) ? ratio : 1));
       // Desloca o centro para o lado oposto ao da régua (na altura, a base fica no lugar)
@@ -447,35 +449,6 @@
     },
 
     /* ---------------- importar e exportar ---------------- */
-    importSTL() {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = ".stl,.step,.stp,model/stl,model/step";
-      input.onchange = () => input.files[0] && this.addSTL(input.files[0]);
-      input.click();
-    },
-
-    async addSTL(file) {
-      if (file.size > 8 * 1024 * 1024) return showToast("Arquivo acima de 8 MB: simplifique o modelo antes de importar.", "warning");
-      const model = this.model;
-      try {
-        const buffer = await file.arrayBuffer();
-        const size = await this.call("bounds", { buffer });
-        if (this.model !== model) return;
-        const mesh = this.uid("s");
-        (model.meshes ||= {})[mesh] = buffer;
-        const feature = {
-          id: this.uid("f"), type: "mesh", name: file.name.replace(/\.(stl|step|stp)$/i, ""),
-          params: /\.(step|stp)$/i.test(file.name) ? { mesh, k: 1, format: "step" } : { mesh, k: 1 },
-          position: [0, 0, round(size[2] / 2)], rotation: [0, 0, 0], visible: true,
-        };
-        this.selection = [feature.id];
-        this.change((list) => list.push(feature));
-      } catch (e) {
-        showToast(`Não foi possível importar o arquivo: ${e.message}`, "error");
-      }
-    },
-
     // Cópia só de leitura das peças visíveis, para o visualizador da Lousa
     // O que o Exportar leva: as peças selecionadas; sem nenhuma selecionada, o modelo inteiro
     exportScope() {

@@ -4,6 +4,8 @@ import "./spline.js";
 import { buildForm } from "./kernel-form.js";
 import { stretch, volumeOf } from "./kernel-scale.js";
 import { continuity, createSurfaces } from "./kernel-surface.js";
+import { createMeshes, isStep } from "./kernel-mesh.js";
+import { standard } from "./kernel-standard.js";
 import { draftFaces, findFaces, fullRound, offsetFaces, piecesOf, pushPull, cutters, removeFaces, replaceFace, splitFaces } from "./kernel-modify.js";
 import initOpenCascade from "../../vendor/replicad/replicad_single.js";
 
@@ -24,37 +26,6 @@ const primitive = ({ type, params: p }) => {
   if (type === "torus") return rc.drawSingleCircle(p.tube).translate(p.r, 0).sketchOnPlane("XZ").revolve();
   throw new Error(`Forma desconhecida: ${type}`);
 };
-
-// Lê o STL e fecha um sólido por casca (o importSTL do replicad só aceita um corpo)
-function readSTL(buffer) {
-  const oc = rc.getOC();
-  step("read");
-  oc.FS.writeFile("/in.stl", new Uint8Array(buffer));
-  const reader = new oc.StlAPI_Reader();
-  const raw = new oc.TopoDS_Shell();
-  const ok = reader.Read(raw, "in.stl");
-  oc.FS.unlink("/in.stl");
-  reader.delete();
-  if (!ok) throw new Error("arquivo STL inválido");
-  // O leitor entrega faces soltas: costura em cascas, uma por corpo
-  step("sew");
-  const sewing = new oc.BRepBuilderAPI_Sewing(1e-6, true, true, true, false);
-  sewing.Add(raw);
-  sewing.Perform(new oc.Message_ProgressRange());
-  // Junta os triângulos do mesmo plano, para as operações ficarem leves
-  step("unify");
-  const unify = new oc.ShapeUpgrade_UnifySameDomain(sewing.SewedShape(), true, true, false);
-  unify.Build();
-  step("solid");
-  const solids = [];
-  for (const shell of rc.iterTopo(unify.Shape(), "shell")) {
-    const maker = new oc.BRepBuilderAPI_MakeSolid();
-    maker.Add(shell);
-    solids.push(rc.cast(maker.Solid()));
-  }
-  if (!solids.length) throw new Error("o STL não tem um corpo fechado");
-  return solids.length === 1 ? solids[0] : rc.makeCompound(solids);
-}
 
 const drawing = (loop) => {
   if (loop.type === "circle") return rc.drawCircle(loop.r).translate(loop.cx, loop.cy);
@@ -933,9 +904,7 @@ function cornerTool(type, { vertex, directions: [a, b, c] }, size) {
   return tip.cut(rc.makeSphere(radius).translate(center));
 }
 
-const isStep = (buffer) => new TextDecoder().decode(new Uint8Array(buffer, 0, Math.min(80, buffer.byteLength))).includes("ISO-10303");
-
-// STL importado: vira sólido e é centrado na origem, como as outras formas
+// STEP importado: centrado na origem, como as outras formas (os de triângulos ficam no kernel-mesh.js)
 // Abrir um arquivo grande demora: o resultado fica guardado para os próximos pedidos
 const opened = new Map();
 const fingerprint = (buffer) => {
@@ -964,10 +933,12 @@ async function imported(buffer) {
 }
 
 async function open(buffer) {
-  const shape = isStep(buffer) ? await rc.importSTEP(new Blob([buffer])) : readSTL(buffer);
+  const shape = await rc.importSTEP(new Blob([buffer]));
   const [x, y, z] = shape.boundingBox.center;
   return shape.translate([-x, -y, -z]);
 }
+
+const triangles = createMeshes({ placed: (f, meshes) => placed(f, meshes), fingerprint, miss: () => lost++ });
 
 const fuseAll = (shapes) => shapes.reduce((a, b) => a.fuse(b));
 
@@ -986,6 +957,7 @@ async function grouped({ params, children }, meshes) {
     return rc.makeCompound(bodies);
   }
   const parts = [];
+  for (const child of children) await triangles.requireClosed(child, meshes);
   for (const child of children) parts.push({ hole: !!child.hole, shape: await placed(child, meshes) });
   const shapes = parts.map((p) => p.shape);
   if (params.op === "intersect") return shapes.reduce((a, b) => a.intersect(b));
@@ -999,6 +971,11 @@ async function grouped({ params, children }, meshes) {
 // Forma nas coordenadas da própria peça (centrada na origem)
 async function build(feature, meshes) {
   let shape;
+  // Só triângulos: espelho e escalas já vêm aplicados
+  if (triangles.isMesh(feature, meshes)) {
+    step("sew");
+    return triangles.solid(feature, meshes);
+  }
   if (feature.type === "group") shape = await grouped(feature, meshes);
   else if (feature.type === "mesh") shape = await imported(meshes[feature.params.mesh]);
   else if (feature.type === "extrude") shape = extruded(feature.params);
@@ -1007,10 +984,17 @@ async function build(feature, meshes) {
   else if (feature.type === "loft") shape = lofted(feature.params);
   else if (feature.type === "pipe") shape = piped(feature.params);
   else if (feature.type === "coil") shape = coiled(feature.params);
+  else if (feature.type === "standard") {
+    shape = standard(feature.params, (part, m, depth, end, external) => {
+      const hole = { m, pitch: 0, depth: external ? depth : depth + 2 * pitchOf(m), at: [0.5, 0.5, end > 0 ? 1 : 0], normal: [0, 0, end] };
+      return (external ? cutBolt : cutThread)(hole, part, part.boundingBox.bounds);
+    });
+  }
   else if (feature.type === "fill") shape = await filled(feature, meshes);
   else if (feature.type === "pattern") shape = await patterned(feature, meshes);
   else if (feature.type === "surface") shape = await surfaces.build(feature, meshes);
   else if (feature.type === "form") shape = buildForm(feature.params);
+  else if (feature.type === "meshsolid") shape = (await triangles.converted(feature, meshes)).shape;
   else if (["fillet", "chamfer", "shell", "thread", "rib", "web", "emboss", "thicken"].includes(feature.type) || MODIFY[feature.type]) shape = await refined(feature, meshes);
   else shape = primitive(feature);
   if (feature.mirror) shape = shape.mirror("YZ");
@@ -1162,6 +1146,7 @@ const handlers = {
 
   // Os corpos em que um corte deixaria a peça, cada um com a malha para mostrar
   async pieces({ feature, meshes, tool }) {
+    if (triangles.isMesh(feature, meshes) && !tool?.sketch) return triangles.parts(feature, meshes, tool);
     const shape = await build(feature, meshes);
     return piecesOf(shape, toolsOf(shape, tool)).map(shown);
   },
@@ -1180,16 +1165,32 @@ const handlers = {
     return found && { diameter: Math.round(found.radius * 2000) / 1000, at: found.center.map((v, i) => (v - min[i]) / (max[i] - min[i] || 1)) };
   },
 
+  // O que há de errado numa malha, e o tamanho médio das arestas dela
+  async meshInfo({ feature, meshes }) {
+    return triangles.info(feature, meshes);
+  },
+
+  // Conferência da conversão: quantas faces de cada tipo saíram
+  async meshFaces({ feature, meshes }) {
+    const { shape, tally } = await triangles.converted(feature, meshes);
+    const faces = shape.faces.length;
+    shape.delete();
+    return { ...tally, faces };
+  },
+
+  // Um arquivo STL, OBJ ou 3MF antes de entrar no modelo
+  async openMesh({ buffer, kind }) {
+    return triangles.open(buffer, kind);
+  },
+
   async mesh({ feature, meshes }) {
     lost = 0;
+    if (triangles.isMesh(feature, meshes)) return triangles.display(feature, meshes);
     const shape = await build(feature, meshes);
     try {
       step("draw");
       const mesh = shape.mesh({ tolerance: 0.05, angularTolerance: 0.2 });
-      // Peça importada tem uma aresta por triângulo: desenhar todas esconderia a forma
-      // STL é só triângulo; STEP tem faces e arestas de verdade
-      const imported = feature.type === "mesh" && !isStep(meshes[feature.params.mesh]);
-      const edges = imported ? { lines: [] } : withoutSeams(shape, shape.meshEdges({ tolerance: 0.05, angularTolerance: 0.2 }));
+      const edges = withoutSeams(shape, shape.meshEdges({ tolerance: 0.05, angularTolerance: 0.2 }));
       const lines = edges.lines;
       // Esticada e com faces demais: saiu em triângulos
       const facets = isStretched(feature) && mesh.faceGroups.length > 150 ? creased(mesh) : null;
@@ -1199,11 +1200,12 @@ const handlers = {
         triangles: Uint32Array.from(facets ? facets.vertices.slice(0, facets.vertices.length / 3).map((_, i) => i) : mesh.triangles),
         edges: Float32Array.from(facets?.lines || lines),
         faceGroups: mesh.faceGroups,
-        edgeGroups: facets ? Array.from({ length: facets.lines.length / 6 }, (_, i) => ({ start: i * 2, count: 2, edgeId: i })) : imported ? [] : edges.edgeGroups,
-        imported,
+        edgeGroups: facets ? Array.from({ length: facets.lines.length / 6 }, (_, i) => ({ start: i * 2, count: 2, edgeId: i })) : edges.edgeGroups,
+        imported: false,
         lost,
         // Superfície que fechou um volume vira sólido
         solid: feature.type === "surface" ? surfaces.isClosed(shape) : undefined,
+        faces: feature.type === "meshsolid" ? triangles.facesOf(feature, meshes) : undefined,
       };
     } finally {
       shape.delete();
@@ -1270,7 +1272,7 @@ const handlers = {
     }
   },
 
-  // Tamanho de um STL antes de entrar no modelo (também confere se o arquivo abre)
+  // Tamanho de um STEP antes de entrar no modelo (também confere se o arquivo abre)
   async bounds({ buffer }) {
     const shape = await imported(buffer);
     try {
@@ -1283,16 +1285,41 @@ const handlers = {
 
   // Volume (mm³), área (mm²) e centro de massa, nas coordenadas da própria peça
   async mass({ feature, meshes }) {
+    if (triangles.isMesh(feature, meshes)) return triangles.mass(feature, meshes);
     const shape = await build(feature, meshes);
     try {
       // Peça esticada: a integração comum erra nas superfícies refeitas
       if (isStretched(feature)) return { volume: volumeOf(shape), area: rc.measureArea(shape), center: meshCenter(shape) };
       const solid = rc.measureShapeVolumeProperties(shape);
-      const sign = solid.volume < 0 ? -1 : 1; // STL com as faces viradas
+      const sign = solid.volume < 0 ? -1 : 1; // sólido importado com as faces viradas
       return { volume: solid.volume * sign, area: rc.measureArea(shape), center: solid.centerOfMass };
     } finally {
       shape.delete();
     }
+  },
+
+  // Peças que ocupam o mesmo lugar: pares, volume comum (mm³) e a forma dele
+  async interference({ features, meshes }) {
+    const items = [], out = [], failed = [];
+    for (const f of features) {
+      const shape = await placed(f, meshes), [min, max] = shape.boundingBox.bounds;
+      items.push({ f, shape, min, max });
+    }
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if ([0, 1, 2].some((k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) < 1e-3)) continue;
+      try {
+        const mesh = triangles.isMesh(a.f, meshes) || triangles.isMesh(b.f, meshes);
+        const common = mesh ? await build({ type: "group", params: { op: "intersect", k: 1 }, children: [a.f, b.f] }, meshes) : a.shape.clone().intersect(b.shape.clone());
+        const volume = solidsOf(common).length ? Math.abs(volumeOf(common)) : 0;
+        // Encostar deixa no máximo uma casquinha de arredondamento
+        if (volume > 1e-3) out.push({ a: a.f.id, b: b.f.id, ...shown({ shape: common, volume, center: common.boundingBox.center }) });
+      } catch (e) {
+        if (!/vazi|empty|null/i.test(e.message || "")) failed.push([a.f.id, b.f.id]);
+      }
+    }
+    items.forEach(({ shape }) => shape.delete());
+    return { list: out.sort((p, q) => q.volume - p.volume), failed };
   },
 
   // Vistas do desenho técnico: cada direção vira linhas visíveis e ocultas no plano da folha

@@ -10,11 +10,12 @@ window.Model3DStudio = {
     coil: { label: "Mola", params: { r: 10, pitch: 5, turns: 6, wire: 2, taper: 0, section: "circle" } },
   },
   PARAM_LABELS: {
+    length: "Comprimento",
     d: "Distância", t: "Espessura", m: "Rosca M", depth: "Profundidade",
     x: "Largura X", y: "Profund. Y", z: "Altura Z", r: "Raio", h: "Altura",
     r1: "Raio da base", r2: "Raio do topo", tube: "Raio do tubo",
     pitch: "Passo", turns: "Voltas", wire: "Seção (Ø)", taper: "Inclinação (°)", wall: "Parede",
-    distance: "Distância", tolerance: "Folga",
+    distance: "Distância", tolerance: "Folga", gap: "Unir até", keep: "Manter (%)", limit: "Desvio até", edge: "Aresta", sharp: "Cantos (°)",
     nx: "Qtd. X", dx: "Passo X", ny: "Qtd. Y", dy: "Passo Y", nz: "Qtd. Z", dz: "Passo Z", count: "Quantidade", offset: "Deslocar",
   },
 
@@ -546,7 +547,7 @@ window.Model3DStudio = {
         p.loops = p.loops.map((l) => l.type === "ellipse" ? stretchEllipse(l, changed, changed) : l.type === "rect" ? { type: "rect", x: all(l.x), y: all(l.y), w: all(l.w), h: all(l.h) }
           : l.type === "circle" ? { type: "circle", cx: all(l.cx), cy: all(l.cy), r: all(l.r) }
           : { type: "path", start: l.start.map(all), segments: l.segments.map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, k === "ctrl" || k === "rho" ? v : k === "pts" ? v.map((q) => q.map(all)) : v.map(all)]))) });
-      } else if (f.children || ["mesh", "sweep", "loft", "pipe", "coil"].includes(f.type)) { p.k = Math.max(0.01, Math.round((p.k || 1) * changed * 1000) / 1000); }
+      } else if (f.children || ["mesh", "sweep", "loft", "pipe", "coil", "standard"].includes(f.type)) { p.k = Math.max(0.01, Math.round((p.k || 1) * changed * 1000) / 1000); }
       else if (f.type === "box") { p.x = fix(p.x * sx); p.y = fix(p.y * sy); p.z = fix(p.z * sz); }
       else if (f.type === "cylinder") { p.r = fix(p.r * radial); p.h = fix(p.h * sz); }
       else if (f.type === "cone") { p.r1 = fix(p.r1 * radial); if (p.r2) p.r2 = fix(p.r2 * radial); p.h = fix(p.h * sz); }
@@ -615,10 +616,13 @@ window.Model3DStudio = {
             <span>Centralizar</span>
           </div>
           <div class="m3d-ribbon-group">
+            <div class="m3d-ribbon-row">
             <button type="button" class="m3d-btn m3d-tool" data-act="ribbon-params" title="Parâmetros: medidas com nome, usadas nas cotas" aria-label="Parâmetros"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.500 5c-3-1-4 1-4.400 3.400l-1.300 9c-.400 2-1.400 2.600-2.800 2.100M5.500 10.500h6M13 12l7 8M20 12l-7 8"/></svg></button>
             <button type="button" class="m3d-btn m3d-tool" data-act="ribbon-configs" title="Configurações: variações da mesma peça" aria-label="Configurações da peça"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 10h18M3 15h18M10 5v14"/></svg></button>
+            </div>
             <span>Parâmetros</span>
           </div>
+          ${this.ribbonTools()}
         </div>
         <div class="m3d-body">
           <aside class="m3d-side m3d-tree" aria-label="Peças"></aside>
@@ -655,8 +659,11 @@ window.Model3DStudio = {
     if (!this.startRevolve) await loadScriptOnce("./js/model3d/revolve.js");
     if (!this.startOperation) await loadScriptOnce("./js/model3d/solids.js");
     if (!this.previewModify) await loadScriptOnce("./js/model3d/modify.js");
+    if (!this.isFacets) await loadScriptOnce("./js/model3d/mesh-ops.js");
     if (!this.placeConstruction) await loadScriptOnce("./js/model3d/construct.js");
     if (!this.openConfigs) await loadScriptOnce("./js/model3d/configs.js");
+    if (!window.StandardParts) await loadScriptOnce("./js/model3d/standard-data.js");
+    if (!this.openTool) await loadScriptOnce("./js/model3d/assembly.js");
     if (!this.isSurface) await loadScriptOnce("./js/model3d/surface.js");
     if (!window.SubD) await loadScriptOnce("./js/model3d/subd.js");
     if (!this.editForm) await loadScriptOnce("./js/model3d/forms.js");
@@ -687,7 +694,7 @@ window.Model3DStudio = {
     if (!this.view) {
       this._viewPromise ||= import("./model3d/viewport.js").then((m) =>
         m.createViewport({
-        onPick: (id, additive, hit) => this.pick(id, additive, hit), onTransform: (id, t) => this.applyTransform(id, t),
+        onPick: (id, additive, hit) => (this.toolPanel?.def.pick ? this.toolPanel.def.pick.call(this, id, additive, hit) : this.pick(id, additive, hit)), onTransform: (id, t) => this.applyTransform(id, t),
         // Sobre uma peça: o que fazer com ela. No vazio, sem seleção: criar uma forma
         onRuler: (origin) => this.placeRuler(origin),
         onRulerMenu: (x, y) => this.openRulerMenu(x, y),
@@ -781,6 +788,7 @@ window.Model3DStudio = {
       else if (d.act === "ribbon-center") { if (!this.sketch && !this.tool) this.centerParts(e.shiftKey); else showToast("Termine o que está fazendo para centralizar as peças.", "info"); }
       else if (d.act === "ribbon-params") { this.paramsFrom = b; this.toggleParameters(); }
       else if (d.act === "ribbon-configs") this.openConfigs();
+      else if (d.tool) this.runRibbonTool(d.tool);
       else if (d.act === "collab") window.Collab3D.toggle();
       else if (d.act === "files") window.Model3DFiles.toggle();
       else if (d.act === "duplicate") this.duplicateSelected();
@@ -841,7 +849,7 @@ window.Model3DStudio = {
       ["sketch", "Desenhar esboço", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"],
       ["form", "Forma livre", this.SOLID_ICONS.form],
       ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct],
-      ["import", "Importar STL ou STEP", "M12 4v11M7.5 11L12 15.5 16.5 11M4 17v3h16v-3"],
+      ["import", "Importar (STL, OBJ, 3MF, STEP)", "M12 4v11M7.5 11L12 15.5 16.5 11M4 17v3h16v-3"],
       ...(this.otherModels?.().length ? [["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]] : [])],
       (type) => (type === "form" ? this.openFormMenu(x, y, () => this.openShapeMenu(x, y)) : type === "construct" ? this.openConstructMenu(x, y, null, () => this.openShapeMenu(x, y)) : type === "component" ? this.openComponentMenu(x, y) : type === "sketch" ? this.startSketch() : type === "import" ? this.importSTL() : this.addShape(type)), undefined, false, "main");
   },
@@ -1314,6 +1322,25 @@ window.Model3DStudio = {
     this.renderVersions?.();
     this.renderConfigs?.();
     this.syncImages?.();
+    this.toolRefreshed?.();
+  },
+
+  // Botões da faixa Ferramentas que abrem janelas: [nome do grupo, [[id, título, ícone, função], …]]
+  RIBBON_TOOLS: [
+    ["Montagem", [
+      ["relations", "Relações: grupos rígidos, vínculos entre movimentos e contato", "M7 7m-3.500 0a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M17 17m-3.500 0a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M9.500 9.500l5 5", "openRelations"],
+      ["interference", "Interferência: peças que ocupam o mesmo lugar", "M9 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M15 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0", "openInterference"],
+      ["bom", "Lista de materiais", "M4 5h16v14H4zM4 10h16M4 14.500h16M9 5v14", "openBOM"],
+      ["explode", "Vista explodida", "M9 9h6v6H9zM12 6V2M12 22v-4M6 12H2M22 12h-4M10.500 3.500L12 2l1.500 1.500M10.500 20.500L12 22l1.500-1.500", "openExplode"],
+      ["standard", "Peças padrão: parafusos, porcas, arruelas, pinos e rolamentos", "M8 3h8v5H8zM10 8v13h4V8M10 11.500l4-1.500M10 15l4-1.500M10 18.500l4-1.500", "openStandard"],
+    ]],
+  ],
+  ribbonTools() {
+    return this.RIBBON_TOOLS.map(([name, tools]) => `<div class="m3d-ribbon-group"><div class="m3d-ribbon-row">${tools.map(([id, title, icon]) => `<button type="button" class="m3d-btn m3d-tool" data-tool="${id}" title="${title}" aria-label="${title.split(":")[0]}"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg></button>`).join("")}</div><span>${name}</span></div>`).join("");
+  },
+  runRibbonTool(id) {
+    if (this.sketch || this.tool || this.operating) return showToast("Termine o que está fazendo antes de abrir essa janela.", "info");
+    this[this.RIBBON_TOOLS.flatMap(([, tools]) => tools).find((t) => t[0] === id)[3]]();
   },
 
   // Anima só o que foi criado ou excluído: abrir outro modelo ou trocar peças por outra (agrupar, restaurar) não conta

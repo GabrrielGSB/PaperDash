@@ -358,6 +358,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   el.appendChild(createViewCube(camera, controls));
 
   const meshes = new Map();
+  const overlays = new Map(); // linhas avulsas por cima da cena
   let snapStep = 1;
 
   // Posição, rotação e espelho de uma peça como matriz
@@ -740,6 +741,21 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         mesh.material.dispose();
         mesh.material = mesh.userData.plain;
         mesh.userData.plain = null;
+      }
+      render();
+    },
+
+    // Segmentos por cima da cena, dois pontos por vez; cada `key` guarda os seus (null apaga)
+    setLines(key, points, color = 0xfb923c, dashed = false) {
+      const old = overlays.get(key);
+      if (old) { scene.remove(old); old.geometry.dispose(); old.material.dispose(); overlays.delete(key); }
+      if (points?.length) {
+        const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(...p))),
+          dashed ? new THREE.LineDashedMaterial({ color, dashSize: 2, gapSize: 1.5 }) : new THREE.LineBasicMaterial({ color, depthTest: false }));
+        if (dashed) line.computeLineDistances();
+        line.renderOrder = 10;
+        overlays.set(key, line);
+        scene.add(line);
       }
       render();
     },
@@ -1192,6 +1208,11 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         .multiply(matrixOf(feature));
       return fromMatrix(world);
     },
+
+    // Malha da peça na cena, nas coordenadas dela (contato, distância e análises)
+    geometryOf(id) { return meshes.get(id)?.geometry || null; },
+    // Veio do motor como triângulos soltos, sem faces e arestas de verdade?
+    isImported(id) { return !!meshes.get(id)?.userData.imported; },
 
     setGeometry(id, data) {
       let mesh = meshes.get(id);

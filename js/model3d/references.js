@@ -89,7 +89,9 @@
         || (key === "angle" && ["draft", "pattern"].includes(f.type)) || /^d[xyz]$/.test(key);
       if (signed) return value || f.params[key];
       if (key === "t" && f.type === "thicken") return value || f.params.t;
-      if (key === "wall") return Math.max(0, value);
+      if (["wall", "gap", "limit"].includes(key)) return Math.max(0, value);
+      if (key === "keep") return Math.min(100, Math.max(0.1, value));
+      if (key === "sharp") return Math.min(180, Math.max(0, value));
       if (key === "taper") return Math.min(60, Math.max(-60, value));
       if (key === "r2") return Math.max(0, value);
       if (key === "angle") return Math.min(360, Math.max(1, value));

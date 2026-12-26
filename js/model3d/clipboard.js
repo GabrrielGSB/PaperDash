@@ -14,7 +14,9 @@ function copyParts() {
   const parts = s.model.features.filter((f) => s.selection.includes(f.id));
   if (!parts.length) return null;
   const ids = new Set(parts.map((f) => f.id));
-  const joints = (s.model.joints || []).filter((j) => ids.has(j.parent) && ids.has(j.child));
+  // Vão junto as juntas, os grupos e os contatos só entre as copiadas, e os vínculos entre essas juntas
+  const all = s.model.joints || [], inside = all.filter((j) => (j.parts ? j.parts.every((p) => ids.has(p.id || p)) : ids.has(j.parent) && ids.has(j.child)));
+  const kept = new Set(inside.map((j) => j.id)), joints = [...inside, ...all.filter((j) => j.type === "link" && kept.has(j.from.joint) && kept.has(j.to.joint))];
   return { parts: clone(parts), joints: clone(joints) };
 }
 
@@ -31,7 +33,11 @@ function pasteParts() {
     f.position = [f.position[0] + shift, f.position[1] - shift, f.position[2]].map((v) => Math.round(v * 1000) / 1000);
     return f;
   });
-  const joints = clone(held.joints).map((j) => ({ ...j, id: s.uid("j"), parent: renamed.get(j.parent), child: renamed.get(j.child) }));
+  const fresh = new Map(held.joints.map((j) => [j.id, s.uid("j")])), end = (e) => ({ ...e, joint: fresh.get(e.joint) });
+  const joints = clone(held.joints).map((j) => ({
+    ...j, id: fresh.get(j.id),
+    ...(j.parts ? { parts: j.parts.map((p) => (p.id ? { ...p, id: renamed.get(p.id) } : renamed.get(p))) } : j.type === "link" ? { from: end(j.from), to: end(j.to) } : { parent: renamed.get(j.parent), child: renamed.get(j.child) }),
+  }));
   s.childPath = null;
   s.selection = copies.map((f) => f.id);
   s.change((list) => {

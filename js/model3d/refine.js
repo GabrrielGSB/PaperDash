@@ -66,7 +66,7 @@
       if (!f || this.selection.includes(f.id) || this.isFreeForm?.(f)) return false;
       if (this.selection.length) this.select(null);
       const face = found.kind === "face";
-      const exact = f.type !== "mesh" || f.params.format === "step";
+      const exact = !this.isFacets(f);
       const sheet = this.isSurface(f); // superfície aberta: sem acabamentos de sólido
       const existing = this.findMeasure(f.id, found);
       const items = [
@@ -198,6 +198,7 @@
 
     openRefineKinds(id, x, y) {
       const f = this.model.features.find((i) => i.id === id);
+      if (this.isFacets(f)) return this.openMeshMenu(id, x, y);
       const sheet = this.isSurface(f);
       const items = sheet ? [["trim", "Aparar superfície", this.SOLID_ICONS.trim]] : Object.entries(KINDS).map(([kind, k]) => [kind, k.label, k.icon]);
       if (!sheet) items.push(["splitbody", "Dividir corpo", this.SOLID_ICONS.splitbody], ...(f?.children?.length ? [["patternfeature", "Repetir recurso", this.SOLID_ICONS.patternfeature]] : []));
@@ -213,7 +214,7 @@
       const f = this.model.features.find((i) => i.id === id);
       if (!f) return;
       if (this.holing.has(id)) return showToast("Espere o furo desta peça terminar.", "info");
-      if (f.type === "mesh" && f.params.format !== "step") return showToast("Peças de STL são só triângulos: os acabamentos precisam de uma forma exata (STEP ou criada aqui).", "info");
+      if (this.isFacets(f)) return showToast("Esta peça é só triângulos: use Modificar › Converter em sólido antes dos acabamentos.", "info");
       const hint = {
         fillet: "Clique em arestas, vértices ou faces · roda do mouse ou digite o valor · Enter aplica · Esc cancela",
         chamfer: "Clique em arestas, vértices ou faces · roda do mouse ou digite o valor · Enter aplica · Esc cancela",
@@ -717,7 +718,7 @@
 
     canHole(id) {
       const f = this.model.features.find((i) => i.id === id);
-      return !!f && !this.isFlat(f) && (f.type !== "mesh" || f.params.format === "step") && !this.holing.has(id);
+      return !!f && !this.isFlat(f) && !this.isFacets(f) && !this.holing.has(id);
     },
 
     // A ferramenta de furo passa para outra peça (os furos marcados nas anteriores continuam guardados)

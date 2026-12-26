@@ -72,6 +72,7 @@
     sweep: "M5 19c0-9 4-13 14-13M5 16a3 3 0 1 0 .01 0M19 3v6",
     loft: "M5 19h14M8 5h8M5 19L8 5M19 19L16 5M12 5v14",
     pipe: "M4 8h9a7 7 0 0 1 7 7v5M4 12h9a3 3 0 0 1 3 3v5M4 8v4M16 20h4",
+    standard: "M12 3l7 4v6l-7 4-7-4V7zM12 7a3 3 0 1 0 .01 0M12 17v4",
     coil: "M6 6c0 2 12 2 12 0s-12-2-12 0M6 11c0 3 12 3 12 0M6 16c0 3 12 3 12 0",
     rib: "M4 20h16M4 20V4M4 7l13 13",
     web: "M4 6h16v14H4zM4 13h16M12 6v14",
@@ -89,6 +90,11 @@
     pattern: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6",
     surface: "M3 17c4-8 8 4 12-4s5-5 6-6M3 21c4-8 8 4 12-4s5-5 6-6",
     mesh: "M4 20L12 4l8 16zM8 12h8",
+    meshrepair: "M4 20L12 4l8 16zM12 10v4M10 12h4",
+    meshreduce: "M3 19L12 4l9 15zM12 19l-4.500-7.500h9z",
+    meshremesh: "M4 19h16L12 5zM8 12h8M12 19l-4-7M12 19l4-7",
+    meshpart: "M3 18l5-11 4 11zM14 18l4-11 3 11zM12.500 4v3",
+    meshsolid: "M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9M4 16.500l8-4.500",
     form: "M4 15c0-6 3-10 8-10s8 4 8 10c-4 4-12 4-16 0zM4 15c4-3 12-3 16 0M12 5c-3 4-3 9 0 13",
     group: "M4 4h10v10H4zM10 10h10v10H10z",
     move: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
@@ -119,7 +125,10 @@
     const parts = ops.filter((op) => op.list === "features");
     const added = parts.filter((op) => op.add), removed = parts.filter((op) => op.remove), changed = parts.filter((op) => !op.add && !op.remove);
     const many = (list, name) => (list.length === 1 ? name(list[0]) : `${list.length} peças`);
-    if (!parts.length) return { label: ops.some((op) => op.add) ? "Criar junta" : ops.some((op) => op.remove) ? "Remover junta" : "Editar junta", kind: "joint" };
+    if (!parts.length) {
+      const kinds = { group: "grupo rígido", link: "vínculo", contact: "contato" }, op = ops[0], type = op.add?.type || before[op.list].find((i) => i.id === op.id)?.type;
+      return { label: `${op.add ? "Criar" : op.remove ? "Remover" : "Editar"} ${kinds[type] || "junta"}`, kind: "joint" };
+    }
     if (added.length) {
       const item = added[0].add;
       const kind = ICONS[item.type] ? item.type : item.children ? "group" : "edit";

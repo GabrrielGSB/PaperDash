@@ -153,7 +153,7 @@
       const common = [pick("translate", "Mover")];
       const color = ["color", "Cor", "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"];
       return {
-        main: [...this.shapeItems(), sketch, ["form", "Forma livre", this.SOLID_ICONS.form], ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct], pick("import", "Importar STL ou STEP"), ["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]],
+        main: [...this.shapeItems(), sketch, ["form", "Forma livre", this.SOLID_ICONS.form], ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct], pick("import", "Importar (STL, OBJ, 3MF, STEP)"), ["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]],
         sketch: this.SKETCH_TOOLS.filter(([id]) => onPage("sketch", id)),
         sketch2: [...this.SKETCH_TOOLS.filter(([id]) => onPage("sketch2", id)), ["cancel", "Cancelar o esboço", "M6 6l12 12M18 6L6 18"]],
         sketch3: this.SKETCH_TOOLS.filter(([id]) => onPage("sketch3", id)),

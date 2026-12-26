@@ -2,13 +2,13 @@
 
 Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em 25/12/2026.
 
-## Onde você está: 64%
+## Onde você está: 72%
 
-`█████████████░░░░░░░` **64% feito** · 36% faltando
+`██████████████░░░░░░` **72% feito** · 28% faltando
 
-`████████████████░░░░` **78%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
+`█████████████████░░░` **87%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
 
-183 funções listadas: ✅ 113 feitas · 🟡 7 parciais · ⬜ 63 por fazer.
+183 funções listadas: ✅ 130 feitas · 🟡 5 parciais · ⬜ 48 por fazer.
 
 **Como a conta é feita:** ✅ vale 1, 🟡 vale meio e ⬜ vale zero; todos os itens têm o mesmo peso. A porcentagem mede **quantidade de funções, não esforço**: simulação, CAM ou eletrônica custam muito mais que um polígono no esboço.
 
@@ -25,8 +25,8 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 | Geometria de construção e histórico | 8 | 0 | 0 | 100% |
 | Superfícies | 6 | 0 | 0 | 100% |
 | Formas livres (T-Spline) | 4 | 0 | 0 | 100% |
-| Malha | 1 | 1 | 5 | 21% |
-| Montagens | 3 | 1 | 10 | 25% |
+| Malha | 7 | 0 | 0 | 100% |
+| Montagens | 14 | 0 | 0 | 100% |
 | Desenho técnico | 5 | 2 | 8 | 40% |
 | Inspeção e análise | 3 | 0 | 5 | 38% |
 | Aparência, render e animação | 0 | 1 | 6 | 7% |
@@ -183,36 +183,36 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Subdividir, vincar e suavizar | Subdividir faces, inserir laço, vincar arestas e suavizar pontos; a superfície é de subdivisão (Catmull-Clark), sem as junções em T do T-Spline (ainda não testado no navegador) |
 | ✅ | Converter forma livre em sólido | Cada face da gaiola vira uma face B-spline; gaiola fechada dá sólido e aberta dá superfície; nos cantos onde não se encontram quatro faces a curva é aproximada (ainda não testado no navegador) |
 
-### Malha — 21%
+### Malha — 100%
 
 | | Função | Observação |
 |:-:|---|---|
 | ✅ | Importar STL |  |
-| 🟡 | Malha usada em operações booleanas | Vira sólido facetado; lento em malhas grandes |
-| ⬜ | Reparar malha |  |
-| ⬜ | Reduzir e refazer triângulos (remesh) |  |
-| ⬜ | Cortar e separar malha em partes |  |
-| ⬜ | Converter malha em sólido com faces reconhecidas |  |
-| ⬜ | Importar OBJ e 3MF como peça |  |
+| ✅ | Malha usada em operações booleanas | Malhas grandes são cortadas triângulo a triângulo; as pequenas viram sólido facetado |
+| ✅ | Reparar malha |  |
+| ✅ | Reduzir e refazer triângulos (remesh) |  |
+| ✅ | Cortar e separar malha em partes |  |
+| ✅ | Converter malha em sólido com faces reconhecidas |  |
+| ✅ | Importar OBJ e 3MF como peça |  |
 
-### Montagens — 25%
+### Montagens — 100%
 
 | | Função | Observação |
 |:-:|---|---|
 | ✅ | Juntas fixa, revolução, deslizante e cilíndrica |  |
 | ✅ | Limites de movimento |  |
 | ✅ | Animação das juntas |  |
-| 🟡 | Componentes | Inserção de outro modelo como cópia, sem vínculo |
-| ⬜ | Juntas pino-ranhura, planar e esférica |  |
-| ⬜ | Junta como construída (as-built) |  |
-| ⬜ | Grupo rígido |  |
-| ⬜ | Vínculo entre movimentos (engrenagens, fuso) |  |
-| ⬜ | Detecção de interferência |  |
-| ⬜ | Conjuntos de contato (colisão) |  |
-| ⬜ | Componentes vinculados a outro arquivo |  |
-| ⬜ | Lista de materiais (BOM) |  |
-| ⬜ | Vista explodida |  |
-| ⬜ | Biblioteca de peças padrão (parafusos, porcas, rolamentos) |  |
+| ✅ | Componentes | Cópia ou inserção vinculada a outro modelo |
+| ✅ | Juntas pino-ranhura, planar e esférica |  |
+| ✅ | Junta como construída (as-built) |  |
+| ✅ | Grupo rígido |  |
+| ✅ | Vínculo entre movimentos (engrenagens, fuso) |  |
+| ✅ | Detecção de interferência |  |
+| ✅ | Conjuntos de contato (colisão) |  |
+| ✅ | Componentes vinculados a outro arquivo |  |
+| ✅ | Lista de materiais (BOM) | Com CSV |
+| ✅ | Vista explodida |  |
+| ✅ | Biblioteca de peças padrão (parafusos, porcas, rolamentos) |  |
 
 ### Desenho técnico — 40%
 

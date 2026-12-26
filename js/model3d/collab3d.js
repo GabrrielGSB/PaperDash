@@ -5,7 +5,7 @@
   "use strict";
 
   const COLS = ["parts", "joints", "meta"];
-  const META = ["name", "material", "density", "drawing", "measures"];
+  const META = ["name", "material", "density", "drawing", "measures", "bom", "explode"];
   const TICK_MS = 250;
   const ROOM_PORT = 8124;
   const guestCode = new URLSearchParams(location.search).get("room3d");
