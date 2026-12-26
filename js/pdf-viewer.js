@@ -566,9 +566,9 @@ const PDFViewer = {
     }
 
     let nextHover = null;
-    if (dist < 30) {
+    if (dist < 46) {
       nextHover = "hub";
-    } else if (dist >= 34 && dist <= 135) {
+    } else if (dist <= 135) {
       const items = this.getContextMenuItems();
       const angle = Math.atan2(dy, dx);
       let best = null;

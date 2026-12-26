@@ -80,23 +80,6 @@
               class="hidden w-full px-2 py-1 mt-0.5 rounded-lg border border-brand-500 bg-white dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
         </div>
-
-        <!-- Barra de Progresso de Leitura -->
-        <div class="flex items-center justify-between gap-4 text-xs">
-          <div class="flex items-center gap-2 flex-1 max-w-md">
-            <span class="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">Progresso:</span>
-            <div class="relative flex-1 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-              <div id="reading-progress-lead"
-                class="absolute inset-y-0 left-0 bg-indigo-300 dark:bg-brand-200/80 rounded-full" style="width: 0%">
-              </div>
-              <div id="reading-progress-bar"
-                class="absolute inset-y-0 left-0 bg-brand-600 dark:bg-brand-500 rounded-full" style="width: 0%">
-              </div>
-            </div>
-            <span id="reading-progress-text" class="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">0%
-              (0/0)</span>
-          </div>
-        </div>
       </div>
 
       <!-- Direita (centralizada verticalmente): Ações Rápidas -->
@@ -196,6 +179,17 @@
               d="M8.8 14H21l-3 5.25H6L8.8 14z" />
             <path class="gdrive-outline" stroke-linecap="round" stroke-linejoin="round"
               d="M9 3.5h6l6 10.5-3 5.25H6L3 14 9 3.5zM8.8 14H21M15 14L9 3.5M12 8.75L6 19.25" />
+          </svg>
+        </button>
+
+        <button id="header-theme-btn" data-header-action-id="theme" onclick="toggleTheme()"
+          title="Alternar tema claro/escuro" aria-label="Alternar tema" data-active="false" class="nav-icon-3d header-action-3d">
+          <svg class="w-4 h-4 pd-theme-sun" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.18" />
+            <path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707" />
+          </svg>
+          <svg class="w-4 h-4 pd-theme-moon" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+            <path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" fill="currentColor" fill-opacity="0.18" />
           </svg>
         </button>
 
@@ -664,7 +658,7 @@
 
       <div class="p-5 space-y-4 overflow-y-auto flex-1">
         <div class="space-y-2.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Tema da página</div>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Menu superior</div>
           <div id="app-theme-options" class="space-y-2.5"></div>
         </div>
         <button type="button" class="storage-btn storage-wide" onclick="closeModal('app-settings-modal'); switchTab('storage', true)">Armazenamento e módulos →</button>
@@ -1781,6 +1775,7 @@
   <script defer src="./js/tutorial-data.js"></script>
   <script defer src="./js/module-manifest.js"></script>
   <script defer src="./js/app.js"></script>
+  <script defer src="./js/header-help.js"></script>
   <script defer src="./js/library-explorer.js"></script>
   <script defer src="./js/typing-rise.js"></script>
   <script defer src="./js/study-modules.js"></script>

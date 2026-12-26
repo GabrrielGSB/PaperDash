@@ -763,6 +763,7 @@ function isHeaderActionEnabled(key) {
 
 // Botões do menu superior que só precisam aparecer ou sumir.
 const HEADER_HIDEABLE = [
+  { key: "themebtn", btnId: "header-theme-btn", label: "Botão de tema", icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>' },
   { key: "gdrive", btnId: "header-gdrive-btn", label: "Backup em pasta", icon: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17v-6M9.500 13.500L12 11l2.500 2.500"/>' },
   { key: "backup", btnId: "backup-btn", label: "Exportar backup", icon: '<path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>' },
   { key: "import", btnId: "header-import-btn", label: "Importar ou mesclar JSON", icon: '<path d="M12 5v14m7-7H5"/>' },
@@ -2625,13 +2626,6 @@ function toggleMobileMoreSheet(force) {
 }
 
 function setProgressVisuals(leadPct, darkPct, displayPct, understood, total) {
-  const leadEl = document.getElementById("reading-progress-lead");
-  const barEl = document.getElementById("reading-progress-bar");
-  const textEl = document.getElementById("reading-progress-text");
-  if (leadEl) leadEl.style.width = `${leadPct.toFixed(2)}%`;
-  if (barEl) barEl.style.width = `${darkPct.toFixed(2)}%`;
-  if (textEl) textEl.textContent = `${Math.round(displayPct)}% (${understood}/${total})`;
-
   const secLead = document.getElementById("sections-progress-lead");
   const secBar = document.getElementById("sections-progress-bar");
   const secText = document.getElementById("sections-progress-text");
@@ -4562,21 +4556,12 @@ function renderAppSettingsOptions() {
   // o cartão é redesenhado a cada ajuste: a lista precisa receber o visual do app de novo
   queueMicrotask(() => PDSelect.init(document.getElementById("app-settings-modal")));
 
-  const isDark = getCurrentTheme() === "dark";
-  const iconPath = isDark
-    ? `<path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>`
-    : `<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>`;
-
   const showStopwatch = isStopwatchEnabled();
   const showHeaderMusic = isHeaderActionEnabled("music");
   const showHeaderPdf = isHeaderActionEnabled("pdf");
   const svg = (d) => `<svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">${d}</svg>`;
-  const themeIcons =
-    `<span class="pd-tog-off">${svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707"/>')}</span>` +
-    `<span class="pd-tog-on">${svg('<path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>')}</span>`;
   container.innerHTML = `
     <div class="pd-tog-row">
-      ${settingToggle("theme", isDark, `Tema: ${isDark ? "escuro" : "claro"}`, "toggleTheme()", themeIcons, "pd-tog-theme")}
       ${settingToggle("stopwatch", showStopwatch, `Cronômetro: ${showStopwatch ? "visível" : "oculto"}`, "toggleStopwatchVisibility()",
         svg('<path d="M10 2h4M12 2v3m0 4v4l2.5 2.5M19.5 6.5l-1.5 1.5"/><circle cx="12" cy="13" r="8"/>'))}
       ${settingToggle("music", showHeaderMusic, `Player de música: ${showHeaderMusic ? "visível" : "oculto"}`, "toggleHeaderActionVisibility('music')",
@@ -4588,6 +4573,11 @@ function renderAppSettingsOptions() {
         return settingToggle(a.key, on, `${a.label}: ${on ? "visível" : "oculto"}`, `toggleHeaderActionVisibility('${a.key}')`, svg(a.icon));
       }).join("")}
     </div>
+    ${window.HeaderHelp ? `
+    <button type="button" role="switch" aria-checked="${HeaderHelp.enabled()}" onclick="HeaderHelp.toggle(); renderAppSettingsOptions()" class="opt-toggle">
+      <b>Ajuda dos botões</b>
+      <span>Botão direito num botão do topo explica para que ele serve.</span>
+    </button>` : ""}
   `;
 
   const stopwatchContainer = document.getElementById("app-stopwatch-options");

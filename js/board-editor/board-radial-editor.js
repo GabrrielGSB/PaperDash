@@ -92,7 +92,7 @@
 
     open(adapter) {
       if (!adapter || typeof adapter.loadConfig !== "function" || typeof adapter.saveConfig !== "function") return;
-      this.close();
+      this.close(true);
       this._adapter = adapter;
 
       const saved = adapter.loadConfig() || { sections: {} };
@@ -160,13 +160,42 @@
       document.body.appendChild(backdrop);
 
       this.render();
+      if (adapter.origin) this._animateWindow(backdrop, adapter.origin, false);
     },
 
-    close() {
+    // A janela cresce a partir do botão que a abriu (`origin`) e, ao fechar, volta para ele
+    _animateWindow(backdrop, origin, closing) {
+      const win = backdrop.querySelector(".radial-ed-win");
+      if (!win || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+      const box = win.getBoundingClientRect();
+      const dx = origin.x + origin.width / 2 - (box.x + box.width / 2);
+      const dy = origin.y + origin.height / 2 - (box.y + box.height / 2);
+      const small = { transform: `translate(${dx}px, ${dy}px) scale(${origin.width / box.width}, ${origin.height / box.height})`, opacity: 0 };
+      const full = { transform: "none", opacity: 1 };
+      const clear = { backgroundColor: "transparent", backdropFilter: "blur(0px)" };
+      const timing = { duration: closing ? 380 : 500, easing: closing ? "cubic-bezier(0.5, 0, 0.75, 0)" : "cubic-bezier(0.22, 1, 0.36, 1)", fill: closing ? "forwards" : "none" };
+      backdrop.animate(closing ? [{}, clear] : [clear, {}], timing);
+      return win.animate(closing ? [full, small] : [small, full], timing);
+    },
+
+    // silent: fecha na hora, sem voltar para o menu que a abriu
+    close(silent) {
+      PDSelect.close();
       this._stopCapture();
       document.getElementById("board-radial-editor-item-ctx")?.remove();
       document.getElementById("board-radial-editor-ghost")?.remove();
-      document.getElementById("board-radial-editor-backdrop")?.remove();
+      const backdrop = document.getElementById("board-radial-editor-backdrop");
+      const { origin, onClosed } = this._adapter || {};
+      if (backdrop && origin && silent !== true) {
+        // Sai do caminho (sem ids nem cliques) enquanto a animação termina
+        backdrop.removeAttribute("id");
+        backdrop.querySelector(".radial-ed-win")?.removeAttribute("id");
+        backdrop.style.pointerEvents = "none";
+        const done = () => { backdrop.remove(); onClosed?.(); };
+        const animation = this._animateWindow(backdrop, origin, true);
+        if (animation) animation.onfinish = done;
+        else done();
+      } else backdrop?.remove();
       this._adapter = null;
       this._draft = null;
       this._state = null;
@@ -417,6 +446,7 @@
       const activeMeta = this._getEditablePages().find(p => p.id === st.activeSection);
       const sectionTitle = activeMeta?.label || secDraft?.label || st.activeSection;
 
+      PDSelect.close(); // a lista aberta ficaria presa a um botão que vai ser refeito
       win.innerHTML = `
         ${handles}
         <div class="radial-ed-shell">
@@ -440,29 +470,21 @@
                   : `<span class="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">${esc(sectionTitle)}</span>`}
                 <span class="radial-ed-count-badge">${Math.min(secDraft.items.length, secDraft.maxItems)} / ${secDraft.maxItems}</span>
               </div>
+            </div>
 
-              <div class="relative flex items-center gap-1.5 shrink-0">
+            <div class="radial-ed-cfg-anchor">
                 <button type="button"
                   onclick="RadialMenuEditor.toggleConfigPopover(event)"
                   title="Configurações do menu circular"
                   aria-label="Configurações do menu circular"
                   data-active="${st.cfgOpen ? "true" : "false"}"
-                  class="radial-ed-icon-btn">
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  class="radial-ed-cfg-btn">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                   </svg>
                 </button>
 
-                <button type="button"
-                  onclick="RadialMenuEditor.close()"
-                  title="Sair sem salvar"
-                  aria-label="Sair"
-                  class="radial-ed-close-btn">
-                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-                  </svg>
-                </button>
 
                 ${st.cfgOpen ? `
                   <div id="board-radial-editor-cfg-menu" class="radial-ed-cfg-popover" onpointerdown="event.stopPropagation()">
@@ -480,8 +502,17 @@
                     </div>
                   </div>
                 ` : ""}
-              </div>
             </div>
+
+            <button type="button"
+              onclick="RadialMenuEditor.close()"
+              title="Sair sem salvar"
+              aria-label="Sair"
+              class="radial-ed-close-btn">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
 
             <div class="radial-ed-stage">
               <div class="radial-ed-stage-frame">
@@ -491,12 +522,13 @@
 
             <button type="button"
               onclick="RadialMenuEditor.save()"
-              class="radial-ed-save-btn">
-              SALVAR
+              class="radial-ed-save-btn" title="Salvar" aria-label="Salvar">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
             </button>
           </section>
         </div>
       `;
+      initCustomSelects(win); // o mesmo drop-down dos outros módulos
 
       if (st.animateSubmenu) {
         st.animateSubmenu = false;
@@ -707,7 +739,7 @@
         st.sidebarW = clamped.sidebarW;
         win.style.width = `${st.winW}px`;
         win.style.height = `${st.winH}px`;
-        if (side) side.style.width = `${st.sidebarW}px`;
+        if (side) this._setSidebarWidth(side, st.sidebarW);
       };
 
       const onEnd = () => {
@@ -719,6 +751,25 @@
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onEnd);
       window.addEventListener("pointercancel", onEnd);
+    },
+
+    // Muda a largura da barra; se as colunas mudarem, os ícones deslizam até o novo lugar
+    _setSidebarWidth(side, width) {
+      const grid = side.querySelector(".radial-ed-side-grid");
+      const pills = [...side.querySelectorAll(".radial-ed-pill")];
+      const columns = () => (grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0);
+      const before = columns();
+      const from = pills.map((p) => p.getBoundingClientRect());
+      side.style.width = `${width}px`;
+      if (columns() === before || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      pills.forEach((pill, i) => {
+        pill.getAnimations().forEach((a) => a.id === "redistribute" && a.cancel());
+        const to = pill.getBoundingClientRect();
+        const dx = from[i].x - to.x, dy = from[i].y - to.y;
+        if (!dx && !dy) return;
+        pill.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+          { id: "redistribute", duration: 600, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      });
     },
 
     startSidebarResize(e) {
@@ -735,7 +786,7 @@
       const onMove = (ev) => {
         const clamped = this._clampDimensions(st.winW, st.winH, origSide + (ev.clientX - startX));
         st.sidebarW = clamped.sidebarW;
-        side.style.width = `${st.sidebarW}px`;
+        this._setSidebarWidth(side, st.sidebarW);
       };
 
       const onEnd = () => {
@@ -751,7 +802,7 @@
 
     // -------------------- DRAG & DROP + CLIQUE + MENU CONTEXTO --------------------
 
-    _spawnGhost(itemObj, clientX, clientY) {
+    _spawnGhost(itemObj, clientX, clientY, scale) {
       document.getElementById("board-radial-editor-ghost")?.remove();
       const ghost = document.createElement("div");
       ghost.id = "board-radial-editor-ghost";
@@ -761,6 +812,8 @@
       const sec = this._draft?.sections?.[this._state?.activeSection];
       const count = sec ? Math.min(sec.maxItems, sec.items.length + (sec.items.includes(itemObj.id) ? 0 : 1)) : 8;
       ghost.dataset.half = Math.PI / Math.max(3, count);
+      // Já nasce no tamanho certo: aplicado depois de entrar na tela, ele apareceria grande e encolheria
+      if (scale) ghost.style.transform = `scale(${scale})`;
       document.body.appendChild(ghost);
       this._moveGhost(ghost, clientX, clientY);
       return ghost;
@@ -859,75 +912,8 @@
       const buttons = [...ring.querySelectorAll("[data-ed-ring-idx]")];
       const source = buttons.find((b) => b.dataset.edRingId === itemObj.id);
       const full = !source && buttons.length >= sec.maxItems;
-      const slice = () => svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path"));
-      const place = (el, angle, half) => ({ el, path: slice(), angle, half, to: angle, toHalf: half });
-      const others = buttons.filter((b) => b !== source).map((b) => place(b,
-        Math.atan2(parseFloat(b.style.getPropertyValue("--ry")), parseFloat(b.style.getPropertyValue("--rx"))),
-        Math.min(Math.PI / buttons.length, Math.PI * 0.45)));
-      if (source) source.style.display = "none";
-
-      // O lugar de destino: o próprio ícone, apagado, no setor tracejado
-      const ghost = document.createElement("div");
-      ghost.className = "pdf-radial-item radial-ed-ring-item radial-ed-preview";
-      ghost.innerHTML = this._renderItemInner(itemObj);
-      ghost.hidden = true;
-      ring.appendChild(ghost);
-      const slot = place(ghost, 0, 0);
-      slot.path.setAttribute("class", "radial-ed-drop-slot");
-      others.forEach((o) => o.path.setAttribute("class", "radial-slice"));
-      ring.classList.add("is-dragging");
-
-      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      let frame = 0, shown = false;
-      const point = (r, a) => `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
-      const draw = (n) => {
-        const a = n.angle - n.half + 0.012, b = n.angle + n.half - 0.012;
-        const large = b - a > Math.PI ? 1 : 0;
-        n.path.setAttribute("d", `M${point(47, a)}L${point(111, a)}A111 111 0 ${large} 1 ${point(111, b)}L${point(47, b)}A47 47 0 ${large} 0 ${point(47, a)}Z`);
-        n.el.style.setProperty("--rx", `${(Math.cos(n.angle) * 78).toFixed(2)}px`);
-        n.el.style.setProperty("--ry", `${(Math.sin(n.angle) * 78).toFixed(2)}px`);
-      };
-      // Cada quadro anda uma fração do que falta, sempre pelo caminho mais curto do círculo
-      const tick = () => {
-        let moving = false;
-        for (const n of shown ? [...others, slot] : others) {
-          const turn = Math.atan2(Math.sin(n.to - n.angle), Math.cos(n.to - n.angle));
-          const grow = n.toHalf - n.half;
-          const k = still || (Math.abs(turn) < 0.004 && Math.abs(grow) < 0.004) ? 1 : 0.24;
-          n.angle += turn * k;
-          n.half += grow * k;
-          if (k < 1) moving = true;
-          draw(n);
-        }
-        frame = moving ? requestAnimationFrame(tick) : 0;
-      };
-
-      const show = (info) => {
-        const gap = info && !full ? info.targetSlot : null;
-        const list = [...others];
-        if (gap !== null) list.splice(gap, 0, slot);
-        const step = (Math.PI * 2) / Math.max(1, list.length);
-        list.forEach((n, i) => {
-          n.to = -Math.PI / 2 + i * step;
-          n.toHalf = Math.min(step / 2, Math.PI * 0.45);
-        });
-        // Menu cheio: o ícone novo entra no lugar do que está sob o mouse
-        const replaced = info && full ? others[info.hoverIdx] : null;
-        others.forEach((n) => n.el.classList.toggle("radial-ed-replaced", n === replaced));
-        const visible = gap !== null || !!replaced;
-        if (visible) {
-          const at = replaced || slot;
-          // Aparecendo agora, o lugar já nasce no setor certo em vez de voar até lá
-          if (!shown || replaced) Object.assign(slot, { angle: at.to, half: at.toHalf, to: at.to, toHalf: at.toHalf });
-          if (replaced) draw(slot);
-        }
-        shown = visible;
-        ghost.hidden = !visible;
-        slot.path.style.display = visible ? "" : "none";
-        if (!frame) frame = requestAnimationFrame(tick);
-      };
-      show(null);
-      return { show, stop: () => cancelAnimationFrame(frame) };
+      // A mecânica fica em radial-sectors.js
+      return window.RadialReorder({ ring, source, buttons, ghostHtml: this._renderItemInner(itemObj), full });
     },
 
     onSidebarPointerDown(e, itemId, hasChildren) {
@@ -949,11 +935,16 @@
       const onMove = (ev) => {
         if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
           dragging = true;
-          ghost = this._spawnGhost(itemObj, ev.clientX, ev.clientY);
+          ghost = this._spawnGhost(itemObj, ev.clientX, ev.clientY, 0.25);
           live = this._startLive(itemObj);
         }
         if (!dragging) return;
-        if (ghost) this._moveGhost(ghost, ev.clientX, ev.clientY);
+        if (ghost) {
+          this._moveGhost(ghost, ev.clientX, ev.clientY);
+          // Como puxar de uma caixa: a fatia sai pequena e cresce conforme se afasta de onde foi pega
+          const pulled = Math.min(1, Math.hypot(ev.clientX - startX, ev.clientY - startY) / 130);
+          ghost.style.transform = `scale(${(0.25 + 0.75 * pulled).toFixed(3)})`;
+        }
         live.show(this._computeDropInfo(ev.clientX, ev.clientY, inserting()));
         this._markHub(ev.clientX, ev.clientY);
       };
@@ -963,6 +954,7 @@
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
         live?.stop();
+        if (ghost) ghost.style.transform = "";
 
         if (!dragging) {
           if (hasChildren) {
@@ -1260,9 +1252,10 @@ Object.assign(BoardEditor, {
     return [];
   },
 
-  openRadialMenuEditor() {
+  openRadialMenuEditor(from = {}) {
     this.closeRadialMenu();
     window.RadialMenuEditor.open({
+      ...from, // { origin, onClosed }: de onde a janela surge e o que fazer quando ela volta
       editablePages: this.RADIAL_EDITABLE_PAGES,
       loadConfig: () => this.loadRadialMenuConfig(),
       saveConfig: (cfg) => this.saveRadialMenuConfig(cfg),
@@ -1282,6 +1275,6 @@ Object.assign(BoardEditor, {
   },
 
   closeRadialMenuEditor() {
-    window.RadialMenuEditor.close();
+    window.RadialMenuEditor.close(true);
   }
 });

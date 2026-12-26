@@ -2,7 +2,7 @@
    vidro transparente, um setor por ícone que se eleva inteiro e um feixe de neon fosco indo do centro à borda.
    Só decora o menu já desenhado; o destaque segue o atributo data-hovered de cada botão. */
 (() => {
-  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu, #board-radial-editor-ring";
+  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu, #board-radial-editor-ring, #pdt-color-menu";
   const NS = "http://www.w3.org/2000/svg";
   const INNER = 47, OUTER = 111, LIFT = 9;
   const ICON = 78 + LIFT, HALO = 20; // distância do ícone erguido e raio da luz em volta dele
@@ -158,6 +158,54 @@
     const btn = current;
     btn.dispatchEvent(new PointerEvent("pointerdown", e));
     addEventListener("pointerup", () => btn.click(), { once: true });
+  }, true);
+})();
+
+/* Passar para um submenu (ou voltar) é como arrastar a tela para o lado: os dois menus andam juntos. No
+   submenu, o atual sai pela esquerda e o novo entra pela direita; ao voltar, o contrário. */
+(() => {
+  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu";
+
+  // 1 = entra num submenu, -1 = volta, 0 = o clique não troca de menu
+  const way = (target, menu) => {
+    const button = target.closest("button");
+    const id = (b) => b?.dataset.itemId || b?.dataset.hubAction || "";
+    if (button?.classList.contains("pdf-radial-hub-btn")) {
+      if (button.previousElementSibling?.classList.contains("pdf-radial-hub-btn")) return 1;
+      return button.title === "Voltar" ? -1 : 0;
+    }
+    if (button) return id(button).startsWith("page:") ? 1 : 0;
+    // Clique no setor: vale o item aceso
+    return target.closest(".pdf-radial-ring") && menu.querySelector('[data-item-id^="page:"][data-hovered="true"]') ? 1 : 0;
+  };
+
+  document.addEventListener("click", (e) => {
+    const menu = e.target.closest?.(MENUS);
+    if (!menu || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const side = way(e.target, menu);
+    if (!side) return;
+    // Cópia do menu que sai (sem id nem classe de menu, para ninguém a tratar como um menu de verdade)
+    const rect = menu.getBoundingClientRect();
+    const ghost = menu.cloneNode(true);
+    ghost.removeAttribute("id");
+    ghost.classList.remove("spice-radial-menu");
+    ghost.setAttribute("aria-hidden", "true");
+    Object.assign(ghost.style, { position: "fixed", left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+      margin: "0", transform: "none", opacity: "1", transition: "none", pointerEvents: "none", zIndex: "49" });
+    (document.fullscreenElement || document.body).appendChild(ghost);
+    // Mesma distância, tempo e curva nos dois: parecem uma faixa só, arrastada
+    const gap = rect.width + 24;
+    const slide = { duration: 340, easing: "cubic-bezier(0.45, 0, 0.2, 1)" };
+    ghost.animate([{ transform: "none", opacity: 1 }, { opacity: 0.8, offset: 0.5 }, { transform: `translateX(${-side * gap}px)`, opacity: 0 }],
+      { ...slide, fill: "forwards" }).finished.finally(() => ghost.remove());
+    // Depois que o módulo redesenhar: o menu novo vem do outro lado, no lugar da animação de surgir
+    queueMicrotask(() => setTimeout(() => {
+      const next = document.querySelector(MENUS);
+      if (!next || next.dataset.closing) return;
+      next.style.transition = "none";
+      next.animate([{ transform: `translateX(${side * gap}px)`, opacity: 0 }, { opacity: 0.8, offset: 0.5 }, { transform: "none", opacity: 1 }], slide)
+        .finished.finally(() => requestAnimationFrame(() => { next.style.transition = ""; }));
+    }));
   }, true);
 })();
 
@@ -368,3 +416,79 @@
 
   window.ShortcutsHelp = { toggle, close };
 })();
+
+/* Reordenar os ícones de um menu circular: o anel se refaz sem o que está no mouse e, perto de um
+   setor, abre ali o lugar onde ele vai cair. Usada pelo editor do menu da Lousa e pelo menu de cores
+   dos tutoriais. Devolve { show(info), stop() } */
+window.RadialReorder = ({ ring, source, buttons, ghostHtml, full }) => {
+  const svg = ring.querySelector(".radial-ed-drop");
+  const slice = () => svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path"));
+  const place = (el, angle, half) => ({ el, path: slice(), angle, half, to: angle, toHalf: half });
+  const others = buttons.filter((b) => b !== source).map((b) => place(b,
+    Math.atan2(parseFloat(b.style.getPropertyValue("--ry")), parseFloat(b.style.getPropertyValue("--rx"))),
+    Math.min(Math.PI / buttons.length, Math.PI * 0.45)));
+  if (source) source.style.display = "none";
+
+  // O lugar de destino: o próprio ícone, apagado, no setor tracejado
+  const ghost = document.createElement("div");
+  ghost.className = "pdf-radial-item radial-ed-ring-item radial-ed-preview";
+  ghost.innerHTML = ghostHtml;
+  ghost.hidden = true;
+  ring.appendChild(ghost);
+  const slot = place(ghost, 0, 0);
+  slot.path.setAttribute("class", "radial-ed-drop-slot");
+  others.forEach((o) => o.path.setAttribute("class", "radial-slice"));
+  ring.classList.add("is-dragging");
+
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  let frame = 0, shown = false;
+  const point = (r, a) => `${(Math.cos(a) * r).toFixed(2)} ${(Math.sin(a) * r).toFixed(2)}`;
+  const draw = (n) => {
+    const a = n.angle - n.half + 0.012, b = n.angle + n.half - 0.012;
+    const large = b - a > Math.PI ? 1 : 0;
+    n.path.setAttribute("d", `M${point(47, a)}L${point(111, a)}A111 111 0 ${large} 1 ${point(111, b)}L${point(47, b)}A47 47 0 ${large} 0 ${point(47, a)}Z`);
+    n.el.style.setProperty("--rx", `${(Math.cos(n.angle) * 78).toFixed(2)}px`);
+    n.el.style.setProperty("--ry", `${(Math.sin(n.angle) * 78).toFixed(2)}px`);
+  };
+  // Cada quadro anda uma fração do que falta, sempre pelo caminho mais curto do círculo
+  const tick = () => {
+    let moving = false;
+    for (const n of shown ? [...others, slot] : others) {
+      const turn = Math.atan2(Math.sin(n.to - n.angle), Math.cos(n.to - n.angle));
+      const grow = n.toHalf - n.half;
+      const k = still || (Math.abs(turn) < 0.004 && Math.abs(grow) < 0.004) ? 1 : 0.24;
+      n.angle += turn * k;
+      n.half += grow * k;
+      if (k < 1) moving = true;
+      draw(n);
+    }
+    frame = moving ? requestAnimationFrame(tick) : 0;
+  };
+
+  const show = (info) => {
+    const gap = info && !full ? info.targetSlot : null;
+    const list = [...others];
+    if (gap !== null) list.splice(gap, 0, slot);
+    const step = (Math.PI * 2) / Math.max(1, list.length);
+    list.forEach((n, i) => {
+      n.to = -Math.PI / 2 + i * step;
+      n.toHalf = Math.min(step / 2, Math.PI * 0.45);
+    });
+    // Menu cheio: o ícone novo entra no lugar do que está sob o mouse
+    const replaced = info && full ? others[info.hoverIdx] : null;
+    others.forEach((n) => n.el.classList.toggle("radial-ed-replaced", n === replaced));
+    const visible = gap !== null || !!replaced;
+    if (visible) {
+      const at = replaced || slot;
+      // Aparecendo agora, o lugar já nasce no setor certo em vez de voar até lá
+      if (!shown || replaced) Object.assign(slot, { angle: at.to, half: at.toHalf, to: at.to, toHalf: at.toHalf });
+      if (replaced) draw(slot);
+    }
+    shown = visible;
+    ghost.hidden = !visible;
+    slot.path.style.display = visible ? "" : "none";
+    if (!frame) frame = requestAnimationFrame(tick);
+  };
+  show(null);
+  return { show, stop: () => cancelAnimationFrame(frame) };
+};

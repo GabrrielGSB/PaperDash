@@ -248,6 +248,7 @@ const BoardEditor = {
       const parsed = JSON.parse(raw);
       this.zoomLocked = !!parsed.zoomLocked;
       this.snapEnabled = !!parsed.snapEnabled;
+      this.helpButtonEnabled = parsed.helpButtonEnabled !== false;
       if (typeof parsed.alignGuidesEnabled === "boolean") {
         this.alignGuidesEnabled = parsed.alignGuidesEnabled;
       }
@@ -266,11 +267,23 @@ const BoardEditor = {
       localStorage.setItem("paperdash-board-prefs", JSON.stringify({
         zoomLocked: this.zoomLocked,
         snapEnabled: this.snapEnabled,
+        helpButtonEnabled: this.helpButtonEnabled,
         alignGuidesEnabled: this.alignGuidesEnabled,
         bgStyle: this.bgStyle,
         snapStep: this.SNAP_STEP
       }));
     } catch (e) { }
+  },
+
+  // botão "?" de atalhos no canto da Lousa (pode ser desligado nas configurações)
+  helpButtonEnabled: true,
+
+  toggleHelpButton() {
+    this.helpButtonEnabled = !this.helpButtonEnabled;
+    this.savePrefs();
+    const fab = document.getElementById("board-help-fab");
+    if (fab) fab.hidden = !this.helpButtonEnabled;
+    if (this.settingsOpen) this.renderSettingsPopover();
   },
 
   setBackgroundStyle(bgId) {
@@ -990,9 +1003,9 @@ const BoardEditor = {
           </div>
 
           <!-- Ajuda: atalhos da Lousa -->
-          <button type="button" id="board-help-fab" onclick="ShortcutsHelp.toggle('board', this)" onpointerdown="event.stopPropagation()"
+          <button type="button" id="board-help-fab" ${this.helpButtonEnabled ? "" : "hidden"} onclick="ShortcutsHelp.toggle('board', this)" onpointerdown="event.stopPropagation()"
             title="Atalhos da Lousa" aria-label="Atalhos da Lousa" aria-haspopup="dialog" aria-expanded="false"
-            class="absolute top-4 right-4 z-30 w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center transition active:scale-95">
+            class="absolute z-30 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center transition active:scale-95">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9a3.5 3.5 0 1 1 5.2 3.1c-1.1.6-1.7 1.3-1.7 2.4v.5M12 19h.01"/></svg>
           </button>
 
@@ -1441,6 +1454,25 @@ const BoardEditor = {
     this.settingsOpen = true;
     pop.classList.remove("hidden");
     this.renderSettingsPopover();
+  },
+
+  // O menu de configurações se recolhe enquanto o editor cresce a partir da opção; ao fechar, o caminho volta
+  openRadialEditorFromSettings(button) {
+    const pop = document.getElementById("board-settings-popover");
+    if (!pop) return this.openRadialMenuEditor();
+    const origin = button.getBoundingClientRect();
+    const tucked = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(12px) scale(0.92)" }];
+    this.settingsOpen = false;
+    const leave = pop.animate(tucked, { duration: 220, easing: "ease-in" });
+    leave.onfinish = () => { if (!this.settingsOpen) pop.classList.add("hidden"); };
+    this.openRadialMenuEditor({
+      origin,
+      onClosed: () => {
+        if (!document.getElementById("board-settings-fab")?.offsetParent) return;
+        this.openSettingsPopover();
+        document.getElementById("board-settings-popover")?.animate([tucked[1], tucked[0]], { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      }
+    });
   },
 
   closeSettingsPopover() {
@@ -2036,10 +2068,8 @@ const BoardEditor = {
   renderSettingsPopover() {
     const pop = document.getElementById("board-settings-popover");
     if (!pop) return;
-    const switchClass = (on) =>
-      `relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${on ? "bg-brand-600" : "bg-slate-300 dark:bg-slate-700"}`;
-    const knobClass = (on) =>
-      `pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${on ? "translate-x-4" : "translate-x-0"}`;
+    // O menu é refeito a cada mudança: guarda o estado anterior para o botão animar
+    const before = new Map([...pop.querySelectorAll(".opt-toggle")].map((b) => [b.getAttribute("onclick"), b.getAttribute("aria-checked")]));
 
     pop.innerHTML = `
       <div class="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
@@ -2054,46 +2084,30 @@ const BoardEditor = {
       </div>
 
       <div class="p-3.5 space-y-3 max-h-[70vh] overflow-y-auto">
-        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Trava de zoom</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Impede alterar o zoom da lousa (roda, pinça e botões).</div>
-          </div>
-          <button type="button" role="switch" aria-checked="${this.zoomLocked}" onclick="BoardEditor.toggleZoomLock()" class="${switchClass(this.zoomLocked)}">
-            <span class="${knobClass(this.zoomLocked)}"></span>
-          </button>
-        </div>
+        <button type="button" role="switch" aria-checked="${this.zoomLocked}" onclick="BoardEditor.toggleZoomLock()" class="opt-toggle">
+          <b>Trava de zoom</b>
+          <span>Impede alterar o zoom da lousa (roda, pinça e botões).</span>
+        </button>
 
-        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Modo snap na lousa</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Move e redimensiona formas e setas em passos de ${this.SNAP_STEP}px.</div>
-          </div>
-          <button type="button" role="switch" aria-checked="${this.snapEnabled}" onclick="BoardEditor.toggleSnapMode()" class="${switchClass(this.snapEnabled)}">
-            <span class="${knobClass(this.snapEnabled)}"></span>
-          </button>
-        </div>
+        <button type="button" role="switch" aria-checked="${this.snapEnabled}" onclick="BoardEditor.toggleSnapMode()" class="opt-toggle">
+          <b>Modo snap na lousa</b>
+          <span>Move e redimensiona formas e setas em passos de ${this.SNAP_STEP}px.</span>
+        </button>
 
-        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Linhas de alinhamento</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Exibe guias de topo, meio e base ao mover elementos.</div>
-          </div>
-          <button type="button" role="switch" aria-checked="${this.alignGuidesEnabled}" onclick="BoardEditor.toggleAlignGuides()" class="${switchClass(this.alignGuidesEnabled)}">
-            <span class="${knobClass(this.alignGuidesEnabled)}"></span>
-          </button>
-        </div>
+        <button type="button" role="switch" aria-checked="${this.alignGuidesEnabled}" onclick="BoardEditor.toggleAlignGuides()" class="opt-toggle">
+          <b>Linhas de alinhamento</b>
+          <span>Exibe guias de topo, meio e base ao mover elementos.</span>
+        </button>
 
-        <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Menu circular</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Personalize a ordem, visibilidade e limite de ícones.</div>
-          </div>
-          <button type="button" onclick="BoardEditor.closeSettingsPopover(); BoardEditor.openRadialMenuEditor();"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shrink-0 transition">
-            Editar
-          </button>
-        </div>
+        <button type="button" onclick="BoardEditor.openRadialEditorFromSettings(this)" class="opt-action">
+          <b>Editar o menu circular</b>
+          <span>Escolher e ordenar os ícones</span>
+        </button>
+
+        <button type="button" role="switch" aria-checked="${this.helpButtonEnabled}" onclick="BoardEditor.toggleHelpButton()" class="opt-toggle">
+          <b>Botão de dúvida</b>
+          <span>Mostra o “?” com os atalhos da Lousa.</span>
+        </button>
 
         <div class="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 space-y-2">
           <div>
@@ -2125,6 +2139,14 @@ const BoardEditor = {
         </button>
       </div>
     `;
+
+    for (const b of pop.querySelectorAll(".opt-toggle")) {
+      const now = b.getAttribute("aria-checked"), old = before.get(b.getAttribute("onclick"));
+      if (!old || old === now) continue;
+      b.setAttribute("aria-checked", old);
+      void b.offsetWidth;
+      b.setAttribute("aria-checked", now);
+    }
   },
 
   exportSelectionAsPng() {

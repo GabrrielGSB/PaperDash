@@ -225,7 +225,7 @@
         ${FIXED.map(([title, rows]) => `<h4>${title}</h4>${list(rows)}`).join("")}`;
     },
 
-    openRadialEditor() {
+    openRadialEditor(from = {}) {
       if (!window.RadialMenuEditor) return showToast("Editor do menu circular indisponível.", "error");
       this.closeRadial(true);
       const pages = this.radialPages();
@@ -239,6 +239,7 @@
       const icons = { main: pages.main[0][2], sketch: pages.main.find((i) => i[0] === "sketch")[2], part: this.RADIAL_ICONS.translate, multi: this.RADIAL_ICONS.group, element: pages.element[0][2], general: "M12 3v18M3 12h18" };
       for (const g of groups) catalog.set(g.id, { id: g.id, label: g.label, rawInnerHtml: inner(icons[g.id.slice(5)]) });
       window.RadialMenuEditor.open({
+        ...from, // { origin, onClosed }: de onde a janela surge e o que fazer quando ela volta
         editablePages: PAGES,
         sectionPicker: true,
         loadConfig: () => loadForEditor(pages),

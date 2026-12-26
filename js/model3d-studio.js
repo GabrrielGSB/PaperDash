@@ -505,7 +505,7 @@ window.Model3DStudio = {
               <button type="button" class="m3d-btn" data-act="settings" title="Configurações" aria-label="Configurações" aria-haspopup="menu" aria-expanded="false"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
               <div class="m3d-menu" role="menu" hidden>
                 <button type="button" role="menuitem" data-act="radial-editor"><b>Editar o menu circular</b><span>Escolher e ordenar os ícones</span></button>
-                <button type="button" role="menuitemcheckbox" aria-checked="true" data-act="branching"><b>Ramificação do histórico<i class="m3d-switch" aria-hidden="true"></i></b><span>Mudar um passo antigo abre outro ramo</span></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="true" data-act="branching" class="opt-toggle"><b>Ramificação do histórico</b><span>Mudar um passo antigo abre outro ramo</span></button>
               </div>
             </div>
           </span>
@@ -651,7 +651,7 @@ window.Model3DStudio = {
         this.toggleExportMenu(false);
         this.sendToBoard();
       }
-      else if (d.act === "radial-editor") { this.toggleSettingsMenu(false); this.openRadialEditor(); }
+      else if (d.act === "radial-editor") this.openRadialEditorFromSettings(e.target.closest("button"));
       else if (d.act === "settings") this.toggleSettingsMenu();
       else if (d.act === "help") this.toggleHelpMenu();
       else if (d.act === "branching") this.toggleBranching();
@@ -886,6 +886,24 @@ window.Model3DStudio = {
       bar.hidden = true;
       bar.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     };
+  },
+
+  // Como na Lousa: o menu se recolhe, o editor cresce a partir da opção e depois volta para ela
+  openRadialEditorFromSettings(button) {
+    const menu = button?.closest(".m3d-menu");
+    if (!menu) return this.openRadialEditor();
+    const origin = button.getBoundingClientRect();
+    const tucked = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-10px) scale(0.92)" }];
+    const leave = menu.animate(tucked, { duration: 220, easing: "ease-in" });
+    leave.onfinish = () => this.toggleSettingsMenu(false);
+    this.openRadialEditor({
+      origin,
+      onClosed: () => {
+        if (APP.activeTab !== "model3d" || !menu.isConnected) return;
+        this.toggleSettingsMenu(true);
+        menu.animate([tucked[1], tucked[0]], { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      },
+    });
   },
 
   toggleSettingsMenu(force) {

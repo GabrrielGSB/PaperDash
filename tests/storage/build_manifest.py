@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.12.0"  # versão do app; mude a cada release
+VERSION = "1.12.2"  # versão do app; mude a cada release
 
 
 def files(*patterns):
@@ -21,7 +21,7 @@ def first(front, rest):
 
 
 core = ["./", "./index.html", "./boas-vindas.html", "./styles.css", "./manifest.webmanifest"] + files(
-    "js/module-manifest.js", "js/tutorial-data.js", "js/app.js", "js/study-modules.js", "js/typing-rise.js",
+    "js/module-manifest.js", "js/tutorial-data.js", "js/header-help.js", "js/app.js", "js/study-modules.js", "js/typing-rise.js",
     "js/radial-sectors.js", "js/model3d/collab3d.js", "js/storage-manager.js",
     "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512-maskable.png", "icons/icon-512.png",
     "vendor/tailwind.min.css", "vendor/fonts/*")
