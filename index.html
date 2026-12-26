@@ -248,7 +248,7 @@
         <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
         <div id="app-version-badge"
           class="sidebar-label px-3 pt-2 text-[11px] font-mono text-slate-600 dark:text-slate-300 select-none">
-          versão: 1.12
+          versão: 1.13
         </div>
       </div>
     </aside>
@@ -652,28 +652,25 @@
 
   <!-- ==================== MODAL: CONFIGURAÇÕES GERAIS ==================== -->
   <div id="app-settings-modal" onclick="if(event.target===this) closeModal('app-settings-modal')"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
+      <div style="padding-right: 56px" class="pl-4 py-3 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
         <div>
-          <h2 class="text-base font-bold text-slate-900 dark:text-white">Configurações</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Personalize a aparência e preferências do PaperDash.</p>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Configurações</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Personalize a aparência e preferências do PaperDash.</p>
         </div>
-        <button onclick="closeModal('app-settings-modal')" aria-label="Fechar configurações"
-          class="pd-lift pd-lift-close p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <button type="button" onclick="closeModal('app-settings-modal')" title="Fechar" aria-label="Fechar configurações" class="files-win-close"></button>
       </div>
 
-      <div class="p-5 space-y-4 overflow-y-auto flex-1">
+      <div class="board-settings-list p-3.5 space-y-3 overflow-y-auto flex-1">
         <div class="space-y-2.5">
           <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Menu superior</div>
           <div id="app-theme-options" class="space-y-2.5"></div>
         </div>
-        <button type="button" class="storage-btn storage-wide" onclick="closeModal('app-settings-modal'); switchTab('storage', true)">Armazenamento e módulos →</button>
+        <button type="button" class="opt-action" onclick="closeModal('app-settings-modal'); switchTab('storage', true)">
+          <b>Armazenamento</b>
+          <span>Espaço usado e o que está baixado neste aparelho</span>
+        </button>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Cronômetro e
               alarme</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"

@@ -137,7 +137,8 @@
 #desktop-sidebar-sticky {
   position: sticky;
   top: 6.25rem;
-  max-height: calc(100vh - 6.75rem);
+  /* vai até o pé da janela, para a versão ficar lá embaixo, sem criar rolagem na página */
+  height: calc(100vh - 7.25rem);
   overflow: visible;
 }
 
@@ -148,9 +149,9 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  /* folga para o brilho do item ativo não ser cortado */
-  margin: -4px;
-  padding: 4px;
+  /* folga para a sombra dos botões se apagar antes da borda da lista, que corta o que passa dela */
+  margin: -4px -8px -16px;
+  padding: 4px 8px 16px;
 }
 
 #desktop-nav>* {
@@ -187,30 +188,32 @@
 
 #app-header[data-collapsed="true"]~#app-body-shell #desktop-sidebar-sticky {
   top: 1.25rem;
-  max-height: calc(100vh - 2rem);
+  height: calc(100vh - 2.5rem);
 }
 
 /* Lousa: quem rola é o corpo do app, abaixo do cabeçalho; o recuo do topo empurraria os ícones para o meio */
 body.board-fullscreen-lock #app-body-shell #desktop-sidebar #desktop-sidebar-sticky {
   top: 0;
-  max-height: 100%;
+  height: 100%;
 }
 
-#desktop-sidebar[data-collapsed="true"] #sidebar-toggle-btn {
-  width: 100%;
+/* Mesma largura com a barra aberta ou recolhida: em 100%, o botão esticava enquanto a barra ainda encolhia */
+#sidebar-toggle-btn {
+  width: 41px;
+  flex-shrink: 0;
 }
 
 #desktop-nav button[data-nav-tab-id] {
   justify-content: flex-start;
-  padding-left: 6.5px;
+  padding-left: 6px;
   padding-right: 10px;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 #desktop-sidebar[data-collapsed="true"] #desktop-nav button[data-nav-tab-id] {
   justify-content: flex-start;
-  padding-left: 6.5px;
-  padding-right: 6.5px;
+  padding-left: 6px;
+  padding-right: 6px;
 }
 
 #desktop-sidebar .sidebar-label {
@@ -224,6 +227,11 @@ body.board-fullscreen-lock #app-body-shell #desktop-sidebar #desktop-sidebar-sti
     opacity 0.18s ease,
     max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     margin-left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Recolhida, a lista rola sem barrinha: os 3 px dela tirariam os ícones do centro */
+#desktop-sidebar[data-collapsed="true"] #desktop-nav::-webkit-scrollbar {
+  width: 0;
 }
 
 #desktop-sidebar[data-collapsed="true"] .sidebar-label {
@@ -243,8 +251,8 @@ body.board-fullscreen-lock #app-body-shell #desktop-sidebar #desktop-sidebar-sti
 /* ==================== CABEÇALHO RETRÁTIL ==================== */
 #header-collapsible {
   max-height: 220px;
-  padding-top: 10px;
-  padding-bottom: 10px;
+  padding-top: 12px;
+  padding-bottom: 12px;
   opacity: 1;
   overflow: hidden;
   transition:
@@ -4004,7 +4012,7 @@ html.dark #header-gdrive-btn[data-connected="true"] .gdrive-outline {
   left: 0;
   top: 0;
   margin: 0;
-  padding-left: 6.5px;
+  padding-left: 6px;
   padding-right: 10px;
   justify-content: flex-start;
   pointer-events: none;
@@ -4026,8 +4034,8 @@ html.dark .nav-drag-ghost {
 
 .nav-drag-ghost[data-collapsed="true"] {
   justify-content: flex-start;
-  padding-left: 6.5px;
-  padding-right: 6.5px;
+  padding-left: 6px;
+  padding-right: 6px;
 }
 
 .nav-drag-ghost[data-collapsed="true"] .sidebar-label {
@@ -4859,7 +4867,7 @@ html.dark .typing-cpp-preproc {
   color: #c7d2fe;
 }
 
-/* Sair: um quarto de círculo preso ao canto superior direito, apagado até o mouse chegar */
+/* Sair: um quarto de círculo preso ao canto superior direito, cinza e apagado até o mouse chegar (como na janela de tutorial) */
 .radial-ed-close-btn {
   position: absolute;
   top: 0;
@@ -4873,8 +4881,8 @@ html.dark .typing-cpp-preproc {
   padding: 8px 8px 0 0;
   border-radius: 0 0 0 100%;
   border: 0;
-  color: #e11d48;
-  background: radial-gradient(circle 52px at 100% 0, rgba(225, 29, 72, 0.6), rgba(225, 29, 72, 0.28) 55%, rgba(225, 29, 72, 0) 100%);
+  color: #64748b;
+  background: radial-gradient(circle 52px at 100% 0, rgba(100, 116, 139, 0.35), rgba(100, 116, 139, 0.15) 55%, rgba(100, 116, 139, 0) 100%);
   cursor: pointer;
   opacity: 0.75;
   transition: opacity 0.2s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
@@ -7688,11 +7696,23 @@ html.music-anim-off #header-music-wrap::before, html.music-anim-off #header-musi
 #nav-tab-context-menu { z-index: 80; }
 #app-sidebar-visibility-options .pd-tog { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
-/* Barra lateral oculta: o conteúdo ocupa o lugar dela e sobra um botão quase transparente */
+/* Barra lateral oculta: o conteúdo ocupa o lugar dela. O botão fica invisível no lugar de sempre e só aparece com o mouse em cima */
 #desktop-sidebar[data-hidden="true"] { width: 0; min-width: 0; padding-left: 0; padding-right: 0; border-right-width: 0; background: transparent; overflow: visible; }
 #desktop-sidebar[data-hidden="true"] #desktop-nav, #desktop-sidebar[data-hidden="true"] #app-version-badge { display: none; }
-#desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn { position: absolute; left: 4px; top: 0; z-index: 35; width: 32px; opacity: 0.22; }
-#desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn:hover, #desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn:focus-visible { opacity: 0.85; }
+/* Acima do conteúdo (na Lousa ele cobria o botão): ali, o clique é sempre do botão. Janelas e tela cheia continuam por cima */
+#desktop-sidebar[data-hidden="true"] #desktop-sidebar-sticky { z-index: 40; }
+#desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn {
+  position: absolute; left: 8px; top: 0; opacity: 0; transition: opacity 0.18s ease;
+  background: linear-gradient(160deg, #fff, #f1f5f9);
+  box-shadow: inset 0 1px 0 #fff, 1px 1px 0 #b6c2d2, 2px 2px 0 #b6c2d2, 3px 3px 0 #b6c2d2, 2px 6px 6px rgba(15, 23, 42, 0.22);
+}
+html.dark #desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn {
+  background: linear-gradient(160deg, #24314f, #16203a);
+  box-shadow: inset 0 1px 0 rgba(203, 213, 225, 0.22), 1px 1px 0 #0f172b, 2px 2px 0 #0f172b, 3px 3px 0 #0f172b, 2px 6px 6px rgba(0, 0, 0, 0.6);
+}
+#desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn:hover, #desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn:focus-visible { opacity: 1; }
+/* Sem mouse (tablet) não há como passar por cima: fica apagado, mas à vista */
+@media (hover: none) { #desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn { opacity: 0.35; } }
 #desktop-sidebar[data-hidden="true"] #sidebar-collapse-icon { transform: rotate(180deg); }
 
 /* Capa do vídeo no player de música */
@@ -9121,7 +9141,7 @@ body.is-resizing-panel-y { cursor:ns-resize }
 /* Botão de dúvida da Lousa: redondo, no canto superior direito */
 #board-help-fab {
   top: 1rem;
-  right: 0.5rem;
+  right: 1rem;
   width: 2.375rem;
   height: 2.375rem;
 }
@@ -9519,9 +9539,16 @@ html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shad
 .m3d-props label.m3d-driven small { grid-column: 2; grid-row: 1; opacity: 0.65; white-space: nowrap; }
 
 /* Botão de tema do menu superior: sol no claro, lua no escuro */
-.pd-theme-moon { display: none; }
-html.dark .pd-theme-sun { display: none; }
-html.dark .pd-theme-moon { display: block; }
+/* Um se põe girando por baixo do botão enquanto o outro nasce. O !important vence a transição geral da troca de tema (theme-anim) */
+#header-theme-btn { overflow: hidden; }
+#header-theme-btn .pd-theme-sun, #header-theme-btn .pd-theme-moon {
+  position: absolute; inset: 0; margin: auto;
+  transition: transform 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) 0.12s, opacity 0.3s ease 0.12s !important;
+}
+html:not(.dark) #header-theme-btn .pd-theme-moon, html.dark #header-theme-btn .pd-theme-sun { opacity: 0; transition: transform 0.35s cubic-bezier(0.5, 0, 0.75, 0), opacity 0.3s ease 0.05s !important; }
+html:not(.dark) #header-theme-btn .pd-theme-moon { transform: translateY(130%) rotate(-90deg) scale(0.5); }
+html.dark #header-theme-btn .pd-theme-sun { transform: translateY(130%) rotate(180deg) scale(0.5); }
+@media (prefers-reduced-motion: reduce) { html #header-theme-btn .pd-theme-sun, html #header-theme-btn .pd-theme-moon, html.dark #header-theme-btn .pd-theme-sun, html:not(.dark) #header-theme-btn .pd-theme-moon { transition: none !important; } }
 
 /* Janelinha que explica um botão do menu superior (js/header-help.js), no desenho da Modelagem 3D */
 .pd-btn-help { position: fixed; z-index: 1200; width: 250px; padding: 10px 12px 12px; border-radius: 12px; font-size: 12px; line-height: 1.45; background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25); cursor: default; }
@@ -9532,3 +9559,356 @@ html.dark .pd-btn-help { background: #0f172a; color: #f1f5f9; border-color: #334
 .pd-btn-help ul { display: flex; flex-direction: column; gap: 4px; list-style: disc; padding-left: 16px; }
 .pd-btn-help kbd { font-family: inherit; font-size: 10px; font-weight: 700; padding: 2px 5px; border-radius: 5px; border: 1px solid #cbd5e1; }
 html.dark .pd-btn-help kbd { border-color: #475569; }
+
+/* Botões da Visão Geral afundados na tela, como os ícones da barra lateral do editor do menu circular */
+.sunk-buttons > button {
+  background: #e2e8f0;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.dark .sunk-buttons > button {
+  background: #050914;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+.sunk-buttons > button:hover { transform: translateY(1px); filter: brightness(1.08); }
+.dark .sunk-buttons > button:hover { background: #1a2440; filter: brightness(1.2); }
+/* Roxo: continua afundado, mas com a sombra e a luz em tons do próprio roxo, sem escurecer a cor */
+.sunk-buttons > button.bg-brand-600, .dark .sunk-buttons > button.bg-brand-600 {
+  background: linear-gradient(#4f46e5, #6366f1);
+  box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45);
+}
+/* Enquanto o mouse aperta, afunda mais um pouco */
+.sunk-buttons > button:active { transform: translateY(2px); }
+
+/* Círculo de progresso da Trilha: surge no canto quando o progresso muda (showProgressRing) */
+#progress-ring {
+  position: fixed; right: 24px; bottom: 24px; z-index: 40; width: 124px; height: 124px;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%; pointer-events: none;
+  background: #fff; color: #334155; font-size: 13px; font-weight: 700;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25), inset 0 -2px 4px rgba(15, 23, 42, 0.08);
+  opacity: 0; transform: translateY(16px) scale(0.8); transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#progress-ring.is-on { opacity: 1; transform: none; }
+#progress-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+#progress-ring span { text-align: center; line-height: 1.25; }
+#progress-ring b { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#progress-ring circle { fill: none; stroke-width: 10; }
+#progress-ring .track { stroke: #e2e8f0; }
+#progress-ring .fill { stroke: #4f46e5; stroke-dasharray: 100 100; transition: stroke-dashoffset 1.4s cubic-bezier(0.65, 0, 0.35, 1); }
+html.dark #progress-ring { background: #0f172a; color: #e2e8f0; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(148, 163, 184, 0.25); }
+html.dark #progress-ring .track { stroke: #1e293b; }
+html.dark #progress-ring .fill { stroke: #818cf8; }
+@media (max-width: 767px) { #progress-ring { right: 16px; bottom: 84px; } }
+@media (prefers-reduced-motion: reduce) { #progress-ring, #progress-ring .fill { transition: none; } }
+
+/* Visão Geral: linhas de cartões que se arrastam. Sozinho na linha, o cartão ocupa a largura toda */
+.ov-rows { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; }
+.ov-row { display: flex; gap: 16px; }
+.ov-card { flex: 1 1 0; min-width: 0; cursor: grab; }
+.ov-card p, .ov-card li { cursor: text; }
+.ov-card #mermaid-target > div, .ov-card #mermaid-prereq-target > div { max-width: 100%; }
+.ov-card-round { flex: 0 0 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+@container (max-width: 640px) {
+  .ov-row { flex-direction: column; }
+  .ov-card, .ov-card-round { flex: none; }
+}
+.ov-ring { position: relative; width: 132px; height: 132px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ov-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ov-ring circle { fill: none; stroke-width: 11; }
+.ov-ring .track { stroke: #e2e8f0; }
+.ov-ring .lead, .ov-ring .fill { stroke-dasharray: 100 100; }
+.ov-ring .lead { stroke: #a5b4fc; }
+.ov-ring .fill { stroke: #4f46e5; }
+.ov-ring span { font-size: 12px; line-height: 1.3; color: #64748b; }
+.ov-ring b { display: block; font-size: 24px; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+html.dark .ov-ring .track { stroke: #1e293b; }
+html.dark .ov-ring .fill { stroke: #6366f1; }
+html.dark .ov-ring span { color: #94a3b8; }
+html.dark .ov-ring b { color: #f1f5f9; }
+.ov-lifted { opacity: 0.3; }
+.ov-ghost { position: fixed; z-index: 60; margin: 0; overflow: hidden; pointer-events: none; opacity: 0.95; box-shadow: 0 20px 45px rgba(15, 23, 42, 0.35) !important; }
+.ov-drop-line { position: fixed; z-index: 59; border-radius: 4px; background: #6366f1; box-shadow: 0 0 12px rgba(99, 102, 241, 0.7); pointer-events: none; }
+.ov-drop-line[hidden] { display: none; }
+body.ov-dragging, body.ov-dragging * { cursor: grabbing !important; user-select: none !important; }
+
+/* Visão Geral: miniatura da Lousa, só para olhar */
+.ov-board { position: relative; isolation: isolate; height: 280px; overflow: hidden; border-radius: 14px; border: 1px solid #e2e8f0; pointer-events: none; user-select: none; }
+html.dark .ov-board { border-color: #1e293b; }
+.ov-board > .board-viewport { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ov-board * { pointer-events: none !important; }
+.ov-board.is-empty { display: flex; align-items: center; justify-content: center; height: 120px; font-size: 13px; font-style: italic; color: #94a3b8; }
+
+/* Visão Geral: cartões e barra de atalhos em 3D, com espessura embaixo e à direita, luz na borda de cima e sombra no fundo */
+.ov-card, #overview-bar {
+  border-color: #dbe3ee;
+  background: linear-gradient(160deg, #fff, #f3f6fb);
+  box-shadow: inset 0 1px 0 #fff, 1px 1px 0 #cbd5e1, 2px 2px 0 #cbd5e1, 3px 3px 0 #cbd5e1, 4px 4px 0 #cbd5e1, 12px 18px 32px -8px rgba(15, 23, 42, 0.25);
+}
+html.dark .ov-card, html.dark #overview-bar {
+  border-color: #2b3a57;
+  background: linear-gradient(160deg, #18233b, #0e1629);
+  box-shadow: inset 0 1px 0 rgba(203, 213, 225, 0.2), 1px 1px 0 #24304a, 2px 2px 0 #24304a, 3px 3px 0 #24304a, 4px 4px 0 #24304a, 12px 20px 36px -8px rgba(0, 0, 0, 0.7);
+}
+.ov-row, .ov-rows { gap: 22px; }
+.ov-board::after { content: ""; position: absolute; inset: 0; z-index: 50; border-radius: 13px; box-shadow: inset 0 3px 8px rgba(15, 23, 42, 0.2); }
+html.dark .ov-board::after { box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.8); }
+
+/* Visão Geral: com o mouse em cima, o cartão se eleva (menos o que está em edição ou sendo arrastado) */
+.ov-card { position: relative; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease; }
+.ov-card.ov-ghost { position: fixed; transition: none; }
+@media (hover: hover) {
+  body:not(.ov-dragging) .ov-row > .ov-card:hover:not(:has(textarea[id^="overview-"])) {
+    transform: translateY(-6px);
+    box-shadow: inset 0 1px 0 #fff, 1px 1px 0 #cbd5e1, 2px 2px 0 #cbd5e1, 3px 3px 0 #cbd5e1, 4px 4px 0 #cbd5e1, 5px 5px 0 #cbd5e1, 6px 6px 0 #cbd5e1, 18px 32px 48px -8px rgba(15, 23, 42, 0.35);
+  }
+  html.dark body:not(.ov-dragging) .ov-row > .ov-card:hover:not(:has(textarea[id^="overview-"])) {
+    box-shadow: inset 0 1px 0 rgba(203, 213, 225, 0.3), 1px 1px 0 #2b3957, 2px 2px 0 #2b3957, 3px 3px 0 #2b3957, 4px 4px 0 #2b3957, 5px 5px 0 #2b3957, 6px 6px 0 #2b3957, 18px 34px 52px -8px rgba(0, 0, 0, 0.85);
+  }
+  /* Cobre o vão que a subida deixa embaixo: sem isto o cartão tremeria com o mouse na borda */
+  .ov-row > .ov-card:hover:not(:has(textarea[id^="overview-"]))::before { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .ov-card { transition: none; } body .ov-row > .ov-card:hover { transform: none !important; } }
+
+/* Visão Geral: contorno que acende no cartão achado pelos atalhos do topo e se apaga */
+.ov-found { outline: 3px solid transparent; outline-offset: 4px; animation: ov-found 2.4s ease; }
+.ov-ghost.ov-found { animation: none; }
+@keyframes ov-found { 0% { outline-color: transparent; } 25%, 60% { outline-color: #6366f1; } 100% { outline-color: transparent; } }
+
+/* Visão Geral: atalhos numa linha só, que rola para o lado quando não cabe */
+.ov-nav { position: relative; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: auto; scrollbar-color: auto; }
+/* Só a barrinha, sem as setas das pontas (com scrollbar-width ou scrollbar-color o navegador ignoraria isto) */
+.ov-nav::-webkit-scrollbar { height: 4px; }
+.ov-nav::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.ov-nav::-webkit-scrollbar-track { background: transparent; margin: 0 14px; }
+.ov-nav::-webkit-scrollbar-thumb { border-radius: 2px; background: rgba(148, 163, 184, 0.22); }
+.ov-nav::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+@supports not selector(::-webkit-scrollbar) { .ov-nav { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.25) transparent; } }
+.ov-nav > button { flex-shrink: 0; white-space: nowrap; }
+
+/* Visão Geral: gaveta das seções ocultas, o símbolo que a abre e os cacos do botão que quebra */
+.ov-nav { flex: 1 1 auto; min-width: 0; padding: 3px 2px; }
+.ov-nav > button { touch-action: manipulation; }
+.ov-tray { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.3s; }
+.ov-tray[data-open="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.ov-tray > div { overflow: hidden; min-height: 0; }
+.ov-tray > div > div { padding-bottom: 4px; padding-left: 2px; }
+#overview-tray-btn[aria-expanded="true"] { color: #6366f1; }
+.ov-tray-pulse { animation: ov-tray-pulse 0.6s ease 0.45s; }
+@keyframes ov-tray-pulse { 40% { transform: scale(1.18); color: #6366f1; } }
+.ov-shard { position: fixed; z-index: 70; pointer-events: none; text-align: center; white-space: nowrap; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .ov-tray, .ov-tray[data-open="true"] { transition: none; } .ov-tray-pulse { animation: none; } }
+
+/* Menu superior: botões afundados, como os da Visão Geral. Ligado, o botão fica roxo com a sombra em tons de roxo */
+.nav-icon-3d.header-action-3d {
+  background: #e2e8f0; border-color: transparent;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html.dark .nav-icon-3d.header-action-3d {
+  background: #050914; border-color: transparent;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+/* Importar continua em cinza mais forte, para se destacar */
+#header-import-btn.header-action-3d:not([data-active="true"]) {
+  background: #64748b; border-color: transparent;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.35), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html.dark #header-import-btn.header-action-3d:not([data-active="true"]) {
+  background: #334155; border-color: transparent;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.6), inset 0 -1px 1px rgba(203, 213, 225, 0.25), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+.nav-icon-3d.header-action-3d[data-active="true"], html.dark .nav-icon-3d.header-action-3d[data-active="true"] {
+  background: linear-gradient(#4f46e5, #6366f1); color: #fff; border-color: transparent;
+  box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45);
+}
+button.nav-icon-3d.header-action-3d:hover { transform: translateY(1px); filter: brightness(1.08); }
+/* O mesmo hover dos botões da Visão Geral: no escuro, o fundo acende em azul */
+html.dark button.nav-icon-3d.header-action-3d:hover { filter: brightness(1.2); }
+html.dark button.nav-icon-3d.header-action-3d:not([data-active="true"]):hover, html.dark #header-import-btn.header-action-3d:not([data-active="true"]):hover { background: #1a2440; }
+html.dark #header-gdrive-btn.header-action-3d[data-connected="true"]:hover { background: linear-gradient(#1a2440, #1a2440) padding-box, linear-gradient(135deg, #60a5fa 0%, #f87171 34%, #fbbf24 68%, #4ade80 100%) border-box; }
+button.nav-icon-3d.header-action-3d { transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), color 0.15s cubic-bezier(0.4, 0, 0.2, 1), filter 0.15s cubic-bezier(0.4, 0, 0.2, 1); }
+button.nav-icon-3d.header-action-3d:active { transform: translateY(2px); }
+/* Backup em pasta conectado: mantém a borda colorida, com o fundo afundado */
+#header-gdrive-btn.header-action-3d[data-connected="true"] {
+  background: linear-gradient(#e2e8f0, #e2e8f0) padding-box, linear-gradient(135deg, #4285F4 0%, #EA4335 34%, #FBBC05 68%, #34A853 100%) border-box;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html.dark #header-gdrive-btn.header-action-3d[data-connected="true"] {
+  background: linear-gradient(#050914, #050914) padding-box, linear-gradient(135deg, #60a5fa 0%, #f87171 34%, #fbbf24 68%, #4ade80 100%) border-box;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+
+/* Barra lateral dos módulos afundada na página, como os botões da Visão Geral: sombra por dentro em cima e dos lados, luz na borda direita */
+#desktop-sidebar:not([data-hidden="true"]) {
+  border-right-color: transparent;
+  background: #e2e8f0;
+  box-shadow: inset 0 6px 10px -2px rgba(15, 23, 42, 0.28), inset 5px 0 9px -3px rgba(15, 23, 42, 0.22), inset -5px 0 9px -3px rgba(15, 23, 42, 0.22), 1px 0 0 rgba(255, 255, 255, 0.9);
+}
+html.dark #desktop-sidebar:not([data-hidden="true"]) {
+  border-right-color: transparent;
+  background: #050914;
+  box-shadow: inset 0 8px 14px -2px rgba(0, 0, 0, 0.85), inset 6px 0 12px -3px rgba(0, 0, 0, 0.8), inset -6px 0 12px -3px rgba(0, 0, 0, 0.8), 1px 0 0 rgba(148, 163, 184, 0.22);
+}
+
+/* Botões do menu lateral em 3D: teclas com espessura embaixo e à direita. O módulo aberto é a tecla roxa, abaixada */
+#desktop-nav { gap: 8px; }
+#desktop-nav button[data-nav-tab-id], .nav-drag-ghost, #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn {
+  background: linear-gradient(160deg, #fff, #f1f5f9);
+  box-shadow: inset 0 1px 0 #fff, 1px 1px 0 #b6c2d2, 2px 2px 0 #b6c2d2, 3px 3px 0 #b6c2d2, 2px 6px 6px rgba(15, 23, 42, 0.22);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, color 0.2s ease, filter 0.16s ease;
+}
+html.dark #desktop-nav button[data-nav-tab-id], html.dark .nav-drag-ghost, html.dark #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn {
+  background: linear-gradient(160deg, #24314f, #16203a);
+  box-shadow: inset 0 1px 0 rgba(203, 213, 225, 0.22), 1px 1px 0 #0f172b, 2px 2px 0 #0f172b, 3px 3px 0 #0f172b, 2px 6px 6px rgba(0, 0, 0, 0.6);
+}
+#desktop-nav button[data-nav-tab-id]:hover, #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn:hover { transform: translate(-1px, -1px); filter: brightness(1.04); }
+html.dark #desktop-nav button[data-nav-tab-id]:hover, html.dark #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn:hover { filter: brightness(1.2); }
+#desktop-nav button[data-nav-tab-id]:active, #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn:active {
+  transform: scale(0.97);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 1px 1px 0 rgba(15, 23, 42, 0.5);
+}
+/* Módulo aberto: o roxo é da .nav-glider (app.js), que desliza até ele e fica afundada ali. O botão só cede o fundo */
+#desktop-nav { position: relative; isolation: isolate; }
+#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]), html.dark #desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]) { color: #fff; transform: none; filter: none; background: none; box-shadow: none; }
+#desktop-nav button[data-nav-tab-id] > * { position: relative; z-index: 1; }
+#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]) > * { transform: scale(0.92); }
+.nav-glider {
+  position: absolute; left: 8px; right: 8px; z-index: 0; border-radius: 0.75rem; pointer-events: none;
+  background: linear-gradient(#4338ca, #5b5ef0);
+  box-shadow: inset 0 5px 9px #312e81, inset 0 -1px 0 #a5b4fc, 0 0 0 #312e81, 0 0 0 rgba(49, 46, 129, 0);
+}
+/* Reordenando com o mouse, o destaque sai de cena e o botão (ou a cópia que segue o mouse) leva o roxo com ele */
+body.nav-dragging-active .nav-glider { display: none; }
+body.nav-dragging-active #desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]), .nav-drag-ghost:has(> [data-active="true"]), html.dark .nav-drag-ghost:has(> [data-active="true"]) { color: #fff; background: linear-gradient(#4338ca, #5b5ef0); }
+/* O ícone fica liso sobre a tecla: o relevo agora é dela */
+#desktop-nav .nav-icon-3d, .nav-drag-ghost .nav-icon-3d, html.dark #desktop-nav .nav-icon-3d, html.dark .nav-drag-ghost .nav-icon-3d { background: none; border-color: transparent; box-shadow: none; color: inherit; }
+#desktop-nav .nav-icon-3d::before, .nav-drag-ghost .nav-icon-3d::before { display: none; }
+@media (prefers-reduced-motion: reduce) { #desktop-nav button[data-nav-tab-id], #desktop-sidebar #sidebar-toggle-btn { transition: none; } }
+/* Desenho maior dentro do mesmo espaço: o botão não muda de tamanho */
+/* Tudo em pixels inteiros (6 + 29 + 6 = 41): com meio pixel de cada lado, o navegador arredondava o ícone 1 px para a direita */
+#desktop-nav button[data-nav-tab-id], .nav-drag-ghost { padding-top: 7px; padding-bottom: 7px; }
+#desktop-nav .nav-icon-3d, .nav-drag-ghost .nav-icon-3d { width: 29px; height: 29px; }
+#desktop-nav .nav-icon-3d svg, .nav-drag-ghost .nav-icon-3d svg { width: 23px; height: 23px; }
+#desktop-nav button:hover .nav-icon-3d { transform: none; }
+#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]):hover > .nav-icon-3d { transform: scale(0.92); }
+
+/* Lousa: botões flutuantes afundados, como os da Visão Geral */
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab) {
+  background: #e2e8f0; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease;
+}
+html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab) {
+  background: #050914;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.25), 0 1px 0 rgba(148, 163, 184, 0.3);
+}
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):hover { transform: translateY(1px); filter: brightness(1.08); }
+html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):hover { background: #1a2440; filter: brightness(1.2); }
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):active { transform: translateY(2px); }
+/* Configurações e o que estiver aberto ou ligado: roxo, com a sombra em tons de roxo */
+#board-viewport :is(#board-settings-fab, #board-collab-fab.on, #board-files-fab[aria-expanded="true"], #board-help-fab[aria-expanded="true"]), html.dark #board-viewport :is(#board-settings-fab, #board-collab-fab.on, #board-files-fab[aria-expanded="true"], #board-help-fab[aria-expanded="true"]) {
+  background: linear-gradient(#4f46e5, #6366f1); color: #fff;
+  box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45);
+}
+#board-viewport #board-settings-fab.ring-2 { outline: 2px solid #fbbf24; outline-offset: 2px; } /* aviso de opção ligada (trava, snap) */
+
+/* Menu superior afundado na página, como a barra lateral. O fundo é um pouco mais claro que o dos botões, para eles continuarem aparecendo como um rebaixo a mais */
+#app-header {
+  background: #eaeff6; border-bottom-color: transparent;
+  box-shadow: inset 0 6px 10px -2px rgba(15, 23, 42, 0.26), inset 6px 0 9px -4px rgba(15, 23, 42, 0.18), inset -6px 0 9px -4px rgba(15, 23, 42, 0.18), inset 0 -5px 8px -5px rgba(15, 23, 42, 0.2), 0 1px 0 #fff;
+}
+html.dark #app-header {
+  background: #0a1122; border-bottom-color: transparent;
+  box-shadow: inset 0 8px 14px -2px rgba(0, 0, 0, 0.8), inset 7px 0 12px -4px rgba(0, 0, 0, 0.7), inset -7px 0 12px -4px rgba(0, 0, 0, 0.7), inset 0 -6px 9px -6px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(148, 163, 184, 0.25);
+}
+#app-header[data-collapsed="true"], html.dark #app-header[data-collapsed="true"] { box-shadow: none; }
+#header-toggle-btn { background: #eaeff6; }
+html.dark #header-toggle-btn { background: #0a1122; }
+
+/* Versão no pé da barra lateral, centralizada: sem o recuo que os nomes dos módulos têm por causa do ícone */
+#desktop-sidebar #app-version-badge { flex-shrink: 0; margin-top: auto; margin-left: 0; max-width: none; text-align: center; }
+#desktop-sidebar[data-collapsed="true"] #app-version-badge { max-width: 0; padding-left: 0; padding-right: 0; }
+
+/* Cronômetro: o tempo fica pendurado embaixo do botão, sem ocupar altura; assim o botão se alinha aos outros */
+#header-stopwatch-wrap { position: relative; }
+#header-stopwatch-display { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1px; white-space: nowrap; }
+
+/* Configurações da Lousa: abre logo acima do botão e vai no máximo até o topo da Lousa; o que não couber rola */
+#board-settings-popover:not(.hidden) { display: flex; flex-direction: column; max-height: calc(100% - 4.5rem - 12px); }
+/* Vidro e aspecto 3D, como a janela do editor do menu circular (.radial-ed-win). O desfoque é maior porque ele fica direto sobre a Lousa */
+#board-settings-popover {
+  border-radius: 22px; color: #0f172a; border: 2.5px solid rgba(100, 116, 139, 0.45); transform-origin: calc(100% - 24px) 100%;
+  -webkit-backdrop-filter: blur(9px) saturate(1.8) brightness(1.1); backdrop-filter: blur(9px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.62), rgba(226, 232, 240, 0.46));
+  box-shadow: 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
+}
+html.dark #board-settings-popover {
+  color: #f8fafc; border-color: rgba(203, 213, 225, 0.16);
+  background: linear-gradient(155deg, rgba(30, 42, 74, 0.5), rgba(15, 23, 42, 0.4) 55%, rgba(10, 15, 31, 0.48));
+  box-shadow: 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
+}
+#board-settings-popover::after {
+  content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; border-radius: 19px;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.2);
+}
+/* Sobre o vidro, os textos apagados precisam de mais contraste */
+html:not(.dark) #board-settings-popover :is(button.opt-toggle, .text-slate-500) { color: #334155; }
+html.dark #board-settings-popover :is(button.opt-toggle, .text-slate-500) { color: #cbd5e1; }
+#board-settings-popover > * { flex-shrink: 0; }
+#board-settings-popover > .board-settings-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#board-settings-popover .board-settings-list, #board-settings-popover .board-settings-list * { touch-action: pan-y; }
+.board-settings-list::-webkit-scrollbar { width: 4px; }
+.board-settings-list::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.board-settings-list::-webkit-scrollbar-track { background: transparent; margin: 8px 0; }
+.board-settings-list::-webkit-scrollbar-thumb { border-radius: 2px; background: rgba(148, 163, 184, 0.22); }
+.board-settings-list::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+@supports not selector(::-webkit-scrollbar) { .board-settings-list { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.25) transparent; } }
+
+/* Fechar: o X no canto da janela, num quarto de círculo cinza apagado que acende em vermelho com o mouse, igual ao da janela de tutorial
+   (.pdt-close) e ao do editor do menu circular (.radial-ed-close-btn) */
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, #board-settings-popover, #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close) {
+  position: absolute; top: 0; right: 0; z-index: 9; width: 52px; height: 52px; min-height: 0; padding: 8px 8px 0 0; border: 0; border-radius: 0 19px 0 100%;
+  display: flex; align-items: flex-start; justify-content: flex-end; font-size: 0; color: #64748b; box-shadow: none; cursor: pointer;
+  background: radial-gradient(circle 52px at 100% 0, rgba(100, 116, 139, 0.35), rgba(100, 116, 139, 0.15) 55%, rgba(100, 116, 139, 0) 100%);
+  opacity: 0.75; transition: opacity 0.2s ease, color 0.2s ease;
+}
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, #board-settings-popover, #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close)::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: var(--files-x) center / contain no-repeat; mask: var(--files-x) center / contain no-repeat;
+  --files-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 18L18 6M6 6l12 12'/%3E%3C/svg%3E");
+}
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, #board-settings-popover, #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):is(:hover, :focus-visible) {
+  opacity: 1; color: #fff; background: radial-gradient(circle 52px at 100% 0, rgb(225, 29, 72), rgba(225, 29, 72, 0.75) 55%, rgba(225, 29, 72, 0) 100%);
+  filter: drop-shadow(0 0 8px rgba(225, 29, 72, 0.7)); outline: none; transform: none;
+}
+html.dark :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, #board-settings-popover, #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):not(:hover, :focus-visible), html.dark .radial-ed-close-btn:not(:hover, :focus-visible) { color: #94a3b8; }
+/* Configurações gerais: vidro e aspecto 3D, como as Configurações da Lousa. O vidro fica no ::before: na própria janela, o
+   desfoque prenderia dentro dela as listas que abrem por cima */
+#app-settings-modal { background: rgba(15, 23, 42, 0.3); }
+#app-settings-modal > div {
+  position: relative; isolation: isolate; border: 2.5px solid rgba(100, 116, 139, 0.45); border-radius: 22px; color: #0f172a;
+  box-shadow: 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
+}
+html.dark #app-settings-modal > div {
+  color: #f8fafc; border-color: rgba(203, 213, 225, 0.16);
+  box-shadow: 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
+}
+#app-settings-modal > div::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: 19px;
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.1); backdrop-filter: blur(10px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.7), rgba(226, 232, 240, 0.55));
+}
+html.dark #app-settings-modal > div::before { background: linear-gradient(155deg, rgba(30, 42, 74, 0.56), rgba(15, 23, 42, 0.46) 55%, rgba(10, 15, 31, 0.54)); }
+#app-settings-modal > div::after {
+  content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; border-radius: 19px;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.18);
+}
+/* Os títulos das seções são opções como as outras; o conteúdo delas fica num véu, não num cartão opaco */
+#app-settings-modal .pd-sec > summary { padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: inherit; transition: background 0.15s, box-shadow 0.15s, transform 0.15s; }
+#app-settings-modal .pd-sec > summary:is(:hover, :focus-visible) { background: #4f46e5; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); outline: none; }
+#app-settings-modal .pd-sec > div > .rounded-xl { background: rgba(15, 23, 42, 0.05); border-color: rgba(100, 116, 139, 0.28); }
+html.dark #app-settings-modal .pd-sec > div > .rounded-xl { background: rgba(2, 6, 23, 0.26); border-color: rgba(148, 163, 184, 0.16); }
+/* Sobre o vidro, os textos apagados precisam de mais contraste */
+html:not(.dark) #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slate-500) { color: #334155; }
+html.dark #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slate-500) { color: #cbd5e1; }
+html #app-settings-modal .pd-sec > summary.text-slate-400 { color: inherit; }
+html #app-settings-modal .pd-sec > summary.text-slate-400:is(:hover, :focus-visible) { color: #fff; }
+

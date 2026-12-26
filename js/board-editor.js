@@ -994,8 +994,8 @@ const BoardEditor = {
             class="hidden absolute right-4 z-40 w-72 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl text-slate-700 dark:text-slate-200">
           </div>
 
-          <!-- Indicador de zoom no canto inferior esquerdo com margem -->
-          <div style="left: 0.5rem;" class="absolute bottom-4 z-30 flex items-center" onpointerdown="event.stopPropagation()">
+          <!-- Indicador de zoom no canto inferior esquerdo, à mesma distância das duas bordas -->
+          <div style="left: 1rem;" class="absolute bottom-4 z-30 flex items-center" onpointerdown="event.stopPropagation()">
             <button type="button" id="board-zoom-label" onclick="BoardEditor.resetView()" title="Resetar zoom e centralizar"
               class="inline-flex items-center gap-1 cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-semibold tabular-nums bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 shadow-md backdrop-blur-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition">
               ${zoomPct}%
@@ -1454,31 +1454,54 @@ const BoardEditor = {
     this.settingsOpen = true;
     pop.classList.remove("hidden");
     this.renderSettingsPopover();
+    this.animateSettingsPopover(pop, false);
+  },
+
+  // O menu cresce a partir do botão de configurações, logo abaixo dele, e ao fechar volta para lá
+  animateSettingsPopover(pop, closing) {
+    this._settingsAnim?.cancel();
+    this._settingsAnim = null;
+    pop.style.pointerEvents = closing ? "none" : "";
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (closing) pop.classList.add("hidden");
+      return;
+    }
+    const small = { opacity: 0, transform: "perspective(900px) translateY(26px) rotateX(-14deg) scale(0.3)" };
+    const full = { opacity: 1, transform: "perspective(900px)" };
+    const anim = this._settingsAnim = pop.animate(closing ? [full, small] : [small, full], {
+      duration: closing ? 240 : 420, easing: closing ? "cubic-bezier(0.5, 0, 0.75, 0)" : "cubic-bezier(0.22, 1, 0.36, 1)", fill: closing ? "forwards" : "none"
+    });
+    anim.onfinish = () => {
+      if (closing) pop.classList.add("hidden");
+      anim.cancel();
+      if (this._settingsAnim === anim) this._settingsAnim = null;
+    };
   },
 
   // O menu de configurações se recolhe enquanto o editor cresce a partir da opção; ao fechar, o caminho volta
   openRadialEditorFromSettings(button) {
+    this.openFromSettings(button, (from) => this.openRadialMenuEditor(from));
+  },
+
+  // `open` recebe { origin, onClosed }: de onde a janela surge e o que fazer quando ela fecha
+  openFromSettings(button, open) {
     const pop = document.getElementById("board-settings-popover");
-    if (!pop) return this.openRadialMenuEditor();
+    if (!pop) return open({});
     const origin = button.getBoundingClientRect();
-    const tucked = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(12px) scale(0.92)" }];
-    this.settingsOpen = false;
-    const leave = pop.animate(tucked, { duration: 220, easing: "ease-in" });
-    leave.onfinish = () => { if (!this.settingsOpen) pop.classList.add("hidden"); };
-    this.openRadialMenuEditor({
+    this.closeSettingsPopover();
+    open({
       origin,
       onClosed: () => {
         if (!document.getElementById("board-settings-fab")?.offsetParent) return;
         this.openSettingsPopover();
-        document.getElementById("board-settings-popover")?.animate([tucked[1], tucked[0]], { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
       }
     });
   },
 
   closeSettingsPopover() {
     const pop = document.getElementById("board-settings-popover");
+    if (pop && this.settingsOpen) this.animateSettingsPopover(pop, true);
     this.settingsOpen = false;
-    if (pop) pop.classList.add("hidden");
   },
 
   toggleBoardJsonPopover() {
@@ -2068,6 +2091,7 @@ const BoardEditor = {
   renderSettingsPopover() {
     const pop = document.getElementById("board-settings-popover");
     if (!pop) return;
+    const scrolled = pop.querySelector(".board-settings-list")?.scrollTop || 0;
     // O menu é refeito a cada mudança: guarda o estado anterior para o botão animar
     const before = new Map([...pop.querySelectorAll(".opt-toggle")].map((b) => [b.getAttribute("onclick"), b.getAttribute("aria-checked")]));
 
@@ -2077,13 +2101,10 @@ const BoardEditor = {
           <div class="text-xs font-bold text-slate-900 dark:text-white">Configurações da Lousa</div>
           <div class="text-[11px] text-slate-500 dark:text-slate-400">Alinhamento e controle de visualização</div>
         </div>
-        <button type="button" onclick="BoardEditor.closeSettingsPopover()" aria-label="Fechar"
-          class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+        <button type="button" onclick="BoardEditor.closeSettingsPopover()" class="files-win-close" title="Fechar" aria-label="Fechar"></button>
       </div>
 
-      <div class="p-3.5 space-y-3 max-h-[70vh] overflow-y-auto">
+      <div class="board-settings-list p-3.5 space-y-3">
         <button type="button" role="switch" aria-checked="${this.zoomLocked}" onclick="BoardEditor.toggleZoomLock()" class="opt-toggle">
           <b>Trava de zoom</b>
           <span>Impede alterar o zoom da lousa (roda, pinça e botões).</span>
@@ -2140,6 +2161,7 @@ const BoardEditor = {
       </div>
     `;
 
+    pop.querySelector(".board-settings-list").scrollTop = scrolled;
     for (const b of pop.querySelectorAll(".opt-toggle")) {
       const now = b.getAttribute("aria-checked"), old = before.get(b.getAttribute("onclick"));
       if (!old || old === now) continue;

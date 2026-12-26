@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.13.0",
+ "version": "1.13.1",
  "core": {
   "assets": [
    "./",
@@ -511,10 +511,10 @@
   }
  ],
  "sizes": {
-  "./": 124382,
-  "./index.html": 124382,
-  "./boas-vindas.html": 59278,
-  "./styles.css": 366880,
+  "./": 124056,
+  "./index.html": 124056,
+  "./boas-vindas.html": 58194,
+  "./styles.css": 399078,
   "./manifest.webmanifest": 848,
   "./js/tutorial-data.js": 53069,
   "./js/header-help.js": 4908,
@@ -523,12 +523,12 @@
   "./js/tutorial-timeline.js": 91474,
   "./js/tutorial-colors.js": 12605,
   "./js/tutorial-library.js": 11919,
-  "./js/app.js": 216748,
-  "./js/study-modules.js": 206263,
+  "./js/app.js": 222123,
+  "./js/study-modules.js": 239182,
   "./js/typing-rise.js": 40053,
   "./js/radial-sectors.js": 25860,
   "./js/model3d/collab3d.js": 17250,
-  "./js/storage-manager.js": 46903,
+  "./js/storage-manager.js": 46869,
   "./icons/icon-180.png": 3902,
   "./icons/icon-192.png": 4944,
   "./icons/icon-512-maskable.png": 13088,
@@ -578,7 +578,7 @@
   "./js/library-explorer.js": 23307,
   "./js/gdrive-sync.js": 41929,
   "./js/folder-sync.js": 19106,
-  "./js/board-editor.js": 247854,
+  "./js/board-editor.js": 248560,
   "./js/board-editor/board-arrows.js": 55113,
   "./js/board-editor/board-cad.js": 49644,
   "./js/board-editor/board-clipboard.js": 18798,

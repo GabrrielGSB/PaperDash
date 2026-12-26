@@ -445,7 +445,7 @@
   }
 
   function sessionIcons() {
-    return MODULES.filter((m) => m.id !== "storage").map((m) => {
+    return MODULES.map((m) => {
       const on = ModuleState.loaded[m.id] ? ModuleState.loaded[m.id]() : true;
       const label = `${m.label} — ${on ? "carregado nesta sessão" : "não carregado"}`;
       return `<span class="storage-session${on ? " on" : ""}" tabindex="0" role="img" data-name="${esc(m.label)}" aria-label="${esc(label)}"><span class="nav-icon-3d" data-active="${on}">${iconOf(m.id)}</span></span>`;

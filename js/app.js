@@ -364,7 +364,7 @@ const APP = {
   currentPaper: null,
   currentUserState: null,
   activeTab: "overview",
-  overviewLayer: "all",
+  overviewEdit: null,
   showMermaidCode: false,
   glossarySearch: "",
   glossaryKind: "all",
@@ -586,14 +586,9 @@ const MODULES = [
     label: "Gráficos",
     short: "Gráficos",
     icon: `<rect stroke="none" x="3.5" y="4.5" width="17" height="15" rx="2.5" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 7v9.5h10.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 14.5c1.8 0 1.8-5 3.6-5s1.8 5 3.6 5 1.8-3.4 3.3-3.4"/><circle stroke="none" cx="14.2" cy="14.5" r="1.35" fill="currentColor" fill-opacity="0.45"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>`
-  },
-  {
-    id: "storage",
-    label: "Armazenamento",
-    short: "Espaço",
-    icon: `<path stroke="none" d="M4 6c0 1.7 3.6 3 8 3s8-1.300 8-3v12c0 1.700-3.600 3-8 3s-8-1.300-8-3V6z" fill="currentColor" fill-opacity="0.16"/><ellipse cx="12" cy="6" rx="8" ry="3" fill="currentColor" fill-opacity="0.28"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>`
   }
 ];
+// "storage" (página Armazenamento) não é módulo: abre pelas Configurações e não aparece na barra lateral
 
 function defaultUserState(paperId) {
   return {
@@ -1307,7 +1302,6 @@ async function renderMermaidDiagram(containerId, code) {
 async function loadTutorial() {
   const tutorialClone = JSON.parse(JSON.stringify(TUTORIAL_PAPER));
   APP.activeTab = "overview";
-  APP.overviewLayer = "all";
 
   if (DB.available) {
     try {
@@ -2442,7 +2436,9 @@ function getHiddenNavTabs() {
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     const validIds = new Set(MODULES.map(m => m.id));
-    return parsed.filter(id => validIds.has(id));
+    const hidden = parsed.filter(id => validIds.has(id));
+    // A barra nunca fica vazia: com tudo oculto, volta a mostrar todos
+    return new Set(hidden).size < MODULES.length ? hidden : [];
   } catch (e) {
     return [];
   }
@@ -2518,7 +2514,7 @@ document.addEventListener("keydown", (e) => {
   if (Array.from(dialogs).some(el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden")) return;
 
   const hasPaper = !!APP.currentPaper;
-  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice", "model3d", "graficos", "storage"];
+  const free = ["pdf", "board", "kanban", "cpp", "markdown", "latex", "spice", "model3d", "graficos"];
   const tabs = getOrderedModules().filter(m => !isNavTabHidden(m.id) && (hasPaper || free.includes(m.id))).map(m => m.id);
   if (!tabs.length) return;
   e.preventDefault();
@@ -2531,14 +2527,95 @@ function moduleNavClass(id) {
   return ModuleState.canOpen(id) ? "" : "storage-nav-missing ";
 }
 
+// Destaque da barra lateral: uma tecla roxa só, que desliza por cima das outras até o módulo aberto e lá afunda.
+// Fica entre o fundo e o ícone dos botões, então os desenhos continuam à vista enquanto ela passa
+let _navGlide = null; // { id, from, start, duration }: o deslize em andamento
+
+function navGliderTop(nav) {
+  const glider = nav.querySelector(".nav-glider");
+  return glider?.offsetHeight ? glider.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop : null;
+}
+
+function placeNavGlider(nav, from = null) {
+  const button = nav.querySelector('[data-active="true"]')?.closest("button");
+  nav.querySelector(".nav-glider")?.remove();
+  if (!button) { _navGlide = null; return; }
+  const glider = document.createElement("div");
+  glider.className = "nav-glider";
+  glider.setAttribute("aria-hidden", "true");
+  glider.style.top = `${button.offsetTop}px`;
+  glider.style.height = `${button.offsetHeight}px`;
+  nav.appendChild(glider);
+  if (!nav._gliderWatch && typeof ResizeObserver === "function") {
+    // Barra que estava escondida, ou que mudou de altura: o destaque volta para o lugar
+    nav._gliderWatch = new ResizeObserver(() => {
+      const open = nav.querySelector('[data-active="true"]')?.closest("button"), el = nav.querySelector(".nav-glider");
+      if (!open || !el) return;
+      el.style.top = `${open.offsetTop}px`;
+      el.style.height = `${open.offsetHeight}px`;
+    });
+    nav._gliderWatch.observe(nav);
+  }
+
+  const id = button.dataset.navTabId, now = performance.now();
+  const same = _navGlide?.id === id;
+  const going = same && now - _navGlide.start < _navGlide.duration; // a barra foi redesenhada no meio do deslize
+  if (!going) {
+    const known = _navGlide && !same && from !== null && button.offsetHeight > 0;
+    const steps = known ? Math.abs(from - button.offsetTop) / Math.max(1, button.offsetHeight) : 0;
+    _navGlide = { id, from: known ? from : null, start: now, duration: known ? Math.min(760, 420 + steps * 45) : 0 };
+  }
+  if (!_navGlide.duration || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const raised = "inset 0 1px 0 #a5b4fc, inset 0 0 0 #a5b4fc, 3px 3px 0 #312e81, 2px 6px 6px rgba(49, 46, 129, 0.55)";
+  const quiet = document.documentElement.classList.contains("dark") ? "#cbd5e1" : "#475569";
+  const { duration, start } = _navGlide, delta = _navGlide.from - button.offsetTop;
+  const run = (el, frames) => { const a = el.animate(frames, { duration }); a.currentTime = now - start; };
+  run(glider, [
+    { transform: `translate(0, ${delta}px)`, boxShadow: raised, easing: "cubic-bezier(0.45, 0, 0.2, 1)" },
+    { transform: "translate(0, 0)", boxShadow: raised, offset: 0.68, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
+    { transform: "scale(0.94)", offset: 0.86, easing: "ease-out" },
+    {}
+  ]);
+  for (const el of button.children) {
+    run(el, [
+      { color: quiet, transform: "none", offset: 0 },
+      { color: quiet, transform: "none", offset: 0.5 },
+      { color: "#fff", transform: "none", offset: 0.68 },
+      { transform: "scale(0.84)", offset: 0.86 },
+      {}
+    ]);
+  }
+}
+
+// Módulo aberto, para voltar a ele ao recarregar: primeiro o desta aba do navegador; numa aba nova, o último usado
+const LAST_TAB_KEY = "paperdash-last-tab";
+
+function rememberActiveTab() {
+  try {
+    sessionStorage.setItem(LAST_TAB_KEY, APP.activeTab);
+    localStorage.setItem(LAST_TAB_KEY, APP.activeTab);
+  } catch (_) { /* sem armazenamento, a página abre no primeiro módulo */ }
+}
+
+function restoreActiveTab() {
+  let saved = null;
+  try { saved = sessionStorage.getItem(LAST_TAB_KEY) || localStorage.getItem(LAST_TAB_KEY); } catch (_) { return; }
+  if (!saved || (saved !== "storage" && !getOrderedModules().some(m => m.id === saved)) || !ModuleState.canOpen(saved)) return;
+  APP.activeTab = saved;
+  if (saved !== "pdf" && saved !== "storage") APP.lastStudyTab = saved;
+}
+
 function renderNavigation() {
+  rememberActiveTab();
   const desktop = document.getElementById("desktop-nav");
   const mobile = document.getElementById("mobile-nav");
   const hasPaper = !!APP.currentPaper;
   const visibleModules = getOrderedModules().filter(m => !isNavTabHidden(m.id));
 
+  const gliderTop = navGliderTop(desktop);
   desktop.innerHTML = visibleModules.map(m => {
-    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "graficos" || m.id === "storage";
+    const enabled = hasPaper || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "graficos";
     const active = enabled && APP.activeTab === m.id;
     return `
       <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="${moduleNavClass(m.id)}relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
@@ -2549,9 +2626,10 @@ function renderNavigation() {
       </button>
     `;
   }).join("");
+  placeNavGlider(desktop, gliderTop);
 
   const MOBILE_NAV_MAX = 6;
-  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "graficos" || m.id === "storage";
+  const isEnabled = (m) => hasPaper || m.id === "__more" || m.id === "pdf" || m.id === "board" || m.id === "kanban" || m.id === "cpp" || m.id === "markdown" || m.id === "latex" || m.id === "spice" || m.id === "model3d" || m.id === "graficos";
   const useOverflow = visibleModules.length > MOBILE_NAV_MAX;
   const mainMods = useOverflow ? visibleModules.slice(0, MOBILE_NAV_MAX - 1) : visibleModules;
   const moreMods = useOverflow ? visibleModules.slice(MOBILE_NAV_MAX - 1) : [];
@@ -2633,6 +2711,13 @@ function setProgressVisuals(leadPct, darkPct, displayPct, understood, total) {
   if (secLead) secLead.style.width = `${leadPct.toFixed(2)}%`;
   if (secBar) secBar.style.width = `${darkPct.toFixed(2)}%`;
   if (secText) secText.textContent = `${Math.round(displayPct)}% (${understood}/${total})`;
+  // O círculo do cartão de progresso da Visão Geral
+  const ringLead = document.getElementById("sections-ring-lead");
+  const ringBar = document.getElementById("sections-ring-bar");
+  const ringText = document.getElementById("sections-ring-text");
+  if (ringLead) ringLead.style.strokeDashoffset = 100 - leadPct;
+  if (ringBar) ringBar.style.strokeDashoffset = 100 - darkPct;
+  if (ringText) ringText.textContent = `${Math.round(displayPct)}%`;
 }
 
 function animateReadingProgress(paperId, targetPct, understood, total) {
@@ -2723,8 +2808,15 @@ function getHeaderMetaDisplayText(p) {
   return [authors, venueYear].filter(Boolean).join(" — ");
 }
 
+// O nome do arquivo aberto é o nome da aba do navegador
+function syncPageTitle() {
+  const p = APP.currentPaper;
+  document.title = String(p?.meta?.title || p?.paper_id || "").trim() || "PaperDash";
+}
+
 function renderHeader() {
   const p = APP.currentPaper;
+  syncPageTitle();
   const titleEl = document.getElementById("header-paper-title");
   const titleInput = document.getElementById("header-paper-title-input");
   const metaEl = document.getElementById("header-paper-meta");
@@ -2841,6 +2933,7 @@ async function commitHeaderTitleEdit() {
   p.meta.title = newTitle;
   finishHeaderTitleEdit(false);
   document.getElementById("header-paper-title").textContent = newTitle;
+  syncPageTitle();
   if (DB.available) {
     try {
       await DB.savePaper(p);
@@ -3538,7 +3631,7 @@ function switchTab(tabId, evenHidden = false) {
   const prevTab = APP.activeTab;
   if (!APP.tabScrollPositions) APP.tabScrollPositions = {};
   if (prevTab) APP.tabScrollPositions[prevTab] = window.scrollY || window.pageYOffset || 0;
-  if (tabId !== "pdf") APP.lastStudyTab = tabId;
+  if (tabId !== "pdf" && tabId !== "storage") APP.lastStudyTab = tabId;
   APP.activeTab = tabId;
   hideGlossaryPopover();
   if (typeof clearSectionPendingSelection === "function") clearSectionPendingSelection();
@@ -3572,7 +3665,7 @@ function switchTab(tabId, evenHidden = false) {
 }
 
 function isUntouchedProject(paper) {
-  return !!paper?._isBlankProject && !paper.sections?.length && !paper.overview?.tldr && !paper.glossary?.length;
+  return !!paper?._isBlankProject && APP.overviewEdit?.paperId !== paper.paper_id && !paper.sections?.length && !paper.overview?.tldr && !paper.glossary?.length;
 }
 
 function buildEmptyStateHTML() {
@@ -3598,6 +3691,7 @@ function buildEmptyStateHTML() {
           <button onclick="loadTutorial()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
             Abrir Tutorial
           </button>
+          ${blank ? `<button onclick="startOverviewEdit('tldr')" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Escrever a Visão Geral</button>` : ""}
           <button onclick="switchTab('pdf')" class="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
             Carregar PDF
           </button>
@@ -3892,7 +3986,7 @@ function jumpToSection(secId) {
   setTimeout(() => {
     const el = document.getElementById(`section-card-${secId}`);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, 60);
+  }, 220); // a troca de aba leva 140 ms para desenhar a Trilha
 }
 
 function jumpToVaultBySection(secId) {
@@ -4479,6 +4573,15 @@ function openSettingsModal() {
   openModal("app-settings-modal");
 }
 
+// Esc fecha as Configurações sem chegar ao módulo que está atrás; com uma lista ou uma janela de ajuda aberta, fecha só ela
+window.addEventListener("keydown", (e) => {
+  const modal = document.getElementById("app-settings-modal");
+  if (e.key !== "Escape" || !modal || modal.classList.contains("hidden") || PDSelect.activeSelect || document.querySelector(".pd-btn-help")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  closeModal("app-settings-modal");
+}, true);
+
 // Botão só com ícone. Guarda o estado anterior para a transição rodar após o redesenho.
 const SETTING_TOGGLE_STATE = {};
 
@@ -4790,7 +4893,7 @@ function initSidebar() {
   applySidebarState(saved);
 }
 
-// Barra lateral oculta: some por inteiro e só o botão fica, bem apagado, para trazê-la de volta.
+// Barra lateral oculta: some por inteiro; o botão que a traz de volta só aparece com o mouse no lugar dele.
 function isSidebarHidden() {
   return document.getElementById("desktop-sidebar")?.dataset.hidden === "true";
 }
@@ -5280,6 +5383,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   await loadBootModules();
   if (typeof MusicPlayer !== "undefined") MusicPlayer.init();
   bindDeepDiveImageShortcuts();
+  restoreActiveTab();
   if (isNavTabHidden(APP.activeTab)) {
     const firstVisible = getOrderedModules().find(m => !isNavTabHidden(m.id));
     if (firstVisible) APP.activeTab = firstVisible.id;
