@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.13.7",
+ "version": "1.13.8",
  "core": {
   "assets": [
    "./",
@@ -135,7 +135,8 @@
    "assets": [
     "./js/library-explorer.js",
     "./js/gdrive-sync.js",
-    "./js/folder-sync.js"
+    "./js/folder-sync.js",
+    "./js/disk-folders.js"
    ],
    "data": {
     "idb": [
@@ -148,6 +149,7 @@
     ],
     "localStorage": [
      "paperdash-library-folders",
+     "paperdash-folder-makers",
      "paperdash-gdrive-client-id"
     ]
    }
@@ -538,10 +540,10 @@
   }
  ],
  "sizes": {
-  "./": 124056,
-  "./index.html": 124056,
+  "./": 123653,
+  "./index.html": 123653,
   "./boas-vindas.html": 58194,
-  "./styles.css": 421103,
+  "./styles.css": 433269,
   "./manifest.webmanifest": 848,
   "./js/tutorial-data.js": 53069,
   "./js/header-help.js": 5060,
@@ -549,7 +551,7 @@
   "./js/tutorial-engine.js": 63681,
   "./js/tutorial-timeline.js": 91474,
   "./js/tutorial-colors.js": 12605,
-  "./js/tutorial-library.js": 11919,
+  "./js/tutorial-library.js": 11980,
   "./js/app.js": 228815,
   "./js/study-modules.js": 239182,
   "./js/typing-rise.js": 40053,
@@ -624,9 +626,10 @@
   "./vendor/planegcs/planegcs_dist/planegcs.js": 26129,
   "./vendor/planegcs/planegcs_dist/planegcs.wasm": 484003,
   "./js/music-player.js": 62254,
-  "./js/library-explorer.js": 23307,
+  "./js/library-explorer.js": 23362,
   "./js/gdrive-sync.js": 41929,
-  "./js/folder-sync.js": 19106,
+  "./js/folder-sync.js": 20446,
+  "./js/disk-folders.js": 32961,
   "./js/board-editor.js": 252277,
   "./js/board-editor/board-arrows.js": 58771,
   "./js/board-editor/board-cad-sketch.js": 39652,
@@ -665,9 +668,9 @@
   "./vendor/pdfjs/pdf.min.js": 320004,
   "./vendor/pdfjs/pdf.worker.min.js": 1087212,
   "./js/cpp-studio.js": 65590,
-  "./js/markdown-studio.js": 106998,
-  "./js/latex-studio.js": 169609,
-  "./js/spice-studio.js": 60068,
+  "./js/markdown-studio.js": 107240,
+  "./js/latex-studio.js": 169813,
+  "./js/spice-studio.js": 61708,
   "./js/spice/spice-design-editor.js": 47446,
   "./js/spice/spice-engine-adapter.js": 13977,
   "./js/spice/spice-engine-bridge.js": 9961,
@@ -707,7 +710,7 @@
   "./js/model3d/fem-mesh.js": 18289,
   "./js/model3d/fem-shape.js": 14275,
   "./js/model3d/fem.js": 43074,
-  "./js/model3d/files-window.js": 20068,
+  "./js/model3d/files-window.js": 20278,
   "./js/model3d/formcage.js": 10405,
   "./js/model3d/forms.js": 17092,
   "./js/model3d/history.js": 38464,
@@ -756,7 +759,7 @@
   "./js/model3d/surface.js": 17466,
   "./js/model3d/tablebuttons.js": 10624,
   "./js/model3d/textures.js": 15855,
-  "./js/model3d/tools.js": 34803,
+  "./js/model3d/tools.js": 34884,
   "./js/model3d/viewcube.js": 5049,
   "./js/model3d/viewport.js": 66484,
   "./vendor/three/OrbitControls.js": 41020,
@@ -767,7 +770,7 @@
   "./vendor/replicad/replicad.js": 709542,
   "./vendor/replicad/replicad_single.js": 60483,
   "./vendor/replicad/replicad_single.wasm": 22942327,
-  "./js/graficos-studio.js": 189916
+  "./js/graficos-studio.js": 191469
  }
 };
 })(typeof self !== "undefined" ? self : this);

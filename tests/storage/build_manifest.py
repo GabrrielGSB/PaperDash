@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.13.7"  # versão do app; mude a cada release
+VERSION = "1.13.8"  # versão do app; mude a cada release
 
 
 def files(*patterns):
@@ -36,8 +36,8 @@ extras = [
     {"id": "music", "label": "Player de música", "assets": files("js/music-player.js"),
      "data": {"idb": [{"db": PDB, "stores": ["audio_tracks"]}], "localStorage": ["paperdash-music-*"]},
      "erases": "as músicas importadas e as preferências do player"},
-    {"id": "library", "label": "Biblioteca e backup", "assets": files("js/library-explorer.js", "js/gdrive-sync.js", "js/folder-sync.js"),
-     "data": {"idb": [{"db": "PaperDashFolder", "stores": ["handles"]}], "localStorage": ["paperdash-library-folders", "paperdash-gdrive-client-id"]}},
+    {"id": "library", "label": "Biblioteca e backup", "assets": files("js/library-explorer.js", "js/gdrive-sync.js", "js/folder-sync.js", "js/disk-folders.js"),
+     "data": {"idb": [{"db": "PaperDashFolder", "stores": ["handles"]}], "localStorage": ["paperdash-library-folders", "paperdash-folder-makers", "paperdash-gdrive-client-id"]}},
 ]
 core_data = {"idb": [{"db": PDB, "stores": ["papers", "user_states"]}], "localStorage": []}
 

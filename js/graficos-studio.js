@@ -119,6 +119,31 @@
         <button type="button" class="graf-open" data-open="${g.graph_id}">${esc(g.name)}</button>
         <button type="button" class="graf-del ${filesSure === g.graph_id ? "is-sure" : ""}" data-del="${g.graph_id}" title="Excluir" aria-label="Excluir ${esc(g.name)}">${filesSure === g.graph_id ? "Excluir?" : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>'}</button>
       </div>`).join("");
+    // A pasta escolhida em "Backup em pasta"
+    await window.FolderSync?.loadHandle();
+    if (window.FolderSync?.handle) menu.insertAdjacentHTML("beforeend", `<div class="graf-file"><button type="button" class="graf-open" data-disk title="Pasta do computador">📁 ${esc(FolderSync.handle.name)}</button></div>`);
+  }
+
+  /* ---------- gráfico como arquivo (js/disk-folders.js) ---------- */
+  const asFile = ({ graph_id, paper_ref, ...data }) => ({ schema_version: "paperdash_graph_v1", ...data });
+  async function currentGraphFile() {
+    await save();
+    return asFile({ ...record, ...app.serialize() });
+  }
+  async function allGraphFiles() {
+    await save();
+    return (await graphs()).map(asFile);
+  }
+  async function importGraphFile({ schema_version, ...data }) {
+    if (!Array.isArray(data.exprs2d) && !Array.isArray(data.exprs3d)) throw new Error("JSON sem gráfico");
+    await save();
+    const names = new Set((await graphs()).map((g) => g.name)), wanted = String(data.name || "Gráfico");
+    let name = wanted;
+    for (let n = 2; names.has(name); n++) name = `${wanted} ${n}`;
+    const graph = { ...data, graph_id: uid("graf"), name, paper_ref: projectRef(), createdAt: Date.now(), updatedAt: Date.now() };
+    await db().saveGraph(graph);
+    await open(graph);
+    showToast(`Gráfico "${name}" aberto.`, "success");
   }
 
   function wireFiles(signal) {
@@ -135,6 +160,10 @@
       e.stopPropagation();
       const t = e.target.closest("button");
       if (!t) return;
+      if (t.dataset.disk !== undefined) {
+        close();
+        return DiskFolders.openWindow("graficos", document.getElementById("main-content"));
+      }
       if (t.dataset.del) {
         if (filesSure !== t.dataset.del) { filesSure = t.dataset.del; return renderFiles(); }
         const id = filesSure;
@@ -3971,5 +4000,5 @@ return {
     record = null;
   }
 
-  window.GraficosStudio = { leaveProject: save, enterProject: reset, renderWorkspace };
+  window.GraficosStudio = { leaveProject: save, enterProject: reset, renderWorkspace, currentGraphFile, allGraphFiles, importGraphFile };
 })();

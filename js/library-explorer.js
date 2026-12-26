@@ -71,7 +71,7 @@
           <div class="latex-studio-files-head" id="library-ex-head">
             <span class="latex-studio-files-title">
               <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-              <span>Biblioteca Local</span>
+              <span>Gerenciador de arquivos</span><span class="files-win-module">Biblioteca</span>
             </span>
             <button type="button" class="latex-studio-files-close" id="library-ex-close" title="Fechar janela">✕</button>
           </div>

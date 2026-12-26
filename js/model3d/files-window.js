@@ -34,9 +34,9 @@
     mount(root) {
       const action = (act, label, d) => `<button type="button" class="md-studio-ex-action-btn" data-fx="${act}" title="${label}" aria-label="${label}">${icon(d)}</button>`;
       root.insertAdjacentHTML("beforeend", `
-        <section class="md-studio-files-win${this.open ? " open" : ""}" role="dialog" aria-label="Modelos">
+        <section class="md-studio-files-win${this.open ? " open" : ""}" role="dialog" aria-label="Gerenciador de arquivos da Modelagem 3D">
           <div class="md-studio-files-head">
-            <span class="md-studio-files-title">${icon(FOLDER)} Modelos</span>
+            <span class="md-studio-files-title">${icon(FOLDER)}<span>Gerenciador de arquivos</span><span class="files-win-module">Modelagem 3D</span></span>
             <button type="button" class="md-studio-files-close" data-fx="close" title="Fechar janela" aria-label="Fechar janela">✕</button>
           </div>
           <div class="md-studio-ex-shell" tabindex="0">
@@ -62,6 +62,7 @@
       for (const [k, v] of Object.entries(this.geometry)) this.el.style[k] = `${v}px`;
       this.bind();
       this.render();
+      window.DiskFolders?.attach("model3d", this.el, this.el.querySelector(".md-studio-ex-shell"));
     },
 
     toggle(force) {

@@ -839,9 +839,9 @@ C1 out 0 1u
           </div>
           <div id="spice-pane-netlist" class="spice-float-body"></div>
         </div>
-        <div id="spice-examples-win" class="spice-float-win spice-examples-win${state.examplesOpen ? "" : " hidden"}" role="dialog" aria-label="Arquivos">
+        <div id="spice-examples-win" class="spice-float-win spice-examples-win${state.examplesOpen ? "" : " hidden"}" role="dialog" aria-label="Gerenciador de arquivos do SPICE">
           <div id="spice-examples-win-head" class="spice-float-head">
-            <span>Arquivos</span>
+            <span class="files-win-title"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Gerenciador de arquivos</span><span class="files-win-module">SPICE</span></span>
             <button type="button" id="spice-examples-win-close" class="spice-btn" title="Fechar janela">✕</button>
           </div>
           <div id="spice-pane-examples" class="spice-float-body"></div>
@@ -1092,6 +1092,7 @@ C1 out 0 1u
         if (ti) { ti.focus(); ti.select(); }
       }
     });
+    window.DiskFolders?.attach("spice", document.getElementById("spice-pane-examples"), document.querySelector("#spice-pane-examples > .spice-ex-shell"));
     document.querySelectorAll("[data-spice-rtoggle]").forEach(b => {
       b.onclick = () => toggleRightPane(b.dataset.spiceRtoggle);
     });
@@ -1209,29 +1210,45 @@ C1 out 0 1u
       reader.readAsText(f);
     };
     document.getElementById("spice-json-load").onclick = async () => {
-      if (!window.SpiceJsonIO) {
-        if (msg) msg.textContent = "Módulo SpiceJsonIO não carregado.";
+      const errors = await importCircuitText(ta.value);
+      if (errors) {
+        if (msg) msg.textContent = errors;
         return;
       }
-      const res = window.SpiceJsonIO.validateAndNormalizeCircuitJson(ta.value);
-      if (!res.ok) {
-        if (msg) msg.textContent = res.errors.join(" | ");
-        return;
-      }
-      const rec = res.circuit;
-      if (window.DB?.saveCircuit) await window.DB.saveCircuit(rec);
-      state.circuits.unshift(rec);
-      state.activeCircuitId = rec.circuit_id;
-      writePrefs({ lastCircuitId: rec.circuit_id });
-      renderCircuitSelect();
-      syncTitleInput(rec.title);
-      if (editor) editor.setValue(rec.netlist || "");
-      if (schematic) schematic.setData?.(rec.schematic || { components: [], wires: [] });
       closeImportJsonModal();
-      if (res.warnings?.length) setEngineStatus(`Importado com ${res.warnings.length} aviso(s)`, "busy");
-      else setEngineStatus(`Circuito "${rec.title}" importado`, "ok");
-      if (typeof showToast === "function") showToast(`Circuito "${rec.title}" importado via JSON.`, "info");
     };
+  }
+
+  // Abre o circuito de um JSON como um circuito novo. Devolve o texto dos erros, ou nada se deu certo
+  async function importCircuitText(text) {
+    if (!window.SpiceJsonIO) return "Módulo SpiceJsonIO não carregado.";
+    const res = window.SpiceJsonIO.validateAndNormalizeCircuitJson(text);
+    if (!res.ok) return res.errors.join(" | ");
+    const rec = res.circuit;
+    // O mesmo arquivo pode ser aberto de novo: o circuito que já está aqui não é substituído
+    if (state.circuits.some(c => c.circuit_id === rec.circuit_id)) rec.circuit_id = `circ_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    try { rec.stepSweep = JSON.parse(text).stepSweep || rec.stepSweep || null; } catch (_) { /* o texto já foi validado */ }
+    if (typeof projectRef === "function" && projectRef()) rec.paper_ref = projectRef();
+    if (window.DB?.saveCircuit) await window.DB.saveCircuit(rec);
+    state.circuits.unshift(rec);
+    state.activeCircuitId = rec.circuit_id;
+    writePrefs({ lastCircuitId: rec.circuit_id });
+    renderCircuitSelect();
+    syncTitleInput(rec.title);
+    if (editor) editor.setValue(rec.netlist || "");
+    if (schematic) schematic.setData?.(rec.schematic || { components: [], wires: [] });
+    if (res.warnings?.length) setEngineStatus(`Importado com ${res.warnings.length} aviso(s)`, "busy");
+    else setEngineStatus(`Circuito "${rec.title}" importado`, "ok");
+    if (typeof showToast === "function") showToast(`Circuito "${rec.title}" importado via JSON.`, "info");
+    return "";
+  }
+
+  // O circuito aberto como está na tela, para salvar em arquivo
+  function currentCircuitForFile() {
+    const c = activeCircuit() || {};
+    const schData = schematic?.getData?.() || c.schematic || { components: [], wires: [] };
+    if (schData.components?.length) syncNetlistFromSchematic();
+    return { ...c, title: getCurrentSimTitle(c.title || "Circuito"), schematic: schData, netlist: editor?.getValue?.() || c.netlist || "" };
   }
 
   function openImportJsonModal() {
@@ -1369,6 +1386,8 @@ C1 out 0 1u
     renderWorkspace,
     onLayoutResize,
     openCircuit,
+    importCircuitText,
+    currentCircuitForFile,
     runSimulation,
     stopSimulation,
     downloadWasmForOffline,

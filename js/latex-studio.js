@@ -3311,11 +3311,11 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
           </section>
 
           <!-- Janela flutuante de arquivos do projeto -->
-          <section class="latex-studio-files-win${this.explorer.open ? " open" : ""}" id="latex-studio-files-win" role="dialog" aria-label="Arquivos do projeto">
+          <section class="latex-studio-files-win${this.explorer.open ? " open" : ""}" id="latex-studio-files-win" role="dialog" aria-label="Gerenciador de arquivos do LaTeX">
             <div class="latex-studio-files-head" id="latex-studio-files-head">
               <span class="latex-studio-files-title">
                 <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                <span>Arquivos do projeto</span>
+                <span>Gerenciador de arquivos</span><span class="files-win-module">LaTeX</span>
                 <span class="proj" id="latex-studio-files-proj">${escHtml(proj?.name || "")}</span>
               </span>
               <button type="button" class="latex-studio-files-close" onclick="LatexStudio.toggleFilesWin(false)" title="Fechar janela">✕</button>
@@ -3351,6 +3351,7 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
       this.bindViewDock();
       this.bindResizer();
       this.bindExplorerWindow();
+      window.DiskFolders?.attach("latex", document.getElementById("latex-studio-files-win"), document.getElementById("latex-studio-ex-shell"));
       this.syncConfigSwitches();
       this.renderFileTabs();
       this.syncEditorVisuals();

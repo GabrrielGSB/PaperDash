@@ -16,10 +16,15 @@
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const db = open.result;
-        const tx = db.transaction("handles", mode);
-        const req = run(tx.objectStore("handles"));
-        tx.oncomplete = () => { db.close(); resolve(req.result); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
+        try {
+          const tx = db.transaction("handles", mode);
+          const req = run(tx.objectStore("handles"));
+          tx.oncomplete = () => { db.close(); resolve(req.result); };
+          tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || req.error); };
+        } catch (err) { // o navegador recusou guardar: sem isto a espera nunca acabaria
+          db.close();
+          reject(err);
+        }
       };
     });
   }
@@ -29,9 +34,10 @@
   const dirOf = (p) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
   const joined = (dir, name) => dir ? `${dir}/${name}` : name;
 
-  // Mesmo formato dos botões de visualização do Markdown Studio, subindo em vez de descer.
-  const dockButton = (label, action, disabled, path) => `<button type="button" ${disabled} onclick="FolderSync.${action}()" title="${label}" aria-label="${label}">
-    <svg viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+  // Botão da barra; os ícones de pasta e de atualizar são os dos outros gerenciadores
+  const toolButton = (label, action, disabled, path) => `<button type="button" ${disabled ? "disabled" : ""} onclick="FolderSync.${action}()" class="latex-studio-ex-action-btn" title="${label}" aria-label="${label}">
+    <svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
+  const FOLDER = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
 
   // Herda de LibraryExplorer: blocos, caminho, arrastar, renomear e menu de contexto.
   const FolderSync = Object.assign(Object.create(LibraryExplorer), {
@@ -63,28 +69,55 @@
     async open() {
       openModal("gdrive-modal");
       this.toggleHelp(false);
-      if (!this.handle) {
-        try { this.handle = (await handleStore("readonly", s => s.get("backup"))) || null; } catch (_) {}
-      }
+      await this.loadHandle();
       await this.refresh();
     },
 
+    // A pasta escolhida em outra visita (os gerenciadores dos módulos também usam: js/disk-folders.js)
+    loadHandle() {
+      return (this._loading ||= (async () => {
+        if (this.handle) return;
+        try { this.handle = (await handleStore("readonly", s => s.get("backup"))) || null; } catch (_) {}
+      })());
+    },
+
     async choose() {
+      let handle;
       try {
-        const handle = await root.showDirectoryPicker({ id: "paperdash-backup", mode: "readwrite" });
-        this.handle = handle;
-        this.cwd = "";
-        this.selected = this.renaming = this.seen = null;
+        // Há navegadores que têm a janela de pastas, mas recusam as opções dela
+        handle = await root.showDirectoryPicker({ id: "paperdash-backup", mode: "readwrite" })
+          .catch(err => { if (err?.name !== "TypeError") throw err; return root.showDirectoryPicker(); });
+      } catch (err) {
+        if (err?.name === "AbortError") return this.refresh(); // desistiu, ou o navegador já explicou o motivo na janela dele
+        console.warn("Backup em pasta: o navegador não entregou a pasta.", err);
+        showToast(["NotAllowedError", "SecurityError"].includes(err?.name)
+          ? `Este navegador bloqueou o acesso a pastas do computador (${err.name}). Use o Chrome ou o Edge, em uma janela normal.`
+          : `O navegador não conseguiu abrir a pasta (${err?.name || "erro desconhecido"}).`, "error");
+        return this.refresh();
+      }
+      this.handle = handle;
+      this.cwd = "";
+      this.selected = this.renaming = this.seen = null;
+      try {
         await handleStore("readwrite", s => s.put(handle, "backup"));
       } catch (err) {
-        if (err?.name !== "AbortError") showToast("Não foi possível usar essa pasta.", "error");
+        // Janela anônima e alguns navegadores não guardam a escolha: a pasta funciona, só não é lembrada
+        console.warn("Backup em pasta: a escolha não pôde ser guardada.", err);
+        showToast("A pasta vai funcionar nesta visita, mas este navegador não consegue lembrá-la. Em uma janela anônima isso é normal.", "warning");
       }
+      try { root.DiskFolders?.changed(true); } catch (err) { console.warn("Pasta do computador:", err); }
       await this.refresh();
+    },
+
+    // Sem a consulta de permissão, quem responde é a própria leitura da pasta
+    async allowed() {
+      return !this.handle.queryPermission || (await this.handle.queryPermission({ mode: "readwrite" })) === "granted";
     },
 
     // O navegador pode pedir de novo a permissão em uma nova visita; só funciona a partir de um clique.
     async allow() {
       try { await this.handle.requestPermission({ mode: "readwrite" }); } catch (_) {}
+      root.DiskFolders?.changed();
       await this.refresh();
     },
 
@@ -99,7 +132,7 @@
       this.granted = false;
       if (this.handle) {
         try {
-          this.granted = (await this.handle.queryPermission({ mode: "readwrite" })) === "granted";
+          this.granted = await this.allowed();
           if (this.granted) {
             const d = await this.dir().catch(() => { this.cwd = ""; return this.handle; });
             for await (const [name, h] of d.entries()) {
@@ -352,47 +385,41 @@
     renderScreen() {
       const body = document.getElementById("gdrive-modal-body");
       if (!body) return;
-      const off = this.busy ? "disabled" : "";
-
+      body.classList.toggle("is-files", this.supported() || !!this.handle); // o gerenciador ocupa a janela toda
       if (!this.supported() && !this.handle) {
         body.innerHTML = `<p class="text-xs text-amber-600 dark:text-amber-400">Este navegador não permite escolher uma pasta. Use o Chrome ou o Edge no computador.</p>`;
         return;
       }
 
-      const chooser = `<button type="button" ${off} onclick="FolderSync.choose()" class="pd-lift ${this.handle ? BTN : BTN_MAIN}">${this.handle ? "Trocar pasta" : "Escolher pasta"}</button>`;
-      const head = `<div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-sm font-bold text-slate-900 dark:text-white">${this.handle ? esc(this.handle.name) : "Nenhuma pasta escolhida"}</div>
-          <div class="flex items-center gap-2">${this.handle && !this.granted ? `<button type="button" onclick="FolderSync.allow()" class="${BTN_MAIN}">Permitir acesso</button>` : ""}${chooser}</div>
-        </div>`;
-
+      // Sem pasta ou sem permissão: a mesma moldura, só com o que falta fazer
       if (!this.handle || !this.granted) {
-        body.innerHTML = head;
+        const button = (label, action, cls) => `<button type="button" ${this.busy ? "disabled" : ""} onclick="FolderSync.${action}()" class="pd-lift ${cls}">${label}</button>`;
+        body.innerHTML = `<div class="library-explorer-scope latex-studio-shell"><div class="folder-ex-box folder-ex-start">
+            <p>${this.handle ? `O navegador precisa da sua permissão para abrir a pasta "${esc(this.handle.name)}".` : "Escolha uma pasta do computador para guardar os backups."}</p>
+            <div>${this.handle ? button("Permitir acesso", "allow", BTN_MAIN) + button("Trocar pasta", "choose", BTN) : button("Escolher pasta", "choose", BTN_MAIN)}</div>
+          </div></div>`;
         return;
       }
 
-      const pdf = !!APP.currentPdfRecord?.data;
-      body.innerHTML = `${head}
-        ${APP.currentPaper && pdf ? `<label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300"><input id="folder-include-pdf" type="checkbox" /> <span>Incluir o PDF ao salvar o documento atual</span></label>` : ""}
+      const off = this.busy, pdf = !!APP.currentPdfRecord?.data;
+      body.innerHTML = `
         <div class="library-explorer-scope latex-studio-shell">
-          <div class="folder-ex-dock-anchor">
-            <div class="folder-ex-dock">
-              <div class="folder-ex-seg" role="group" aria-label="Salvar na pasta">
-                ${dockButton("Salvar documento atual", "saveCurrent", off || (APP.currentPaper ? "" : "disabled"), "M9 2.5h7l4 4v11H9zM16 2.5v4h4M14.5 8.5v6M12 12l2.5 2.5L17 12")}
-                ${dockButton("Salvar PDF ativo", "savePdf", off || (pdf ? "" : "disabled"), "M9 2.5h7l4 4v11H9zM16 2.5v4h4M11.5 15v-5h1.3a1.4 1.4 0 0 1 0 2.8h-1.3M16 10v5M16 10h2M16 12.500h1.500")}
-                ${dockButton("Salvar toda a biblioteca", "saveAll", off, "M5 3h3v14H5zM10 3h3v14h-3zM15.500 4l3-.8 3.500 13-3 .8z")}
-              </div>
-            </div>
-          </div>
           <div class="folder-ex-box">
             <div class="latex-studio-ex-shell" id="folder-ex-shell" tabindex="0">
               <div class="latex-studio-ex-nav">
-                <button type="button" class="latex-studio-ex-back-btn" id="folder-ex-back" title="Voltar" aria-label="Voltar"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+                <button type="button" class="latex-studio-ex-back-btn" id="folder-ex-back" title="Voltar" aria-label="Voltar">←</button>
                 <div class="latex-studio-ex-crumbs" id="folder-ex-crumbs"></div>
                 <div class="latex-studio-ex-actions">
-                  <button type="button" ${off} onclick="FolderSync.createFolder()" class="latex-studio-ex-action-btn" title="Nova pasta" aria-label="Nova pasta"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-                  <button type="button" ${off} onclick="FolderSync.refresh()" class="latex-studio-ex-action-btn" title="Atualizar" aria-label="Atualizar"><svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5M20 3.5v5h-5"/></svg></button>
+                  ${toolButton("Salvar documento atual", "saveCurrent", off || !APP.currentPaper, "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M12.500 11v6M10 14.500l2.500 2.500 2.500-2.500")}
+                  ${toolButton("Salvar PDF ativo", "savePdf", off || !pdf, "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M10.500 18v-6h2a1.800 1.800 0 0 1 0 3.600h-2")}
+                  ${toolButton("Salvar toda a biblioteca", "saveAll", off, "M4 4h4v16H4zM8 4h4v16H8zM13.500 5l3.900-1 3.600 15-3.900 1z")}
+                  <span class="folder-ex-sep"></span>
+                  ${toolButton("Trocar pasta", "choose", off, `${FOLDER}M8.500 12h7M13.500 10l2 2-2 2M15.500 16h-7M10.500 14l-2 2 2 2`)}
+                  ${toolButton("Nova pasta", "createFolder", off, `${FOLDER}M12 11v6M9 14h6`)}
+                  ${toolButton("Atualizar", "refresh", off, "M20 12a8 8 0 1 1-2.34-5.66L20 8.500M20 3.500v5h-5")}
                 </div>
               </div>
+              ${APP.currentPaper && pdf ? `<label class="folder-ex-pdf"><input id="folder-include-pdf" type="checkbox" /> <span>Incluir o PDF ao salvar o documento atual</span></label>` : ""}
               <div class="latex-studio-ex-grid" id="folder-ex-grid"></div>
               <div class="latex-studio-ex-foot"><span id="folder-ex-count"></span><span>Duplo clique abre · botão direito: opções · arraste para mover</span></div>
             </div>

@@ -74,7 +74,7 @@
           <div class="latex-studio-files-head" id="tour-ex-head">
             <span class="latex-studio-files-title">
               <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>
-              <span>Tutoriais</span>
+              <span>Gerenciador de arquivos</span><span class="files-win-module">Tutoriais</span>
             </span>
             <button type="button" class="latex-studio-files-close" id="tour-ex-close" title="Fechar janela">✕</button>
           </div>

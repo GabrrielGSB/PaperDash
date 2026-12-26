@@ -475,7 +475,15 @@
 
     // O modelo inteiro (peças, esboços, juntas, histórico, versões, malhas e imagens), sem depender da seleção
     async exportModelJSON() {
-      const model = this.model;
+      const model = this.model, payload = await this.modelFilePayload(model);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: "application/json" }));
+      link.download = `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    },
+
+    async modelFilePayload(model) {
       const ids = new Set(Object.keys(model.images || {}));
       (model.versions || []).forEach((v) => Object.keys(v.data?.images || {}).forEach((id) => ids.add(id)));
       const images = [];
@@ -485,12 +493,7 @@
         if (meta && data_url) images.push({ ...meta, data_url });
       }
       const { paper_ref, folder_id, ...rest } = model;
-      const payload = { type: "paperdash-model3d", schema_version: "1.0", exported_at: new Date().toISOString(), model: encodeBackupBinary(rest), images };
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([JSON.stringify(payload)], { type: "application/json" }));
-      link.download = `${model.name.replace(/[^\p{L}\p{N}_-]+/gu, "_")}.json`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      return { type: "paperdash-model3d", schema_version: "1.0", exported_at: new Date().toISOString(), model: encodeBackupBinary(rest), images };
     },
 
     // Recria, dentro de rootId, as pastas de um backup; uma de mesmo nome no mesmo lugar é reaproveitada.
