@@ -11,11 +11,78 @@
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
+  /* ---------------- fórmulas ---------------- */
+  // Contas com + - * / ^, parênteses, parâmetros e funções (ângulos em graus; ";" separa argumentos)
+  const FUNCTIONS = {
+    sqrt: Math.sqrt, abs: Math.abs, round: Math.round, min: Math.min, max: Math.max,
+    sin: (a) => Math.sin((a * Math.PI) / 180), cos: (a) => Math.cos((a * Math.PI) / 180), tan: (a) => Math.tan((a * Math.PI) / 180),
+  };
+  const NAME = /^[\p{L}_][\p{L}\p{N}_]*$/u;
+  const NUMBER = /^\s*\d+([.,]\d+)?\s*$/;
+
+  function evaluate(source, lookup) {
+    const tokens = String(source).match(/\d+(?:[.,]\d+)?|[\p{L}_][\p{L}\p{N}_]*|\S/gu) || [];
+    let at = 0;
+    const eat = (t) => tokens[at] === t && ++at > 0;
+    const expect = (t) => { if (!eat(t)) throw new Error(`Falta "${t}" na fórmula.`); };
+    const sum = () => {
+      let value = product();
+      for (;;) {
+        if (eat("+")) value += product();
+        else if (eat("-")) value -= product();
+        else return value;
+      }
+    };
+    const product = () => {
+      let value = sign();
+      for (;;) {
+        if (eat("*")) value *= sign();
+        else if (eat("/")) value /= sign();
+        else return value;
+      }
+    };
+    const sign = () => (eat("-") ? -sign() : eat("+") ? sign() : power());
+    const power = () => { const value = atom(); return eat("^") ? value ** sign() : value; };
+    const atom = () => {
+      const t = tokens[at++];
+      if (t === undefined) throw new Error("A fórmula está incompleta.");
+      if (t === "(") { const value = sum(); expect(")"); return value; }
+      if (/^\d/.test(t)) return Number(t.replace(",", "."));
+      if (!NAME.test(t)) throw new Error(`Não entendi "${t}" na fórmula.`);
+      if (eat("(")) {
+        if (!Object.hasOwn(FUNCTIONS, t)) throw new Error(`Função desconhecida: ${t}.`);
+        const args = [sum()];
+        while (eat(";")) args.push(sum());
+        expect(")");
+        return FUNCTIONS[t](...args);
+      }
+      return t === "pi" ? Math.PI : lookup(t);
+    };
+    const value = sum();
+    if (at < tokens.length) throw new Error(`Não entendi "${tokens[at]}" na fórmula.`);
+    if (!Number.isFinite(value)) throw new Error("A fórmula não dá um número.");
+    return value;
+  }
+
   const NAMES = { length: "comprimento", radius: "diâmetro", depth: "profundidade" };
   const LOCK = "M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z";
   const UNLOCK = "M7 11V7a5 5 0 0 1 9.900-1M5 11h14v10H5z";
   const DIM = "M4 6v12M20 6v12M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3";
   const TRASH = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13";
+  const PIN = "M12 10v10M6 20h12M12 4a3 3 0 1 0 0 6a3 3 0 1 0 0-6";
+  // Restrições entre dois elementos: nome e ícone no menu circular
+  const PAIRS = {
+    smooth: ["Suavidade (G2)", "M3 18c6 0 4-12 9-12s3 12 9 12"],
+    parallel: ["Paralela", "M6 19l6-14M12 19l6-14"],
+    perpendicular: ["Perpendicular", "M12 4v15M4 19h16"],
+    equal: ["Igual", "M5 9h14M5 15h14"],
+    tangent: ["Tangente", "M3 20h18M5 13a7 7 0 1 0 14 0a7 7 0 1 0-14 0z"],
+    concentric: ["Concêntrica", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0z"],
+    midpoint: ["Ponto médio", "M3 17h18M3 14v6M21 14v6M12 17l-4-9h8z"],
+    collinear: ["Colinear", "M2 12h8M14 12h8M2 9v6M22 9v6"],
+    symmetric: ["Simétrico", "M12 3v18M7 8l-4 4 4 4M17 8l4 4-4 4"],
+    coincident: ["Coincidente", "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0zM3 12h5M16 12h5"],
+  };
 
   /* Cotas de ângulo: só medem (não amarram, para duas delas nunca entrarem em conflito);
      digitar um valor gira o lado uma vez. refs[1] é a outra reta; sem ela, `axis` diz o eixo. */
@@ -51,6 +118,8 @@
     gapElement(ref, center) {
       const loop = this.sketch.loops[ref.loop];
       if (!loop) return null;
+      if (ref.anchor) { const p = this.anchorPoint(ref); return p ? { pts: [p] } : null; }
+      if (ref.point !== undefined) { const p = this.pointOfRef(ref); return p ? { pts: [p] } : null; }
       if (loop.type === "path" && !loop.segments.length) return { pts: [loop.start] };
       if (loop.type === "circle") {
         const c = [loop.cx, loop.cy];
@@ -216,6 +285,7 @@
           ? [`undim-${dim}`, `Apagar cota do ${has[k].diameter ? "diâmetro" : "raio"} ${k + 1}`, "M4 6v12M20 6v12M9 9l6 6M15 9l-6 6"]
           : [`dim-${dim}`, `Cotar raio ${k + 1}`, DIM])),
         ["gap", "Cotar distância até…", GAP],
+        this.anchorItem(ref),
         ["erase", "Apagar", TRASH],
       ];
       const angles = { Control: ["dimaxis", "Cotar ângulo com os eixos X e Y", ANGLE_AXES], Alt: ["dimpick", "Cotar ângulo com uma reta", ANGLE_PICK] };
@@ -228,6 +298,7 @@
         if (this.sketch !== s) return;
         s.picked = ref;
         if (id === "erase") return this.eraseSketchPick();
+        if (id === "anchor") return this.toggleFixed(ref);
         if (id === "gap") return this.startGapPick(ref);
         if (id === "dimpick") return this.startAnglePick(ref);
         if (id === "dimaxis") return this.addAngles(ref, true);
@@ -252,21 +323,236 @@
       this.editCota(s.constraints.length - 1, x, y);
     },
 
+    // "Fixar no lugar" (ou soltar), oferecido no menu de qualquer elemento
+    anchorItem(ref) {
+      return ["anchor", this.fixedIndex(ref) >= 0 ? "Soltar do lugar" : "Fixar no lugar", PIN];
+    },
+
+    toggleFixed(ref) {
+      const s = this.sketch;
+      const index = this.fixedIndex(ref);
+      if (index >= 0) return this.removeConstraint(index);
+      s.picked = ref;
+      s.extra = null;
+      s.multi = [];
+      this.addConstraint("fixed");
+    },
+
+    // Um ponto pode coincidir com outro ponto, uma reta, um arco ou um círculo (que ainda não o contenha)
+    canCoincide(a, b) {
+      const [p, other] = a.point !== undefined ? [a, b] : [b, a];
+      const loop = this.sketch.loops[other.loop];
+      if (p.point === undefined || !loop || this.sketch.loops[p.loop]?.type === "ellipse") return false;
+      if (other.point !== undefined) return loop.type !== "ellipse" && !(p.loop === other.loop && p.point === other.point);
+      if (loop.type === "ellipse" || loop.word || (other.segment === undefined && loop.type !== "circle") || loop.segments?.[other.segment]?.pts) return false;
+      return !this.touches(p, other);
+    },
+
+    // Régua: como a linha, marca uma ponta e a outra (com dois cliques ou arrastando), em qualquer lugar.
+    // Com as duas pontas sobre ou dentro de elementos a medida vira cota; com uma solta, fica só na tela
+    rulerClick(e, moved, press) {
+      const s = this.sketch;
+      // Ponta da régua: o ponto (já com o ímã) e onde ele se prende no desenho, se ali houver algo
+      const end = (event) => {
+        const p = this.sketchPoint(event);
+        if (!p) return null;
+        const ref = this.anchorAt(p);
+        const exact = ref?.point !== undefined ? this.pointOfRef(ref) : null;
+        return { a: [...(exact || p)], ref };
+      };
+      if (s.draft?.type !== "ruler") {
+        const first = end(moved ? { clientX: press.x, clientY: press.y, shiftKey: e.shiftKey } : e);
+        if (!first) return;
+        s.measure = null;
+        s.draft = { type: "ruler", ...first };
+        if (!moved) return this.drawSketch();
+      }
+      const start = s.draft, last = end(e);
+      if (!last || dist(last.a, start.a) < 0.0005) return this.drawSketch();
+      s.draft = null;
+      if (start.ref && last.ref && this.addRuler(start.ref, last.ref)) return;
+      s.measure = [start.a, last.a];
+      this.drawSketch();
+    },
+
+    // Onde um ponto do plano se prende: numa ponta, canto ou centro; sobre um traço; ou dentro de um contorno
+    anchorAt(p) {
+      const s = this.sketch;
+      const near = 4 * this.pixelSize();
+      const count = (loop) => (loop.type === "rect" ? 4 : loop.segments.length);
+      for (const [i, loop] of s.loops.entries()) {
+        const points = loop.type === "circle" ? ["center"] : loop.type === "ellipse" || loop.word ? []
+          : Array.from({ length: loop.type === "rect" ? 4 : loop.segments.length + (loop.open ? 1 : 0) }, (_, n) => n);
+        const point = points.find((n) => dist(this.pointOfRef({ loop: i, point: n }), p) < near);
+        if (point !== undefined) return { loop: i, point };
+      }
+      // Sobre um traço: o mais perto
+      let best = null, range = near;
+      const offer = (line, ref) => line.forEach((b, k) => {
+        if (!k) return;
+        const d = dist(nearest(p, line[k - 1], b), p);
+        if (d < range) { range = d; best = { ref, line }; }
+      });
+      s.loops.forEach((loop, i) => {
+        if (loop.type === "circle" || loop.type === "ellipse") return offer(this.outline(loop), { loop: i });
+        for (let segment = 0; segment < count(loop); segment++) offer(this.sideOf({ loop: i, segment }), { loop: i, segment });
+      });
+      if (best) {
+        const { ref, line } = best, loop = s.loops[ref.loop];
+        if (loop.type === "circle") return { ...ref, anchor: { angle: round(Math.atan2(p[1] - loop.cy, p[0] - loop.cx)) } };
+        // Num lado reto a âncora é a fração do caminho, e acompanha o lado exatamente
+        if (line.length === 2) {
+          const [a, b] = line, v = sub(b, a);
+          return { ...ref, anchor: { t: round(dot(sub(p, a), v) / (dot(v, v) || 1)) } };
+        }
+        return { ...ref, anchor: { frac: this.boxFraction(line, p) } };
+      }
+      // Dentro de um contorno fechado: vale o menor que o contém
+      let inner = null, smallest = Infinity;
+      s.loops.forEach((loop, i) => {
+        if (loop.open || loop.word) return;
+        const line = this.outline(loop);
+        let inside = false, area = 0;
+        line.forEach((b, k) => {
+          const a = line[k ? k - 1 : line.length - 1];
+          area += a[0] * b[1] - b[0] * a[1];
+          if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + ((p[1] - a[1]) * (b[0] - a[0])) / (b[1] - a[1])) inside = !inside;
+        });
+        if (inside && Math.abs(area) < smallest) { smallest = Math.abs(area); inner = { loop: i, anchor: { frac: this.boxFraction(line, p) } }; }
+      });
+      return inner;
+    },
+
+    // Posição de um ponto dentro da caixa de um traço, em frações: acompanha quando ele muda de lugar ou de tamanho
+    boxFraction(line, p) {
+      return [0, 1].map((k) => {
+        const values = line.map((q) => q[k]), low = Math.min(...values), size = Math.max(...values) - low;
+        return round(size > 1e-6 ? (p[k] - low) / size : p[k] - low);
+      });
+    },
+
+    anchorPoint({ loop: i, segment, anchor }) {
+      const loop = this.sketch.loops[i];
+      if (!loop) return null;
+      if (anchor.angle !== undefined && loop.type === "circle") return [loop.cx + loop.r * Math.cos(anchor.angle), loop.cy + loop.r * Math.sin(anchor.angle)];
+      const line = segment === undefined ? this.outline(loop) : this.sideOf({ loop: i, segment });
+      if (!line) return null;
+      if (anchor.t !== undefined) return add(line[0], sub(line.at(-1), line[0]), anchor.t);
+      if (!anchor.frac) return null;
+      return [0, 1].map((k) => {
+        const values = line.map((q) => q[k]), low = Math.min(...values), size = Math.max(...values) - low;
+        return low + anchor.frac[k] * (size > 1e-6 ? size : 1);
+      });
+    },
+
+    // Cota entre duas pontas da régua. Devolve false quando elas caem no mesmo lugar
+    addRuler(a, b) {
+      const s = this.sketch;
+      const refs = [a, b].map((r) => ({ ...r }));
+      const c = { type: "gap", refs };
+      const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+      if (same(...refs) || !this.gapShape(c)) return false;
+      s.picked = s.extra = null;
+      s.multi = [];
+      this.keep();
+      // Medir de novo o mesmo par não empilha cotas
+      s.constraints = s.constraints.filter((o) => !(o.type === "gap" && refs.every((r) => o.refs.some((x) => same(x, r)))));
+      c.dim = { off: round(30 * this.pixelSize()) };
+      s.constraints.push(c);
+      this.renderSketchBar();
+      this.drawSketch();
+      return true;
+    },
+
+    // Simetria: dois pontos, retas ou círculos e um eixo. Devolve [a, b, eixo] ou null.
+    // Entre três retas o eixo é a linha de centro; sem ela, a última escolhida
+    symmetryOf(refs) {
+      if (refs.length !== 3) return null;
+      const loops = this.sketch.loops;
+      const straight = (r) => r.point === undefined && this.measureType(r) === "length";
+      const points = refs.filter((r) => r.point !== undefined);
+      const circles = refs.filter((r) => r.point === undefined && loops[r.loop]?.type === "circle");
+      const lines = refs.filter(straight);
+      const pair = points.length === 2 ? points : circles.length === 2 ? circles : null;
+      if (pair) {
+        const axis = lines[0];
+        if (!axis || lines.length !== 1 || pair.some((p) => p.point !== undefined && loops[p.loop].type === "ellipse")) return null;
+        return [...pair, axis];
+      }
+      if (lines.length !== 3) return null;
+      const axis = lines.find((r) => loops[r.loop].centerline) || lines[2];
+      return [...lines.filter((r) => r !== axis), axis];
+    },
+
+    openSymmetryMenu(ref, x, y) {
+      const s = this.sketch;
+      const same = (a, b) => a.loop === b.loop && a.segment === b.segment && a.point === b.point;
+      const chosen = this.selectedSketch();
+      if (!chosen.some((r) => same(r, ref)) || !this.symmetryOf(chosen)) return false;
+      this.openRadial(x, y, [["symmetric", ...PAIRS.symmetric], ["erase", "Apagar", TRASH]], (id) => {
+        if (this.sketch !== s) return;
+        if (id === "erase") return this.eraseSketchPick();
+        this.addConstraint(id);
+      }, null);
+      return true;
+    },
+
+    // Botão direito num ponto: coincidir com o outro escolhido, ou soltar. False quando não há o que oferecer
+    openPointMenu(ref, x, y) {
+      const s = this.sketch;
+      const same = (a, b) => !!a && !!b && a.loop === b.loop && a.segment === b.segment && a.point === b.point;
+      const first = s.picked, second = s.extra;
+      const pair = same(first, ref) || same(second, ref) ? [first, second] : null;
+      const items = [];
+      if (pair?.[0] && pair[1] && this.canCoincide(...pair)) {
+        items.push(["coincident", ...PAIRS.coincident]);
+        if (pair.some((r) => r.point === undefined && this.measureType(r) === "length")) items.push(["midpoint", ...PAIRS.midpoint]);
+      }
+      s.constraints.forEach((c, i) => {
+        if (PAIRS[c.type] && c.refs.some((r) => same(r, ref))) items.push([`un:${i}`, `Tirar ${PAIRS[c.type][0].toLowerCase()}`, `${PAIRS[c.type][1]}M4 4l16 16`]);
+      });
+      // Canto de retângulo e centro de círculo, sem mais nada, continuam abrindo o menu do contorno
+      if (!items.length && s.loops[ref.loop].type !== "path" && this.fixedIndex(ref) < 0) return false;
+      if (s.loops[ref.loop].type !== "ellipse" && !s.loops[ref.loop].word) items.push(this.anchorItem(ref));
+      if (!items.length) return false;
+      this.openRadial(x, y, items, (id) => {
+        if (this.sketch !== s) return;
+        if (id === "anchor") return this.toggleFixed(ref);
+        if (id.startsWith("un:")) return this.removeConstraint(Number(id.slice(3)));
+        [s.picked, s.extra] = pair;
+        this.addConstraint(id);
+        this.joinEnds();
+        this.drawSketch();
+      }, null);
+      return true;
+    },
+
     openSketchElementMenu(ref, x, y) {
       const s = this.sketch;
       if (s.loops[ref.loop]?.word) return this.openTextMenu(ref, x, y);
       if (s.loops[ref.loop]?.type === "ellipse") return this.openEllipseMenu(ref, x, y);
+      const first = s.picked, second = s.extra; // o par escolhido antes do clique
       const type = this.measureType(ref);
       // Spline não tem cota: o menu dela só apaga
       if (s.loops[ref.loop]?.segments?.[ref.segment]?.pts) {
+        const both = first && second && [first, second].some((r) => r.loop === ref.loop && r.segment === ref.segment) ? [first, second] : null;
         s.picked = ref;
         s.extra = null;
         s.multi = [];
+        if (both) [s.picked, s.extra] = both;
         this.renderSketchBar();
         this.drawSketch();
-        return this.openRadial(x, y, [["gap", "Cotar distância até…", GAP], ["erase", "Apagar", TRASH]], (id) => {
+        const offers = [
+          ...(both && this.canSmooth(...both) ? [["smooth", ...PAIRS.smooth]] : []),
+          ...s.constraints.flatMap((c, i) => (c.type === "smooth" && c.refs.some((r) => r.loop === ref.loop && r.segment === ref.segment) ? [[`un:${i}`, "Tirar suavidade", `${PAIRS.smooth[1]}M4 4l16 16`]] : [])),
+        ];
+        return this.openRadial(x, y, [["gap", "Cotar distância até…", GAP], ...offers, this.anchorItem(ref), ["erase", "Apagar", TRASH]], (id) => {
           if (this.sketch !== s) return;
+          if (id.startsWith("un:")) return this.removeConstraint(Number(id.slice(3)));
+          if (id === "smooth") { [s.picked, s.extra] = both; return this.addConstraint(id); }
+          if (id === "anchor") return this.toggleFixed(ref);
           s.picked = ref;
+          s.extra = null;
           if (id === "gap") return this.startGapPick(ref);
           this.eraseSketchPick();
         }, null);
@@ -278,28 +564,75 @@
       s.multi = [];
       this.renderSketchBar();
       this.drawSketch();
+      // Segundo elemento escolhido (Shift + clique): o menu oferece as restrições entre os dois
+      const same = (a, b) => !!a && !!b && a.loop === b.loop && a.segment === b.segment;
+      // Só há par com os dois escolhidos: com um só, `second` é nulo
+      const pair = first && second && (same(first, ref) || same(second, ref)) ? [first, second] : null;
+      if (pair) [s.picked, s.extra] = pair;
+      if (pair) this.drawSketch();
       const index = this.constraintOf(ref, type);
+      // Restrições que já prendem este elemento, para o menu poder soltar
+      const holds = (c) => c.refs.some((r) => r.loop === ref.loop && (r.point !== undefined ? this.touches(r, ref)
+        : r.segment === undefined || ref.segment === undefined || r.segment === ref.segment));
+      const held = (kind) => s.constraints.findIndex((c) => c.type === kind && holds(c));
       const dimmed = index >= 0 && !!s.constraints[index].dim;
       const items = [
         ["fix", `${index >= 0 ? "Soltar" : "Fixar"} ${NAMES[type]}`, index >= 0 ? UNLOCK : LOCK],
         dimmed ? ["undim", "Apagar cota", "M4 6v12M20 6v12M9 9l6 6M15 9l-6 6"] : ["dim", `Cotar ${NAMES[type]}`, DIM],
-        ...(type === "length" ? [["horizontal", "Horizontal", "M3 12h18M3 8v8M21 8v8"], ["vertical", "Vertical", "M12 3v18M8 3h8M8 21h8"]] : []),
+        ...(type === "length" ? [["horizontal", `${held("horizontal") >= 0 ? "Soltar " : ""}Horizontal`, "M3 12h18M3 8v8M21 8v8"], ["vertical", `${held("vertical") >= 0 ? "Soltar " : ""}Vertical`, "M12 3v18M8 3h8M8 21h8"]] : []),
         ["gap", "Cotar distância até…", GAP],
+        this.anchorItem(ref),
         ["erase", "Apagar", TRASH],
       ];
+      if (pair && pair.every((r) => r.point === undefined) && this.canSmooth(...pair) && held("smooth") < 0) items.push(["smooth", ...PAIRS.smooth]);
+      if (pair) {
+        const kinds = pair.map((r) => (r.point === undefined ? this.measureType(r) : null));
+        const circles = pair.filter((r) => s.loops[r.loop].type === "circle").length;
+        const round_ = (k) => k === "radius" || k === "depth";
+        const offer = pair.some((r) => r.point !== undefined) ? (!this.canCoincide(...pair) ? [] : kinds.includes("length") ? ["coincident", "midpoint"] : ["coincident"])
+          : kinds.every((k) => k === "length") ? ["parallel", "perpendicular", "equal", "collinear"]
+          : circles === 2 ? ["tangent", "equal", "concentric"]
+          : kinds.every(round_) ? ["concentric"]
+          : kinds.includes("length") && kinds.some(round_) ? ["tangent"] : [];
+        items.push(...offer.filter((kind) => kind === "coincident" || kind === "midpoint" || held(kind) < 0).map((kind) => [kind, PAIRS[kind][0], PAIRS[kind][1]]));
+      }
+      s.constraints.forEach((c, i) => {
+        if (PAIRS[c.type] && holds(c)) items.push([`un:${i}`, `Tirar ${PAIRS[c.type][0].toLowerCase()}`, `${PAIRS[c.type][1]}M4 4l16 16`]);
+      });
+      // Arco: além da profundidade, dá para fixar o raio
+      const radius = type === "depth" ? s.constraints.findIndex((c) => c.type === "radius" && c.refs[0].loop === ref.loop && c.refs[0].segment === ref.segment) : -1;
+      if (type === "depth") items.push(["fixr", `${radius >= 0 ? "Soltar" : "Fixar"} raio`, radius >= 0 ? UNLOCK : LOCK]);
       // Numa reta, Shift e Ctrl trocam a cota de comprimento pelas de ângulo
       if (type === "length") {
         const angles = { Shift: ["dimaxis", "Cotar ângulo com os eixos X e Y", ANGLE_AXES], Control: ["dimlinks", "Cotar ângulo com as retas ligadas", ANGLE_LINKS], Alt: ["dimpick", "Cotar ângulo com outra reta", ANGLE_PICK] };
         items.variants = { dim: angles, undim: angles };
       }
+      // Num círculo, Shift troca a cota de diâmetro pela de raio (e a de raio, de volta)
+      if (s.loops[ref.loop].type === "circle") {
+        const asRadius = index >= 0 && s.constraints[index].showRadius;
+        const other = asRadius ? ["dimd", "Cotar diâmetro", DIAMETER] : ["dimr", "Cotar raio", DIM];
+        items.variants = { [items[1][0]]: { Shift: other } };
+      }
       this.openRadial(x, y, items, (id) => {
         if (this.sketch !== s) return;
+        if (id.startsWith("un:")) return this.removeConstraint(Number(id.slice(3)));
+        if (PAIRS[id]) {
+          [s.picked, s.extra] = pair;
+          this.addConstraint(id);
+          if (id !== "coincident") return;
+          this.joinEnds();
+          return this.drawSketch();
+        }
         s.picked = ref;
+        s.extra = null;
+        if (id === "dimr" || id === "dimd") return this.addCota(ref, type, x, y, id === "dimr");
         if (id === "gap") return this.startGapPick(ref);
+        if (id === "anchor") return this.toggleFixed(ref);
         if (id === "dimpick") return this.startAnglePick(ref);
         if (id === "dimaxis" || id === "dimlinks") return this.addAngles(ref, id === "dimaxis");
         if (id === "erase") return this.eraseSketchPick();
-        if (id === "horizontal" || id === "vertical") return this.addConstraint(id);
+        if (id === "fixr") return radius >= 0 ? this.removeConstraint(radius) : this.addConstraint("radius");
+        if (id === "horizontal" || id === "vertical") return held(id) >= 0 ? this.removeConstraint(held(id)) : this.addConstraint(id);
         if (id === "fix" && index >= 0) return this.removeConstraint(index);
         if (id === "undim") return this.removeConstraint(index);
         if (id === "fix") return this.addConstraint(type);
@@ -314,7 +647,7 @@
       return 10 / (Math.max(dist(a, b), dist(a, c)) || 1);
     },
 
-    addCota(ref, type, x, y) {
+    addCota(ref, type, x, y, asRadius = false) {
       const s = this.sketch;
       s.picked = ref;
       s.extra = null;
@@ -332,7 +665,11 @@
         const center = points.reduce((sum, p) => add(sum, p, 1 / points.length), [0, 0]);
         c.dim = { off: round(48 * px * (dot(sub(mid(g.a, g.b), center), g.n) < 0 ? -1 : 1)) };
       } else if (type === "depth") c.dim = { off: round(dist(g.a, g.b) / 2 + 30 * px) };
-      else c.dim = { angle: 45, off: round(g.r + 30 * px) };
+      else {
+        c.dim = c.dim || { angle: 45, off: round(g.r + 30 * px) }; // ao trocar raio/diâmetro, fica no lugar
+        if (asRadius) c.showRadius = true;
+        else delete c.showRadius;
+      }
       this.renderSketchBar();
       this.drawSketch();
       this.editCota(index, x, y);
@@ -493,13 +830,20 @@
     cotaValue(c) {
       const g = this.cotaShape(c);
       if (c.type === "angle") return Math.abs(degrees(this.angleSweep(g)));
-      if (c.type === "radius") return g.full ? g.r * 2 : g.r;
+      if (c.type === "radius") return g.full && !c.showRadius ? g.r * 2 : g.r;
       return c.type === "depth" ? dist(mid(g.a, g.b), g.top) : dist(g.a, g.b);
     },
 
     // Esboços salvos com cotas que devem aparecer na mesa de trabalho
     hasCotas(f) {
       return f.type === "sketch" && !!f.params.constraints?.some((c) => c.dim);
+    },
+
+    // Liga/desliga das configurações: só o valor que surge ao selecionar; as cotas criadas continuam
+    toggleShowCotas() {
+      localStorage.setItem("paperdash-m3d-cotas", this.cotasOn() ? "off" : "on");
+      this.root?.querySelector('[data-act="showcotas"]')?.setAttribute("aria-checked", String(this.cotasOn()));
+      if (this.sketch) this.drawSketch();
     },
 
     // Cotas dos esboços salvos, por cima da cena (só leitura; durante um esboço fica vazio)
@@ -549,18 +893,19 @@
           const arc = Array.from({ length: 25 }, (_, k) => at(on(k / 24, r))).join(" ");
           const ref = c.axis ? line(g.vertex, on(0, r * 1.3), "dim chord") : "";
           const ext = (g.ext || []).map(([m, n]) => line(m, n, "dim chord")).join("");
-          return `${ref}${ext}<polyline class="dim" points="${arc}"/>` + label(on(0.5, r + 16 * this.pixelSize()), text(Math.round(this.cotaValue(c) * 10) / 10), i);
+          return `${ref}${ext}<polyline class="dim" points="${arc}"/>` + label(on(0.5, r + 16 * this.pixelSize()), (c.expr ? "fx " : "") + text(Math.round(this.cotaValue(c) * 10) / 10), i);
         }
         if (c.type === "radius") {
           const u = [Math.cos((c.dim.angle * Math.PI) / 180), Math.sin((c.dim.angle * Math.PI) / 180)];
-          const end = add(g.center, u, g.r), start = g.full ? add(g.center, u, -g.r) : g.center, tag = add(g.center, u, c.dim.off);
-          return line(start, c.dim.off > g.r ? tag : end) + arrow(end, start) + (g.full ? arrow(start, end) : "") + label(tag, `${g.full ? "⌀" : "R"} ${text(this.cotaValue(c))}`, i);
+          const across = g.full && !c.showRadius; // o diâmetro atravessa o círculo; o raio sai do centro
+          const end = add(g.center, u, g.r), start = across ? add(g.center, u, -g.r) : g.center, tag = add(g.center, u, c.dim.off);
+          return line(start, c.dim.off > g.r ? tag : end) + arrow(end, start) + (across ? arrow(start, end) : "") + label(tag, `${c.expr ? "fx " : ""}${across ? "⌀" : "R"} ${text(this.cotaValue(c))}`, i);
         }
         // Comprimento: paralela ao lado. Profundidade: do meio da corda ao meio do arco, deslocada para o lado
         const [from, to, shift] = c.type === "depth" ? [mid(g.a, g.b), g.top, g.t] : [g.a, g.b, g.n];
         const a = add(from, shift, c.dim.off), b = add(to, shift, c.dim.off);
         return (g.ext ? line(...g.ext, "dim chord") : "") + (c.type === "depth" ? line(g.a, g.b, "dim chord") : "") + line(from, a, "dim ext") + line(to, b, "dim ext")
-          + line(a, b) + arrow(a, b) + arrow(b, a) + label(mid(a, b), text(this.cotaValue(c)), i);
+          + line(a, b) + arrow(a, b) + arrow(b, a) + label(mid(a, b), (c.expr ? "fx " : "") + text(this.cotaValue(c)), i);
       }).join("");
     },
 
@@ -580,7 +925,7 @@
         return this.drawSketch();
       }
       const ref = c.refs[0], g = this.cotaShape(c);
-      c.value = round(c.type === "radius" && g.full ? value / 2 : value);
+      c.value = round(c.type === "radius" && g.full && !c.showRadius ? value / 2 : value);
       let pinned;
       if (c.type === "length") pinned = `p${ref.loop}_${ref.segment}`;
       else if (c.type === "radius" && g.full) { pinned = `o${ref.loop}`; loops[ref.loop].r = c.value; }
@@ -632,16 +977,366 @@
       this.drawSketch();
     },
 
+    /* ---------------- parâmetros nomeados ---------------- */
+    // Ficam no modelo, para todos os esboços dele
+    parameters() {
+      return (this.model.variables ||= []);
+    },
+
+    // Valor de uma fórmula; `seen` impede um parâmetro de depender de si mesmo
+    formulaValue(source, seen = []) {
+      return evaluate(source, (name) => {
+        const found = this.parameters().find((v) => v.name === name);
+        if (!found) throw new Error(`O parâmetro "${name}" não existe.`);
+        if (seen.includes(name)) throw new Error(`"${name}" depende dele mesmo.`);
+        return this.formulaValue(found.expr, [...seen, name]);
+      });
+    },
+
+    // Cria ou troca um parâmetro a partir de "nome = fórmula"; devolve o nome, ou null
+    defineParameter(source) {
+      const [, name, expr] = String(source).match(/^\s*([^=]+?)\s*=\s*(.+?)\s*$/) || [];
+      if (!name || !NAME.test(name) || name === "pi" || Object.hasOwn(FUNCTIONS, name)) {
+        showToast("Escreva nome = valor. O nome não tem espaços e não começa com número.", "warning");
+        return null;
+      }
+      try { this.formulaValue(expr, [name]); } catch (e) { showToast(e.message, "warning"); return null; }
+      const list = this.parameters();
+      const found = list.find((v) => v.name === name);
+      if (found) found.expr = expr;
+      else list.push({ name, expr });
+      this.save();
+      this.paramsDirty = true; // as peças são refeitas quando não houver esboço aberto
+      this.renderParameters();
+      return name;
+    },
+
+    setParameter(source) {
+      const defined = this.defineParameter(source);
+      this.renderParameters(true); // um valor recusado volta ao anterior
+      if (!this.sketch) return this.rebuildFromParameters();
+      if (defined) this.applyExpressions();
+      this.renderSketchBar();
+      this.drawSketch();
+    },
+
+    deleteParameter(name) {
+      const uses = (expr) => String(expr || "").match(/[\p{L}_][\p{L}\p{N}_]*/gu)?.includes(name);
+      const inSketches = (list) => list.some((f) => f.params?.constraints?.some((c) => uses(c.expr)) || (f.children && inSketches(f.children)));
+      const inMeasures = (list) => list.some((f) => Object.values(f.expr || {}).some(uses) || (f.children && inMeasures(f.children)));
+      if (this.parameters().some((v) => uses(v.expr)) || this.sketch?.constraints.some((c) => uses(c.expr)) || inSketches(this.model.features) || inMeasures(this.model.features)) {
+        return showToast(`"${name}" é usado numa cota ou em outro parâmetro.`, "warning");
+      }
+      const index = this.parameters().findIndex((v) => v.name === name);
+      if (index < 0) return;
+      // Ctrl+Z traz de volta enquanto a exclusão for a última coisa feita
+      (this.deletedParams ||= []).push({ param: this.parameters()[index], index, ...this.undoMark() });
+      this.parameters().splice(index, 1);
+      this.save();
+      this.swallowParameter(name);
+    },
+
+    // Linha de um parâmetro na janela aberta, se der para animar
+    parameterRow(name) {
+      if (!this.paramsWin?.offsetWidth || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+      return this.paramsWin.querySelector(`[data-delparam="${CSS.escape(name)}"]`)?.closest(".m3d-param");
+    },
+
+    // Onda colorida que sai do × : a borda da frente é ondulada (duas camadas) e balança enquanto avança
+    wipeParameter(row, kind, frames, options) {
+      const wave = "M40 0H22C4 8 4 17 22 25S40 42 22 50C4 58 4 67 22 75S40 92 22 100C4 108 4 117 22 125S40 142 22 150H40Z";
+      const wipe = document.createElement("span");
+      wipe.className = `m3d-param-wipe ${kind}`;
+      wipe.setAttribute("aria-hidden", "true");
+      wipe.innerHTML = `<svg viewBox="-14 0 54 100" preserveAspectRatio="none" fill="currentColor"><path class="back" d="${wave}"/><path d="${wave}"/></svg>`;
+      row.appendChild(wipe);
+      return { wipe, animation: wipe.animate(frames, options) };
+    },
+
+    // Aparece ou some com o conteúdo da linha, num instante (enquanto a onda o cobre)
+    showParameter(row, shown, delay) {
+      for (const child of row.children) {
+        if (child.classList.contains("m3d-param-wipe")) continue;
+        child.animate([{ opacity: shown ? 0 : 1 }, { opacity: shown ? 1 : 0 }], { duration: 1, delay, fill: "both" });
+      }
+    },
+
+    // Apagar: a onda vermelha cobre a linha da direita para a esquerda e leva o parâmetro embora
+    swallowParameter(name) {
+      const row = this.parameterRow(name);
+      if (!row) return this.renderParameters();
+      row.inert = true;
+      const { animation } = this.wipeParameter(row, "erase", [
+        { width: "30px", transform: "translateX(0)", easing: "cubic-bezier(0.55, 0, 0.35, 1)" },
+        { width: "calc(100% + 24px)", transform: "translateX(0)", offset: 0.55, easing: "cubic-bezier(0.5, 0, 0.75, 0.4)" },
+        { width: "calc(100% + 24px)", transform: "translateX(-125%)" },
+      ], { duration: 760, fill: "forwards" });
+      this.showParameter(row, false, 420);
+      animation.finished.then(() => this.renderParameters(), () => this.renderParameters());
+    },
+
+    // Restaurar: o contrário, em verde. A onda volta da esquerda trazendo a linha e recua até o ×
+    revealParameter(name) {
+      const row = this.parameterRow(name);
+      if (!row) return;
+      row.scrollIntoView({ block: "nearest" });
+      // Chegando ao ×, o verde vira a cor do degradê dele
+      const green = "#2f8a58";
+      const rest = document.documentElement.classList.contains("dark") ? "rgb(62, 84, 148)" : "rgb(99, 118, 168)";
+      const { wipe, animation } = this.wipeParameter(row, "restore", [
+        { width: "calc(100% + 24px)", transform: "translateX(-125%)", color: green, opacity: 1, easing: "cubic-bezier(0.25, 0.6, 0.5, 1)" },
+        { width: "calc(100% + 24px)", transform: "translateX(0)", color: green, opacity: 1, offset: 0.4, easing: "cubic-bezier(0.45, 0, 0.3, 1)" },
+        { width: "45%", transform: "translateX(0)", color: green, opacity: 0.9, offset: 0.6 },
+        { width: "10px", transform: "translateX(0)", color: rest, opacity: 0.45, offset: 0.85 },
+        { width: "6px", transform: "translateX(0)", color: rest, opacity: 0 },
+      ], { duration: 1000, fill: "both" });
+      this.showParameter(row, true, 370);
+      animation.finished.then(() => wipe.remove(), () => wipe.remove());
+    },
+
+    // Em que pé está o que o Ctrl+Z desfaria fora dos parâmetros
+    undoMark() {
+      return { model: this.model, undo: this.undoStack.at(-1), sketch: this.sketch, history: this.sketch?.history.length };
+    },
+
+    // Devolve o último parâmetro apagado; false quando o Ctrl+Z deve seguir para o resto
+    restoreParameter() {
+      const last = this.deletedParams?.at(-1);
+      if (!last) return false;
+      if (Object.entries(this.undoMark()).some(([key, value]) => last[key] !== value)) return false;
+      this.deletedParams.pop();
+      if (this.parameters().some((v) => v.name === last.param.name)) return false; // o nome já voltou a ser usado
+      this.parameters().splice(last.index, 0, last.param);
+      this.save();
+      this.renderParameters(true); // refaz a lista mesmo no meio da animação de apagar
+      this.revealParameter(last.param.name);
+      showToast(`Parâmetro "${last.param.name}" de volta.`, "info");
+      return true;
+    },
+
+    // Botão na mesa de trabalho e janela móvel dos parâmetros (chamada a cada renderWorkspace)
+    mountParameters(root) {
+      if (!this.paramsUndoBound) {
+        this.paramsUndoBound = true;
+        // Na captura da janela: vem antes do desfazer do modelo e do esboço
+        window.addEventListener("keydown", (e) => {
+          if (APP.activeTab !== "model3d" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+          const field = e.target.closest?.("input, textarea, select, [contenteditable='true']");
+          // Texto recém-digitado continua com o desfazer do próprio campo
+          if (field && (!this.paramsWin?.contains(field) || field.value !== field.defaultValue)) return;
+          if (!this.restoreParameter()) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }, true);
+      }
+      if (!this.view.el.querySelector(".m3d-float-params")) {
+        this.mountFloatButton("params", {
+          name: "Parâmetros", sizeKey: "paperdash-m3d-params-size", press: () => { this.paramsFrom = null; this.toggleParameters(); }, signal: null,
+          text: "Medidas com nome, usadas nas cotas do esboço. Mudou o parâmetro, as cotas que o usam mudam junto.",
+          tips: [
+            "<kbd>Clique</kbd> abre ou fecha a janela",
+            "Escreva <kbd>largura = 40</kbd> e <kbd>Enter</kbd>; o valor se edita na linha e o × apaga",
+            "Na caixa de uma cota vale número, fórmula (<kbd>largura/2 + 5</kbd>) ou <kbd>nome = valor</kbd>",
+            "Contas: + - * / ^, sqrt, abs, round, min e max (separados por ;), sin, cos, tan e pi",
+            "Valem para o modelo todo: as peças são refeitas com o valor novo",
+          ],
+        });
+      }
+      const win = (this.paramsWin = this.floatingWindow(root, "params", "Parâmetros", `
+          <div class="m3d-params"></div>
+          <input class="m3d-field m3d-param-new" type="text" data-typing-rise="1" data-param placeholder="nome = valor ou fórmula" aria-label="Novo parâmetro">`,
+        () => this.toggleParameters(false)));
+      win.addEventListener("change", (e) => {
+        e.stopPropagation();
+        const t = e.target;
+        if (t.dataset.edit) return this.setParameter(`${t.dataset.edit} = ${t.value}`);
+        this.setParameter(t.value);
+        t.value = "";
+        syncTypingRiseMirror(t, true);
+      });
+      win.addEventListener("click", (e) => {
+        const name = e.target.closest("[data-delparam]")?.dataset.delparam;
+        if (name) this.deleteParameter(name);
+      });
+      this.paramsHTML = null;
+      initTypingRiseMirrors(win); // as letras sobem ao digitar, como no resto do app
+      this.renderParameters();
+    },
+
+    // Janela móvel e redimensionável; posição, tamanho e se está aberta ficam guardados em `key`
+    floatingWindow(root, key, title, body, close) {
+      root.insertAdjacentHTML("beforeend", `
+        <section class="md-studio-files-win m3d-params-win" role="dialog" aria-label="${title}">
+          <div class="md-studio-files-head">
+            <span class="md-studio-files-title">${title}</span>
+            <button type="button" class="m3d-params-close" data-close title="Fechar janela" aria-label="Fechar janela"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+          </div>${body}
+        </section>`);
+      const win = root.lastElementChild;
+      const saved = (this.windows[key] ||= {});
+      for (const side of ["left", "top", "width", "height"]) if (saved[side]) win.style[side] = `${saved[side]}px`;
+      win.classList.toggle("open", !!saved.open);
+      win.addEventListener("keydown", (e) => e.stopPropagation());
+      win.querySelector("[data-close]").addEventListener("click", close);
+      // Arrastar pelo título muda de lugar; o canto muda o tamanho
+      const head = win.querySelector(".md-studio-files-head");
+      let grab = null;
+      head.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || e.target.closest("button")) return;
+        const r = win.getBoundingClientRect();
+        grab = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+        head.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      head.addEventListener("pointermove", (e) => {
+        if (!grab) return;
+        saved.left = Math.round(Math.max(0, Math.min(window.innerWidth - 80, e.clientX - grab.dx)));
+        saved.top = Math.round(Math.max(0, Math.min(window.innerHeight - 40, e.clientY - grab.dy)));
+        win.style.left = `${saved.left}px`;
+        win.style.top = `${saved.top}px`;
+      });
+      head.addEventListener("lostpointercapture", () => { grab = null; this.saveWindows(); });
+      new ResizeObserver(() => {
+        if (!win.offsetWidth) return;
+        saved.width = win.offsetWidth;
+        saved.height = win.offsetHeight;
+        this.saveWindows();
+      }).observe(win);
+      (this.floating ||= {})[key] = win;
+      return win;
+    },
+
+    toggleWindow(key, force) {
+      const saved = (this.windows[key] ||= {});
+      saved.open = force ?? !saved.open;
+      this.saveWindows();
+      this.animateWindow(key, saved.open);
+    },
+
+    toggleParameters(force) {
+      this.toggleWindow("params", force);
+      this.renderParameters();
+      if (this.windows.params.open) this.paramsWin?.querySelector("[data-param]").focus({ preventScroll: true });
+    },
+
+    // A janela cresce a partir do botão e, ao fechar, volta para ele
+    animateWindow(key, open) {
+      const win = this.floating?.[key];
+      if (!win) return;
+      const animations = (this.windowAnimations ||= {});
+      // Clicar de novo no meio do caminho parte de onde a janela está
+      const running = animations[key];
+      let now = null;
+      if (running?.playState === "running") {
+        const style = getComputedStyle(win);
+        now = { transform: style.transform, opacity: style.opacity };
+      }
+      running?.cancel();
+      if (open) win.classList.add("open");
+      win.inert = !open;
+      // Do botão que a abriu: o da barra de ferramentas, o da mesa ou, no esboço, o flutuante
+      const bar = key === "params" && this.paramsFrom?.offsetWidth ? this.paramsFrom.getBoundingClientRect() : null;
+      const origin = bar || this.view?.tableRect(key) || this.view?.el.querySelector(`.m3d-float-${key}`)?.getBoundingClientRect();
+      if (!origin?.width || !win.offsetWidth || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        win.classList.toggle("open", open);
+        return;
+      }
+      const box = win.getBoundingClientRect();
+      const dx = origin.x + origin.width / 2 - (box.x + box.width / 2);
+      const dy = origin.y + origin.height / 2 - (box.y + box.height / 2);
+      const small = { transform: `translate(${dx}px, ${dy}px) scale(${origin.width / box.width}, ${origin.height / box.height})`, opacity: 0 };
+      const full = { transform: "none", opacity: 1 };
+      const animation = (animations[key] = win.animate(open ? [now || small, full] : [now || full, small],
+        { duration: open ? 500 : 380, easing: open ? "cubic-bezier(0.22, 1, 0.36, 1)" : "cubic-bezier(0.5, 0, 0.75, 0)", fill: open ? "none" : "forwards" }));
+      if (!open) animation.finished.then(() => { win.classList.remove("open"); animation.cancel(); }, () => {});
+    },
+
+    // Redesenha só quando algo mudou, para não atrapalhar quem está digitando
+    renderParameters(force) {
+      const button = this.view?.el.querySelector(".m3d-float-params");
+      if (button) {
+        button.hidden = !this.sketch || !this.tableButtonOn("params"); // fora do esboço, vale o botão da mesa
+        button.setAttribute("aria-expanded", String(!!this.windows.params?.open));
+      }
+      if (!this.paramsWin || !this.model) return;
+      const escape = (v) => String(v).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+      const rows = this.parameters().map(({ name, expr }) => {
+        let value;
+        try { value = text(this.formulaValue(expr, [name])); } catch (_) { value = "erro"; }
+        // O valor (ou a fórmula) se edita na própria linha; o resultado de uma fórmula aparece ao lado
+        return `<div class="m3d-param"><label>${escape(name)} =
+          <input class="m3d-field" type="text" data-typing-rise="1" data-edit="${escape(name)}" value="${escape(expr)}" aria-label="Valor de ${escape(name)}"></label>
+          <span>${NUMBER.test(expr) ? "" : `→ ${value}`}</span>
+          <button type="button" class="m3d-param-x" data-delparam="${escape(name)}" title="Apagar parâmetro" aria-label="Apagar ${escape(name)}"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button></div>`;
+      }).join("") || "<p>Nenhum parâmetro ainda.</p>";
+      if (!force && rows === this.paramsHTML) return;
+      const list = this.paramsWin.querySelector(".m3d-params");
+      list.innerHTML = this.paramsHTML = rows;
+      initTypingRiseMirrors(list);
+    },
+
+    // O que foi escrito na caixa da cota: número, fórmula ou "nome = fórmula"
+    enterCota(index, source) {
+      let expr = source.trim();
+      if (expr.includes("=")) {
+        expr = this.defineParameter(expr);
+        if (!expr) return;
+      }
+      let value;
+      try { value = this.formulaValue(expr); } catch (e) { return showToast(e.message, "warning"); }
+      const s = this.sketch;
+      const before = s.history.length;
+      this.setCotaValue(index, value);
+      const c = s.constraints[index];
+      // A fórmula só fica guardada se o desenho chegou ao valor dela
+      if (c && Math.abs(this.cotaValue(c) - value) < 0.01) {
+        if (NUMBER.test(expr)) delete c.expr;
+        else {
+          if (s.history.length === before) this.keep();
+          c.expr = expr;
+        }
+      }
+      this.applyExpressions(); // um parâmetro novo pode mandar em outras cotas
+      this.renderSketchBar();
+      this.drawSketch();
+    },
+
+    // Refaz as cotas com fórmula; tudo vira um passo só do desfazer
+    applyExpressions() {
+      const s = this.sketch;
+      const before = s.history.length;
+      for (let i = 0; i < s.constraints.length; i++) {
+        const c = s.constraints[i];
+        if (!c.expr || !this.cotaShape(c)) continue;
+        let value;
+        try { value = this.formulaValue(c.expr); } catch (e) { showToast(e.message, "warning"); continue; }
+        if (Math.abs(this.cotaValue(c) - value) > 0.001) this.setCotaValue(i, value);
+      }
+      s.history.length = Math.min(s.history.length, before + 1);
+    },
+
+    // Quanto o desenho ainda pode se mexer (guardado até ele mudar)
+    definition() {
+      const s = this.sketch;
+      if (!this.analyzer || !s.loops.length) return null;
+      const key = JSON.stringify([s.loops, s.constraints]);
+      if (s.definitionKey !== key) {
+        s.definitionKey = key;
+        s.definitionValue = this.analyzer(s.loops, s.constraints);
+      }
+      return s.definitionValue;
+    },
+
     editCota(index, x, y) {
       const s = this.sketch;
       const c = s.constraints[index];
       this.view.el.querySelector(".m3d-len-input")?.remove();
       const input = document.createElement("input");
       input.type = "text";
-      input.inputMode = "decimal";
+      input.title = "Número, fórmula (largura/2 + 5) ou nome=valor para criar um parâmetro";
       input.className = "m3d-field m3d-len-input";
       input.setAttribute("aria-label", c.type === "angle" ? "Ângulo em graus" : "Valor da cota em mm");
-      input.value = text(this.cotaValue(c));
+      input.value = c.expr || text(this.cotaValue(c));
       const r = this.view.el.getBoundingClientRect();
       input.style.left = `${x - r.left}px`;
       input.style.top = `${y - r.top}px`;
@@ -649,9 +1344,8 @@
       const finish = (apply) => {
         if (done) return;
         done = true;
-        const value = parseFloat(input.value.replace(",", "."));
         input.remove();
-        if (apply && this.sketch === s && s.constraints[index] === c && input.value !== input.defaultValue) this.setCotaValue(index, value);
+        if (apply && this.sketch === s && s.constraints[index] === c && input.value !== input.defaultValue) this.enterCota(index, input.value);
       };
       input.defaultValue = input.value;
       input.addEventListener("keydown", (e) => {

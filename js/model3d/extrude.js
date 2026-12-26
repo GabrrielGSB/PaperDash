@@ -7,6 +7,40 @@
   Object.assign(window.Model3DStudio, {
     extruding: null,
 
+    // Trecho que o sólido ocupa na normal do plano, contado a partir do desenho (o mesmo do kernel-worker.js)
+    extrudeSpan({ h, dir, mode, h2 }) {
+      return mode === "sym" ? [-h / 2, h / 2] : mode === "two" ? (dir < 0 ? [-h, h2] : [-h2, h]) : dir < 0 ? [-h, 0] : [0, h];
+    },
+    extrudeMiddle(params) {
+      const [lo, hi] = this.extrudeSpan(params);
+      return (lo + hi) / 2;
+    },
+
+    // "Até a face": comprimento e lado que o sólido precisa para chegar ao plano. Null: o plano cruza o desenho
+    // ou está em pé em relação a ele
+    extrudeReach(loops, { point, normal }) {
+      if (Math.abs(normal[2]) < 0.02) return null;
+      const heights = loops.flatMap((l) => this.outline(l)).map(([u, v]) => point[2] - (normal[0] * (u - point[0]) + normal[1] * (v - point[1])) / normal[2]);
+      const dir = heights.every((w) => w > 0.01) ? 1 : heights.every((w) => w < -0.01) ? -1 : 0;
+      return dir ? { h: round(Math.max(...heights.map(Math.abs))), dir } : null;
+    },
+
+    // Passo de extrusão: `height` com sinal; `options` = { mode, h2, taper, to } e o alvo nas coordenadas do desenho,
+    // cujo centro é `center` (o sólido é guardado centrado nele). Null: não dá para chegar à face
+    extrudeParams(loops, height, options, [cx, cy]) {
+      const { mode, h2, taper, to } = options || {};
+      const params = { loops, h: round(Math.abs(height)), dir: height < 0 ? -1 : 1 };
+      if (taper) params.taper = taper;
+      if (to) {
+        params.to = { point: [round(to.point[0] - cx), round(to.point[1] - cy), to.point[2]], normal: to.normal };
+        const reach = this.extrudeReach(loops, params.to);
+        return reach && Object.assign(params, reach);
+      }
+      if (mode === "sym") params.mode = mode;
+      if (mode === "two" && h2 > 0) Object.assign(params, { mode, h2 });
+      return params;
+    },
+
     // Sai do desenho para mostrar a prévia; `loops` são os contornos fechados que vão virar sólido
     startExtrude(loops, [[u0, u1], [v0, v1]]) {
       const s = this.sketch;

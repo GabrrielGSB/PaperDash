@@ -1,4 +1,4 @@
-// Retângulo de seleção do botão direito, como na Lousa (usado na cena 3D e no esboço):
+// Retângulo de seleção, como na Lousa: botão direito na cena 3D, esquerdo no esboço.
 // esquerda → direita (amarelo) pega o que tocar; direita → esquerda (azul) só o que ficar inteiro dentro.
 
 // Algum pedaço do segmento a–b está dentro do retângulo? (recorte de Liang-Barsky)
@@ -17,7 +17,8 @@ export const segmentHits = (a, b, box) => {
 export const contains = (box, [x, y]) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 
 // box vem em pixels a partir do canto do canvas; `drag` é o mesmo objeto durante um arraste inteiro
-export function createMarquee({ el, canvas, enabled, onDrag, signal }) {
+export function createMarquee({ el, canvas, enabled, onDrag, signal, button = 2 }) {
+  const held = button === 2 ? 2 : 1; // bit do botão em e.buttons
   const node = document.createElement("div");
   node.className = "m3d-marquee";
   node.hidden = true;
@@ -37,12 +38,12 @@ export function createMarquee({ el, canvas, enabled, onDrag, signal }) {
   const options = { capture: true, signal };
 
   el.addEventListener("pointerdown", (e) => {
-    if (e.target !== canvas || e.button !== 2 || e.pointerType === "touch" || !enabled()) return;
+    if (e.target !== canvas || e.button !== button || e.pointerType === "touch" || !enabled(e)) return;
     drag = { id: e.pointerId, from: local(e), moved: false };
   }, options);
   window.addEventListener("pointermove", (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    if (!(e.buttons & 2)) return stop();
+    if (!(e.buttons & held)) return stop();
     const [x, y] = local(e), [x0, y0] = drag.from;
     if (!drag.moved) {
       if (Math.hypot(x - x0, y - y0) <= 5) return;

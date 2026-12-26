@@ -9125,6 +9125,21 @@ button.opt-action span { font-size: 11px; opacity: 0.65; }
 button.opt-action:hover, button.opt-action:focus-visible { background: #4f46e5; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); }
 button.opt-action:hover span { opacity: 0.85; }
 
+/* Medidas digitadas durante o desenho do esboço */
+.m3d-typed { position: absolute; z-index: 30; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 10px; background: var(--m3d-panel); border: 1px solid var(--m3d-border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.m3d-typed label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; white-space: nowrap; }
+.m3d-typed input { width: 72px; }
+
+/* Confirmação para sair do esboço */
+.m3d-leave { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(2, 6, 23, 0.45); }
+.m3d-leave > div { max-width: 340px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); text-align: center; }
+.m3d-leave p { margin: 6px 0 14px; font-size: 12px; opacity: 0.8; }
+.m3d-leave > div > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* Aparar arrastando: o rastro do mouse e o que vai ser apagado */
+.m3d-sketch polyline.trim-gone { fill: none; stroke: #94a3b8; stroke-width: 4; }
+.m3d-sketch polyline.trim-path { fill: none; stroke: var(--m3d-text); stroke-width: 1.5; stroke-dasharray: 3 5; stroke-linecap: round; }
+
 /* Miolo dos menus circulares: os botões ocupam o círculo de dentro inteiro (um) ou metade cada (dois) */
 .pdf-radial-hub, .radial-sectors .pdf-radial-hub { overflow: hidden; gap: 0 !important; align-items: stretch; background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.35); }
 html.dark .pdf-radial-hub, html.dark .radial-sectors .pdf-radial-hub { background: rgba(15, 23, 42, 0.68); box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.3); }
@@ -9139,6 +9154,183 @@ html.dark .pdf-radial-hub > button.pdf-radial-hub-btn.is-target { transform: non
 html:not(.dark) .pdf-radial-hub > button.pdf-radial-hub-btn:not([aria-hidden="true"]):hover,
 html:not(.dark) .pdf-radial-hub > button.pdf-radial-hub-btn[data-hovered="true"]:not([aria-hidden="true"]) { background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.34) 0%, rgba(56, 189, 248, 0.14) 100%), rgba(23, 37, 84, 0.8); box-shadow: none; }
 .pdf-radial-hub > button.pdf-radial-hub-btn svg { width: 30px; height: 30px; }
+.m3d-settings .m3d-menu h5 { margin: 6px 4px 0; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.6; }
+.m3d-settings .m3d-menu button.m3d-table-opt { position: relative; padding-right: 52px; }
+.m3d-table-opt svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); }
+.m3d-pattern { left: 12px; top: 12px; }
+.m3d-pattern button { justify-content: center; font-size: 12px; font-weight: 700; }
+.m3d-sketch .snap-mark { fill: none; stroke: #f59e0b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.m3d-cut { position: absolute; z-index: 25; right: 14px; bottom: 64px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: none; opacity: 0.9; }
+.m3d-cut[hidden] { display: none; }
+.m3d-cut:hover { opacity: 1; }
+.m3d-cut svg { width: 100%; height: 100%; pointer-events: none; }
+.m3d-cut i { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; background: #f59e0b; border-radius: 3px; cursor: nwse-resize; display: none; }
+.m3d-cut:hover i { display: block; }
+.m3d-tutorial { position: absolute; z-index: 45; width: 250px; padding: 10px 12px 12px; border-radius: 12px; font-size: 12px; line-height: 1.45; background: var(--m3d-panel); color: var(--m3d-text); border: 1px solid var(--m3d-border); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); cursor: default; }
+.m3d-tutorial header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.m3d-tutorial header button { font-size: 18px; line-height: 1; padding: 0 4px; }
+.m3d-tutorial p { margin: 4px 0 8px; opacity: 0.85; }
+.m3d-tutorial ul { display: flex; flex-direction: column; gap: 4px; }
+.m3d-tutorial kbd { font-family: inherit; font-size: 10px; font-weight: 700; padding: 2px 5px; border-radius: 5px; border: 1px solid var(--m3d-border); }
+.m3d-sketch polyline.loop.construction { stroke-dasharray: 6 5; stroke-opacity: 0.7; }
+.m3d-sketch polyline.loop.centerline { stroke-dasharray: 16 4 3 4; stroke-opacity: 1; stroke: #f472b6; }
+.m3d-sketch polyline.loop.centerline.picked { stroke: #f59e0b; }
+.m3d-float-import { bottom: 122px; }
+.m3d-canvas:has(> .m3d-float-import) > .m3d-float-params { bottom: 180px; }
+
+/* Esboço: o que está totalmente definido e os parâmetros nomeados */
+.m3d-sketch polyline.loop.defined { stroke: #4ade80; }
+.m3d-sketch circle.node.defined { fill: #4ade80; }
+.m3d-sketch text.definition { fill: #cbd5e1; }
+.m3d-sketch text.definition.defined { fill: #4ade80; }
+.md-studio-files-win.m3d-params-win { left: auto; right: 24px; top: 120px; width: 300px; height: 260px; min-width: 240px; min-height: 160px; resize: both; overflow: hidden; }
+.m3d-params-win .md-studio-files-head { cursor: move; touch-action: none; }
+.m3d-params { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.m3d-params p { opacity: 0.6; }
+.m3d-param { display: flex; align-items: center; gap: 6px; }
+.m3d-param label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.m3d-param input { flex: 1; width: 40px; }
+.m3d-param-new { margin: 0 8px 8px; }
+
+/* Janela de parâmetros: o mesmo vidro da janela de edição do menu circular */
+.md-studio-files-win.m3d-params-win {
+  border: 2.5px solid rgba(100, 116, 139, 0.45);
+  border-radius: 26px;
+  -webkit-backdrop-filter: blur(3px) saturate(2) brightness(1.15);
+  backdrop-filter: blur(3px) saturate(2) brightness(1.15);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.55), rgba(226, 232, 240, 0.4));
+  box-shadow: 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
+}
+
+html.dark .md-studio-files-win.m3d-params-win {
+  border-color: rgba(203, 213, 225, 0.16);
+  background: linear-gradient(155deg, rgba(30, 42, 74, 0.34), rgba(15, 23, 42, 0.22) 55%, rgba(10, 15, 31, 0.3));
+  box-shadow: 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
+}
+
+.m3d-params-win::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 23px;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.12), inset -2px -3px 7px rgba(0, 0, 0, 0.22);
+}
+
+.md-studio-files-win.m3d-params-win .md-studio-files-head,
+html.dark .md-studio-files-win.m3d-params-win .md-studio-files-head {
+  background: rgba(2, 6, 23, 0.12);
+  border-bottom-color: rgba(100, 116, 139, 0.3);
+  padding-left: 18px;
+}
+
+.m3d-params-win .m3d-params { padding-inline: 12px; }
+.m3d-params-win .m3d-param-new { margin: 0 14px 14px; }
+
+/* Caixas de texto da janela de parâmetros afundadas, como os ícones da barra lateral do editor do menu circular */
+.m3d-params-win .m3d-field {
+  background: #e2e8f0;
+  color: #0f172a;
+  border-color: transparent;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+html.dark .m3d-params-win .m3d-field {
+  background: #050914;
+  color: #f1f5f9;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+
+.m3d-params-win .m3d-field:focus { border-color: transparent; filter: brightness(1.1); }
+
+/* Com a animação de texto, o fundo afundado fica na moldura que envolve a caixa */
+.m3d-params-win .typing-rise-shell { border-radius: 9px; background: #e2e8f0 !important; }
+html.dark .m3d-params-win .typing-rise-shell { background: #050914 !important; }
+.m3d-params-win .typing-rise-input { width: 100%; }
+html.dark .m3d-params-win .typing-rise-input { caret-color: #f8fafc; }
+.m3d-param .typing-rise-shell { flex: 1; width: auto; min-width: 0; }
+.m3d-params-win > .typing-rise-shell { width: auto; margin: 0 14px 14px; flex-shrink: 0; }
+.m3d-params-win .typing-rise-input.m3d-param-new { margin: 0; }
+
+/* × de cada parâmetro: meia-lua cinza presa à borda direita, como o Sair do editor do menu circular */
+.m3d-param-x {
+  flex-shrink: 0;
+  align-self: stretch;
+  width: 46px;
+  min-height: 34px;
+  margin-right: -12px; /* encosta na borda da janela */
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 9px 0 0;
+  border: 0;
+  border-radius: 100% 0 0 100% / 50% 0 0 50%;
+  color: #64748b;
+  background: radial-gradient(ellipse 46px 100% at 100% 50%, rgba(100, 116, 139, 0.34), rgba(100, 116, 139, 0.18) 35%, rgba(100, 116, 139, 0.07) 68%, rgba(100, 116, 139, 0) 100%);
+  cursor: pointer;
+  transition: color 0.2s ease, filter 0.25s ease;
+}
+html.dark .m3d-param-x { color: #94a3b8; }
+/* O degradê puxa o azul do vidro da janela, para se misturar a ela */
+.m3d-param-x { background: radial-gradient(ellipse 46px 100% at 100% 50%, rgba(99, 118, 168, 0.3), rgba(99, 118, 168, 0.17) 35%, rgba(99, 118, 168, 0.06) 68%, rgba(99, 118, 168, 0) 100%); }
+html.dark .m3d-param-x { background: radial-gradient(ellipse 46px 100% at 100% 50%, rgba(62, 84, 148, 0.42), rgba(48, 66, 118, 0.24) 35%, rgba(30, 42, 74, 0.1) 68%, rgba(30, 42, 74, 0) 100%); }
+.m3d-param-x:hover, .m3d-param-x:focus-visible,
+html.dark .m3d-param-x:hover, html.dark .m3d-param-x:focus-visible {
+  color: #e11d48;
+  background: radial-gradient(ellipse 46px 100% at 100% 50%, rgba(225, 29, 72, 0.5), rgba(225, 29, 72, 0.28) 35%, rgba(225, 29, 72, 0.1) 68%, rgba(225, 29, 72, 0) 100%);
+  filter: drop-shadow(0 0 7px rgba(225, 29, 72, 0.6));
+  outline: none;
+}
+
+/* × que fecha a janela: um quarto de círculo colado no canto superior direito, no estilo do × dos parâmetros */
+.m3d-params-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  width: 48px;
+  height: 46px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 8px 8px 0 0;
+  border: 0;
+  border-radius: 0 0 0 100%;
+  color: #64748b;
+  background: radial-gradient(ellipse 48px 46px at 100% 0, rgba(99, 118, 168, 0.34), rgba(99, 118, 168, 0.2) 40%, rgba(99, 118, 168, 0.08) 70%, rgba(99, 118, 168, 0) 100%);
+  cursor: pointer;
+  transition: color 0.2s ease, filter 0.25s ease;
+}
+html.dark .m3d-params-close {
+  color: #94a3b8;
+  background: radial-gradient(ellipse 48px 46px at 100% 0, rgba(62, 84, 148, 0.48), rgba(48, 66, 118, 0.28) 40%, rgba(30, 42, 74, 0.12) 70%, rgba(30, 42, 74, 0) 100%);
+}
+.m3d-params-close:hover, .m3d-params-close:focus-visible,
+html.dark .m3d-params-close:hover, html.dark .m3d-params-close:focus-visible {
+  color: #e11d48;
+  background: radial-gradient(ellipse 48px 46px at 100% 0, rgba(225, 29, 72, 0.52), rgba(225, 29, 72, 0.3) 40%, rgba(225, 29, 72, 0.11) 70%, rgba(225, 29, 72, 0) 100%);
+  filter: drop-shadow(0 0 7px rgba(225, 29, 72, 0.6));
+  outline: none;
+}
+.md-studio-files-win.m3d-params-win .md-studio-files-head { min-height: 42px; }
+
+/* Apagar (vermelho) e restaurar (verde) um parâmetro: faixa que sai do × e cobre a linha, sob o símbolo */
+.m3d-param { position: relative; flex-shrink: 0; }
+.m3d-param .typing-rise-shell { z-index: 0; }
+.m3d-param-x { position: relative; z-index: 2; }
+.m3d-params { overflow-x: hidden; }
+.m3d-param-wipe { position: absolute; z-index: 1; top: 0; bottom: 0; right: -12px; pointer-events: none; background: currentColor; }
+.m3d-param-wipe.erase { color: #b8324c; }
+.m3d-param-wipe.restore { color: #2f8a58; }
+.m3d-param-wipe svg { position: absolute; top: 0; right: calc(100% - 1px); width: 54px; height: 100%; overflow: hidden; }
+.m3d-param-wipe path { animation: m3d-wave 0.45s linear infinite; }
+.m3d-param-wipe path.back { opacity: 0.4; transform-origin: right; animation-duration: 0.7s; animation-direction: reverse; translate: -12px 0; }
+@keyframes m3d-wave { from { transform: translateY(0); } to { transform: translateY(-50px); } }
+
+/* Título da janela de parâmetros: maior e com sombra */
+.md-studio-files-win.m3d-params-win .md-studio-files-title { font-size: 17px; font-weight: 800; text-shadow: 0 2px 4px rgba(15, 23, 42, 0.3); }
+html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shadow: 0 2px 5px rgba(0, 0, 0, 0.75); }
+.md-studio-files-win.m3d-params-win .md-studio-files-head { justify-content: center; padding-inline: 18px; }
 
 /* Botão de tema do menu superior: sol no claro, lua no escuro */
 .pd-theme-moon { display: none; }

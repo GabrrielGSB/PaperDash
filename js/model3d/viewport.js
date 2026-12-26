@@ -8,8 +8,9 @@ import { createArrow } from "./arrow.js";
 import { createMeasures } from "./measures.js";
 import { createBoxSelect } from "./boxselect.js";
 import { createRefImages } from "./refimages.js";
+import { createTableButtons, showTutorial } from "./tablebuttons.js";
 
-export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage }) {
+export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage, onTableButton }) {
   const el = document.createElement("div");
   el.className = "m3d-canvas";
 
@@ -37,6 +38,9 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   scene.add(parts);
 
   let queued = false;
+  // Somem no esboço e com uma ferramenta aberta, quando o clique na mesa já quer dizer outra coisa
+  const tables = {}; // botões deitados na mesa, por nome
+  const tableOn = (id) => canBox() && (window.Model3DStudio.tableButtonOn?.(id) ?? true);
   let ruler = null;
   let frameHook = null;
   let overlayHook = null; // desenho por cima da cena que acompanha a câmera (cotas dos esboços)
@@ -57,11 +61,15 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       jointMarks?.update();
       peerMarks?.update();
       refImages?.update();
+      for (const [id, table] of Object.entries(tables)) table.group.visible = tableOn(id);
       renderer.render(scene, camera);
       frameHook?.();
       overlayHook?.();
     });
   };
+  for (const id of ["params"]) {
+    tables[id] = createTableButtons({ id, scene, camera, el, canvas: renderer.domElement, parts, render, enabled: () => tableOn(id), onPress: (name, shift) => onTableButton?.(name, shift) });
+  }
 
   // Peça que surge cresce a partir do próprio centro; a excluída encolhe e some
   const entering = new Set();
@@ -172,6 +180,13 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   };
   // Esboços salvos também podem ser clicados (quando não há sólido na frente)
   const sketches = new Map();
+  // Disco para os pontos soltos dos esboços (sem textura o WebGL desenha quadrados)
+  const disc = document.createElement("canvas");
+  disc.width = disc.height = 32;
+  disc.getContext("2d").arc(16, 16, 15, 0, Math.PI * 2);
+  disc.getContext("2d").fillStyle = "#fff";
+  disc.getContext("2d").fill();
+  const discTexture = new THREE.CanvasTexture(disc);
   const sketchAt = () => {
     ray.params.Line.threshold = 1.5;
     // recursivo: a área fechada (filha das linhas) também vale
@@ -362,6 +377,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
   return {
     el,
+    tableRect: (id) => (tables[id]?.group.visible ? tables[id].rect() : null),
+    showTutorial: (e, title, text, items) => showTutorial(el, e, title, text, items),
     lost: () => lost,
     setPreview(id, data) {
       dropPreview();
@@ -529,8 +546,60 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     bounds: boundsOf,
 
     // Miniatura da cena como está na tela, para a lista de versões
+    // Trechos [a, b], nas coordenadas do plano, em que a superfície da peça o atravessa
+    sectionOf(plane, id) {
+      const mesh = meshes.get(id);
+      const pos = mesh?.geometry.attributes.position;
+      if (!pos) return [];
+      mesh.updateMatrixWorld();
+      const f = frame(plane), index = mesh.geometry.index, v = new THREE.Vector3();
+      const corners = [];
+      for (let i = 0; i < (index ? index.count : pos.count); i++) {
+        v.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld).sub(f.origin);
+        corners.push([v.dot(f.x), v.dot(f.y), v.dot(f.z)]);
+      }
+      // Numa face que encosta no plano, só um dos lados acha o contorno: tenta um e depois o outro
+      for (const edge of [-1e-3, 1e-3]) {
+        const found = [];
+        for (let i = 0; i + 2 < corners.length; i += 3) {
+          const tri = corners.slice(i, i + 3), side = tri.map((p) => p[2] > edge);
+          if (side[0] === side[1] && side[1] === side[2]) continue;
+          const cut = [];
+          for (let k = 0; k < 3; k++) {
+            const a = tri[k], b = tri[(k + 1) % 3];
+            if (side[k] === side[(k + 1) % 3]) continue;
+            const t = Math.max(0, Math.min(1, a[2] / (a[2] - b[2])));
+            cut.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+          }
+          if (cut.length === 2) found.push(cut);
+        }
+        if (found.length) return found;
+      }
+      return [];
+    },
+    // Caixa que envolve a peça, no mundo, com o volume e o centro de massa do sólido (pela malha)
+    boundsOf(id) {
+      const mesh = meshes.get(id);
+      if (!mesh?.geometry.attributes.position) return null;
+      mesh.updateMatrixWorld();
+      mesh.geometry.computeBoundingBox();
+      const box = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+      const pos = mesh.geometry.attributes.position, index = mesh.geometry.index;
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), sum = new THREE.Vector3();
+      let volume = 0;
+      for (let i = 0; i < (index ? index.count : pos.count); i += 3) {
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+        const six = a.dot(b.clone().cross(c)); // tetraedro até a origem
+        volume += six / 6;
+        sum.addScaledVector(a.clone().add(b).add(c), six / 24);
+      }
+      const center = Math.abs(volume) > 1e-6 ? sum.divideScalar(volume) : box.getCenter(new THREE.Vector3());
+      return { min: box.min.toArray(), max: box.max.toArray(), volume: Math.abs(volume), center: center.toArray() };
+    },
     thumbnail() {
+      for (const table of Object.values(tables)) table.group.visible = false;
       renderer.render(scene, camera);
+      render();
       const source = renderer.domElement;
       const small = document.createElement("canvas");
       small.width = 192;
@@ -540,7 +609,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     },
 
     // Desenho de um esboço salvo: pontos no plano dele, de dois em dois
-    setSketchLines(id, points, areas = []) {
+    setSketchLines(id, points, areas = [], loose = []) {
       let line = sketches.get(id);
       if (!line) {
         line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x38bdf8 }));
@@ -560,6 +629,15 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       fill.geometry.dispose();
       fill.geometry = new THREE.ShapeGeometry(areas.map((area) => new THREE.Shape(area.map(([u, v]) => new THREE.Vector2(u, v)))));
       fill.position.z = 0.05;
+      // Pontos soltos do esboço
+      let dots = line.children[1];
+      if (!dots) {
+        dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0x38bdf8, size: 9 * Math.min(window.devicePixelRatio || 1, 2), sizeAttenuation: false, map: discTexture, alphaTest: 0.5 }));
+        dots.userData.id = id;
+        line.add(dots);
+      }
+      dots.geometry.dispose();
+      dots.geometry = new THREE.BufferGeometry().setFromPoints(loose.map(([u, v]) => new THREE.Vector3(u, v, 0.1)));
       render();
     },
     localAxis,
@@ -721,6 +799,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         line.visible = feature.visible !== false;
         line.material.color.set(selected ? 0xf59e0b : 0x38bdf8);
         line.children[0].material.color.copy(line.material.color);
+        line.children[1].material.color.copy(line.material.color);
         line.children[0].material.opacity = selected ? 0.22 : 0.1;
         return render();
       }
@@ -811,6 +890,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         line.material.dispose();
         line.children[0]?.geometry.dispose();
         line.children[0]?.material.dispose();
+        line.children[1]?.geometry.dispose();
+        line.children[1]?.material.dispose();
         sketches.delete(id);
       }
       for (const [id, mesh] of meshes) {

@@ -1,14 +1,14 @@
 # Plano de melhorias da Modelagem 3D
 
-Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em 23/12/2026.
+Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em 25/12/2026.
 
-## Onde você está: 29%
+## Onde você está: 44%
 
-`██████░░░░░░░░░░░░░░` **29% feito** · 71% faltando
+`█████████░░░░░░░░░░░` **44% feito** · 56% faltando
 
-`███████░░░░░░░░░░░░░` **35%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
+`████████████░░░░░░░░` **60%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
 
-182 funções listadas: ✅ 53 feitas · 🟡 17 parciais · ⬜ 112 por fazer.
+182 funções listadas: ✅ 72 feitas · 🟡 16 parciais · ⬜ 94 por fazer.
 
 **Como a conta é feita:** ✅ vale 1, 🟡 vale meio e ⬜ vale zero; todos os itens têm o mesmo peso. A porcentagem mede **quantidade de funções, não esforço**: simulação, CAM ou eletrônica custam muito mais que um polígono no esboço.
 
@@ -18,8 +18,8 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 
 | Área | Feito | Parcial | Falta | Progresso |
 |---|---:|---:|---:|---:|
-| Esboço 2D | 16 | 0 | 8 | 67% |
-| Restrições e cotas do esboço | 8 | 1 | 10 | 45% |
+| Esboço 2D | 24 | 0 | 0 | 100% |
+| Restrições e cotas do esboço | 19 | 0 | 0 | 100% |
 | Criação de sólidos | 1 | 4 | 9 | 21% |
 | Modificação de sólidos | 8 | 2 | 7 | 53% |
 | Geometria de construção e histórico | 0 | 3 | 5 | 19% |
@@ -55,7 +55,7 @@ Do que mais muda o uso no dia a dia para o que é mais especializado. Faça um i
 
 Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 
-### Esboço 2D — 29%
+### Esboço 2D — 100%
 
 | | Função | Observação |
 |:-:|---|---|
@@ -75,16 +75,16 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Curva cônica | Início, fim e vértice; rho pela roda ou pelo campo |
 | ✅ | Ponto | Gruda sobre linhas e curvas do esboço |
 | ✅ | Texto no esboço | Vira contornos que podem ser extrudados |
-| ⬜ | Filete e chanfro no esboço |  |
-| ⬜ | Aparar (trim), estender e quebrar |  |
-| ⬜ | Deslocar (offset) |  |
-| ⬜ | Espelhar no esboço |  |
-| ⬜ | Padrão retangular e circular no esboço |  |
-| ⬜ | Projetar arestas e interseção de corpos no esboço |  |
-| ⬜ | Geometria de construção e linha de centro |  |
-| ⬜ | Importar SVG e DXF |  |
+| ✅ | Filete e chanfro no esboço | Botão Filete (Shift: chanfro): clique no canto entre duas retas e afaste o mouse ou digite a medida |
+| ✅ | Aparar (trim), estender e quebrar | Botão Aparar (Shift: estender; Ctrl: quebrar); retas, arcos e círculos |
+| ✅ | Deslocar (offset) | Cópia paralela com o mouse ou distância digitada; sem elipses e splines |
+| ✅ | Espelhar no esboço | Numa linha do desenho ou num eixo; as metades que se tocam viram um contorno |
+| ✅ | Padrão retangular e circular no esboço | Colunas e linhas, ou quantidade e ângulo em volta de um centro; cópias sem vínculo com o original |
+| ✅ | Projetar arestas e interseção de corpos no esboço | P projeta vértices, arestas e faces; I traz o corte das peças pelo plano do esboço (sem vínculo com a peça) |
+| ✅ | Geometria de construção e linha de centro | Variantes do botão Linha: Shift (construção) e Ctrl (centro); não vira sólido; a linha de centro reta, em pé ou deitada, vira o eixo da revolução |
+| ✅ | Importar SVG e DXF | Botão flutuante no esboço; centra o desenho na origem; textos e imagens ficam de fora; DXF só ASCII |
 
-### Restrições e cotas do esboço — 45%
+### Restrições e cotas do esboço — 100%
 
 | | Função | Observação |
 |:-:|---|---|
@@ -96,17 +96,17 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Cota de comprimento |  |
 | ✅ | Cota de raio |  |
 | ✅ | Símbolos das restrições na tela |  |
-| 🟡 | Coincidente | Pontas se juntam ao desenhar; não há restrição para aplicar |
-| ⬜ | Concêntrica |  |
-| ⬜ | Ponto médio |  |
-| ⬜ | Simetria |  |
-| ⬜ | Colinear |  |
-| ⬜ | Fixar ponto ou entidade |  |
-| ⬜ | Suavidade (curvatura G2) |  |
-| ⬜ | Cota de ângulo |  |
-| ⬜ | Cota de distância entre dois elementos |  |
-| ⬜ | Parâmetros nomeados e fórmulas |  |
-| ⬜ | Indicação de esboço totalmente definido |  |
+| ✅ | Coincidente | Ponto com ponto, reta, arco ou círculo: Shift + clique no segundo e botão direito |
+| ✅ | Concêntrica | Entre círculos e arcos: Shift + clique no segundo e botão direito |
+| ✅ | Ponto médio | Ponto e reta: Shift + clique no segundo e botão direito |
+| ✅ | Simetria | Dois pontos, retas ou círculos e um eixo: três com Shift + clique e botão direito |
+| ✅ | Colinear | Entre duas retas: Shift + clique no segundo e botão direito |
+| ✅ | Fixar ponto ou entidade | Botão direito: Fixar no lugar (ponto, reta, arco, círculo, elipse ou spline) |
+| ✅ | Suavidade (curvatura G2) | Spline com reta, arco ou spline que dividem uma ponta: Shift + clique no segundo e botão direito |
+| ✅ | Cota de ângulo | Numa reta: Shift (eixos), Ctrl (retas ligadas) ou Alt (outra reta) sobre Cotar; só mede, digitar gira a reta uma vez |
+| ✅ | Cota de distância entre dois elementos | Cotar distância até… ou a Régua; só mede, digitar move o segundo uma vez |
+| ✅ | Parâmetros nomeados e fórmulas | Botão flutuante fx no esboço ou nome=valor na caixa da cota; valem para o modelo todo e as peças são refeitas quando mudam |
+| ✅ | Indicação de esboço totalmente definido | O que não se mexe fica verde e o topo mostra os graus de liberdade; a posição é presa com Fixar no lugar |
 
 ### Criação de sólidos — 21%
 

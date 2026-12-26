@@ -3,14 +3,35 @@
 (() => {
   const KEY = "paperdash-m3d-radial-menu";
   // Itens criados depois do editor: num menu já salvo eles entram no fim, até a próxima vez que for salvo
-  const LATER = ["joint", "component", "polygon", "ellipse", "slot", "spline", "conic", "point", "text"];
+  const LATER = ["joint", "component", "polygon", "ellipse", "slot", "spline", "conic", "point", "text", "fillet", "trim", "offset", "mirror", "pattern"];
   const PAGES = [
     { id: "main", label: "Menu principal (área vazia)" },
     { id: "sketch", label: "Dentro do esboço" },
+    { id: "sketch2", label: "Mais ferramentas do esboço" },
+    { id: "sketch3", label: "Medidas do esboço" },
     { id: "part", label: "Peça selecionada" },
     { id: "multi", label: "Várias peças selecionadas" },
     { id: "element", label: "Face, aresta e vértice" },
   ];
+
+  // O menu do esboço é dividido em dois: estas ficam no primeiro; o resto, no da seta
+  const SKETCH_MAIN = ["select", "line", "arc", "rect", "circle", "polygon", "ellipse", "slot", "fillet"];
+  const SKETCH_MEASURE = ["ruler"];
+  const onPage = (page, id) => (page === "sketch" ? SKETCH_MAIN.includes(id)
+    : page === "sketch2" ? !SKETCH_MAIN.includes(id) && !SKETCH_MEASURE.includes(id)
+    : page === "sketch3" ? SKETCH_MEASURE.includes(id) : true);
+  const nextOf = (page, section) => (section && "nextSectionId" in section ? section.nextSectionId || null : page === "sketch" ? "sketch2" : page === "sketch2" ? "sketch3" : null);
+
+  // Um menu do esboço salvo antes da divisão é repartido do mesmo jeito, mantendo a ordem escolhida
+  const split = (cfg) => {
+    const section = cfg.sections.sketch;
+    if (!Array.isArray(section?.items) || cfg.known?.includes("page:sketch2") || section.nextSectionId || cfg.sections.sketch2) return cfg;
+    const shown = section.items.slice(0, Number(section.maxItems) || section.items.length);
+    const first = shown.filter((id) => SKETCH_MAIN.includes(id)), rest = shown.filter((id) => !SKETCH_MAIN.includes(id));
+    cfg.sections.sketch = { ...section, items: first, maxItems: first.length, nextSectionId: "sketch2" };
+    if (rest.length) cfg.sections.sketch2 = { items: rest, maxItems: rest.length };
+    return cfg;
+  };
 
   // Miolo do botão: "#texto", marcação SVG (formas) ou o traçado de um ícone
   const inner = (path) => (path.startsWith("#")
@@ -34,6 +55,7 @@
     ["No esboço", [
       ["Shift+Enter", "Salvar o esboço e sair (sem nada selecionado)"],
       ["P", "Projetar as arestas selecionadas no plano"],
+      ["I", "Trazer o corte das peças pelo plano do esboço"],
       ["Shift · Ctrl no Retângulo", "Pelo centro · por 3 pontos"],
       ["Shift · Ctrl no Polígono", "Circunscrito · por um lado"],
       ["+ · − · roda do mouse", "Lados do polígono"],
@@ -68,10 +90,20 @@
     ]],
   ];
 
+  // Um segundo menu salvo antes de existir o terceiro ganha a seta até ele
+  const extend = (cfg) => {
+    const section = cfg.sections.sketch2;
+    if (section && !section.nextSectionId && !cfg.sections.sketch3 && !cfg.known?.includes("page:sketch3")) {
+      const { nextSectionId, ...rest } = section;
+      cfg.sections.sketch2 = rest;
+    }
+    return cfg;
+  };
+
   const load = () => {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY));
-      if (saved?.sections) return saved;
+      if (saved?.sections) return extend(split(saved));
     } catch (_) { }
     return { sections: {} };
   };
@@ -112,7 +144,9 @@
       const common = [pick("translate", "Mover")];
       return {
         main: [...this.shapeItems(), sketch, pick("import", "Importar STL ou STEP"), ["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]],
-        sketch: [...this.SKETCH_TOOLS, ["cancel", "Cancelar o esboço", "M6 6l12 12M18 6L6 18"]],
+        sketch: this.SKETCH_TOOLS.filter(([id]) => onPage("sketch", id)),
+        sketch2: [...this.SKETCH_TOOLS.filter(([id]) => onPage("sketch2", id)), ["cancel", "Cancelar o esboço", "M6 6l12 12M18 6L6 18"]],
+        sketch3: this.SKETCH_TOOLS.filter(([id]) => onPage("sketch3", id)),
         part: [...common, pick("rotate", "Girar"), pick("scale", "Escalar"), hole, pick("mirror", "Espelhar"), ["joint", "Junta", "M8 8a4 4 0 1 0 .01 0M16 16a4 4 0 1 0 .01 0M11 13l2-2"], pick("repeat", "Repetir"), pick("stick", "Encostar numa face"),
           ["refine", "Filete, chanfro, casca e rosca", "M4 20V12a8 8 0 0 1 8-8h8M15 14v6M12 17h6"], onFace,
           ["editsketch", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"], ["tune", "Editar acabamento", "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"], pick("ungroup", "Desagrupar"), remove],
@@ -151,7 +185,7 @@
       const cfg = load();
       const section = cfg.sections[page];
       const plain = context.map((item) => ({ item, run: () => choose(item[0]) }));
-      if (!Array.isArray(section?.items)) return { list: plain, next: null };
+      if (!Array.isArray(section?.items)) return { list: plain.filter((e) => onPage(page, e.item[0])), next: nextOf(page, section) };
       const here = new Map(plain.map((e) => [e.item[0], e]));
       const commands = new Map(this.radialCommands().map((c) => [c[0], c]));
       const list = [];
@@ -168,10 +202,10 @@
       // Itens que só existem naquele momento (fora do catálogo) não se perdem
       const known = new Set(Object.values(this.radialPages()).flat().map((i) => i[0]));
       list.push(...plain.filter((e) => !known.has(e.item[0]) && !section.items.includes(e.item[0])));
-      const added = plain.filter((e) => LATER.includes(e.item[0]) && !cfg.known?.includes(e.item[0]) && !section.items.includes(e.item[0]));
+      const added = plain.filter((e) => onPage(page, e.item[0]) && LATER.includes(e.item[0]) && !cfg.known?.includes(e.item[0]) && !section.items.includes(e.item[0]));
       list.push(...added);
       const max = (Number(section.maxItems) || list.length) + added.length;
-      return { list: list.slice(0, max), next: section.nextSectionId || null };
+      return { list: list.slice(0, max), next: nextOf(page, section) };
     },
 
     radialPageLabel(id, cfg = load()) {
@@ -236,7 +270,7 @@
       }
       const general = ["undo", "redo", "duplicate", "delete", "save", "toboard"];
       const groups = [...PAGES.map((p) => ({ id: `page:${p.id}`, label: p.label })), { id: "page:general", label: "Geral" }];
-      const icons = { main: pages.main[0][2], sketch: pages.main.find((i) => i[0] === "sketch")[2], part: this.RADIAL_ICONS.translate, multi: this.RADIAL_ICONS.group, element: pages.element[0][2], general: "M12 3v18M3 12h18" };
+      const icons = { main: pages.main[0][2], sketch: pages.main.find((i) => i[0] === "sketch")[2], sketch2: pages.sketch2[0][2], sketch3: pages.sketch3[0][2], part: this.RADIAL_ICONS.translate, multi: this.RADIAL_ICONS.group, element: pages.element[0][2], general: "M12 3v18M3 12h18" };
       for (const g of groups) catalog.set(g.id, { id: g.id, label: g.label, rawInnerHtml: inner(icons[g.id.slice(5)]) });
       window.RadialMenuEditor.open({
         ...from, // { origin, onClosed }: de onde a janela surge e o que fazer quando ela volta
@@ -254,7 +288,7 @@
           const id = String(parent || "").slice(5);
           return id === "general" ? general.map((c) => catalog.get(c)) : (pages[id] || []).map(entry);
         },
-        getNextSectionId: (id, draft) => draft?.sections?.[id]?.nextSectionId || null,
+        getNextSectionId: (id, draft) => nextOf(id, draft?.sections?.[id]),
         allowAddSubmenu: true,
         ariaLabel: "Editor do Menu Circular da Modelagem 3D",
       });

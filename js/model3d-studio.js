@@ -271,6 +271,7 @@ window.Model3DStudio = {
     const state = () => JSON.stringify([this.model.features, this.model.joints || []]);
     const before = state();
     mutate(this.model.features);
+    if (!this.paramsDirty && state() !== before && this.hasSketchReferences?.()) this.paramsDirty = this.paramsFromModel = true;
     const [features, joints] = JSON.parse(before);
     this.solveJoints?.({ features, joints });
     if (state() === before) return;
@@ -506,6 +507,9 @@ window.Model3DStudio = {
               <div class="m3d-menu" role="menu" hidden>
                 <button type="button" role="menuitem" data-act="radial-editor"><b>Editar o menu circular</b><span>Escolher e ordenar os ícones</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="true" data-act="branching" class="opt-toggle"><b>Ramificação do histórico</b><span>Mudar um passo antigo abre outro ramo</span></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="${this.cotasOn()}" data-act="showcotas" class="opt-toggle"><b>Mostrar cotas ao selecionar</b><span>Comprimento das linhas selecionadas no esboço</span></button>
+                <h5>Botões da mesa</h5>
+                ${this.TABLE_BUTTONS.map(([id, label, text, icon]) => `<button type="button" role="menuitemcheckbox" aria-checked="${this.tableButtonOn(id)}" data-act="table-button" data-button="${id}" class="opt-toggle m3d-table-opt"><b>${label}</b><span>${text}</span>${icon}</button>`).join("")}
               </div>
             </div>
           </span>
@@ -514,6 +518,10 @@ window.Model3DStudio = {
           <div class="m3d-ribbon-group">
             <button type="button" class="m3d-btn m3d-tool" data-act="drawing" title="Desenho 2D: vistas cotadas deste modelo" aria-label="Desenho 2D"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3v4h4M8.5 11h7v5h-7zM8.5 18.5h7M8.5 17.5v2M15.5 17.5v2"/></svg></button>
             <span>Desenho</span>
+          </div>
+          <div class="m3d-ribbon-group">
+            <button type="button" class="m3d-btn m3d-tool" data-act="ribbon-params" title="Parâmetros: medidas com nome, usadas nas cotas" aria-label="Parâmetros"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.500 5c-3-1-4 1-4.400 3.400l-1.300 9c-.400 2-1.400 2.600-2.800 2.100M5.500 10.500h6M13 12l7 8M20 12l-7 8"/></svg></button>
+            <span>Parâmetros</span>
           </div>
         </div>
         <div class="m3d-body">
@@ -577,6 +585,7 @@ window.Model3DStudio = {
         onRuler: (origin) => this.placeRuler(origin),
         onRulerMenu: (x, y) => this.openRulerMenu(x, y),
         canBox: () => !this.tool && !this.sketch,
+        onTableButton: () => { this.paramsFrom = null; this.toggleParameters(); },
         onImage: (event) => this.onImageEvent(event),
         onBox: (ids, additive, drag) => this.boxSelect(ids, additive, drag),
         onDimension: (...args) => this.editDimension(...args),
@@ -606,6 +615,7 @@ window.Model3DStudio = {
     this.bind(root);
     this.bindTree(root);
     window.Model3DFiles.mount(root);
+    this.mountParameters(root);
     this.bindImageDrop(root);
     this.refresh();
     if (this.view.lost?.()) this.showSceneError("lost");
@@ -655,7 +665,10 @@ window.Model3DStudio = {
       else if (d.act === "settings") this.toggleSettingsMenu();
       else if (d.act === "help") this.toggleHelpMenu();
       else if (d.act === "branching") this.toggleBranching();
+      else if (d.act === "showcotas") this.toggleShowCotas();
+      else if (d.act === "table-button") this.toggleTableButton(e.target.closest("[data-button]"));
       else if (d.act === "drawing") this.openDrawing();
+      else if (d.act === "ribbon-params") { this.paramsFrom = b; this.toggleParameters(); }
       else if (d.act === "collab") window.Collab3D.toggle();
       else if (d.act === "files") window.Model3DFiles.toggle();
       else if (d.act === "duplicate") this.duplicateSelected();
@@ -888,6 +901,11 @@ window.Model3DStudio = {
     };
   },
 
+  // Só ocupa um plano: não é um sólido
+  isFlat(f) { return f?.type === "sketch"; },
+
+  cotasOn() { return localStorage.getItem("paperdash-m3d-cotas") !== "off"; },
+
   // Como na Lousa: o menu se recolhe, o editor cresce a partir da opção e depois volta para ela
   openRadialEditorFromSettings(button) {
     const menu = button?.closest(".m3d-menu");
@@ -904,6 +922,30 @@ window.Model3DStudio = {
         menu.animate([tucked[1], tucked[0]], { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
       },
     });
+  },
+
+  // Botões deitados na mesa: cada um se liga ou desliga nas configurações (guardam-se os desligados)
+  TABLE_BUTTONS: [["intersect", "Interseção (no esboço)", "Traz o corte das peças pelo plano (I)",
+    '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M128 40l68 38v34M128 40L60 78v34M60 148v30l68 38 68-38v-30"/><path d="M32 130h192" stroke="#fbbf24" stroke-width="20"/></g></svg>'],
+    ["import", "Importar SVG/DXF (no esboço)", "Traz o desenho de um arquivo para o esboço",
+    '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M56 160v36a16 16 0 0 0 16 16h112a16 16 0 0 0 16-16v-36"/><path d="M128 40v120M84 118l44 44 44-44" stroke="#fbbf24" stroke-width="20"/></g></svg>'],
+    ["params", "Parâmetros", "Medidas com nome, para usar nas cotas",
+    '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><path d="M122 56c-28-8-40 6-44 34l-14 96c-4 22-14 28-30 22M50 108h62"/><path d="M134 116l72 80M206 116l-72 80" stroke="#fbbf24" stroke-width="20"/></g></svg>']],
+
+  hiddenTableButtons() {
+    try { return JSON.parse(localStorage.getItem("paperdash-m3d-table-hidden")) || []; } catch (_) { return []; }
+  },
+
+  tableButtonOn(id) { return !this.hiddenTableButtons().includes(id); },
+
+  toggleTableButton(button) {
+    const id = button.dataset.button;
+    const on = this.tableButtonOn(id);
+    const hidden = this.hiddenTableButtons().filter((i) => i !== id);
+    localStorage.setItem("paperdash-m3d-table-hidden", JSON.stringify(on ? [...hidden, id] : hidden));
+    button.setAttribute("aria-checked", String(!on));
+    this.refresh();
+    if (this.sketch) this.drawSketch();
   },
 
   toggleSettingsMenu(force) {
@@ -1057,6 +1099,8 @@ window.Model3DStudio = {
   },
 
   refresh() {
+    this.renderParameters?.();
+    if (this.paramsDirty) this.rebuildFromParameters?.();
     const root = this.root;
     if (!root?.isConnected || !this.view) return;
     const esc = (s) => escapeHtml(String(s));
@@ -1160,7 +1204,8 @@ window.Model3DStudio = {
           this.view.setSketchLines(f.id, f.params.loops.flatMap((loop) => {
             const line = this.outline(loop);
             return line.slice(1).flatMap((p, i) => [line[i], p]);
-          }), f.params.loops.filter((loop) => !loop.open).map((loop) => this.outline(loop)));
+          }), f.params.loops.filter((loop) => !loop.open && !loop.construction).map((loop) => this.outline(loop)),
+          f.params.loops.filter((loop) => loop.open && !loop.segments.length).map((loop) => loop.start)); // pontos soltos
         }
         this.view.place(shown, this.selection.includes(f.id));
         continue;
