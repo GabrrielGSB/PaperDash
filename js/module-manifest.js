@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.13.8",
+ "version": "1.13.9",
  "core": {
   "assets": [
    "./",
@@ -112,7 +112,8 @@
    "id": "music",
    "label": "Player de música",
    "assets": [
-    "./js/music-player.js"
+    "./js/music-player.js",
+    "./js/music-files.js"
    ],
    "data": {
     "idb": [
@@ -540,19 +541,19 @@
   }
  ],
  "sizes": {
-  "./": 123653,
-  "./index.html": 123653,
+  "./": 123705,
+  "./index.html": 123705,
   "./boas-vindas.html": 58194,
-  "./styles.css": 433269,
+  "./styles.css": 438930,
   "./manifest.webmanifest": 848,
   "./js/tutorial-data.js": 53069,
-  "./js/header-help.js": 5060,
+  "./js/header-help.js": 5121,
   "./js/tour-copy.js": 3665,
   "./js/tutorial-engine.js": 63681,
   "./js/tutorial-timeline.js": 91474,
   "./js/tutorial-colors.js": 12605,
   "./js/tutorial-library.js": 11980,
-  "./js/app.js": 228815,
+  "./js/app.js": 228865,
   "./js/study-modules.js": 239182,
   "./js/typing-rise.js": 40053,
   "./js/radial-sectors.js": 26939,
@@ -625,7 +626,8 @@
   "./vendor/planegcs/planegcs_dist/id.js": 41,
   "./vendor/planegcs/planegcs_dist/planegcs.js": 26129,
   "./vendor/planegcs/planegcs_dist/planegcs.wasm": 484003,
-  "./js/music-player.js": 62254,
+  "./js/music-player.js": 64944,
+  "./js/music-files.js": 27250,
   "./js/library-explorer.js": 23362,
   "./js/gdrive-sync.js": 41929,
   "./js/folder-sync.js": 20446,

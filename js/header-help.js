@@ -11,7 +11,7 @@
     import: ["Importar ou mesclar", "Carrega um arquivo JSON do PaperDash.", ["<b>init</b> cria um documento", "<b>patch</b> acrescenta conteúdo sem apagar suas anotações", "<b>backup</b> restaura uma cópia completa"]],
     backup: ["Exportar backup", "Baixa um arquivo com o documento atual e o que você fez nele.", ["Guarde o arquivo para levar o estudo a outro aparelho"]],
     stopwatch: ["Cronômetro", "Conta o tempo de estudo do documento.", ["Clique para iniciar e pausar", "Dois cliques com o botão direito zeram"]],
-    music: ["Player de música", "Toca suas músicas enquanto você estuda.", ["Clique para abrir o player", "As músicas ficam guardadas neste aparelho"]],
+    music: ["Player de música", "Toca suas músicas enquanto você estuda.", ["Clique para abrir o player", "Com ele aberto, Ctrl+V adiciona o link do YouTube copiado", "As músicas ficam guardadas neste aparelho"]],
     gdrive: ["Backup em pasta", "Guarda cópias em uma pasta do computador, por exemplo a do Google Drive.", ["Escolha a pasta uma vez", "Duplo clique em um arquivo o restaura"]],
     theme: ["Tema da página", "Alterna entre o tema claro e o escuro.", ["Vale para todos os módulos"]],
     tutorial: ["Tutoriais", "Assista a tutoriais ou grave os seus.", ["Clique para ver os tutoriais da pasta", "Criando um, <kbd>T</kbd> recolhe e abre a janela"]],

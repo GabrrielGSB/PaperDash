@@ -10081,6 +10081,67 @@ html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .sp
   --files-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H4M11 5l-7 7 7 7'/%3E%3C/svg%3E");
 }
 
+/* ==================== PLAYER DE MÚSICA ====================
+   Vidro e aspecto 3D, como a janela do editor do menu circular (.radial-ed-win). O chanfro fica na própria janela, e não num
+   ::after, porque ela rola quando a tela é baixa */
+/* O fundo do menu superior é opaco: o desfoque dele não aparecia e impedia o player, que fica dentro dele, de desfocar a página */
+#app-header { -webkit-backdrop-filter: none; backdrop-filter: none; }
+#music-player-popover {
+  --music-line: rgba(100, 116, 139, 0.28); border: 2.5px solid rgba(100, 116, 139, 0.45); border-radius: 22px; color: #0f172a;
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.1); backdrop-filter: blur(10px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.7), rgba(226, 232, 240, 0.55));
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.18), 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
+}
+html.dark #music-player-popover {
+  --music-line: rgba(148, 163, 184, 0.16); border-color: rgba(203, 213, 225, 0.16); color: #f8fafc;
+  background: linear-gradient(155deg, rgba(30, 42, 74, 0.56), rgba(15, 23, 42, 0.46) 55%, rgba(10, 15, 31, 0.54));
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.18), 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
+}
+#music-player-popover :is(.music-head, .music-list) { border-color: var(--music-line); }
+/* O X fica no canto da janela: a barra guarda o espaço dele */
+#music-player-popover .music-head { padding-right: 50px; }
+/* Sobre o vidro, os textos apagados precisam de mais contraste */
+html:not(.dark) #music-player-popover :is(.text-slate-400, .text-slate-500) { color: #334155; }
+html.dark #music-player-popover :is(.text-slate-400, .text-slate-500) { color: #cbd5e1; }
+
+/* Botões: os mesmos do menu superior (.header-action-3d), em tamanhos do player */
+.nav-icon-3d.header-action-3d.music-btn { width: 2.5rem; height: 2.5rem; }
+.nav-icon-3d.header-action-3d.music-btn.is-play { width: 2.9rem; height: 2.9rem; }
+.nav-icon-3d.header-action-3d.music-btn.is-play svg { width: 1.45rem; height: 1.45rem; }
+.nav-icon-3d.header-action-3d.music-btn.is-small { width: 2rem; height: 2rem; border-radius: 0.6rem; }
+.nav-icon-3d.header-action-3d.music-btn.is-small svg { width: 1.05rem; height: 1.05rem; }
+.nav-icon-3d.header-action-3d.music-btn.is-wide { width: auto; padding: 0 10px; font-size: 11px; font-weight: 700; white-space: nowrap; color: #be123c; }
+html.dark .nav-icon-3d.header-action-3d.music-btn.is-wide { color: #fda4af; }
+.music-btn:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.music-field { height: 2rem; border: 0; border-radius: 0.6rem; background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.22); }
+html.dark .music-field { background: rgba(5, 9, 20, 0.6); box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.7); }
+
+/* Sliders: trilho e bolinha desenhados aqui, por inteiro. Com appearance: none e sem estas partes, cada navegador escolhe a forma
+   da bolinha (no Opera GX saía quadrada). O !important segura o formato contra estilos que o navegador injeta */
+.music-range { --track: rgba(100, 116, 139, 0.4); -webkit-appearance: none; appearance: none; display: block; height: 18px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
+html.dark .music-range { --track: #050914; }
+.music-range::-webkit-slider-runnable-track {
+  -webkit-appearance: none; appearance: none; height: 8px; border: 0; border-radius: 999px !important; box-shadow: inset 0 2px 3px rgba(15, 23, 42, 0.35), 0 1px 0 rgba(148, 163, 184, 0.3);
+  background: linear-gradient(to right, #6366f1 calc(8px + (100% - 16px) * var(--val, 0) / 100), var(--track) 0);
+}
+.music-range::-webkit-slider-thumb {
+  -webkit-appearance: none !important; appearance: none !important; box-sizing: border-box; width: 16px; height: 16px; margin-top: -4px; border: 3px solid #fff; border-radius: 50% !important;
+  background: #4f46e5; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.5);
+}
+/* O Firefox tem nomes próprios para as partes; juntos na mesma regra, um navegador descartaria a do outro */
+.music-range::-moz-range-track { height: 8px; border: 0; border-radius: 999px; background: linear-gradient(to right, #6366f1 calc(8px + (100% - 16px) * var(--val, 0) / 100), var(--track) 0); }
+.music-range::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; background: #4f46e5; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.5); }
+.music-range:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; border-radius: 999px; }
+
+/* Gerenciador de arquivos do player: a linha para colar um link e a área que recebe arquivos de fora */
+.music-fx-link { display: flex; gap: 8px; padding: 8px 12px; flex-shrink: 0; border-bottom: 1px solid var(--files-line); }
+.music-fx-link[hidden] { display: none; }
+.music-fx-link input { flex: 1; min-width: 0; padding: 0 10px; font-size: 12px; color: inherit; outline: none; }
+.music-fx-link input:focus { outline: 2px solid #6366f1; }
+#music-files-win .md-studio-ex-grid.is-drop-target { outline: 2px dashed #6366f1; outline-offset: -6px; background: rgba(99, 102, 241, 0.1); }
+.music-fx-play { font-weight: 700; color: #4f46e5; text-decoration: underline; }
+html.dark .music-fx-play { color: #a5b4fc; }
+
 /* Menu circular da Lousa: até 4 opções no mesmo espaço (Shift, Ctrl e Alt). Um ponto por tecla ocupada */
 .radial-slot-dots { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; gap: 3px; pointer-events: none; }
 .radial-slot-dots i { box-sizing: border-box; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.55; }

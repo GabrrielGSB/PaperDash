@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.13.8"  # versão do app; mude a cada release
+VERSION = "1.13.9"  # versão do app; mude a cada release
 
 
 def files(*patterns):
@@ -33,7 +33,7 @@ shared = files("vendor/katex/katex.min.*", "vendor/katex/fonts/*.woff2", "vendor
 
 PDB = "PaperDashDB"
 extras = [
-    {"id": "music", "label": "Player de música", "assets": files("js/music-player.js"),
+    {"id": "music", "label": "Player de música", "assets": files("js/music-player.js", "js/music-files.js"),
      "data": {"idb": [{"db": PDB, "stores": ["audio_tracks"]}], "localStorage": ["paperdash-music-*"]},
      "erases": "as músicas importadas e as preferências do player"},
     {"id": "library", "label": "Biblioteca e backup", "assets": files("js/library-explorer.js", "js/gdrive-sync.js", "js/folder-sync.js", "js/disk-folders.js"),

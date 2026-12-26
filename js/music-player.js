@@ -56,6 +56,7 @@ const MusicPlayer = {
     }
 
     this.bindGlobalEventsOnce();
+    this.loadYtLists();
 
     if (typeof DB !== "undefined" && DB.available) {
       try {
@@ -122,10 +123,11 @@ const MusicPlayer = {
     this.bindStripScroll();
     this.bindVolumeWheel();
     this.bindHeaderRightClick();
+    this.bindPaste();
 
     document.addEventListener("pointerdown", (e) => {
       if (!this.isOpen) return;
-      if (!e.target.closest("#music-player-popover") && !e.target.closest("#header-music-btn")) {
+      if (!e.target.closest("#music-player-popover, #header-music-btn, #music-files-win, #confirm-modal")) {
         this.closePopover();
       }
     });
@@ -162,6 +164,7 @@ const MusicPlayer = {
   },
 
   syncHeaderButton() {
+    window.MusicFiles?.sync();
     document.documentElement.classList.toggle("music-anim-off", !this.animationsEnabled());
     const btn = document.getElementById("header-music-btn");
     if (!btn) return;
@@ -226,7 +229,7 @@ const MusicPlayer = {
       this.setVolume(next / 100);
       const range = document.querySelector('#music-player-popover input[oninput*="setVolume"]');
       if (wasMuted !== this.muted && this.isOpen) this.renderPopover();
-      else if (range) range.value = this.volume;
+      else if (range) this.setRange(range, this.volume, this.volume * 100);
       this.flashVolumeRing();
     }, { passive: false });
   },
@@ -327,6 +330,72 @@ const MusicPlayer = {
     return host;
   },
 
+  // Vídeos e títulos das playlists ficam guardados: a pasta delas abre sem precisar tocar de novo
+  YT_LISTS_KEY: "paperdash-music-yt-lists",
+
+  loadYtLists() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.YT_LISTS_KEY) || "{}");
+      this._ytLists = { ...saved.lists };
+      this._ytTitles = { ...saved.titles };
+    } catch (e) { }
+  },
+
+  saveYtLists() {
+    const lists = {}, titles = {};
+    for (const t of this.tracks) if (this._ytLists[t.track_id]) lists[t.track_id] = this._ytLists[t.track_id];
+    for (const id of new Set(Object.values(lists).flat())) if (this._ytTitles[id]) titles[id] = this._ytTitles[id];
+    try { localStorage.setItem(this.YT_LISTS_KEY, JSON.stringify({ lists, titles })); } catch (e) { }
+  },
+
+  // Descobre os vídeos de uma playlist sem tocar: um player à parte, escondido, só para perguntar. Devolve se conseguiu
+  async fetchYtList(trackId) {
+    if (this._ytLists[trackId]) return true;
+    const track = this.tracks.find(t => t.track_id === trackId);
+    if (!track?.playlistId || location.protocol === "file:") return false;
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    try {
+      await Promise.race([this.ensureYouTubeApi(), wait(9000).then(() => { throw new Error("tempo esgotado"); })]);
+    } catch (_) {
+      return false;
+    }
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed; right:12px; bottom:12px; width:200px; height:112px; pointer-events:none; opacity:0.01; z-index:1; overflow:hidden;";
+    box.appendChild(document.createElement("div"));
+    document.body.appendChild(box);
+    const playerVars = { autoplay: 0, controls: 0, listType: "playlist", list: track.playlistId };
+    if (location.origin && location.origin !== "null") playerVars.origin = location.origin;
+    let player = null;
+    try {
+      player = new window.YT.Player(box.firstChild, { width: "200", height: "112", playerVars });
+      for (let i = 0; i < 40 && !this._ytLists[trackId]; i++) {
+        await wait(250);
+        const ids = (player.getPlaylist?.() || []).filter(id => /^[a-zA-Z0-9_-]+$/.test(id));
+        if (ids.length) this._ytLists[trackId] = ids;
+      }
+    } catch (_) { }
+    try { player?.destroy(); } catch (_) { }
+    box.remove();
+    if (!this._ytLists[trackId]) return false;
+    this.saveYtLists();
+    return true;
+  },
+
+  async renameTrack(trackId, name) {
+    const track = this.tracks.find(t => t.track_id === trackId);
+    if (!track) return;
+    track.name = name;
+    track.renamed = true; // o título que ainda vier do YouTube não troca o escolhido
+    try {
+      const record = typeof DB !== "undefined" && DB.available ? await DB.getAudioTrack(trackId) : null;
+      if (record) await DB.saveAudioTrack({ ...record, name });
+    } catch (e) {
+      showToast("Não foi possível guardar o novo nome.", "error");
+    }
+    this.syncHeaderButton();
+    if (this.isOpen) this.renderPopover();
+  },
+
   // guarda os vídeos da playlist que está tocando (a API só os informa depois de carregada)
   captureYtList() {
     const cur = this.getCurrentTrack();
@@ -337,6 +406,8 @@ const MusicPlayer = {
     // o modo aleatório só muda a ordem: mantém a ordem já mostrada
     if (old && old.length === ids.length && ids.every(id => old.includes(id))) return;
     this._ytLists[cur.track_id] = ids;
+    this.saveYtLists();
+    window.MusicFiles?.sync();
     if (this.isOpen && this.expandedTrackId === cur.track_id) {
       this.renderPopover();
       this.loadStripTitles(cur.track_id);
@@ -381,6 +452,7 @@ const MusicPlayer = {
         const title = await this.fetchYouTubeOEmbedTitle(`https://www.youtube.com/watch?v=${id}`);
         if (!title) return;
         this._ytTitles[id] = title;
+        window.MusicFiles?.setItemTitle(id, title);
         const item = document.querySelector(`#music-strip [data-video-id="${id}"]`);
         if (item) {
           item.title = title;
@@ -388,6 +460,7 @@ const MusicPlayer = {
         }
       }));
     }
+    if (pending.length) this.saveYtLists();
   },
 
   async playFromStrip(trackId, videoId) {
@@ -514,23 +587,35 @@ const MusicPlayer = {
     }
   },
 
-  async addYouTubeFromInput() {
-    const inp = document.getElementById("music-yt-url-input");
-    const rawUrl = (inp?.value || "").trim();
+  // Com o player aberto, Ctrl+V adiciona os links do YouTube copiados, de vídeo ou de playlist
+  bindPaste() {
+    window.addEventListener("paste", (e) => {
+      if (!this.isOpen) return;
+      // Num campo de texto a colagem é dele; na janela de arquivos, o link entra na pasta aberta (music-files.js)
+      if (e.target.closest?.("input:not([type='range']), textarea, [contenteditable='true'], #music-files-win")) return;
+      const links = [...new Set((e.clipboardData?.getData("text/plain") || "").split(/\s+/))].filter(text => this.parseYouTubeUrl(text));
+      if (!links.length) return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // o módulo que está por trás não cola o mesmo texto
+      links.forEach(link => this.addYouTubeLink(link));
+    }, true);
+  },
+
+  // folderId: pasta do gerenciador de arquivos (js/music-files.js) em que o item entra. Devolve se adicionou
+  addYouTubeLink(url, folderId = null) {
+    const rawUrl = String(url || "").trim();
     if (!rawUrl) {
       showToast("Cole um link de vídeo ou playlist do YouTube.", "info");
-      inp?.focus();
-      return;
+      return false;
     }
     const parsed = this.parseYouTubeUrl(rawUrl);
     if (!parsed) {
       showToast("Link do YouTube inválido.", "error");
-      inp?.focus();
-      return;
+      return false;
     }
     if (location.protocol === "file:") {
       showToast("O player do YouTube exige abrir o app via http://localhost ou HTTPS (não file://).", "error");
-      return;
+      return false;
     }
 
     const wasEmpty = this.tracks.length === 0;
@@ -564,7 +649,7 @@ const MusicPlayer = {
       added_at: record.added_at
     });
 
-    if (inp) inp.value = "";
+    if (folderId) window.MusicFiles?.place(trackId, folderId);
     if (this.shuffle) {
       this.rebuildShuffledTracks(true);
     }
@@ -581,10 +666,12 @@ const MusicPlayer = {
       DB.saveAudioTrack(record).catch(err => console.warn("Erro ao salvar faixa do YouTube:", err));
     }
 
-    this.fetchYouTubeOEmbedTitle(rawUrl).then(async (fetchedTitle) => {
+    // O link de um vídeo dentro de uma playlist daria o nome do vídeo: pergunta primeiro pela playlist
+    const playlistTitle = isPlaylist ? this.fetchYouTubeOEmbedTitle(`https://www.youtube.com/playlist?list=${parsed.playlistId}`) : Promise.resolve(null);
+    playlistTitle.then(title => title || this.fetchYouTubeOEmbedTitle(rawUrl)).then(async (fetchedTitle) => {
       if (!fetchedTitle) return;
       const t = this.tracks.find(item => item.track_id === trackId);
-      if (!t) return;
+      if (!t || t.renamed) return;
       t.name = fetchedTitle;
       if (typeof DB !== "undefined" && DB.available) {
         try { await DB.saveAudioTrack({ ...record, name: fetchedTitle }); } catch (_) { }
@@ -592,6 +679,7 @@ const MusicPlayer = {
       this.syncHeaderButton();
       if (this.isOpen) this.renderPopover();
     });
+    return true;
   },
 
   async loadAndPlayYouTubeTrack(track) {
@@ -889,8 +977,11 @@ const MusicPlayer = {
 
   async handleFileInput(event) {
     const files = Array.from(event?.target?.files || []);
-    if (!files.length) return;
+    if (event?.target) event.target.value = "";
+    if (files.length) await this.addFiles(files);
+  },
 
+  async addFiles(files, folderId = null) {
     const wasEmpty = this.tracks.length === 0;
     let addedCount = 0;
     let firstAddedId = null;
@@ -927,11 +1018,11 @@ const MusicPlayer = {
         size: record.size,
         added_at: record.added_at
       });
+      if (folderId) window.MusicFiles?.place(trackId, folderId);
       if (!firstAddedId) firstAddedId = trackId;
       addedCount++;
     }
 
-    if (event?.target) event.target.value = "";
     if (this.shuffle && addedCount) {
       this.rebuildShuffledTracks(true);
     }
@@ -946,6 +1037,7 @@ const MusicPlayer = {
     } else if (this.isOpen) {
       this.renderPopover();
     }
+    window.MusicFiles?.sync();
     showToast(`${addedCount} faixa(s) adicionada(s) ao player.`, "success");
   },
 
@@ -1379,6 +1471,12 @@ const MusicPlayer = {
     showToast("Playlist limpa.", "info");
   },
 
+  // O trecho preenchido do slider é desenhado pelo CSS (.music-range) a partir de --val
+  setRange(el, value, pct) {
+    el.value = String(value);
+    el.style.setProperty("--val", pct);
+  },
+
   updateProgressUI() {
     if (!this.isOpen) return;
     const seekEl = document.getElementById("music-seek-range");
@@ -1397,7 +1495,7 @@ const MusicPlayer = {
       cur = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
     }
     const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
-    if (seekEl) seekEl.value = String(pct);
+    if (seekEl) this.setRange(seekEl, pct, pct);
     if (curEl) curEl.textContent = this.formatTime(cur);
     if (durEl) durEl.textContent = this.formatTime(dur);
   },
@@ -1426,7 +1524,7 @@ const MusicPlayer = {
     const loopLabel = this.loopMode === "one" ? "Repetir 1" : (this.loopMode === "all" ? "Repetir lista" : "Sem repetição");
 
     pop.innerHTML = `
-      <div class="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+      <div class="music-head pl-4 py-3 border-b flex items-center justify-between gap-2">
         <div class="min-w-0">
           <div class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
             <span>Player de Música</span>
@@ -1435,10 +1533,10 @@ const MusicPlayer = {
             ${escapeHtml(headerTitle)}
           </div>
         </div>
-        <div class="flex items-center gap-1 shrink-0">
+        <div class="flex items-center gap-2 shrink-0">
           <div class="relative">
             <button type="button" id="music-settings-btn" onclick="MusicPlayer.toggleSettings()" title="Configurações do player" aria-label="Configurações do player" aria-expanded="${!!this.settingsOpen}"
-              class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 block">
+              class="nav-icon-3d header-action-3d music-btn is-small">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             </button>
             <div id="music-settings-panel" class="music-settings${this.settingsOpen ? "" : " hidden"}">
@@ -1447,16 +1545,13 @@ const MusicPlayer = {
               </button>
             </div>
           </div>
-          <button type="button" onclick="MusicPlayer.triggerAddFiles()" title="Adicionar músicas" aria-label="Adicionar músicas"
-            class="p-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white transition">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          <button type="button" id="music-files-btn" onclick="MusicFiles.toggle()" title="Gerenciador de arquivos" aria-label="Gerenciador de arquivos" aria-expanded="${!!window.MusicFiles?.open}" data-active="${!!window.MusicFiles?.open}"
+            class="nav-icon-3d header-action-3d music-btn is-small">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
             </svg>
           </button>
-          <button type="button" onclick="MusicPlayer.closePopover()" aria-label="Fechar"
-            class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
+          <button type="button" onclick="MusicPlayer.closePopover()" title="Fechar" aria-label="Fechar" class="files-win-close"></button>
         </div>
       </div>
 
@@ -1468,8 +1563,8 @@ const MusicPlayer = {
         <!-- Barra de progresso -->
         <div class="space-y-1">
           <input id="music-seek-range" type="range" min="0" max="100" step="0.2" value="${pct.toFixed(1)}"
-            oninput="MusicPlayer.seekToPercent(this.value)"
-            class="w-full h-1.5 rounded-lg appearance-none cursor-pointer bg-slate-200 dark:bg-slate-700 accent-brand-600" />
+            oninput="this.style.setProperty('--val', this.value); MusicPlayer.seekToPercent(this.value)"
+            aria-label="Posição da música" style="--val:${pct.toFixed(1)}" class="music-range w-full" />
           <div class="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
             <span id="music-time-current">${this.formatTime(pos)}</span>
             <span id="music-time-duration">${this.formatTime(dur)}</span>
@@ -1479,7 +1574,7 @@ const MusicPlayer = {
         <!-- Controles principais -->
         <div class="flex items-center justify-between gap-2">
           <button type="button" onclick="MusicPlayer.toggleShuffle()" title="Ordem aleatória"
-            class="p-2 rounded-xl text-xs transition ${this.shuffle ? "bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-300" : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"}">
+            data-active="${!!this.shuffle}" aria-pressed="${!!this.shuffle}" class="nav-icon-3d header-action-3d music-btn">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
             </svg>
@@ -1487,13 +1582,13 @@ const MusicPlayer = {
 
           <div class="flex items-center gap-2">
             <button type="button" onclick="MusicPlayer.prevTrack()" title="Anterior"
-              class="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              class="nav-icon-3d header-action-3d music-btn">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
               </svg>
             </button>
             <button type="button" onclick="MusicPlayer.togglePlayPause()" title="${this.isPlaying ? "Pausar" : "Tocar"}"
-              class="w-10 h-10 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-md flex items-center justify-center transition active:scale-95">
+              data-active="${!!this.isPlaying}" class="nav-icon-3d header-action-3d music-btn is-play">
               ${this.isPlaying ? `
                 <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
@@ -1505,7 +1600,7 @@ const MusicPlayer = {
               `}
             </button>
             <button type="button" onclick="MusicPlayer.nextTrack()" title="Próxima"
-              class="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              class="nav-icon-3d header-action-3d music-btn">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
               </svg>
@@ -1513,18 +1608,18 @@ const MusicPlayer = {
           </div>
 
           <button type="button" onclick="MusicPlayer.cycleLoopMode()" title="${loopLabel}"
-            class="relative p-2 rounded-xl text-xs transition ${this.loopMode !== "off" ? "bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-300" : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"}">
+            data-active="${this.loopMode !== "off"}" class="nav-icon-3d header-action-3d music-btn">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
-            ${this.loopMode === "one" ? `<span class="absolute -top-0.5 -right-0.5 text-[9px] font-bold bg-brand-600 text-white rounded-full w-3.5 h-3.5 flex items-center justify-center">1</span>` : ""}
+            ${this.loopMode === "one" ? `<span class="absolute top-1 right-1 text-[9px] font-bold bg-white text-brand-700 rounded-full w-3.5 h-3.5 flex items-center justify-center">1</span>` : ""}
           </button>
         </div>
 
         <!-- Volume -->
         <div class="flex items-center gap-2 px-1">
           <button type="button" onclick="MusicPlayer.toggleMute()" title="${this.muted ? "Ativar som" : "Silenciar"}"
-            class="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition">
+            class="nav-icon-3d header-action-3d music-btn is-small">
             ${this.muted || this.volume === 0 ? `
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
@@ -1536,35 +1631,17 @@ const MusicPlayer = {
             `}
           </button>
           <input type="range" min="0" max="1" step="0.02" value="${this.muted ? 0 : this.volume}"
-            oninput="MusicPlayer.setVolume(this.value)"
-            class="flex-1 h-1.5 rounded-lg appearance-none cursor-pointer bg-slate-200 dark:bg-slate-700 accent-brand-600" />
-        </div>
-
-        <!-- Adicionar link YouTube (vídeo ou playlist) -->
-        <div class="flex items-center gap-1.5">
-          <input id="music-yt-url-input" type="url"
-            placeholder="Link do YouTube ou playlist..."
-            onkeydown="if(event.key==='Enter'){event.preventDefault();MusicPlayer.addYouTubeFromInput();}"
-            class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-brand-500" />
-          <button type="button" onclick="MusicPlayer.addYouTubeFromInput()" title="Adicionar vídeo ou playlist do YouTube"
-            class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition shrink-0">
-            + YouTube
-          </button>
+            oninput="this.style.setProperty('--val', this.value * 100); MusicPlayer.setVolume(this.value)"
+            aria-label="Volume" style="--val:${this.muted ? 0 : this.volume * 100}" class="music-range flex-1 min-w-0" />
         </div>
 
         <!-- Lista de faixas -->
-        <div class="pt-1 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
+        <div class="music-list pt-2 border-t space-y-1.5">
           <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span>Playlist (${this.tracks.length})</span>
             ${this.tracks.length ? `<button type="button" onclick="MusicPlayer.clearAllTracks()" class="text-rose-600 hover:underline">Limpar</button>` : ""}
           </div>
-          <div class="${this.tracks.length ? "music-grid" : ""}">
-            ${this.tracks.length ? this.tracks.map(t => this.renderTrackTile(t)).join("") : `
-              <div class="py-5 text-center text-[11px] text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-                Clique em <strong>+</strong> para arquivos locais ou cole um link/playlist do <strong>YouTube</strong> acima.
-              </div>
-            `}
-          </div>
+          ${this.tracks.length ? `<div class="music-grid">${this.tracks.map(t => this.renderTrackTile(t)).join("")}</div>` : ""}
           ${this.renderStrip()}
         </div>
       </div>

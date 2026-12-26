@@ -3388,7 +3388,7 @@ function placeMusicPopover() {
   const vw = document.documentElement.clientWidth;
   const vh = document.documentElement.clientHeight;
   const w = pop.offsetWidth;
-  const h = pop.scrollHeight; // altura do conteúdo, mesmo que já esteja limitada
+  const h = pop.scrollHeight + pop.offsetHeight - pop.clientHeight; // altura do conteúdo com a borda, mesmo que já esteja limitada
   const clamp = (v, max) => Math.max(edge, Math.min(max, v));
   const centered = () => {
     let left = r.left + r.width / 2 - w / 2;
