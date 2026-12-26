@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.13.1",
+ "version": "1.13.2",
  "core": {
   "assets": [
    "./",
@@ -139,6 +139,7 @@
     "./js/board-editor.js",
     "./js/board-editor/board-arrows.js",
     "./js/board-editor/board-cad.js",
+    "./js/board-editor/board-chalk.js",
     "./js/board-editor/board-clipboard.js",
     "./js/board-editor/board-cpp-adapter.js",
     "./js/board-editor/board-cpp-defs.js",
@@ -154,8 +155,10 @@
     "./js/board-editor/board-cpp-vector.js",
     "./js/board-editor/board-custom-shapes.js",
     "./js/board-editor/board-model3d.js",
+    "./js/board-editor/board-pens.js",
     "./js/board-editor/board-radial-editor.js",
     "./js/board-editor/board-radial-menu.js",
+    "./js/board-editor/board-sounds.js",
     "./js/collab.js"
    ],
    "data": {
@@ -196,6 +199,9 @@
     "./js/board-editor/board-radial-menu.js",
     "./js/board-editor/board-radial-editor.js",
     "./js/board-editor/board-arrows.js",
+    "./js/board-editor/board-pens.js",
+    "./js/board-editor/board-chalk.js",
+    "./js/board-editor/board-sounds.js",
     "./js/board-editor/board-clipboard.js",
     "./js/board-editor/board-model3d.js",
     "./js/collab.js"
@@ -514,7 +520,7 @@
   "./": 124056,
   "./index.html": 124056,
   "./boas-vindas.html": 58194,
-  "./styles.css": 399078,
+  "./styles.css": 406002,
   "./manifest.webmanifest": 848,
   "./js/tutorial-data.js": 53069,
   "./js/header-help.js": 4908,
@@ -578,9 +584,10 @@
   "./js/library-explorer.js": 23307,
   "./js/gdrive-sync.js": 41929,
   "./js/folder-sync.js": 19106,
-  "./js/board-editor.js": 248560,
-  "./js/board-editor/board-arrows.js": 55113,
-  "./js/board-editor/board-cad.js": 49644,
+  "./js/board-editor.js": 263740,
+  "./js/board-editor/board-arrows.js": 55085,
+  "./js/board-editor/board-cad.js": 49665,
+  "./js/board-editor/board-chalk.js": 17872,
   "./js/board-editor/board-clipboard.js": 18798,
   "./js/board-editor/board-cpp-adapter.js": 32450,
   "./js/board-editor/board-cpp-defs.js": 45807,
@@ -594,10 +601,12 @@
   "./js/board-editor/board-cpp-set.js": 26057,
   "./js/board-editor/board-cpp-ternary.js": 13377,
   "./js/board-editor/board-cpp-vector.js": 43444,
-  "./js/board-editor/board-custom-shapes.js": 82108,
+  "./js/board-editor/board-custom-shapes.js": 82156,
   "./js/board-editor/board-model3d.js": 10138,
+  "./js/board-editor/board-pens.js": 8855,
   "./js/board-editor/board-radial-editor.js": 58067,
-  "./js/board-editor/board-radial-menu.js": 62051,
+  "./js/board-editor/board-radial-menu.js": 64162,
+  "./js/board-editor/board-sounds.js": 5384,
   "./js/collab.js": 16385,
   "./js/kanban-board.js": 129663,
   "./js/pdf-viewer.js": 165473,

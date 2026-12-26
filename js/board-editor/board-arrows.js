@@ -748,15 +748,16 @@ Object.assign(BoardEditor, {
         </marker>`;
     }).join("")}</defs>`;
 
-    const strokesHtml = this.board.strokes.map(s => {
+    this.renderSmudges(svg);
+    const strokesHtml = this.board.strokes.filter(s => !this.isSmudge(s)).map(s => {
       const hex = this.resolveStrokeHex(s.colorId);
       const isSel = this.isItemSelected("stroke", s.id);
       const d = this.buildSmoothPath(s.points);
       return `
         <g data-stroke-id="${s.id}" style="cursor:move; pointer-events:stroke;">
-          <path d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(14, (s.width || 3) + 10)}" stroke-linecap="round" stroke-linejoin="round" />
-          ${isSel ? `<path d="${d}" fill="none" stroke="#2563eb" stroke-width="${(s.width || 3) + 5}" stroke-opacity="0.35" stroke-linecap="round" stroke-linejoin="round" />` : ""}
-          <path d="${d}" fill="none" stroke="${hex}" stroke-width="${s.width || 3}" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(14, this.strokeReach(s) + 10)}" stroke-linecap="round" stroke-linejoin="round" />
+          ${isSel ? `<path d="${d}" fill="none" stroke="#2563eb" stroke-width="${this.strokeReach(s) + 5}" stroke-opacity="0.35" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+          ${this.penMarkup(s, hex)}
         </g>`;
     }).join("");
 

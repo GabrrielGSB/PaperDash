@@ -193,13 +193,41 @@ const BoardEditor = {
 
   _nodeScrollMap: new Map(),
 
+  // Fundos: quatro tipos, cada um com as suas variações. `unit`: o que a roda do mouse afasta ou aproxima
+  BACKGROUND_TYPES: [
+    { id: "solid", label: "Liso" },
+    { id: "dots", label: "Pontilhado", unit: "Pontos" },
+    { id: "grid", label: "Quadriculado", unit: "Quadros" },
+    { id: "lines", label: "Pautado", unit: "Linhas" }
+  ],
+  // `tiles`: tamanho de cada camada do desenho (styles.css), em passos do fundo
   BACKGROUND_OPTIONS: [
-    { id: "dots", label: "Pontilhado" },
-    { id: "grid", label: "Quadriculado" },
-    { id: "lines", label: "Pautado" },
-    { id: "warm", label: "Papel Creme" },
-    { id: "blueprint", label: "Blueprint" },
-    { id: "solid", label: "Liso" }
+    { id: "solid", type: "solid", label: "Clássico" },
+    { id: "solid-contrast", type: "solid", label: "Contraste" },
+    { id: "solid-cream", type: "solid", label: "Creme" },
+    { id: "solid-blue", type: "solid", label: "Azul" },
+    { id: "solid-green", type: "solid", label: "Menta" },
+    { id: "solid-rose", type: "solid", label: "Rosado" },
+    // `dark`: superfície escura nos dois temas; o que está na Lousa passa às cores claras, como giz
+    { id: "solid-chalk", type: "solid", label: "Quadro negro", dark: true, tiles: [38, 27, 45, 8] },
+    { id: "dots", type: "dots", label: "Clássico" },
+    { id: "warm", type: "dots", label: "Creme" },
+    { id: "dots-blue", type: "dots", label: "Azul" },
+    { id: "dots-green", type: "dots", label: "Menta" },
+    { id: "dots-big", type: "dots", label: "Pontos grandes" },
+    { id: "dots-mix", type: "dots", label: "Intercalado", tiles: [1.5] },
+    { id: "grid", type: "grid", label: "Clássico" },
+    { id: "blueprint", type: "grid", label: "Blueprint" },
+    { id: "grid-cream", type: "grid", label: "Creme" },
+    { id: "grid-major", type: "grid", label: "Milimetrado", tiles: [5, 5, 1, 1] },
+    { id: "grid-diamond", type: "grid", label: "Losangos", tiles: [1.5, 1.5] },
+    { id: "grid-check", type: "grid", label: "Xadrez", tiles: [2, 2] },
+    { id: "lines", type: "lines", label: "Clássico" },
+    { id: "lines-cream", type: "lines", label: "Creme" },
+    { id: "lines-note", type: "lines", label: "Caderno" },
+    { id: "lines-hand", type: "lines", label: "Caligrafia", tiles: [3, 1] },
+    { id: "lines-vertical", type: "lines", label: "Vertical" },
+    { id: "lines-diagonal", type: "lines", label: "Diagonal", tiles: [1.5] }
   ],
 
   SNAP_STEP: 24,
@@ -249,12 +277,15 @@ const BoardEditor = {
       this.zoomLocked = !!parsed.zoomLocked;
       this.snapEnabled = !!parsed.snapEnabled;
       this.helpButtonEnabled = parsed.helpButtonEnabled !== false;
+      this.writingSounds = parsed.writingSounds !== false;
       if (typeof parsed.alignGuidesEnabled === "boolean") {
         this.alignGuidesEnabled = parsed.alignGuidesEnabled;
       }
       if (this.BACKGROUND_OPTIONS.some(o => o.id === parsed.bgStyle)) {
         this.bgStyle = parsed.bgStyle;
       }
+      this.applyBackgroundSize(parsed.bgGridSize);
+      if (this.PEN_STYLES?.some(p => p.id === parsed.drawPen)) this.drawPen = parsed.drawPen;
       const step = Math.round(Number(parsed.snapStep));
       if (Number.isFinite(step) && step >= 1 && step <= 200) {
         this.SNAP_STEP = step;
@@ -268,6 +299,9 @@ const BoardEditor = {
         zoomLocked: this.zoomLocked,
         snapEnabled: this.snapEnabled,
         helpButtonEnabled: this.helpButtonEnabled,
+        writingSounds: this.writingSounds,
+        bgGridSize: this.bgGridSize,
+        drawPen: this.drawPen,
         alignGuidesEnabled: this.alignGuidesEnabled,
         bgStyle: this.bgStyle,
         snapStep: this.SNAP_STEP
@@ -288,11 +322,193 @@ const BoardEditor = {
 
   setBackgroundStyle(bgId) {
     if (!this.BACKGROUND_OPTIONS.some(o => o.id === bgId)) return;
+    const wasDark = this.isDarkMode();
     this.bgStyle = bgId;
     this.savePrefs();
     const vp = document.getElementById("board-viewport");
     if (vp) vp.setAttribute("data-board-bg", bgId);
+    this.applyViewportTransform();
+    if (this.isDarkMode() !== wasDark) this.renderNodesAndSvg();
+    else this.renderSmudges(document.getElementById("board-svg"));
+    this.markBackgroundRing();
     if (this.settingsOpen) this.renderSettingsPopover();
+  },
+
+  // Distância entre os pontos ou as linhas do fundo, em px com o zoom em 100%: a mesma para todos os fundos
+  BG_STEP: 24,
+  bgGridSize: 24,
+
+  applyBackgroundSize(size) {
+    const n = Number(size);
+    this.bgGridSize = Number.isFinite(n) && n > 0 ? Math.min(120, Math.max(8, Math.round(n * 100) / 100)) : this.BG_STEP;
+  },
+
+  backgroundOption(id = this.bgStyle) {
+    return this.BACKGROUND_OPTIONS.find(o => o.id === id) || this.BACKGROUND_OPTIONS.find(o => o.id === "dots");
+  },
+
+  backgroundType(id = this.bgStyle) {
+    return this.BACKGROUND_TYPES.find(t => t.id === this.backgroundOption(id).type);
+  },
+
+  // Tamanho das camadas do desenho (background-size) para o zoom dado
+  backgroundSizeCss(id = this.bgStyle, zoom = 1) {
+    const step = this.backgroundType(id).unit ? this.bgGridSize : this.BG_STEP; // os lisos não seguem a distância escolhida
+    return (this.backgroundOption(id).tiles || [1]).map(n => { const px = `${Number((n * step * zoom).toFixed(2))}px`; return `${px} ${px}`; }).join(", ");
+  },
+
+  // Roda do mouse (ou pinça) sobre uma amostra: para cima afasta os pontos ou as linhas, para baixo aproxima
+  onBackgroundRingWheel(e) {
+    const id = e.target.closest("[data-bg-id]")?.dataset.bgId;
+    if (!id || !this.backgroundType(id).unit) return; // o liso não tem desenho
+    const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    const before = this.bgGridSize;
+    // Soma os passos miúdos do touchpad, que sozinhos se perderiam no arredondamento
+    this._bgWheel = (this._bgWheel || 0) - delta * (e.ctrlKey ? 0.008 : 0.0015);
+    if (Math.abs(this._bgWheel) >= 0.02) {
+      this.applyBackgroundSize(before * Math.exp(Math.max(-0.2, Math.min(0.2, this._bgWheel))));
+      this._bgWheel = 0;
+    }
+    if (this.bgStyle !== id) this.setBackgroundStyle(id);
+    else if (this.bgGridSize !== before) {
+      this.applyViewportTransform();
+      this.markBackgroundRing();
+      this.savePrefs();
+    }
+  },
+
+  // Janela circular dos fundos: um anel com uma amostra de cada um e o meio vazio. Nada escurece a Lousa,
+  // então a troca é vista na hora, por trás e por dentro do anel
+  openBackgroundRing({ origin, onClosed } = {}) {
+    const vp = document.getElementById("board-viewport");
+    if (!vp || document.getElementById("board-bg-ring")) return;
+    const SIZE = 460, OUTER = 214;
+    const layer = document.createElement("div");
+    layer.id = "board-bg-ring";
+    layer.setAttribute("role", "dialog");
+    layer.setAttribute("aria-label", "Fundo da lousa");
+    layer.innerHTML = `
+      <div class="bg-ring-fit" style="--fit:${Math.min(1, (Math.min(vp.clientWidth, vp.clientHeight) - 16) / SIZE).toFixed(3)}">
+        <div class="bg-ring">
+          <div class="bg-ring-hub">
+            <small>Fundo da lousa</small>
+            <strong></strong>
+            <em></em>
+            <div>
+              <button type="button" data-bg-back title="Voltar aos tipos" aria-label="Voltar aos tipos" hidden>
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7l-7 7 7 7"/></svg>
+              </button>
+              <button type="button" data-bg-close title="Fechar" aria-label="Fechar">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    vp.appendChild(layer);
+    this.fillBackgroundRing(null);
+
+    const ring = layer.querySelector(".bg-ring");
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // A janela sai da opção que a abriu e, ao fechar, volta para ela
+    const box = ring.getBoundingClientRect();
+    const away = origin
+      ? { transform: `translate(${origin.x + origin.width / 2 - box.x - box.width / 2}px, ${origin.y + origin.height / 2 - box.y - box.height / 2}px) scale(0.12) rotate(-40deg)`, opacity: 0 }
+      : { transform: "scale(0.6) rotate(-40deg)", opacity: 0 };
+    const rest = { transform: "none", opacity: 1 };
+    if (!calm) ring.animate([away, rest], { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+
+    let closing = false;
+    const close = () => {
+      if (closing) return;
+      closing = true;
+      window.removeEventListener("keydown", onKey, true);
+      const done = () => {
+        const shown = layer.isConnected;
+        layer.remove();
+        if (shown) onClosed?.();
+      };
+      if (calm || !layer.isConnected) return done();
+      layer.style.pointerEvents = "none";
+      ring.animate([rest, away], { duration: 300, easing: "cubic-bezier(0.5, 0, 0.75, 0)", fill: "forwards" }).onfinish = done;
+    };
+    const onKey = (e) => {
+      if (!layer.isConnected) return close(); // a Lousa saiu da tela com a janela aberta
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (layer.dataset.type) this.fillBackgroundRing(null, -1); // do submenu, volta aos tipos
+      else close();
+    };
+    window.addEventListener("keydown", onKey, true);
+    // Nada daqui chega à Lousa; clicar fora do anel fecha
+    for (const type of ["pointerdown", "pointerup", "pointermove", "click", "dblclick", "contextmenu"]) layer.addEventListener(type, (e) => e.stopPropagation());
+    layer.addEventListener("wheel", (e) => { e.preventDefault(); e.stopPropagation(); this.onBackgroundRingWheel(e); }, { passive: false });
+    layer.addEventListener("click", (e) => {
+      const now = ring.getBoundingClientRect();
+      const far = Math.hypot(e.clientX - now.x - now.width / 2, e.clientY - now.y - now.height / 2) > (now.width / SIZE) * (OUTER + 12);
+      const pick = e.target.closest("[data-bg-id]");
+      if (e.target.closest("[data-bg-close]") || (far && e.detail)) close();
+      else if (e.target.closest("[data-bg-back]")) this.fillBackgroundRing(null, -1);
+      else if (pick?.dataset.bgType) this.fillBackgroundRing(pick.dataset.bgType, 1);
+      else if (pick) this.setBackgroundStyle(pick.dataset.bgId);
+    });
+    layer.querySelector(".is-active")?.focus({ preventScroll: true });
+  },
+
+  // Desenha as fatias do anel: os quatro tipos (`type` null) ou as variações de um deles. `turn`: 1 entra, -1 volta
+  fillBackgroundRing(type, turn = 0) {
+    const layer = document.getElementById("board-bg-ring");
+    if (!layer) return;
+    const HALF = 230, INNER = 116, OUTER = 214, GAP = 3;
+    const at = (radius, angle) => [HALF + Math.cos(angle) * radius, HALF + Math.sin(angle) * radius].map(v => v.toFixed(1)).join(" ");
+    const now = this.backgroundOption();
+    // Cada tipo mostra a variação em uso ou, se não for o tipo em uso, a clássica
+    const items = type
+      ? this.BACKGROUND_OPTIONS.filter(o => o.type === type).map(o => ({ id: o.id, label: o.label }))
+      : this.BACKGROUND_TYPES.map(t => ({ id: now.type === t.id ? now.id : t.id, label: t.label, type: t.id }));
+    const unit = (id) => this.backgroundType(id).unit;
+    const hint = { Pontos: "do espaço entre os pontos", Quadros: "dos quadros", Linhas: "do espaço entre as linhas" };
+    const step = (Math.PI * 2) / items.length;
+    layer.dataset.type = type || "";
+    layer.querySelector("[data-bg-back]").hidden = !type;
+    layer.querySelectorAll("[data-bg-id]").forEach(b => b.remove());
+    layer.querySelector(".bg-ring-hub").insertAdjacentHTML("beforebegin", items.map((item, i) => {
+      const mid = -Math.PI / 2 + i * step;
+      const edge = (radius, side) => mid + side * (step / 2 - GAP / radius); // vão com a mesma largura por dentro e por fora
+      const d = `M${at(INNER, edge(INNER, -1))}L${at(OUTER, edge(OUTER, -1))}A${OUTER} ${OUTER} 0 0 1 ${at(OUTER, edge(OUTER, 1))}L${at(INNER, edge(INNER, 1))}A${INNER} ${INNER} 0 0 0 ${at(INNER, edge(INNER, -1))}Z`;
+      const [x, y] = at((INNER + OUTER) / 2, mid).split(" ");
+      return `
+        <button type="button" data-bg-id="${item.id}" ${item.type ? `data-bg-type="${item.type}"` : ""} aria-label="${item.label}" ${unit(item.id) ? `title="Gire a roda do mouse aqui para mudar o tamanho ${hint[unit(item.id)]}"` : ""}
+          style="clip-path:path('${d}'); --lx:${(Math.cos(mid) * 10).toFixed(1)}px; --ly:${(Math.sin(mid) * 10).toFixed(1)}px;">
+          <span data-board-bg="${item.id}" class="board-bg-preview"></span>
+          <svg viewBox="0 0 460 460" aria-hidden="true"><path d="${d}"/></svg>
+          <b style="left:${x}px; top:${y}px;">${item.label}${item.type ? " ›" : ""}</b>
+        </button>`;
+    }).join(""));
+    this.markBackgroundRing();
+    (layer.querySelector("[data-bg-id].is-active") || layer.querySelector("[data-bg-id]"))?.focus({ preventScroll: true });
+    if (!turn || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    layer.querySelectorAll("[data-bg-id]").forEach(b => b.animate([
+      { transform: `rotate(${turn * -50}deg) scale(${turn > 0 ? 0.75 : 1.2})`, opacity: 0 }, { transform: "none", opacity: 1 }
+    ], { duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }));
+  },
+
+  // Acende no anel o fundo em uso, escreve o nome dele no meio e acerta o tamanho das amostras
+  markBackgroundRing() {
+    const layer = document.getElementById("board-bg-ring");
+    if (!layer) return;
+    const now = this.backgroundOption(), current = this.backgroundType();
+    layer.querySelectorAll("[data-bg-id]").forEach(b => {
+      const on = b.dataset.bgType ? b.dataset.bgType === current.id : b.dataset.bgId === now.id;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-pressed", String(on));
+      b.querySelector(".board-bg-preview").style.backgroundSize = this.backgroundSizeCss(b.dataset.bgId, 0.75);
+    });
+    const open = this.BACKGROUND_TYPES.find(t => t.id === layer.dataset.type);
+    layer.querySelector(".bg-ring-hub small").textContent = open?.label || "Fundo da lousa";
+    layer.querySelector(".bg-ring-hub strong").textContent = open && open === current ? now.label : `${current.label} · ${now.label}`;
+    layer.querySelector(".bg-ring-hub em").textContent = current.unit ? `${current.unit}: ${Math.round(this.bgGridSize / this.BG_STEP * 100)}%` : "";
   },
 
   setSnapStep(px) {
@@ -342,7 +558,7 @@ const BoardEditor = {
       }
       return box;
     }
-    if (kind === "stroke" && item.points?.length) {
+    if (kind === "stroke" && item.points?.length && !this.isSmudge(item)) {
       const xs = item.points.map(p => p[0]);
       const ys = item.points.map(p => p[1]);
       return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
@@ -355,8 +571,8 @@ const BoardEditor = {
 
   isPointNearStroke(wp, stroke, tolWorld) {
     const pts = stroke?.points;
-    if (!Array.isArray(pts) || !pts.length) return false;
-    const tol = tolWorld + (stroke.width || 2) / 2;
+    if (!Array.isArray(pts) || !pts.length || this.isSmudge(stroke)) return false;
+    const tol = tolWorld + this.strokeReach(stroke) / 2;
     if (pts.length === 1) return Math.hypot(wp.x - pts[0][0], wp.y - pts[0][1]) <= tol;
     for (let i = 1; i < pts.length; i++) {
       if (this.pointToSegmentDist(wp.x, wp.y, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) <= tol) return true;
@@ -459,6 +675,7 @@ const BoardEditor = {
     const hitArrows = this.board.arrows.filter(a => this.isPointNearArrow(wp, a, tol + (a.width || 2.5) / 2));
     const hitStrokes = this.board.strokes.filter(s => this.isPointNearStroke(wp, s, tol));
     const hitCad = (this.board.cadShapes || []).filter(c => this.isPointNearCadShape?.(wp, c, tol));
+    this.wipeChalk(wp, hitStrokes, it);
     if (!hitNodes.length && !hitArrows.length && !hitStrokes.length && !hitCad.length) return;
     if (it && !it.pushed) {
       this.pushHistory();
@@ -495,6 +712,7 @@ const BoardEditor = {
 
   cleanupLiveDraw(it) {
     if (!it) return;
+    if (it.sound) this.stopWritingSound();
     if (it.rafId) {
       cancelAnimationFrame(it.rafId);
       it.rafId = 0;
@@ -508,6 +726,7 @@ const BoardEditor = {
     const ctx = it.ctx;
     const pts = it.points;
     if (!ctx || !pts || pts.length < 2) return;
+    if (it.pen) return this.drawLivePen(it);
     const { panX, panY, zoom } = it;
     let i = Math.max(1, it.drawnCount || 1);
     ctx.beginPath();
@@ -879,7 +1098,7 @@ const BoardEditor = {
   },
 
   isDarkMode() {
-    return document.documentElement.classList.contains("dark");
+    return document.documentElement.classList.contains("dark") || !!this.backgroundOption().dark;
   },
 
   resolveStrokeHex(colorId) {
@@ -1368,6 +1587,7 @@ const BoardEditor = {
       this.hideCadHud?.();
     }
     this.activeTool = tool;
+    if (tool === "draw") this.warmChalk();
     if (tool !== "select") {
       this.editingNodeId = null;
     }
@@ -1392,7 +1612,7 @@ const BoardEditor = {
     if (tool === "pan") return `<path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V6a1.5 1.5 0 013 0v5.5m0-6.5a1.5 1.5 0 013 0V11m0-4.5a1.5 1.5 0 013 0V12m0-2.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1.5a5.5 5.5 0 01-4.88-2.96L4.6 14.2a1.5 1.5 0 012.66-1.38L8.5 15"/>`;
     if (tool === "arrow") return `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>`;
     if (tool === "erase") return `<path stroke-linecap="round" stroke-linejoin="round" d="M16.5 3.5l4 4-10.8 10.8a2 2 0 01-2.83 0L3.7 15.1a2 2 0 010-2.83L14.5 1.5M9 19.5h11M6.5 12.5l5 5"/>`;
-    if (tool === "draw") return `<path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>`;
+    if (tool === "draw") return this.penOf({ pen: this.drawPen }).icon;
     return `<path stroke-linecap="round" stroke-linejoin="round" d="M4 4l7 16 2.5-6.5L20 11 4 4z"/>`;
   },
 
@@ -2105,6 +2325,16 @@ const BoardEditor = {
       </div>
 
       <div class="board-settings-list p-3.5 space-y-3">
+        <button type="button" onclick="BoardEditor.openRadialEditorFromSettings(this)" class="opt-action">
+          <b>Editar o menu circular</b>
+          <span>Escolher e ordenar os ícones</span>
+        </button>
+
+        <button type="button" onclick="BoardEditor.openFromSettings(this, (from) => BoardEditor.openBackgroundRing(from))" class="opt-action">
+          <b>Fundo da lousa</b>
+          <span>Agora: ${this.backgroundType().label} · ${this.backgroundOption().label}</span>
+        </button>
+
         <button type="button" role="switch" aria-checked="${this.zoomLocked}" onclick="BoardEditor.toggleZoomLock()" class="opt-toggle">
           <b>Trava de zoom</b>
           <span>Impede alterar o zoom da lousa (roda, pinça e botões).</span>
@@ -2120,36 +2350,15 @@ const BoardEditor = {
           <span>Exibe guias de topo, meio e base ao mover elementos.</span>
         </button>
 
-        <button type="button" onclick="BoardEditor.openRadialEditorFromSettings(this)" class="opt-action">
-          <b>Editar o menu circular</b>
-          <span>Escolher e ordenar os ícones</span>
+        <button type="button" role="switch" aria-checked="${this.writingSounds}" onclick="BoardEditor.toggleWritingSounds()" class="opt-toggle">
+          <b>Sons de escrita</b>
+          <span>Liga ou desliga os sons da Lousa. Por enquanto, nenhum som está disponível.</span>
         </button>
 
         <button type="button" role="switch" aria-checked="${this.helpButtonEnabled}" onclick="BoardEditor.toggleHelpButton()" class="opt-toggle">
           <b>Botão de dúvida</b>
           <span>Mostra o “?” com os atalhos da Lousa.</span>
         </button>
-
-        <div class="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 space-y-2">
-          <div>
-            <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Fundo da lousa</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">Escolha o padrão e a superfície do quadro.</div>
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            ${this.BACKGROUND_OPTIONS.map(opt => {
-      const active = this.bgStyle === opt.id;
-      return `
-                <button type="button" onclick="BoardEditor.setBackgroundStyle('${opt.id}')"
-                  class="group flex flex-col items-stretch gap-1 p-1.5 rounded-xl border text-left transition ${active
-          ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-950/40 ring-1 ring-brand-500/40'
-          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600'}">
-                  <span data-board-bg="${opt.id}" class="board-bg-preview h-8 w-full rounded-lg border border-slate-200/80 dark:border-slate-700/80"></span>
-                  <span class="text-[10.5px] font-semibold truncate text-center ${active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-600 dark:text-slate-300'}">${opt.label}</span>
-                </button>
-              `;
-    }).join("")}
-          </div>
-        </div>
 
         <button type="button" onclick="BoardEditor.exportAsPng()"
           class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
@@ -2185,6 +2394,25 @@ const BoardEditor = {
     }
     if (!nodes.length && !arrows.length && !strokes.length) return;
     return this.exportAsPng({ nodes, arrows, strokes, suffix: "grupo" });
+  },
+
+  // Pinta o fundo da Lousa por baixo do que já está no canvas; se o desenho falhar, fica só a cor
+  async paintBackdrop(canvas, w, h, { color, css }) {
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "destination-over";
+    try {
+      const image = new Image();
+      image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px;${escapeHtml(css)}"></div></foreignObject></svg>`);
+      await image.decode();
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    } catch (err) {
+      console.warn("Aviso ao desenhar o fundo no PNG:", err);
+    }
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
   },
 
   async exportAsPng(scope = null) {
@@ -2225,7 +2453,7 @@ const BoardEditor = {
 
       nodes.forEach(n => expand(this.getElementBox("node", n), 8));
       arrows.forEach(a => expand(this.getElementBox("arrow", a), 16));
-      strokes.forEach(s => expand(this.getElementBox("stroke", s), Math.max(8, (s.width || 3) + 6)));
+      strokes.forEach(s => expand(this.getElementBox("stroke", s), Math.max(8, this.strokeReach(s) + 6)));
 
       if (!Number.isFinite(minX)) return;
 
@@ -2238,7 +2466,7 @@ const BoardEditor = {
       stage = document.createElement("div");
       stage.className = "board-viewport board-export-stage";
       stage.setAttribute("data-board-bg", this.bgStyle || "dots");
-      stage.style.cssText = `position:fixed; left:-99999px; top:0; width:${exportW}px; height:${exportH}px; overflow:hidden; pointer-events:none; background-size:24px 24px; background-position:${-originX}px ${-originY}px;`;
+      stage.style.cssText = `position:fixed; left:-99999px; top:0; width:${exportW}px; height:${exportH}px; overflow:hidden; pointer-events:none; background-size:${this.backgroundSizeCss()}; background-position:${-originX}px ${-originY}px;`;
 
       const nodesHost = document.getElementById("board-nodes");
       const svgHost = document.getElementById("board-svg");
@@ -2276,19 +2504,34 @@ const BoardEditor = {
         svgClone.setAttribute("viewBox", `${originX} ${originY} ${exportW} ${exportH}`);
         svgClone.style.cssText = `position:absolute; left:0; top:0; width:${exportW}px; height:${exportH}px; overflow:visible; pointer-events:none;`;
         svgClone.querySelectorAll("#board-anchor-overlay, #board-guides-overlay, [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]").forEach(el => el.remove());
+        this.embedChalkPaints(svgClone);
         stage.appendChild(svgClone);
+        const smudges = svgHost.parentElement.querySelector(".board-smudges")?.cloneNode(true);
+        if (smudges) {
+          smudges.setAttribute("width", String(exportW));
+          smudges.setAttribute("height", String(exportH));
+          smudges.setAttribute("viewBox", `${originX} ${originY} ${exportW} ${exportH}`);
+          smudges.style.cssText = `position:absolute; left:0; top:0; width:${exportW}px; height:${exportH}px;`;
+          this.embedChalkPaints(smudges);
+          stage.prepend(smudges);
+        }
       }
 
       document.body.appendChild(stage);
 
       const maxDim = 4096;
       const scale = Math.max(0.5, Math.min(2, maxDim / exportW, maxDim / exportH));
+      // O fundo é desenhado à parte: o html2canvas não entende todos os desenhos
+      const look = getComputedStyle(stage);
+      const backdrop = { color: look.backgroundColor, css: `background-color:${look.backgroundColor};background-image:${look.backgroundImage};background-size:${look.backgroundSize};background-position:${look.backgroundPosition}` };
+      stage.style.background = "none";
       const canvas = await window.html2canvas(stage, {
         backgroundColor: null,
         scale,
         useCORS: true,
         logging: false
       });
+      await this.paintBackdrop(canvas, exportW, exportH, backdrop);
 
       const fileId = APP.currentPaper?.paper_id || "geral";
       const suffix = scope?.suffix ? `-${scope.suffix}` : "";
@@ -2413,8 +2656,8 @@ const BoardEditor = {
     if (!vp || !world || !this.board) return;
     const { panX, panY, zoom } = this.board.viewport;
     world.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
-    const step = 24 * zoom;
-    vp.style.backgroundSize = `${step}px ${step}px`;
+    world.style.setProperty("--board-zoom", zoom);
+    vp.style.backgroundSize = this.backgroundSizeCss(this.bgStyle, zoom);
     vp.style.backgroundPosition = `${panX}px ${panY}px`;
     this.renderZoomLabel();
     this.positionContextBar();
@@ -2571,7 +2814,10 @@ const BoardEditor = {
     }
     e.preventDefault();
     if (!this.board || this.zoomLocked) return;
-    const factor = e.deltaY < 0 ? 1.1 : 0.91;
+    // Proporcional ao gesto: a pinça do notebook (que chega com ctrlKey) manda dezenas de passos pequenos por segundo,
+    // e a roda do mouse, um grande por clique. Cada passo muda no máximo 10%, o mesmo que um clique da roda
+    const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
+    const factor = Math.exp(Math.max(-0.095, Math.min(0.095, -delta * (e.ctrlKey ? 0.006 : 0.001))));
     this.zoomAtPoint(this.board.viewport.zoom * factor, e.clientX, e.clientY);
   },
 
@@ -2813,6 +3059,8 @@ const BoardEditor = {
             id: this.genId("stk"),
             colorId: this.interaction.colorId,
             width: this.interaction.width,
+            ...(this.interaction.pen && { pen: this.interaction.pen }),
+            ...(this.interaction.seed && { seed: this.interaction.seed }),
             points: simplified.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
           });
           this.scheduleSave();
@@ -2961,8 +3209,8 @@ const BoardEditor = {
 
       let liveCanvas = null;
       let ctx = null;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       if (vp && vpRect.width > 0 && vpRect.height > 0) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         liveCanvas = document.createElement("canvas");
         liveCanvas.width = Math.max(1, Math.round(vpRect.width * dpr));
         liveCanvas.height = Math.max(1, Math.round(vpRect.height * dpr));
@@ -2984,6 +3232,9 @@ const BoardEditor = {
         pointerType: e.pointerType,
         colorId: this.drawColorId,
         width: this.drawWidth,
+        seed: this.drawPen === "chalk" ? Math.floor(Math.random() * 1e9) + 1 : 0,
+        pen: this.drawPen === "pen" ? null : this.drawPen, // a caneta comum não é guardada no traço
+        dpr,
         vpRect,
         panX,
         panY,
@@ -2995,6 +3246,7 @@ const BoardEditor = {
         points: [[wx, wy]],
         moved: false
       };
+      this.startWritingSound(this.interaction, e);
       return;
     }
 
@@ -3413,7 +3665,9 @@ const BoardEditor = {
 
     if (it.mode === "erase") {
       it.moved = true;
-      this.eraseAtClient(e.clientX, e.clientY, it);
+      // Passada rápida: os pontos que o navegador juntou num evento só também contam
+      const steps = e.getCoalescedEvents?.() || [];
+      for (const ev of steps.length ? steps : [e]) this.eraseAtClient(ev.clientX, ev.clientY, it);
       return;
     }
 
@@ -3435,6 +3689,7 @@ const BoardEditor = {
         }
       }
       if (!added) return;
+      this.moveWritingSound(it, e);
       if (it.points.length >= 4 && this._toolHold?.pointerId === e.pointerId) {
         this.cancelToolHold();
       }
@@ -4057,6 +4312,8 @@ const BoardEditor = {
           id: this.genId("stk"),
           colorId: it.colorId,
           width: it.width,
+          ...(it.pen && { pen: it.pen }),
+          ...(it.seed && { seed: it.seed }),
           points: simplified.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
         });
         this.scheduleSave();

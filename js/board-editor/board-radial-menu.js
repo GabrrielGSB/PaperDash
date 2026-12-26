@@ -7,6 +7,7 @@ Object.assign(BoardEditor, {
     { id: "flowchart", label: "Fluxograma" },
     { id: "arrow", label: "Setas" },
     { id: "draw", label: "Cores do traço" },
+    { id: "pens", label: "Estilos do desenho livre" },
     { id: "code-blocks", label: "C/C++ (1)" },
     { id: "code-extra", label: "C/C++ (2)" },
     { id: "code-tertiary", label: "C/C++ (3)" },
@@ -24,11 +25,29 @@ Object.assign(BoardEditor, {
       const parsed = raw ? JSON.parse(raw) : null;
       if (parsed && typeof parsed === "object" && parsed.sections && typeof parsed.sections === "object") {
         this._radialMenuConfigCache = parsed;
+        this.moveStrokeColorToPens(parsed);
         return this._radialMenuConfigCache;
       }
     } catch (_) { }
     this._radialMenuConfigCache = { sections: {} };
     return this._radialMenuConfigCache;
+  },
+
+  // Uma vez só: num menu já arrumado no editor, a cor do traço também passa para dentro do desenho livre.
+  // Depois disso, vale o lugar em que a pessoa a puser
+  moveStrokeColorToPens(cfg) {
+    const KEY = "paperdash-board-stroke-color-in-pens";
+    try {
+      if (localStorage.getItem(KEY)) return;
+      localStorage.setItem(KEY, "1");
+    } catch (_) { return; }
+    const { main, pens } = cfg.sections;
+    if (Array.isArray(main?.items)) main.items = main.items.filter(id => id !== "page:draw");
+    if (Array.isArray(pens?.items) && !pens.items.includes("page:draw")) {
+      pens.items.unshift("page:draw");
+      if (Number(pens.maxItems) > 0) pens.maxItems = Math.min(16, Math.max(pens.maxItems, pens.items.length));
+    }
+    this.saveRadialMenuConfig(cfg);
   },
 
   saveRadialMenuConfig(cfg) {
@@ -96,6 +115,11 @@ Object.assign(BoardEditor, {
         swatch: c.swatch,
         active: this.drawColorId === c.id
       }));
+    } else if (page === "pens") {
+      raw = [
+        { id: "page:draw", label: "Cor do traço", swatch: (this.STROKE_COLORS.find(c => c.id === this.drawColorId) || this.STROKE_COLORS[0]).swatch },
+        ...this.PEN_STYLES.map(p => ({ id: `pen:${p.id}`, label: p.label, active: this.drawPen === p.id, icon: p.icon }))
+      ];
     } else if (page === "node-shape-edit") {
       const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
       const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(node);
@@ -437,9 +461,8 @@ Object.assign(BoardEditor, {
         { id: "tool:select", label: "Selecionar", active: this.activeTool === "select", icon: this.getToolIconSvg("select") },
         { id: "tool:pan", label: "Mover tela", active: this.activeTool === "pan", icon: this.getToolIconSvg("pan") },
         { id: "page:arrow", label: "Setas", active: this.activeTool === "arrow", icon: this.getToolIconSvg("arrow") },
-        { id: "tool:draw", label: `Desenho livre • ${wText} (role o mouse)`, active: this.activeTool === "draw", icon: this.getToolIconSvg("draw"), sizeBadge: wText },
+        { id: "tool:draw", label: `${this.drawPenLabel()} • ${wText} (role o mouse; dois cliques: estilos)`, active: this.activeTool === "draw", icon: this.getToolIconSvg("draw"), sizeBadge: wText },
         { id: "tool:erase", label: "Borracha (ou segure ~1s na lousa)", active: this.activeTool === "erase", icon: this.getToolIconSvg("erase") },
-        { id: "page:draw", label: "Cor do traço", swatch: (this.STROKE_COLORS.find(c => c.id === this.drawColorId) || this.STROKE_COLORS[0]).swatch },
         { id: "page:shapes", label: "Formas (arrastar)", icon: `<rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><polygon points="12,13 18,20 6,20"/>` },
         { id: "page:cad", label: "Desenho CAD", active: !!this.isCadTool?.(this.activeTool), icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 20V5l15 15H4z"/><path stroke-linecap="round" d="M8 16v-4.5l4.5 4.5H8z"/>` },
         { id: "page:code-blocks", label: "C/C++", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
@@ -663,6 +686,26 @@ Object.assign(BoardEditor, {
       return;
     }
 
+    if (itemId.startsWith("pen:")) {
+      this.setDrawPen(itemId.slice(4));
+      // De volta ao menu principal, onde o ícone do desenho livre já é o do estilo escolhido
+      this.contextMenuPage = "main";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    // Desenho livre: um clique liga; o segundo, logo em seguida, abre os estilos. O menu é redesenhado
+    // no primeiro, então o navegador não veria um duplo clique
+    if (itemId === "tool:draw") {
+      const now = performance.now(), again = now - (this._drawClickAt || -1000) < 420;
+      this._drawClickAt = again ? 0 : now;
+      if (again && this.radialOpened) {
+        this.contextMenuPage = "pens";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+        return;
+      }
+    }
     if (itemId.startsWith("tool:")) {
       this.setTool(itemId.slice(5));
       this.updateViewportCursor();
@@ -739,6 +782,7 @@ Object.assign(BoardEditor, {
       return;
     }
     if (itemId === "page:draw") {
+      this._strokeColorFrom = this.contextMenuPage;
       this.contextMenuPage = "draw";
       this.contextMenuHoverId = null;
       this.renderRadialMenu();
@@ -778,6 +822,10 @@ Object.assign(BoardEditor, {
       this.confirmClear();
       this.closeRadialMenu();
     }
+  },
+
+  drawPenLabel() {
+    return this.drawPen === "pen" ? "Desenho livre" : `Desenho livre: ${this.penOf({ pen: this.drawPen }).label}`;
   },
 
   formatDrawWidth(w) {
@@ -952,7 +1000,7 @@ Object.assign(BoardEditor, {
     this.activeTool = "draw";
     this.updateViewportCursor();
     const wText = `${this.formatDrawWidth(next)}px`;
-    const label = `Desenho livre • ${wText} (${captionHint})`;
+    const label = `${this.drawPenLabel()} • ${wText} (${captionHint})`;
     const btn = document.querySelector('#board-context-menu [data-item-id="tool:draw"]');
     if (btn) {
       btn.setAttribute("data-active", "true");

@@ -1037,7 +1037,7 @@ Object.assign(BoardEditor, {
       maxY = Math.max(maxY, (Number(n.y) || 0) + (Number(n.h) || 50));
     }
     for (const s of (strokes || [])) {
-      const pad = Math.max(2, (Number(s.width) || 3) / 2);
+      const pad = Math.max(2, this.strokeReach(s) / 2);
       for (const [px, py] of (s.points || [])) {
         minX = Math.min(minX, px - pad);
         minY = Math.min(minY, py - pad);
@@ -1117,6 +1117,7 @@ Object.assign(BoardEditor, {
       const hex = useOverride ? overridePal.border : this.resolveStrokeHex(s.colorId);
       const d = this.buildSmoothPath(s.points || []);
       const sw = forIcon ? Math.max(Number(s.width) || 3, Math.max(baseW, baseH) / 14) : (s.width || 3);
+      if (!forIcon) return this.penMarkup(s, hex);
       return `<path d="${d}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" />`;
     }).join("");
 

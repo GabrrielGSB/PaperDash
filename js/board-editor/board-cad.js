@@ -396,7 +396,7 @@ Object.assign(BoardEditor, {
     // Strokes endpoints
     if (osnap.endpoint) {
       for (const s of (this.board.strokes || [])) {
-        if (s.points?.length >= 2) {
+        if (s.points?.length >= 2 && !this.isSmudge(s)) {
           const pFirst = s.points[0];
           const pLast = s.points[s.points.length - 1];
           pushCand(pFirst[0], pFirst[1], "endpoint", 1);
