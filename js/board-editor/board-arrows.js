@@ -90,6 +90,7 @@ Object.assign(BoardEditor, {
   })(),
 
   getNodeAnchors(node) {
+    if (node?.type === "frame") return []; // uma região não recebe setas: elas são do que está dentro
     const anchors = this.getUprightNodeAnchors(node);
     if (!node?.angle) return anchors;
     return anchors.map(a => {

@@ -1453,6 +1453,7 @@ Object.assign(BoardEditor, {
     if (parentId === "page:shapes") return collect(["shapes", "flowchart"]);
     if (parentId === "page:arrow") return collect(["arrow"]);
     if (parentId === "page:draw") return collect(["draw"]);
+    if (parentId === "page:frames") return collect(["frames"]);
     if (parentId === "page:cad") return collect(["cad", "cad-edit"]);
     if (parentId === "page:code-blocks") {
       return collect(["code-blocks", "code-extra", "code-tertiary", "code-io", "code-cond", "code-loops"]);

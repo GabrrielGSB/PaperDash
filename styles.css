@@ -10045,6 +10045,34 @@ html.dark .board-sketch { --m3d-panel: #0f172a; --m3d-border: #1e293b; --m3d-tex
 .board-cad-cota, .board-cad-measure { font-family: inherit; user-select: none; }
 .board-cad-measure { fill: #ffffff; stroke: #0f172a; stroke-width: 4px; paint-order: stroke; pointer-events: none; }
 
+/* Regiões da Lousa (js/board-editor/board-frames.js): vazadas por dentro; pegam-se pela borda ou pelo nome */
+/* --px: um pixel da tela. Longe, a borda e o nome não encolhem junto com a Lousa */
+.board-node.board-frame { --frame: #94a3b8; --px: max(1px, 1px / var(--board-zoom, 1)); border: calc(2 * var(--px)) dashed var(--frame); pointer-events: none; contain: layout; }
+.board-node.board-frame.is-selected { outline-width: calc(2 * var(--px)); outline-offset: calc(2 * var(--px)); }
+.board-frame > i { position: absolute; pointer-events: auto; cursor: move; }
+.board-frame > :is(.t, .b) { left: calc(-9 * var(--px)); right: calc(-9 * var(--px)); height: calc(16 * var(--px)); }
+.board-frame > .t { top: calc(-9 * var(--px)); } .board-frame > .b { bottom: calc(-9 * var(--px)); }
+.board-frame > :is(.l, .r) { top: calc(-9 * var(--px)); bottom: calc(-9 * var(--px)); width: calc(16 * var(--px)); }
+.board-frame > .l { left: calc(-9 * var(--px)); } .board-frame > .r { right: calc(-9 * var(--px)); }
+.board-frame.is-selected { pointer-events: auto; cursor: move; }
+.board-frame .board-resize-handle { pointer-events: auto; scale: max(1, 1 / var(--board-zoom, 1)); }
+.board-frame-name, .board-frame-input { position: absolute; left: 0; bottom: calc(100% + 8 * var(--px)); max-width: 100%; padding: calc(2 * var(--px)) calc(8 * var(--px)); border-radius: calc(7 * var(--px)); font-size: calc(13 * var(--px)); font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
+.board-frame-name { background: rgba(15, 23, 42, 0.6); color: #f1f5f9; cursor: move; }
+.board-frame-input { width: calc(260 * var(--px)); border: var(--px) solid #6366f1; background: #ffffff; color: #0f172a; outline: none; user-select: text; -webkit-user-select: text; }
+html.dark .board-frame-input { background: #0f172a; color: #f8fafc; }
+
+/* Apresentação: a Lousa vai até a região e o resto da tela fica preto */
+#board-shell.is-presenting { position: fixed !important; inset: 0 !important; z-index: 1500 !important; width: 100vw !important; height: 100dvh !important; }
+#board-shell.is-presenting > :not(#board-viewport, #board-presentation), #board-shell.is-presenting #board-viewport > :not(#board-world) { display: none !important; }
+#board-shell.is-presenting #board-viewport { border: 0 !important; border-image: none !important; box-shadow: none !important; padding: 0 !important; }
+#board-shell.is-presenting #board-viewport::before, #board-shell.is-presenting #board-viewport::after { box-shadow: none !important; }
+#board-shell.is-presenting .board-frame { visibility: hidden; }
+#board-presentation { position: absolute; inset: 0; z-index: 100; overflow: hidden; cursor: none; outline: none; }
+.board-present-hole { position: absolute; box-shadow: 0 0 0 100vmax #000; }
+.board-present-count { position: absolute; right: 18px; bottom: 16px; padding: 3px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.75); color: #f1f5f9; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.3s ease; }
+.board-present-count.is-on { opacity: 1; }
+#board-shell.is-presenting #board-viewport::after { display: none !important; }
+
 /* Tela cheia da Lousa: os outros botões se apagam e o de sair desliza até o lugar do de configurações */
 #board-viewport #board-fullscreen-btn { z-index: 1; transition: translate 0.4s cubic-bezier(0.22, 1, 0.36, 1), scale 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease; }
 #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) {

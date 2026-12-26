@@ -32,6 +32,8 @@ Object.assign(BoardEditor, {
 
     for (const n of this.board.nodes) {
       const b = this.getElementBox("node", n);
+      // Um retângulo aberto dentro de uma região não a escolhe
+      if (n.type === "frame" && box.minX > n.x && box.minY > n.y && box.maxX < n.x + n.w && box.maxY < n.y + n.h) continue;
       if (requireFull ? containsBox(b) : overlapsBox(b)) {
         hits.push({ kind: "node", id: n.id });
       }
@@ -293,7 +295,8 @@ Object.assign(BoardEditor, {
 
   syncSelectionDOMClasses() {
     const single = this.getSingleSelected();
-    const handleNodeId = single?.kind === "node" && this.editingNodeId !== single.id ? single.id : null;
+    const locked = single?.kind === "node" && this.board.nodes.some(n => n.id === single.id && n.type === "frame" && n.sizeLocked !== false);
+    const handleNodeId = single?.kind === "node" && !locked && this.editingNodeId !== single.id ? single.id : null;
 
     document.querySelectorAll("#board-nodes > .board-node[data-node-id]").forEach(el => {
       const id = el.dataset.nodeId;

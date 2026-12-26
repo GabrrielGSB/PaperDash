@@ -2407,6 +2407,7 @@ const BoardEditor = {
 
   isPointInNodeBox(wp, node) {
     if (!wp || !node) return false;
+    if (node.type === "frame") return this.isOnFrameEdge(wp, node);
     wp = this.toNodeSpace(wp, node);
     return wp.x >= node.x && wp.x <= node.x + node.w && wp.y >= node.y && wp.y <= node.y + node.h;
   },
@@ -2643,6 +2644,10 @@ const BoardEditor = {
         savedSubflow: sf
       };
     }
+    if (typeof shapeType === "string" && shapeType.startsWith("frame:")) {
+      const preset = this.FRAME_PRESETS.find(p => `frame:${p.id}` === shapeType);
+      return preset ? { label: preset.label, defaultW: preset.w, defaultH: preset.h, defaultColor: "neutral", frame: preset } : null;
+    }
     return this.SHAPE_DEFS[shapeType] || null;
   },
 
@@ -2719,6 +2724,8 @@ const BoardEditor = {
       this.instantiateCustomShape(def.customShape, worldPos);
     } else if (def.savedSubflow) {
       this.instantiateSavedSubflow(def.savedSubflow, worldPos);
+    } else if (def.frame) {
+      this.addFrame(def.frame, worldPos);
     } else if (shapeType === "arrow") {
       const half = def.defaultW / 2;
       const baseY = this.snap(worldPos.y);
@@ -3285,8 +3292,10 @@ const BoardEditor = {
     const origStrokes = [];
     const origCadShapes = [];
     let anchor = null;
+    // Uma região leva o que tem dentro; com Alt, vai só ela
+    const carried = e.altKey ? [] : this.frameContents(this.selectedItems);
 
-    for (const sel of this.selectedItems) {
+    for (const sel of [...this.selectedItems, ...carried]) {
       if (sel.kind === "node") {
         const n = this.board.nodes.find(item => item.id === sel.id);
         if (n) {
@@ -3330,7 +3339,7 @@ const BoardEditor = {
     for (const id of linkedCad) origCadShapes.push(JSON.parse(JSON.stringify(this.findItem("cad", id))));
 
     let oMinX = Infinity, oMinY = Infinity, oMaxX = -Infinity, oMaxY = -Infinity;
-    const selectedKeys = new Set([...this.selectedItems.map(s => `${s.kind}:${s.id}`), ...linkedCad.map(id => `cad:${id}`)]);
+    const selectedKeys = new Set([...this.selectedItems.map(s => `${s.kind}:${s.id}`), ...linkedCad.map(id => `cad:${id}`), ...carried.map(s => `${s.kind}:${s.id}`)]);
     for (const sel of this.selectedItems) {
       const item = this.findItem(sel.kind, sel.id);
       const b = item ? this.getElementBox(sel.kind, item) : null;
@@ -4091,6 +4100,9 @@ const BoardEditor = {
             this.syncSelectionDOMClasses();
           }
           this.openCustomShapeNodePopup(customShapeTarget.id, e.clientX, e.clientY);
+        } else if (selNode?.type === "frame" && (it.rightClickNodeId === selNode.id || this.isPointInNodeBox(wp, selNode))) {
+          this.contextNodeId = selNode.id;
+          this.openRadialMenuAt(e.clientX, e.clientY, "frame-edit");
         } else if (selArrow && (it.rightClickArrowId === selArrow.id || this.isPointNearArrow(wp, selArrow, 24 / zoom))) {
           this.contextArrowId = selArrow.id;
           this.contextWorldPos = wp;
@@ -4253,6 +4265,10 @@ const BoardEditor = {
 
       if (n.type === "cpp" || n.type.startsWith("cpp-")) {
         return this.renderCppNodeHTML(n, def, isSel, handles, showHandles);
+      }
+
+      if (n.type === "frame") {
+        return this.renderFrameNodeHTML(n, isSel, handles, showHandles);
       }
 
       if (n.type === "custom-shape") {
@@ -4841,6 +4857,7 @@ const BoardEditor = {
   },
 
   beginNodeEdit(nodeId, force = false) {
+    if (this.findItem("node", nodeId)?.type === "frame") return this.renameFrame(nodeId);
     if (!force && Date.now() < (this._suppressNextNodeDblClickUntil || 0)) return;
     const node = this.board?.nodes.find(n => n.id === nodeId);
     if (node?.type === "cpp-group") {
@@ -5502,6 +5519,12 @@ const BoardEditor = {
       const executedFlowOut = selectedCppFlowNodes.find(n => (n.type === "cpp-output" || n.type === "cpp-plot" || n.type === "cpp-csv") && n.cppFlowRun?.code);
       const showFlowCodeTab = canRunCppFlow && !!executedFlowOut;
       html = `
+        ${this.presentableFrames().length ? `
+          <button type="button" onclick="BoardEditor.startPresentation()" title="Apresentar em tela cheia (setas do teclado passam)"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-600 hover:bg-brand-700 text-white inline-flex items-center gap-1 shrink-0">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.140v14l11-7-11-7z"/></svg>Apresentar
+          </button>
+        ` : ""}
         ${showFlowCodeTab ? `
           <button type="button" onclick="BoardEditor.openCppFlowCodeModal()" title="Ver código C/C++ completo executado"
             style="background:#4f46e5; color:#ffffff;"
@@ -5626,7 +5649,7 @@ const BoardEditor = {
       const b = item ? this.getElementBox(sel.kind, item) : null;
       if (!b) continue;
       minX = Math.min(minX, b.minX);
-      minY = Math.min(minY, b.minY);
+      minY = Math.min(minY, item.type === "frame" ? b.minY - 34 * Math.max(1, 1 / this.board.viewport.zoom) : b.minY); // o nome da região fica em cima dela
       maxX = Math.max(maxX, b.maxX);
       maxY = Math.max(maxY, b.maxY);
     }

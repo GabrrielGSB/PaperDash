@@ -16,6 +16,7 @@ Object.assign(BoardEditor, {
     { id: "code-loops", label: "C/C++ (Loops)" },
     { id: "cad", label: "Desenho CAD" },
     { id: "cad-edit", label: "Desenho CAD (2)" },
+    { id: "frames", label: "Regiões e apresentação" }
   ],
 
   loadRadialMenuConfig() {
@@ -28,6 +29,7 @@ Object.assign(BoardEditor, {
         this.moveStrokeColorToPens(parsed);
         this.addSlotVariants(parsed);
         this.renewCadPages(parsed);
+        this.addFramesPage(parsed);
         return this._radialMenuConfigCache;
       }
     } catch (_) { }
@@ -73,6 +75,19 @@ Object.assign(BoardEditor, {
       main.items = main.items.filter(id => id !== "tool:pan");
       main.variants["tool:select"] = { shift: "tool:pan" };
     }
+    this.saveRadialMenuConfig(cfg);
+  },
+
+  // Uma vez só: num menu já arrumado no editor, as regiões entram depois do último ícone
+  addFramesPage(cfg) {
+    const KEY = "paperdash-board-frames-in-menu", main = cfg.sections.main;
+    try {
+      if (localStorage.getItem(KEY)) return;
+      localStorage.setItem(KEY, "1");
+    } catch (_) { return; }
+    if (!Array.isArray(main?.items) || main.items.includes("page:frames")) return;
+    main.items = [...main.items.slice(0, 15), "page:frames"];
+    main.maxItems = Math.min(16, Math.max(Number(main.maxItems) || 0, main.items.length));
     this.saveRadialMenuConfig(cfg);
   },
 
@@ -517,6 +532,10 @@ Object.assign(BoardEditor, {
         { id: "shape:cpp-while", dragShape: "cpp-while", label: "WHILE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12a3.5 3.5 0 116-2.4M15.5 7.5v2.2h-2.2"/>` },
         { id: "shape:cpp-do-while", dragShape: "cpp-do-while", label: "DO / WHILE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3.5 3.5 0 11-6 2.4M8.5 16.5v-2.2h2.2"/>` }
       ];
+    } else if (page === "frames") {
+      raw = this.framePresetItems();
+    } else if (page === "frame-edit") {
+      raw = this.frameEditItems();
     } else if (page === "cad" || page === "cad-edit") {
       raw = this.cadToolItems(page === "cad-edit");
     } else {
@@ -530,6 +549,7 @@ Object.assign(BoardEditor, {
         { id: "tool:erase", label: "Borracha (ou segure ~1s na lousa)", active: this.activeTool === "erase", icon: this.getToolIconSvg("erase") },
         { id: "page:shapes", label: "Formas (arrastar)", icon: `<rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><polygon points="12,13 18,20 6,20"/>` },
         { id: "page:cad", label: "Desenho CAD", active: !!this.isCadTool?.(this.activeTool), icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 20V5l15 15H4z"/><path stroke-linecap="round" d="M8 16v-4.5l4.5 4.5H8z"/>` },
+        { id: "page:frames", label: "Regiões e apresentação (arrastar)", icon: `<rect x="3" y="4" width="18" height="12" rx="1.500"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 16v3M8 20l4-1 4 1M7 12l3-3 2.500 2L17 7.500"/>` },
         { id: "page:code-blocks", label: "C/C++", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
         { id: "undo", label: "Desfazer", disabled: !this.history.length, icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 14l-4-4m0 0l4-4m-4 4h11a4 4 0 010 8h-1"/>` },
         { id: "clear-board", label: "Limpar lousa", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>` }
@@ -668,7 +688,7 @@ Object.assign(BoardEditor, {
       if (this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode)) {
         label = "Estilo da forma (fundo e contorno)";
       } else {
-        label = (this.contextMenuPage === "main" || this.contextMenuPage === "text-style" || (this.contextMenuPage === "node-shape-edit" && !this._nodeShapeFromTextEdit) || this.contextMenuPage === "arrow-edit" || this.contextMenuPage === "node-text-edit")
+        label = (this.contextMenuPage === "main" || this.contextMenuPage === "text-style" || (this.contextMenuPage === "node-shape-edit" && !this._nodeShapeFromTextEdit) || this.contextMenuPage === "arrow-edit" || this.contextMenuPage === "frame-edit" || this.contextMenuPage === "node-text-edit")
           ? "Fechar menu"
           : "Voltar";
       }
@@ -743,7 +763,7 @@ Object.assign(BoardEditor, {
         } else {
           this.closeRadialMenu();
         }
-      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit") {
+      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit") {
         const cfg = this.loadRadialMenuConfig();
         const prevSec = cfg.sections?.[this.contextMenuPage]?.prevSectionId;
         this.contextMenuPage = (prevSec && (prevSec === "main" || cfg.sections?.[prevSec])) ? prevSec : "main";
@@ -752,6 +772,10 @@ Object.assign(BoardEditor, {
       } else {
         this.closeRadialMenu();
       }
+      return;
+    }
+    if (itemId.startsWith("frame-")) {
+      this.onFrameItem(itemId);
       return;
     }
     if (itemId === "page:node-shape-edit") {
@@ -1270,7 +1294,7 @@ Object.assign(BoardEditor, {
     const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
     const isTextShapeHub = this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode);
     const isSub = (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit)
-      || (this.contextMenuPage !== "main" && this.contextMenuPage !== "text-style" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");
+      || (this.contextMenuPage !== "main" && this.contextMenuPage !== "text-style" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");
     const hubIcon = isTextShapeHub
       ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.5"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.35"/></svg>`
       : isSub

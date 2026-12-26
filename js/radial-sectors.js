@@ -340,6 +340,7 @@
         ["Ctrl+C · Ctrl+V", "Copiar e colar (Ctrl+V também cola imagens)"],
         ["Ctrl+G · Ctrl+Shift+G", "Agrupar e desagrupar"],
         ["Shift+clique", "Somar ou tirar da seleção"],
+        ["Alt+arrastar uma região", "Mover só a região, sem o que está dentro"],
         ["Shift ao girar", "Girar devagar, sem travar nos ângulos retos"],
         ["Delete · Backspace", "Apagar o selecionado"],
         ["Clique duplo num elemento", "Escrever nele"],
@@ -347,6 +348,12 @@
         ["Shift+Enter", "Concluir o texto (clicar fora também conclui)"],
         ["Ctrl+Enter", "Executar o fluxo C/C++ selecionado"],
         ["Esc", "Fechar o menu ou a janela aberta, ou sair do editor"],
+      ]],
+      ["Apresentação", [
+        ["→ · ↓ · Espaço · clique", "Próxima região"],
+        ["← · ↑ · botão direito", "Região anterior"],
+        ["Home · End", "Primeira e última"],
+        ["Esc", "Sair da apresentação"],
       ]],
       ["Desenho CAD", [
         ["Botão direito", "Ferramentas; sobre um traço, as cotas e restrições dele"],
