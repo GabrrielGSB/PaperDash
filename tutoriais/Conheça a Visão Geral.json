@@ -1,0 +1,377 @@
+{
+ "paperdash_tutorial": 1,
+ "steps": [
+  {
+   "tipo": "clicar",
+   "alvo": {
+    "sel": "#tutorial-nada",
+    "tag": "button",
+    "texto": "Resumo",
+    "fx": 0.5,
+    "fy": 0.5
+   },
+   "fala": "**Resumo**: o documento em poucas linhas.",
+   "espera": 300
+  },
+  {
+   "tipo": "clicar",
+   "alvo": {
+    "sel": "#tutorial-nada",
+    "tag": "button",
+    "texto": "Problema",
+    "fx": 0.5,
+    "fy": 0.5
+   },
+   "fala": "**Problema**: o que o documento ataca.",
+   "espera": 300
+  },
+  {
+   "tipo": "clicar",
+   "alvo": {
+    "sel": "#tutorial-nada",
+    "tag": "button",
+    "texto": "Tudo",
+    "fx": 0.5,
+    "fy": 0.5
+   },
+   "fala": "**Tudo** volta a mostrar a visão geral completa.",
+   "espera": 300
+  }
+ ],
+ "copy": {
+  "type": "backup",
+  "schema_version": "1.0",
+  "paper_data": {
+   "schema_version": "1.0",
+   "type": "init",
+   "paper_id": "paperdash-tutorial-guia",
+   "meta": {
+    "title": "Guia Prático: Como Estudar com o PaperDash",
+    "authors": [
+     "Tutorial Interativo da Interface"
+    ],
+    "year": 2026,
+    "venue": "Guia do Usuário",
+    "tags": [
+     "tutorial",
+     "guia-rapido",
+     "estudo-ativo",
+     "offline",
+     "lousa",
+     "pdf"
+    ],
+    "reproducibility": {
+     "has_code": true,
+     "has_dataset": true,
+     "notes": "Estes selos indicam rapidamente se o material que você está estudando disponibiliza código, planilhas ou conjuntos de dados abertos."
+    }
+   },
+   "overview": {
+    "tldr": "O PaperDash organiza seus artigos e documentos em uma tela interativa com 8 módulos que funciona até sem internet. Você lê resumos por camadas, consulta um glossário clicável, acompanha seu progresso seção por seção, abre o PDF original lado a lado para grifar, monta esquemas na Lousa e treina com Flashcards.",
+    "problem": "Estudar artigos longos apenas em uma janela de chat faz explicações importantes se perderem na conversa, obriga a depender de internet e dificulta revisar fórmulas, figuras e anotações pessoais depois.",
+    "core_idea": "Você pede à sua IA um arquivo JSON organizado para montar toda a área de estudo de uma vez e, conforme surgem novas dúvidas durante a leitura, traz apenas pequenos blocos de Patch ($\\Delta$) que enriquecem o material sem apagar suas anotações.",
+    "contributions": [
+     "Navegação completa em 8 módulos: Visão Geral, Trilha de Seções, Glossário, Cofre Técnico, Resultados, Estudo Ativo, Lousa e Leitor de PDF.",
+     "Leitura lado a lado em Split View: consulte o PDF original com grifos, comentários, marca-texto, caneta e caneta laser sem sair das suas notas.",
+     "Lousa infinita integrada: monte mapas mentais com formas, equações em LaTeX, imagens, setas ancoradas, fundos personalizáveis e exportação em PNG.",
+     "Portabilidade em um clique: o botão Backup reúne estudo, progresso, grupos do glossário, Lousa (com imagens) e marcações do PDF em um único arquivo."
+    ],
+    "assumptions": [
+     "Para carregar um novo documento, importe pelo botão + um arquivo JSON no formato de início (init), atualização (patch) ou cópia completa (backup).",
+     "Os dados ficam salvos diretamente no seu aparelho; para levar seu estudo para outro computador, tablet ou celular, exporte e importe o arquivo de Backup."
+    ],
+    "limitations": [
+     "O Leitor de PDF mantém 1 arquivo PDF salvo por vez no aparelho; ao carregar outro PDF, ele substitui o anterior, mas seus resumos, anotações e marcações continuam protegidos.",
+     "As marcações do PDF e a Lousa acompanham o arquivo de Backup apenas quando você exporta o backup depois de criá-las."
+    ],
+    "argument_map_mermaid": "flowchart TD\n  A[\"1. Importar JSON inicial pelo botão +\"] --> B[\"2. Explorar Visão Geral e Trilha de Seções\"]\n  B --> C[\"3. Abrir PDF em Split View para ler e grifar\"]\n  C --> D[\"4. Consultar Glossário, Cofre Técnico e Lousa\"]\n  D --> E[\"5. Trazer novas dúvidas via Patch\"]\n  E --> F[\"6. Revisar Flashcards e exportar Backup\"]",
+    "prerequisites_map_mermaid": "flowchart TD\n  P1[\"1. Documento ou Artigo (PDF / Texto)\"] --> P2[\"2. Noções de Leitura Técnica e Markdown\"]\n  P2 --> P3[\"3. Uso da Skill do PaperDash na IA\"]\n  P3 --> P4[\"4. Entender formato init vs. patch\"]\n  P1 --> P5[\"5. Fórmulas LaTeX básicas\"]\n  P4 --> P6[\"Estudo Completo no PaperDash\"]\n  P5 --> P6"
+   },
+   "glossary": [
+    {
+     "id": "g_json",
+     "kind": "acronym",
+     "term": "JSON",
+     "display": "Arquivo estruturado de estudo",
+     "meaning": "Arquivo de texto organizado gerado pela sua IA que preenche automaticamente todas as abas do documento quando você cola ou carrega pelo botão +.",
+     "first_seen": "sec_1"
+    },
+    {
+     "id": "g_split_view",
+     "kind": "concept",
+     "term": "Split View",
+     "display": "Leitura lado a lado",
+     "meaning": "Modo em telas largas (computador) que divide a tela ao meio: o estudo ou a Lousa ficam à esquerda e o PDF original fica aberto à direita ao mesmo tempo.",
+     "first_seen": "sec_4"
+    },
+    {
+     "id": "g_menu_circular",
+     "kind": "concept",
+     "term": "Menu Circular",
+     "display": "Menu radial de ferramentas",
+     "meaning": "Menu em formato de anel usado tanto no Modo Marcação do PDF quanto na Lousa. No computador abre com o botão direito do mouse; no tablet abre com dois toques rápidos na Lousa ou toque longo no PDF.",
+     "first_seen": "sec_4"
+    },
+    {
+     "id": "g_latex",
+     "kind": "concept",
+     "term": "LaTeX",
+     "display": "Escrita matemática formatada",
+     "meaning": "Forma de escrever equações e símbolos matemáticos (usando $...$ na linha ou $$...$$ em bloco) para que apareçam formatados de maneira limpa na Trilha de Seções, no Cofre Técnico e na Lousa.",
+     "first_seen": "sec_2"
+    },
+    {
+     "id": "g_flashcards",
+     "kind": "concept",
+     "term": "Flashcards",
+     "display": "Cartões de revisão ativa",
+     "meaning": "Cartões de pergunta e resposta na aba Estudo Ativo para testar sua memória antes de revelar a solução e acompanhar seu nível de domínio.",
+     "first_seen": "sec_6"
+    },
+    {
+     "id": "g_patch",
+     "kind": "concept",
+     "term": "Patch",
+     "display": "Atualização incremental",
+     "meaning": "Pequeno bloco JSON usado para adicionar novas dúvidas, termos, aprofundamentos, fórmulas, provas ou Flashcards a um documento já aberto sem apagar suas notas pessoais.",
+     "first_seen": "sec_6"
+    },
+    {
+     "id": "g_backup",
+     "kind": "concept",
+     "term": "Backup",
+     "display": "Cópia completa portátil",
+     "meaning": "Arquivo .json exportado pelo ícone de download no cabeçalho que reúne o documento, seu progresso, anotações, grupos do glossário, a Lousa (com imagens) e as marcações do PDF aberto.",
+     "first_seen": "sec_6"
+    },
+    {
+     "id": "g_delta",
+     "kind": "symbol",
+     "term": "\\Delta",
+     "display": "Acréscimo de conteúdo (Patch)",
+     "meaning": "Exemplo de símbolo matemático formatado automaticamente. Neste guia, representa cada novo bloco de explicação ou prova trazido via Patch ao longo do seu estudo.",
+     "first_seen": "sec_6"
+    }
+   ],
+   "sections": [
+    {
+     "id": "sec_1",
+     "order": 1,
+     "page": 1,
+     "title": "1. Primeiros Passos e Organização da Tela",
+     "summary": "Use a barra lateral esquerda (no computador) ou a barra inferior (no celular e tablet) para alternar entre os 8 módulos. Você pode recolher tanto o menu lateral quanto o cabeçalho para deixar mais espaço livre na tela.",
+     "key_points": [
+      "Na Visão Geral, os botões do topo filtram o que você quer ler agora (Resumo, Problema, Ideia Central, Contribuições, Premissas ou Limitações).",
+      "No ícone de engrenagem no topo direito (Configurações), você troca entre tema claro e escuro, ajusta o snap da Lousa e escolhe quais abas quer deixar visíveis na barra lateral.",
+      "O ícone de livros (Biblioteca) reúne todos os documentos salvos no aparelho para você alternar ou excluir quando quiser, e o botão + importa arquivos JSON."
+     ],
+     "deep_dive": [
+      {
+       "id": "dd_tut_1",
+       "title": "Como funcionam os blocos de Aprofundamento?",
+       "content": "Blocos como este começam recolhidos para manter a leitura leve e objetiva.\n\nQuando você estiver estudando um artigo real e pedir uma explicação mais detalhada à sua IA, o Patch recebido adiciona novos blocos de aprofundamento exatamente dentro da seção certa."
+      }
+     ]
+    },
+    {
+     "id": "sec_2",
+     "order": 2,
+     "page": 2,
+     "title": "2. Trilha de Seções, Progresso e Edição",
+     "summary": "Cada cartão desta aba acompanha uma parte do documento. Experimente mudar o seletor no canto superior direito de A ler para Entendido e veja a barra de Progresso no topo avançar automaticamente.",
+     "key_points": [
+      "Clique nos selos de página (como p. 1, p. 2...) no topo de cada seção para saltar direto à página correspondente no Leitor de PDF.",
+      "Use o ícone de lápis no cabeçalho da seção para editar título, resumo e pontos-chave com atalhos de LaTeX, chips do glossário e pré-visualização em tempo real.",
+      "Nos aprofundamentos de cada seção, você pode criar, editar em Markdown + LaTeX ou excluir blocos diretamente pelo cartão."
+     ],
+     "deep_dive": []
+    },
+    {
+     "id": "sec_3",
+     "order": 3,
+     "page": 3,
+     "title": "3. Glossário Vivo, Grupos e Cofre Técnico",
+     "summary": "Repare nas palavras sublinhadas com linha pontilhada, como JSON, Split View e Patch. Clique em qualquer uma delas para abrir a definição em um cartão flutuante sem perder o ponto da leitura.",
+     "key_points": [
+      "Na aba Glossário & Notação, você busca termos, filtra por Símbolo, Sigla ou Conceito e pode clicar no ícone de olho para ocultar descrições e testar sua memória.",
+      "Clique em Novo grupo para organizar termos por tema (e filtrar por grupo) ou arquive termos que você já domina para manter a lista enxuta.",
+      "No Cofre Técnico, alterne entre Intuição, Formalismo & Premissas ou Ambos, e clique em Ver Prova ou Adicionar Prova para estudar demonstrações passo a passo (ou copiar um prompt pronto para a IA)."
+     ],
+     "deep_dive": []
+    },
+    {
+     "id": "sec_4",
+     "order": 4,
+     "page": 4,
+     "title": "4. Leitor de PDF e Modo Marcação",
+     "summary": "Abra o Leitor de PDF pelo ícone no cabeçalho para ler o documento original em Split View (lado a lado no computador) ou em Aba Dedicada. Para testar agora, clique em Carregar PDF de teste dentro do leitor.",
+     "key_points": [
+      "Na engrenagem do leitor, alterne entre Tira longa, Uma página (com virada animada) ou Duas páginas lado a lado; use a lupa para buscar palavras com destaque na página.",
+      "Ative o Modo Marcação pelo botão de lápis (ou duplo clique no centro da página) para selecionar texto, grifar em 4 cores e adicionar comentários clicando sobre qualquer grifo.",
+      "Com o Modo Marcação ativo, abra o Menu Circular (botão direito no PC) para alternar entre Marcação de Texto, Caneta laser temporária e Mão livre (Marca-texto e Caneta, cada um com espessura própria ajustável rolando o mouse)."
+     ],
+     "deep_dive": []
+    },
+    {
+     "id": "sec_5",
+     "order": 5,
+     "page": 5,
+     "title": "5. Lousa Infinita: Esquemas e Exportação PNG",
+     "summary": "A aba Lousa oferece um quadro infinito exclusivo para cada documento, ideal para rascunhos, mapas mentais e conexões entre ideias. Abra o Menu Circular com o botão direito (no PC) ou dois toques rápidos (no tablet).",
+     "key_points": [
+      "Arraste Post-its, Retângulos, Elipses, Losangos, caixas de Texto/LaTeX ou insira Imagens (também funciona arrastando ou colando com Ctrl+V) e dê duplo clique para editar.",
+      "Conecte qualquer forma com Setas (reta, pontilhada, em L ou curva) que grudam automaticamente nas âncoras das bordas; no Desenho livre, ajuste a grossura pelo scroll do mouse no PC ou gesto de pinça no tablet.",
+      "Arraste para selecionar vários itens e clique em Agrupar (Ctrl+G). Na engrenagem do canto inferior direito, troque o Fundo da lousa, ative snap/trava de zoom ou exporte a lousa inteira (ou só um grupo selecionado) como imagem PNG."
+     ],
+     "deep_dive": []
+    },
+    {
+     "id": "sec_6",
+     "order": 6,
+     "page": 6,
+     "title": "6. Estudo Ativo, Patches e Backup Completo",
+     "summary": "Na aba Estudo Ativo, treine sua memória nos Flashcards e consulte o histórico de dúvidas. Para acrescentar conteúdo a um documento, use o botão + no topo e importe um arquivo de patch.",
+     "key_points": [
+      "Nos Flashcards, tente lembrar a resposta antes de clicar em Revelar Resposta e marque Errei, Quase ou Dominei para atualizar sua barra de domínio.",
+      "Um Patch adiciona novidades (termos, aprofundamentos, fórmulas, provas, dúvidas e cartões) sem apagar suas anotações pessoais e mostra cada novidade em notificações em cascata.",
+      "O botão Backup no cabeçalho salva um arquivo .json com o documento, progresso, anotações, grupos do glossário, Lousa (com imagens) e marcações do PDF para abrir em outro aparelho."
+     ],
+     "deep_dive": []
+    }
+   ],
+   "technical_vault": [
+    {
+     "id": "eq_1",
+     "kind": "equation",
+     "label": "Exemplo de Fórmula — Cálculo do Progresso",
+     "section_ref": "sec_2",
+     "latex": "P = \\frac{S_{\\text{entendidas}}}{S_{\\text{total}}} \\times 100\\%",
+     "intuition": "A barra no cabeçalho mostra a porcentagem de seções que você marcou como Entendido. Experimente alternar os botões acima entre Intuição, Formalismo & Premissas e Ambos.",
+     "formal_notes": "Aqui $S_{\\text{entendidas}}$ é o número de seções com status Entendido e $S_{\\text{total}}$ é o total de seções do documento. Clique em Adicionar Prova acima para ver como funciona o recurso de demonstrações.",
+     "related_glossary_ids": [
+      "g_latex",
+      "g_delta"
+     ]
+    },
+    {
+     "id": "def_1",
+     "kind": "definition",
+     "label": "Como suas anotações ficam protegidas",
+     "section_ref": "sec_2",
+     "latex": "\\text{Seu Estudo} = \\text{Conteúdo Importado} \\;\\cup\\; \\text{Suas Marcações}",
+     "intuition": "O resumo importado e tudo o que você faz por conta própria (status, anotações, grupos do glossário, Lousa e grifos do PDF) ficam organizados em camadas separadas.",
+     "formal_notes": "Por causa dessa separação, importar um Patch ou trocar o arquivo PDF nunca apaga o que você escreveu nas seções nem zera suas revisões de Flashcards.",
+     "related_glossary_ids": [
+      "g_json",
+      "g_patch"
+     ]
+    },
+    {
+     "id": "alg_1",
+     "kind": "algorithm",
+     "label": "Fluxo — Ciclo Incremental de Estudo",
+     "section_ref": "sec_6",
+     "latex": "\\text{Início (Init)} \\xrightarrow{+\\,\\Delta_1} \\text{Leitura \\& PDF} \\xrightarrow{+\\,\\Delta_2} \\text{Lousa \\& Revisão}",
+     "intuition": "Você não precisa entender tudo de primeira: comece com um mapa inicial enxuto e vá trazendo apenas as respostas das dúvidas reais que surgirem durante a leitura.",
+     "formal_notes": "Cada bloco $\\Delta$ é um Patch curto que você cola na janela do botão +, evitando precisar refazer o documento inteiro quando quiser acrescentar uma prova ou explicação.",
+     "related_glossary_ids": [
+      "g_patch",
+      "g_delta",
+      "g_split_view"
+     ]
+    },
+    {
+     "id": "thm_1",
+     "kind": "theorem",
+     "label": "Regra — Importação Segura sem Duplicatas",
+     "section_ref": "sec_6",
+     "latex": "\\text{Mesclar}(D, \\Delta) = \\text{Mesclar}(\\text{Mesclar}(D, \\Delta), \\Delta)",
+     "intuition": "Se você importar o mesmo Patch duas vezes por engano, o PaperDash reconhece os itens já presentes e evita duplicar cartões, termos ou dúvidas.",
+     "formal_notes": "Itens novos são acrescentados normalmente; itens que já existiam são apenas atualizados no lugar ou ignorados com segurança, avisando na notificação.",
+     "related_glossary_ids": [
+      "g_patch",
+      "g_backup"
+     ]
+    }
+   ],
+   "results": {
+    "setup": "Esta aba organiza tabelas comparativas, selos de recursos extras e uma avaliação crítica. Neste guia, ela compara os três tipos de arquivo JSON que você pode carregar pelo botão + no cabeçalho.",
+    "comparisons": [
+     {
+      "method": "Início (type: init)",
+      "metric_name": "Quando usar",
+      "value": "Começar um artigo",
+      "notes": "Cria um novo documento na sua biblioteca preenchendo automaticamente os módulos de estudo."
+     },
+     {
+      "method": "Atualização (type: patch)",
+      "metric_name": "Quando usar",
+      "value": "Adicionar novidades",
+      "notes": "Acrescenta aprofundamentos, termos, fórmulas, provas, dúvidas e Flashcards sem mexer nas suas anotações."
+     },
+     {
+      "method": "Cópia Completa (type: backup)",
+      "metric_name": "Quando usar",
+      "value": "Trocar de aparelho",
+      "notes": "Restaura de uma vez o documento, seu progresso, grupos do glossário, Lousa (com imagens) e marcações do PDF."
+     }
+    ],
+    "critical_takeaway": "Ao estudar um artigo real, use este quadro de Avaliação Crítica para registrar se os experimentos e argumentos realmente sustentam as conclusões dos autores."
+   },
+   "flashcards": [
+    {
+     "id": "fc_tut_1",
+     "level": "conceito",
+     "section_ref": "sec_4",
+     "question": "Como abrir o Menu Circular para trocar entre Marca-texto, Caneta e Caneta laser no PDF ou para adicionar formas na Lousa?",
+     "answer": "No computador, clique com o botão direito do mouse (com o Modo Marcação ativo no PDF, ou diretamente na Lousa). No tablet, dê dois toques rápidos na Lousa."
+    },
+    {
+     "id": "fc_tut_2",
+     "level": "aplicacao",
+     "section_ref": "sec_5",
+     "question": "Como exportar apenas uma parte específica da sua Lousa como imagem PNG em vez do quadro inteiro?",
+     "answer": "Selecione os elementos desejados, clique em Agrupar (Ctrl+G) na barra flutuante e depois clique em Exportar PNG ao lado de Desagrupar."
+    },
+    {
+     "id": "fc_tut_3",
+     "level": "aplicacao",
+     "section_ref": "sec_6",
+     "question": "O que vai dentro do arquivo quando você clica em Backup no cabeçalho?",
+     "answer": "O arquivo .json inclui o documento completo, seu progresso e anotações, grupos e arquivamentos do glossário, a Lousa (com imagens) e as marcações feitas no PDF aberto."
+    },
+    {
+     "id": "fc_tut_4",
+     "level": "critica",
+     "section_ref": "sec_3",
+     "question": "Se um teorema ou equação no Cofre Técnico ainda não tiver demonstração, como você pode adicioná-la sem montar o JSON na mão?",
+     "answer": "Clique em Adicionar Prova no cartão do item: a janela já gera um prompt pronto para copiar, enviar à sua IA e depois colar o Patch retornado no botão +."
+    }
+   ],
+   "qa_log": [
+    {
+     "id": "qa_tut_1",
+     "section_ref": "sec_4",
+     "vault_ref": "def_1",
+     "question": "Se eu carregar outro arquivo PDF no leitor, vou perder os itens da Lousa ou meu progresso?",
+     "answer": "Não. Trocar o PDF substitui apenas o arquivo PDF ativo no leitor; seus resumos, aprofundamentos, Flashcards, grupos do glossário e a Lousa continuam intactos."
+    },
+    {
+     "id": "qa_tut_2",
+     "section_ref": "sec_5",
+     "vault_ref": "alg_1",
+     "question": "Como ajusto a grossura do traço no desenho livre da Lousa e do PDF?",
+     "answer": "No computador, passe o mouse sobre o ícone da ferramenta no Menu Circular (Desenho livre na Lousa; Marca-texto ou Caneta no PDF) e role a rodinha do mouse. No tablet, na Lousa, basta fazer o gesto de pinça com dois dedos enquanto o Menu Circular estiver aberto e o Desenho livre estiver ativado."
+    },
+    {
+     "id": "qa_tut_3",
+     "section_ref": "sec_6",
+     "vault_ref": "thm_1",
+     "question": "O que fazer se a IA enviar um JSON que dá erro por causa de fórmulas em LaTeX?",
+     "answer": "Ao clicar em Importar / Mesclar, a janela identifica o problema e exibe o botão Auto-escapar LaTeX e validar para corrigir as barras invertidas automaticamente em um clique."
+    }
+   ]
+  }
+ },
+ "prefs": {}
+}

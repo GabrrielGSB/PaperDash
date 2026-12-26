@@ -14,6 +14,7 @@
     music: ["Player de música", "Toca suas músicas enquanto você estuda.", ["Clique para abrir o player", "As músicas ficam guardadas neste aparelho"]],
     gdrive: ["Backup em pasta", "Guarda cópias em uma pasta do computador, por exemplo a do Google Drive.", ["Escolha a pasta uma vez", "Duplo clique em um arquivo o restaura"]],
     theme: ["Tema da página", "Alterna entre o tema claro e o escuro.", ["Vale para todos os módulos"]],
+    tutorial: ["Tutoriais", "Assista a tutoriais ou grave os seus.", ["Clique para ver os tutoriais da pasta", "Criando um, <kbd>T</kbd> recolhe e abre a janela"]],
     settings: ["Configurações", "Ajusta a aparência e as preferências do PaperDash.", ["Escolha quais botões aparecem no menu superior", "Ligue ou desligue estas janelinhas de ajuda"]],
   };
 
@@ -43,6 +44,7 @@
     const [title, text, tips] = HELP[id];
     help = document.createElement("div");
     help.className = "pd-btn-help";
+    help.dataset.tourUi = "";
     help.setAttribute("role", "dialog");
     help.setAttribute("aria-label", `Como usar: ${title}`);
     help.innerHTML = `<header><b>${title}</b><button type="button" aria-label="Fechar">×</button></header>

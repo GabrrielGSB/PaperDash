@@ -912,7 +912,7 @@
       const buttons = [...ring.querySelectorAll("[data-ed-ring-idx]")];
       const source = buttons.find((b) => b.dataset.edRingId === itemObj.id);
       const full = !source && buttons.length >= sec.maxItems;
-      // A mecânica fica em radial-sectors.js
+      // A mecânica é compartilhada com o menu de cores dos tutoriais (radial-sectors.js)
       return window.RadialReorder({ ring, source, buttons, ghostHtml: this._renderItemInner(itemObj), full });
     },
 

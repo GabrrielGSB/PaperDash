@@ -764,6 +764,7 @@ function isHeaderActionEnabled(key) {
 // Botões do menu superior que só precisam aparecer ou sumir.
 const HEADER_HIDEABLE = [
   { key: "themebtn", btnId: "header-theme-btn", label: "Botão de tema", icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>' },
+  { key: "tutorial", btnId: "header-tutorial-btn", label: "Tutorial", icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/>' },
   { key: "gdrive", btnId: "header-gdrive-btn", label: "Backup em pasta", icon: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17v-6M9.500 13.500L12 11l2.500 2.500"/>' },
   { key: "backup", btnId: "backup-btn", label: "Exportar backup", icon: '<path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>' },
   { key: "import", btnId: "header-import-btn", label: "Importar ou mesclar JSON", icon: '<path d="M12 5v14m7-7H5"/>' },

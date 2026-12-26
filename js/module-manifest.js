@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.12.8",
+ "version": "1.13.0",
  "core": {
   "assets": [
    "./",
@@ -13,6 +13,11 @@
    "./js/module-manifest.js",
    "./js/tutorial-data.js",
    "./js/header-help.js",
+   "./js/tour-copy.js",
+   "./js/tutorial-engine.js",
+   "./js/tutorial-timeline.js",
+   "./js/tutorial-colors.js",
+   "./js/tutorial-library.js",
    "./js/app.js",
    "./js/study-modules.js",
    "./js/typing-rise.js",
@@ -506,14 +511,19 @@
   }
  ],
  "sizes": {
-  "./": 123333,
-  "./index.html": 123333,
+  "./": 124382,
+  "./index.html": 124382,
   "./boas-vindas.html": 59278,
   "./styles.css": 366880,
   "./manifest.webmanifest": 848,
   "./js/tutorial-data.js": 53069,
-  "./js/header-help.js": 4713,
-  "./js/app.js": 216591,
+  "./js/header-help.js": 4908,
+  "./js/tour-copy.js": 3665,
+  "./js/tutorial-engine.js": 63681,
+  "./js/tutorial-timeline.js": 91474,
+  "./js/tutorial-colors.js": 12605,
+  "./js/tutorial-library.js": 11919,
+  "./js/app.js": 216748,
   "./js/study-modules.js": 206263,
   "./js/typing-rise.js": 40053,
   "./js/radial-sectors.js": 25860,
@@ -586,7 +596,7 @@
   "./js/board-editor/board-cpp-vector.js": 43444,
   "./js/board-editor/board-custom-shapes.js": 82108,
   "./js/board-editor/board-model3d.js": 10138,
-  "./js/board-editor/board-radial-editor.js": 58022,
+  "./js/board-editor/board-radial-editor.js": 58067,
   "./js/board-editor/board-radial-menu.js": 62051,
   "./js/collab.js": 16385,
   "./js/kanban-board.js": 129663,

@@ -11,6 +11,10 @@ import sys
 import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tutorial_store
 
 SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SERVER_DIR)
@@ -46,7 +50,56 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
+    def trusted(self):
+        # Só a própria página do PaperDash: o cabeçalho exige preflight de outras origens
+        # (não respondido) e o Host barra DNS rebinding.
+        port = self.server.server_address[1]
+        return self.headers.get("Host") in {f"localhost:{port}", f"127.0.0.1:{port}"} and self.headers.get("X-PaperDash") == "1"
+
+    def reply(self, code, body):
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if not url.path.startswith("/api/tutorials"):
+            return super().do_GET()
+        if not self.trusted():
+            return self.send_error(403)
+        try:
+            if url.path == "/api/tutorials":
+                os.makedirs(tutorial_store.ROOT, exist_ok=True)
+                return self.reply(200, tutorial_store.tree())
+            if url.path == "/api/tutorials/file":
+                return self.reply(200, tutorial_store.read(parse_qs(url.query).get("path", [""])[0]))
+        except (OSError, ValueError) as err:
+            return self.reply(400, {"error": str(err)})
+        self.send_error(404)
+
+    def tutorials_post(self):
+        if not self.trusted():
+            return self.send_error(403)
+        action = tutorial_store.ACTIONS.get(self.path.rsplit("/", 1)[-1])
+        if not action:
+            return self.send_error(404)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 40 * 1024 * 1024:
+                raise ValueError("tutorial grande demais")
+            os.makedirs(tutorial_store.ROOT, exist_ok=True)
+            action(json.loads(self.rfile.read(length).decode("utf-8")))
+            tutorial_store.reindex()
+        except (OSError, ValueError, KeyError) as err:
+            return self.reply(400, {"error": str(err)})
+        self.reply(200, {"ok": True})
+
     def do_POST(self):
+        if self.path.startswith("/api/tutorials/"):
+            return self.tutorials_post()
         if self.path != "/api/bridge/latex/start":
             self.send_error(404)
             return
