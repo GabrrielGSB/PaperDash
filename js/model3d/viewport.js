@@ -10,12 +10,13 @@ import { createBoxSelect } from "./boxselect.js";
 import { createRefImages } from "./refimages.js";
 import { createTableButtons, showTutorial } from "./tablebuttons.js";
 import { createFormCage } from "./formcage.js";
+import { createLooks } from "./looks.js";
 
 export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage, onTableButton }) {
   const el = document.createElement("div");
   el.className = "m3d-canvas";
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   el.appendChild(renderer.domElement);
   // Com Shift o navegador manda o giro no eixo horizontal, que a câmera ignora: devolve ao vertical para dar zoom
@@ -60,6 +61,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   let measures = null;
   let jointMarks = null;
   let peerMarks = null;
+  let toolMarks = null; // medidas das janelas de ferramentas
   let boxSelect = null;
   let refImages = null;
   const render = () => {
@@ -72,8 +74,10 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       measures?.update();
       jointMarks?.update();
       peerMarks?.update();
+      toolMarks?.update();
       refImages?.update();
       for (const [id, table] of Object.entries(tables)) table.group.visible = tableOn(id);
+      if (looks.capturing()) return;
       renderer.render(scene, camera);
       frameHook?.();
       overlayHook?.();
@@ -156,7 +160,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
   new ResizeObserver(() => {
     const w = el.clientWidth, h = el.clientHeight;
-    if (!w || !h) return;
+    if (!w || !h || looks.capturing()) return;
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -254,10 +258,11 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   const ray = new THREE.Raycaster();
   let down = null;
   renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  const front = (list) => list.find((h) => !looks.clipped(h)); // o que o corte escondeu não recebe clique
   const hitAt = (e) => {
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    return ray.intersectObjects(parts.children.filter((m) => m.visible), false)[0];
+    return front(ray.intersectObjects(parts.children.filter((m) => m.visible), false));
   };
   // Esboços salvos também podem ser clicados (quando não há sólido na frente)
   const sketches = new Map();
@@ -327,7 +332,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     if (e.pointerType === "touch" && still(e)) onContext(partAt(e), e.clientX, e.clientY);
   });
 
-  const hover = createHover({ scene, camera, canvas: renderer.domElement, parts, ray, render, busy: () => !!boxSelect?.active() || dragging || !!(gizmo?.enabled && gizmo.axis) || !!arrow?.active() });
+  const hover = createHover({ scene, camera, canvas: renderer.domElement, parts, ray, render, front, busy: () => !!boxSelect?.active() || dragging || !!(gizmo?.enabled && gizmo.axis) || !!arrow?.active() });
   boxSelect = createBoxSelect({
     camera, el, canvas: renderer.domElement, enabled: canBox, onBox,
     objects: () => [...parts.children, ...sketches.values()].filter((o) => o.visible && o.userData.id),
@@ -354,11 +359,14 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   jointMarks = createMeasures({ scene, camera, el, canvas: renderer.domElement, render });
   // Quem mais está na sala: a caixa e o nome em volta da peça que a pessoa escolheu
   peerMarks = createMeasures({ scene, camera, el, canvas: renderer.domElement, render });
+  toolMarks = createMeasures({ scene, camera, el, canvas: renderer.domElement, render });
 
   el.appendChild(createViewCube(camera, controls));
 
   const meshes = new Map();
   const overlays = new Map(); // linhas avulsas por cima da cena
+  // Corte, estilos, cores por ponto, texturas e câmera. `helpers`: o que não sai em imagem e vídeo
+  const looks = createLooks({ scene, camera, renderer, controls, el, meshes, render, helpers: () => scene.children.filter((o) => o !== parts && o !== camera && !o.isLight && !o.userData.keep && ![...meshes.values()].includes(o)) });
   let snapStep = 1;
 
   // Posição, rotação e espelho de uma peça como matriz
@@ -446,15 +454,21 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       const material = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         uniforms: { color: { value: new THREE.Color(0xf59e0b) }, size: { value: new THREE.Vector2(1, 1) } },
+        clipping: true,
         vertexShader: `uniform vec2 size;
+          #include <clipping_planes_pars_vertex>
           void main() {
-            vec4 at = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            vec4 at = projectionMatrix * mvPosition;
+            #include <clipping_planes_vertex>
             vec2 out2 = (projectionMatrix * vec4(normalize(normalMatrix * normal), 0.0)).xy * size;
             if (length(out2) > 1e-5) at.xy += normalize(out2) * 6.0 / size * at.w;
             gl_Position = at;
           }`,
         fragmentShader: `uniform vec3 color;
+          #include <clipping_planes_pars_fragment>
           void main() {
+            #include <clipping_planes_fragment>
             gl_FragColor = vec4(color, 1.0);
             #include <colorspace_fragment>
           }`,
@@ -540,6 +554,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   };
 
   return {
+    ...looks.api,
     el,
     tableRect: (id) => (tables[id]?.group.visible ? tables[id].rect() : null),
     showTutorial: (e, title, text, items) => showTutorial(el, e, title, text, items),
@@ -726,25 +741,6 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       render();
     },
 
-    // Listras de reflexo (zebra): quebram ou dobram onde as faces não se continuam bem
-    setZebra(id, on) {
-      const mesh = meshes.get(id);
-      if (!mesh || !!mesh.userData.plain === on) return;
-      if (on) {
-        mesh.userData.plain = mesh.material;
-        mesh.material = new THREE.ShaderMaterial({
-          side: THREE.DoubleSide,
-          vertexShader: "varying vec3 vN; varying vec3 vP; void main() { vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }",
-          fragmentShader: "varying vec3 vN; varying vec3 vP; void main() { vec3 r = reflect(normalize(vP), normalize(vN)); float s = step(0.5, fract(r.y * 8.0)); gl_FragColor = vec4(mix(vec3(0.07), vec3(0.93), s), 1.0); }",
-        });
-      } else {
-        mesh.material.dispose();
-        mesh.material = mesh.userData.plain;
-        mesh.userData.plain = null;
-      }
-      render();
-    },
-
     // Segmentos por cima da cena, dois pontos por vez; cada `key` guarda os seus (null apaga)
     setLines(key, points, color = 0xfb923c, dashed = false) {
       const old = overlays.get(key);
@@ -759,6 +755,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       }
       render();
     },
+
+    setZebra(id, on) { this.setPaint(id, on ? "zebra" : null); },
 
     // Volumes do preenchimento de contorno: os escolhidos cheios, os outros quase só nas arestas
     setCells(list, position, lit = -1) {
@@ -1054,6 +1052,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     setFormCage(info) { formCage.set(info); },
     setMeasures(items) { measures.set(items); },
     setJointMarks(items) { jointMarks.set(items); },
+    setToolMarks(items) { toolMarks.set(items); },
     setPeerMarks(items) { peerMarks.set(items); },
     setImages(items) { refImages.set(items); },
     selectImage(id) { refImages.select(id); },
@@ -1259,6 +1258,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       mesh.rotation.set(...feature.rotation.map(THREE.MathUtils.degToRad));
       mesh.visible = feature.visible !== false;
       // Furos aparecem cinza e translúcidos
+      looks.dress(mesh, feature);
       const m = mesh.userData.plain || mesh.material;
       const surface = window.Model3DStudio.isSurface?.(feature);
       // Forma livre ainda não convertida: lilás
@@ -1267,11 +1267,13 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       const side = surface ? THREE.DoubleSide : THREE.FrontSide;
       if (m.side !== side) { m.side = side; m.needsUpdate = true; }
       outline(mesh, selected);
-      if (m.transparent !== !!feature.hole) { m.transparent = !!feature.hole; m.needsUpdate = true; }
-      m.opacity = feature.hole ? 0.4 : 1;
+      const clear = !!feature.hole || !!m.userData.glass;
+      if (m.transparent !== clear) { m.transparent = clear; m.needsUpdate = true; }
+      m.opacity = feature.hole ? 0.4 : m.userData.glass ? 1 - m.userData.glass * 0.65 : 1;
       m.depthWrite = !feature.hole;
       mesh.userData.opacity = m.opacity;
       mesh.userData.base = mesh.position.clone();
+      looks.placed(mesh, !!surface);
       const rise = growing.get(feature.id);
       if (rise && mesh.visible) {
         growing.delete(feature.id);
@@ -1370,6 +1372,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       for (const [id, mesh] of meshes) {
         if (ids.has(id)) continue;
         if (gizmo?.object === mesh) gizmo.detach();
+        looks.forget(mesh);
         parts.remove(mesh);
         mesh.geometry.dispose();
         mesh.material.dispose();

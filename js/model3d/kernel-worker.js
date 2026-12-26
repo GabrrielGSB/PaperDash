@@ -8,6 +8,7 @@ import { createMeshes, isStep } from "./kernel-mesh.js";
 import { standard } from "./kernel-standard.js";
 import { draftFaces, findFaces, fullRound, offsetFaces, piecesOf, pushPull, cutters, removeFaces, replaceFace, splitFaces } from "./kernel-modify.js";
 import initOpenCascade from "../../vendor/replicad/replicad_single.js";
+import { createInspect, meshInertia } from "./kernel-inspect.js";
 
 const ready = initOpenCascade({
   locateFile: (f) => new URL(`../../vendor/replicad/${f}`, import.meta.url).href,
@@ -1033,6 +1034,25 @@ const circleThrough = (a, b, c) => {
   return { c: center, r: Math.hypot(a[0] - center[0], a[1] - center[1]) };
 };
 
+// Cantos e centros dos círculos de uma forma, sempre na mesma ordem: as cotas se prendem a eles
+function cornersOf(shape) {
+  const points = [], centers = [], seen = new Set(), edges = shape.edges;
+  if (edges.length > 6000) return { points, centers };
+  const add = (p, center) => { const key = p.map((v) => Math.round(v * 1e4)).join(); if (!seen.has(key)) { seen.add(key); if (center) centers.push(points.length); points.push(p.map((v) => Math.round(v * 1e6) / 1e6)); } };
+  for (const edge of edges) {
+    const at = (t) => edge.pointAt(t).toTuple();
+    add(at(0));
+    add(at(1));
+    if (edge.geomType !== "CIRCLE") continue;
+    const [a, b, c] = [at(0), at(1 / 3), at(2 / 3)], u = a.map((v, i) => v - c[i]), v = b.map((w, i) => w - c[i]), dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    const den = 2 * (dot(u, u) * dot(v, v) - dot(u, v) ** 2);
+    if (Math.abs(den) < 1e-12) continue;
+    const s = (dot(v, v) * (dot(u, u) - dot(u, v))) / den, t = (dot(u, u) * (dot(v, v) - dot(u, v))) / den;
+    add(c.map((w, i) => w + s * u[i] + t * v[i]), true);
+  }
+  return { points, centers };
+}
+
 // Superfícies que fecham em si mesmas (cilindro, cone, esfera, toro) têm uma aresta de emenda:
 // a mesma aresta aparece duas vezes na própria face. Ela não é um canto da peça, então não é desenhada.
 const withoutSeams = (shape, { lines, edgeGroups }) => {
@@ -1298,6 +1318,20 @@ const handlers = {
     }
   },
 
+  // Menor distância entre duas peças, com os pontos. Peça de triângulos: pela malha da cena (quem chama cuida disso)
+  async distance({ features, meshes }) {
+    const [a, b] = await allPlaced(features, meshes);
+    try { return createInspect(rc).distance(a, b); } finally { a.delete(); b.delete(); }
+  },
+  // Momentos de inércia por unidade de densidade, nas coordenadas da peça
+  async inertia({ feature, meshes }) {
+    const loose = triangles.isMesh(feature, meshes), shape = loose ? null : await build(feature, meshes);
+    if (shape && !isStretched(feature)) try { return createInspect(rc).inertia(shape); } finally { shape.delete(); }
+    const { vertices, triangles: t } = await handlers.mesh({ feature, meshes });
+    shape?.delete();
+    return meshInertia(vertices, t);
+  },
+
   // Peças que ocupam o mesmo lugar: pares, volume comum (mm³) e a forma dele
   async interference({ features, meshes }) {
     const items = [], out = [], failed = [];
@@ -1322,42 +1356,63 @@ const handlers = {
     return { list: out.sort((p, q) => q.volume - p.volume), failed };
   },
 
-  // Vistas do desenho técnico: cada direção vira linhas visíveis e ocultas no plano da folha
-  async drawing({ features, meshes }) {
-    const shapes = await allPlaced(features, meshes);
-    const whole = shapes.length === 1 ? shapes[0] : rc.makeCompound(shapes);
-    // direção para quem olha e eixo "direita" de cada vista
-    const cameras = {
-      front: [[0, -1, 0], [1, 0, 0]], top: [[0, 0, 1], [1, 0, 0]],
-      left: [[-1, 0, 0], [0, -1, 0]], iso: [[1, -1, 1], [1, 1, 0]],
-    };
-    const out = {};
-    for (const [name, [direction, xAxis]] of Object.entries(cameras)) {
-      step(`view:${name}`);
-      const camera = new rc.ProjectionCamera([0, 0, 0], direction, xAxis);
-      const { visible, hidden } = rc.makeProjectedEdges(whole, camera, name !== "iso");
-      const view = { visible: [], hidden: [], circles: [] };
-      for (const [list, edges] of [[view.visible, visible], [view.hidden, hidden]]) {
-        for (const edge of edges) {
-          const at = (t) => {
-            const p = edge.pointAt(t);
-            const point = [p.x, p.y];
-            p.delete();
-            return point;
-          };
-          const type = edge.geomType;
-          const steps = type === "LINE" ? 1 : 48;
-          const points = Array.from({ length: steps + 1 }, (_, i) => at(i / steps));
-          list.push(points);
-          if (type === "CIRCLE" && list === view.visible) {
-            const circle = circleThrough(points[0], points[16], points[32]);
-            if (circle) view.circles.push({ ...circle, mid: points[24], angle: (edge.length / circle.r) * (180 / Math.PI) });
+  // Vistas do desenho técnico: cada direção vira linhas visíveis e ocultas no plano da folha.
+  // views: [{ key, dir, x, hidden, cut: { point, whole: [ids que não se cortam] }, shift: { id: [x, y, z] } }]
+  async drawing({ features, meshes, views, anchors }) {
+    const shapes = await allPlaced(features, meshes), out = { views: {}, anchors: [] };
+    if (anchors) out.anchors = shapes.map((shape, i) => ({ id: features[i].id, ...cornersOf(shape) }));
+    for (const { key, dir, x, hidden: wanted, cut, shift } of views) {
+      step(`view:${key}`);
+      const view = (out.views[key] = { visible: [], hidden: [], circles: [], hatch: [] }), camera = new rc.ProjectionCamera([0, 0, 0], dir, x);
+      const long = Math.hypot(...dir), z = dir.map((v) => v / long), along = z.reduce((a, v, i) => a + v * x[i], 0), xs = x.map((v, i) => v - z[i] * along), size = Math.hypot(...xs), right = xs.map((v) => v / size);
+      const up = [z[1] * right[2] - z[2] * right[1], z[2] * right[0] - z[0] * right[2], z[0] * right[1] - z[1] * right[0]];
+      const flat = (p) => [right, up].map((axis) => axis.reduce((a, v, i) => a + v * p[i], 0));
+      let parts = shapes.map((shape, i) => ({ id: features[i].id, shape: shape.clone() }));
+      if (shift) for (const part of parts) if (shift[part.id]) part.shape = part.shape.translate(shift[part.id]);
+      if (cut) parts = parts.flatMap((part) => {
+        if (cut.whole?.includes(part.id)) return [part];
+        const [low, high] = part.shape.boundingBox.bounds, reach = 4 * (Math.hypot(...high.map((v, k) => v - low[k])) + Math.hypot(...low.map((v, k) => (v + high[k]) / 2 - cut.point[k])) + 1);
+        // Tira tudo o que está entre o plano e quem olha
+        const front = rc.drawRectangle(reach, reach).sketchOnPlane(new rc.Plane(cut.point, right, z)).extrude(reach), rest = part.shape.cut(front);
+        if (!solidsOf(rest).length) return [];
+        for (const face of rest.faces) {
+          if (face.geomType !== "PLANE") continue;
+          const normal = face.normalAt().normalized().toTuple(), center = face.center.toTuple();
+          if (Math.abs(normal.reduce((a, v, i) => a + v * z[i], 0)) < 0.99999 || Math.abs(center.reduce((a, v, i) => a + (v - cut.point[i]) * z[i], 0)) > 1e-4) continue;
+          const segs = [];
+          for (const edge of face.edges) {
+            const steps = edge.geomType === "LINE" ? 1 : 48;
+            const line = Array.from({ length: steps + 1 }, (_, i) => flat(edge.pointAt(i / steps).toTuple()));
+            for (let i = 0; i < steps; i++) segs.push([line[i], line[i + 1]]);
           }
-          edge.delete();
+          view.hatch.push({ id: part.id, segs });
+        }
+        return [{ id: part.id, shape: rest }];
+      });
+      if (parts.length) {
+        const whole = parts.length === 1 ? parts[0].shape : rc.makeCompound(parts.map((p) => p.shape));
+        const { visible, hidden } = rc.makeProjectedEdges(whole, camera, !!wanted);
+        for (const [list, edges] of [[view.visible, visible], [view.hidden, hidden]]) {
+          for (const edge of edges) {
+            const at = (t) => {
+              const p = edge.pointAt(t);
+              const point = [p.x, p.y];
+              p.delete();
+              return point;
+            };
+            const type = edge.geomType;
+            const steps = type === "LINE" ? 1 : 48;
+            const points = Array.from({ length: steps + 1 }, (_, i) => at(i / steps));
+            list.push(points);
+            if (type === "CIRCLE" && list === view.visible) {
+              const circle = circleThrough(points[0], points[16], points[32]);
+              if (circle) view.circles.push({ ...circle, mid: points[24], angle: (edge.length / circle.r) * (180 / Math.PI) });
+            }
+            edge.delete();
+          }
         }
       }
       camera.delete();
-      out[name] = view;
     }
     shapes.forEach((s) => s.delete());
     return out;
@@ -1367,6 +1422,11 @@ const handlers = {
   async triangles({ features, meshes }) {
     const out = [];
     for (const f of features) {
+      if (triangles.isMesh(f, meshes)) {
+        const { p, t } = await triangles.placedMesh(f, meshes);
+        out.push({ name: f.name, vertices: p, triangles: t });
+        continue;
+      }
       const shape = await placed(f, meshes);
       const mesh = shape.mesh(QUALITY);
       out.push({ name: f.name, vertices: mesh.vertices, triangles: mesh.triangles });
@@ -1376,6 +1436,12 @@ const handlers = {
   },
 
   async export({ features, meshes, format }) {
+    // Com peças de triângulos o STL sai direto delas
+    if (format === "stl" && features.some((f) => triangles.isMesh(f, meshes))) {
+      const list = [];
+      for (const f of features) list.push(await triangles.placedMesh(f, meshes));
+      return new Blob([triangles.stl(list)], { type: "model/stl" });
+    }
     const shapes = await allPlaced(features, meshes);
     try {
       const whole = shapes.length === 1 ? shapes[0] : rc.makeCompound(shapes);

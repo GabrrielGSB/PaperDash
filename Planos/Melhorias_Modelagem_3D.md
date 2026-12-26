@@ -2,13 +2,13 @@
 
 Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em 25/12/2026.
 
-## Onde você está: 72%
+## Onde você está: 80%
 
-`██████████████░░░░░░` **72% feito** · 28% faltando
+`████████████████░░░░` **80% feito** · 20% faltando
 
-`█████████████████░░░` **87%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
+`████████████████████` **99%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
 
-183 funções listadas: ✅ 130 feitas · 🟡 5 parciais · ⬜ 48 por fazer.
+183 funções listadas: ✅ 144 feitas · 🟡 4 parciais · ⬜ 35 por fazer.
 
 **Como a conta é feita:** ✅ vale 1, 🟡 vale meio e ⬜ vale zero; todos os itens têm o mesmo peso. A porcentagem mede **quantidade de funções, não esforço**: simulação, CAM ou eletrônica custam muito mais que um polígono no esboço.
 
@@ -27,8 +27,8 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 | Formas livres (T-Spline) | 4 | 0 | 0 | 100% |
 | Malha | 7 | 0 | 0 | 100% |
 | Montagens | 14 | 0 | 0 | 100% |
-| Desenho técnico | 5 | 2 | 8 | 40% |
-| Inspeção e análise | 3 | 0 | 5 | 38% |
+| Desenho técnico | 14 | 1 | 0 | 97% |
+| Inspeção e análise | 8 | 0 | 0 | 100% |
 | Aparência, render e animação | 0 | 1 | 6 | 7% |
 | Simulação | 0 | 0 | 7 | 0% |
 | Manufatura (CAM) e impressão 3D | 1 | 0 | 8 | 11% |
@@ -214,7 +214,7 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Vista explodida |  |
 | ✅ | Biblioteca de peças padrão (parafusos, porcas, rolamentos) |  |
 
-### Desenho técnico — 40%
+### Desenho técnico — 97%
 
 | | Função | Observação |
 |:-:|---|---|
@@ -223,29 +223,29 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Diâmetros, raios e linhas de centro automáticos |  |
 | ✅ | Cota linear manual |  |
 | ✅ | Impressão/PDF e SVG |  |
-| 🟡 | Legenda (carimbo) | Fixa, sem edição de campos |
-| 🟡 | Escala e folha | Só A4 deitado |
-| ⬜ | Vista de corte |  |
-| ⬜ | Vista de detalhe e vista auxiliar |  |
-| ⬜ | Cota de ângulo, em cadeia e por linha de base |  |
-| ⬜ | Tolerâncias, GD&T e acabamento superficial |  |
-| ⬜ | Anotações de texto e chamadas |  |
-| ⬜ | Balões e lista de materiais |  |
-| ⬜ | Exportar DXF/DWG |  |
-| ⬜ | Cotas que acompanham o modelo |  |
+| ✅ | Legenda (carimbo) | Campos editáveis |
+| ✅ | Escala e folha | A4 a A0, deitada ou em pé, escala automática ou escolhida |
+| ✅ | Vista de corte |  |
+| ✅ | Vista de detalhe e vista auxiliar |  |
+| ✅ | Cota de ângulo, em cadeia e por linha de base |  |
+| ✅ | Tolerâncias, GD&T e acabamento superficial |  |
+| ✅ | Anotações de texto e chamadas |  |
+| ✅ | Balões e lista de materiais |  |
+| 🟡 | Exportar DXF/DWG | DXF pronto; DWG não (formato fechado, mas os programas de DWG abrem DXF) |
+| ✅ | Cotas que acompanham o modelo |  |
 
-### Inspeção e análise — 38%
+### Inspeção e análise — 100%
 
 | | Função | Observação |
 |:-:|---|---|
 | ✅ | Medir comprimento, área e ângulo |  |
 | ✅ | Régua na grade |  |
 | ✅ | Massa, volume, área e centro de massa |  |
-| ⬜ | Distância entre duas peças |  |
-| ⬜ | Análise de seção (corte na visualização) |  |
-| ⬜ | Momentos de inércia |  |
-| ⬜ | Análise de inclinação, zebra e curvatura |  |
-| ⬜ | Espessura mínima e acessibilidade |  |
+| ✅ | Distância entre duas peças |  |
+| ✅ | Análise de seção (corte na visualização) | Com área e momentos da seção |
+| ✅ | Momentos de inércia |  |
+| ✅ | Análise de inclinação, zebra e curvatura |  |
+| ✅ | Espessura mínima e acessibilidade |  |
 
 ### Aparência, render e animação — 7%
 

@@ -8319,9 +8319,27 @@ body:has(#confirm-modal:not(.hidden)) .m3d .md-studio-files-win { z-index: 40; }
 .m3d-draft-page svg { width: 100%; height: 100%; }
 .m3d-draft-page .m3d-progress { position: static; transform: none; width: min(360px, 90%); }
 .m3d-progress small { grid-column: 1 / -1; opacity: 0.7; }
-.m3d-draft-page [data-dim] { cursor: pointer; }
-.m3d-draft-page [data-dim]:hover { filter: drop-shadow(0 0 1px #8b5cf6); }
-.m3d-draft-page.picking svg, .m3d-draft-page.picking [data-dim] { cursor: crosshair; }
+.m3d-draft-body { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.m3d-draft-page { position: relative; }
+.m3d-draft-page .m3d-progress.over { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); }
+.m3d-draft-page [data-item], .m3d-draft-page [data-view], .m3d-draft-page [data-block] { cursor: pointer; }
+.m3d-draft-page [data-item] path { pointer-events: stroke; }
+.m3d-draft-page [data-item]:hover, .m3d-draft-page [data-item].chosen { stroke: #7c3aed; }
+.m3d-draft-page [data-item] path[stroke="transparent"] { stroke: transparent; }
+.m3d-draft-page [data-item]:hover text, .m3d-draft-page [data-item].chosen text, .m3d-draft-page [data-item]:hover polygon, .m3d-draft-page [data-item].chosen polygon { fill: #7c3aed; }
+.m3d-draft-page [data-item].lost { stroke: #dc2626; }
+.m3d-draft-page [data-item].lost text { fill: #dc2626; }
+.m3d-draft-page [data-view].chosen > rect { stroke: #7c3aed; stroke-width: 0.4; stroke-dasharray: 2 1.5; }
+.m3d-draft-page.picking svg, .m3d-draft-page.picking [data-item], .m3d-draft-page.picking [data-view] { cursor: crosshair; }
+.m3d-draft-edit { width: 250px; flex-shrink: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); }
+.m3d-draft-edit[hidden] { display: none; }
+.m3d-draft-edit h4 { margin: 4px 0 0; font-weight: 700; }
+.m3d-draft-edit p { margin: 0; opacity: 0.8; line-height: 1.4; }
+.m3d-draft-edit label { display: grid; grid-template-columns: 100px 1fr; align-items: center; gap: 6px; }
+.m3d-draft-edit label.check { grid-template-columns: auto 1fr; justify-items: start; }
+.m3d-draft-edit label.tall { grid-template-columns: 1fr; }
+.m3d-draft-edit .m3d-field { width: 100%; }
+@media (max-width: 720px) { .m3d-draft-body { flex-direction: column; } .m3d-draft-edit { width: 100%; max-height: 45%; } }
 .m3d-peer { position: absolute; z-index: 2; transform: translate(-50%, -130%); padding: 1px 8px; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; }
 .m3d-peer[hidden] { display: none; }
 .m3d-collab { position: absolute; z-index: 35; top: 44px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100% - 16px)); padding: 12px; border-radius: 12px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); color: var(--m3d-text); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
@@ -9438,6 +9456,17 @@ html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shad
 .m3d-toolpanel .m3d-row-name { max-width: 260px; }
 .m3d-toolpanel .m3d-bom input { width: 150px; }
 .m3d-toolpanel .m3d-bom input[data-field-name="code"] { width: 84px; }
+/* Escala de cores das análises, avanço dos cálculos e o número principal de uma janela */
+.m3d-legend { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px 0; min-width: 260px; }
+.m3d-legend i { grid-column: 1 / -1; height: 12px; border-radius: 4px; }
+.m3d-legend span:nth-of-type(2) { text-align: center; }
+.m3d-legend span:nth-of-type(3) { text-align: right; }
+.m3d-tool-progress { display: flex; flex-direction: column; gap: 4px; }
+.m3d-tool-progress[hidden] { display: none; }
+.m3d-tool-progress i { height: 6px; border-radius: 3px; overflow: hidden; background: var(--m3d-soft); }
+.m3d-tool-progress em { display: block; height: 100%; width: 0; background: #818cf8; transition: width 0.2s; }
+.m3d-big { font-size: 18px; }
+.m3d-tool-body td small { opacity: 0.7; }
 .m3d-picker-link { display: flex; align-items: center; gap: 6px; }
 .m3d-standard { display: flex; gap: 12px; align-items: center; }
 .m3d-standard > div { display: flex; flex-direction: column; gap: 6px; }

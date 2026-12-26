@@ -17,7 +17,7 @@ function dotTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-export function createHover({ scene, camera, canvas, parts, ray, render, busy }) {
+export function createHover({ scene, camera, canvas, parts, ray, render, busy, front = (list) => list[0] }) {
   const group = new THREE.Group();
   group.renderOrder = 10;
   const marks = new THREE.Group(); // o que já foi escolhido para um acabamento
@@ -52,7 +52,7 @@ export function createHover({ scene, camera, canvas, parts, ray, render, busy })
   const seen = (point) => {
     const distance = camera.position.distanceTo(point);
     ray.set(camera.position, point.clone().sub(camera.position).normalize());
-    const hit = ray.intersectObjects(visibleParts(), false)[0];
+    const hit = front(ray.intersectObjects(visibleParts(), false));
     return !hit || hit.distance > distance - Math.max(0.3, distance * 0.004);
   };
 
@@ -124,7 +124,7 @@ export function createHover({ scene, camera, canvas, parts, ray, render, busy })
     const r = canvas.getBoundingClientRect();
     const pointer = () => ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     pointer();
-    const hit = ray.intersectObjects(visibleParts(), false)[0];
+    const hit = front(ray.intersectObjects(visibleParts(), false));
 
     // Vértice e aresta mais perto do ponteiro; na borda da forma ele pode estar um pouco fora dela
     const corners = [], edges = [];
