@@ -39,16 +39,16 @@
     close();
   }
 
-  function show(id, x, y) {
+  // entry: [título, texto, dicas]
+  function show([title, text, tips], x, y) {
     close();
-    const [title, text, tips] = HELP[id];
     help = document.createElement("div");
     help.className = "pd-btn-help";
     help.dataset.tourUi = "";
     help.setAttribute("role", "dialog");
     help.setAttribute("aria-label", `Como usar: ${title}`);
-    help.innerHTML = `<header><b>${title}</b><button type="button" aria-label="Fechar">×</button></header>
-      <p>${text}</p><ul>${[...tips, MOVE].map((tip) => `<li>${tip}</li>`).join("")}</ul>`;
+    help.innerHTML = `<header><b>${escapeHtml(title)}</b><button type="button" aria-label="Fechar">×</button></header>
+      <p>${text}</p><ul>${tips.map((tip) => `<li>${tip}</li>`).join("")}</ul>`;
     document.body.appendChild(help);
     // Acima do ponteiro, como na Modelagem 3D; no topo da tela não cabe, então abaixo
     const above = y - help.offsetHeight - 14;
@@ -76,11 +76,13 @@
     const action = actionOf(e);
     if (!action || !HELP[action.dataset.headerActionId] || e.target.closest("#music-player-popover") || !enabled()) return;
     e.preventDefault();
-    show(action.dataset.headerActionId, e.clientX, e.clientY);
+    const [title, text, tips] = HELP[action.dataset.headerActionId];
+    show([title, text, [...tips, MOVE]], e.clientX, e.clientY);
   }, true);
 
   window.HeaderHelp = {
     enabled,
+    show, // também usada pela Lousa (js/board-editor/board-help.js)
     toggle() {
       localStorage.setItem(KEY, enabled() ? "0" : "1");
       close();

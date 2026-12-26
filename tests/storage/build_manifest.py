@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.13.4"  # versão do app; mude a cada release
+VERSION = "1.13.5"  # versão do app; mude a cada release
 
 
 def files(*patterns):
@@ -50,7 +50,7 @@ downloadable = [
             "localStorage": ["paperdash-board-*", "paperdash_custom_shapes_v1", "paperdash_saved_subflows_v1", "paperdash-radial-menu-config", "paperdash-programming-os"]},
            "todos os quadros da Lousa e as imagens guardadas (inclusive as usadas na Modelagem 3D e nos estudos)",
            boot=["./js/board-editor.js"] + ["./js/board-editor/board-%s.js" % n for n in
-                 "cpp-defs cpp-render cpp-eval cpp-runner cpp-menus cpp-vector cpp-loop-blocks cpp-math cpp-ternary cpp-map cpp-set cpp-adapter custom-shapes cad radial-menu radial-editor arrows rotate elements colors text-styles files resize-guides pens chalk sounds clipboard model3d".split()] + ["./js/collab.js"]),
+                 "cpp-defs cpp-render cpp-eval cpp-runner cpp-menus cpp-vector cpp-loop-blocks cpp-math cpp-ternary cpp-map cpp-set cpp-adapter custom-shapes cad radial-menu radial-editor arrows rotate elements colors text-styles files resize-guides pens chalk sounds clipboard model3d help".split()] + ["./js/collab.js"]),
     module("kanban", files("js/kanban-board.js"),
            {"idb": [{"db": PDB, "stores": ["kanbans"]}], "localStorage": ["paperdash-kanban-*"]},
            "todos os quadros e cartões", boot=["./js/kanban-board.js"], light=True),

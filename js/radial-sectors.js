@@ -326,6 +326,7 @@
         ["A", "Seta"],
         ["P", "Desenho livre"],
         ["Shift (segurar)", "Selecionar, até soltar a tecla"],
+        ["Shift · Ctrl · Alt no menu circular", "Trocar a opção do ícone sob o mouse; de novo, volta (ex.: Selecionar e Mover tela)"],
       ]],
       ["Navegação", [
         ["Espaço+arrastar", "Mover a lousa"],

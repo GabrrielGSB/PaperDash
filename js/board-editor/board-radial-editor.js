@@ -90,6 +90,140 @@
       return { winW: clampedW, winH: clampedH, sidebarW: clampedSide };
     },
 
+    // =========================================================================
+    // QUATRO OPÇÕES POR ESPAÇO: a principal e uma para Shift, Ctrl e Alt
+    // Só nos menus cujo adapter traz `slotKeys` ({ shift: "Shift", ... }).
+    // sections[id].variants = { id da principal: { shift: id, ctrl: id, alt: id } }
+    // =========================================================================
+
+    // Tecla cujo espaço está à mostra naquele ícone (ou nada, se é a opção principal)
+    _layerOf(baseId) { return this._state?.layers[this._state.activeSection]?.[baseId] || null; },
+
+    _setLayer(baseId, key) {
+      const layers = (this._state.layers[this._state.activeSection] ||= {});
+      if (key) layers[baseId] = key;
+      else delete layers[baseId];
+    },
+
+    // O id à mostra na posição: a principal, a opção da tecla ou nada (espaço vazio)
+    _shownId(sec, idx) {
+      const base = sec.items[idx], key = this._layerOf(base);
+      return key ? this._variantId(sec, base, key) : base;
+    },
+
+    // Uma opção que não existe mais conta como espaço vazio
+    _variantId(sec, base, key) {
+      const id = sec.variants?.[base]?.[key];
+      return id && this._getCatalogMap().has(id) ? id : null;
+    },
+
+    _deleteVariant(sec, itemId) {
+      for (const [base, slot] of Object.entries(sec.variants || {})) {
+        for (const key of Object.keys(slot)) if (slot[key] === itemId) delete slot[key];
+        if (!Object.keys(slot).length) delete sec.variants[base];
+      }
+    },
+
+    // Tira um ícone da seção. Se era a opção principal de um espaço com outras, a primeira delas assume o lugar
+    _takeOut(sec, itemId) {
+      this._deleteVariant(sec, itemId);
+      const idx = sec.items.indexOf(itemId);
+      if (idx < 0) return;
+      const slot = sec.variants?.[itemId];
+      const key = slot && Object.keys(this._adapter.slotKeys || {}).find((k) => this._variantId(sec, itemId, k));
+      if (!key) {
+        sec.items.splice(idx, 1);
+      } else {
+        const heir = slot[key];
+        delete slot[key];
+        sec.items[idx] = heir;
+        if (Object.keys(slot).length) sec.variants[heir] = slot;
+      }
+      if (slot) delete sec.variants[itemId];
+      this._setLayer(itemId, null);
+    },
+
+    _putVariant({ base, key }, itemId) {
+      const sec = this._draft.sections[this._state.activeSection];
+      if (itemId === base) {
+        if (typeof showToast === "function") showToast("Esse ícone já é a opção principal deste espaço.", "info");
+        return;
+      }
+      this._takeOut(sec, itemId);
+      ((sec.variants ||= {})[base] ||= {})[key] = itemId;
+    },
+
+    // Espaço de tecla aberto sob o ponteiro: soltar ali preenche em vez de abrir mais um setor
+    _variantAt(clientX, clientY, itemId) {
+      const ringEl = document.getElementById("board-radial-editor-ring");
+      const sec = this._draft?.sections?.[this._state?.activeSection];
+      if (!ringEl || !sec || !this._adapter?.slotKeys) return null;
+      const r = ringEl.getBoundingClientRect();
+      const dx = clientX - (r.left + r.width / 2), dy = clientY - (r.top + r.height / 2);
+      const dist = Math.hypot(dx, dy);
+      if (dist < 40 || dist > r.width / 2 + 34) return null;
+      const bases = sec.items.slice(0, sec.maxItems).filter((id) => id !== itemId); // o arrastado sai do anel
+      if (!bases.length) return null;
+      const step = (Math.PI * 2) / bases.length;
+      const fromTop = (Math.atan2(dy, dx) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
+      const base = bases[Math.floor((fromTop + step / 2) / step) % bases.length], key = this._layerOf(base);
+      return key ? { base, key } : null;
+    },
+
+    // Durante o arrasto: ou o espaço da tecla acende, ou o anel abre o lugar do ícone
+    _showDrop(live, ev, itemId, inserting) {
+      const variant = this._variantAt(ev.clientX, ev.clientY, itemId);
+      live.show(variant ? null : this._computeDropInfo(ev.clientX, ev.clientY, inserting));
+      document.querySelectorAll("#board-radial-editor-ring [data-ed-base]").forEach((b) =>
+        b.classList.toggle("is-variant-target", !!variant && b.dataset.edBase === variant.base));
+    },
+
+    toggleLayer(idx, key) {
+      document.getElementById("board-radial-editor-item-ctx")?.remove();
+      const base = this._draft?.sections?.[this._state?.activeSection]?.items[idx];
+      if (!base || !this._adapter.slotKeys?.[key]) return;
+      this._setLayer(base, this._layerOf(base) === key ? null : key);
+      this._state.flip = base;
+      this.render();
+      this._state.flip = null;
+      const button = document.querySelector(`#board-radial-editor-ring [data-ed-ring-idx="${idx}"]`);
+      if (button) button.dataset.hovered = "true"; // o mouse continua ali, mas o ícone é outro
+    },
+
+    _bindSlotKeys() {
+      const KEYS = { Shift: "shift", Control: "ctrl", Alt: "alt" };
+      const move = (e) => { this._pointer = { clientX: e.clientX, clientY: e.clientY }; };
+      const down = (e) => {
+        const key = KEYS[e.key];
+        if (!key || this._capture || this._dragging || !this._pointer || e.target.closest?.("input, select")) return;
+        const idx = this._ringIndexAt({ ...this._pointer, target: document.elementFromPoint(this._pointer.clientX, this._pointer.clientY) || document.body });
+        if (idx < 0) return;
+        e.preventDefault(); // o Alt sozinho levaria o foco para o menu do navegador
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.toggleLayer(idx, key);
+      };
+      const up = (e) => { if (e.key === "Alt") e.preventDefault(); };
+      window.addEventListener("pointermove", move, true);
+      window.addEventListener("keydown", down, true);
+      window.addEventListener("keyup", up, true);
+      this._unbindSlotKeys = () => {
+        window.removeEventListener("pointermove", move, true);
+        window.removeEventListener("keydown", down, true);
+        window.removeEventListener("keyup", up, true);
+        this._unbindSlotKeys = this._pointer = null;
+      };
+    },
+
+    _slotHint() {
+      const keys = this._adapter?.slotKeys, sec = this._draft?.sections?.[this._state?.activeSection];
+      if (!keys || !sec) return "";
+      const catalog = this._getCatalogMap();
+      const open = Object.entries(this._state.layers[this._state.activeSection] || {}).filter(([base]) => sec.items.includes(base)).pop();
+      if (!open) return "Com o mouse num ícone, aperte Shift, Ctrl ou Alt para abrir outro espaço no mesmo lugar.";
+      const [base, key] = open, name = (catalog.get(base)?.label || base).split(/ [•(]|: /)[0];
+      return `${keys[key]} em "${name}": arraste um ícone para este espaço. ${keys[key]} de novo volta ao original.`;
+    },
+
     open(adapter) {
       if (!adapter || typeof adapter.loadConfig !== "function" || typeof adapter.saveConfig !== "function") return;
       this.close(true);
@@ -103,11 +237,14 @@
         const items = Array.isArray(savedSec?.items)
           ? [...savedSec.items]
           : defItems.map(it => it.id);
+        const variants = JSON.parse(JSON.stringify((Array.isArray(savedSec?.items) ? savedSec.variants : adapter.getDefaultVariants?.(sec.id)) || {}));
         const defMax = Math.max(12, defItems.length);
         const maxItems = Number.isFinite(Number(savedSec?.maxItems)) && Number(savedSec.maxItems) >= 3
           ? Math.min(16, Math.max(3, Math.round(Number(savedSec.maxItems))))
           : Math.min(16, defMax);
-        const entry = { items, maxItems };
+        const inside = new Set(Object.values(variants).flatMap((slot) => Object.values(slot)));
+        const entry = { items: Array.isArray(savedSec?.items) ? items : items.filter((id) => !inside.has(id)), maxItems };
+        if (adapter.slotKeys) entry.variants = variants;
         if (savedSec && Object.prototype.hasOwnProperty.call(savedSec, "nextSectionId")) {
           entry.nextSectionId = savedSec.nextSectionId || null;
         }
@@ -124,7 +261,8 @@
             prevSectionId: savedSec.prevSectionId || "main",
             nextSectionId: savedSec.nextSectionId || null,
             label: savedSec.label || secId,
-            isCustomSubmenu: true
+            isCustomSubmenu: true,
+            ...(adapter.slotKeys ? { variants: JSON.parse(JSON.stringify(savedSec.variants || {})) } : {})
           };
         }
       }
@@ -144,6 +282,7 @@
       this._state = {
         activeSection: this._getEditablePages()[0]?.id || "main",
         sectionStack: [],
+        layers: {}, // por seção: ícone → tecla cujo espaço está à mostra
         openParentId: null,
         animateSubmenu: false,
         cfgOpen: false,
@@ -159,6 +298,7 @@
       backdrop.innerHTML = `<div id="board-radial-editor-win" class="radial-ed-win" role="dialog" aria-modal="true" aria-label="${esc(ariaLabel)}"></div>`;
       document.body.appendChild(backdrop);
 
+      if (adapter.slotKeys) this._bindSlotKeys();
       this.render();
       if (adapter.origin) this._animateWindow(backdrop, adapter.origin, false);
     },
@@ -182,6 +322,8 @@
     close(silent) {
       PDSelect.close();
       this._stopCapture();
+      this._unbindSlotKeys?.();
+      this._dragging = false;
       document.getElementById("board-radial-editor-item-ctx")?.remove();
       document.getElementById("board-radial-editor-ghost")?.remove();
       const backdrop = document.getElementById("board-radial-editor-backdrop");
@@ -232,6 +374,7 @@
               if (filtered.length !== otherSec.items.length) {
                 otherSec.items = filtered;
               }
+              this._deleteVariant(otherSec, pageToken);
             }
           }
           sec.nextSectionId = null;
@@ -250,6 +393,7 @@
       for (const sec of Object.values(sections)) {
         if (sec.unknown?.length) sec.items = [...sec.items, ...sec.unknown];
         delete sec.unknown;
+        for (const base of Object.keys(sec.variants || {})) if (!sec.items.includes(base)) delete sec.variants[base];
       }
 
       const adapter = this._adapter;
@@ -351,7 +495,13 @@
       const defaultMap = new Map(defaults.map(it => [it.id, it]));
 
       const visibleIds = secDraft.items.slice(0, secDraft.maxItems);
-      const items = visibleIds.map(id => defaultMap.get(id) || catalog.get(id)).filter(Boolean);
+      const find = (id) => defaultMap.get(id) || catalog.get(id);
+      const keyNames = this._adapter?.slotKeys;
+      // Num espaço de tecla à mostra, o ícone é o da opção dele, ou um + se ainda está vazio
+      const items = visibleIds.filter(find).map((base) => {
+        const key = this._layerOf(base), id = key ? this._variantId(secDraft, base, key) : base;
+        return { ...(id ? find(id) : { id: "", label: `Espaço vazio do ${keyNames[key]}`, icon: '<path stroke-linecap="round" d="M12 6v12M6 12h12"/>' }), base, key };
+      });
       const radius = 78;
       const hoverShift = 8;
       const step = (Math.PI * 2) / Math.max(1, items.length);
@@ -367,13 +517,16 @@
           <button type="button"
             data-ed-ring-idx="${idx}"
             data-ed-ring-id="${esc(it.id)}"
+            data-ed-base="${esc(it.base)}"
             data-swatch="${it.swatch ? "true" : "false"}"
             data-active="${it.active ? "true" : "false"}"
-            title="${esc(it.label)} (${it.id.startsWith("page:") ? "clique: abrir submenu • " : ""}arraste para mover • botão direito: ocultar ou criar atalho)${this._draft.shortcuts[it.id] ? ` • atalho: ${esc(this._draft.shortcuts[it.id])}` : ""}"
+            title="${esc(it.label)} (${!it.id ? "arraste um ícone para cá" : `${it.id.startsWith("page:") ? "clique: abrir submenu • " : ""}arraste para mover • botão direito: ocultar ou criar atalho`}${keyNames ? ` • ${it.key ? `${keyNames[it.key]}: voltar ao original` : "Shift, Ctrl ou Alt: outros espaços"}` : ""})${this._draft.shortcuts[it.id] ? ` • atalho: ${esc(this._draft.shortcuts[it.id])}` : ""}"
             aria-label="${esc(it.label)}"
             style="--rx:${rx}px; --ry:${ry}px; --rx-hover:${rxh}px; --ry-hover:${ryh}px;"
-            class="pdf-radial-item radial-ed-ring-item">
+            class="pdf-radial-item radial-ed-ring-item${it.id ? "" : " is-empty-slot"}${st.flip === it.base ? " is-flipping" : ""}">
             ${this._renderItemInner(it)}
+            ${it.key ? `<span class="radial-slot-key">${keyNames[it.key]}</span>` : keyNames && Object.keys(keyNames).some((k) => this._variantId(secDraft, it.base, k))
+              ? `<span class="radial-slot-dots" aria-hidden="true">${Object.keys(keyNames).filter((k) => this._variantId(secDraft, it.base, k)).map(() => "<i></i>").join("")}</span>` : ""}
           </button>
         `;
       }).join("");
@@ -519,6 +672,7 @@
                 ${this._buildRingHTML()}
               </div>
             </div>
+            ${this._adapter?.slotKeys ? `<p class="radial-ed-hint" role="status">${esc(this._slotHint())}</p>` : ""}
 
             <button type="button"
               onclick="RadialMenuEditor.save()"
@@ -584,8 +738,17 @@
         target = this._draft.sections[targetId];
       }
       if (!target) return this.render();
+      const slot = sec.items.includes(itemId) ? sec.variants?.[itemId] : null;
+      if (slot) {
+        // O espaço vai inteiro, com as opções das teclas que o outro menu ainda não tem
+        const there = new Set([...target.items, ...Object.values(target.variants || {}).flatMap((s) => Object.values(s)), `page:${targetId}`]);
+        const moved = Object.fromEntries(Object.entries(slot).filter(([, id]) => !there.has(id)));
+        if (!target.items.includes(itemId) && Object.keys(moved).length) (target.variants ||= {})[itemId] = moved;
+        delete sec.variants[itemId];
+      }
+      this._deleteVariant(target, itemId);
       if (!target.items.includes(itemId)) target.items.push(itemId);
-      sec.items = sec.items.filter((id) => id !== itemId);
+      this._takeOut(sec, itemId);
       this.render();
       const label = this._getEditablePages().find((p) => p.id === targetId)?.label || target.label || targetId;
       if (typeof showToast === "function") showToast(`Ícone movido para ${label}.`, "success");
@@ -934,7 +1097,7 @@
 
       const onMove = (ev) => {
         if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
-          dragging = true;
+          dragging = this._dragging = true;
           ghost = this._spawnGhost(itemObj, ev.clientX, ev.clientY, 0.25);
           live = this._startLive(itemObj);
         }
@@ -945,7 +1108,7 @@
           const pulled = Math.min(1, Math.hypot(ev.clientX - startX, ev.clientY - startY) / 130);
           ghost.style.transform = `scale(${(0.25 + 0.75 * pulled).toFixed(3)})`;
         }
-        live.show(this._computeDropInfo(ev.clientX, ev.clientY, inserting()));
+        this._showDrop(live, ev, itemId, inserting());
         this._markHub(ev.clientX, ev.clientY);
       };
 
@@ -953,6 +1116,7 @@
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
+        this._dragging = false;
         live?.stop();
         if (ghost) ghost.style.transform = "";
 
@@ -965,6 +1129,12 @@
 
         const hub = ev.type === "pointerup" && this._hubAt(ev.clientX, ev.clientY);
         if (hub) return this._moveToHub(hub.dataset.edHub, itemId, ghost);
+        const variant = ev.type === "pointerup" && this._variantAt(ev.clientX, ev.clientY, itemId);
+        if (variant) {
+          this._putVariant(variant, itemId);
+          this.render();
+          return this._landGhost(ghost, itemId);
+        }
         const drop = ev.type === "pointerup" && this._computeDropInfo(ev.clientX, ev.clientY, inserting());
         // Soltou fora: o anel volta como era
         if (drop) this._dropSidebarItemIntoRing(itemId, drop);
@@ -982,6 +1152,7 @@
       const sec = this._draft?.sections?.[st?.activeSection];
       if (!st || !sec) return;
 
+      this._deleteVariant(sec, itemId); // vira um espaço próprio
       const existingIdx = sec.items.indexOf(itemId);
       if (existingIdx >= 0) {
         sec.items.splice(existingIdx, 1);
@@ -999,7 +1170,13 @@
       }
 
       if (drop.hoverIdx >= 0 && drop.hoverIdx < sec.items.length) {
+        const old = sec.items[drop.hoverIdx];
         sec.items[drop.hoverIdx] = itemId;
+        // As opções das teclas são do espaço: ficam com quem entrou nele
+        if (sec.variants?.[old]) {
+          sec.variants[itemId] = sec.variants[old];
+          delete sec.variants[old];
+        }
         this.render();
         return;
       }
@@ -1055,7 +1232,9 @@
       const sec = this._draft?.sections?.[st?.activeSection];
       if (!st || !sec || fromIdx < 0 || fromIdx >= sec.items.length) return;
 
-      const itemId = sec.items[fromIdx];
+      const base = sec.items[fromIdx], layer = this._layerOf(base);
+      const itemId = this._shownId(sec, fromIdx);
+      if (!itemId) return; // espaço vazio de uma tecla
       const catalog = this._getCatalogMap();
       const defaults = new Map(this._getDefaultPageItems(st.activeSection).map(it => [it.id, it]));
       const itemObj = defaults.get(itemId) || catalog.get(itemId);
@@ -1069,14 +1248,19 @@
 
       const onMove = (ev) => {
         if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 5) {
-          dragging = true;
+          dragging = this._dragging = true;
+          if (layer) {
+            // A opção de uma tecla sai do espaço, que volta a mostrar a principal
+            this._setLayer(base, null);
+            this.render();
+          }
           ghost = this._spawnGhost(itemObj, ev.clientX, ev.clientY);
           live = this._startLive(itemObj);
         }
         if (!dragging) return;
         if (ghost) this._moveGhost(ghost, ev.clientX, ev.clientY);
         ghost?.classList.toggle("is-removing", this._farFromRing(ev.clientX, ev.clientY));
-        live.show(this._computeDropInfo(ev.clientX, ev.clientY));
+        this._showDrop(live, ev, itemId, !!layer);
         this._markHub(ev.clientX, ev.clientY);
       };
 
@@ -1084,6 +1268,7 @@
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
+        this._dragging = false;
         live?.stop();
 
         if (!dragging) {
@@ -1102,9 +1287,20 @@
           ghost?.removeAttribute("id");
           ghost?.classList.add("is-landed");
           setTimeout(() => ghost?.remove(), 200);
-          return this.hideItem(fromIdx);
+          return this._hide(itemId);
         }
-        const drop = ev.type === "pointerup" && this._computeDropInfo(ev.clientX, ev.clientY);
+        const variant = ev.type === "pointerup" && this._variantAt(ev.clientX, ev.clientY, itemId);
+        if (variant) {
+          this._putVariant(variant, itemId);
+          this.render();
+          return this._landGhost(ghost, itemId);
+        }
+        const drop = ev.type === "pointerup" && this._computeDropInfo(ev.clientX, ev.clientY, !!layer);
+        if (layer) {
+          if (drop) this._dropSidebarItemIntoRing(itemId, drop);
+          else this.render();
+          return this._landGhost(ghost, itemId);
+        }
         const toIdx = drop ? Math.min(sec.items.length - 1, drop.targetSlot) : -1;
         if (toIdx >= 0 && toIdx !== fromIdx) {
           const [moved] = sec.items.splice(fromIdx, 1);
@@ -1132,13 +1328,18 @@
       menu.id = "board-radial-editor-item-ctx";
       menu.setAttribute("onpointerdown", "event.stopPropagation()");
       const left = Math.max(8, Math.min(window.innerWidth - 160, Math.round(e.clientX)));
-      const top = Math.max(8, Math.min(window.innerHeight - 130, Math.round(e.clientY)));
-      const itemId = sec.items[idx];
+      const top = Math.max(8, Math.min(window.innerHeight - (this._adapter.slotKeys ? 240 : 130), Math.round(e.clientY)));
+      const itemId = this._shownId(sec, idx), layer = this._layerOf(sec.items[idx]);
       const shortcut = this._draft.shortcuts[itemId];
       menu.style.left = `${left}px`;
       menu.style.top = `${top}px`;
       menu.className = "radial-ed-ctx-menu";
-      menu.innerHTML = `
+      const slotButtons = Object.entries(this._adapter.slotKeys || {}).map(([key, name]) => {
+        const inside = this._variantId(sec, sec.items[idx], key);
+        const text = key === layer ? "Voltar ao original" : `${name}: ${inside ? this._getCatalogMap().get(inside).label.split(/ [•(]|: /)[0] : "espaço vazio"}`;
+        return `<button type="button" onclick="RadialMenuEditor.toggleLayer(${idx}, '${key}')" class="radial-ed-ctx-btn"><kbd class="radial-slot-kbd">${name}</kbd><span>${esc(text.replace(`${name}: `, ""))}</span></button>`;
+      }).join("");
+      menu.innerHTML = !itemId ? slotButtons : `
         <button type="button" onclick="RadialMenuEditor.hideItem(${idx})" class="radial-ed-ctx-btn">
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M3 3l18 18"/>
@@ -1153,6 +1354,7 @@
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
           <span>Remover atalho</span>
         </button>` : ""}
+        ${slotButtons}
       `;
       document.body.appendChild(menu);
 
@@ -1171,16 +1373,22 @@
       const st = this._state;
       const sec = this._draft?.sections?.[st?.activeSection];
       if (!st || !sec || idx < 0 || idx >= sec.items.length) return;
-      const [itemId] = sec.items.splice(idx, 1);
+      const itemId = this._shownId(sec, idx);
+      if (itemId) this._hide(itemId);
+    },
+
+    _hide(itemId) {
+      this._takeOut(this._draft.sections[this._state.activeSection], itemId);
       // Item que saiu de todos os menus não fica com atalho escondido
-      if (!Object.values(this._draft.sections).some((s) => s.items.includes(itemId))) delete this._draft.shortcuts[itemId];
+      const inside = (s) => s.items.includes(itemId) || Object.values(s.variants || {}).some((slot) => Object.values(slot).includes(itemId));
+      if (!Object.values(this._draft.sections).some(inside)) delete this._draft.shortcuts[itemId];
       this.render();
     },
 
     // O menu do item passa a esperar a combinação; Esc ou um clique fora desiste
     captureShortcut(idx) {
       const menu = document.getElementById("board-radial-editor-item-ctx");
-      const itemId = this._draft?.sections?.[this._state?.activeSection]?.items[idx];
+      const sec = this._draft?.sections?.[this._state?.activeSection], itemId = sec && this._shownId(sec, idx);
       if (!menu || !itemId) return;
       this._stopCapture();
       menu.innerHTML = `<div class="radial-ed-capture" role="status"><b>Pressione o atalho</b><span>Ex.: H, Shift+H, Ctrl+H · Esc cancela</span></div>`;
@@ -1215,7 +1423,7 @@
 
     removeShortcut(idx) {
       document.getElementById("board-radial-editor-item-ctx")?.remove();
-      const itemId = this._draft?.sections?.[this._state?.activeSection]?.items[idx];
+      const sec = this._draft?.sections?.[this._state?.activeSection], itemId = sec && this._shownId(sec, idx);
       if (!itemId) return;
       delete this._draft.shortcuts[itemId];
       this.render();
@@ -1257,6 +1465,8 @@ Object.assign(BoardEditor, {
     window.RadialMenuEditor.open({
       ...from, // { origin, onClosed }: de onde a janela surge e o que fazer quando ela volta
       editablePages: this.RADIAL_EDITABLE_PAGES,
+      slotKeys: this.SLOT_KEYS,
+      getDefaultVariants: (sectionId) => this.DEFAULT_SLOT_VARIANTS[sectionId],
       loadConfig: () => this.loadRadialMenuConfig(),
       saveConfig: (cfg) => this.saveRadialMenuConfig(cfg),
       getDefaultPageItems: (sectionId) => this.getDefaultRadialPageItems(sectionId),

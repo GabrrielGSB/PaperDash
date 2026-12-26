@@ -9985,6 +9985,22 @@ html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gd
   filter: drop-shadow(0 0 8px rgba(225, 29, 72, 0.7)); outline: none; transform: none;
 }
 html.dark :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, #board-settings-popover, #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):not(:hover, :focus-visible), html.dark .radial-ed-close-btn:not(:hover, :focus-visible) { color: #94a3b8; }
+/* Menu circular da Lousa: até 4 opções no mesmo espaço (Shift, Ctrl e Alt). Um ponto por tecla ocupada */
+.radial-slot-dots { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; gap: 3px; pointer-events: none; }
+.radial-slot-dots i { box-sizing: border-box; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.55; }
+.radial-slot-dots i.is-on { opacity: 1; background: #a78bfa; box-shadow: 0 0 4px #a78bfa; }
+.radial-slot-dots i.is-active { opacity: 1; background: #6366f1; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+.is-flipping > * { animation: radial-slot-flip 0.22s ease-out; }
+@keyframes radial-slot-flip { from { opacity: 0; scale: 0.4; } }
+/* No editor: a tecla do espaço à mostra e o contorno do que está vazio ou vai receber o ícone */
+.radial-slot-key { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); padding: 1px 5px; border-radius: 999px; background: #4f46e5; color: #fff; font-size: 8.5px; font-weight: 700; line-height: 1.3; pointer-events: none; }
+.radial-ed-ring-item.is-empty-slot { border: 2px dashed rgba(99, 102, 241, 0.75); }
+.radial-ed-ring-box .radial-ed-ring-item.is-variant-target { border: 2px solid #6366f1; background: rgba(99, 102, 241, 0.35); }
+.radial-slot-kbd { min-width: 30px; padding: 1px 4px; border-radius: 5px; background: rgba(99, 102, 241, 0.18); font: 700 9.5px/1.4 inherit; font-family: inherit; text-align: center; }
+.radial-ed-hint { position: absolute; left: 16px; right: 64px; bottom: 10px; z-index: 6; margin: 0; font-size: 11px; line-height: 1.35; color: #475569; pointer-events: none; }
+html.dark .radial-ed-hint { color: #cbd5e1; }
+@media (prefers-reduced-motion: reduce) { .is-flipping > * { animation: none; } }
+
 /* Configurações gerais: vidro e aspecto 3D, como as Configurações da Lousa. O vidro fica no ::before: na própria janela, o
    desfoque prenderia dentro dela as listas que abrem por cima */
 #app-settings-modal { background: rgba(15, 23, 42, 0.3); }
@@ -10017,3 +10033,13 @@ html.dark #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slat
 html #app-settings-modal .pd-sec > summary.text-slate-400 { color: inherit; }
 html #app-settings-modal .pd-sec > summary.text-slate-400:is(:hover, :focus-visible) { color: #fff; }
 
+/* Tela cheia da Lousa: os outros botões se apagam e o de sair desliza até o lugar do de configurações */
+#board-viewport #board-fullscreen-btn { z-index: 1; transition: translate 0.4s cubic-bezier(0.22, 1, 0.36, 1), scale 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease; }
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) {
+  transition: opacity 0.25s ease, scale 0.25s ease, visibility 0s, transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease;
+}
+.is-board-fullscreen #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) {
+  opacity: 0; scale: 0.5; visibility: hidden; pointer-events: none;
+  transition: opacity 0.25s ease, scale 0.25s ease, visibility 0s 0.25s;
+}
+@media (prefers-reduced-motion: reduce) { #board-viewport #board-fullscreen-btn, #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) { transition: none !important; } }

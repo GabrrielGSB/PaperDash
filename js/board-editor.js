@@ -276,6 +276,7 @@ const BoardEditor = {
       this.zoomLocked = !!parsed.zoomLocked;
       this.snapEnabled = !!parsed.snapEnabled;
       this.helpButtonEnabled = parsed.helpButtonEnabled !== false;
+      this.rightHelp = parsed.rightHelp !== false;
       this.writingSounds = parsed.writingSounds !== false;
       this.elementBorder = parsed.elementBorder !== false;
       this.elementEffect3d = !!parsed.elementEffect3d;
@@ -304,6 +305,7 @@ const BoardEditor = {
         zoomLocked: this.zoomLocked,
         snapEnabled: this.snapEnabled,
         helpButtonEnabled: this.helpButtonEnabled,
+        rightHelp: this.rightHelp,
         writingSounds: this.writingSounds,
         elementBorder: this.elementBorder,
         elementEffect3d: this.elementEffect3d,
@@ -322,6 +324,9 @@ const BoardEditor = {
 
   // botão "?" de atalhos no canto da Lousa (pode ser desligado nas configurações)
   helpButtonEnabled: true,
+
+  // tutorial dos botões e do menu circular pelo botão direito (js/board-editor/board-help.js)
+  rightHelp: true,
 
   toggleHelpButton() {
     this.helpButtonEnabled = !this.helpButtonEnabled;
@@ -1284,6 +1289,7 @@ const BoardEditor = {
     `;
 
     window.BoardFiles?.mount(document.getElementById("board-shell"));
+    this.placeFullscreenButton();
     this.renderNodesAndSvg();
     this.applyViewportTransform();
     this.updateToolbarUI();
@@ -1682,11 +1688,26 @@ const BoardEditor = {
       : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`;
   },
 
+  // Na tela cheia os outros botões somem e este desliza até o lugar do de configurações (a animação é do CSS)
+  placeFullscreenButton() {
+    const btn = document.getElementById("board-fullscreen-btn"), gear = document.getElementById("board-settings-fab");
+    if (!btn || !gear) return;
+    const middle = el => [el.offsetLeft + el.offsetWidth / 2, el.offsetTop + el.offsetHeight / 2];
+    const [x1, y1] = middle(btn), [x2, y2] = middle(gear);
+    btn.style.translate = this.boardFullscreen ? `${x2 - x1}px ${y2 - y1}px` : "";
+    btn.style.scale = this.boardFullscreen ? String(gear.offsetWidth / (btn.offsetWidth || 1)) : "";
+  },
+
   toggleBoardFullscreen(forceState) {
     this.boardFullscreen = typeof forceState === "boolean" ? forceState : !this.boardFullscreen;
     const shell = document.getElementById("board-shell");
     const btn = document.getElementById("board-fullscreen-btn");
     if (shell) shell.classList.toggle("is-board-fullscreen", this.boardFullscreen);
+    if (this.boardFullscreen) {
+      this.closeSettingsPopover();
+      window.ShortcutsHelp?.close();
+    }
+    this.placeFullscreenButton();
     if (btn) {
       btn.innerHTML = this.getFullscreenIconHtml();
       const lbl = this.boardFullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia da lousa";
@@ -2120,6 +2141,11 @@ const BoardEditor = {
         <button type="button" role="switch" aria-checked="${this.writingSounds}" onclick="BoardEditor.toggleWritingSounds()" class="opt-toggle">
           <b>Sons de escrita</b>
           <span>Liga ou desliga os sons da Lousa. Por enquanto, nenhum som está disponível.</span>
+        </button>
+
+        <button type="button" role="switch" aria-checked="${this.rightHelp}" onclick="BoardEditor.toggleRightHelp()" class="opt-toggle">
+          <b>Tutorial pelo botão direito</b>
+          <span>Botão direito num botão ou num ícone do menu circular explica para que ele serve.</span>
         </button>
 
         <button type="button" role="switch" aria-checked="${this.helpButtonEnabled}" onclick="BoardEditor.toggleHelpButton()" class="opt-toggle">

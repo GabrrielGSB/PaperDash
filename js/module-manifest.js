@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.13.4",
+ "version": "1.13.5",
  "core": {
   "assets": [
    "./",
@@ -157,6 +157,7 @@
     "./js/board-editor/board-custom-shapes.js",
     "./js/board-editor/board-elements.js",
     "./js/board-editor/board-files.js",
+    "./js/board-editor/board-help.js",
     "./js/board-editor/board-model3d.js",
     "./js/board-editor/board-pens.js",
     "./js/board-editor/board-radial-editor.js",
@@ -216,6 +217,7 @@
     "./js/board-editor/board-sounds.js",
     "./js/board-editor/board-clipboard.js",
     "./js/board-editor/board-model3d.js",
+    "./js/board-editor/board-help.js",
     "./js/collab.js"
    ]
   },
@@ -532,10 +534,10 @@
   "./": 124056,
   "./index.html": 124056,
   "./boas-vindas.html": 58194,
-  "./styles.css": 413796,
+  "./styles.css": 416753,
   "./manifest.webmanifest": 848,
   "./js/tutorial-data.js": 53069,
-  "./js/header-help.js": 4908,
+  "./js/header-help.js": 5060,
   "./js/tour-copy.js": 3665,
   "./js/tutorial-engine.js": 63681,
   "./js/tutorial-timeline.js": 91474,
@@ -544,7 +546,7 @@
   "./js/app.js": 228789,
   "./js/study-modules.js": 239182,
   "./js/typing-rise.js": 40053,
-  "./js/radial-sectors.js": 26253,
+  "./js/radial-sectors.js": 26393,
   "./js/model3d/collab3d.js": 17250,
   "./js/storage-manager.js": 46869,
   "./icons/icon-180.png": 3902,
@@ -596,7 +598,7 @@
   "./js/library-explorer.js": 23307,
   "./js/gdrive-sync.js": 41929,
   "./js/folder-sync.js": 19106,
-  "./js/board-editor.js": 248335,
+  "./js/board-editor.js": 249670,
   "./js/board-editor/board-arrows.js": 58637,
   "./js/board-editor/board-cad.js": 49665,
   "./js/board-editor/board-chalk.js": 17872,
@@ -617,10 +619,11 @@
   "./js/board-editor/board-custom-shapes.js": 82748,
   "./js/board-editor/board-elements.js": 6677,
   "./js/board-editor/board-files.js": 25207,
+  "./js/board-editor/board-help.js": 19649,
   "./js/board-editor/board-model3d.js": 10177,
   "./js/board-editor/board-pens.js": 8855,
-  "./js/board-editor/board-radial-editor.js": 58067,
-  "./js/board-editor/board-radial-menu.js": 73314,
+  "./js/board-editor/board-radial-editor.js": 69958,
+  "./js/board-editor/board-radial-menu.js": 78442,
   "./js/board-editor/board-resize-guides.js": 8488,
   "./js/board-editor/board-rotate.js": 15495,
   "./js/board-editor/board-sounds.js": 5384,

@@ -26,6 +26,7 @@ Object.assign(BoardEditor, {
       if (parsed && typeof parsed === "object" && parsed.sections && typeof parsed.sections === "object") {
         this._radialMenuConfigCache = parsed;
         this.moveStrokeColorToPens(parsed);
+        this.addSlotVariants(parsed);
         return this._radialMenuConfigCache;
       }
     } catch (_) { }
@@ -50,6 +51,26 @@ Object.assign(BoardEditor, {
     this.saveRadialMenuConfig(cfg);
   },
 
+  // Cada espaço do menu guarda até 4 opções: a principal e uma para cada tecla.
+  // sections[menu].variants = { id da principal: { shift: id, ctrl: id, alt: id } }
+  SLOT_KEYS: { shift: "Shift", ctrl: "Ctrl", alt: "Alt" },
+  DEFAULT_SLOT_VARIANTS: {
+    main: { "tool:select": { shift: "tool:pan" } },
+  },
+
+  // Menu arrumado antes de existirem as teclas: "Mover tela" passa para o Shift de "Selecionar".
+  // Tudo o que é salvo depois tem `variants`, e aí vale o que a pessoa montou
+  addSlotVariants(cfg) {
+    const main = cfg.sections.main;
+    if (!Array.isArray(main?.items) || main.variants) return;
+    main.variants = {};
+    if (main.items.includes("tool:select")) {
+      main.items = main.items.filter(id => id !== "tool:pan");
+      main.variants["tool:select"] = { shift: "tool:pan" };
+    }
+    this.saveRadialMenuConfig(cfg);
+  },
+
   saveRadialMenuConfig(cfg) {
     const clean = cfg && typeof cfg === "object" && cfg.sections ? cfg : { sections: {} };
     this._radialMenuConfigCache = JSON.parse(JSON.stringify(clean));
@@ -65,6 +86,7 @@ Object.assign(BoardEditor, {
     this.contextMenuPage = page;
     this.contextMenuHoverId = null;
     this.radialOpened = true;
+    this._radialLayers = {}; // ao abrir, todo espaço mostra a opção principal
 
     const size = 224;
     const half = size / 2;
@@ -544,6 +566,12 @@ Object.assign(BoardEditor, {
 
     const cfg = this.loadRadialMenuConfig();
     const sec = cfg.sections?.[page];
+    const custom = Array.isArray(sec?.items);
+    const variants = (custom ? sec.variants : this.DEFAULT_SLOT_VARIANTS[page]) || {};
+    if (!custom) {
+      const inside = new Set(Object.values(variants).flatMap(v => Object.values(v)));
+      raw = defaults.filter(it => !inside.has(it.id));
+    }
     if (sec && Array.isArray(sec.items)) {
       const defaultMap = new Map(defaults.map(it => [it.id, it]));
       const catalog = this.getRadialItemCatalogMap();
@@ -556,11 +584,59 @@ Object.assign(BoardEditor, {
       if (page === "draw") raw = [...raw, ...defaults.filter(it => !raw.includes(it) && !/^color:[a-z]/.test(it.id))];
     }
 
+    if (Object.keys(variants).length) {
+      let catalog = null;
+      const find = id => defaults.find(it => it.id === id) || (catalog ||= this.getRadialItemCatalogMap()).get(id);
+      raw = raw.map(base => {
+        const slot = {};
+        for (const key of Object.keys(this.SLOT_KEYS)) {
+          const it = variants[base.id]?.[key] && find(variants[base.id][key]);
+          if (it) slot[key] = it;
+        }
+        if (!Object.keys(slot).length) return base;
+        const layer = this._radialLayers?.[page]?.[base.id];
+        return { ...(slot[layer] || base), slot: { base, variants: slot, layer: slot[layer] ? layer : null } };
+      });
+    }
+
     const step = (Math.PI * 2) / Math.max(1, raw.length);
     return raw.map((it, idx) => ({
       ...it,
       angle: -Math.PI / 2 + idx * step
     }));
+  },
+
+  // Shift, Ctrl ou Alt sobre um espaço mostra a opção daquela tecla; a mesma tecla de novo volta para a principal.
+  // Devolve se o espaço tinha essa opção
+  toggleRadialLayer(key, itemId = this.contextMenuHoverId) {
+    const page = this.contextMenuPage || "main";
+    const slot = this.getRadialMenuItems().find(it => it.id === itemId)?.slot;
+    if (!slot?.variants[key]) return false;
+    const layers = ((this._radialLayers ||= {})[page] ||= {});
+    const back = slot.layer === key;
+    if (back) delete layers[slot.base.id];
+    else layers[slot.base.id] = key;
+    this.contextMenuHoverId = back ? slot.base.id : slot.variants[key].id;
+    this._radialFlip = this.contextMenuHoverId;
+    this.renderRadialMenu();
+    this._radialFlip = null;
+    this.updateRadialHoverUI(this.contextMenuHoverId);
+    return true;
+  },
+
+  // "Selecionar · Shift: Mover tela"
+  slotLabel(it) {
+    if (!it.slot) return it.label;
+    const name = item => item.label.split(/ [•(]|: /)[0];
+    const { base, variants, layer } = it.slot;
+    return [it.label, ...Object.entries(variants).map(([key, item]) => `${this.SLOT_KEYS[key]}: ${key === layer ? `voltar a ${name(base)}` : name(item)}`)].join(" · ");
+  },
+
+  // Um ponto por tecla ocupada; aceso, é a opção à mostra. Contornado, a ferramenta em uso está ali dentro
+  slotDotsHtml(it) {
+    if (!it.slot) return "";
+    const { variants, layer } = it.slot;
+    return `<span class="radial-slot-dots" aria-hidden="true">${Object.entries(variants).map(([key, item]) => `<i class="${key === layer ? "is-on" : item.active ? "is-active" : ""}"></i>`).join("")}</span>`;
   },
 
   updateRadialHoverUI(hoverId) {
@@ -594,7 +670,7 @@ Object.assign(BoardEditor, {
       }
     } else if (hoverId) {
       const item = this.getRadialMenuItems().find(it => it.id === hoverId);
-      if (item) label = item.label;
+      if (item) label = this.slotLabel(item);
     }
     cap.textContent = label;
     cap.setAttribute("data-visible", label ? "true" : "false");
@@ -1245,10 +1321,10 @@ Object.assign(BoardEditor, {
           ${it.id === "shape-fill-opacity" ? `onwheel="BoardEditor.onNodeFillOpacityWheel(event)"` : ""}
           onmouseenter="BoardEditor.updateRadialHoverUI('${it.id}')"
           onclick="event.stopPropagation(); ${it.dragShape ? "" : `BoardEditor.handleRadialItemClick('${it.id}')`}"
-          title="${escapeHtml(it.label)}" aria-label="${escapeHtml(it.label)}"
+          title="${escapeHtml(this.slotLabel(it))}" aria-label="${escapeHtml(this.slotLabel(it))}"
           style="--rx:${rx}px; --ry:${ry}px; --rx-hover:${rxh}px; --ry-hover:${ryh}px; ${it.dragShape ? "touch-action:none; cursor:grab;" : ""}"
-          class="pdf-radial-item">
-          ${inner}
+          class="pdf-radial-item${this._radialFlip === it.id ? " is-flipping" : ""}">
+          ${inner}${this.slotDotsHtml(it)}
         </button>
       `;
     }).join("");
@@ -1288,6 +1364,32 @@ Object.assign(BoardEditor, {
     `;
   }
 });
+
+// Com o mouse sobre um espaço do menu aberto, Shift, Ctrl e Alt trocam a opção dele
+window.addEventListener("keydown", (e) => {
+  const key = { Shift: "shift", Control: "ctrl", Alt: "alt" }[e.key];
+  if (!key || APP.activeTab !== "board" || !BoardEditor.radialOpened) return;
+  if (!e.repeat && !BoardEditor.toggleRadialLayer(key)) return;
+  e.preventDefault(); // o Alt sozinho levaria o foco para o menu do navegador
+}, true);
+window.addEventListener("keyup", (e) => {
+  if (e.key === "Alt" && APP.activeTab === "board" && BoardEditor.radialOpened) e.preventDefault();
+}, true);
+
+// Sem teclado: segurar o dedo no espaço passa para a opção seguinte
+document.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse") return;
+  const id = e.target.closest?.("#board-context-menu [data-item-id]")?.dataset.itemId;
+  const slot = id && BoardEditor.getRadialMenuItems().find(it => it.id === id)?.slot;
+  if (!slot) return;
+  clearTimeout(BoardEditor._radialSlotTimer);
+  BoardEditor._radialSlotTimer = setTimeout(() => {
+    const keys = Object.keys(slot.variants), next = keys[keys.indexOf(slot.layer) + 1];
+    BoardEditor._radialHoldUntil = Infinity; // o clique de quando o dedo solta não conta (board-colors.js)
+    BoardEditor.toggleRadialLayer(next || slot.layer, id);
+  }, 500);
+}, true);
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => clearTimeout(BoardEditor._radialSlotTimer), true);
 
 // Atalhos do menu circular na Lousa: o mesmo que escolher o ícone, com o elemento caindo onde o mouse está
 (window.RadialShortcutRunners ||= {}).board = {
