@@ -255,7 +255,7 @@
     // Redesenhar agora interromperia quem está digitando, arrastando, esboçando ou animando
     busy() {
       const S = studio();
-      return !!(this.pointerDown || S.extruding || S.revolving || S.sketch || S.tool || S.animation || S.renaming
+      return !!(this.pointerDown || S.extruding || S.revolving || S.operating || S.sketch || S.tool || S.animation || S.renaming
         || document.activeElement?.matches?.(".m3d input:not([type='checkbox']), .m3d textarea, .m3d select"));
     },
 

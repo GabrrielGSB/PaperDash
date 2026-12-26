@@ -122,7 +122,7 @@
     draft: null,
 
     async openDrawing() {
-      const features = this.model.features.filter((f) => this.isShown(f) && f.type !== "sketch" && !f.hole);
+      const features = this.model.features.filter((f) => this.isShown(f) && !this.isFlat(f) && !f.hole);
       if (!features.length) return showToast("Não há peças sólidas visíveis para desenhar.", "info");
       this.closeDrawing();
       const panel = document.createElement("div");

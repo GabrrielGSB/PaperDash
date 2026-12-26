@@ -2,13 +2,13 @@
 
 Referência: **Autodesk Fusion 360**, com alguns itens do FreeCAD. Situação em 25/12/2026.
 
-## Onde você está: 44%
+## Onde você está: 58%
 
-`█████████░░░░░░░░░░░` **44% feito** · 56% faltando
+`████████████░░░░░░░░` **58% feito** · 42% faltando
 
-`████████████░░░░░░░░` **60%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
+`████████████████░░░░` **78%** contando só o CAD principal (esboço, sólidos, montagem, desenho e inspeção)
 
-182 funções listadas: ✅ 72 feitas · 🟡 16 parciais · ⬜ 94 por fazer.
+183 funções listadas: ✅ 103 feitas · 🟡 7 parciais · ⬜ 73 por fazer.
 
 **Como a conta é feita:** ✅ vale 1, 🟡 vale meio e ⬜ vale zero; todos os itens têm o mesmo peso. A porcentagem mede **quantidade de funções, não esforço**: simulação, CAM ou eletrônica custam muito mais que um polígono no esboço.
 
@@ -20,9 +20,9 @@ A lista foi montada a partir do que conheço desses programas, agrupando variaç
 |---|---:|---:|---:|---:|
 | Esboço 2D | 24 | 0 | 0 | 100% |
 | Restrições e cotas do esboço | 19 | 0 | 0 | 100% |
-| Criação de sólidos | 1 | 4 | 9 | 21% |
-| Modificação de sólidos | 8 | 2 | 7 | 53% |
-| Geometria de construção e histórico | 0 | 3 | 5 | 19% |
+| Criação de sólidos | 15 | 0 | 0 | 100% |
+| Modificação de sólidos | 17 | 0 | 0 | 100% |
+| Geometria de construção e histórico | 8 | 0 | 0 | 100% |
 | Superfícies | 0 | 0 | 6 | 0% |
 | Formas livres (T-Spline) | 0 | 0 | 4 | 0% |
 | Malha | 1 | 1 | 5 | 21% |
@@ -108,26 +108,27 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Parâmetros nomeados e fórmulas | Botão flutuante fx no esboço ou nome=valor na caixa da cota; valem para o modelo todo e as peças são refeitas quando mudam |
 | ✅ | Indicação de esboço totalmente definido | O que não se mexe fica verde e o topo mostra os graus de liberdade; a posição é presa com Fixar no lugar |
 
-### Criação de sólidos — 21%
+### Criação de sólidos — 100%
 
 | | Função | Observação |
 |:-:|---|---|
 | ✅ | Caixa, cilindro, esfera, cone e toro |  |
-| 🟡 | Extrusão | Sem direção simétrica, dois lados, inclinação ou "até a face" |
-| 🟡 | Revolução | Só em torno dos eixos do esboço |
-| 🟡 | Furo | Peça furo e furo com rosca; sem rebaixo nem escareado |
-| 🟡 | Rosca | Só em furo; sem rosca externa nem tabela de normas |
-| ⬜ | Varredura (sweep) |  |
-| ⬜ | Loft |  |
-| ⬜ | Nervura (rib) |  |
-| ⬜ | Alma (web) |  |
-| ⬜ | Relevo (emboss) |  |
-| ⬜ | Mola e hélice (coil) |  |
-| ⬜ | Tubo (pipe) |  |
-| ⬜ | Engrossar superfície |  |
-| ⬜ | Preenchimento de contorno (boundary fill) |  |
+| ✅ | Extrusão | Um lado, simétrica (Shift sobre Extrudar), dois lados (Ctrl), inclinação e até o plano de uma face, sem vínculo com a peça (simétrica e dois lados ainda não testados no navegador) |
+| ✅ | Revolução | Eixos do espaço de trabalho, linha reta do desenho (inclusive inclinada) ou aresta reta de peça no plano dele |
+| ✅ | Furo | Peça furo, furo liso e com rosca; boca reta, com rebaixo ou escareada; diâmetro para rosquear ou passante |
+| ✅ | Rosca | Em furo e externa na ponta de um pino (Ctrl sobre Furo com rosca); tabela métrica, métrica fina, UNC e UNF |
+| ✅ | Vários furos de uma vez | Ctrl marca os pontos, em uma ou mais peças; peças diferentes calculam em paralelo (ainda não testado no navegador) |
+| ✅ | Varredura (sweep) | Esboço salvo → Outros sólidos; perfil num desenho e caminho em outro (aberto ou fechado); orientação perpendicular ou paralela |
+| ✅ | Loft | Entre dois ou mais desenhos, na ordem dos cliques; suave ou regrado; sem curvas-guia |
+| ✅ | Nervura (rib) | De uma linha aberta até a peça, no plano do desenho; espessura para os dois lados |
+| ✅ | Alma (web) | Uma ou várias linhas viram paredes que descem do plano até a peça |
+| ✅ | Relevo (emboss) | Saliência ou baixo-relevo, em face plana ou acompanhando a curva; o desenho é projetado, sem enrolar pelo comprimento do arco |
+| ✅ | Mola e hélice (coil) | Forma do menu principal: raio, passo, voltas, seção redonda, quadrada ou triangular, inclinação e sentido; sem espiral plana |
+| ✅ | Tubo (pipe) | Sobre as linhas de um desenho; diâmetro, parede (tubo oco) e seção |
+| ✅ | Engrossar superfície | Botão direito numa face: engrossa faces de uma peça como corpo novo ou aplicado nela |
+| ✅ | Preenchimento de contorno (boundary fill) | Várias peças selecionadas: escolhe os volumes fechados por elas e pelos planos XY, XZ e YZ |
 
-### Modificação de sólidos — 53%
+### Modificação de sólidos — 100%
 
 | | Função | Observação |
 |:-:|---|---|
@@ -139,28 +140,28 @@ Legenda: ✅ feito · 🟡 parcial · ⬜ falta
 | ✅ | Espelhar peça |  |
 | ✅ | Padrão linear e circular de peças |  |
 | ✅ | Alinhar peças e encostar em face |  |
-| 🟡 | Escala | Só uniforme |
-| 🟡 | Editar medidas depois de criar | Primitivas, esboços e acabamentos; não há referência entre passos |
-| ⬜ | Filete de raio variável e filete completo |  |
-| ⬜ | Empurrar e puxar face (press pull) |  |
-| ⬜ | Inclinação (draft) |  |
-| ⬜ | Deslocar, substituir e apagar face |  |
-| ⬜ | Dividir corpo e dividir face |  |
-| ⬜ | Padrão ao longo de caminho |  |
-| ⬜ | Padrão de furos ou recursos (não só de peças) |  |
+| ✅ | Escala | Por igual ou diferente em cada eixo: gizmo ou Propriedades. Em formas com face curva recortada, o resultado sai facetado, com o mesmo volume |
+| ✅ | Editar medidas depois de criar | Os campos aceitam contas com parâmetros e medidas de outras peças, como [Caixa 1].x / 2; o que depende se refaz junto, também nas cotas de esboço e nos parâmetros |
+| ✅ | Filete de raio variável e filete completo | Variável: campo "até" no filete (raio diferente em cada ponta). Completo: Shift sobre Filete numa face entre duas laterais paralelas |
+| ✅ | Empurrar e puxar face (press pull) | Botão direito na face → Editar face; reto, com seta; em face redonda muda o raio |
+| ✅ | Inclinação (draft) | Laterais inclinadas em volta de um plano fixo: a base ou uma face escolhida |
+| ✅ | Deslocar, substituir e apagar face | As vizinhas planas, cilíndricas e esféricas se prolongam; substituir só por um plano (de uma face) |
+| ✅ | Dividir corpo e dividir face | Corte por plano XY, XZ ou YZ (com deslocamento), face plana ou linhas de um desenho salvo |
+| ✅ | Padrão ao longo de caminho | Propriedades → Repetir → No caminho; cópias sem vínculo, com ou sem acompanhar a curva |
+| ✅ | Padrão de furos ou recursos (não só de peças) | Repete em linha, grade ou círculo o que o último passo fez na peça (furo, ressalto, relevo…) |
 
-### Geometria de construção e histórico — 19%
+### Geometria de construção e histórico — 100%
 
 | | Função | Observação |
 |:-:|---|---|
-| 🟡 | Árvore de peças com pastas e visibilidade |  |
-| 🟡 | Linha do tempo paramétrica | Barra de passos na cena: volta a qualquer ponto sem apagar os seguintes e insere ali; falta reabrir e editar um passo antigo |
-| ⬜ | Planos de construção (deslocado, em ângulo, por 3 pontos) |  |
-| ⬜ | Eixos de construção |  |
-| ⬜ | Pontos de construção |  |
-| 🟡 | Reordenar, suprimir e reverter passos | Dá para reverter; falta reordenar e suprimir |
-| ⬜ | Vários corpos por componente |  |
-| ⬜ | Configurações (variações da mesma peça) |  |
+| ✅ | Árvore de peças com pastas e visibilidade | Pastas e subpastas, origem (grade, eixos e planos), olho por peça, corpo e pasta, isolar e mostrar tudo |
+| ✅ | Linha do tempo paramétrica | Botão direito num passo → Editar: os passos seguintes são refeitos sobre o resultado, e sólidos feitos de um esboço o acompanham |
+| ✅ | Planos de construção (deslocado, em ângulo, por 3 pontos) | Menu do espaço vazio ou de uma face/aresta → Construção; não acompanham a peça de que partiram |
+| ✅ | Eixos de construção | Ao longo de aresta, pelo eixo de face redonda, pela normal, por 2 vértices ou X, Y, Z |
+| ✅ | Pontos de construção | Em vértice, meio de aresta, centro de círculo ou face, ou por coordenadas |
+| ✅ | Reordenar, suprimir e reverter passos | Arrastar na barra ou pelo menu do passo; não deixa mover um passo para antes daquele de que depende |
+| ✅ | Vários corpos por componente | Criar componente: os corpos andam juntos sem se unir, cada um com o próprio olho |
+| ✅ | Configurações (variações da mesma peça) | Ferramentas → Configurações: tabela com medidas, parâmetros, visibilidade e passos suprimidos |
 
 ### Superfícies — 0%
 

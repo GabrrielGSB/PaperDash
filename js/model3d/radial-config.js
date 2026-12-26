@@ -3,9 +3,9 @@
 (() => {
   const KEY = "paperdash-m3d-radial-menu";
   // Itens criados depois do editor: num menu já salvo eles entram no fim, até a próxima vez que for salvo
-  const LATER = ["joint", "component", "polygon", "ellipse", "slot", "spline", "conic", "point", "text", "fillet", "trim", "offset", "mirror", "pattern"];
+  const LATER = ["joint", "component", "polygon", "ellipse", "slot", "spline", "conic", "point", "text", "fillet", "trim", "offset", "mirror", "color", "pattern", "coil", "thicken", "fill", "faceops", "construct", "component3d"];
   const PAGES = [
-    { id: "main", label: "Menu principal (área vazia)" },
+    { id: "main", label: "Menu principal" },
     { id: "sketch", label: "Dentro do esboço" },
     { id: "sketch2", label: "Mais ferramentas do esboço" },
     { id: "sketch3", label: "Medidas do esboço" },
@@ -53,7 +53,7 @@
       ["Esc", "Fechar o menu, sair da ferramenta ou soltar a seleção"],
     ]],
     ["No esboço", [
-      ["Shift+Enter", "Salvar o esboço e sair (sem nada selecionado)"],
+      ["Enter", "Salvar o esboço e sair"],
       ["P", "Projetar as arestas selecionadas no plano"],
       ["I", "Trazer o corte das peças pelo plano do esboço"],
       ["Shift · Ctrl no Retângulo", "Pelo centro · por 3 pontos"],
@@ -76,8 +76,9 @@
     ["Operações (extrudar, revolucionar, filete…)", [
       ["Enter", "Aplicar"],
       ["Esc", "Cancelar"],
-      ["Roda do mouse", "Ajustar o valor da extrusão ou da revolução"],
-      ["Shift+roda", "Ajuste fino da extrusão ou do ângulo"],
+      ["Roda do mouse", "Ajustar o valor da operação em andamento"],
+      ["Alt+roda", "Ajuste fino do valor"],
+      ["Shift+roda", "Zoom enquanto escolhe um valor"],
     ]],
     ["Menu circular", [
       ["Shift ou Ctrl sobre um ícone", "Trocar para a variante da ferramenta (quando houver)"],
@@ -142,16 +143,17 @@
       const remove = pick("remove", "Excluir");
       const hole = pick("hole", "Furo ou sólido");
       const common = [pick("translate", "Mover")];
+      const color = ["color", "Cor", "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"];
       return {
-        main: [...this.shapeItems(), sketch, pick("import", "Importar STL ou STEP"), ["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]],
+        main: [...this.shapeItems(), sketch, ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct], pick("import", "Importar STL ou STEP"), ["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]],
         sketch: this.SKETCH_TOOLS.filter(([id]) => onPage("sketch", id)),
         sketch2: [...this.SKETCH_TOOLS.filter(([id]) => onPage("sketch2", id)), ["cancel", "Cancelar o esboço", "M6 6l12 12M18 6L6 18"]],
         sketch3: this.SKETCH_TOOLS.filter(([id]) => onPage("sketch3", id)),
         part: [...common, pick("rotate", "Girar"), pick("scale", "Escalar"), hole, pick("mirror", "Espelhar"), ["joint", "Junta", "M8 8a4 4 0 1 0 .01 0M16 16a4 4 0 1 0 .01 0M11 13l2-2"], pick("repeat", "Repetir"), pick("stick", "Encostar numa face"),
-          ["refine", "Filete, chanfro, casca e rosca", "M4 20V12a8 8 0 0 1 8-8h8M15 14v6M12 17h6"], onFace,
-          ["editsketch", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"], ["tune", "Editar acabamento", "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"], pick("ungroup", "Desagrupar"), remove],
-        multi: [...common, pick("group", "Agrupar"), pick("subtract", "Subtrair (do 1º selecionado)"), pick("intersect", "Interseção"), pick("align", "Alinhar"), hole, pick("mirror", "Espelhar"), remove],
-        element: [["measure", "Medir", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3"], ...Object.entries(kinds).map(([id, k]) => [id, k.label, k.icon]), onFace],
+          ["refine", "Modificar (filete, casca, dividir…)", "M4 20V12a8 8 0 0 1 8-8h8M15 14v6M12 17h6"], onFace,
+          color, ["editsketch", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"], ["tune", "Editar acabamento", "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"], pick("ungroup", "Desagrupar"), remove],
+        multi: [...common, pick("group", "Agrupar"), ["component3d", "Criar componente (corpos separados)", "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10M8 5l8 4"], pick("subtract", "Subtrair (do 1º selecionado)"), pick("intersect", "Interseção"), pick("align", "Alinhar"), ["fill", "Preencher contorno", this.SOLID_ICONS.fill], hole, pick("mirror", "Espelhar"), color, remove],
+        element: [["measure", "Medir", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3"], ...Object.entries(kinds).map(([id, k]) => [id, k.label, k.icon]), onFace, ["thicken", "Engrossar", this.SOLID_ICONS.thicken], ["faceops", "Editar face", this.SOLID_ICONS.faceops], ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct]],
       };
     },
 
@@ -167,7 +169,7 @@
         ["toboard", "Enviar para a Lousa", "M3 4h18v13H3zM12 17v4M8 21h8", () => free() && !isNavTabHidden("board"), () => this.sendToBoard()],
       ];
       // As formas, o esboço novo e as ferramentas do esboço também podem ir para outros menus
-      for (const [id, label, path] of this.radialPages().main.filter((i) => i[0] !== "component")) {
+      for (const [id, label, path] of this.radialPages().main.filter((i) => !["component", "construct"].includes(i[0]))) {
         commands.push([id, label, path, free, () => (id === "sketch" ? this.startSketch() : id === "import" ? this.importSTL() : this.addShape(id))]);
       }
       // Fora do esboço, uma ferramenta de desenho já abre um esboço novo com ela

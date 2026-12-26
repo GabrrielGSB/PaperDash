@@ -1136,6 +1136,9 @@ html.dark mark.sec-hl-mark.has-comment {
   box-shadow: 0 10px 22px rgba(30, 58, 138, 0.35);
 }
 
+/* Menu da rosca: nome em cima e parafuso embaixo pedem um desenho maior */
+#m3d-context-menu .pdf-radial-item[data-label^="Rosca M"] svg { width: 46px; height: 46px; flex: none; }
+
 .pdf-radial-item:disabled {
   opacity: 0.32;
   cursor: not-allowed;
@@ -8537,6 +8540,16 @@ button.opt-toggle span { font-size: 11px; line-height: 1.35; opacity: 0.7; }
 .m3d-cube-home:hover { opacity: 1; background: var(--m3d-soft); }
 .m3d-busy { position: absolute; left: 10px; bottom: 52px; z-index: 2; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
 .m3d-busy.on { opacity: 0.8; }
+/* Progresso preso ao ponto do furo: a ponta da seta encosta nele */
+.m3d-spot { position: absolute; left: 0; top: 0; z-index: 4; box-sizing: border-box; width: 108px; height: 108px; transform: translate(-50%, calc(-100% - 14px)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 14px; border-radius: 50%; background: var(--m3d-panel); color: var(--m3d-text); text-align: center; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); pointer-events: none; }
+.m3d-spot::after { content: ""; position: absolute; left: 50%; top: 100%; margin: 1px 0 0 -7px; border: 7px solid transparent; border-bottom-width: 0; border-top-color: #6366f1; }
+.m3d-spot.small { width: 74px; height: 74px; padding: 0 6px; gap: 0; font-size: 9px; }
+.m3d-spot.small b, .m3d-spot.small em { font-size: inherit; }
+.m3d-spot svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.m3d-spot circle { fill: none; stroke: var(--m3d-soft); stroke-width: 7; }
+.m3d-spot circle + circle { stroke: #8b5cf6; stroke-linecap: round; stroke-dasharray: 0 100; }
+.m3d-spot b { font-size: 10px; font-weight: 600; line-height: 1.2; }
+.m3d-spot em { font-style: normal; font-size: 15px; font-weight: 700; }
 .m3d-progress { position: absolute; z-index: 4; top: 56px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; width: min(280px, calc(100% - 24px)); padding: 9px 12px; border-radius: 12px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); color: var(--m3d-text); font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); pointer-events: none; }
 .m3d-progress i { grid-column: 1 / -1; height: 6px; border-radius: 999px; overflow: hidden; background: var(--m3d-soft); }
 .m3d-progress em { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #4f46e5, #8b5cf6); transition: width 0.2s linear; }
@@ -9154,6 +9167,20 @@ html.dark .pdf-radial-hub > button.pdf-radial-hub-btn.is-target { transform: non
 html:not(.dark) .pdf-radial-hub > button.pdf-radial-hub-btn:not([aria-hidden="true"]):hover,
 html:not(.dark) .pdf-radial-hub > button.pdf-radial-hub-btn[data-hovered="true"]:not([aria-hidden="true"]) { background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.34) 0%, rgba(56, 189, 248, 0.14) 100%), rgba(23, 37, 84, 0.8); box-shadow: none; }
 .pdf-radial-hub > button.pdf-radial-hub-btn svg { width: 30px; height: 30px; }
+
+/* Janela de cores das peças (Modelagem 3D) */
+.m3d-colors { position: fixed; z-index: 60; width: 232px; height: 188px; min-width: 168px; min-height: 130px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
+  display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; overflow: auto; resize: both; border-radius: 14px; font-size: 12px;
+  background: rgba(255, 255, 255, 0.96); border: 1px solid #e2e8f0; box-shadow: 0 18px 44px rgba(15, 23, 42, 0.25); color: #334155; }
+html.dark .m3d-colors { background: rgba(19, 30, 51, 0.96); border-color: #334155; color: #e2e8f0; }
+.m3d-colors header { display: flex; align-items: center; justify-content: space-between; font-weight: 700; cursor: move; user-select: none; touch-action: none; }
+.m3d-colors header button { font-size: 18px; line-height: 1; padding: 0 4px; }
+.m3d-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 8px; align-content: start; flex: 1; }
+.m3d-swatch { aspect-ratio: 1; border-radius: 9999px; border: 2px solid rgba(255, 255, 255, 0.7); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25); transition: transform 0.15s ease; }
+.m3d-swatch:hover { transform: scale(1.12); }
+.m3d-swatch.is-add { border: 2px dashed #94a3b8; box-shadow: none; font-size: 18px; line-height: 1; }
+.m3d-color-reset { align-self: flex-start; font-weight: 600; color: #6366f1; }
+html.dark .m3d-color-reset { color: #a5b4fc; }
 .m3d-settings .m3d-menu h5 { margin: 6px 4px 0; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.6; }
 .m3d-settings .m3d-menu button.m3d-table-opt { position: relative; padding-right: 52px; }
 .m3d-table-opt svg { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); }
@@ -9331,6 +9358,72 @@ html.dark .m3d-params-close:hover, html.dark .m3d-params-close:focus-visible {
 .md-studio-files-win.m3d-params-win .md-studio-files-title { font-size: 17px; font-weight: 800; text-shadow: 0 2px 4px rgba(15, 23, 42, 0.3); }
 html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shadow: 0 2px 5px rgba(0, 0, 0, 0.75); }
 .md-studio-files-win.m3d-params-win .md-studio-files-head { justify-content: center; padding-inline: 18px; }
+/* Janela de animação */
+.md-studio-files-win.m3d-params-win.m3d-time-win { width: 470px; height: 340px; right: 340px; }
+.m3d-time-win h5 { margin: 2px 0; opacity: 0.7; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.m3d-time > .typing-rise-shell { flex: 0 0 52px; }
+.m3d-param.m3d-time label { flex: 1; }
+.m3d-time-status { margin: 0; padding: 4px 16px 10px; min-height: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.m3d-time-loop { display: flex; align-items: center; gap: 6px; }
+.m3d-time-win .m3d-params > .typing-rise-shell { flex-shrink: 0; }
+.m3d-time-win .m3d-params > .m3d-btn { align-self: flex-start; flex-shrink: 0; }
+
+/* Controle da animação, no canto inferior direito da cena */
+.m3d-motion-bar { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 12px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); }
+.m3d-motion-bar[hidden], .m3d-motion-bar [hidden], .m3d-stage:has(> .m3d-sketch-bar, > .m3d-value) > .m3d-motion-bar { display: none; }
+.m3d-motion-info, .m3d-motion-keys { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.m3d-motion-info:not(:has(> select:not([hidden]), > output:not(:empty))) { display: none; }
+.m3d-motion-keys > .m3d-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 28px; padding: 0 6px; }
+.m3d-motion-keys > .m3d-btn:disabled { opacity: 0.3; cursor: default; }
+.m3d-motion-keys > .m3d-btn[aria-pressed="true"] { background: #4f46e5; color: #fff; }
+.m3d-motion-bar .m3d-field { max-width: 74px; }
+.m3d-motion-bar output { min-width: 58px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m3d-motion-bar output:empty { display: none; }
+@media (max-width: 1000px) { .m3d-motion-bar { bottom: 52px; } }
+.m3d-time-span { font-size: 11px; opacity: 0.65; white-space: nowrap; }
+
+/* Extrusão: várias opções, que quebram de linha em tela estreita */
+.m3d-extruder { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); }
+.m3d-extruder [hidden] { display: none; }
+.m3d-extruder input { width: 58px; }
+.m3d-extruder :disabled { opacity: 0.5; }
+.m3d-face-pick { position: absolute; inset: 0; z-index: 2; cursor: crosshair; }
+
+.m3d-revolve .candidate { fill: none; stroke: #c4b5fd; stroke-width: 3; stroke-linecap: round; opacity: 0.8; }
+
+/* Operações de sólido (varredura, loft, tubo…): a mesma caixa da extrusão, com o nome e o que foi escolhido */
+.m3d-op > span:empty { display: none; }
+.m3d-op > span[data-chosen] { max-width: 280px; overflow: hidden; text-overflow: ellipsis; opacity: 0.75; }
+.m3d-op > span[data-cells] { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-height: 96px; overflow-y: auto; }
+.m3d-op p { white-space: normal; }
+.m3d-props [data-coil][aria-pressed="true"] { border-color: #818cf8; background: rgba(99, 102, 241, 0.35); }
+
+/* Linha do tempo: passos suprimidos, sem base e o que está sendo editado */
+.m3d-step.off { opacity: 0.35; text-decoration: line-through; border-style: dashed; }
+.m3d-step.broken { color: #fda4af; border: 1px dashed #f87171; }
+.m3d-step.drop { outline: 2px solid #a5b4fc; }
+.m3d-step-edit { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; border: 1px solid #f59e0b; background: var(--m3d-panel); font-size: 12px; white-space: nowrap; }
+
+/* Subpastas e a lista da origem */
+.m3d-folder-body > .m3d-folder, .m3d-folder-body > .m3d-folder-body { margin-left: 12px; }
+.m3d-origin { opacity: 0.85; }
+
+/* Configurações: tabela das variações */
+.m3d-configs { position: absolute; left: 12px; top: 44px; z-index: 5; max-width: calc(100% - 24px); max-height: calc(100% - 100px); display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; border: 1px solid var(--m3d-border); background: var(--m3d-panel); font-size: 12px; }
+.m3d-configs header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.m3d-configs-table { overflow: auto; }
+.m3d-configs th { text-align: left; font-weight: 600; padding: 2px 6px; max-width: 160px; white-space: normal; vertical-align: bottom; }
+.m3d-configs td { padding: 2px 4px; white-space: nowrap; }
+.m3d-configs td input[type="text"] { width: 90px; }
+.m3d-configs td input[data-name] { width: 140px; }
+.m3d-configs tr.on td:first-child input { border-color: #818cf8; }
+.m3d-configs-actions { display: flex; gap: 8px; align-items: center; }
+.m3d-configs-actions select { max-width: 220px; }
+
+/* Medida com conta: o resultado ao lado do nome e a fórmula na linha de baixo, inteira */
+.m3d-props label.m3d-driven { display: grid; grid-template-columns: 1fr auto; row-gap: 4px; }
+.m3d-props label.m3d-driven input { grid-column: 1 / -1; grid-row: 2; width: 100%; border-color: #818cf8; font-family: ui-monospace, monospace; }
+.m3d-props label.m3d-driven small { grid-column: 2; grid-row: 1; opacity: 0.65; white-space: nowrap; }
 
 /* Botão de tema do menu superior: sol no claro, lua no escuro */
 .pd-theme-moon { display: none; }

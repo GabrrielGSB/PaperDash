@@ -17,6 +17,15 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   el.appendChild(renderer.domElement);
+  // Com Shift o navegador manda o giro no eixo horizontal, que a câmera ignora: devolve ao vertical para dar zoom
+  el.addEventListener("wheel", (e) => {
+    if (!e.shiftKey || e.deltaY || !e.deltaX) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    renderer.domElement.dispatchEvent(new WheelEvent("wheel", {
+      bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, shiftKey: true, deltaY: e.deltaX, deltaMode: e.deltaMode,
+    }));
+  }, { capture: true, passive: false });
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 5000);
@@ -28,6 +37,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   grid.material.transparent = true;
   grid.material.opacity = 0.45;
   const axes = new THREE.AxesHelper(20);
+  const originPlanes = {};
   scene.add(grid, axes, new THREE.HemisphereLight(0xffffff, 0x334155, 2.1));
   const sun = new THREE.DirectionalLight(0xffffff, 1.3);
   camera.add(sun);
@@ -44,6 +54,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   let ruler = null;
   let frameHook = null;
   let overlayHook = null; // desenho por cima da cena que acompanha a câmera (cotas dos esboços)
+  const followers = new Set(); // indicadores presos a um ponto da cena
   let arrow = null;
   let measures = null;
   let jointMarks = null;
@@ -65,14 +76,29 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       renderer.render(scene, camera);
       frameHook?.();
       overlayHook?.();
+      followers.forEach((place) => place());
     });
   };
-  for (const id of ["params"]) {
+  for (const id of ["center", "params", "time"]) {
     tables[id] = createTableButtons({ id, scene, camera, el, canvas: renderer.domElement, parts, render, enabled: () => tableOn(id), onPress: (name, shift) => onTableButton?.(name, shift) });
   }
 
   // Peça que surge cresce a partir do próprio centro; a excluída encolhe e some
   const entering = new Set();
+  const growing = new Map(); // peças que vão crescer a partir do esboço: id -> do plano até o meio
+  // Extrusão: o sólido sobe do plano do desenho até a altura final (a face de baixo fica parada)
+  const grow = (mesh, rise, ms = 650) => {
+    const begin = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - begin) / ms));
+      const done = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      mesh.scale.set(1, 1, Math.max(0.001, done));
+      mesh.position.copy(mesh.userData.base || mesh.position).addScaledVector(rise, done - 1);
+      render();
+      if (t < 1) requestAnimationFrame(step);
+    };
+    step(begin);
+  };
   const noMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fade = (mesh, ms, shape, done) => {
     const lines = mesh.children[0];
@@ -80,6 +106,9 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     const center = mesh.geometry.boundingBox || (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox);
     const middle = center.getCenter(new THREE.Vector3());
     for (const m of [mesh.material, lines.material]) { m.transparent = true; m.needsUpdate = true; }
+    // O contorno da seleção é opaco e apareceria através do corpo translúcido: fica fora enquanto a peça esmaece
+    const shell = mesh.userData.outline, shown = shell?.visible;
+    if (shell) shell.visible = false;
     const draw = (t) => {
       const [scale, alpha] = shape(t);
       mesh.scale.setScalar(scale);
@@ -96,6 +125,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       mesh.material.transparent = seeThrough;
       lines.material.transparent = false;
       mesh.material.needsUpdate = lines.material.needsUpdate = true;
+      if (shell) { shell.visible = shown; render(); }
       done?.();
     };
     draw(0);
@@ -135,15 +165,65 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   // Gizmos de mover/girar/escalar: arquivo opcional do three.js
   let gizmo = null;
   let dragging = false;
+  // Com várias peças, o gizmo fica num ponto no meio delas e todas andam juntas durante o arraste
+  const pivot = new THREE.Object3D();
+  let group = [], groupStart = null;
+  const moveGroup = () => {
+    // o encaixe na grade vale para o deslocamento, não para o ponto do meio
+    const delta = pivot.position.clone().sub(groupStart.pivot);
+    if (snapStep) delta.set(...delta.toArray().map((v) => Math.round(v / snapStep) * snapStep));
+    pivot.position.copy(groupStart.pivot).add(delta);
+    group.forEach((mesh, i) => mesh.position.copy(groupStart.meshes[i]).add(delta));
+  };
   try {
     const { TransformControls } = await import("../../vendor/three/TransformControls.js");
     gizmo = new TransformControls(camera, renderer.domElement);
     gizmo.setTranslationSnap(1);
     gizmo.setRotationSnap(THREE.MathUtils.degToRad(5));
     gizmo.addEventListener("change", render); // as cotas acompanham o arraste
+    // Sombra no lugar de onde a peça saiu, só enquanto é arrastada
+    let shadows = [];
+    const castShadows = (on) => {
+      for (const s of shadows) {
+        scene.remove(s);
+        s.material.dispose();
+        s.children[0].material.dispose();
+      }
+      shadows = (on ? (gizmo.object === pivot ? group : [gizmo.object]) : []).filter((m) => m?.isMesh).map((mesh) => {
+        const s = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.22, depthWrite: false }));
+        const edges = new THREE.LineSegments(mesh.children[0].geometry, new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.6 }));
+        s.position.copy(mesh.position);
+        s.rotation.copy(mesh.rotation);
+        s.scale.copy(mesh.scale);
+        s.add(edges);
+        scene.add(s);
+        return s;
+      });
+      render();
+    };
+    gizmo.addEventListener("objectChange", () => { if (gizmo.object === pivot && groupStart) moveGroup(); });
     gizmo.addEventListener("dragging-changed", (e) => {
       dragging = !!e.value;
       controls.enabled = !e.value;
+      castShadows(!!e.value);
+      if (gizmo.object === pivot) {
+        if (e.value) {
+          gizmo.setTranslationSnap(null);
+          groupStart = { pivot: pivot.position.clone(), meshes: group.map((mesh) => mesh.position.clone()) };
+          return;
+        }
+        gizmo.setTranslationSnap(snapStep || null);
+        groupStart = null;
+        // O deslocamento de uma delas vale para todas: quem recebe move as outras selecionadas junto
+        const lead = group[0];
+        const round = (v) => Math.round(v * 1000) / 1000;
+        onTransform(lead.userData.id, {
+          position: lead.position.toArray().map(round),
+          rotation: [lead.rotation.x, lead.rotation.y, lead.rotation.z].map((r) => round(THREE.MathUtils.radToDeg(r))),
+          scale: [1, 1, 1],
+        });
+        return;
+      }
       if (!e.value && gizmo.object) {
         const o = gizmo.object;
         const round = (v) => Math.round(v * 1000) / 1000;
@@ -323,7 +403,9 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   };
 
   // Metade das medidas de cada forma pronta (todas são centradas na própria origem)
-  const halfSize = ({ type, params: p }) =>
+  // Meia medida das formas prontas, já com a escala de cada eixo
+  const halfSize = (feature) => baseHalf(feature)?.map((v, i) => v * (feature.params[["sx", "sy", "sz"][i]] ?? 1)) || null;
+  const baseHalf = ({ type, params: p }) =>
     type === "box" ? [p.x / 2, p.y / 2, p.z / 2]
     : type === "cylinder" ? [p.r, p.r, p.h / 2]
     : type === "cone" ? [Math.max(p.r1, p.r2), Math.max(p.r1, p.r2), p.h / 2]
@@ -350,13 +432,90 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     return { origin: new THREE.Vector3(...plane.position), x, y, z };
   };
 
+  // Peça selecionada: o corpo mantém a cor; as arestas e o contorno de fora acendem. O contorno é a própria
+  // malha, só o avesso, empurrada 3 px para fora na tela (assim a esfera, sem arestas, também aparece)
+  const outline = (mesh, selected) => {
+    mesh.children[0].material.color.set(selected ? 0xf59e0b : 0x1e1b4b);
+    let shell = mesh.userData.outline;
+    if (!shell) {
+      if (!selected) return;
+      const material = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: { color: { value: new THREE.Color(0xf59e0b) }, size: { value: new THREE.Vector2(1, 1) } },
+        vertexShader: `uniform vec2 size;
+          void main() {
+            vec4 at = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec2 out2 = (projectionMatrix * vec4(normalize(normalMatrix * normal), 0.0)).xy * size;
+            if (length(out2) > 1e-5) at.xy += normalize(out2) * 6.0 / size * at.w;
+            gl_Position = at;
+          }`,
+        fragmentShader: `uniform vec3 color;
+          void main() {
+            gl_FragColor = vec4(color, 1.0);
+            #include <colorspace_fragment>
+          }`,
+      });
+      shell = mesh.userData.outline = new THREE.Mesh(mesh.geometry, material);
+      shell.raycast = () => {};
+      shell.onBeforeRender = (renderer) => renderer.getSize(material.uniforms.size.value);
+      mesh.add(shell);
+    }
+    shell.visible = selected;
+  };
+
   // Sólido translúcido ainda não criado (prévia da extrusão); vermelho quando vai cortar
   let ghost = null;
+  let cellGroup = null;
   const dropGhost = () => {
     if (!ghost) return;
     scene.remove(ghost);
     for (const part of [ghost, ghost.children[0]]) { part.geometry.dispose(); part.material.dispose(); }
     ghost = null;
+  };
+
+  let holeCursor = null; // prévia de onde o furo vai, enquanto ele é posicionado
+  let holeMarks = [];
+  const drawHole = (info, color) => {
+    const group = new THREE.Group();
+    const add = (geometry, opacity) => {
+      const part = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+      part.renderOrder = 22;
+      group.add(part);
+    };
+    add(new THREE.CircleGeometry(info.radius, 48), 0.35);
+    add(new THREE.RingGeometry(info.radius * 0.88, info.radius * 1.08, 48), 1);
+    add(new THREE.CircleGeometry(info.radius * 0.14, 16), 1);
+    group.position.fromArray(info.point);
+    group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...info.normal).normalize());
+    scene.add(group);
+    return group;
+  };
+  const dropHole = (group) => {
+    scene.remove(group);
+    for (const part of group.children) { part.geometry.dispose(); part.material.dispose(); }
+  };
+  // Marca do fundo do furo: enquanto ela existe, a peça (ou a prévia dela) fica translúcida
+  let depthMark = null, clearedPart = null;
+  const clearSeeThrough = () => {
+    if (!clearedPart) return;
+    Object.assign(clearedPart.material, clearedPart.before);
+    clearedPart.material.needsUpdate = true;
+    clearedPart = null;
+  };
+  const seeThrough = () => {
+    clearSeeThrough();
+    const mesh = depthMark && (preview?.mesh || meshes.get(depthMark.id));
+    if (!mesh) return;
+    const { transparent, opacity, depthWrite } = mesh.material;
+    clearedPart = { material: mesh.material, before: { transparent, opacity, depthWrite } };
+    Object.assign(mesh.material, { transparent: true, opacity: 0.45, depthWrite: false, needsUpdate: true });
+  };
+  const clearDepthMark = () => {
+    clearSeeThrough();
+    if (!depthMark) return;
+    scene.remove(depthMark.group);
+    for (const part of depthMark.group.children) { part.geometry.dispose(); part.material.dispose(); }
+    depthMark = null;
   };
 
   // Prévia de um acabamento: a forma nova por cima e a original quase transparente (ainda clicável)
@@ -380,7 +539,35 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     tableRect: (id) => (tables[id]?.group.visible ? tables[id].rect() : null),
     showTutorial: (e, title, text, items) => showTutorial(el, e, title, text, items),
     lost: () => lost,
+    // Onde o furo termina: fundo destacado e o contorno até a boca, por cima da peça, que fica translúcida.
+    // `info`: { id, point, dir, radius, depth }
+    setDepthMark(info) {
+      clearDepthMark();
+      if (info) {
+        const { radius, depth } = info;
+        const group = new THREE.Group();
+        const paint = (opacity) => ({ color: 0xfb923c, transparent: true, opacity, depthTest: false, depthWrite: false });
+        const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), new THREE.MeshBasicMaterial({ ...paint(0.55), side: THREE.DoubleSide }));
+        fill.position.z = depth;
+        const circle = (z) => Array.from({ length: 48 }, (_, i) => {
+          const a = (i / 48) * Math.PI * 2;
+          return new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, z);
+        });
+        const line = (kind, points, opacity) => new kind(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial(paint(opacity)));
+        const sides = circle(0).filter((_, i) => i % 12 === 0).flatMap((p) => [p, p.clone().setZ(depth)]);
+        group.add(fill, line(THREE.LineLoop, circle(depth), 1), line(THREE.LineLoop, circle(0), 0.5), line(THREE.LineSegments, sides, 0.5));
+        group.position.fromArray(info.point);
+        group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...info.dir).normalize());
+        for (const part of group.children) part.renderOrder = 19;
+        scene.add(group);
+        depthMark = { group, id: info.id };
+        seeThrough();
+      }
+      render();
+    },
+
     setPreview(id, data) {
+      clearSeeThrough();
       dropPreview();
       const original = data && meshes.get(id);
       if (original) {
@@ -400,10 +587,13 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         original.children[0].visible = false;
         scene.add(mesh);
       }
+      seeThrough();
       render();
     },
     setFrameHook(fn) { frameHook = fn; render(); },
     setOverlayHook(fn) { overlayHook = fn; render(); },
+    // Chamado logo depois de cada desenho, já com a câmera nova: o indicador anda junto com a cena
+    follow(fn) { followers.add(fn); render(); return () => followers.delete(fn); },
 
     setGhost(data, position, rotation, cut) {
       dropGhost();
@@ -412,7 +602,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         geometry.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
         geometry.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
         geometry.setIndex(new THREE.BufferAttribute(data.triangles, 1));
-        ghost = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: cut ? 0xf87171 : 0x818cf8, roughness: 0.55, transparent: true, opacity: 0.6, depthWrite: false, depthTest: !cut }));
+        ghost = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: cut ? 0xf87171 : 0x818cf8, roughness: 0.55, transparent: true, opacity: 0.6, depthWrite: false, depthTest: !cut, side: THREE.DoubleSide }));
         const edges = new THREE.BufferGeometry();
         edges.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
         ghost.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: cut ? 0xfca5a5 : 0xc7d2fe, depthTest: !cut })));
@@ -470,6 +660,83 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     // Ponto de uma peça (ou plano) dado nas coordenadas dele
     offsetPoint(plane, [u, v, w]) {
       return new THREE.Vector3(u, v, w).applyMatrix4(matrixOf(plane)).toArray().map(round);
+    },
+
+    // Peça ou esboço salvo sob o ponteiro
+    itemAt(clientX, clientY) { return partAt({ clientX, clientY }); },
+
+    // Deixa a peça quase invisível sem tirá-la do alcance do clique: a prévia aparece no lugar dela
+    veil(id, on) {
+      const mesh = meshes.get(id);
+      if (!mesh || !!mesh.userData.veiled === on) return;
+      const m = mesh.material;
+      if (on) {
+        mesh.userData.veiled = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, children: mesh.children.map((c) => c.visible) };
+        Object.assign(m, { transparent: true, opacity: 0.04, depthWrite: false });
+        mesh.children.forEach((c) => { c.visible = false; });
+      } else {
+        const { children, ...before } = mesh.userData.veiled;
+        mesh.userData.veiled = null;
+        Object.assign(m, before);
+        mesh.children.forEach((c, i) => { c.visible = children[i] ?? true; });
+      }
+      m.needsUpdate = true;
+      render();
+    },
+
+    // Cópia de `feature` levada de `from` até `to`, girando em volta de `axis` (padrão no caminho)
+    along(feature, from, to, axis, radians) {
+      const world = new THREE.Matrix4().makeTranslation(...to)
+        .multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...axis).normalize(), radians))
+        .multiply(new THREE.Matrix4().makeTranslation(-from[0], -from[1], -from[2]))
+        .multiply(matrixOf(feature));
+      return fromMatrix(world);
+    },
+
+    // O plano `plane` visto de dentro da peça `base` (posição e rotação relativas a ela)
+    relativeTo(base, plane) {
+      return fromMatrix(matrixOf({ position: base.position, rotation: base.rotation }).invert().multiply(matrixOf(plane)));
+    },
+
+    // Volumes do preenchimento de contorno: os escolhidos cheios, os outros quase só nas arestas
+    setCells(list, position, lit = -1) {
+      if (cellGroup) {
+        scene.remove(cellGroup);
+        cellGroup.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+        cellGroup = null;
+      }
+      if (list) {
+        cellGroup = new THREE.Group();
+        cellGroup.position.fromArray(position);
+        list.forEach(({ data, on, color, at }, index) => {
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
+          geometry.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
+          geometry.setIndex(new THREE.BufferAttribute(data.triangles, 1));
+          const hot = index === lit;
+          const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: hot ? 0xfacc15 : color ?? (on ? 0x818cf8 : 0x94a3b8), roughness: 0.55, transparent: true, opacity: hot ? 0.75 : on ? 0.65 : 0.08, depthWrite: false }));
+          const edges = new THREE.BufferGeometry();
+          edges.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
+          mesh.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: hot ? 0xfde047 : on ? 0xc7d2fe : 0x64748b })));
+          // Cópias em lugares diferentes (padrão) trazem a própria posição
+          if (at) {
+            mesh.position.fromArray(at.position);
+            mesh.rotation.set(...at.rotation.map(THREE.MathUtils.degToRad));
+          }
+          mesh.userData.cell = index;
+          cellGroup.add(mesh);
+        });
+        scene.add(cellGroup);
+      }
+      render();
+    },
+
+    cellAt(clientX, clientY) {
+      if (!cellGroup) return null;
+      const r = renderer.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+      const hit = ray.intersectObjects(cellGroup.children, false)[0];
+      return hit ? hit.object.userData.cell : null;
     },
 
     faceAt(clientX, clientY) {
@@ -640,6 +907,71 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       dots.geometry = new THREE.BufferGeometry().setFromPoints(loose.map(([u, v]) => new THREE.Vector3(u, v, 0.1)));
       render();
     },
+    // Plano, eixo ou ponto de construção (`type` null apaga). Ficam junto dos esboços: clicam e somem igual
+    setConstruction(id, type, size = 40) {
+      let line = sketches.get(id);
+      if (!type) {
+        if (line) {
+          scene.remove(line);
+          for (const part of [line, ...line.children]) { part.geometry.dispose(); part.material.dispose(); }
+          sketches.delete(id);
+          render();
+        }
+        return;
+      }
+      if (!line) {
+        line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xc084fc }));
+        const fill = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
+        const dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xc084fc, size: 13 * Math.min(window.devicePixelRatio || 1, 2), sizeAttenuation: false, map: discTexture, alphaTest: 0.5 }));
+        for (const part of [line, fill, dots]) part.userData.id = id;
+        line.userData.color = 0xc084fc;
+        line.add(fill, dots);
+        sketches.set(id, line);
+        scene.add(line);
+      }
+      const h = size / 2;
+      const corners = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([u, v]) => new THREE.Vector3(u, v, 0));
+      const segments = type === "plane" ? corners.flatMap((c, i) => [c, corners[(i + 1) % 4]]) : type === "axis" ? [new THREE.Vector3(0, 0, -h), new THREE.Vector3(0, 0, h)] : [];
+      line.geometry.dispose();
+      line.geometry = new THREE.BufferGeometry().setFromPoints(segments);
+      const [fill, dots] = line.children;
+      fill.geometry.dispose();
+      fill.geometry = type === "plane" ? new THREE.PlaneGeometry(size, size) : new THREE.BufferGeometry();
+      dots.geometry.dispose();
+      dots.geometry = new THREE.BufferGeometry().setFromPoints(type === "point" ? [new THREE.Vector3()] : []);
+      render();
+    },
+
+    // Rotação (graus) de um plano com essa normal; `along` diz para onde fica o eixo X dele
+    rotationFor(normal, along) {
+      const z = new THREE.Vector3(...normal).normalize();
+      let x = along ? new THREE.Vector3(...along) : new THREE.Vector3(0, 0, 1).cross(z);
+      x.addScaledVector(z, -x.dot(z));
+      if (x.lengthSq() < 1e-6) x = new THREE.Vector3(1, 0, 0).addScaledVector(z, -z.x);
+      x.normalize();
+      const e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
+      return [e.x, e.y, e.z].map((r) => round(THREE.MathUtils.radToDeg(r)));
+    },
+
+    // Origem: grade, eixos e os planos XY, XZ e YZ, ligados e desligados pela lista de peças
+    setOrigin(flags = {}) {
+      grid.visible = flags.grid !== false;
+      axes.visible = flags.axes !== false;
+      const rotations = { xy: [0, 0, 0], xz: [Math.PI / 2, 0, 0], yz: [Math.PI / 2, Math.PI / 2, 0] };
+      for (const [key, rotation] of Object.entries(rotations)) {
+        let plane = originPlanes[key];
+        if (!plane && !flags[key]) continue;
+        if (!plane) {
+          plane = originPlanes[key] = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+          plane.add(new THREE.LineSegments(new THREE.EdgesGeometry(plane.geometry), new THREE.LineBasicMaterial({ color: 0xfbbf24 })));
+          plane.rotation.set(...rotation);
+          scene.add(plane);
+        }
+        plane.visible = !!flags[key];
+      }
+      render();
+    },
+
     localAxis,
     pointOnGround,
     setMeasure(origin, ids, center, modes) { ruler.set(origin, ids, center, modes); },
@@ -648,7 +980,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     setPickMode(mode) {
       if (gizmo) {
         gizmo.enabled = !mode;
-        gizmo.getHelper().visible = !mode;
+        gizmo.getHelper().visible = !mode && !!gizmo.object; // sem ferramenta escolhida, continua escondido
       }
       hover.setMode(mode);
       render();
@@ -720,7 +1052,55 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       return new THREE.Vector3(...direction).applyQuaternion(meshes.get(id).quaternion).toArray();
     },
     // Vértice, aresta ou face sob um ponto da tela
+    // Onde, na tela, está um ponto da peça dado em fração da caixa dela (como o furo com rosca guarda)
+    screenAt(id, at) {
+      const mesh = meshes.get(id);
+      if (!mesh) return null;
+      mesh.geometry.computeBoundingBox();
+      const { min, max } = mesh.geometry.boundingBox;
+      mesh.updateMatrixWorld();
+      const p = mesh.localToWorld(new THREE.Vector3(...at.map((t, i) => min.getComponent(i) + t * (max.getComponent(i) - min.getComponent(i))))).project(camera);
+      return { x: ((p.x + 1) / 2) * el.clientWidth, y: ((1 - p.y) / 2) * el.clientHeight };
+    },
+
+    // Seta da profundidade do furo: sai do ponto escolhido e entra na peça
+    spotArrow(id, at, normal) {
+      const mesh = meshes.get(id);
+      if (!mesh) return null;
+      mesh.geometry.computeBoundingBox();
+      const { min, max } = mesh.geometry.boundingBox;
+      mesh.updateMatrixWorld();
+      const point = mesh.localToWorld(new THREE.Vector3(...at.map((t, i) => min.getComponent(i) + t * (max.getComponent(i) - min.getComponent(i)))));
+      const dir = new THREE.Vector3(...normal).applyQuaternion(mesh.quaternion).negate();
+      return { point: point.toArray(), dir: dir.toArray() };
+    },
+
     elementAt(clientX, clientY) { return hover.pickAt({ clientX, clientY }); },
+    placeAt(id, e, free) {
+      // Pontos dos esboços visíveis, no mundo (o desenho fica 0,1 acima do plano; aqui vale o plano)
+      const marks = [];
+      for (const line of sketches.values()) {
+        const list = line.visible && line.children[1]?.geometry.attributes.position;
+        if (!list) continue;
+        line.updateMatrixWorld();
+        for (let i = 0; i < list.count; i++) marks.push(line.localToWorld(new THREE.Vector3(list.getX(i), list.getY(i), 0)));
+      }
+      return hover.placeAt(id, e, free, marks);
+    },
+
+    // Círculo do furo seguindo o mouse: laranja solto, verde quando o ímã prendeu
+    setHoleCursor(info) {
+      if (holeCursor) dropHole(holeCursor);
+      holeCursor = info ? drawHole(info, info.snap ? 0x22c55e : 0xfb923c) : null;
+      render();
+    },
+
+    // Furos já marcados (Ctrl), à espera de serem calculados juntos
+    setHoleMarks(list = []) {
+      holeMarks.forEach(dropHole);
+      holeMarks = list.map((info) => drawHole(info, 0x38bdf8));
+      render();
+    },
 
     // Nova posição para a peça encostar (sem girar): apoiada na direção da face e centrada no ponto
     stickTo(id, point, normal) {
@@ -787,6 +1167,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       lines.geometry.dispose();
       lines.geometry = new THREE.BufferGeometry();
       lines.geometry.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
+      if (mesh.userData.outline) mesh.userData.outline.geometry = geo;
       render();
     },
 
@@ -797,7 +1178,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         line.position.fromArray(feature.position);
         line.rotation.set(...feature.rotation.map(THREE.MathUtils.degToRad));
         line.visible = feature.visible !== false;
-        line.material.color.set(selected ? 0xf59e0b : 0x38bdf8);
+        line.material.color.set(selected ? 0xf59e0b : line.userData.color || 0x38bdf8);
         line.children[0].material.color.copy(line.material.color);
         line.children[1].material.color.copy(line.material.color);
         line.children[0].material.opacity = selected ? 0.22 : 0.1;
@@ -811,13 +1192,19 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       mesh.visible = feature.visible !== false;
       // Furos aparecem cinza e translúcidos
       const m = mesh.material;
-      m.color.set(selected ? 0xf59e0b : feature.hole ? 0x94a3b8 : window.Model3DStudio.tintOf?.(feature) || 0x818cf8);
+      m.color.set(feature.hole ? 0x94a3b8 : window.Model3DStudio.tintOf?.(feature) || 0x818cf8);
+      outline(mesh, selected);
       if (m.transparent !== !!feature.hole) { m.transparent = !!feature.hole; m.needsUpdate = true; }
       m.opacity = feature.hole ? 0.4 : 1;
       m.depthWrite = !feature.hole;
       mesh.userData.opacity = m.opacity;
       mesh.userData.base = mesh.position.clone();
-      if (entering.delete(feature.id) && mesh.visible && !noMotion()) {
+      const rise = growing.get(feature.id);
+      if (rise && mesh.visible) {
+        growing.delete(feature.id);
+        entering.delete(feature.id);
+        if (!noMotion()) grow(mesh, rise);
+      } else if (entering.delete(feature.id) && mesh.visible && !noMotion()) {
         fade(mesh, 320, (t) => [1 - 0.4 * (1 - t) ** 3, 1 - (1 - t) ** 2]);
       }
       render();
@@ -826,6 +1213,11 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     // A próxima vez que esta peça for posta na cena, ela surge animada
     appear(id) {
       entering.add(id);
+    },
+
+    // A próxima vez que esta peça for posta na cena, ela cresce a partir de `rise` atrás do meio dela
+    growFrom(id, rise) {
+      growing.set(id, new THREE.Vector3(...rise));
     },
 
     // A forma atual da peça fica por cima como um fantasma que some, revelando a que entra no lugar
@@ -869,14 +1261,22 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         mesh.material.dispose();
         mesh.children[0].geometry.dispose();
         mesh.children[0].material.dispose();
+        mesh.userData.outline?.material.dispose();
         render();
       });
     },
 
-    attach(id) {
+    attach(id, ids = []) {
       const mesh = id && meshes.get(id);
-      if (gizmo) {
-        if (mesh && mesh.visible) gizmo.attach(mesh); else gizmo.detach();
+      if (gizmo && !groupStart) {
+        group = id ? ids.map((i) => meshes.get(i)).filter((m) => m?.visible) : [];
+        if (group.length > 1) {
+          const box = new THREE.Box3();
+          group.forEach((m) => box.expandByObject(m));
+          box.getCenter(pivot.position);
+          scene.add(pivot);
+          gizmo.attach(pivot);
+        } else if (mesh && mesh.visible) gizmo.attach(mesh); else gizmo.detach();
       }
       render();
     },

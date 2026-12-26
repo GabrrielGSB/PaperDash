@@ -12,6 +12,12 @@ const MATERIALS = {
   cobre: ["Cobre", 8.96, 0xea580c], outro: ["Outro (densidade)", 1, 0x86efac],
 };
 
+// Cores que o usuário juntou na janela de cores das peças
+const COLORS_KEY = "paperdash-m3d-colors";
+const savedColors = () => {
+  try { return JSON.parse(localStorage.getItem(COLORS_KEY)).filter((c) => /^#[0-9a-f]{6}$/i.test(c)); } catch (_) { return []; }
+};
+
 const RAD = THREE.MathUtils.degToRad;
 const format = (v, digits = 2) => (Math.abs(v) < 0.5 / 10 ** digits ? 0 : v).toLocaleString("pt-BR", { maximumFractionDigits: digits });
 const massText = (g) => (g >= 1000 ? `${format(g / 1000, 3)} kg` : `${format(g)} g`);
@@ -30,9 +36,9 @@ Object.assign(window.Model3DStudio, {
     return MATERIALS[this.model.material] ? this.model.material : "pla";
   },
 
-  // Cor na cena: só muda quando um material foi escolhido
+  // Cor na cena: a escolhida para a peça; sem ela, a do material
   tintOf(f) {
-    return MATERIALS[f.material || this.model?.material]?.[2];
+    return f.color || MATERIALS[f.material || this.model?.material]?.[2];
   },
 
   densityOf(f) {
@@ -43,7 +49,7 @@ Object.assign(window.Model3DStudio, {
   // Bloco das Propriedades: das peças escolhidas, ou do modelo inteiro quando não há seleção
   materialHTML(list) {
     const whole = !list;
-    const parts = (list || this.model.features.filter((f) => this.isShown(f))).filter((f) => f.type !== "sketch" && !f.hole);
+    const parts = (list || this.model.features.filter((f) => this.isShown(f))).filter((f) => !this.isFlat(f) && !f.hole && !this.isSurface?.(f));
     if (!parts.length) return "";
     const keys = new Set(parts.map((f) => this.materialKey(f)));
     const chosen = whole ? this.model.material || "pla" : keys.size === 1 ? [...keys][0] : "";
@@ -107,7 +113,7 @@ Object.assign(window.Model3DStudio, {
       return this.refresh();
     }
     const ids = new Set(this.selection);
-    this.change((list) => list.forEach((f) => { if (ids.has(f.id) && f.type !== "sketch") f[key] = value; }));
+    this.change((list) => list.forEach((f) => { if (ids.has(f.id) && !this.isFlat(f)) f[key] = value; }));
     this.refresh();
   },
 
@@ -120,5 +126,100 @@ Object.assign(window.Model3DStudio, {
         if (value > 0) this.setMaterial(d.density, "density", value);
       }
     });
+  },
+});
+
+// Janela de cores das peças: flutua sobre a cena, pode ser arrastada e redimensionada. As cores prontas são as
+// da capa dos cartões do quadro, e o "+" abre o mesmo seletor de cor de lá.
+Object.assign(window.Model3DStudio, {
+  colorBox: null,
+
+  async openColorWindow(x, y) {
+    // O seletor e as cores moram no quadro
+    if (typeof KanbanBoard === "undefined") await loadScriptOnce("./js/kanban-board.js").catch(() => {});
+    if (typeof KanbanBoard === "undefined") return showToast("Não foi possível carregar o seletor de cores do quadro.", "error");
+    this.colorBox?.remove();
+    const box = (this.colorBox = document.createElement("div"));
+    box.className = "m3d-colors";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Cor da peça");
+    box.innerHTML = `<header><span>Cor da peça</span><button type="button" data-close title="Fechar" aria-label="Fechar">×</button></header>
+      <div class="m3d-swatches"></div>
+      <button type="button" class="m3d-color-reset" data-color="">Cor original</button>`;
+    this.root.appendChild(box);
+    box.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8, x + 16)))}px`;
+    box.style.top = `${Math.round(Math.max(8, Math.min(window.innerHeight - box.offsetHeight - 8, y - 20)))}px`;
+
+    box.addEventListener("click", (e) => {
+      const button = e.target.closest("button");
+      if (!button) return;
+      if ("close" in button.dataset) return this.closeColorWindow();
+      if ("add" in button.dataset) {
+        return KanbanBoard.openColorPicker({
+          title: "Nova cor", initialHex: this.selectedList()[0]?.color || "#6366f1", anchorEl: button,
+          onApply: (hex) => {
+            localStorage.setItem(COLORS_KEY, JSON.stringify([...savedColors().filter((c) => c !== hex), hex]));
+            this.fillSwatches();
+            this.paintParts(hex);
+          },
+        });
+      }
+      if ("color" in button.dataset) this.paintParts(button.dataset.color);
+    });
+    // Botão direito numa cor adicionada tira ela da janela
+    box.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const own = e.target.closest("[data-own]");
+      if (!own) return;
+      localStorage.setItem(COLORS_KEY, JSON.stringify(savedColors().filter((c) => c !== own.dataset.color)));
+      this.fillSwatches();
+    });
+    // Arrastar pelo título
+    box.querySelector("header").addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("button")) return;
+      e.preventDefault();
+      const dx = e.clientX - box.offsetLeft, dy = e.clientY - box.offsetTop, handle = e.currentTarget;
+      handle.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        box.style.left = `${Math.max(0, Math.min(window.innerWidth - 60, ev.clientX - dx))}px`;
+        box.style.top = `${Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - dy))}px`;
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("lostpointercapture", () => handle.removeEventListener("pointermove", move), { once: true });
+    });
+    this.fillSwatches();
+    this.refresh(); // com a janela aberta, a peça selecionada aparece na cor dela
+  },
+
+  closeColorWindow() {
+    KanbanBoard.closeColorPicker();
+    this.colorBox?.remove();
+    this.colorBox = null;
+    this.refresh();
+  },
+
+  fillSwatches() {
+    const own = savedColors();
+    const preset = (KanbanBoard.kanban?.coverPalette || KanbanBoard.COLOR_DEFS).filter((c) => !own.includes(c.hex));
+    const swatch = (hex, label, extra = "") => `<button type="button" class="m3d-swatch" data-color="${escapeHtml(hex)}"${extra}
+      style="background:${escapeHtml(hex)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"></button>`;
+    this.colorBox.querySelector(".m3d-swatches").innerHTML = [
+      ...preset.map((c) => swatch(c.hex, c.label)),
+      ...own.map((hex) => swatch(hex, `${hex} (botão direito tira)`, " data-own")),
+      '<button type="button" class="m3d-swatch is-add" data-add title="Adicionar cor" aria-label="Adicionar cor">+</button>',
+    ].join("");
+  },
+
+  // Pinta as peças escolhidas; "" devolve a cor original
+  paintParts(hex) {
+    const ids = new Set(this.selection);
+    if (!ids.size) return showToast("Selecione uma peça para pintar.", "info");
+    this.change((list) => list.forEach((f) => {
+      if (!ids.has(f.id) || this.isFlat(f)) return;
+      if (hex) f.color = hex;
+      else delete f.color;
+    }));
+    this.refresh();
   },
 });

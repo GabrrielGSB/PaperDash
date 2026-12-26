@@ -7,11 +7,15 @@ window.Model3DStudio = {
     sphere: { label: "Esfera", params: { r: 10 } },
     cone: { label: "Cone", params: { r1: 10, r2: 0, h: 20 } },
     torus: { label: "Toro", params: { r: 12, tube: 4 } },
+    coil: { label: "Mola", params: { r: 10, pitch: 5, turns: 6, wire: 2, taper: 0, section: "circle" } },
   },
   PARAM_LABELS: {
     d: "Distância", t: "Espessura", m: "Rosca M", depth: "Profundidade",
     x: "Largura X", y: "Profund. Y", z: "Altura Z", r: "Raio", h: "Altura",
     r1: "Raio da base", r2: "Raio do topo", tube: "Raio do tubo",
+    pitch: "Passo", turns: "Voltas", wire: "Seção (Ø)", taper: "Inclinação (°)", wall: "Parede",
+    distance: "Distância", tolerance: "Folga",
+    nx: "Qtd. X", dx: "Passo X", ny: "Qtd. Y", dy: "Passo Y", nz: "Qtd. Z", dz: "Passo Z", count: "Quantidade", offset: "Deslocar",
   },
 
   model: null,
@@ -20,11 +24,14 @@ window.Model3DStudio = {
   // A última peça clicada é a principal (gizmo, propriedades)
   get selectedId() { return this.selection.at(-1) || null; },
   set selectedId(id) { this.selection = id ? [id] : []; },
-  mode: "translate",
+  mode: null, // selecionar não liga ferramenta nenhuma: Mover, Girar e Escalar vêm do menu circular
   undoStack: [],
   redoStack: [],
   view: null,
   worker: null,
+  helpers: [], // motores extras, para furos em peças diferentes
+  bars: new Map(), // indicador de cada cálculo, pelo id do passo
+  holing: new Set(), // peças com furo sendo gerado em segundo plano
   pending: new Map(),
   meshKeys: new Map(),
   root: null,
@@ -38,6 +45,7 @@ window.Model3DStudio = {
   progress(id, stage) {
     const { op, payload } = this.pending.get(id);
     if (op === "drawing") return this.drawingProgress?.(stage);
+    if (stage.startsWith("thread")) return this.bars.get(payload.feature?.id)?.stage(stage);
     const size = (payload.buffer || Object.values(payload.meshes || {})[0])?.byteLength || 0;
     const stages = {
       read: ["Lendo o arquivo", 0, 10, 2], sew: ["Juntando os triângulos", 10, 16, 1.1],
@@ -103,39 +111,86 @@ window.Model3DStudio = {
   cancelJobs(obsolete) {
     const jobs = [...this.pending];
     if (!jobs.some(([, job]) => obsolete(job))) return;
-    this.worker?.terminate();
+    [this.worker, ...this.helpers].forEach((w) => w?.terminate());
     this.worker = null;
+    this.helpers = [];
     this.pending.clear();
     for (const [, job] of jobs) {
       if (obsolete(job)) job.reject(Object.assign(new Error("cálculo cancelado"), { cancelled: true }));
-      else this.call(job.op, job.payload).then(job.resolve, job.reject);
+      else this.compute(job.op, job.payload).then(job.resolve, job.reject);
     }
     this.busy();
   },
 
-  call(op, payload) {
-    if (!this.worker) {
-      this.worker = new Worker("./js/model3d/kernel-worker.js", { type: "module" });
-      this.worker.onmessage = ({ data }) => {
-        const p = this.pending.get(data.id);
-        if (!p) return;
-        if (data.stage) return this.progress?.(data.id, data.stage);
-        this.pending.delete(data.id);
-        this.busy();
-        data.error ? p.reject(new Error(data.error)) : p.resolve(data.result);
-      };
-      this.worker.onerror = (e) => {
-        this.pending.forEach((p) => p.reject(new Error(e.message || "O motor 3D não carregou.")));
-        this.pending.clear();
-        this.worker = null;
-        this.busy();
-      };
+  computing: new Map(), // formas sendo calculadas: a tela e a miniatura esperam o mesmo cálculo
+
+  // A forma de uma peça sai do que já foi guardado no navegador; o resto vai para o motor
+  async call(op, payload) {
+    if (op !== "mesh" || !window.MeshCache) return this.compute(op, payload);
+    const key = await MeshCache.key(payload).catch(() => null);
+    if (!key) return this.compute(op, payload);
+    let job = this.computing.get(key);
+    if (!job) {
+      job = (async () => {
+        const saved = await MeshCache.get(key).catch(() => null);
+        if (saved) return saved;
+        const since = performance.now();
+        const data = await this.compute(op, payload);
+        // Forma rápida de calcular não vale o espaço
+        if (performance.now() - since > 300) MeshCache.put(key, data).catch(() => {});
+        return data;
+      })().finally(() => this.computing.delete(key));
+      this.computing.set(key, job);
     }
+    return structuredClone(await job);
+  },
+
+  // Um motor é o principal; os furos vão para motores extras, um por peça, em paralelo. Assim o
+  // principal fica livre para as prévias enquanto as roscas são geradas
+  startWorker() {
+    const worker = new Worker("./js/model3d/kernel-worker.js", { type: "module" });
+    worker.onmessage = ({ data }) => {
+      const p = this.pending.get(data.id);
+      if (!p) return;
+      if (data.stage) return this.progress?.(data.id, data.stage);
+      this.pending.delete(data.id);
+      this.busy();
+      data.error ? p.reject(new Error(data.error)) : p.resolve(data.result);
+    };
+    worker.onerror = (e) => {
+      for (const [id, job] of this.pending) {
+        if (job.worker !== worker) continue;
+        this.pending.delete(id);
+        job.reject(new Error(e.message || "O motor 3D não carregou."));
+      }
+      worker.terminate();
+      if (this.worker === worker) this.worker = null;
+      this.helpers = this.helpers.filter((w) => w !== worker);
+      this.busy();
+    };
+    return worker;
+  },
+
+  workerFor(op, payload) {
+    const heavy = op === "mesh" && payload.feature?.type === "thread" && !payload.feature.params.preview;
+    if (!heavy) return (this.worker ||= this.startWorker());
+    const load = (w) => [...this.pending.values()].filter((job) => job.worker === w).length;
+    const idle = this.helpers.find((w) => !load(w));
+    if (idle) return idle;
+    if (this.helpers.length < Math.max(1, (navigator.hardwareConcurrency || 4) - 2)) {
+      this.helpers.push(this.startWorker());
+      return this.helpers.at(-1);
+    }
+    return this.helpers.reduce((best, w) => (load(w) < load(best) ? w : best));
+  },
+
+  compute(op, payload) {
+    const worker = this.workerFor(op, payload);
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, op, payload });
+      this.pending.set(id, { resolve, reject, op, payload, worker });
       this.busy();
-      this.worker.postMessage({ id, op, payload });
+      worker.postMessage({ id, op, payload });
     });
   },
 
@@ -271,6 +326,8 @@ window.Model3DStudio = {
     const state = () => JSON.stringify([this.model.features, this.model.joints || []]);
     const before = state();
     mutate(this.model.features);
+    this.releaseMoved?.(JSON.parse(before)[0], this.model.features);
+    this.applyFeatureExpressions?.(this.model.features);
     if (!this.paramsDirty && state() !== before && this.hasSketchReferences?.()) this.paramsDirty = this.paramsFromModel = true;
     const [features, joints] = JSON.parse(before);
     this.solveJoints?.({ features, joints });
@@ -287,6 +344,7 @@ window.Model3DStudio = {
   },
 
   step(from, to) {
+    this.cancelOperation?.();
     if (!from.length) return;
     to.push(JSON.stringify([this.model.features, this.model.joints || [], this.lineRef?.()]));
     const [features, joints, line] = JSON.parse(from.pop());
@@ -296,7 +354,11 @@ window.Model3DStudio = {
     this.save();
     this.refresh();
   },
-  undo() { this.step(this.undoStack, this.redoStack); },
+  undo() {
+    // Editando um passo, o desfazer não volta para antes da edição
+    if (this.editingStep && this.undoStack.length <= this.editingStep.undoLength) return;
+    this.step(this.undoStack, this.redoStack);
+  },
   redo() { this.step(this.redoStack, this.undoStack); },
 
   selected() { return this.model?.features.find((f) => f.id === this.selectedId) || null; },
@@ -317,6 +379,7 @@ window.Model3DStudio = {
   // Altura do centro de uma forma nova apoiada no chão
   restHeight(type) {
     const p = this.SHAPES[type].params;
+    if (type === "coil") return (p.pitch * p.turns + p.wire) / 2;
     return (p.z || p.h || (type === "torus" ? p.tube * 2 : p.r * 2)) / 2;
   },
 
@@ -384,6 +447,7 @@ window.Model3DStudio = {
   duplicateSelected() {
     const copies = this.model.features.filter((f) => this.selection.includes(f.id)).map((src) => {
       const copy = JSON.parse(JSON.stringify(src));
+      this.unpin?.(copy);
       copy.id = this.uid("f");
       copy.name = `${src.name} (cópia)`;
       copy.position[0] += 10;
@@ -424,6 +488,9 @@ window.Model3DStudio = {
       });
       f.position = position;
       f.rotation = rotation;
+      // Movido à mão, o plano passa a partir de onde ficou
+      if (f.type === "plane") f.params = { size: f.params.size, base: { position, rotation }, offset: 0 };
+      if (this.isFlat(f) && f.type !== "sketch") return;
       const [sx, sy, sz] = scale.map(Math.abs);
       const changed = [sx, sy, sz].find((s) => Math.abs(s - 1) > 1e-3);
       if (!changed) return;
@@ -432,6 +499,21 @@ window.Model3DStudio = {
       const fix2 = (v) => Math.round(v * 1000) / 1000;
       const radial = Math.abs(sx - 1) > Math.abs(sy - 1) ? sx : sy;
       const p = f.params;
+      // As medidas próprias só servem se o novo tamanho couber nelas; senão, a peça é esticada no eixo
+      const near = (a, b) => Math.abs(a - b) < 1e-3;
+      const round_ = near(sx, sy), even = round_ && near(sy, sz);
+      const bent = f.type === "extrude" && p.loops.some((l) => l.type === "circle" || l.segments?.some((g) => g.via));
+      const fits = f.type === "box" || (f.type === "extrude" && (round_ || !bent)) || (["cylinder", "cone"].includes(f.type) && round_) || even;
+      if (!fits) {
+        ["sx", "sy", "sz"].forEach((axis, i) => {
+          const factor = [sx, sy, sz][i];
+          if (near(factor, 1)) return;
+          this.dropExpressions(f, [`params.${axis}`]);
+          this.writeMeasure(f, `params.${axis}`, (p[axis] ?? 1) * factor);
+        });
+        return;
+      }
+      this.dropExpressions(f, ["x", "y", "z", "r", "r1", "r2", "h", "tube"].map((key) => `params.${key}`));
       // Elipse esticada continua elipse: os novos eixos saem dos dois raios já transformados
       const stretchEllipse = (l, kx, ky) => {
         const a = (l.angle * Math.PI) / 180;
@@ -450,12 +532,16 @@ window.Model3DStudio = {
           : l.type === "circle" ? { type: "circle", cx: fix2(l.cx * sx), cy: fix2(l.cy * sy), r: fix(l.r * radial) }
           : { type: "path", start: [fix2(l.start[0] * sx), fix2(l.start[1] * sy)], segments: l.segments.map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => { const to = (q) => [fix2(q[0] * sx), fix2(q[1] * sy)]; return [k, k === "ctrl" || k === "rho" ? v : k === "pts" ? v.map(to) : to(v)]; }))) });
         p.h = fix(p.h * sz);
+        if (p.h2) p.h2 = fix(p.h2 * sz);
+        // O plano de "até a face" estica junto
+        if (p.to) p.to = { point: p.to.point.map((v, i) => fix2(v * [sx, sy, sz][i])), normal: p.to.normal.map((v, i) => fix2(v / [sx, sy, sz][i])) };
       } else if (f.type === "revolve") {
         const all = (v) => fix2(v * changed);
+        if (typeof p.axis === "object") p.axis = { ...p.axis, at: p.axis.at.map(all) };
         p.loops = p.loops.map((l) => l.type === "ellipse" ? stretchEllipse(l, changed, changed) : l.type === "rect" ? { type: "rect", x: all(l.x), y: all(l.y), w: all(l.w), h: all(l.h) }
           : l.type === "circle" ? { type: "circle", cx: all(l.cx), cy: all(l.cy), r: all(l.r) }
           : { type: "path", start: l.start.map(all), segments: l.segments.map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, k === "ctrl" || k === "rho" ? v : k === "pts" ? v.map((q) => q.map(all)) : v.map(all)]))) });
-      } else if (f.children || f.type === "mesh") { p.k = Math.max(0.01, Math.round((p.k || 1) * changed * 1000) / 1000); }
+      } else if (f.children || ["mesh", "sweep", "loft", "pipe", "coil"].includes(f.type)) { p.k = Math.max(0.01, Math.round((p.k || 1) * changed * 1000) / 1000); }
       else if (f.type === "box") { p.x = fix(p.x * sx); p.y = fix(p.y * sy); p.z = fix(p.z * sz); }
       else if (f.type === "cylinder") { p.r = fix(p.r * radial); p.h = fix(p.h * sz); }
       else if (f.type === "cone") { p.r1 = fix(p.r1 * radial); if (p.r2) p.r2 = fix(p.r2 * radial); p.h = fix(p.h * sz); }
@@ -520,7 +606,12 @@ window.Model3DStudio = {
             <span>Desenho</span>
           </div>
           <div class="m3d-ribbon-group">
+            <button type="button" class="m3d-btn m3d-tool" data-act="ribbon-center" title="Centralizar peças no meio da mesa (Shift: só as selecionadas)" aria-label="Centralizar"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5M9.500 5.500L12 8l2.500-2.500M12 21v-5M9.500 18.500L12 16l2.500 2.500M3 12h5M5.500 9.500L8 12l-2.500 2.500M21 12h-5M18.500 9.500L16 12l2.500 2.500M12 11.500v1"/></svg></button>
+            <span>Centralizar</span>
+          </div>
+          <div class="m3d-ribbon-group">
             <button type="button" class="m3d-btn m3d-tool" data-act="ribbon-params" title="Parâmetros: medidas com nome, usadas nas cotas" aria-label="Parâmetros"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.500 5c-3-1-4 1-4.400 3.400l-1.300 9c-.400 2-1.400 2.600-2.800 2.100M5.500 10.500h6M13 12l7 8M20 12l-7 8"/></svg></button>
+            <button type="button" class="m3d-btn m3d-tool" data-act="ribbon-configs" title="Configurações: variações da mesma peça" aria-label="Configurações da peça"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 10h18M3 15h18M10 5v14"/></svg></button>
             <span>Parâmetros</span>
           </div>
         </div>
@@ -548,18 +639,26 @@ window.Model3DStudio = {
     this.root = root;
 
     if (!window.Model3DFiles) await loadScriptOnce("./js/model3d/files-window.js");
+    if (!window.MeshCache) await loadScriptOnce("./js/model3d/meshcache.js");
     if (!this.combine) await loadScriptOnce("./js/model3d/tools.js");
     if (!window.splineBeziers) await loadScriptOnce("./js/model3d/spline.js");
     if (!this.startSketch) await loadScriptOnce("./js/model3d/sketch.js");
     if (!this.openSketchElementMenu) await loadScriptOnce("./js/model3d/dimensions.js");
+    if (!this.mountMotion) await loadScriptOnce("./js/model3d/motion.js");
     if (!this.openSketchText) await loadScriptOnce("./js/model3d/sketch-text.js");
     if (!this.startExtrude) await loadScriptOnce("./js/model3d/extrude.js");
     if (!this.startRevolve) await loadScriptOnce("./js/model3d/revolve.js");
+    if (!this.startOperation) await loadScriptOnce("./js/model3d/solids.js");
+    if (!this.previewModify) await loadScriptOnce("./js/model3d/modify.js");
+    if (!this.placeConstruction) await loadScriptOnce("./js/model3d/construct.js");
+    if (!this.openConfigs) await loadScriptOnce("./js/model3d/configs.js");
+    if (!this.setMeasure) await loadScriptOnce("./js/model3d/references.js");
     if (!this.treeHTML) await loadScriptOnce("./js/model3d/parts.js");
     if (!this.startRefine) await loadScriptOnce("./js/model3d/refine.js");
     if (!this.placeImage) await loadScriptOnce("./js/model3d/images.js");
     if (!this.radialLayout) await loadScriptOnce("./js/model3d/radial-config.js");
     if (!this.goToStep) await loadScriptOnce("./js/model3d/history.js");
+    if (!this.applyStep) await loadScriptOnce("./js/model3d/parametric.js");
     if (!this.showStepCard) await loadScriptOnce("./js/model3d/steppreview.js");
     this.bindHistory(root);
     try {
@@ -584,13 +683,14 @@ window.Model3DStudio = {
         // Sobre uma peça: o que fazer com ela. No vazio, sem seleção: criar uma forma
         onRuler: (origin) => this.placeRuler(origin),
         onRulerMenu: (x, y) => this.openRulerMenu(x, y),
-        canBox: () => !this.tool && !this.sketch,
-        onTableButton: () => { this.paramsFrom = null; this.toggleParameters(); },
+        canBox: () => !this.tool && !this.sketch && !this.operating,
+        onTableButton: (name, shift) => { if (name === "center") this.centerParts(shift); else if (name === "params") { this.paramsFrom = null; this.toggleParameters(); } else if (name === "time") this.toggleMotion(); },
         onImage: (event) => this.onImageEvent(event),
         onBox: (ids, additive, drag) => this.boxSelect(ids, additive, drag),
         onDimension: (...args) => this.editDimension(...args),
         onContext: (id, x, y) => {
-          const sketched = id && this.model.features.find((f) => f.id === id)?.type === "sketch";
+          if (this.finishMarks?.() || this.operating) return;
+          const sketched = id && this.isFlat(this.model.features.find((f) => f.id === id));
           if (!this.tool && !sketched && !this.selection.includes(id) && this.openElementMenu?.(x, y)) return;
           if (id) { if (!this.selection.includes(id)) this.select(id); this.openPartMenu(x, y); }
           else if (!this.selectedId) this.openShapeMenu(x, y);
@@ -607,7 +707,7 @@ window.Model3DStudio = {
     }
     if (this.root !== root || !root.isConnected) return;
     root.querySelector(".m3d-stage").prepend(this.view.el);
-    this.view.setGizmoMode(this.mode);
+    if (this.mode) this.view.setGizmoMode(this.mode);
     this.view.setSnap(this.snap);
     this.clearRefine?.();
     this.tool = null;
@@ -616,6 +716,7 @@ window.Model3DStudio = {
     this.bindTree(root);
     window.Model3DFiles.mount(root);
     this.mountParameters(root);
+    this.mountMotion(root);
     this.bindImageDrop(root);
     this.refresh();
     if (this.view.lost?.()) this.showSceneError("lost");
@@ -668,7 +769,9 @@ window.Model3DStudio = {
       else if (d.act === "showcotas") this.toggleShowCotas();
       else if (d.act === "table-button") this.toggleTableButton(e.target.closest("[data-button]"));
       else if (d.act === "drawing") this.openDrawing();
+      else if (d.act === "ribbon-center") { if (!this.sketch && !this.tool) this.centerParts(e.shiftKey); else showToast("Termine o que está fazendo para centralizar as peças.", "info"); }
       else if (d.act === "ribbon-params") { this.paramsFrom = b; this.toggleParameters(); }
+      else if (d.act === "ribbon-configs") this.openConfigs();
       else if (d.act === "collab") window.Collab3D.toggle();
       else if (d.act === "files") window.Model3DFiles.toggle();
       else if (d.act === "duplicate") this.duplicateSelected();
@@ -677,9 +780,12 @@ window.Model3DStudio = {
       else if (d.act === "hole") this.toggleHole();
       else if (d.act === "ungroup") this.ungroup();
       else if (d.act === "editsketch") this.editSketch();
+      else if (d.coil) this.setCoil(d.coil);
       else if (d.act === "removechild") this.removeChild();
       else if (d.child) this.selectChild(d.child.split("/"));
       else if (d.mirror) this.mirror(Number(d.mirror));
+      else if (d.repeat === "path") this.startOperation("patternpath", { ids: this.selectedList().filter((f) => f.type !== "sketch").map((f) => f.id) });
+      else if (d.repeat === "feature") this.startOperation("patternfeature", { id: this.selectedId });
       else if (d.repeat) this.repeatSelected(d.repeat === "circle");
       else if (d.eye) this.toggleShown(d.eye);
       else if (d.cotas) this.toggleCotas(d.cotas);
@@ -712,6 +818,7 @@ window.Model3DStudio = {
       cylinder: `<path fill="${mid}" d="M5 6v12c0 1.7 3.1 3 7 3V6z"/><path fill="${dark}" d="M19 6v12c0 1.7-3.1 3-7 3V6z"/><ellipse fill="${light}" cx="12" cy="6" rx="7" ry="3"/>`,
       sphere: `<defs><radialGradient id="m3d-ball" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#eef2ff"/><stop offset="0.45" stop-color="${mid}"/><stop offset="1" stop-color="#312e81"/></radialGradient></defs><circle fill="url(#m3d-ball)" cx="12" cy="12" r="9.5"/>`,
       cone: `<path fill="${mid}" d="M12 3L5 18c0 1.7 3.1 3 7 3z"/><path fill="${dark}" d="M12 3l7 15c0 1.700-3.100 3-7 3z"/>`,
+      coil: `<path fill="none" stroke="${dark}" stroke-width="2.6" stroke-linecap="round" d="M6 6c0 2 12 2 12 0M6 11c0 3 12 3 12 0M6 16c0 3 12 3 12 0"/><path fill="none" stroke="${light}" stroke-width="2.6" stroke-linecap="round" d="M6 6c0-3 12-3 12 0 0 3-12 3-12 5s12 2 12 5-12 3-12 5"/>`,
       torus: `<path fill="${mid}" fill-rule="evenodd" d="M12 5c5.800 0 10.500 3.100 10.500 7s-4.700 7-10.500 7S1.500 15.900 1.500 12 6.200 5 12 5zm0 4.800c-2.200 0-4 1-4 2.200s1.800 2.200 4 2.200 4-1 4-2.200-1.800-2.200-4-2.200z"/><path fill="${dark}" d="M1.5 12c0 3.9 4.700 7 10.500 7s10.500-3.100 10.500-7c-1 2.800-5.300 4.6-10.500 4.6S2.500 14.800 1.500 12z"/><path fill="none" stroke="${light}" stroke-width="1.6" stroke-linecap="round" d="M5 9.5c1.500-1.500 4-2.400 7-2.400"/>`,
     };
     return Object.entries(this.SHAPES).map(([id, shape]) => [id, shape.label, icons[id]]);
@@ -720,9 +827,10 @@ window.Model3DStudio = {
   openShapeMenu(x, y) {
     this.openRadial(x, y, [...this.shapeItems(),
       ["sketch", "Desenhar esboço", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"],
+      ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct],
       ["import", "Importar STL ou STEP", "M12 4v11M7.5 11L12 15.5 16.5 11M4 17v3h16v-3"],
       ...(this.otherModels?.().length ? [["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]] : [])],
-      (type) => (type === "component" ? this.openComponentMenu(x, y) : type === "sketch" ? this.startSketch() : type === "import" ? this.importSTL() : this.addShape(type)), undefined, false, "main");
+      (type) => (type === "construct" ? this.openConstructMenu(x, y, null, () => this.openShapeMenu(x, y)) : type === "component" ? this.openComponentMenu(x, y) : type === "sketch" ? this.startSketch() : type === "import" ? this.importSTL() : this.addShape(type)), undefined, false, "main");
   },
 
   // Menu circular igual ao da Lousa (mesmas classes .pdf-radial-*, medidas e animação)
@@ -827,7 +935,7 @@ window.Model3DStudio = {
     menu.querySelector(".pdf-radial-ring").addEventListener("click", (e) => { if (hovered && hovered !== "hub") choose(hovered, keyOf(e)); });
     // O setor inteiro vale como o ícone, também para arrastar
     menu.querySelector(".pdf-radial-ring").addEventListener("pointerdown", (e) => { if (hovered) this.holdShape(hovered, e); });
-    menu.addEventListener("contextmenu", (e) => e.preventDefault());
+    menu.addEventListener("contextmenu", (e) => { e.preventDefault(); this.finishMarks?.(); });
     document.body.appendChild(menu);
     requestAnimationFrame(() => requestAnimationFrame(() => menu.setAttribute("data-open", "true")));
   },
@@ -901,9 +1009,6 @@ window.Model3DStudio = {
     };
   },
 
-  // Só ocupa um plano: não é um sólido
-  isFlat(f) { return f?.type === "sketch"; },
-
   cotasOn() { return localStorage.getItem("paperdash-m3d-cotas") !== "off"; },
 
   // Como na Lousa: o menu se recolhe, o editor cresce a partir da opção e depois volta para ela
@@ -924,13 +1029,20 @@ window.Model3DStudio = {
     });
   },
 
+  // Peça pintada como selecionada; não enquanto se trabalha numa face, aresta ou vértice dela
+  lit(id) { return this.selection.includes(id) && !(this.tool?.element && this.tool.id === id); },
+
   // Botões deitados na mesa: cada um se liga ou desliga nas configurações (guardam-se os desligados)
   TABLE_BUTTONS: [["intersect", "Interseção (no esboço)", "Traz o corte das peças pelo plano (I)",
     '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M128 40l68 38v34M128 40L60 78v34M60 148v30l68 38 68-38v-30"/><path d="M32 130h192" stroke="#fbbf24" stroke-width="20"/></g></svg>'],
+    ["center", "Centralizar peças", "Junta as peças no meio da mesa",
+    '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><path fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M128 36v46M106 62l22 22 22-22M128 220v-46M106 194l22-22 22 22M36 128h46M62 106l22 22-22 22M220 128h-46M194 106l-22 22 22 22"/><circle cx="128" cy="128" r="17" fill="#fff"/></svg>'],
     ["import", "Importar SVG/DXF (no esboço)", "Traz o desenho de um arquivo para o esboço",
     '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M56 160v36a16 16 0 0 0 16 16h112a16 16 0 0 0 16-16v-36"/><path d="M128 40v120M84 118l44 44 44-44" stroke="#fbbf24" stroke-width="20"/></g></svg>'],
     ["params", "Parâmetros", "Medidas com nome, para usar nas cotas",
-    '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><path d="M122 56c-28-8-40 6-44 34l-14 96c-4 22-14 28-30 22M50 108h62"/><path d="M134 116l72 80M206 116l-72 80" stroke="#fbbf24" stroke-width="20"/></g></svg>']],
+    '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><path d="M122 56c-28-8-40 6-44 34l-14 96c-4 22-14 28-30 22M50 108h62"/><path d="M134 116l72 80M206 116l-72 80" stroke="#fbbf24" stroke-width="20"/></g></svg>'],
+    ["time", "Animação", "Parâmetros que mudam com o tempo",
+    '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><circle cx="128" cy="128" r="84"/><path d="M108 90v76l60-38z" fill="#fbbf24" stroke="#fbbf24"/></g></svg>']],
 
   hiddenTableButtons() {
     try { return JSON.parse(localStorage.getItem("paperdash-m3d-table-hidden")) || []; } catch (_) { return []; }
@@ -1083,17 +1195,25 @@ window.Model3DStudio = {
   },
 
   setField(field, key, raw) {
-    const value = parseFloat(String(raw).replace(",", "."));
     this.change((list) => {
       const f = this.childPath ? this.resolve(this.childPath, list) : list.find((i) => i.id === this.selectedId);
       if (!f) return;
-      if (field === "name") f.name = raw.trim() || f.name;
-      else if (!Number.isFinite(value)) return;
-      else if (field === "params") {
-        f.params[key] = key === "r2" ? Math.max(0, value) : key === "angle" ? Math.min(360, Math.max(1, value)) : Math.max(0.001, value);
-        // O tubo precisa caber no toro
-        if (f.type === "torus") f.params.tube = Math.min(f.params.tube, Math.max(0.001, f.params.r - 0.001));
-      } else f[field][Number(key)] = value;
+      if (field === "name") {
+        const before = f.name;
+        f.name = raw.trim() || f.name;
+        this.renameReferences(before, f.name);
+      } else this.setMeasure(f, `${field}.${key}`, raw);
+    });
+    this.refresh();
+  },
+
+  // Seção da mola (ou o sentido do enrolamento), pelos botões das propriedades
+  setCoil(choice) {
+    this.change(() => {
+      const f = this.target();
+      if (f?.type !== "coil") return;
+      if (choice === "left") f.params.left = !f.params.left;
+      else f.params.section = choice;
     });
     this.refresh();
   },
@@ -1106,6 +1226,8 @@ window.Model3DStudio = {
     const esc = (s) => escapeHtml(String(s));
     this.cancelObsolete();
     this.stopAnimation?.();
+    this.stopMotion?.(false);
+    this.renderMotion?.();
     const features = this.model.features;
     if (this.childPath && !this.resolve(this.childPath)) this.childPath = null;
     const sel = this.target();
@@ -1116,8 +1238,11 @@ window.Model3DStudio = {
     this.fillPanel("tree", "Peças", this.treeHTML() + (this.jointsHTML?.() || ""));
     this.focusRename();
 
-    const num = (field, key, label, value) =>
-      `<label><span>${label}</span><input class="m3d-field" type="number" step="any" data-field="${field}" data-key="${key}" value="${value}"></label>`;
+    // Um campo aceita número ou conta; com conta, mostra a conta e, ao lado, quanto dá
+    const num = (field, key, label, value) => {
+      const path = `${field}.${key}`, source = this.expressionOf?.(sel, path);
+      return `<label${source ? ' class="m3d-driven"' : ""}><span>${label}</span><input class="m3d-field" type="text" inputmode="decimal" list="m3d-refs" data-field="${field}" data-key="${key}" value="${esc(source || String(value).replace(".", ","))}" title="${esc(`Número ou conta. Para citar esta medida: ${this.referenceName(sel, path)}`)}">${source ? `<small>= ${String(value).replace(".", ",")}</small>` : ""}</label>`;
+    };
     const btn = (attr, label, title = "") => `<button type="button" class="m3d-btn" ${attr}${title ? ` title="${title}"` : ""}>${label}</button>`;
     const rep = (key, label) => `<label><span>${label}</span><input class="m3d-field" type="number" data-rep="${key}" value="${this.repeat[key]}"></label>`;
     const extras = () => `
@@ -1128,7 +1253,8 @@ window.Model3DStudio = {
       ${rep("x", "Passo X")}${rep("y", "Passo Y")}${rep("z", "Passo Z")}
       <div class="m3d-actions">${btn('data-repeat="line"', "Em linha")}</div>
       ${rep("cx", "Centro X")}${rep("cy", "Centro Y")}
-      <div class="m3d-actions">${btn('data-repeat="circle"', "Em círculo")}</div>`;
+      <div class="m3d-actions">${btn('data-repeat="circle"', "Em círculo")}</div>
+      <div class="m3d-actions">${btn('data-repeat="path"', "No caminho", "Cópias ao longo de um desenho salvo")}${this.selection.length === 1 && this.selected()?.children?.length ? btn('data-repeat="feature"', "Recurso", "Repetir o que o último passo fez na peça: furo, rebaixo, ressalto…") : ""}</div>`;
     const many = this.selection.length > 1;
     const size = { k: "Escala (×)", angle: "Ângulo" };
     this.fillPanel("props", "Propriedades", many ? `
@@ -1136,11 +1262,17 @@ window.Model3DStudio = {
       ${this.materialHTML?.(this.selectedList()) || ""}
       <div class="m3d-actions">${btn('data-op="group"', "Agrupar")}${btn('data-op="subtract"', "Subtrair", "Do primeiro selecionado")}</div>
       <div class="m3d-actions">${btn('data-op="intersect"', "Interseção")}${btn('data-act="hole"', "Furo")}</div>
+      <div class="m3d-actions">${btn('data-op="component"', "Componente", "Juntar como corpos separados de um componente")}</div>
       ${extras()}
       <div class="m3d-actions">${btn('data-act="duplicate"', "Duplicar")}<button type="button" class="m3d-btn danger" data-act="delete">Excluir</button></div>` : sel ? `
       <label><span>Nome</span><input class="m3d-field" type="text" data-field="name" value="${esc(sel.name)}"></label>
-      ${sel.type === "sketch" ? "" : "<h4>Medidas (mm)</h4>"}
-      ${Object.entries(sel.params).filter(([k]) => !["op", "mesh", "loops", "dir", "axis", "constraints", "onFace", "edges", "corners", "faces", "at", "normal", "format", "flip"].includes(k)).map(([k, v]) => num("params", k, size[k] || this.PARAM_LABELS[k] || k, v)).join("")}
+      ${this.isFlat(sel) && sel.type !== "plane" ? "" : "<h4>Medidas (mm)</h4>"}
+      ${Object.entries(sel.params).filter(([k, v]) => typeof v === "number" && !["op", "mesh", "loops", "dir", "axis", "constraints", "onFace", "edges", "corners", "faces", "at", "normal", "format", "flip", "profile", "path", "sections", "sketch", "section", "left", "ruled", "fixed", "join", "sunk", "cells", "planes", "origin", "to", "neutral", "tool", "piece", "mode", "swap", "size", "base", "hinge", "from", "method", "sym", "edges", "remove", "sx", "sy", "sz"].includes(k)).map(([k, v]) => num("params", k, (k === "d" && { pipe: "Diâmetro", emboss: "Altura" }[sel.type]) || (k === "r2" && sel.type === "fillet" && "Raio final") || size[k] || this.PARAM_LABELS[k] || k, v)).join("")}
+      ${sel.type === "coil" ? `<div class="m3d-actions">${[["circle", "○", "Seção redonda"], ["square", "□", "Seção quadrada"], ["triangle", "△", "Seção triangular"]].map(([key, label, title]) => btn(`data-coil="${key}" aria-label="${title}" aria-pressed="${(sel.params.section || "circle") === key}"`, label, title)).join("")}</div>
+      <div class="m3d-actions">${btn(`data-coil="left" aria-pressed="${!!sel.params.left}"`, "Enrolar à esquerda")}</div>` : ""}
+      ${this.isFlat(sel) ? "" : `<h4>Escala de cada eixo (×)</h4>
+      ${["X", "Y", "Z"].map((a, i) => num("params", `s${"xyz"[i]}`, a, sel.params[`s${"xyz"[i]}`] ?? 1)).join("")}`}
+      <datalist id="m3d-refs">${this.referenceOptions(sel).map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist>
       <h4>Posição (mm)</h4>
       ${["X", "Y", "Z"].map((a, i) => num("position", i, a, sel.position[i])).join("")}
       <h4>Rotação (graus)</h4>
@@ -1151,7 +1283,7 @@ window.Model3DStudio = {
       ${this.childPath
         ? `<p>Passo dentro do grupo: a posição é relativa a ele.</p>
           <div class="m3d-actions"><button type="button" class="m3d-btn danger" data-act="removechild">Excluir este passo</button></div>`
-        : `${sel.type === "sketch" ? "" : `<div class="m3d-actions">${btn('data-act="hole"', sel.hole ? "Tornar sólido" : "Tornar furo")}${sel.children ? btn('data-act="ungroup"', sel.type === "group" ? "Desagrupar" : "Remover acabamento") : ""}</div>
+        : `${this.isFlat(sel) ? "" : `<div class="m3d-actions">${btn('data-act="hole"', sel.hole ? "Tornar sólido" : "Tornar furo")}${sel.children ? btn('data-act="ungroup"', sel.type === "group" ? "Desagrupar" : "Remover acabamento") : ""}</div>
           ${extras()}`}
           <div class="m3d-actions">
             <button type="button" class="m3d-btn" data-act="duplicate" title="Ctrl+D">Duplicar</button>
@@ -1166,12 +1298,13 @@ window.Model3DStudio = {
     this.renderTimeline?.();
     this.renderBranches?.();
     this.renderVersions?.();
+    this.renderConfigs?.();
     this.syncImages?.();
   },
 
   // Anima só o que foi criado ou excluído: abrir outro modelo ou trocar peças por outra (agrupar, restaurar) não conta
   animateParts(ids) {
-    const solids = new Set(this.model.features.filter((f) => f.type !== "sketch").map((f) => f.id));
+    const solids = new Set(this.model.features.filter((f) => !this.isFlat(f)).map((f) => f.id));
     const last = this.shownParts;
     if (last?.model === this.model.model_id && last.view === this.view) {
       const added = [...solids].filter((id) => !last.ids.has(id));
@@ -1190,6 +1323,7 @@ window.Model3DStudio = {
     const ids = new Set(features.map((f) => f.id));
     this.animateParts(ids);
     this.view.keepOnly(ids);
+    this.view.setOrigin?.(this.model.origin);
     this.view.setOverlayHook?.(() => this.drawSceneCotas?.());
     const editing = this.sketch?.kind === "sketch" ? this.sketch.edit[0] : null;
     for (const id of this.meshKeys.keys()) if (!ids.has(id)) this.meshKeys.delete(id);
@@ -1197,6 +1331,15 @@ window.Model3DStudio = {
       // Peça com um acabamento aberto para edição: a ferramenta cuida do que aparece
       if (this.tool?.path && f.id === this.tool.id) continue;
       const shown = { ...f, visible: this.isShown(f) && f.id !== editing };
+      if (this.CONSTRUCTION.includes(f.type)) {
+        const key = `${f.type}|${f.params.size}`;
+        if (this.meshKeys.get(f.id) !== key) {
+          this.meshKeys.set(f.id, key);
+          this.view.setConstruction(f.id, f.type, f.params.size);
+        }
+        this.view.place(shown, this.lit(f.id));
+        continue;
+      }
       if (f.type === "sketch") {
         const key = JSON.stringify(f.params.loops);
         if (this.meshKeys.get(f.id) !== key) {
@@ -1207,11 +1350,11 @@ window.Model3DStudio = {
           }), f.params.loops.filter((loop) => !loop.open && !loop.construction).map((loop) => this.outline(loop)),
           f.params.loops.filter((loop) => loop.open && !loop.segments.length).map((loop) => loop.start)); // pontos soltos
         }
-        this.view.place(shown, this.selection.includes(f.id));
+        this.view.place(shown, this.lit(f.id));
         continue;
       }
       const key = JSON.stringify([f.type, f.params, !!f.mirror, f.children]);
-      this.view.place(shown, this.selection.includes(f.id));
+      this.view.place(shown, this.lit(f.id));
       if (this.meshKeys.get(f.id) === key) continue;
       this.meshKeys.set(f.id, key);
       const show = (data) => {
@@ -1219,8 +1362,8 @@ window.Model3DStudio = {
         if (!now || this.meshKeys.get(f.id) !== key) return;
         this.view.setGeometry(f.id, data);
         if (data.lost) showToast(`"${now.name}": ${data.lost} aresta(s) ou face(s) escolhidas não existem mais.`, "warning");
-        this.view.place({ ...now, visible: this.isShown(now) }, this.selection.includes(now.id));
-        if (now.id === this.selectedId) this.view.attach(now.id);
+        this.view.place({ ...now, visible: this.isShown(now) }, this.lit(now.id));
+        if (this.mode && this.selection.includes(now.id)) this.view.attach(this.selectedId, this.selection);
         this.updateMeasures?.();
         this.updateJointMarks?.();
       };
@@ -1235,7 +1378,10 @@ window.Model3DStudio = {
         showToast(`Não foi possível criar "${f.name}": ${e.message}`, "error");
       });
     }
-    this.view.attach(this.selectedId);
+    // Outra seleção começa sem a ferramenta escolhida na anterior
+    const picked = this.selection.join();
+    if (picked !== this.modeFor) { this.modeFor = picked; this.mode = null; }
+    this.view.attach(this.mode && this.selectedId, this.selection);
   },
 };
 
@@ -1251,7 +1397,10 @@ window.addEventListener("pointermove", (e) => {
   const menu = e.pointerType === "mouse" && document.getElementById("m3d-context-menu");
   if (!menu || menu.dataset.open !== "true") return;
   const r = menu.getBoundingClientRect();
-  if (Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) > 145) window.Model3DStudio.closeRadial();
+  const far = Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) > 145;
+  // Menu aberto longe do mouse (ao lado da peça): só vale depois que o mouse chegar até ele
+  if (!far) delete menu.dataset.far;
+  else if (!menu.dataset.far) window.Model3DStudio.closeRadial();
 });
 document.addEventListener("wheel", () => window.Model3DStudio.closeRadial(), { capture: true, passive: true });
 document.addEventListener("keydown", (e) => {

@@ -210,18 +210,21 @@ export function createHover({ scene, camera, canvas, parts, ray, render, busy })
   };
   const faceRef = (mesh, face) => {
     const centroid = new THREE.Vector3(), normal = new THREE.Vector3();
-    let area = 0;
+    let area = 0, biggest = 0, on = centroid;
     for (let i = 0; i < face.points.length; i += 3) {
       const n = normalOf(face.points[i], face.points[i + 1], face.points[i + 2]);
       const size = n.length();
       area += size;
       normal.add(n);
-      centroid.addScaledVector(face.points[i].clone().add(face.points[i + 1]).add(face.points[i + 2]), size / 3);
+      const middleOf = face.points[i].clone().add(face.points[i + 1]).add(face.points[i + 2]);
+      centroid.addScaledVector(middleOf, size / 3);
+      if (size > biggest) { biggest = size; on = middleOf.multiplyScalar(1 / 3); }
     }
     centroid.divideScalar(area || 1);
     // Face que dá a volta não tem uma direção só
     const flat = normal.length() > area * 0.9;
-    return { key: `f${face.key}`, at: relative(mesh, centroid), dir: flat ? localDir(mesh, normal.normalize()) : null, face: face.points };
+    // `on`: um ponto em cima da face (o meio dela pode cair num furo, ou no eixo de um cilindro)
+    return { key: `f${face.key}`, at: relative(mesh, centroid), on: relative(mesh, on), dir: flat ? localDir(mesh, normal.normalize()) : null, face: face.points };
   };
   // Arestas que contornam uma face
   const around = (mesh, topo, face) => {
@@ -343,8 +346,70 @@ export function createHover({ scene, camera, canvas, parts, ray, render, busy })
     return { point: point.toArray(), dir: dir.normalize().toArray() };
   };
 
+  // Onde o furo cairia com o mouse ali. Um ponto de esboço sobre a face vem antes de tudo; depois o ímã
+  // puxa para o centro da face, os cantos, o meio das arestas e as próprias arestas; com `free` o ponto fica exatamente sob o mouse
+  const SNAP_PX = 12, MARK_PX = 30; // o ponto de esboço foi posto de propósito: puxa de mais longe
+  const placeAt = (id, e, free, marks = []) => {
+    const mesh = visibleParts().find((m) => m.userData.id === id);
+    if (!mesh) return null;
+    const r = canvas.getBoundingClientRect();
+    mesh.updateMatrixWorld();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    const hit = ray.intersectObject(mesh, false)[0];
+    if (!hit) return null;
+    const normal = hit.face.normal.clone().transformDirection(mesh.matrixWorld);
+    let point = hit.point, snap = null;
+    if (!free) {
+      const face = facePoints(hit);
+      const topo = topology(mesh);
+      const triangles = [];
+      for (let i = 0; i < face.points.length; i += 3) triangles.push(new THREE.Triangle(face.points[i], face.points[i + 1], face.points[i + 2]));
+      const near = new THREE.Vector3();
+      const edges = topo.edges.filter((points) => {
+        const { point: p } = middle(points);
+        return triangles.some((t) => t.closestPointToPoint(p, near).distanceTo(p) < 0.02);
+      });
+      const distance = (p) => {
+        const [x, y] = toScreen(p, r);
+        return Math.hypot(x - e.clientX, y - e.clientY);
+      };
+      // Centro da face plana: o meio do contorno, mesmo que já exista um furo ali
+      const spots = [];
+      if (center(face.points)) spots.push([new THREE.Box3().setFromPoints(face.points).getCenter(new THREE.Vector3()), "centro"]);
+      for (const points of edges) {
+        const first = points[0], last = points[points.length - 1];
+        if (first.distanceTo(last) < 1e-3) continue;
+        spots.push([first, "canto"], [last, "canto"], [middle(points).point, "meio da aresta"]);
+      }
+      let best = MARK_PX;
+      for (const p of marks) {
+        const d = distance(p);
+        if (d < best && triangles.some((t) => t.closestPointToPoint(p, near).distanceTo(p) < 0.1)) { best = d; point = p; snap = "ponto do esboço"; }
+      }
+      if (!snap) best = SNAP_PX;
+      for (const [p, name] of snap ? [] : spots) {
+        const d = distance(p);
+        if (d < best) { best = d; point = p; snap = name; }
+      }
+      if (!snap) {
+        let close = SNAP_PX * 0.7;
+        for (const points of edges) {
+          for (let i = 0; i + 1 < points.length; i += 2) {
+            const [ax, ay] = toScreen(points[i], r), [bx, by] = toScreen(points[i + 1], r);
+            const length = (bx - ax) ** 2 + (by - ay) ** 2;
+            const t = length ? Math.max(0, Math.min(1, ((e.clientX - ax) * (bx - ax) + (e.clientY - ay) * (by - ay)) / length)) : 0;
+            const d = Math.hypot(ax + t * (bx - ax) - e.clientX, ay + t * (by - ay) - e.clientY);
+            if (d < close) { close = d; point = points[i].clone().lerp(points[i + 1], t); snap = "aresta"; }
+          }
+        }
+      }
+    }
+    return { id, point: point.toArray(), normal: normal.toArray(), at: relative(mesh, point), localNormal: localDir(mesh, normal), snap };
+  };
+
   return {
     clear,
+    placeAt,
     pickAt,
     arrowFor,
     restore,

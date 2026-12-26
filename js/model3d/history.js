@@ -17,7 +17,9 @@
     for (const list of LISTS) {
       const before = new Map((a[list] || []).map((i) => [i.id, i]));
       const after = new Set((b[list] || []).map((i) => i.id));
-      for (const id of before.keys()) if (!after.has(id)) ops.push({ list, id, remove: true });
+      // Do excluído fica onde estava e de que peças ele veio: serve para refazer os passos depois de uma mudança
+      const chain = (item) => (item.children ? [item.children[0].id, ...chain(item.children[0])] : []);
+      for (const [id, old] of before) if (!after.has(id)) ops.push({ list, id, remove: true, ...(list === "features" && { was: { position: old.position, rotation: old.rotation, chain: chain(old) } }) });
       (b[list] || []).forEach((item, index) => {
         const old = before.get(item.id);
         if (!old) return ops.push({ list, id: item.id, index, add: clone(item) });
@@ -67,7 +69,27 @@
     sketch: "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3",
     extrude: "M5 15l7 4 7-4-7-4zM12 11V3M9 6l3-3 3 3",
     revolve: "M12 3v18M7 7c-5 2-5 8 0 10M17 7c5 2 5 8 0 10",
+    sweep: "M5 19c0-9 4-13 14-13M5 16a3 3 0 1 0 .01 0M19 3v6",
+    loft: "M5 19h14M8 5h8M5 19L8 5M19 19L16 5M12 5v14",
+    pipe: "M4 8h9a7 7 0 0 1 7 7v5M4 12h9a3 3 0 0 1 3 3v5M4 8v4M16 20h4",
+    coil: "M6 6c0 2 12 2 12 0s-12-2-12 0M6 11c0 3 12 3 12 0M6 16c0 3 12 3 12 0",
+    rib: "M4 20h16M4 20V4M4 7l13 13",
+    web: "M4 6h16v14H4zM4 13h16M12 6v14",
+    emboss: "M3 17h18M7 17v-4h10v4M10 13V8h4v5",
+    thicken: "M4 9c5-4 11-4 16 0M4 15c5-4 11-4 16 0M4 9v6M20 9v6",
+    fill: "M4 4h11v11H4zM9 9h11v11H9z",
+    fullfillet: "M7 20V10a5 5 0 0 1 10 0v10M4 20h16",
+    presspull: "M4 17h16v4H4zM12 14V3M8 7l4-4 4 4",
+    offsetface: "M4 8h16M4 16h16M12 14V10M9 12l3-3 3 3",
+    replaceface: "M4 18h16M4 9l16-5M12 15v-4M9 13l3-3 3 3",
+    deleteface: "M4 4h16v16H4zM9 9l6 6M15 9l-6 6",
+    draft: "M7 4h10l4 16H3zM12 4v16",
+    split: "M3 6h7v12H3zM14 6h7v12h-7zM12 3v18",
+    splitface: "M4 4h16v16H4zM4 14l16-4",
+    pattern: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6",
+    surface: "M3 17c4-8 8 4 12-4s5-5 6-6M3 21c4-8 8 4 12-4s5-5 6-6",
     mesh: "M4 20L12 4l8 16zM8 12h8",
+    form: "M4 15c0-6 3-10 8-10s8 4 8 10c-4 4-12 4-16 0zM4 15c4-3 12-3 16 0M12 5c-3 4-3 9 0 13",
     group: "M4 4h10v10H4zM10 10h10v10H10z",
     move: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
     rotate: "M20 4v6h-6M19.500 10a8 8 0 1 0-1.500 7",
@@ -76,6 +98,14 @@
     remove: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
     joint: "M9 15l6-6M8 11l-3 3a4 4 0 0 0 5 5l3-3M16 13l3-3a4 4 0 0 0-5-5l-3 3",
     edit: "M12 3l9 9-9 9-9-9z",
+    center: "M12 2v6M9 5.5l3 3 3-3M12 22v-6M9 18.5l3-3 3 3M2 12h6M5.5 9l3 3-3 3M22 12h-6M18.5 9l-3 3 3 3M12 12h.01", // setas para o meio
+    thread: "M5 3h14v4H5zM9 7v11l3 3 3-3V7M9 11.5l6-2M9 15l6-2M9.500 18.300l5.500-1.800", // parafuso
+    hole: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z",
+  };
+  // Furo com rosca: vale também para passos gravados antes de o ícone existir
+  const kindOf = (step) => {
+    const made = step.ops?.find((op) => op.list === "features" && op.add?.type === "thread")?.add;
+    return made ? (made.params.plain ? "hole" : "thread") : step.kind;
   };
   const icon = (kind) => `<svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[kind] || ICONS.edit}"/></svg>`;
 
@@ -93,6 +123,8 @@
     if (added.length) {
       const item = added[0].add;
       const kind = ICONS[item.type] ? item.type : item.children ? "group" : "edit";
+      // Um passo em cima de uma peça só (furo, filete…) leva o nome dele
+      if (removed.length === 1 && item.children?.[0].id === removed[0].id) return { label: item.name, kind };
       if (removed.length && item.children) return { label: `${item.name} (${removed.length} peças)`, kind };
       if (removed.length) return { label: "Substituir peças", kind: "edit" };
       return { label: added.length > 1 ? `Criar ${added.length} peças` : `Criar ${item.name}`, kind };
@@ -101,7 +133,9 @@
     const keys = new Set(changed.flatMap((op) => [...Object.keys(op.set), ...Object.keys(op.params).map((k) => `params.${k}`)]));
     const who = many(changed, (op) => old(op)?.name);
     if (keys.has("params.loops")) return { label: `Editar esboço de ${who}`, kind: "sketch" };
-    if ([...keys].some((k) => k.startsWith("params."))) return { label: `Medidas de ${who}`, kind: "size" };
+    if (keys.has("params.cage")) return { label: `Editar forma de ${who}`, kind: "form" };
+    if (keys.has("params.solid")) return { label: changed.some((op) => op.params.solid) ? `Converter ${who}` : `${who} de volta a forma livre`, kind: "form" };
+    if ([...keys].some((k) => k.startsWith("params."))) return { label: `Medidas de ${who}`, kind: changed.every((op) => old(op)?.type === "thread") ? (changed.every((op) => old(op).params.plain) ? "hole" : "thread") : "size" };
     if (keys.has("rotation")) return { label: `Girar ${who}`, kind: "rotate" };
     if (keys.has("position")) return { label: `Mover ${who}`, kind: "move" };
     if (keys.has("name")) return { label: `Renomear ${who}`, kind: "rename" };
@@ -109,6 +143,7 @@
   };
 
   Object.assign(window.Model3DStudio, {
+    historyTools: { diff, apply, stateOf },
     stepPool: new Map(), // id → passo, para o desfazer voltar a linha do tempo sem copiá-la inteira
 
     branching() { return localStorage.getItem(BRANCHING) !== "off"; },
@@ -125,7 +160,7 @@
     },
 
     newStep(ops, before) {
-      return { id: this.uid("h"), at: new Date().toISOString(), ...describe(ops, before), ops };
+      return { id: this.uid("h"), at: new Date().toISOString(), ...describe(ops, before), ...this.naming, ops };
     },
 
     // Modelo que ainda não tinha linha do tempo: cada peça que já existe vira um passo de criação
@@ -151,9 +186,20 @@
       return line;
     },
 
+    // Refaz o modelo até o passo `count`, a partir das formas atuais (parametric.js); anota os passos
+    // suprimidos e os que perderam a base
     replay(count) {
       const line = this.timeline();
-      return line.steps.slice(0, count).reduce((state, step) => apply(state, step.ops), clone(line.base));
+      const state = clone(line.base);
+      const status = new Map();
+      for (const step of line.steps.slice(0, count)) {
+        if (step.off) status.set(step.id, "off");
+        else if (!this.applyStep(state, step)) status.set(step.id, "broken");
+      }
+      for (const step of line.steps.slice(count)) if (step.off) status.set(step.id, "off");
+      this.applyFeatureExpressions?.(state.features);
+      this.stepStatus = status;
+      return state;
     },
 
     // Passos de um ramo (sem ramo, os da linha atual)
@@ -168,8 +214,13 @@
       const line = this.timeline();
       const step = this.stepPool.get(ids[index]);
       if (!step) return null;
-      const before = ids.slice(0, index).reduce((state, id) => apply(state, this.stepPool.get(id)?.ops || []), clone(line.base));
-      const after = apply(clone(before), step.ops);
+      const before = clone(line.base);
+      for (const id of ids.slice(0, index)) {
+        const earlier = this.stepPool.get(id);
+        if (earlier && !earlier.off) this.applyStep(before, earlier);
+      }
+      const after = clone(before);
+      this.applyStep(after, step);
       const branch = line.branches.find((r) => r.ids === ids)?.name;
       return { step, before, after, branch };
     },
@@ -190,7 +241,7 @@
       // Os passos mais antigos só viram ponto de partida se forem comuns a todos os ramos
       while (line.steps.length > LIMIT && line.marker > 0 && line.branches.every((r) => r.id === line.branch || r.ids[0] === line.steps[0].id)) {
         const first = line.steps.shift();
-        apply(line.base, first.ops);
+        if (!first.off) this.applyStep(line.base, first);
         line.branches.forEach((r) => { if (r.ids[0] === first.id) r.ids.shift(); });
         line.marker--;
       }
@@ -250,12 +301,17 @@
     // Mudanças feitas por fora (colaboração, por exemplo) entram como um passo antes de seguir
     catchUp(state = stateOf(this.model)) {
       const line = this.timeline(state);
+      if (this.editingStep) return;
       const expected = this.replay(line.marker);
       this.insertStep(diff(expected, state), expected);
     },
 
     recordStep(before) {
+      // Editando um passo antigo, o que se faz passa a fazer parte dele (gravado ao concluir)
+      if (this.editingStep) return;
+      this.naming = this.stepNote; // nome e ícone próprios de quem fez a mudança
       this.insertStep(diff(before, stateOf(this.model)), before, true);
+      this.naming = null;
     },
 
     // Posição da linha, leve o bastante para ir no desfazer
@@ -275,6 +331,7 @@
 
     // Volta (ou avança) o modelo até depois do passo `count`
     goToStep(count) {
+      if (this.editingStep) return showToast("Conclua a edição do passo primeiro.", "info");
       this.closeSketch?.();
       this.setTool(null);
       this.catchUp();
@@ -285,6 +342,7 @@
 
     // Passa para outro ramo (no fim dele, ou depois do passo `count`)
     switchBranch(id, count) {
+      if (this.editingStep) return showToast("Conclua a edição do passo primeiro.", "info");
       this.closeSketch?.();
       this.setTool(null);
       this.catchUp();
@@ -297,6 +355,7 @@
     // Qualquer ramo pode sair. Excluir o que está em uso passa para o mais parecido com ele; excluir o
     // único zera o desenho. Os passos comuns a outros ramos continuam neles
     deleteBranch(id) {
+      if (this.editingStep) return showToast("Conclua a edição do passo primeiro.", "info");
       this.closeSketch?.();
       this.setTool(null);
       this.catchUp();
@@ -387,8 +446,9 @@
           ${start ? '<span class="m3d-marker" title="Você está aqui"></span>' : ""}
           ${fork(0)}
           ${line.steps.map((step, i) => {
-            const title = escapeHtml(`${i + 1}. ${step.label} · ${new Date(step.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`);
-            return `<button type="button" class="m3d-step${i >= line.marker ? " ahead" : ""}" data-go="${i + 1}" title="${title}" aria-label="${title}">${icon(step.kind)}</button>${i + 1 === line.marker ? '<span class="m3d-marker" title="Você está aqui"></span>' : ""}${fork(i + 1)}`;
+            const state = step.off ? "off" : this.stepStatus.get(step.id);
+            const title = escapeHtml(`${i + 1}. ${step.label}${state === "off" ? " (suprimido)" : state === "broken" ? " (sem base)" : ""} · ${new Date(step.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`);
+            return `<button type="button" class="m3d-step${i >= line.marker ? " ahead" : ""}${state ? ` ${state}` : ""}" draggable="true" data-go="${i + 1}" title="${title}" aria-label="${title}">${icon(kindOf(step))}</button>${i + 1 === line.marker ? '<span class="m3d-marker" title="Você está aqui"></span>' : ""}${fork(i + 1)}`;
           }).join("")}
           ${line.steps.length ? "" : "<p>Os passos do modelo aparecem aqui.</p>"}
         </div>
@@ -440,7 +500,7 @@
           if (!step) return;
           const here = col + 1 === line.marker && line.steps[col]?.id === id;
           const title = escapeHtml(`${branch.name} · ${col + 1}. ${step.label}`);
-          nodes += `<button type="button" class="m3d-node${line.steps[col]?.id === id ? " on" : ""}${here ? " here" : ""}" style="left:${x(col) - 15}px; top:${y(i) - 15}px" data-branch="${branch.id}" data-at="${col + 1}" title="${title}" aria-label="${title}">${icon(step.kind)}</button>`;
+          nodes += `<button type="button" class="m3d-node${line.steps[col]?.id === id ? " on" : ""}${here ? " here" : ""}" style="left:${x(col) - 15}px; top:${y(i) - 15}px" data-branch="${branch.id}" data-at="${col + 1}" title="${title}" aria-label="${title}">${icon(kindOf(step))}</button>`;
         });
       });
       const width = x(Math.max(0, ...list.map((r) => r.ids.length - 1))) + 26;
@@ -640,6 +700,7 @@
       this.bindBranches(root.querySelector(".m3d-branches"));
       this.syncBranching();
       const bar = root.querySelector(".m3d-timeline");
+      this.bindStepBar(bar);
       // A roda do mouse sobre a barra corre os passos para os lados, sem dar zoom na cena
       bar.addEventListener("wheel", (e) => {
         e.preventDefault();

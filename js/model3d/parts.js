@@ -56,6 +56,10 @@
 
     // Miniatura ao lado do nome: o desenho do esboço ou o sólido
     thumbHTML(f) {
+      if (this.CONSTRUCTION.includes(f.type)) {
+        const icon = this.SOLID_ICONS[{ plane: "cplane", axis: "caxis", point: "cpoint" }[f.type]];
+        return `<svg class="m3d-thumb" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"/></svg>`;
+      }
       if (f.type === "sketch") {
         const lines = f.params.loops.map((loop) => this.outline(loop));
         const all = lines.flat();
@@ -65,8 +69,10 @@
           .map((line) => `<polyline fill="none" stroke="#38bdf8" stroke-width="${side / 16}" stroke-linejoin="round" points="${line.map(([x, y]) => `${x},${-y}`).join(" ")}"/>`).join("")}</svg>`;
       }
       const key = JSON.stringify([f.type, f.params, f.rotation, !!f.mirror, !!f.hole, f.children]);
+      // A forma que acabou de ser calculada já serve: sem isso o motor refazia a peça só para a miniatura
+      if (this.ready?.id === f.id && !this.thumbs.get(key)) this.thumbs.set(key, drawSolid(this.ready.data, f.rotation, f.hole));
+      if (this.thumbs.get(key) === undefined) this.makeThumb(key, f);
       const image = this.thumbs.get(key);
-      if (image === undefined) this.makeThumb(key, f);
       return image ? `<img class="m3d-thumb" src="${image}" alt="">` : `<span class="m3d-thumb"></span>`;
     },
 
@@ -92,7 +98,68 @@
 
     // Visível na cena: o olho da peça e o da pasta
     isShown(f) {
-      return f.visible !== false && !this.folderOf(f)?.hidden;
+      return f.visible !== false && !this.folderPath(this.folderOf(f)).some((folder) => folder.hidden);
+    },
+
+    // A pasta e as que estão acima dela
+    folderPath(folder) {
+      const path = [];
+      while (folder && !path.includes(folder)) {
+        path.push(folder);
+        folder = this.folders().find((f) => f.id === folder.parent);
+      }
+      return path;
+    },
+
+    moveFolder(id, parent) {
+      const folder = this.folders().find((f) => f.id === id);
+      const target = this.folders().find((f) => f.id === parent);
+      // Uma pasta não entra nela mesma nem numa que está dentro dela
+      if (!folder || this.folderPath(target).includes(folder)) return;
+      folder.parent = parent || undefined;
+      this.save();
+      this.refresh();
+    },
+
+    // Só esta peça na cena; `null` volta a mostrar todas
+    isolate(id) {
+      this.folders().forEach((folder) => { folder.hidden = false; });
+      // Voltar a mostrar tudo devolve o que estava à vista antes (desenhos já usados continuam escondidos)
+      const before = !id && this.beforeIsolate?.model === this.model ? this.beforeIsolate.ids : null;
+      if (id) this.beforeIsolate = { model: this.model, ids: new Set(this.model.features.filter((f) => f.visible !== false).map((f) => f.id)) };
+      this.change((list) => list.forEach((f) => { f.visible = id ? f.id === id : !before || before.has(f.id); }));
+      this.save();
+      this.refresh();
+    },
+
+    toggleOrigin(key) {
+      const origin = (this.model.origin ||= { grid: true, axes: true });
+      origin[key] = !(origin[key] ?? (key === "grid" || key === "axes"));
+      this.save();
+      this.refresh();
+    },
+
+    originHTML() {
+      const origin = this.model.origin || {};
+      const items = [["grid", "Grade", true], ["axes", "Eixos", true], ["xy", "Plano XY", false], ["xz", "Plano XZ", false], ["yz", "Plano YZ", false]];
+      return `<div class="m3d-row m3d-folder m3d-origin">
+          <button type="button" class="m3d-caret" data-origin-open title="${this.originOpen ? "Fechar" : "Abrir"}">${this.originOpen ? "▾" : "▸"}</button>
+          <button type="button" class="m3d-row-name" data-origin-open>Origem</button>
+        </div>${this.originOpen ? items.map(([key, label, initial]) => `<div class="m3d-row inside">
+          <span class="m3d-row-name">${label}</span>
+          <button type="button" class="m3d-eye" data-origin="${key}" title="${(origin[key] ?? initial) ? "Ocultar" : "Mostrar"}">${EYE(origin[key] ?? initial)}</button>
+        </div>`).join("") : ""}`;
+    },
+
+    createSubfolder(parent) {
+      this.createFolder();
+      const folder = this.folders().at(-1);
+      folder.parent = parent;
+      folder.closed = false;
+      const above = this.folders().find((f) => f.id === parent);
+      if (above) above.closed = false;
+      this.save();
+      this.refresh();
     },
 
     createFolder(itemIds = []) {
@@ -117,9 +184,11 @@
 
     // Excluir a pasta não apaga o que está dentro: os itens voltam para a lista
     removeFolder(id) {
+      const parent = this.folders().find((f) => f.id === id)?.parent || null;
+      this.folders().forEach((f) => { if (f.parent === id) f.parent = parent || undefined; });
       this.model.folders = this.folders().filter((f) => f.id !== id);
       this.save();
-      this.moveToFolder([...this.model.features.filter((f) => f.folder === id).map((f) => f.id), ...Object.keys(this.model.images || {}).filter((key) => this.model.images[key].folder === id)], null);
+      this.moveToFolder([...this.model.features.filter((f) => f.folder === id).map((f) => f.id), ...Object.keys(this.model.images || {}).filter((key) => this.model.images[key].folder === id)], parent);
     },
 
     toggleCotas(id) {
@@ -148,7 +217,12 @@
       } else if (name && this.model.images?.[id]) {
         this.renameImage(id, name);
         window.Model3DFiles?.render();
-      } else if (name) this.change((list) => { const f = list.find((i) => i.id === id); if (f) f.name = name; });
+      } else if (name) this.change((list) => {
+        const f = list.find((i) => i.id === id);
+        if (!f) return;
+        this.renameReferences(f.name, name);
+        f.name = name;
+      });
       this.refresh();
     },
 
@@ -186,16 +260,18 @@
           </div>`;
       };
       const features = this.model.features;
-      const folders = this.folders().map((folder) => `
-        <div class="m3d-row m3d-folder" data-folder="${folder.id}">
+      const known = new Set(this.folders().map((f) => f.id));
+      const tree = (parent) => this.folders().filter((f) => (known.has(f.parent) ? f.parent : null) === parent).map((folder) => `
+        <div class="m3d-row m3d-folder" data-folder="${folder.id}" draggable="${this.renaming !== folder.id}">
           <button type="button" class="m3d-caret" data-caret="${folder.id}" title="${folder.closed ? "Abrir" : "Fechar"}">${folder.closed ? "▸" : "▾"}</button>
           ${label(folder.id, folder.name, `data-folder-name="${folder.id}"`, ICON.folder)}
           ${eye(folder.id, !folder.hidden)}
-        </div>${folder.closed ? "" : `<div class="m3d-folder-body" data-body="${folder.id}">${features.filter((f) => f.folder === folder.id).map((f) => row(f, true)).join("")
+        </div>${folder.closed ? "" : `<div class="m3d-folder-body" data-body="${folder.id}">${tree(folder.id)}${features.filter((f) => f.folder === folder.id).map((f) => row(f, true)).join("")
           + placedImages.filter(([, p]) => p.folder === folder.id).map((entry) => imageRow(entry, true)).join("")}</div>`}`).join("");
+      const folders = tree(null);
       const loose = features.filter((f) => !this.folderOf(f)).map((f) => row(f, false)).join("");
       const images = placedImages.filter(([, p]) => !this.folderOf(p)).map((entry) => imageRow(entry, false)).join("");
-      return `${folders}${loose}${images}
+      return `${this.originHTML()}${folders}${loose}${images}
         ${images || features.length || this.folders().length ? "" : "<p>Clique com o botão direito no espaço vazio para adicionar uma forma.</p>"}`;
     },
 
@@ -248,6 +324,9 @@
         const b = e.target.closest("button");
         if (!b) return;
         const d = b.dataset;
+        if (d.originOpen !== undefined) { this.originOpen = !this.originOpen; return this.refreshTree(); }
+        if (d.origin) return this.toggleOrigin(d.origin);
+        if (d.bodyEye) return this.toggleBody(d.bodyEye.split("/"));
         if (d.imageEye) return this.isPlaced(d.imageEye) ? this.hideImage(d.imageEye) : this.placeImage(d.imageEye);
         if (d.imagePick) {
           if (e.detail === 2) return this.startRename(d.imagePick);
@@ -272,6 +351,12 @@
 
       // Arrastar um item para uma pasta (soltar fora de pasta tira de dentro)
       tree.addEventListener("dragstart", (e) => {
+        const folder = e.target.closest?.("[data-folder]");
+        if (folder) {
+          e.dataTransfer.setData("application/x-m3d", JSON.stringify({ folder: folder.dataset.folder }));
+          e.dataTransfer.effectAllowed = "move";
+          return;
+        }
         const row = e.target.closest?.("[data-item], [data-image]");
         if (!row) return;
         const id = row.dataset.item || row.dataset.image;
@@ -295,7 +380,9 @@
         const inside = e.target.closest?.("[data-item], [data-image]");
         const over = inside && (this.model.images?.[inside.dataset.image] || this.model.features.find((f) => f.id === inside.dataset.item));
         const target = dropRow(e)?.dataset.folder || over?.folder;
-        this.moveToFolder(JSON.parse(data), target);
+        const moved = JSON.parse(data);
+        if (moved.folder) return this.moveFolder(moved.folder, target);
+        this.moveToFolder(moved, target);
       });
 
       tree.addEventListener("contextmenu", (e) => {
@@ -360,12 +447,15 @@
       this.selectChild(path);
       const f = this.resolve(path);
       const label = this.refineLabel(f);
+      const body = path.length > 1 && this.resolve(path.slice(0, -1))?.params.op === "component";
       this.openRadial(x, y, [
+        ...(body ? [["takeout", "Tirar do componente", "M9 5H5v14h4M14 8l4 4-4 4M18 12H9"]] : []),
         ...(label ? [["tune", `Editar ${label}`, "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"]] : []),
         ...(f.params.loops ? [["edit", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"]] : []),
         ["measures", "Editar medidas", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3"],
       ], (action) => {
-        if (action === "tune") this.editRefine(path);
+        if (action === "takeout") this.takeOutBody(path);
+        else if (action === "tune") this.editRefine(path);
         else if (action === "edit") this.editSketch();
         else this.togglePanel("props", true);
       });
@@ -375,10 +465,12 @@
       const folder = this.folders().find((f) => f.id === id);
       this.openRadial(x, y, [
         ["rename", "Renomear", "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"],
+        ["sub", "Nova subpasta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 14h6M12 11v6"],
         ["show", folder.hidden ? "Mostrar a pasta" : "Ocultar a pasta", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
         ["remove", "Excluir a pasta (os itens ficam)", "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"],
       ], (action) => {
         if (action === "rename") this.startRename(id);
+        else if (action === "sub") this.createSubfolder(id);
         else if (action === "show") this.toggleShown(id);
         else this.removeFolder(id);
       });
@@ -389,17 +481,24 @@
       const f = this.model.features.find((i) => i.id === id);
       if (!f) return;
       const label = this.refineLabel(f);
-      this.openRadial(x, y, [
+      const solid = f.type === "sketch" ? this.solidItems(!!f.params.onFace) : [];
+      const items = [
         ...(label ? [["tune", `Editar ${label}`, "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"]] : []),
-        ...(f.type !== "sketch" ? [["measures", "Editar medidas", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3"]] : []),
+        ...(!this.isFlat(f) || f.type === "plane" ? [["measures", "Editar medidas", "M3 8h18v8H3zM7 8v3M11 8v4M15 8v3"]] : []),
         ...(f.params.loops ? [["edit", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"]] : []),
-        ...(f.type === "sketch" ? this.solidItems(!!f.params.onFace) : []),
+        ...solid,
+        ...(f.type === "plane" ? [["sketchon", "Esboçar neste plano", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"]] : []),
         ["rename", "Renomear", "M4 20h4L19 9l-4-4L4 16zM13 7l4 4"],
         ["folder", "Mover para pasta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 14h6M12 11v6"],
         ["show", f.visible === false ? "Mostrar" : "Ocultar", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
+        f.visible !== false && this.model.features.length > 1 && this.model.features.every((i) => i.id === f.id || i.visible === false)
+          ? ["showall", "Mostrar tudo", "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19 3l2 2M5 3L3 5"]
+          : ["isolate", "Isolar (só esta peça)", "M12 9a3 3 0 1 0 .01 0M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"],
         ...(this.hasCotas(f) ? [["cotas", f.hideCotas ? "Mostrar cotas" : "Ocultar cotas", "M4 6v12M20 6v12M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"]] : []),
         ["remove", "Excluir", "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v5M14 11v5"],
-      ], (action) => {
+      ];
+      items.variants = solid.variants;
+      this.openRadial(x, y, items, (action) => {
         if (action === "tune") this.editRefine([id]);
         else if (action === "measures") this.togglePanel("props", true);
         else if (action === "edit") this.editSketch();
@@ -407,6 +506,10 @@
         else if (action === "folder") this.openMoveMenu(x, y);
         else if (action === "show") this.toggleShown(id);
         else if (action === "cotas") this.toggleCotas(id);
+        else if (action === "isolate") this.isolate(id);
+        else if (action === "showall") this.isolate(null);
+        else if (action === "more") this.openSolidMenu(id, x, y);
+        else if (action === "sketchon") this.sketchOnPlane(id);
         else if (this.solidChoice(action, x, y, (type, options) => this.solidFromSaved(id, type, options))) return;
         else this.removeSelected();
       });

@@ -34,6 +34,57 @@ export function showTutorial(room, e, title, text, items) {
 
 /* O que cada botão da mesa tem de próprio: onde nasce, o desenho do ícone (256×256) e o tutorial */
 const BUTTONS = {
+  time: {
+    home: { x: -28, y: -112, size: 18 },
+    // Relógio com o triângulo de tocar
+    face(g) {
+      g.beginPath();
+      g.arc(128, 128, 84, 0, Math.PI * 2);
+      g.stroke();
+      g.fillStyle = g.strokeStyle = "#fbbf24";
+      g.beginPath();
+      g.moveTo(108, 90);
+      g.lineTo(168, 128);
+      g.lineTo(108, 166);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    },
+    title: "Animação",
+    text: "Faz os parâmetros mudarem com o tempo e mostra as peças se movendo, sem alterar o modelo.",
+    tips: [
+      "<kbd>+ Tempo</kbd> cria um intervalo: de, até e a cada quantos segundos",
+      "Ligue um parâmetro ao tempo: <kbd>largura = 20 + 5*t</kbd>",
+      "<kbd>▶</kbd> calcula os instantes e toca; <kbd>■</kbd> para",
+      "Só se move o que usa parâmetros em cotas de esboço",
+    ],
+  },
+  center: {
+    // De fábrica, na borda da frente da mesa
+    home: { x: 0, y: -112, size: 18 },
+    // Quatro setas apontando para um ponto
+    face(g) {
+      for (let i = 0; i < 4; i++) {
+        g.save();
+        g.translate(128, 128);
+        g.rotate((i * Math.PI) / 2);
+        g.beginPath();
+        g.moveTo(0, -92);
+        g.lineTo(0, -46);
+        g.moveTo(-22, -66);
+        g.lineTo(0, -44);
+        g.lineTo(22, -66);
+        g.stroke();
+        g.restore();
+      }
+      g.beginPath();
+      g.arc(128, 128, 17, 0, Math.PI * 2);
+      g.fill();
+    },
+    title: "Centralizar peças",
+    text: "Junta as peças no meio da mesa, sem encostar, com o centro de massa de todas no centro.",
+    tips: ["<kbd>Clique</kbd> centraliza todas as peças", "<kbd>Shift</kbd> + <kbd>clique</kbd> centraliza só as selecionadas"],
+  },
   params: {
     home: { x: 28, y: -112, size: 18 },
     // "fx"

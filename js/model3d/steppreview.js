@@ -6,8 +6,8 @@
   const num = (v) => String(Math.round(v * 100) / 100 || 0).replace(".", ",");
   const signed = (v) => (v > 0 ? "+" : "") + num(v);
   const AXES = [["+X (direita)", "−X (esquerda)"], ["+Y (para trás)", "−Y (para a frente)"], ["+Z (para cima)", "−Z (para baixo)"]];
-  const PARAMS = { x: "Largura", y: "Profundidade", z: "Altura", r: "Raio", r2: "Raio do topo", h: "Altura", tube: "Raio do tubo", angle: "Ângulo", k: "Escala", radius: "Raio", thickness: "Espessura", distance: "Distância" };
-  const UNIT = { angle: "°", k: "×" };
+  const PARAMS = { x: "Largura", y: "Profundidade", z: "Altura", r: "Raio", r2: "Raio do topo", h: "Altura", tube: "Raio do tubo", angle: "Ângulo", k: "Escala", radius: "Raio", thickness: "Espessura", distance: "Distância", h2: "Outro lado", taper: "Inclinação", t: "Espessura", d: "Medida", wall: "Parede", pitch: "Passo", turns: "Voltas", wire: "Seção" };
+  const UNIT = { angle: "°", taper: "°", k: "×", turns: "voltas" };
   const LOOP = (l) => (l.type === "ellipse" ? `elipse ${num(2 * l.rx)} × ${num(2 * l.ry)}` : l.type === "rect" ? `retângulo ${num(l.w)} × ${num(l.h)}` : l.type === "circle" ? `círculo Ø ${num(2 * l.r)}`
     : !l.segments.length ? "ponto" : `contorno de ${l.segments.length} ${l.segments.length === 1 ? "trecho" : "trechos"}${l.open ? " (aberto)" : ""}`);
 
@@ -40,14 +40,17 @@
       if (!after) rows.push(["Excluído", f.name]);
       if (f.type === "extrude") {
         rows.push(["Extrusão", `${num(p.h)} mm`], ["Sentido", heading(rotate(f.rotation, [0, 0, p.dir || 1]))], ["Perfil", p.loops.map(LOOP).join(", ")]);
+        if (p.mode) rows.push(["Lados", p.mode === "sym" ? "simétrica" : `dois (o outro: ${num(p.h2)} mm)`]);
+        if (p.taper) rows.push(["Inclinação", `${num(p.taper)}°`]);
+        if (p.to) rows.push(["Término", "até a face"]);
       } else if (f.type === "revolve") {
-        rows.push(["Giro", `${num(p.angle)}°${p.flip ? " invertido" : ""}`], ["Eixo", heading(rotate(f.rotation, p.axis === "x" ? [1, 0, 0] : [0, 1, 0])).replace(/^−/, "+").replace(/ \(.*\)$/, "")], ["Perfil", p.loops.map(LOOP).join(", ")]);
+        rows.push(["Giro", `${num(p.angle)}°${p.flip ? " invertido" : ""}`], ["Eixo", heading(rotate(f.rotation, p.axis?.dir ? [...p.axis.dir, 0] : p.axis === "x" ? [1, 0, 0] : [0, 1, 0])).replace(/^−/, "+").replace(/ \(.*\)$/, "")], ["Perfil", p.loops.map(LOOP).join(", ")]);
       } else if (f.type === "sketch") {
         rows.push(["Desenho", p.loops.map(LOOP).join(", ")]);
       } else if (f.children) {
         rows.push(["Peças unidas", f.children.map((c) => `${c.name}${c.hole ? " (furo)" : ""}`).join(", ")]);
       } else {
-        for (const [key, value] of Object.entries(p)) if (PARAMS[key] && typeof value === "number") rows.push([PARAMS[key], `${num(value)} ${UNIT[key] || "mm"}`]);
+        for (const [key, value] of Object.entries(p)) if (PARAMS[key] && typeof value === "number") rows.push([(key === "d" && { pipe: "Diâmetro", emboss: "Altura" }[f.type]) || PARAMS[key], `${num(value)} ${UNIT[key] || "mm"}`]);
       }
       if (after && f.position) rows.push(["Posição", f.position.map(num).join(" ; ")]);
       return rows;
@@ -136,6 +139,7 @@
     for (const id of ids) {
       const a = before.features.find((f) => f.id === id), b = after.features.find((f) => f.id === id);
       const f = b || a;
+      if (studio.isFlat(f) && f.type !== "sketch") continue;
       if (f.type === "sketch") {
         if (a && b) { const old = sketchLines(studio, a); old.material.color.set(0x64748b); scene.add(old); watch(old); }
         const lines = sketchLines(studio, f);
@@ -155,12 +159,14 @@
         if (b.type === "extrude") {
           // Cresce a partir do plano do desenho, no sentido da extrusão
           const way = new THREE.Vector3(...rotate(b.rotation, [0, 0, b.params.dir || 1]));
-          const base = new THREE.Vector3(...b.position).addScaledVector(way, -b.params.h / 2);
+          const [lo, hi] = studio.extrudeSpan(b.params);
+          const rise = ((b.params.dir || 1) * (lo + hi)) / 2; // do desenho ao meio do sólido, no sentido da extrusão
+          const base = new THREE.Vector3(...b.position).addScaledVector(way, -rise);
           const tip = arrow(base, base.clone().addScaledVector(way, b.params.h * 1.35));
           if (tip) { scene.add(tip); watch(tip); }
           moves.push((t) => {
             mesh.scale.z = Math.max(0.001, t);
-            mesh.position.copy(base).addScaledVector(way, (b.params.h * t) / 2);
+            mesh.position.copy(base).addScaledVector(way, rise * t);
           });
         } else if (b.type === "revolve") {
           // Varre o ângulo em etapas
@@ -197,7 +203,7 @@
     }
 
     // O resto do modelo, apagado, para situar
-    for (const f of after.features.filter((i) => !ids.includes(i.id) && i.visible !== false && i.type !== "sketch").slice(0, 12)) {
+    for (const f of after.features.filter((i) => !ids.includes(i.id) && i.visible !== false && !studio.isFlat(i)).slice(0, 12)) {
       scene.add(place(solid(await meshOf(studio, f), "other"), f));
     }
     if (focus.isEmpty()) return null;

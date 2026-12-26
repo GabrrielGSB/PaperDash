@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.12.3"  # versão do app; mude a cada release
+VERSION = "1.12.4"  # versão do app; mude a cada release
 
 
 def files(*patterns):
@@ -71,7 +71,7 @@ downloadable = [
                       "assets": files("vendor/ngspice-wasm/ngspice-engine.mjs", "vendor/ngspice-wasm/ngspice.wasm")}]),
     module("model3d", files("js/model3d-studio.js") + [f for f in files("js/model3d/*.js") if not f.endswith("collab3d.js")]
            + files("vendor/planegcs/index.js", "vendor/planegcs/sketch/*.js", "vendor/planegcs/planegcs_dist/*.js", "vendor/planegcs/planegcs_dist/*.wasm"),
-           {"idb": [{"db": PDB, "stores": ["models3d"]}], "localStorage": ["paperdash-m3d-*"]},
+           {"idb": [{"db": PDB, "stores": ["models3d"]}, {"db": "paperdash-m3d-cache", "stores": ["meshes"]}], "localStorage": ["paperdash-m3d-*"]},
            "todos os modelos 3D",
            # Bibliotecas grandes: cache próprio, que não muda de nome a cada versão
            libCache="paperdash-3d-v1",

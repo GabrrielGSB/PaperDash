@@ -3655,6 +3655,7 @@
         params, position: position.map(round), rotation: rotation || s.plane.rotation, visible: true,
       };
       const onFace = s.onFace;
+      if (source && !s.extrude?.to) feature.from = this.sourceOf([source]);
       this.closeSketch();
       // Esconder o esboço usado faz parte do mesmo passo, para o desfazer devolvê-lo
       const hideSource = (list) => { const used = list.find((f) => f.id === source); if (used) used.visible = false; };

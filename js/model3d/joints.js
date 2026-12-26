@@ -270,7 +270,7 @@ Object.assign(window.Model3DStudio, {
   },
 
   openJointMenu(id, x, y) {
-    if (this.model.features.filter((f) => f.type !== "sketch").length < 2) return showToast("Uma junta precisa de duas peças.", "info");
+    if (this.model.features.filter((f) => !this.isFlat(f)).length < 2) return showToast("Uma junta precisa de duas peças.", "info");
     this.openRadial(x, y, Object.entries(TYPES).map(([type, t]) => [type, `Junta ${t.label.toLowerCase()}`, t.icon]),
       (type) => this.setTool({ type: "joint", kind: type, child: id, hint: "Clique na face, aresta ou vértice DESTA peça que vai encaixar · Esc cancela" }));
   },
@@ -369,12 +369,15 @@ Object.assign(window.Model3DStudio, {
 
   /* ---------------- montagem: outro modelo como componente ---------------- */
   otherModels() {
-    return this.models.filter((m) => m !== this.model && m.features.some((f) => f.type !== "sketch" && f.visible !== false));
+    return this.models.filter((m) => m !== this.model && m.features.some((f) => !this.isFlat(f) && f.visible !== false));
   },
 
   // O modelo inteiro como uma peça só (grupo), com cópias das peças visíveis
   componentOf(source) {
-    const parts = structuredClone(source.features.filter((f) => f.type !== "sketch" && f.visible !== false));
+    const parts = structuredClone(source.features.filter((f) => !this.isFlat(f) && f.visible !== false));
+    // As contas citam peças do outro modelo: vêm só os valores
+    const plain = (list) => list.forEach((f) => { delete f.expr; if (f.children) plain(f.children); });
+    plain(parts);
     for (const f of parts) f.id = this.uid("f");
     return this.groupOf(parts, "group");
   },
@@ -430,7 +433,7 @@ Object.assign(window.Model3DStudio, {
 
   insertComponent(modelId) {
     const source = this.models.find((m) => m.model_id === modelId);
-    if (!source?.features.some((f) => f.type !== "sketch" && f.visible !== false)) return;
+    if (!source?.features.some((f) => !this.isFlat(f) && f.visible !== false)) return;
     // Arquivos STL importados acompanham as peças
     if (source.meshes) this.model.meshes = { ...source.meshes, ...this.model.meshes };
     const group = this.componentOf(source);

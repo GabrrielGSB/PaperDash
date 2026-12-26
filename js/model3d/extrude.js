@@ -52,19 +52,26 @@
       const reopen = !!s.layer; // veio do desenho aberto: cancelar volta para ele
       const { layer, bar, coords, listeners, drag, ...data } = s;
       this.closeSketch();
-      const e = this.extruding = { data, reopen, center, loops: flat, value: read(s.h) || 10, busy: false, dirty: false };
+      const o = data.extrude || {};
+      const e = this.extruding = {
+        data, reopen, center, loops: flat, value: read(s.h) || 10, busy: false, dirty: false,
+        mode: o.mode || "one", h2: o.h2 || 10, taper: o.taper || 0, to: o.to || null,
+      };
       const at = (w) => this.view.offsetPoint(data.plane, [center[0], center[1], w]);
       e.point = at(0);
       e.normal = at(1).map((v, i) => v - e.point[i]);
 
       const box = document.createElement("div");
-      box.className = "m3d-value m3d-extrude";
-      box.innerHTML = `<label>Extrusão<input class="m3d-field" type="text" inputmode="decimal" value="${String(e.value).replace(".", ",")}"> mm</label>
+      box.className = "m3d-value m3d-extrude m3d-extruder";
+      const field = (key, label, unit) => `<label data-row="${key}"><span>${label}</span><input class="m3d-field" data-key="${key}" type="text" inputmode="decimal" value="${String(e[key]).replace(".", ",")}"> ${unit}</label>`;
+      box.innerHTML = `<p hidden></p>${field("value", "Extrusão", "mm")}
+        ${field("h2", "Lado 2", "mm")}${field("taper", "Inclinação", "°")}
+        <button type="button" class="m3d-btn" data-to title="Terminar no plano de uma face: clique aqui e depois na face">Até a face</button>
         <button type="button" class="m3d-btn" data-flip title="Inverter a direção">⇅</button>
         <button type="button" class="m3d-btn on" data-ok title="Aplicar (Enter)">✓</button>
         <button type="button" class="m3d-btn" data-no title="Cancelar (Esc)">✕</button>`;
-      const input = box.querySelector("input");
-      input.addEventListener("input", () => this.setExtrudeValue(read(input.value), true));
+      box.querySelectorAll("input").forEach((input) => input.addEventListener("input", () => this.setExtrude({ [input.dataset.key]: read(input.value) }, input)));
+      box.querySelector("[data-to]").addEventListener("click", () => (e.picking ? this.stopExtrudePick() : e.to ? this.setExtrude({ to: null }) : this.pickExtrudeFace()));
       box.querySelector("[data-flip]").addEventListener("click", () => this.setExtrudeValue(-e.value));
       box.querySelector("[data-ok]").addEventListener("click", () => this.applyExtrude());
       box.querySelector("[data-no]").addEventListener("click", () => this.cancelExtrude(true));
@@ -74,38 +81,107 @@
 
       e.listeners = new AbortController();
       const { signal } = e.listeners;
-      // Roda: 1 mm por passo (Shift: 0,1 mm). Ctrl+roda continua dando zoom
+      // Roda: 1 mm (ou 1°) por passo (Alt: 0,1) no campo em uso. Shift ou Ctrl+roda dão zoom
       stage.addEventListener("wheel", (ev) => {
-        if (ev.ctrlKey) return;
+        if (ev.ctrlKey || ev.shiftKey) return;
         ev.preventDefault();
         ev.stopPropagation();
-        const up = (ev.deltaY || ev.deltaX) < 0; // com Shift alguns mouses giram no eixo horizontal
-        const step = (ev.shiftKey ? 0.1 : 1) * (up ? 1 : -1);
-        this.setExtrudeValue(round(e.value + step) || round(e.value + 2 * step));
+        const up = (ev.deltaY || ev.deltaX) < 0;
+        const step = (ev.altKey ? 0.1 : 1) * (up ? 1 : -1);
+        const key = (box.contains(document.activeElement) && document.activeElement.dataset.key) || "value";
+        if (key === "taper") return this.setExtrude({ taper: round(e.taper + step) });
+        if (key === "h2") return this.setExtrude({ h2: round(e.h2 + step) });
+        if (!e.to) this.setExtrudeValue(round(e.value + step) || round(e.value + 2 * step));
       }, { capture: true, passive: false, signal });
       window.addEventListener("keydown", (ev) => {
         if (APP.activeTab !== "model3d" || (ev.key !== "Enter" && ev.key !== "Escape")) return;
         ev.preventDefault();
         ev.stopPropagation();
         if (ev.key === "Enter") this.applyExtrude();
+        else if (e.picking) this.stopExtrudePick();
         else this.cancelExtrude(true);
       }, { capture: true, signal });
 
       this.view.tiltFrom(data.plane, e.point);
       this.showHint("Arraste a seta, use a roda do mouse ou digite o valor · Enter aplica · Esc cancela");
-      this.setExtrudeValue(e.value);
+      this.setExtrude({});
+      const input = box.querySelector("input");
       input.focus();
       input.select();
     },
 
-    setExtrudeValue(value, typing = false) {
+    setExtrudeValue(value) {
+      this.setExtrude({ value });
+    },
+
+    // `typing`: campo em que se está digitando, que não é reescrito
+    setExtrude(change, typing = null) {
       const e = this.extruding;
-      if (!e || !Number.isFinite(value) || !value) return;
-      e.value = round(value);
-      const input = e.box.querySelector("input");
-      if (!typing) input.value = String(e.value).replace(".", ",");
-      this.view.setArrow({ point: e.point, dir: e.normal, value: e.value, signed: true, onChange: (v) => this.setExtrudeValue(v) });
+      if (!e) return;
+      if ("value" in change && (!Number.isFinite(change.value) || !change.value)) return;
+      if ("h2" in change && !(change.h2 > 0)) return;
+      if ("taper" in change && !(Math.abs(change.taper) <= 80)) return;
+      Object.assign(e, change);
+      if (e.to) {
+        const reach = this.extrudeReach(this.sketchLoops(e), e.to);
+        if (reach) Object.assign(e, { value: reach.h * reach.dir, mode: "one" });
+        else e.to = null;
+      }
+      e.value = round(e.value);
+      const q = (selector) => e.box.querySelector(selector);
+      e.box.querySelectorAll("input").forEach((input) => { if (input !== typing) input.value = String(e[input.dataset.key]).replace(".", ","); });
+      q("[data-row=h2]").hidden = e.mode !== "two";
+      q("[data-row=value] span").textContent = e.mode === "sym" ? "Simétrica (total)" : e.mode === "two" ? "Lado 1" : "Extrusão";
+      q("[data-to]").hidden = e.mode !== "one";
+      q("[data-key=value]").disabled = !!e.to;
+      q("[data-to]").classList.toggle("on", !!e.to);
+      q("[data-flip]").disabled = !!e.to;
+      const half = e.mode === "sym" ? 2 : 1;
+      this.view.setArrow(e.to ? null : { point: e.point, dir: e.normal, value: e.value / half, signed: true, onChange: (v) => this.setExtrudeValue(v * half) });
       this.previewExtrude();
+    },
+
+    // Os contornos nas coordenadas do desenho (a prévia os guarda centrados)
+    sketchLoops(e) {
+      const [cx, cy] = e.center;
+      const move = ([u, v]) => [u + cx, v + cy];
+      return e.loops.map((l) => (l.type === "circle" || l.type === "ellipse" ? { ...l, cx: l.cx + cx, cy: l.cy + cy }
+        : l.type === "rect" ? { ...l, x: l.x + cx, y: l.y + cy }
+        : { ...l, start: move(l.start), segments: l.segments.map((g) => ({ ...g, to: move(g.to), ...(g.via && { via: move(g.via) }), ...(g.pts && { pts: g.pts.map(move) }) })) }));
+    },
+
+    // "Até a face": o próximo clique numa peça escolhe o plano em que a extrusão termina
+    pickExtrudeFace() {
+      const e = this.extruding;
+      if (!e) return;
+      const layer = document.createElement("div");
+      layer.className = "m3d-face-pick";
+      this.view.el.appendChild(layer);
+      e.picking = layer;
+      this.view.setArrow(null);
+      this.showHint("Clique na face onde a extrusão termina · Esc volta");
+      layer.addEventListener("click", (ev) => {
+        const face = this.view.faceAt(ev.clientX, ev.clientY);
+        if (!face) return;
+        // Ponto e normal da face nas coordenadas do desenho
+        const plane = e.data.plane;
+        const origin = this.view.offsetPoint(plane, [0, 0, 0]);
+        const axes = [[100, 0, 0], [0, 100, 0], [0, 0, 100]].map((v) => this.view.offsetPoint(plane, v).map((c, i) => (c - origin[i]) / 100));
+        const local = (v) => axes.map((a) => round(a.reduce((sum, c, i) => sum + c * v[i], 0)));
+        const to = { point: local(face.point.map((c, i) => c - origin[i])), normal: local(face.normal) };
+        if (!this.extrudeReach(this.sketchLoops(e), to)) return showToast("Essa face não serve: ela precisa ficar toda de um lado do desenho, sem estar em pé em relação a ele.", "warning");
+        this.stopExtrudePick();
+        this.setExtrude({ to });
+      });
+    },
+
+    stopExtrudePick() {
+      const e = this.extruding;
+      if (!e?.picking) return;
+      e.picking.remove();
+      e.picking = null;
+      this.showHint("Arraste a seta, use a roda do mouse ou digite o valor · Enter aplica · Esc cancela");
+      this.setExtrude({});
     },
 
     // Um cálculo por vez; o que mudar no meio do caminho entra no seguinte
@@ -115,12 +191,21 @@
       if (e.busy) { e.dirty = true; return; }
       e.busy = true;
       const value = e.value;
+      const warn = e.box.querySelector("p");
+      const params = this.extrudeParams(e.loops, value, { mode: e.mode, h2: e.h2, taper: e.taper, to: e.to }, e.center);
       try {
-        const data = await this.call("mesh", { feature: { type: "extrude", params: { loops: e.loops, h: Math.abs(value), dir: value < 0 ? -1 : 1 } }, meshes: {} });
+        const data = await this.call("mesh", { feature: { type: "extrude", params }, meshes: {} });
         if (this.extruding !== e) return;
-        const position = this.view.offsetPoint(e.data.plane, [e.center[0], e.center[1], value / 2]);
+        const position = this.view.offsetPoint(e.data.plane, [e.center[0], e.center[1], this.extrudeMiddle(params)]);
         this.view.setGhost(data, position, e.data.plane.rotation, !!e.data.onFace && value < 0);
-      } catch (_) { /* contorno que o motor recusa: a prévia fica como estava */ }
+        warn.hidden = true;
+      } catch (error) { // contorno que o motor recusa: a prévia fica como estava
+        if (this.extruding === e && String(error?.message || error).includes("taper")) {
+          this.view.setGhost(null);
+          warn.textContent = "Não dá para inclinar tanto este contorno";
+          warn.hidden = false;
+        }
+      }
       e.busy = false;
       if (e.dirty) { e.dirty = false; this.previewExtrude(); }
     },
@@ -129,7 +214,7 @@
       const e = this.extruding;
       if (!e) return;
       this.cancelExtrude();
-      this.sketch = { ...e.data, h: e.value, ask: false };
+      this.sketch = { ...e.data, h: e.value, extrude: { mode: e.mode, h2: e.h2, taper: e.taper, to: e.to }, ask: false };
       this.finishSketch("extrude");
     },
 
@@ -138,11 +223,12 @@
       if (!e) return;
       this.extruding = null;
       e.listeners.abort();
+      e.picking?.remove();
       e.box.remove();
       this.view.setArrow(null);
       this.view.setGhost(null);
       this.showHint();
-      if (back && e.reopen) this.openSketch({ ...e.data, ask: false });
+      if (back && e.reopen) this.openSketch({ ...e.data, extrude: { mode: e.mode, h2: e.h2, taper: e.taper, to: e.to }, h: e.value, ask: false });
     },
   });
 })();

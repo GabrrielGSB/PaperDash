@@ -44,26 +44,118 @@
       return out;
     },
 
+    // Junta as peças em volta do meio da mesa, sem encostar, com o centro de massa de todas no centro.
+    // Com `onlySelected` (Shift no botão), só as escolhidas se mexem; as outras ficam onde estão.
+    // A altura não muda; peças ligadas por junta
+    // (e furos por cima de uma peça) andam juntos, para não desmontar o que foi montado
+    centerParts(onlySelected) {
+      const chosen = new Set(this.selection);
+      if (onlySelected && !chosen.size) return showToast("Selecione as peças para centralizar.", "info");
+      const GAP = 5;
+      const items = this.model.features.filter((f) => !this.isFlat(f) && this.isShown(f))
+        .map((f) => ({ f, box: this.view.boundsOf(f.id) })).filter((i) => i.box);
+      if (!items.length) return showToast("Não há peças para centralizar.", "info");
+      const over = (a, b) => [0, 1, 2].every((k) => a.min[k] < b.max[k] && b.min[k] < a.max[k]);
+      const tied = (a, b) => (this.model.joints || []).some((j) => [j.parent, j.child].includes(a.f.id) && [j.parent, j.child].includes(b.f.id))
+        || ((a.f.hole || b.f.hole) && over(a.box, b.box));
+      const blocks = [];
+      for (const item of items) {
+        const linked = blocks.filter((block) => block.some((other) => tied(item, other)));
+        for (const block of linked) blocks.splice(blocks.indexOf(block), 1);
+        blocks.push([item, ...linked.flat()]);
+      }
+      // Um bloco com alguma peça escolhida vai inteiro, para não desmontar
+      if (onlySelected) blocks.splice(0, blocks.length, ...blocks.filter((block) => block.some((i) => chosen.has(i.f.id))));
+      if (!blocks.length) return showToast("Não há peças para centralizar.", "info");
+      // Cada bloco: o retângulo que ocupa na mesa e a massa (furos não pesam), com o centro dela
+      const sized = blocks.map((block) => {
+        const low = [0, 1].map((k) => Math.min(...block.map((i) => i.box.min[k])));
+        const high = [0, 1].map((k) => Math.max(...block.map((i) => i.box.max[k])));
+        const weights = block.map((i) => (i.f.hole ? 0 : i.box.volume * this.densityOf(i.f)));
+        const mass = weights.reduce((s, v) => s + v, 0);
+        const com = [0, 1].map((k) => (mass ? block.reduce((s, i, n) => s + i.box.center[k] * weights[n], 0) / mass : (low[k] + high[k]) / 2));
+        const size = [high[0] - low[0], high[1] - low[1]];
+        return { block, low, size, mass, offset: [com[0] - low[0], com[1] - low[1]] };
+      }).sort((a, b) => b.mass - a.mass || b.size[0] * b.size[1] - a.size[0] * a.size[1]);
+      // Da mais pesada para a mais leve, cada uma encosta (com folga) numa já colocada, no lugar que deixa a
+      // massa dela mais perto do centro de massa do conjunto: o grupo cresce redondo, em volta do meio
+      const placed = [];
+      let total = 0;
+      const sum = [0, 0];
+      for (const s of sized) {
+        const goal = total ? sum.map((v) => v / total) : [0, 0];
+        let best = placed.length ? null : [-s.offset[0], -s.offset[1]], score = Infinity;
+        // Posições candidatas em cada eixo: depois, antes, ou alinhada (começo, meio, fim) com cada colocada
+        const along = (p, k) => [p.at[k] + p.size[k] + GAP, p.at[k] - s.size[k] - GAP, p.at[k], p.at[k] + (p.size[k] - s.size[k]) / 2, p.at[k] + p.size[k] - s.size[k], goal[k] - s.offset[k]];
+        const xs = placed.flatMap((p) => along(p, 0)), ys = placed.flatMap((p) => along(p, 1));
+        for (const x of new Set(xs)) {
+          for (const y of new Set(ys)) {
+            const far = Math.hypot(x + s.offset[0] - goal[0], y + s.offset[1] - goal[1]);
+            if (far >= score) continue;
+            if (placed.some((p) => x < p.at[0] + p.size[0] + GAP - 1e-6 && p.at[0] < x + s.size[0] + GAP - 1e-6
+              && y < p.at[1] + p.size[1] + GAP - 1e-6 && p.at[1] < y + s.size[1] + GAP - 1e-6)) continue;
+            best = [x, y];
+            score = far;
+          }
+        }
+        placed.push({ ...s, at: best });
+        total += s.mass;
+        sum[0] += (best[0] + s.offset[0]) * s.mass;
+        sum[1] += (best[1] + s.offset[1]) * s.mass;
+      }
+      // Por fim o centro de massa de tudo vai para o meio da mesa
+      const middle = [0, 1].map((k) => (total ? sum[k] / total
+        : (Math.min(...placed.map((p) => p.at[k])) + Math.max(...placed.map((p) => p.at[k] + p.size[k]))) / 2));
+      const moves = new Map();
+      for (const p of placed) {
+        for (const i of p.block) moves.set(i.f.id, [0, 1].map((k) => p.at[k] - middle[k] - p.low[k]));
+      }
+      this.stepNote = { kind: "center", label: onlySelected ? "Centralizar selecionadas" : "Centralizar peças" };
+      this.change((list) => list.forEach((f) => {
+        const move = moves.get(f.id);
+        if (move) f.position = [round(f.position[0] + move[0]), round(f.position[1] + move[1]), f.position[2]];
+      }));
+      this.stepNote = null;
+      this.refresh();
+    },
+
     toggleHole() {
       const ids = new Set(this.selection);
       const makeHole = !this.selectedList().every((f) => f.hole);
       this.change((list) => list.forEach((f) => { if (ids.has(f.id)) f.hole = makeHole; }));
     },
 
+    // Cópia da peça sem as contas de posição
+    unpinned(f) {
+      const copy = clone(f);
+      return this.unpin ? this.unpin(copy) : copy;
+    },
+
     groupOf(parts, op) {
       const center = [0, 1, 2].map((i) => round(parts.reduce((s, f) => s + f.position[i], 0) / parts.length));
-      const label = { group: "Grupo", subtract: "Subtração", intersect: "Interseção" }[op];
+      const label = { group: "Grupo", subtract: "Subtração", intersect: "Interseção", component: "Componente" }[op];
       return {
         id: this.uid("f"), type: "group", name: `${label} ${this.model.features.filter((f) => f.params.op === op).length + 1}`,
         params: { op, k: 1 }, position: center, rotation: [0, 0, 0], visible: true,
         hole: op === "group" && parts.every((f) => f.hole),
-        children: parts.map((f) => ({ ...clone(f), position: f.position.map((v, i) => round(v - center[i])), visible: true })),
+        children: parts.map((f) => ({ ...this.unpinned(f), position: f.position.map((v, i) => round(v - center[i])), visible: true })),
       };
     },
 
     combine(op) {
-      const parts = this.selectedList().filter((f) => f.type !== "sketch");
+      const parts = this.selectedList().filter((f) => !this.isFlat(f));
       if (parts.length < 2) return showToast("Selecione duas ou mais peças (Shift + clique).", "info");
+      // Um componente entre os escolhidos recebe os outros como mais corpos
+      const home = op === "component" && parts.find((f) => f.type === "group" && f.params.op === "component");
+      if (home) {
+        const joining = parts.filter((f) => f !== home);
+        const ids = new Set(joining.map((f) => f.id));
+        this.selection = [home.id];
+        return this.change((list) => {
+          list.find((f) => f.id === home.id).children.push(...joining.map((f) => ({ ...this.unpinned(f), position: f.position.map((v, i) => round(v - home.position[i])), visible: true })));
+          list.splice(0, list.length, ...list.filter((f) => !ids.has(f.id)));
+        });
+      }
       const group = this.groupOf(parts, op);
       const ids = new Set(parts.map((f) => f.id));
       this.selection = [group.id];
@@ -72,9 +164,44 @@
       });
     },
 
+    // Mostra ou esconde um corpo dentro do componente
+    toggleBody(path) {
+      this.change(() => {
+        const body = this.resolve(path);
+        const siblings = this.resolve(path.slice(0, -1)).children;
+        if (body.visible !== false && siblings.filter((c) => c.visible !== false && !c.hole).length < 2) return showToast("Deixe pelo menos um corpo à vista.", "info");
+        body.visible = body.visible === false;
+      });
+      this.refresh();
+    },
+
+    // Devolve um corpo à lista, no mesmo lugar em que estava
+    takeOutBody(path) {
+      const home = this.model.features.find((f) => f.id === path[0]);
+      const body = this.resolve(path);
+      if (!home || !body) return;
+      if (home.children.length < 3) return this.ungroupOne(home.id);
+      const out = { ...clone(body), ...this.view.compose(home, body), id: this.uid("f"), visible: true };
+      this.childPath = null;
+      this.selection = [out.id];
+      this.change((list) => {
+        const f = list.find((i) => i.id === home.id);
+        f.children = f.children.filter((c) => c.id !== body.id);
+        list.push(out);
+      });
+    },
+
+    ungroupOne(id) {
+      this.childPath = null;
+      this.selection = [id];
+      this.ungroup();
+    },
+
     ungroup() {
       const group = this.selected();
       if (!group?.children) return;
+      // A escala por eixo não passa para peças giradas lá dentro
+      if (["sx", "sy", "sz"].some((key) => (group.params[key] ?? 1) !== 1)) return showToast("Volte a escala de cada eixo para 1 antes de desfazer o grupo.", "info");
       const k = group.params.k || 1;
       const children = group.children.map((child) => {
         const c = clone(child);
@@ -131,7 +258,7 @@
       const copies = [];
       for (let n = 1; n < total; n++) {
         for (const src of parts) {
-          const copy = clone(src);
+          const copy = this.unpinned(src);
           copy.id = this.uid("f");
           copy.name = `${src.name} ${n + 1}`;
           if (circular) Object.assign(copy, this.view.turned(src, (360 / total) * n, [cx, cy]));
@@ -147,12 +274,16 @@
       this.cancelPlanePick?.();
       this.cancelExtrude?.();
       this.cancelRevolve?.();
+      this.cancelOperation?.();
       this.clearRefine?.();
+      const was = this.tool;
       this.tool = tool;
       this.view.setPickMode(tool?.type === "stick" ? { skip: tool.id, dot: true } : tool?.type === "joint" ? (tool.from ? { skip: tool.child, dot: true } : { only: tool.child, dot: true }) : tool?.type === "refine" ? { only: tool.id, dot: tool.kind === "thread" } : null);
       this.showHint();
       this.updateMeasures?.();
       this.updateJointMarks?.();
+      // Ferramenta aberta por uma face, aresta ou vértice: ao terminar, a peça não fica selecionada
+      if (was?.element && !tool) { this.selection = []; this.refresh(); }
     },
 
     showHint(message) {
@@ -165,7 +296,12 @@
 
     // Clique na cena: primeiro a ferramenta ativa, depois a seleção
     pick(id, additive, hit) {
-      if (this.planePick) return this.pickSketchFace(hit);
+      if (this.planePick) {
+        // Um plano de construção também serve para desenhar
+        const plane = id && this.model.features.find((f) => f.id === id && f.type === "plane");
+        return plane ? this.openPickedPlane({ plane: { position: plane.position, rotation: plane.rotation }, onFace: null }) : this.pickSketchFace(hit);
+      }
+      if (this.operating) return this.operationPick(id, hit);
       if (this.tool?.type === "refine") return this.refinePick(hit);
       if (this.tool?.type === "joint") return this.jointPick(id, hit);
       if (this.tool?.type === "stick") {
@@ -184,7 +320,7 @@
 
     /* ---------------- régua ---------------- */
     updateRuler() {
-      const visible = this.selectedList().filter((f) => this.isShown(f) && f.type !== "sketch").map((f) => f.id);
+      const visible = this.selectedList().filter((f) => this.isShown(f) && !this.isFlat(f)).map((f) => f.id);
       this.view.setMeasure(this.model.ruler || null, visible, this.model.rulerCenter, this.rulerModes());
       this.root?.querySelector('[data-act="ruler"]')?.classList.toggle("on", !!this.model.ruler);
     },
@@ -284,7 +420,7 @@
         : f.type === "sphere" ? 2 * p.r
         : null;
       const ratio = value / (exact || box.size[axis]);
-      const uniform = local < 0 || ["sphere", "torus", "mesh", "revolve"].includes(f.type) || !!f.children;
+      const uniform = local < 0 || ["sphere", "torus", "mesh", "revolve", "sweep", "loft", "pipe", "coil"].includes(f.type) || !!f.children;
       const round_ = !uniform && (f.type === "cylinder" || f.type === "cone") && local < 2;
       const scale = [0, 1, 2].map((i) => (uniform || i === local || (round_ && i < 2) ? ratio : 1));
       // Desloca o centro para o lado oposto ao da régua (na altura, a base fica no lugar)
@@ -338,7 +474,7 @@
     // Cópia só de leitura das peças visíveis, para o visualizador da Lousa
     // O que o Exportar leva: as peças selecionadas; sem nenhuma selecionada, o modelo inteiro
     exportScope() {
-      const parts = this.model.features.filter((f) => f.type !== "sketch");
+      const parts = this.model.features.filter((f) => !this.isFlat(f));
       const picked = parts.filter((f) => this.selection.includes(f.id));
       return { list: (picked.length ? picked : parts).filter((f) => this.isShown(f)), picked: picked.length };
     },
@@ -477,7 +613,7 @@
     openPartMenu(x, y) {
       const parts = this.selectedList();
       if (!parts.length) return;
-      if (parts.some((f) => f.type === "sketch")) return this.openItemMenu(this.selectedId, x, y);
+      if (parts.some((f) => this.isFlat(f))) return this.openItemMenu(this.selectedId, x, y);
       const many = parts.length > 1;
       const hole = parts.every((f) => f.hole);
       if (this.tool?.type === "refine") return this.openRefineMenu(x, y);
@@ -485,11 +621,12 @@
       const items = [
         ["translate", "Mover", ICON.translate],
         ...(many
-          ? [["group", "Agrupar", ICON.group], ["subtract", "Subtrair (do 1º selecionado)", ICON.subtract], ["intersect", "Interseção", ICON.intersect], ["align", "Alinhar", ICON.align]]
+          ? [["group", "Agrupar", ICON.group], ["component3d", "Criar componente (corpos separados)", "M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10M8 5l8 4"], ["subtract", "Subtrair (do 1º selecionado)", ICON.subtract], ["intersect", "Interseção", ICON.intersect], ["align", "Alinhar", ICON.align], ["fill", "Preencher contorno", this.SOLID_ICONS.fill]]
           : [["rotate", "Girar", ICON.rotate], ["scale", "Escalar", ICON.scale]]),
         ["hole", hole ? "Tornar sólido" : "Tornar furo", hole ? ICON.solid : ICON.hole],
         ["mirror", "Espelhar", ICON.mirror],
-        ...(many ? [] : [["joint", "Junta", "M8 8a4 4 0 1 0 .01 0M16 16a4 4 0 1 0 .01 0M11 13l2-2"], ["repeat", "Repetir", ICON.repeat], ["stick", "Encostar numa face", ICON.stick], ["refine", "Filete, chanfro, casca e rosca", "M4 20V12a8 8 0 0 1 8-8h8M15 14v6M12 17h6"],
+        ...(hole ? [] : [["color", "Cor", "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"]]),
+        ...(many ? [] : [["joint", "Junta", "M8 8a4 4 0 1 0 .01 0M16 16a4 4 0 1 0 .01 0M11 13l2-2"], ["repeat", "Repetir", ICON.repeat], ["stick", "Encostar numa face", ICON.stick], ["refine", "Modificar (filete, casca, dividir…)", "M4 20V12a8 8 0 0 1 8-8h8M15 14v6M12 17h6"],
           ...(face ? [["sketch", "Esboçar nesta face", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3"]] : []),
           ...(parts[0].params.loops ? [["editsketch", "Editar esboço", "M4 20h16M6 15l9-9 3 3-9 9H6z"]] : [])]),
         ...(!many && this.refineLabel?.(parts[0]) ? [["tune", `Editar ${this.refineLabel(parts[0])}`, "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"]] : []),
@@ -502,6 +639,8 @@
           this.view.setGizmoMode(action);
           this.refresh();
         } else if (action === "group" || action === "subtract" || action === "intersect") this.combine(action);
+        else if (action === "component3d") this.combine("component");
+        else if (action === "fill") this.startOperation("fill", { ids: parts.map((f) => f.id) });
         else if (action === "hole") this.toggleHole();
         else if (action === "ungroup") this.ungroup();
         else if (action === "sketch") this.startSketch(face);
@@ -514,6 +653,7 @@
         else if (action === "refine") this.openRefineKinds(parts[0].id, x, y);
         else if (action === "mirror") this.openMirrorMenu(x, y);
         else if (action === "align") this.openAlignMenu(x, y);
+        else if (action === "color") this.openColorWindow(x, y);
       }, this.mode, false, many ? "multi" : "part");
     },
 

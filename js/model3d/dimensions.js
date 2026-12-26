@@ -985,7 +985,10 @@
 
     // Valor de uma fórmula; `seen` impede um parâmetro de depender de si mesmo
     formulaValue(source, seen = []) {
-      return evaluate(source, (name) => {
+      const { text, refs } = this.prepareFormula?.(source) || { text: source, refs: [] };
+      return evaluate(text, (name) => {
+        const reference = /^__ref(\d+)$/.exec(name);
+        if (reference) return this.referenceValue(...refs[Number(reference[1])], seen);
         const found = this.parameters().find((v) => v.name === name);
         if (!found) throw new Error(`O parâmetro "${name}" não existe.`);
         if (seen.includes(name)) throw new Error(`"${name}" depende dele mesmo.`);
