@@ -573,7 +573,12 @@
         const payload = { features, meshes: this.meshesFor(features), format };
         let blob;
         if (format === "obj" || format === "3mf") {
-          const parts = await this.call("triangles", payload);
+          const cadFeatures = features.filter((f) => f.type !== "electronic");
+          const elecFeatures = features.filter((f) => f.type === "electronic");
+          const parts = cadFeatures.length ? await this.call("triangles", { features: cadFeatures, meshes: this.meshesFor(cadFeatures), format }) : [];
+          if (elecFeatures.length && this.extractElectronicTriangles) {
+            for (const ef of elecFeatures) parts.push(this.extractElectronicTriangles(ef));
+          }
           const exporters = await import("./exporters.js");
           blob = format === "obj" ? exporters.toOBJ(parts) : exporters.to3MF(parts);
         } else {

@@ -3,7 +3,7 @@
 (() => {
   const KEY = "paperdash-m3d-radial-menu";
   // Itens criados depois do editor: num menu já salvo eles entram no fim, até a próxima vez que for salvo
-  const LATER = ["joint", "component", "polygon", "ellipse", "slot", "spline", "conic", "point", "text", "fillet", "trim", "offset", "mirror", "color", "pattern", "coil", "thicken", "fill", "faceops", "construct", "component3d", "stitch", "surfaceops", "form", "formedit", "formfree"];
+  const LATER = ["joint", "component", "electronics", "polygon", "ellipse", "slot", "spline", "conic", "point", "text", "fillet", "trim", "offset", "mirror", "color", "pattern", "coil", "thicken", "fill", "faceops", "construct", "component3d", "stitch", "surfaceops", "form", "formedit", "formfree"];
   const PAGES = [
     { id: "main", label: "Menu principal" },
     { id: "sketch", label: "Dentro do esboço" },
@@ -33,8 +33,10 @@
     return cfg;
   };
 
-  // Miolo do botão: "#texto", marcação SVG (formas) ou o traçado de um ícone
-  const inner = (path) => (path.startsWith("#")
+  // Miolo do botão: imagem dataURL (prévia 3D), "#texto", marcação SVG (formas) ou o traçado de um ícone
+  const inner = (path) => (path.startsWith("data:image/")
+    ? `<img class="w-9 h-9 object-contain pointer-events-none select-none" src="${path}" alt="" draggable="false" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.45));">`
+    : path.startsWith("#")
     ? `<span class="text-[11px] font-bold leading-none pointer-events-none">${path.slice(1)}</span>`
     : path.startsWith("<")
     ? `<svg class="pointer-events-none" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`
@@ -152,8 +154,9 @@
       const hole = pick("hole", "Furo ou sólido");
       const common = [pick("translate", "Mover")];
       const color = ["color", "Cor", "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"];
+      const electronics = ["electronics", "Eletrônica (SPICE 3D)", this.ELECTRONICS_ICON || "M7 7h10v10H7zM9 3v4M12 3v4M15 3v4M9 17v4M12 17v4M15 17v4M3 9h4M3 12h4M3 15h4M17 9h4M17 12h4M17 15h4"];
       return {
-        main: [...this.shapeItems(), sketch, ["form", "Forma livre", this.SOLID_ICONS.form], ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct], pick("import", "Importar (STL, OBJ, 3MF, STEP)"), ["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]],
+        main: [...this.shapeItems(), sketch, ["form", "Forma livre", this.SOLID_ICONS.form], ["construct", "Construção (plano, eixo, ponto)", this.SOLID_ICONS.construct], electronics, pick("import", "Importar (STL, OBJ, 3MF, STEP)"), ["component", "Inserir outro modelo", "M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM7.5 14v6M4.5 17h6"]],
         sketch: this.SKETCH_TOOLS.filter(([id]) => onPage("sketch", id)),
         sketch2: [...this.SKETCH_TOOLS.filter(([id]) => onPage("sketch2", id)), ["cancel", "Cancelar o esboço", "M6 6l12 12M18 6L6 18"]],
         sketch3: this.SKETCH_TOOLS.filter(([id]) => onPage("sketch3", id)),
@@ -178,7 +181,7 @@
       ];
       // As formas, o esboço novo e as ferramentas do esboço também podem ir para outros menus
       for (const [id, label, path] of this.radialPages().main.filter((i) => !["component", "construct", "form"].includes(i[0]))) {
-        commands.push([id, label, path, free, () => (id === "sketch" ? this.startSketch() : id === "import" ? this.importSTL() : this.addShape(id))]);
+        commands.push([id, label, path, free, () => (id === "sketch" ? this.startSketch() : id === "import" ? this.importSTL() : id === "electronics" ? this.openElectronicsMenu() : this.addShape(id))]);
       }
       // Fora do esboço, uma ferramenta de desenho já abre um esboço novo com ela
       for (const [id, label, path] of this.SKETCH_TOOLS) {

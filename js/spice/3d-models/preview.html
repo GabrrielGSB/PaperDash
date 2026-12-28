@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PaperDash SPICE 3D — Vitrine de Modelos Procedurais</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #e2e8f0; overflow: hidden; display: flex; height: 100vh; }
+    aside { width: 310px; background: #0f172a; border-right: 1px solid #1e293b; display: flex; flex-direction: column; z-index: 2; }
+    header { padding: 14px 16px; border-bottom: 1px solid #1e293b; }
+    header h1 { font-size: 14px; font-weight: 700; color: #f8fafc; }
+    header p { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+    .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #1e293b; }
+    .modes button, .controls button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .modes button.active { background: #4f46e5; border-color: #6366f1; color: #fff; }
+    .controls { padding: 10px 12px; border-bottom: 1px solid #1e293b; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+    .controls label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #cbd5e1; }
+    .controls input[type="text"] { width: 110px; background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-family: monospace; font-size: 12px; }
+    .list { flex: 1; overflow-y: auto; padding: 8px 10px 16px; }
+    .cat { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin: 12px 4px 6px; font-weight: 700; }
+    .item { width: 100%; text-align: left; background: transparent; border: 1px solid transparent; color: #cbd5e1; padding: 6px 8px; border-radius: 7px; font-size: 12px; cursor: pointer; display: block; }
+    .item:hover { background: #1e293b; }
+    .item.active { background: rgba(79, 70, 229, 0.25); border-color: #6366f1; color: #fff; }
+    main { flex: 1; position: relative; }
+    #hud { position: absolute; left: 16px; bottom: 14px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 8px 12px; border-radius: 10px; font-size: 12px; color: #cbd5e1; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <aside>
+    <header>
+      <h1>Modelos 3D — SPICE Studio</h1>
+      <p>Three.js puro · Escala real (1 u = 1 mm, passo 2,54 mm)</p>
+    </header>
+    <div class="modes">
+      <button id="btn-bench" class="active">Bancada Protoboard</button>
+      <button id="btn-single">Inspecionar Peça</button>
+    </div>
+    <div class="controls">
+      <label>Valor R / L: <input id="res-val" type="text" value="4.7k" /></label>
+      <label>Brilho LEDs / Display: <input id="live-slider" type="range" min="0" max="1" step="0.05" value="0.9" /></label>
+      <button id="btn-toggle-sw">Alternar Chaves &amp; Dígito 7-Seg</button>
+    </div>
+    <div class="list" id="catalog"></div>
+  </aside>
+  <main id="stage">
+    <div id="hud">Arraste para orbitar · Scroll para zoom · Botão direito para mover</div>
+  </main>
+
+  <script type="module">
+    import * as THREE from "../../../vendor/three/three.module.js";
+    import { OrbitControls } from "../../../vendor/three/OrbitControls.js";
+    import {
+      PITCH,
+      SPICE_3D_CATALOG,
+      createBreadboard3D,
+      createResistor3D,
+      createCapacitor3D,
+      createInductor3D,
+      createLed3D,
+      createDiode3D,
+      createTransistorTO92,
+      createTransistorTO220,
+      createDipIC3D,
+      createTactileSwitch3D,
+      createDisplay7Seg3D,
+      createBattery9V3D,
+      createArduinoUno3D,
+      createJumper3D,
+      COMMERCIAL_DIP_MAP
+    } from "./index.js";
+
+    const stage = document.getElementById("stage");
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 2000);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 1.55));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.45);
+    dir.position.set(70, 140, 80);
+    dir.castShadow = true;
+    dir.shadow.mapSize.set(2048, 2048);
+    dir.shadow.camera.near = 10;
+    dir.shadow.camera.far = 400;
+    const d = 140;
+    dir.shadow.camera.left = -d; dir.shadow.camera.right = d;
+    dir.shadow.camera.top = d; dir.shadow.camera.bottom = -d;
+    scene.add(dir);
+
+    const grid = new THREE.GridHelper(320, 32, 0x334155, 0x1e293b);
+    grid.position.y = -8.6;
+    scene.add(grid);
+
+    const rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+
+    let liveHooks = { leds: [], switches: [], displays: [], arduinos: [], trimpots: [] };
+    let swClosed = false;
+    let digit = 8;
+
+    function clearScene() {
+      while (rootGroup.children.length) rootGroup.remove(rootGroup.children[0]);
+      liveHooks = { leds: [], switches: [], displays: [], arduinos: [], trimpots: [] };
+    }
+
+    function registerHooks(obj) {
+      if (obj.userData?.setLevel) liveHooks.leds.push(obj.userData.setLevel);
+      if (obj.userData?.setClosed) liveHooks.switches.push(obj.userData.setClosed);
+      if (obj.userData?.setDigit) liveHooks.displays.push(obj.userData.setDigit);
+      if (obj.userData?.setLedL) liveHooks.arduinos.push(obj.userData.setLedL);
+      if (obj.userData?.setPosition) liveHooks.trimpots.push(obj.userData.setPosition);
+    }
+
+    function buildBenchDemo() {
+      clearScene();
+      const bb = createBreadboard3D({ cols: 63 });
+      rootGroup.add(bb);
+      const hole = (id) => bb.userData.holeMap.get(id);
+
+      // Posiciona vários componentes reais diretamente nos furos da protoboard!
+      const placeAt = (obj, holeId, rotY = 0) => {
+        const h = hole(holeId);
+        if (h) obj.position.set(h.x, 0, h.z);
+        obj.rotation.y = rotY;
+        rootGroup.add(obj);
+        registerHooks(obj);
+        return obj;
+      };
+
+      const resVal = document.getElementById("res-val").value || "4.7k";
+      // NE555 atravessando a valeta central (colunas 12..15)
+      const h12e = hole("c12_e"), h15f = hole("c15_f");
+      const ic555 = createDipIC3D(COMMERCIAL_DIP_MAP.ne555);
+      ic555.position.set((h12e.x + h15f.x) / 2, 0, 0);
+      rootGroup.add(ic555);
+
+      // 74HC595 (DIP-16) atravessando a valeta central (colunas 24..31)
+      const h24e = hole("c24_e"), h31f = hole("c31_f");
+      const ic595 = createDipIC3D(COMMERCIAL_DIP_MAP["74hc595"]);
+      ic595.position.set((h24e.x + h31f.x) / 2, 0, 0);
+      rootGroup.add(ic595);
+
+      // Display 7 segmentos nas colunas 40..44
+      const h42e = hole("c42_e");
+      const disp = createDisplay7Seg3D({ color: "#ef4444", initialDigit: digit });
+      disp.position.set(h42e.x, 0, 0);
+      rootGroup.add(disp);
+      registerHooks(disp);
+
+      // Resistores (carbono + metálico), capacitores, LEDs, transistores, diodo, chave táctil
+      placeAt(createResistor3D({ value: resVal, type: "carbon", span: 4 }), "c8_c");
+      placeAt(createResistor3D({ value: "10k", type: "metal", span: 4 }), "c19_c");
+      placeAt(createCapacitor3D({ value: "100u", variant: "electrolytic", voltage: "25V" }), "c6_h");
+      placeAt(createCapacitor3D({ value: "100n", variant: "ceramic" }), "c14_h");
+      placeAt(createCapacitor3D({ value: "470n", variant: "film", voltage: "63V" }), "c18_h");
+      placeAt(createLed3D({ color: "#ef4444", level: 0.9 }), "c21_d");
+      placeAt(createLed3D({ color: "#22c55e", level: 0.9 }), "c34_d");
+      placeAt(createLed3D({ color: "#3b82f6", level: 0.9 }), "c37_d");
+      placeAt(createDiode3D({ model: "1N4148", variant: "signal", span: 4 }), "c50_c");
+      placeAt(createTransistorTO92({ model: "2N2222", kind: "bjt_npn" }), "c50_h");
+      placeAt(createTransistorTO220({ model: "IRF540", kind: "mos_n" }), "c56_h");
+
+      // Chave táctil atravessando a valeta central (colunas 48..50)
+      const h48e = hole("c48_e");
+      const sw = createTactileSwitch3D({ closed: swClosed });
+      sw.position.set(h48e.x, 0, 0);
+      rootGroup.add(sw);
+      registerHooks(sw);
+
+      // Jumpers coloridos ligando barramentos e pinos (misturando fios rentes rígidos e em arco!)
+      const wire = (a, b, color, variant = "flat") => rootGroup.add(createJumper3D({ from: hole(a), to: hole(b), color, variant }));
+      wire("top_pos_8", "c12_a", "#ef4444", "flat");
+      wire("top_neg_12", "c15_a", "#1e293b", "flat");
+      wire("c15_c", "c21_a", "#22c55e", "flat");
+      wire("c21_e", "c24_a", "#3b82f6", "flat");
+      wire("c31_e", "c34_a", "#eab308", "arch");
+      wire("bot_neg_40", "c42_j", "#1e293b", "dupont");
+
+      // Bateria 9V e Arduino Uno ao lado da protoboard
+      const bat = createBattery9V3D();
+      bat.position.set(-108, -8.5, 0);
+      rootGroup.add(bat);
+
+      const uno = createArduinoUno3D();
+      uno.position.set(0, -8.5, 62);
+      rootGroup.add(uno);
+      registerHooks(uno);
+
+      camera.position.set(0, 125, 135);
+      controls.target.set(0, 0, 12);
+      controls.update();
+    }
+
+    function showSingle(entry) {
+      clearScene();
+      let obj;
+      if (entry.id.startsWith("res_")) {
+        const type = entry.id.includes("metal") ? "metal" : entry.id.includes("power") ? "power" : "carbon";
+        obj = createResistor3D({ value: document.getElementById("res-val").value || "1k", type, span: type === "power" ? 6 : 4 });
+      } else if (entry.id.startsWith("ind_axial")) {
+        const val = document.getElementById("res-val").value || "10u";
+        obj = createInductor3D({ value: val, variant: "axial" });
+      } else {
+        obj = entry.build();
+      }
+      rootGroup.add(obj);
+      registerHooks(obj);
+
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const dist = Math.max(22, size.length() * 1.9);
+      camera.position.set(center.x + dist * 0.65, center.y + dist * 0.55, center.z + dist * 0.85);
+      controls.target.copy(center);
+      controls.update();
+      const info = obj.userData?.colorCode
+        ? `${entry.label} · IEC 60062: ${obj.userData.colorCode}`
+        : obj.userData?.holes
+          ? `${entry.label} · ${obj.userData.holes.length} furos (${obj.userData.cols} colunas)`
+          : `${entry.label} · Pinos: ${(obj.userData?.pins || []).map((p) => p.name).join(", ") || "placa"}`;
+      document.getElementById("hud").textContent = info;
+    }
+
+    // Popula menu lateral
+    const listEl = document.getElementById("catalog");
+    let currentEntry = SPICE_3D_CATALOG[0];
+    let mode = "bench";
+    const byCat = new Map();
+    for (const item of SPICE_3D_CATALOG) {
+      if (!byCat.has(item.category)) byCat.set(item.category, []);
+      byCat.get(item.category).push(item);
+    }
+    for (const [cat, items] of byCat) {
+      const h = document.createElement("div");
+      h.className = "cat";
+      h.textContent = cat;
+      listEl.appendChild(h);
+      for (const it of items) {
+        const btn = document.createElement("button");
+        btn.className = "item";
+        btn.textContent = it.label;
+        btn.onclick = () => {
+          mode = "single";
+          currentEntry = it;
+          if (it.id.startsWith("ind_axial_")) {
+            document.getElementById("res-val").value = it.id.replace("ind_axial_", "");
+          }
+          document.getElementById("btn-bench").classList.remove("active");
+          document.getElementById("btn-single").classList.add("active");
+          listEl.querySelectorAll(".item").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          showSingle(it);
+        };
+        listEl.appendChild(btn);
+      }
+    }
+
+    document.getElementById("btn-bench").onclick = () => {
+      mode = "bench";
+      document.getElementById("btn-bench").classList.add("active");
+      document.getElementById("btn-single").classList.remove("active");
+      buildBenchDemo();
+    };
+    document.getElementById("btn-single").onclick = () => {
+      mode = "single";
+      document.getElementById("btn-single").classList.add("active");
+      document.getElementById("btn-bench").classList.remove("active");
+      showSingle(currentEntry);
+    };
+    document.getElementById("res-val").addEventListener("input", () => {
+      if (mode === "bench") buildBenchDemo();
+      else if (currentEntry.id.startsWith("res_") || currentEntry.id.startsWith("ind_axial")) showSingle(currentEntry);
+    });
+    document.getElementById("live-slider").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      liveHooks.leds.forEach((fn) => fn(v));
+      liveHooks.arduinos.forEach((fn) => fn(v));
+      liveHooks.trimpots.forEach((fn) => fn(v));
+    });
+    document.getElementById("btn-toggle-sw").onclick = () => {
+      swClosed = !swClosed;
+      digit = (digit + 1) % 10;
+      liveHooks.switches.forEach((fn) => fn(swClosed));
+      liveHooks.displays.forEach((fn) => fn(digit, swClosed));
+    };
+
+    function resize() {
+      const w = stage.clientWidth, h = stage.clientHeight;
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+    buildBenchDemo();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

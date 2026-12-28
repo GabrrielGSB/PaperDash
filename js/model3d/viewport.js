@@ -448,6 +448,10 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   // malha, só o avesso, empurrada 3 px para fora na tela (assim a esfera, sem arestas, também aparece)
   const outline = (mesh, selected) => {
     mesh.children[0].material.color.set(selected ? 0xf59e0b : 0x1e1b4b);
+    if (mesh.userData.electronicVisual) {
+      if (mesh.userData.outline) mesh.userData.outline.visible = false;
+      return;
+    }
     let shell = mesh.userData.outline;
     if (!shell) {
       if (!selected) return;
@@ -1240,6 +1244,38 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       render();
     },
 
+    visualOf(id) { return meshes.get(id)?.userData.electronicVisual || null; },
+    electronicVisualKey(id) {
+      return meshes.get(id)?.userData.electronicKey || null;
+    },
+
+    setElectronicVisual(id, visualGroup, key) {
+      const mesh = meshes.get(id);
+      if (!mesh) return;
+      const old = mesh.userData.electronicVisual;
+      if (old) {
+        mesh.remove(old);
+        old.traverse((o) => {
+          o.geometry?.dispose?.();
+          if (o.material) {
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            mats.forEach((mat) => mat.dispose?.());
+          }
+        });
+      }
+      mesh.userData.electronicVisual = visualGroup || null;
+      mesh.userData.electronicKey = key || null;
+      if (visualGroup) mesh.add(visualGroup);
+      render();
+    },
+
+    updateElectronicControl(id, params) {
+      const raw = meshes.get(id)?.userData.electronicVisual?.userData.rawModel;
+      if (!raw) return;
+      window.Model3DStudio.applyElectronicHook?.(raw, params);
+      render();
+    },
+
     place(feature, selected) {
       hover.clear();
       const line = sketches.get(feature.id);
@@ -1259,6 +1295,31 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       mesh.position.fromArray(feature.position);
       mesh.rotation.set(...feature.rotation.map(THREE.MathUtils.degToRad));
       mesh.visible = feature.visible !== false;
+      // Modo Híbrido: componente eletrônico com visual rico Three.js + envelope B-Rep
+      if (feature.type === "electronic" && mesh.userData.electronicVisual) {
+        const vis = mesh.userData.electronicVisual;
+        const k = feature.params.k || 1;
+        const sx = (feature.params.sx ?? 1) * k * (feature.mirror ? -1 : 1);
+        const sy = (feature.params.sy ?? 1) * k;
+        const sz = (feature.params.sz ?? 1) * k;
+        vis.scale.set(sx, sy, sz);
+        const showEnv = !!feature.hole || !!feature.params.showEnvelope;
+        const m = mesh.userData.plain || mesh.material;
+        m.color.set(feature.hole ? 0xf87171 : 0x38bdf8);
+        m.transparent = true;
+        m.opacity = showEnv ? 0.28 : 0.0;
+        m.depthWrite = false;
+        m.needsUpdate = true;
+        const edges = mesh.children[0];
+        edges.visible = selected || showEnv;
+        edges.material.color.set(selected ? 0xf59e0b : feature.hole ? 0xf87171 : 0x38bdf8);
+        if (mesh.userData.outline) mesh.userData.outline.visible = false;
+        mesh.userData.opacity = m.opacity;
+        mesh.userData.base = mesh.position.clone();
+        entering.delete(feature.id);
+        render();
+        return;
+      }
       // Furos aparecem cinza e translúcidos
       looks.dress(mesh, feature);
       const m = mesh.userData.plain || mesh.material;
@@ -1331,6 +1392,19 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       hover.clear();
       if (gizmo?.object === mesh) gizmo.detach();
       meshes.delete(id);
+      if (mesh.userData.electronicVisual) {
+        parts.remove(mesh);
+        mesh.userData.electronicVisual.traverse((o) => {
+          o.geometry?.dispose?.();
+          if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose?.());
+        });
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+        mesh.children[0].geometry.dispose();
+        mesh.children[0].material.dispose();
+        render();
+        return;
+      }
       scene.add(mesh);
       fade(mesh, 260, (t) => [1 - 0.4 * t * t, 1 - t], () => {
         scene.remove(mesh);
@@ -1375,6 +1449,12 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         if (ids.has(id)) continue;
         if (gizmo?.object === mesh) gizmo.detach();
         looks.forget(mesh);
+        if (mesh.userData.electronicVisual) {
+          mesh.userData.electronicVisual.traverse((o) => {
+            o.geometry?.dispose?.();
+            if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose?.());
+          });
+        }
         parts.remove(mesh);
         mesh.geometry.dispose();
         mesh.material.dispose();

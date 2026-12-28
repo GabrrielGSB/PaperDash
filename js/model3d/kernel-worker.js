@@ -991,6 +991,15 @@ async function build(feature, meshes) {
       return (external ? cutBolt : cutThread)(hole, part, part.boundingBox.bounds);
     });
   }
+  else if (feature.type === "electronic") {
+    // Envelope B-Rep estanque com folga configurável (mm) para recortes booleanos em gabinetes
+    const [x0, y0, z0, x1, y1, z1] = feature.params.box || [-5, -5, -5, 5, 5, 5];
+    const c = Math.max(0, Number(feature.params.clearance) || 0);
+    const dx = Math.max(0.2, (x1 - x0) + 2 * c);
+    const dy = Math.max(0.2, (y1 - y0) + 2 * c);
+    const dz = Math.max(0.2, (z1 - z0) + 2 * c);
+    shape = rc.makeBaseBox(dx, dy, dz).translate([(x0 + x1) / 2, (y0 + y1) / 2, z0 - c]);
+  }
   else if (feature.type === "fill") shape = await filled(feature, meshes);
   else if (feature.type === "pattern") shape = await patterned(feature, meshes);
   else if (feature.type === "surface") shape = await surfaces.build(feature, meshes);

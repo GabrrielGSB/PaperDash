@@ -60,6 +60,10 @@
         const icon = this.SOLID_ICONS[{ plane: "cplane", axis: "caxis", point: "cpoint" }[f.type]];
         return `<svg class="m3d-thumb" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"/></svg>`;
       }
+      if (f.type === "electronic") {
+        const icon = this.ELECTRONICS_ICON || "M7 7h10v10H7zM9 3v4M12 3v4M15 3v4M9 17v4M12 17v4M15 17v4M3 9h4M3 12h4M3 15h4M17 9h4M17 12h4M17 15h4";
+        return `<svg class="m3d-thumb" viewBox="0 0 24 24" fill="none" stroke="${f.hole ? "#94a3b8" : "#38bdf8"}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"/></svg>`;
+      }
       if (f.type === "sketch") {
         const lines = f.params.loops.map((loop) => this.outline(loop));
         const all = lines.flat();
