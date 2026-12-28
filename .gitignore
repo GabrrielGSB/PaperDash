@@ -3,3 +3,6 @@ __pycache__/
 
 # Cache do PowerShell, criado aqui por engano quando ele abre sem a pasta do usuário
 /Microsoft/
+
+# Os planos ficam só neste computador
+/Planos/
