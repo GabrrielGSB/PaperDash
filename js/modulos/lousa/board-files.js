@@ -116,6 +116,7 @@
         if (DB.available) await DB.saveBoardAsset({ asset_id: asset.asset_id, data_url: asset.data_url, mime: asset.mime || "image/png", created_at: asset.created_at || new Date().toISOString() });
       }
       const record = Object.fromEntries(parts.map(k => [k, Array.isArray(raw[k]) ? raw[k] : []]));
+      if (Array.isArray(raw.layers) && raw.layers.length) record.layers = raw.layers;
       if (raw.viewport && typeof raw.viewport === "object") record.viewport = { panX: 120, panY: 80, zoom: 1, ...raw.viewport };
       const name = String(parsed.board_name || file.name.replace(/\.json$/i, "")).trim().slice(0, 120) || "Lousa";
       const id = await this.addBoardFile(name, folderId, record);

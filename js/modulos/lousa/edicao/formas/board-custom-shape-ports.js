@@ -149,6 +149,9 @@ Object.assign(BoardEditor, {
         addPoly([[x + w * 0.16, y + h * 0.02], [x + w * 0.98, y + h * 0.02], [x + w * 0.84, y + h * 0.98], [x + w * 0.02, y + h * 0.98]]);
       } else if (n.type === "hexagon") {
         addPoly([[x + w * 0.14, y + h * 0.02], [x + w * 0.86, y + h * 0.02], [x + w * 0.98, y + h * 0.5], [x + w * 0.86, y + h * 0.98], [x + w * 0.14, y + h * 0.98], [x + w * 0.02, y + h * 0.5]]);
+      } else if (this.isSolidNode(n)) {
+        const size = this.solidDrawing(n);
+        addPoly(this.solidHull(n).map(([px, py]) => [x + px / size.w * w, y + py / size.h * h]));
       } else if (n.type === "ellipse") {
         const cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
         corners.push([cx, y], [x + w, cy], [cx, y + h], [x, cy]);

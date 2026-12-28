@@ -1,7 +1,7 @@
 /* Desenha os elementos na tela, com o estilo de cada um. */
 Object.assign(BoardEditor, {
   isGeometricShapeNode(node) {
-    return !!(node && ["rect", "ellipse", "diamond", "pill", "parallelogram", "document", "database", "hexagon"].includes(node.type));
+    return !!(node && (["rect", "ellipse", "diamond", "pill", "parallelogram", "document", "database", "hexagon"].includes(node.type) || this.isSolidNode(node)));
   },
 
   applyAlphaToCssColor(colorStr, alpha = 1) {
@@ -38,7 +38,7 @@ Object.assign(BoardEditor, {
 
   getNodeTextProps(node) {
     const centeredTypes = ["ellipse", "pill", "diamond", "parallelogram", "document", "database", "hexagon"];
-    const isCentered = node && centeredTypes.includes(node.type);
+    const isCentered = node && (centeredTypes.includes(node.type) || this.isSolidNode(node));
     return {
       align: node?.textAlign || (isCentered ? "center" : "left"),
       valign: node?.textValign || (isCentered ? "middle" : "top"),
@@ -55,6 +55,7 @@ Object.assign(BoardEditor, {
     const isEmpty = !this.board.nodes.length && !this.board.arrows.length && !this.board.strokes.length;
     if (emptyHint) emptyHint.classList.toggle("hidden", !isEmpty);
 
+    this.ensureDepth();
     this.renderSvgLayer();
 
     const single = this.getSingleSelected();
@@ -67,9 +68,9 @@ Object.assign(BoardEditor, {
       }
     });
 
-    nodesHost.innerHTML = this.board.nodes.map(n => {
+    nodesHost.innerHTML = this.board.nodes.filter(n => !this.isHidden(n)).map(n => {
       const isSel = this.isItemSelected("node", n.id);
-      const showHandles = single?.kind === "node" && single.id === n.id;
+      const showHandles = single?.kind === "node" && single.id === n.id && !this.isLocked(n);
       const isEditing = this.editingNodeId === n.id;
       const pal = this.resolveNodePalette(n.color);
       const def = this.SHAPE_DEFS[n.type] || this.SHAPE_DEFS.rect;
@@ -195,7 +196,11 @@ Object.assign(BoardEditor, {
           </svg>`;
       }
 
-      if (n.effect3d && shapeBgSvg) shapeBgSvg = this.addSvgEffect3d(n, shapeBgSvg);
+      if (this.isSolidNode(n)) {
+        shapeStyles = `background:transparent; border:none; color:${pal.text};`;
+        contentPadding = "p-7 flex items-center justify-center text-center";
+        shapeBgSvg = this.solidSvg(n, this.solidStyle(n));
+      } else if (n.effect3d && shapeBgSvg) shapeBgSvg = this.addSvgEffect3d(n, shapeBgSvg);
 
       if (n.type === "spice-circuit") {
         const metrics = n.summaryMetrics && typeof n.summaryMetrics === "object"
@@ -302,6 +307,7 @@ Object.assign(BoardEditor, {
         </div>
       `;
     }).join("");
+    this.applyNodeDepth(nodesHost);
     this.applyNodeAngles();
     this.mountModel3dViewers?.(nodesHost);
 

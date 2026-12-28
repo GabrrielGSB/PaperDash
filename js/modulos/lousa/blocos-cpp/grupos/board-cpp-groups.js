@@ -302,6 +302,7 @@ Object.assign(BoardEditor, {
     }
 
     this.board.nodes = this.board.nodes.filter(n => n.id !== groupNode.id);
+    for (const item of [...restoredNodes, ...restoredArrows]) { delete item.z; delete item.layer; } // voltam por cima
     this.board.nodes.push(...restoredNodes);
     this.board.arrows.push(...restoredArrows);
     this.selectedItems = restoredNodes.map(n => ({ kind: "node", id: n.id }));

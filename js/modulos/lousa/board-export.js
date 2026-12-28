@@ -37,9 +37,9 @@ Object.assign(BoardEditor, {
 
   async exportAsPng(scope = null) {
     if (!this.board) return;
-    const nodes = scope?.nodes || this.board.nodes;
-    const arrows = scope?.arrows || this.board.arrows;
-    const strokes = scope?.strokes || this.board.strokes;
+    const nodes = (scope?.nodes || this.board.nodes).filter(i => !this.isHidden(i));
+    const arrows = (scope?.arrows || this.board.arrows).filter(i => !this.isHidden(i));
+    const strokes = (scope?.strokes || this.board.strokes).filter(i => !this.isHidden(i));
     const hasContent = nodes.length || arrows.length || strokes.length;
     if (!hasContent) {
       showToast("A lousa está vazia. Adicione elementos antes de exportar.", "info");
@@ -123,15 +123,7 @@ Object.assign(BoardEditor, {
       }
 
       if (svgHost) {
-        const svgClone = svgHost.cloneNode(true);
-        svgClone.removeAttribute("id");
-        svgClone.setAttribute("width", String(exportW));
-        svgClone.setAttribute("height", String(exportH));
-        svgClone.setAttribute("viewBox", `${originX} ${originY} ${exportW} ${exportH}`);
-        svgClone.style.cssText = `position:absolute; left:0; top:0; width:${exportW}px; height:${exportH}px; overflow:visible; pointer-events:none;`;
-        svgClone.querySelectorAll("#board-anchor-overlay, #board-guides-overlay, [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]").forEach(el => el.remove());
-        this.embedChalkPaints(svgClone);
-        stage.appendChild(svgClone);
+        this.copySlices(stage, svgHost, originX, originY, exportW, exportH);
         const smudges = svgHost.parentElement.querySelector(".board-smudges")?.cloneNode(true);
         if (smudges) {
           smudges.setAttribute("width", String(exportW));

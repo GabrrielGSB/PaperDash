@@ -106,7 +106,7 @@
 
     renameFrame(id) {
       const node = this.findItem("node", id), name = document.querySelector(`#board-nodes > [data-node-id="${CSS.escape(id)}"] .board-frame-name`);
-      if (!node || !name) return;
+      if (!node || !name || this.refuseLocked(node)) return;
       const input = document.createElement("input");
       input.type = "text";
       input.maxLength = 80;

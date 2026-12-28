@@ -30,7 +30,7 @@ Object.assign(BoardEditor, {
         if (el) ghosts.push({ el: el.cloneNode(true), host: world });
         return;
       }
-      document.querySelectorAll(`#board-svg ${sel}`).forEach(el => {
+      document.querySelectorAll(`#board-world > .board-slices ${sel}`).forEach(el => {
         // Alças de edição e áreas invisíveis de clique ficam de fora
         if (el.parentElement.closest(sel) || el.tagName === "circle" || el.getAttribute("stroke") === "transparent") return;
         if (!svg) {
@@ -59,7 +59,7 @@ Object.assign(BoardEditor, {
     if (!this.board) return;
     const added = [
       ...this.board.nodes.filter(n => !idsBefore.has(n.id)).map(n => `#board-nodes .board-node[data-node-id="${n.id}"]`),
-      ...this.board.arrows.filter(a => !idsBefore.has(a.id)).map(a => `#board-svg [data-arrow-id="${a.id}"]`)
+      ...this.board.arrows.filter(a => !idsBefore.has(a.id)).map(a => `#board-world > .board-slices [data-arrow-id="${a.id}"]`)
     ];
     if (!added.length) return;
     const els = [...document.querySelectorAll(added.join(","))].filter(el => el.tagName !== "circle");
@@ -67,15 +67,21 @@ Object.assign(BoardEditor, {
     setTimeout(() => els.forEach(el => el.classList.remove("board-pop-in")), 550);
   },
 
-  // Com a ferramenta de seta, passar o mouse sobre uma seta já mostra as alças dela
+  // Há algo selecionado que não seja só a seta sob o mouse?
+  hasPickedSelection() {
+    const single = this.getSingleSelected();
+    return this.selectedItems.length > 0 && !(single?.kind === "arrow" && single.id === this._hoverArrowId);
+  },
+
+  // Com a ferramenta de seta, passar o mouse sobre uma seta já mostra as alças dela, se nada estiver selecionado
   hoverSelectArrow(e) {
     if (APP.activeTab !== "lousa" || !this.board || this.activeTool !== "arrow") return;
     if (e.pointerType !== "mouse" || e.buttons || this.interaction || this.radialOpened) return;
     if (document.getElementById("board-arrow-tail-editor")) return;
-    const el = e.target.closest?.("#board-svg [data-arrow-id], #board-svg [data-arrow-curve], #board-svg [data-arrow-elbow]");
+    const el = e.target.closest?.("#board-world :is([data-arrow-id], [data-arrow-curve], [data-arrow-elbow])");
     const id = el ? (el.dataset.arrowId || el.dataset.arrowCurve || el.dataset.arrowElbow) : null;
     if (id) {
-      if (this.isItemSelected("arrow", id)) return;
+      if (this.isItemSelected("arrow", id) || this.hasPickedSelection()) return;
       this.setSingleSelected("arrow", id);
       this._hoverArrowId = id;
     } else {
@@ -102,10 +108,11 @@ Object.assign(BoardEditor, {
     const wp = this.screenToWorld(clientX, clientY);
     const zoom = this.board.viewport?.zoom || 1;
     const tol = 9 / zoom;
-    const hitNodes = this.board.nodes.filter(n => this.isPointInNodeBox(wp, n));
-    const hitArrows = this.board.arrows.filter(a => this.isPointNearArrow(wp, a, tol + (a.width || 2.5) / 2));
-    const hitStrokes = this.board.strokes.filter(s => this.isPointNearStroke(wp, s, tol));
-    const hitCad = (this.board.cadShapes || []).filter(c => this.isPointNearCadShape?.(wp, c, tol));
+    const free = item => !this.isHidden(item) && !this.isLocked(item);
+    const hitNodes = this.visibleFromTop("node").reverse().filter(n => free(n) && this.isPointInNodeBox(wp, n));
+    const hitArrows = this.board.arrows.filter(a => free(a) && this.isPointNearArrow(wp, a, tol + (a.width || 2.5) / 2));
+    const hitStrokes = this.board.strokes.filter(s => free(s) && this.isPointNearStroke(wp, s, tol));
+    const hitCad = (this.board.cadShapes || []).filter(c => free(c) && this.isPointNearCadShape?.(wp, c, tol));
     this.wipeChalk(wp, hitStrokes, it);
     if (!hitNodes.length && !hitArrows.length && !hitStrokes.length && !hitCad.length) return;
     if (it && !it.pushed) {

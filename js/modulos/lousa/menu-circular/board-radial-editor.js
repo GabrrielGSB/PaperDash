@@ -16,6 +16,7 @@ Object.assign(BoardEditor, {
       return out;
     };
     if (parentId === "page:shapes") return collect(["shapes", "flowchart"]);
+    if (parentId === "page:solids") return collect(["solids"]);
     if (parentId === "page:arrow") return collect(["arrow"]);
     if (parentId === "page:draw") return collect(["draw"]);
     if (parentId === "page:frames") return collect(["frames"]);

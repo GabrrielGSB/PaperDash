@@ -55,6 +55,7 @@ Object.assign(BoardEditor, {
       this.enterCppGroup(node.id);
       return;
     }
+    if (this.refuseLocked(node)) return;
     if (node?.type === "custom-shape") {
       if (Array.isArray(node.innerNodes) && node.innerNodes.length) {
         this.enterCppGroup(node.id);

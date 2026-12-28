@@ -14,7 +14,12 @@
   width: 0;
   height: 0;
   transform-origin: 0 0;
+  isolation: isolate;
 }
+/* A altura de cada bloco e de cada folha de setas e traços vem de edicao/board-layers.js. Por cima: as alças, e o que não é elemento */
+.board-slices > svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.board-world > svg.z-10 { position: absolute; left: 0; top: 0; z-index: 2000000000; }
+.board-world > :not(#board-nodes, .board-slices, .board-smudges, svg.z-10) { z-index: 2000000001 !important; }
 
 .board-node {
   position: absolute;
@@ -255,6 +260,7 @@ html.dark .board-resize-handle {
 #board-rotate-handle svg { width: 15px; height: 15px; pointer-events: none; }
 #board-rotate-guide { position: absolute; inset: 0; z-index: 31; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: #6366f1; stroke-width: 2; }
 #board-rotate-guide .up { stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 5 4; }
+#board-rotate-guide .match { stroke-width: 2.5; stroke-dasharray: 7 5; stroke-linejoin: round; } /* o vizinho com um lado paralelo */
 #board-rotate-guide circle { fill: #6366f1; stroke: #fff; }
 #board-rotate-guide.is-locked { stroke: #10b981; }
 #board-rotate-guide.is-locked circle { fill: #10b981; }
@@ -464,25 +470,78 @@ div.board-pop-in { transform-box: border-box; }
 .board-edit-tools.is-below { bottom: auto; top: calc(100% + 8px / var(--board-zoom, 1)); transform-origin: top right; }
 html.dark .board-edit-tools { background: #0f172a; border-color: #334155; }
 
+/* Formas tridimensionais (edicao/board-solids.js): a aresta sob o mouse, a medida dela e o campo para mudá-la */
+#board-solid-edge { position: absolute; inset: 0; z-index: 28; pointer-events: none; }
+#board-solid-edge svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: #f59e0b; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+#board-solid-edge span { position: absolute; transform: translate(-50%, -50%); padding: 2px 8px; border-radius: 7px; background: #0f172a; color: #fff; border: 1px solid #f59e0b; font-size: 11px; font-weight: 700; white-space: nowrap; }
+#board-solid-edge span[hidden] { display: none; }
+.is-on-solid-edge, .is-on-solid-edge .board-node, .is-on-solid-edge .board-node * { cursor: pointer !important; }
+.board-solid-input {
+  position: absolute; z-index: 34; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 10px; white-space: nowrap;
+  font-size: 11px; background: #eaeff6; color: #334155; border: 1px solid rgba(100, 116, 139, 0.4); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.3);
+}
+.board-solid-input input {
+  width: 76px; padding: 4px 6px; border: 0; border-radius: 7px; outline: none; text-align: center; font-size: 13px; font-weight: 700; color: inherit; user-select: text;
+  background: #e2e8f0; box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8);
+}
+.board-solid-input input:focus { box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), 0 0 0 2px #6366f1; }
+html.dark .board-solid-input { background: #0a1122; color: #e2e8f0; border-color: rgba(148, 163, 184, 0.35); }
+html.dark .board-solid-input input { background: #050914; box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2); }
+html.dark .board-solid-input input:focus { box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), 0 0 0 2px #818cf8; }
+
+/* Barra da seleção: a mesma superfície do arco de cores, com os botões afundados do menu superior (css/componentes/relevo.css) */
+#board-shell {
+  --board-relief-bg: rgba(234, 239, 246, 0.86); --board-relief-edge: rgba(100, 116, 139, 0.4);
+  --board-well: inset 0 3px 5px rgba(15, 23, 42, 0.42), inset 0 -1px 0 rgba(255, 255, 255, 0.5), 0 1px 0 rgba(255, 255, 255, 0.8);
+  --board-arc-bg: rgba(226, 232, 240, 0.92); --board-arc-shade: rgba(15, 23, 42, 0.42); --board-arc-lip: rgba(255, 255, 255, 0.95);
+  --board-well-ring: 0 0 0 2px #e2e8f0, 0 0 0 4px #4f46e5;
+}
+html.dark #board-shell {
+  --board-relief-bg: rgba(20, 29, 51, 0.86); --board-relief-edge: rgba(148, 163, 184, 0.3);
+  --board-well: inset 0 4px 6px rgba(0, 0, 0, 0.6), inset 0 -1px 1px rgba(255, 255, 255, 0.28), 0 1px 0 rgba(148, 163, 184, 0.25);
+  --board-arc-bg: rgba(10, 17, 34, 0.92); --board-arc-shade: rgba(0, 0, 0, 0.9); --board-arc-lip: rgba(148, 163, 184, 0.45);
+  --board-well-ring: 0 0 0 2px #0a1122, 0 0 0 4px #818cf8;
+}
+#board-context-bar {
+  gap: 6px; padding: 6px; border-radius: 14px; border: 1px solid var(--board-relief-edge); background: var(--board-relief-bg);
+  -webkit-backdrop-filter: blur(6px) saturate(1.6); backdrop-filter: blur(6px) saturate(1.6); box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+}
+.nav-icon-3d.header-action-3d.board-ctx-btn { width: 2rem; height: 2rem; padding: 0; border-radius: 0.6rem; cursor: pointer; }
+.nav-icon-3d.header-action-3d.board-ctx-btn::before { display: none; }
+.nav-icon-3d.header-action-3d.board-ctx-btn svg { width: 1.05rem; height: 1.05rem; }
+.nav-icon-3d.header-action-3d.board-ctx-btn.is-danger { color: #dc2626; }
+html.dark .nav-icon-3d.header-action-3d.board-ctx-btn.is-danger { color: #f87171; }
+.nav-icon-3d.header-action-3d.board-ctx-btn.is-go { color: #15803d; }
+html.dark .nav-icon-3d.header-action-3d.board-ctx-btn.is-go { color: #4ade80; }
+.nav-icon-3d.header-action-3d.board-ctx-btn:disabled { cursor: default; opacity: 0.75; }
+.board-ctx-btn svg.is-turning { animation: board-ctx-spin 0.9s linear infinite; }
+@keyframes board-ctx-spin { to { transform: rotate(360deg); } }
+
 /* Arco de cores acima do elemento da Lousa. Os botões são os do seletor de capa do Quadro, redondos e menores */
 #board-color-arc { position: absolute; z-index: 30; width: 0; height: 0; }
 #board-color-arc[hidden] { display: none; }
 #board-color-arc.is-new { animation: board-arc-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes board-arc-in { from { opacity: 0; transform: translateY(8px); } }
-/* Vidro meio transparente, como o menu de configurações da Lousa */
-#board-color-arc > .glass { position: absolute; -webkit-backdrop-filter: blur(6px) saturate(1.6); backdrop-filter: blur(6px) saturate(1.6); background: rgba(255, 255, 255, 0.42); }
-#board-color-arc > svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; fill: transparent; stroke: rgba(100, 116, 139, 0.5); stroke-width: 1.5; }
-html.dark #board-color-arc > .glass { background: rgba(15, 23, 42, 0.42); }
-html.dark #board-color-arc > svg { stroke: rgba(203, 213, 225, 0.28); }
+/* A faixa é afundada, como o menu superior. box-shadow não acompanha a curva: a sombra de dentro (.shade) é o próprio contorno,
+   grosso, desfocado e recortado pela faixa; a luz da borda de baixo (.lip) é o contorno 1 px abaixo, atrás do vidro */
+#board-color-arc > .glass { position: absolute; -webkit-backdrop-filter: blur(6px) saturate(1.6); backdrop-filter: blur(6px) saturate(1.6); background: var(--board-arc-bg); }
+#board-color-arc > svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; fill: none; pointer-events: none; }
+#board-color-arc .lip { stroke: var(--board-arc-lip); stroke-width: 1.5; transform: translateY(1px); }
+#board-color-arc .shade { stroke: var(--board-arc-shade); stroke-width: 7; transform: translateY(2px); filter: blur(2.5px); }
 #board-color-arc .kanban-cover-swatch-wrap { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; transition: left 0.18s ease-out, top 0.18s ease-out, scale 0.18s ease-out, transform 0.18s ease, opacity 0.18s ease; }
 #board-color-arc .is-out { pointer-events: none; } /* o pontinho que mostra que há mais cores */
-#board-color-arc .kanban-cover-btn { width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%; touch-action: none; cursor: pointer; }
+#board-color-arc .kanban-cover-btn { width: 28px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 50%; touch-action: none; cursor: pointer; box-shadow: var(--board-well); transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease; }
+#board-color-arc .kanban-cover-btn:hover { transform: translateY(1px); filter: brightness(1.08); }
+#board-color-arc .kanban-cover-btn:active { transform: translateY(2px); }
+/* O + é um rebaixo neutro com o aro colorido, como o botão de backup conectado */
+#board-color-arc .kanban-cover-btn.is-custom { border: 2px solid transparent; background: linear-gradient(#e2e8f0, #e2e8f0) padding-box, conic-gradient(from 210deg, #f43f5e, #f59e0b, #10b981, #0ea5e9, #6366f1, #a855f7, #f43f5e) border-box; }
+html.dark #board-color-arc .kanban-cover-btn.is-custom { background: linear-gradient(#050914, #050914) padding-box, conic-gradient(from 210deg, #f43f5e, #f59e0b, #10b981, #0ea5e9, #6366f1, #a855f7, #f43f5e) border-box; }
 #board-color-arc .kanban-cover-btn.is-custom svg { width: 14px; height: 14px; }
-#board-color-arc .kanban-cover-btn.is-active { transform: none; }
+#board-color-arc .kanban-cover-btn.is-active { box-shadow: var(--board-well), var(--board-well-ring); }
 #board-color-arc .is-dragging { z-index: 4; transform: scale(1.18); transition: transform 0.15s ease; }
 #board-color-arc .is-dragging .kanban-cover-btn { cursor: grabbing; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.45); }
 #board-color-arc .is-deleting { transform: scale(0.15); opacity: 0 !important; }
-@media (prefers-reduced-motion: reduce) { #board-color-arc.is-new { animation: none; } #board-color-arc .kanban-cover-swatch-wrap { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #board-color-arc.is-new { animation: none; } #board-color-arc :is(.kanban-cover-swatch-wrap, .kanban-cover-btn) { transition: none; } }
 
 /* Roda de estilos do texto: enquanto ela está aberta, a caixa mostra o texto pronto, com o trecho escolhido marcado */
 .board-inline-edit.is-styling .typing-rise-shell { visibility: hidden; }
@@ -560,21 +619,42 @@ button.opt-action span { font-size: 11px; opacity: 0.65; }
 button.opt-action:hover, button.opt-action:focus-visible { background: #4f46e5; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); }
 button.opt-action:hover span { opacity: 0.85; }
 
+/* Redondos, todos com o mesmo jeito. As medidas ficam aqui porque o Tailwind do projeto não tem h-11 */
+#board-viewport :is(#board-collab-fab, #board-layers-fab, #board-files-fab, #board-zoom-label) {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; border-radius: 50%;
+}
+#board-viewport #board-zoom-label { font-size: 11px; letter-spacing: -0.02em; }
+/* Quantas camadas há: um círculo que sai de trás do botão, com o mesmo rebaixo e as mesmas cores dele */
+.board-layers-spot { position: relative; display: inline-flex; isolation: isolate; }
+#board-layers-count {
+  position: absolute; z-index: -1; left: 50%; bottom: -14px; display: flex; align-items: flex-end; justify-content: center; min-width: 26px; height: 26px; margin-left: -13px; padding-bottom: 3px;
+  border-radius: 13px; font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none;
+  background: #e2e8f0; color: #334155; box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition: transform 0.15s ease, background-color 0.15s ease, filter 0.15s ease, opacity 0.25s ease;
+}
+html.dark #board-layers-count { background: #050914; color: #e2e8f0; box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.25), 0 1px 0 rgba(148, 163, 184, 0.3); }
+.board-layers-spot:hover #board-layers-count { transform: translateY(1px); filter: brightness(1.08); }
+html.dark .board-layers-spot:hover #board-layers-count { background: #1a2440; filter: brightness(1.2); }
+.board-layers-spot:active #board-layers-count { transform: translateY(2px); }
+.board-layers-spot:has([aria-expanded="true"]) #board-layers-count, html.dark .board-layers-spot:has([aria-expanded="true"]) #board-layers-count { background: #6366f1; color: #fff; box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45); }
+.is-board-fullscreen #board-layers-count { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #board-layers-count { transition: none; } }
+
 /* Lousa: botões flutuantes afundados, como os da Visão Geral */
-#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab) {
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-layers-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab) {
   background: #e2e8f0; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
   box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
   transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease;
 }
-html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab) {
+html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-layers-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab) {
   background: #050914;
   box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.25), 0 1px 0 rgba(148, 163, 184, 0.3);
 }
-#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):hover { transform: translateY(1px); filter: brightness(1.08); }
-html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):hover { background: #1a2440; filter: brightness(1.2); }
-#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):active { transform: translateY(2px); }
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-layers-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):hover { transform: translateY(1px); filter: brightness(1.08); }
+html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-layers-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):hover { background: #1a2440; filter: brightness(1.2); }
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-layers-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):active { transform: translateY(2px); }
 /* Configurações e o que estiver aberto ou ligado: roxo, com a sombra em tons de roxo */
-#board-viewport :is(#board-settings-fab, #board-collab-fab.on, #board-files-fab[aria-expanded="true"], #board-help-fab[aria-expanded="true"]), html.dark #board-viewport :is(#board-settings-fab, #board-collab-fab.on, #board-files-fab[aria-expanded="true"], #board-help-fab[aria-expanded="true"]) {
+#board-viewport :is(#board-settings-fab, #board-collab-fab.on, #board-files-fab[aria-expanded="true"], #board-layers-fab[aria-expanded="true"], #board-help-fab[aria-expanded="true"]), html.dark #board-viewport :is(#board-settings-fab, #board-collab-fab.on, #board-files-fab[aria-expanded="true"], #board-layers-fab[aria-expanded="true"], #board-help-fab[aria-expanded="true"]) {
   background: linear-gradient(#4f46e5, #6366f1); color: #fff;
   box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45);
 }
@@ -583,13 +663,18 @@ html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-
 /* Configurações da Lousa: abre logo acima do botão e vai no máximo até o topo da Lousa; o que não couber rola */
 :is(#board-settings-popover, .spice-settings-pop):not(.hidden) { display: flex; flex-direction: column; max-height: calc(100% - 4.5rem - 12px); }
 /* Vidro e aspecto 3D, como a janela do editor do menu circular (.radial-ed-win). O desfoque é maior porque ele fica direto sobre a Lousa */
+/* O vidro é também uma lente: no escuro ele apaga o que passa por trás, e no claro clareia. Assim o texto se lê sobre blocos de
+   qualquer cor, sem a janela deixar de ser transparente */
 :is(#board-settings-popover, .spice-settings-pop) {
   border-radius: 22px; color: #0f172a; border: 2.5px solid rgba(100, 116, 139, 0.45); transform-origin: calc(100% - 24px) 100%;
-  -webkit-backdrop-filter: blur(9px) saturate(1.8) brightness(1.1); backdrop-filter: blur(9px) saturate(1.8) brightness(1.1);
+  -webkit-backdrop-filter: blur(9px) saturate(1.8) contrast(0.4) brightness(1.7); backdrop-filter: blur(9px) saturate(1.8) contrast(0.4) brightness(1.7);
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.55);
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.62), rgba(226, 232, 240, 0.46));
   box-shadow: 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
 }
 html.dark :is(#board-settings-popover, .spice-settings-pop) {
+  -webkit-backdrop-filter: blur(9px) saturate(1.8) brightness(0.45); backdrop-filter: blur(9px) saturate(1.8) brightness(0.20);
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.6);
   color: #f8fafc; border-color: rgba(203, 213, 225, 0.16);
   background: linear-gradient(155deg, rgba(30, 42, 74, 0.5), rgba(15, 23, 42, 0.4) 55%, rgba(10, 15, 31, 0.48));
   box-shadow: 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
@@ -601,6 +686,7 @@ html.dark :is(#board-settings-popover, .spice-settings-pop) {
 /* Sobre o vidro, os textos apagados precisam de mais contraste */
 html:not(.dark) :is(#board-settings-popover, .spice-settings-pop) :is(button.opt-toggle, .text-slate-500) { color: #334155; }
 html.dark :is(#board-settings-popover, .spice-settings-pop) :is(button.opt-toggle, .text-slate-500) { color: #cbd5e1; }
+:is(#board-settings-popover, .spice-settings-pop) :is(button.opt-toggle, button.opt-action) span { opacity: 0.95; }
 :is(#board-settings-popover, .spice-settings-pop) > * { flex-shrink: 0; }
 :is(#board-settings-popover, .spice-settings-pop) > .board-settings-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 :is(#board-settings-popover, .spice-settings-pop) .board-settings-list, :is(#board-settings-popover, .spice-settings-pop) .board-settings-list * { touch-action: pan-y; }
@@ -612,10 +698,6 @@ html.dark :is(#board-settings-popover, .spice-settings-pop) :is(button.opt-toggl
 @supports not selector(::-webkit-scrollbar) { .board-settings-list { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.25) transparent; } }
 
 /* Menu circular da Lousa: até 4 opções no mesmo espaço (Shift, Ctrl e Alt). Um ponto por tecla ocupada */
-.radial-slot-dots { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; gap: 3px; pointer-events: none; }
-.radial-slot-dots i { box-sizing: border-box; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.55; }
-.radial-slot-dots i.is-on { opacity: 1; background: #a78bfa; box-shadow: 0 0 4px #a78bfa; }
-.radial-slot-dots i.is-active { opacity: 1; background: #6366f1; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
 .is-flipping > * { animation: radial-slot-flip 0.22s ease-out; }
 @keyframes radial-slot-flip { from { opacity: 0; scale: 0.4; } }
 /* No editor: a tecla do espaço à mostra e o contorno do que está vazio ou vai receber o ícone */
@@ -669,11 +751,78 @@ html.dark .board-frame-input { background: #0f172a; color: #f8fafc; }
 
 /* Tela cheia da Lousa: os outros botões se apagam e o de sair desliza até o lugar do de configurações */
 #board-viewport #board-fullscreen-btn { z-index: 1; transition: translate 0.4s cubic-bezier(0.22, 1, 0.36, 1), scale 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease; }
-#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) {
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-layers-fab, #board-files-fab, #board-settings-fab) {
   transition: opacity 0.25s ease, scale 0.25s ease, visibility 0s, transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease;
 }
-.is-board-fullscreen #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) {
+.is-board-fullscreen #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-layers-fab, #board-files-fab, #board-settings-fab) {
   opacity: 0; scale: 0.5; visibility: hidden; pointer-events: none;
   transition: opacity 0.25s ease, scale 0.25s ease, visibility 0s 0.25s;
 }
-@media (prefers-reduced-motion: reduce) { #board-viewport #board-fullscreen-btn, #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { #board-viewport #board-fullscreen-btn, #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-layers-fab, #board-files-fab, #board-settings-fab) { transition: none !important; } }
+
+/* Elementos travados: selecionados, têm o contorno âmbar; por dentro nada responde */
+.board-node.is-locked.is-selected { outline-color: #f59e0b; outline-style: dashed; }
+.board-node.is-locked:not(.board-frame) * { pointer-events: none !important; }
+
+/* Janela de camadas (board-layers-win.js), na moldura das janelas de arquivos */
+#board-layers-win { left: auto; right: 24px; top: 96px; width: 390px; height: 420px; min-width: 320px; }
+#board-layers-win[style*="left"] { right: auto; }
+.board-layers-actions { display: flex; align-items: center; gap: 6px; }
+.board-layers-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; outline: none; }
+.board-layer { flex-shrink: 0; border-radius: 12px; border: 1px solid var(--files-line); background: var(--files-veil); }
+.board-layer > header { display: flex; align-items: center; gap: 2px; padding: 5px 6px; font-size: 12.5px; }
+.board-layer button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 26px; height: 26px; min-height: 0; border-radius: 7px; color: inherit; transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+.board-layer button svg { width: 15px; height: 15px; flex-shrink: 0; }
+.board-layer button:hover:not(:disabled) { background: rgba(99, 102, 241, 0.22); }
+.board-layer button:disabled { opacity: 0.25; }
+.board-layer button.is-on { color: #f59e0b; }
+.board-layers-fold svg { transition: transform 0.15s ease; }
+.board-layers-fold.is-folded svg { transform: rotate(-90deg); }
+.board-layer .board-layers-pick::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; opacity: 0.45; }
+.board-layer.is-active .board-layers-pick::before { background: #6366f1; border-color: #a5b4fc; opacity: 1; }
+.board-layers-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; cursor: text; }
+.board-layers-name input { width: 100%; padding: 2px 6px; border-radius: 6px; border: 1px solid #6366f1; background: transparent; color: inherit; font: inherit; outline: none; user-select: text; }
+.board-layer small { padding: 0 6px; font-size: 11px; opacity: 0.6; font-variant-numeric: tabular-nums; }
+.board-layer ul { padding: 0 6px 6px 30px; }
+.board-layer li { display: flex; align-items: center; border-radius: 8px; border-top: 2px solid transparent; font-size: 12px; }
+.board-layer li > button[data-act="select"] { flex: 1; min-width: 0; justify-content: flex-start; gap: 8px; padding: 0 6px; text-align: left; }
+.board-layer li > button[data-act="select"] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-layer li.is-selected { background: rgba(99, 102, 241, 0.28); }
+.board-layer li.is-empty { padding: 4px 6px; opacity: 0.55; }
+.board-layer.is-hidden :is(.board-layers-name, small, li > button[data-act="select"]), .board-layer li.is-hidden > button[data-act="select"] { opacity: 0.4; }
+.board-layer li.is-drop { border-top-color: #6366f1; }
+.board-layer.is-drop { box-shadow: 0 0 0 2px #6366f1; }
+@media (prefers-reduced-motion: reduce) { .board-layer button, .board-layers-fold svg { transition: none; } }
+
+/* Segurar a tela por 2 segundos (edicao/board-image-hold.js): o anel que se completa e o menu da imagem copiada */
+.board-hold-ring { position: fixed; z-index: 60; width: 64px; height: 64px; margin: -32px 0 0 -32px; pointer-events: none; }
+.board-hold-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke: #6366f1; stroke-width: 5; stroke-linecap: round; }
+.board-hold-ring circle { stroke-dasharray: 1; stroke-dashoffset: 1; animation: board-hold-fill var(--hold) linear forwards; }
+@keyframes board-hold-fill { to { stroke-dashoffset: 0; } }
+.board-hold-menu {
+  position: fixed; z-index: 61; width: 204px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 16px; font-size: 12px; color: #334155; user-select: none; -webkit-touch-callout: none;
+  background: #eaeff6; border: 1px solid rgba(100, 116, 139, 0.4); box-shadow: 0 14px 34px rgba(15, 23, 42, 0.35); animation: board-hold-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes board-hold-in { from { opacity: 0; transform: scale(0.85); } }
+.board-hold-menu p { padding: 8px 6px; line-height: 1.4; text-align: center; }
+.board-hold-menu button { width: 100%; border-radius: 11px; background: #e2e8f0; color: inherit; cursor: pointer; box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7); transition: transform 0.15s ease, filter 0.15s ease; }
+.board-hold-menu button:hover { transform: translateY(1px); filter: brightness(1.06); }
+.board-hold-action { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 10px; font-weight: 600; }
+.board-hold-action svg { width: 18px; height: 18px; flex-shrink: 0; }
+.board-hold-preview { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 7px; font-weight: 600; }
+.board-hold-preview img { display: block; max-width: 100%; max-height: 190px; border-radius: 7px; object-fit: contain; pointer-events: none; }
+html.dark .board-hold-menu { background: #0a1122; color: #e2e8f0; border-color: rgba(148, 163, 184, 0.35); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6); }
+html.dark .board-hold-menu button { background: #050914; box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22); }
+html.dark .board-hold-menu button:hover { background: #1a2440; }
+@media (prefers-reduced-motion: reduce) { .board-hold-menu { animation: none; } .board-hold-menu button { transition: none; } }
+
+/* Região maior que a tela (edicao/board-frame-zoom.js): o aviso que surge da Lousa e é sugado por ela */
+.board-frame-warning {
+  position: absolute; z-index: 45; inset: 0; margin: auto; width: min(340px, calc(100% - 32px)); height: fit-content; display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 22px; text-align: center; font-size: 13.5px; line-height: 1.45;
+  background: #eaeff6; color: #0f172a; border: 2px solid rgba(100, 116, 139, 0.45); box-shadow: 0 20px 48px rgba(15, 23, 42, 0.4); will-change: transform;
+}
+.board-frame-warning b { font-size: 15px; }
+.board-frame-warning div { display: flex; justify-content: center; gap: 12px; margin-top: 4px; }
+.board-frame-warning button { min-width: 96px; }
+html.dark .board-frame-warning { background: #0f172a; color: #f1f5f9; border-color: rgba(148, 163, 184, 0.4); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65); }
+.board-frame-ripple { position: absolute; z-index: 44; width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%; border: 3px solid #818cf8; pointer-events: none; }

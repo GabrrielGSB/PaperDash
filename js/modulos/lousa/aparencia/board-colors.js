@@ -122,7 +122,7 @@ Object.assign(BoardEditor, {
   getColorTarget() {
     const single = this.getSingleSelected();
     const item = single && this.findItem(single.kind, single.id);
-    if (!item || this.editingNodeId) return null;
+    if (!item || this.editingNodeId || this.isLocked(item)) return null;
     const isNode = single.kind === "node";
     if (isNode && ["image", "cpp-group", "spice-symbol"].includes(item.type)) return null;
     const none = isNode ? "neutral" : "ink";
@@ -226,11 +226,12 @@ Object.assign(BoardEditor, {
     this._arcKey = target.key;
     this.scrollArc(this._arcScroll);
     const html = `
-      <div class="glass"></div><svg aria-hidden="true"><path /></svg>
+      <svg aria-hidden="true"><path class="lip" /></svg><div class="glass"></div>
+      <svg aria-hidden="true"><clipPath id="board-arc-clip"><path /></clipPath><g clip-path="url(#board-arc-clip)"><path class="shade" /></g></svg>
       ${colors.map((color, i) => {
         const swatch = this.colorSwatch(color), label = this.COLORS[color]?.label || color, active = target.of(color) === current;
         return `<div class="kanban-cover-swatch-wrap${this._arcArmed === color ? " is-armed" : ""}" data-arc-color="${color}">
-          <button type="button" class="kanban-cover-btn${active ? " is-active" : ""}" style="background:${swatch}; border-color:${swatch};"
+          <button type="button" class="kanban-cover-btn${active ? " is-active" : ""}" style="background-color:${swatch};"
             title="${label}${active ? " (toque para tirar)" : ""} · arraste para mudar de lugar, segure para apagar" aria-label="${label}" aria-pressed="${active}"
             onpointerdown="BoardEditor.arcPressStart(event, ${i})" onpointermove="BoardEditor.arcPressMove(event)"
             onpointerup="BoardEditor.arcPressEnd(event)" onpointercancel="BoardEditor.arcPressEnd(event, true)"

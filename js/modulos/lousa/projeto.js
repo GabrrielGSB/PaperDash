@@ -229,7 +229,8 @@ ProjectContent.register("lousa", {
       nodes: list("nodes"),
       arrows: list("arrows"),
       strokes: list("strokes"),
-      cadShapes: list("cadShapes")
+      cadShapes: list("cadShapes"),
+      ...(list("layers").length && { layers: list("layers") })
     };
     APP.boardMemory[boardId] = record;
     if (DB.available) await DB.saveBoard(record);

@@ -3,38 +3,45 @@
 (() => {
   // id ou função do botão, ou id do ícone → [o que é, dicas]. O título é o nome do próprio botão, se não vier um terceiro valor
   const K = (key) => `<kbd>${key}</kbd>`;
-  const DRAG = "Arraste o ícone para a Lousa para colocar o elemento";
+  const DRAG = "Clique para colocar no meio da tela, ou arraste o ícone até o lugar";
   const WHEEL = "Role o mouse sobre o ícone para mudar o valor";
   const HELP = {
     /* botões dos cantos */
-    "board-zoom-label": ["Mostra o zoom da Lousa.", ["Clique volta ao começo, em 100%", "A roda do mouse aproxima e afasta"], "Zoom"],
+    "board-zoom-label": ["Mostra o zoom da Lousa.", ["Clique centraliza os elementos na tela, em 100% ou menos, até todos caberem", "A roda do mouse aproxima e afasta"], "Zoom"],
     "board-help-fab": ["Lista os atalhos de teclado e do mouse.", ["Os atalhos que você criou no menu circular vêm primeiro"], "Atalhos da Lousa"],
     "board-collab-fab": ["Edita esta Lousa junto com outras pessoas, ao vivo.", ["Crie uma sala e passe o endereço dela", "O bloco que alguém está editando fica travado para os outros"], "Colaborar"],
+    "board-layers-fab": ["Mostra as camadas da Lousa e o que há em cada uma.", ["O número é quantas camadas existem", "Oculte ou trave uma camada inteira ou um elemento", "Arraste um elemento da lista para mudar a ordem ou a camada"], "Camadas"],
     "board-files-fab": ["Guarda as suas lousas em pastas.", ["Duplo clique abre uma lousa", "Dá para importar e baixar em JSON"], "Gerenciador de arquivos"],
     "board-fullscreen-btn": ["A Lousa ocupa a janela inteira e os outros botões somem.", ["Clique de novo ou aperte " + K("Esc") + " para voltar"], "Tela cheia"],
     "board-settings-fab": ["Abre as opções da Lousa: fundo, alinhamento, menu circular e ajuda.", ["Um contorno amarelo avisa que a trava de zoom ou o modo snap está ligado"], "Configurações da Lousa"],
-    "board-rotate-handle": ["Gira o que está selecionado.", ["Trava nos ângulos retos", "Com " + K("Shift") + " gira devagar, sem travar"], "Girar"],
+    "board-rotate-handle": ["Gira o que está selecionado.", ["Trava nos ângulos retos e quando um lado fica paralelo ao de um elemento bem próximo, na mesma linha", "Com " + K("Shift") + " gira devagar, sem travar"], "Girar"],
     /* barra que aparece com a seleção */
     startPresentation: ["Mostra as regiões escolhidas em tela cheia, uma por vez.", ["As setas do teclado passam de uma para outra", K("Esc") + " encerra", "A ordem é a de leitura: de cima para baixo, da esquerda para a direita"], "Apresentar"],
     groupSelected: ["Junta os elementos: passam a ser escolhidos e movidos juntos.", ["Atalho: " + K("Ctrl+G")], "Agrupar"],
     ungroupSelected: ["Separa os elementos do grupo.", ["Atalho: " + K("Ctrl+Shift+G")], "Desagrupar"],
     exportSelectionAsPng: ["Salva uma imagem só do que está selecionado.", [], "Exportar seleção"],
     deleteSelected: ["Apaga o que está selecionado.", ["Atalho: " + K("Delete"), K("Ctrl+Z") + " traz de volta"], "Apagar"],
+    duplicateSelected: ["Cria uma cópia do que está selecionado, um pouco ao lado.", ["As setas entre os blocos escolhidos vão junto", "O que você copiou com " + K("Ctrl+C") + " continua guardado"], "Duplicar"],
+    toggleLockSelected: ["Trava o que está selecionado: não se move, não muda de tamanho nem de cor, e a borracha não apaga.", ["Clique de novo para destravar", "A janela de camadas mostra tudo o que está travado"], "Travar"],
+    openAnimInspector: ["Abre as animações do que está selecionado.", ["Fica roxo quando já há animação"], "Animar"],
     toggleSelectedCadDashed: ["Alterna o traço do desenho entre cheio e tracejado.", [], "Tracejado"],
     resetImageAspect: ["Devolve à imagem a proporção original.", [], "Proporção da imagem"],
     runSelectedCppFlow: ["Compila e executa os blocos C/C++ ligados.", ["Atalho: " + K("Ctrl+Enter")], "Executar"],
     openCppFlowCodeModal: ["Mostra o programa C/C++ montado a partir dos blocos.", [], "Código"],
-    groupSelectionIntoCppGroup: ["Guarda os blocos C/C++ escolhidos dentro de um bloco só.", ["Abra-o de novo pelo botão Zoom"], "Subfluxo"],
+    groupSelectionIntoCppGroup: ["Guarda os blocos C/C++ escolhidos dentro de um bloco só.", ["Abra-o de novo pela lupa"], "Subfluxo"],
     enterCppGroup: ["Entra no subfluxo para ver e editar os blocos de dentro.", [], "Abrir subfluxo"],
+    openCppGroupRenameModal: ["Muda o nome do subfluxo.", [], "Renomear subfluxo"],
+    ungroupCppGroupNode: ["Desfaz o subfluxo e devolve os blocos de dentro para a Lousa.", [], "Desagrupar subfluxo"],
     exportAsPng: ["Salva a Lousa inteira como uma imagem PNG.", [], "Exportar PNG"],
     /* ferramentas do menu circular */
-    "tool:select": ["Escolhe, move e redimensiona os elementos.", ["Arraste no vazio para escolher vários", K("Shift+clique") + " soma à seleção", "Atalho: " + K("V")]],
+    "tool:select": ["Escolhe, move e redimensiona os elementos.", ["Arraste no vazio para escolher vários", "Segure 2 segundos no vazio para colocar a imagem copiada", K("Shift+clique") + " soma à seleção", "Atalho: " + K("V")]],
     "tool:pan": ["Arrasta a Lousa em vez dos elementos.", ["Também funciona com " + K("Espaço") + " apertado ou com o botão do meio"]],
-    "tool:draw": ["Desenha à mão livre.", ["Role o mouse sobre o ícone para mudar a grossura", "Dois cliques abrem os estilos e a cor", "Atalho: " + K("P")], "Desenho livre"],
-    "tool:erase": ["Apaga o elemento ou o traço por onde passar.", ["Com o giz, apaga só o pedaço"], "Borracha"],
-    "page:arrow": ["Desenha setas e retas.", ["Dois cliques abrem os tipos", "A ponta gruda nos blocos e nos ângulos retos; " + K("Shift") + " solta", "Atalho: " + K("A")], "Setas"],
-    "page:shapes": ["Textos, post-its, formas e imagens.", ["Abre um submenu; arraste de lá para a Lousa"], "Formas"],
+    "tool:draw": ["Desenha à mão livre.", ["Role o mouse sobre o ícone para mudar a grossura", "Dois cliques abrem os estilos e a cor", K("Shift") + " sobre o ícone troca pela borracha; no toque, segure", "Atalho: " + K("P")], "Desenho livre"],
+    "tool:erase": ["Apaga o elemento ou o traço por onde passar.", ["Com o giz, apaga só o pedaço", "Divide o espaço com o desenho livre: " + K("Shift") + " sobre o ícone volta para ele"], "Borracha"],
+    "page:arrow": ["Desenha setas e retas.", ["Dois cliques abrem os tipos", "A ponta gruda nos blocos, no corpo de outra seta e nos ângulos retos; " + K("Shift") + " solta", "Atalho: " + K("A")], "Setas"],
+    "page:shapes": ["Post-its, formas planas e tridimensionais e fluxogramas.", ["Abre um submenu; arraste de lá para a Lousa"], "Formas"],
     "page:flowchart": ["Mais formas, para fluxogramas.", ["Arraste de lá para a Lousa"], "Fluxograma"],
+    "page:solids": ["Cubo, pirâmides, prismas, cilindro, cone, esfera e outras.", ["Clique numa delas ou arraste-a para a Lousa", "Com ela selecionada, clique numa aresta e digite a medida, em mm", K("Tab") + " passa para a próxima medida; também aceita conta, como 120/2 + 5"], "Formas tridimensionais"],
     "page:custom-shapes": ["As formas que você mesmo criou.", ["Botão direito numa delas: excluir"], "Minhas formas"],
     "page:cad": ["Desenho técnico, com medidas exatas, cotas e restrições.", ["As ferramentas são as do esboço da Modelagem 3D", "Depois de pronto, o desenho se move e se modifica como qualquer elemento"], "Desenho CAD"],
     "page:cad-edit": ["Ferramentas que modificam um desenho já feito.", [], "Modificar o desenho"],
@@ -162,7 +169,8 @@
   };
   // Famílias inteiras com a mesma explicação
   const FAMILIES = [
-    [/^frame:/, ["Uma região deste tamanho, em pixels.", ["Arraste para a Lousa", "Vem com o tamanho bloqueado; libere pelo botão direito", "Ao mover, leva o que está dentro (com " + K("Alt") + " vai só ela)"]]],
+    [/^frame:/, ["Uma região deste tamanho, em pixels.", ["Clique para colocar no meio da tela, ou arraste até o lugar", "Vem com o tamanho bloqueado; libere pelo botão direito", "Ao mover, leva o que está dentro (com " + K("Alt") + " vai só ela)"]]],
+    [/^shape:solid-/, ["Uma forma tridimensional, com medidas em mm.", [DRAG, "Com ela selecionada, clique numa aresta para mudar o valor", "Os pontos em volta redimensionam; as linhas tracejadas de dentro também têm medida"]]],
     [/^(shape|custom-shape):/, ["Um elemento que aceita texto, cor e setas.", [DRAG, "Clique duplo para escrever dentro"]]],
     [/^subflow:/, ["Um subfluxo que você guardou.", [DRAG]]],
     [/^node-v?align:/, ["Muda a posição do texto dentro do elemento.", []]],
@@ -185,7 +193,7 @@
     }
     // Dentro dos elementos e do gerenciador de arquivos, o botão direito já tem o próprio menu
     const button = e.target.closest?.("#board-shell button");
-    return button && !button.closest("#board-nodes, #board-files-win, #board-color-arc") ? button : null;
+    return button && !button.closest("#board-nodes, #board-files-win, #board-layers-win, #board-color-arc") ? button : null;
   }
 
   function entryOf(button) {
@@ -221,7 +229,7 @@
   document.addEventListener("pointerover", (e) => {
     if (APP.activeTab !== "lousa") return;
     const button = e.target.closest?.(`#board-shell button, #board-shell [title], :is(${MENUS}) button`);
-    if (!button || button.closest("#board-nodes, #board-files-win")) return;
+    if (!button || button.closest("#board-nodes, #board-files-win, #board-layers-win")) return;
     if (BoardEditor.rightHelp && button.title) {
       button.dataset.helpTitle = button.title;
       if (!button.getAttribute("aria-label")) button.setAttribute("aria-label", button.title);

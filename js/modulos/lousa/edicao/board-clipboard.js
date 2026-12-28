@@ -16,6 +16,13 @@ Object.assign(BoardEditor, {
     this.selectedItems = [];
   },
 
+  // Ao começar a pôr outro elemento: o que estava selecionado sai da seleção na hora, com o contorno, as alças e a barra
+  dropSelection() {
+    if (!this.selectedItems.length) return;
+    this.clearSelection();
+    this.syncSelectionDOMClasses();
+  },
+
   evaluateMarqueeSelection(startWx, startWy, endWx, endWy) {
     if (!this.board) return [];
     // Direita -> esquerda = azul (cobrir todo elemento); Esquerda -> direita = amarela (tocar qualquer parte)
@@ -26,11 +33,11 @@ Object.assign(BoardEditor, {
       maxX: Math.max(startWx, endWx),
       maxY: Math.max(startWy, endWy)
     };
-    const hits = [];
+    const hits = [], shown = item => !this.isHidden(item);
     const containsBox = (b) => b && box.minX <= b.minX && box.minY <= b.minY && box.maxX >= b.maxX && box.maxY >= b.maxY;
     const overlapsBox = (b) => b && !(b.maxX < box.minX || b.minX > box.maxX || b.maxY < box.minY || b.minY > box.maxY);
 
-    for (const n of this.board.nodes) {
+    for (const n of this.board.nodes.filter(shown)) {
       const b = this.getElementBox("node", n);
       // Um retângulo aberto dentro de uma região não a escolhe
       if (n.type === "frame" && box.minX > n.x && box.minY > n.y && box.maxX < n.x + n.w && box.maxY < n.y + n.h) continue;
@@ -38,7 +45,7 @@ Object.assign(BoardEditor, {
         hits.push({ kind: "node", id: n.id });
       }
     }
-    for (const a of this.board.arrows) {
+    for (const a of this.board.arrows.filter(shown)) {
       const b = this.getElementBox("arrow", a);
       let ok = false;
       if (requireFull) {
@@ -56,7 +63,7 @@ Object.assign(BoardEditor, {
       }
       if (ok) hits.push({ kind: "arrow", id: a.id });
     }
-    for (const s of this.board.strokes) {
+    for (const s of this.board.strokes.filter(shown)) {
       const b = this.getElementBox("stroke", s);
       if (!b) continue;
       let ok = false;
@@ -77,7 +84,7 @@ Object.assign(BoardEditor, {
       }
       if (ok) hits.push({ kind: "stroke", id: s.id });
     }
-    for (const c of (this.board.cadShapes || [])) {
+    for (const c of (this.board.cadShapes || []).filter(shown)) {
       const b = this.getElementBox("cad", c);
       if (!b) continue;
       let ok = false;
@@ -220,6 +227,7 @@ Object.assign(BoardEditor, {
       arrows: this.board.arrows,
       strokes: this.board.strokes,
       cadShapes: this.board.cadShapes || [],
+      layers: this.board.layers || [],
       animations: this.board.animations || []
     });
   },
@@ -230,6 +238,7 @@ Object.assign(BoardEditor, {
     this.board.arrows = state.arrows || [];
     this.board.strokes = state.strokes || [];
     this.board.cadShapes = state.cadShapes || [];
+    if (state.layers) this.board.layers = state.layers;
     const rawAnims = Array.isArray(state.animations) ? state.animations : [];
     this.board.animations = window.BoardAnimCore?.normalizeAnimations
       ? window.BoardAnimCore.normalizeAnimations(rawAnims)
@@ -307,7 +316,7 @@ Object.assign(BoardEditor, {
 
   syncSelectionDOMClasses() {
     const single = this.getSingleSelected();
-    const locked = single?.kind === "node" && this.board.nodes.some(n => n.id === single.id && n.type === "frame" && n.sizeLocked !== false);
+    const locked = single?.kind === "node" && this.board.nodes.some(n => n.id === single.id && (n.type === "frame" && n.sizeLocked !== false || this.isLocked(n)));
     const handleNodeId = single?.kind === "node" && !locked && this.editingNodeId !== single.id ? single.id : null;
 
     document.querySelectorAll("#board-nodes > .board-node[data-node-id]").forEach(el => {
@@ -342,8 +351,9 @@ Object.assign(BoardEditor, {
     this.renderContextBar();
   },
 
-  copySelected() {
-    if (!this.board || !this.selectedItems.length) return;
+  // Cópias soltas do que está selecionado (grupos inteiros), para copiar e para duplicar
+  cloneSelection() {
+    if (!this.board || !this.selectedItems.length) return null;
     const expanded = this.expandGroupSelection(this.selectedItems);
     const nodes = [];
     const arrows = [];
@@ -361,16 +371,14 @@ Object.assign(BoardEditor, {
     }
 
     const totalCount = nodes.length + arrows.length + strokes.length + cadShapes.length;
-    if (!totalCount) return;
+    return totalCount ? { nodes, arrows, strokes, cadShapes, totalCount } : null;
+  },
 
-    this.clipboard = {
-      nodes,
-      arrows,
-      strokes,
-      cadShapes,
-      totalCount,
-      pasteCount: 0
-    };
+  copySelected() {
+    const copied = this.cloneSelection();
+    if (!copied) return;
+    const { totalCount } = copied;
+    this.clipboard = { ...copied, pasteCount: 0 };
     this.clipboardPreferBoard = true;
     showToast(
       totalCount === 1 ? "1 elemento copiado." : `${totalCount} elementos copiados.`,
@@ -380,10 +388,14 @@ Object.assign(BoardEditor, {
 
   pasteFromClipboard() {
     if (!this.board || !this.clipboard || !this.clipboard.totalCount) return;
-    this.pushHistory();
     this.clipboard.pasteCount += 1;
-    const offset = 28 * this.clipboard.pasteCount;
+    const count = this.insertCopies(this.clipboard, 28 * this.clipboard.pasteCount);
+    showToast(count === 1 ? "1 elemento colado." : `${count} elementos colados.`, "success");
+  },
 
+  // Põe na Lousa as cópias de `source`, deslocadas, e as deixa selecionadas. Devolve quantas são
+  insertCopies(source, offset) {
+    this.pushHistory();
     const nodeIdMap = new Map();
     const groupIdMap = new Map();
     const mapGroupId = (oldGid) => {
@@ -392,9 +404,9 @@ Object.assign(BoardEditor, {
       return groupIdMap.get(oldGid);
     };
 
-    const newSelection = [];
+    const newSelection = [], copies = [];
 
-    for (const src of this.clipboard.nodes) {
+    for (const src of source.nodes) {
       const copy = JSON.parse(JSON.stringify(src));
       const newId = this.genId("node");
       nodeIdMap.set(src.id, newId);
@@ -403,12 +415,14 @@ Object.assign(BoardEditor, {
       copy.y = Math.round((copy.y || 0) + offset);
       if (copy.groupId) copy.groupId = mapGroupId(copy.groupId);
       this.board.nodes.push(copy);
+      copies.push(copy);
       newSelection.push({ kind: "node", id: newId });
     }
 
-    for (const src of this.clipboard.arrows) {
+    const arrowIdMap = new Map(source.arrows.map(src => [src.id, this.genId("arr")]));
+    for (const src of source.arrows) {
       const copy = JSON.parse(JSON.stringify(src));
-      const newId = this.genId("arr");
+      const newId = arrowIdMap.get(src.id);
       copy.id = newId;
       copy.x1 = Math.round((copy.x1 || 0) + offset);
       copy.y1 = Math.round((copy.y1 || 0) + offset);
@@ -427,6 +441,12 @@ Object.assign(BoardEditor, {
           delete copy.startBind;
         }
       }
+      // Presa em outra seta: só continua se a outra foi copiada junto
+      for (const bind of ["startBind", "endBind"]) {
+        if (!copy[bind]?.arrowId) continue;
+        if (arrowIdMap.has(copy[bind].arrowId)) copy[bind].arrowId = arrowIdMap.get(copy[bind].arrowId);
+        else delete copy[bind];
+      }
       if (copy.endBind?.nodeId) {
         if (nodeIdMap.has(copy.endBind.nodeId)) {
           copy.endBind.nodeId = nodeIdMap.get(copy.endBind.nodeId);
@@ -436,10 +456,11 @@ Object.assign(BoardEditor, {
       }
       if (copy.groupId) copy.groupId = mapGroupId(copy.groupId);
       this.board.arrows.push(copy);
+      copies.push(copy);
       newSelection.push({ kind: "arrow", id: newId });
     }
 
-    for (const src of this.clipboard.strokes) {
+    for (const src of source.strokes) {
       const copy = JSON.parse(JSON.stringify(src));
       const newId = this.genId("stk");
       copy.id = newId;
@@ -448,44 +469,41 @@ Object.assign(BoardEditor, {
       }
       if (copy.groupId) copy.groupId = mapGroupId(copy.groupId);
       this.board.strokes.push(copy);
+      copies.push(copy);
       newSelection.push({ kind: "stroke", id: newId });
     }
 
-    for (const src of (this.clipboard.cadShapes || [])) {
+    for (const src of (source.cadShapes || [])) {
       const newId = this.genId("cad");
       const copy = this.cloneCadShape ? this.cloneCadShape(src, offset, offset, newId) : JSON.parse(JSON.stringify(src));
       copy.id = newId;
       if (copy.groupId) copy.groupId = mapGroupId(copy.groupId);
       this.ensureBoardCadShapes?.().push(copy);
+      copies.push(copy);
       newSelection.push({ kind: "cad", id: newId });
     }
 
+    this.raiseCopies(copies);
     this.selectedItems = this.expandGroupSelection(newSelection);
     this.syncBoundArrows();
     this.scheduleSave();
     this.renderNodesAndSvg();
     this.updateToolbarUI();
-    showToast(
-      newSelection.length === 1 ? "1 elemento colado." : `${newSelection.length} elementos colados.`,
-      "success"
-    );
+    return newSelection.length;
   },
 
+  // Não passa pela área de cópia: o que a pessoa copiou antes continua lá
   duplicateSelected() {
-    const single = this.getSingleSelected();
-    if (single?.kind !== "node") return;
-    const src = this.board.nodes.find(item => item.id === single.id);
-    if (!src) return;
-    this.pushHistory();
-    const copy = { ...src, id: this.genId("node"), x: src.x + 28, y: src.y + 28 };
-    this.board.nodes.push(copy);
-    this.setSingleSelected("node", copy.id);
-    this.scheduleSave();
-    this.renderNodesAndSvg();
+    const copies = this.cloneSelection();
+    if (copies) this.insertCopies(copies, 28);
   },
 
   deleteSelected() {
     if (!this.selectedItems.length || !this.board) return;
+    const free = this.selectedItems.filter(s => !this.isLocked(this.findItem(s.kind, s.id)));
+    if (free.length < this.selectedItems.length) showToast(free.length ? "Os elementos travados ficaram." : "Está travado: destrave para apagar.", "info");
+    if (!free.length) return;
+    this.selectedItems = free;
     this.pushHistory();
     this.fadeOutElements(this.selectedItems);
     const nodeIds = new Set(this.selectedItems.filter(s => s.kind === "node").map(s => s.id));
@@ -511,17 +529,18 @@ Object.assign(BoardEditor, {
       showToast("A lousa já está vazia.", "info");
       return;
     }
+    const kept = item => this.isLocked(item); // o que está travado fica
     this.pushHistory();
     this.fadeOutElements([
-      ...this.board.nodes.map(n => ({ kind: "node", id: n.id })),
-      ...this.board.arrows.map(a => ({ kind: "arrow", id: a.id })),
-      ...this.board.strokes.map(s => ({ kind: "stroke", id: s.id })),
-      ...(this.board.cadShapes || []).map(c => ({ kind: "cad", id: c.id }))
+      ...this.board.nodes.filter(i => !kept(i)).map(n => ({ kind: "node", id: n.id })),
+      ...this.board.arrows.filter(i => !kept(i)).map(a => ({ kind: "arrow", id: a.id })),
+      ...this.board.strokes.filter(i => !kept(i)).map(s => ({ kind: "stroke", id: s.id })),
+      ...(this.board.cadShapes || []).filter(i => !kept(i)).map(c => ({ kind: "cad", id: c.id }))
     ]);
-    this.board.nodes = [];
-    this.board.arrows = [];
-    this.board.strokes = [];
-    this.board.cadShapes = [];
+    this.board.nodes = this.board.nodes.filter(kept);
+    this.board.arrows = this.board.arrows.filter(kept);
+    this.board.strokes = this.board.strokes.filter(kept);
+    this.board.cadShapes = (this.board.cadShapes || []).filter(kept);
     this.clearSelection();
     this.editingNodeId = null;
     this.scheduleSave();

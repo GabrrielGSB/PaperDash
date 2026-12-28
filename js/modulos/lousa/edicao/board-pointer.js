@@ -9,11 +9,7 @@ Object.assign(BoardEditor, {
 
   findTopNodeAt(wp) {
     if (!this.board?.nodes?.length || !wp) return null;
-    for (let i = this.board.nodes.length - 1; i >= 0; i--) {
-      const n = this.board.nodes[i];
-      if (this.isPointInNodeBox(wp, n)) return n;
-    }
-    return null;
+    return this.visibleFromTop("node").find(n => this.isPointInNodeBox(wp, n)) || null;
   },
 
   onViewportClick(e) {
@@ -29,8 +25,9 @@ Object.assign(BoardEditor, {
     // (achado pela posição: o clique prende o ponteiro na Lousa, e o alvo do evento é ela, não o traço)
     if (this.activeTool !== "select" || e.target.closest("[data-node-id], button, input")) return;
     const wp = this.screenToWorld(e.clientX, e.clientY), tol = 9 / (this.board.viewport.zoom || 1);
-    const cad = [...(this.board.cadShapes || [])].reverse().find(c => this.isPointNearCadShape(wp, c, tol));
+    const cad = this.visibleFromTop("cad").find(c => this.isPointNearCadShape(wp, c, tol));
     if (cad && this.cadLoop(cad)) {
+      if (this.refuseLocked(cad)) return;
       window.CadSketch.pickOnOpen = cad.id;
       this.setTool("cad:select");
     }
@@ -218,6 +215,7 @@ Object.assign(BoardEditor, {
     }
 
     if (this.activeTool === "draw") {
+      this.dropSelection();
       this.startToolHold(e);
       const vp = document.getElementById("board-viewport");
       const vpRect = vp ? vp.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
@@ -270,12 +268,15 @@ Object.assign(BoardEditor, {
 
     if (this.isCadTool?.(this.activeTool)) return; // quem desenha é a camada do board-cad-sketch.js
 
+    // Com algo selecionado de verdade (e não só pelo mouse ter passado por cima), clicar numa seta ou no próprio selecionado
+    // move, como na ferramenta Selecionar. Sem seleção, sobre o corpo de outra seta a nova começa presa nele.
+    // As alças e o texto dela respondem sempre
+    const picked = this.hasPickedSelection();
     this._hoverArrowId = null;
-    if (this.activeTool === "arrow" && !e.target.closest("[data-arrow-id], [data-arrow-curve], [data-arrow-elbow]")) {
-      if (this.selectedItems.length) {
-        this.clearSelection();
-        this.renderSvgLayer();
-      }
+    const onArrow = e.target.closest("[data-arrow-id], [data-arrow-curve], [data-arrow-elbow]");
+    const onArrowPart = e.target.closest("[data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-curvepoint], [data-arrow-curve], [data-arrow-elbow], [data-arrow-tail-edit]");
+    if (this.activeTool === "arrow" && !onArrowPart && !(picked && (onArrow || hitSelectedItem || hitSelectedHandle))) {
+      this.dropSelection();
       const wp = this.screenToWorld(e.clientX, e.clientY);
       const start = this.resolveArrowEndpointSnap(wp, e.shiftKey);
       const svg = document.getElementById("board-svg");
@@ -320,6 +321,7 @@ Object.assign(BoardEditor, {
         y2: start.y,
         startBind: start.bind,
         endBind: start.bind,
+        pressedArrowId: onArrow?.dataset.arrowId || null,
         liveLine: line
       };
       return;
@@ -487,6 +489,7 @@ Object.assign(BoardEditor, {
       baseSelection: additive ? [...this.selectedItems] : [],
       moved: false
     };
+    this.startImageHold(e); // parado por 2 s: o menu da imagem copiada (board-image-hold.js)
   },
 
   beginSelectionDrag(e, kind, id) {
@@ -514,9 +517,11 @@ Object.assign(BoardEditor, {
     const origCadShapes = [];
     let anchor = null;
     // Uma região leva o que tem dentro; com Alt, vai só ela
-    const carried = e.altKey ? [] : this.frameContents(this.selectedItems);
+    const fixed = sel => this.isLocked(this.findItem(sel.kind, sel.id)); // travado: seleciona, mas não sai do lugar
+    const carried = e.altKey ? [] : this.frameContents(this.selectedItems.filter(sel => !fixed(sel)));
 
     for (const sel of [...this.selectedItems, ...carried]) {
+      if (fixed(sel)) continue;
       if (sel.kind === "node") {
         const n = this.board.nodes.find(item => item.id === sel.id);
         if (n) {
@@ -556,7 +561,7 @@ Object.assign(BoardEditor, {
     if (!anchor) return;
 
     // Desenhos presos aos escolhidos (cota, ponto em comum, letras do mesmo texto) vão junto
-    const linkedCad = [...this.linkedCadIds(origCadShapes.map(c => c.id))].filter(id => !origCadShapes.some(c => c.id === id));
+    const linkedCad = [...this.linkedCadIds(origCadShapes.map(c => c.id))].filter(id => !origCadShapes.some(c => c.id === id) && !fixed({ kind: "cad", id }));
     for (const id of linkedCad) origCadShapes.push(JSON.parse(JSON.stringify(this.findItem("cad", id))));
 
     let oMinX = Infinity, oMinY = Infinity, oMaxX = -Infinity, oMaxY = -Infinity;
@@ -573,7 +578,7 @@ Object.assign(BoardEditor, {
     const origBox = Number.isFinite(oMinX) ? { minX: oMinX, minY: oMinY, maxX: oMaxX, maxY: oMaxY } : null;
     const otherBoxes = [];
     const pushOther = (k, item) => {
-      if (selectedKeys.has(`${k}:${item.id}`)) return;
+      if (selectedKeys.has(`${k}:${item.id}`) || this.isHidden(item)) return;
       const b = this.getElementBox(k, item);
       if (!b) return;
       otherBoxes.push({
@@ -743,7 +748,7 @@ Object.assign(BoardEditor, {
       it.y2 = end.y;
       it.endBind = end.bind;
       if (it.arrowStyle === "elbow") {
-        if (!it.startBind) {
+        if (!it.startBind || it.startBind.arrowId) {
           it.elbowAxis = Math.abs(it.y2 - it.y1) > Math.abs(it.x2 - it.x1) ? "v" : "h";
         }
         const pts = this.getElbowPoints({ x1: it.x1, y1: it.y1, x2: it.x2, y2: it.y2, elbowAxis: it.elbowAxis, elbowPos: 0.5 });
@@ -804,7 +809,8 @@ Object.assign(BoardEditor, {
           el.style.top = `${node.y}px`;
         }
       }
-      const movedNodeIds = new Set(it.origNodes.map(on => on.id));
+      const movedIds = new Set([...it.origNodes, ...it.origArrows].map(o => o.id));
+      const goesAlong = bind => movedIds.has(bind.nodeId || bind.arrowId);
       for (const oa of it.origArrows) {
         const arr = this.board.arrows.find(a => a.id === oa.id);
         if (!arr) continue;
@@ -819,8 +825,8 @@ Object.assign(BoardEditor, {
           arr.curvePoints = oa.curvePoints.map(p => ({ x: Math.round(p.x + sdx), y: Math.round(p.y + sdy) }));
         }
         if (it.moved) {
-          if (arr.startBind && !movedNodeIds.has(arr.startBind.nodeId)) delete arr.startBind;
-          if (arr.endBind && !movedNodeIds.has(arr.endBind.nodeId)) delete arr.endBind;
+          if (arr.startBind && !goesAlong(arr.startBind)) delete arr.startBind;
+          if (arr.endBind && !goesAlong(arr.endBind)) delete arr.endBind;
         }
       }
       for (const os of it.origStrokes) {
@@ -854,8 +860,8 @@ Object.assign(BoardEditor, {
       if (!node) return;
       // Num bloco girado, o arraste é lido no sentido dos lados dele
       const [dx, dy] = this.rotatePoint((e.clientX - it.startX) / zoom, (e.clientY - it.startY) / zoom, 0, 0, -(node.angle || 0));
-      const minW = node.type === "image" ? 16 : (node.type === "cpp-cast" ? 130 : (node.type === "cpp-string" ? 195 : (node.type === "cpp-ternary" ? 200 : (node.type === "cpp-math" ? 185 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter") ? 215 : (node.type === "cpp-group" ? 140 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 220 : (this.snapEnabled ? 48 : 64))))))));
-      const minH = node.type === "image" ? 16 : (node.type === "cpp-cast" ? 150 : (node.type === "cpp-string" ? 118 : (node.type === "cpp-ternary" ? 150 : (node.type === "cpp-math" ? 128 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter") ? 135 : (node.type === "cpp-group" ? 96 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 140 : (this.snapEnabled ? 48 : 44))))))));
+      const minW = node.type === "image" ? 16 : this.isSolidNode(node) ? 24 : (node.type === "cpp-cast" ? 130 : (node.type === "cpp-string" ? 195 : (node.type === "cpp-ternary" ? 200 : (node.type === "cpp-math" ? 185 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter") ? 215 : (node.type === "cpp-group" ? 140 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 220 : (this.snapEnabled ? 48 : 64))))))));
+      const minH = node.type === "image" ? 16 : this.isSolidNode(node) ? 24 : (node.type === "cpp-cast" ? 150 : (node.type === "cpp-string" ? 118 : (node.type === "cpp-ternary" ? 150 : (node.type === "cpp-math" ? 128 : ((node.type === "cpp-vector" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter") ? 135 : (node.type === "cpp-group" ? 96 : ((node.type === "cpp-plot" || node.type === "cpp-csv") ? 140 : (this.snapEnabled ? 48 : 44))))))));
       let { x, y, w, h } = it.orig;
       if (it.dir.includes("e")) {
         const right = this.snap(it.orig.x + it.orig.w + dx);
@@ -884,10 +890,14 @@ Object.assign(BoardEditor, {
         if (it.dir.includes("n")) y = (it.orig.y + it.orig.h) - targetH;
         h = targetH;
       }
-      node.x = Math.round(x);
-      node.y = Math.round(y);
-      node.w = Math.round(w);
-      node.h = Math.round(h);
+      if (this.isSolidNode(node)) {
+        Object.assign(node, this.resizeSolid(it, node, { x, y, w, h })); // as medidas da forma mandam no tamanho
+      } else {
+        node.x = Math.round(x);
+        node.y = Math.round(y);
+        node.w = Math.round(w);
+        node.h = Math.round(h);
+      }
       if (node.angle) {
         // O giro é em torno do centro, que mudou: recoloca o bloco para o lado oposto ficar parado
         const o = it.orig;
@@ -904,6 +914,7 @@ Object.assign(BoardEditor, {
         if (node.type === "cpp-group") {
           this.updateCppGroupMiniatureLayout?.(node, el);
         }
+        if (it.solidDims) this.redrawSolid(node);
       }
       this.drawResizeGuides(it, node, zoom);
       if (this.syncBoundArrows()) {
@@ -919,7 +930,7 @@ Object.assign(BoardEditor, {
       const wp = this.screenToWorld(e.clientX, e.clientY);
       const arr = this.board.arrows.find(a => a.id === it.arrowId);
       if (!arr) return;
-      const res = this.alignArrowEnd(it, this.resolveArrowEndpointSnap(wp, e.shiftKey), this.arrowEndRef(arr, it.which), e.shiftKey);
+      const res = this.alignArrowEnd(it, this.resolveArrowEndpointSnap(wp, e.shiftKey, arr.id), this.arrowEndRef(arr, it.which), e.shiftKey);
       if (it.which === "start") {
         arr.x1 = res.x;
         arr.y1 = res.y;
@@ -1142,6 +1153,11 @@ Object.assign(BoardEditor, {
         const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
         const selNode = single?.kind === "node" ? this.board.nodes.find(n => n.id === single.id) : null;
         const rightNode = it.rightClickNodeId ? this.board.nodes.find(n => n.id === it.rightClickNodeId) : null;
+        // Num elemento travado, o botão direito não oferece as opções dele
+        if (this.isLocked(rightNode || this.findItem("arrow", it.rightClickArrowId)) || (selNode && this.isLocked(selNode) && this.isPointInNodeBox(wp, selNode))) {
+          this.openRadialMenuAt(e.clientX, e.clientY, "main");
+          return;
+        }
         const shapeTarget = (selNode && this.isGeometricShapeNode(selNode) && (it.rightClickNodeId === selNode.id || this.isPointInNodeBox(wp, selNode)))
           ? selNode
           : ((rightNode && this.isGeometricShapeNode(rightNode)) ? rightNode : null);
@@ -1418,6 +1434,9 @@ Object.assign(BoardEditor, {
         if (arrow.style === "labeled") {
           setTimeout(() => this.beginArrowTailEdit(arrow.id), 25);
         }
+      } else if (it.pressedArrowId) {
+        this.setSingleSelected("arrow", it.pressedArrowId); // só um clique na outra seta: seleciona
+        this.syncSelectionDOMClasses();
       }
       return;
     }
@@ -1518,6 +1537,10 @@ Object.assign(BoardEditor, {
             node.y = it.orig.y;
             node.w = it.orig.w;
             node.h = it.orig.h;
+            if (it.solidDims) {
+              node.dims = it.solidDims; // na animação, o desenho só estica
+              this.redrawSolid(node);
+            }
             const el = document.querySelector(`#board-nodes > [data-node-id="${node.id}"]`);
             if (el) {
               el.style.left = `${it.orig.x}px`;

@@ -516,11 +516,15 @@
             style="--rx:${rx}px; --ry:${ry}px; --rx-hover:${rxh}px; --ry-hover:${ryh}px;"
             class="pdf-radial-item radial-ed-ring-item${it.id ? "" : " is-empty-slot"}${st.flip === it.base ? " is-flipping" : ""}">
             ${this._renderItemInner(it)}
-            ${it.key ? `<span class="radial-slot-key">${keyNames[it.key]}</span>` : keyNames && Object.keys(keyNames).some((k) => this._variantId(secDraft, it.base, k))
-              ? `<span class="radial-slot-dots" aria-hidden="true">${Object.keys(keyNames).filter((k) => this._variantId(secDraft, it.base, k)).map(() => "<i></i>").join("")}</span>` : ""}
+            ${it.key ? `<span class="radial-slot-key">${keyNames[it.key]}</span>` : ""}
           </button>
         `;
       }).join("");
+
+      const dotsHtml = !keyNames ? "" : window.radialSlotDots(items.map((it, idx) => ({
+        angle: -Math.PI / 2 + idx * step,
+        dots: Object.keys(keyNames).filter((k) => this._variantId(secDraft, it.base, k)).map((k) => (k === it.key ? "is-on" : ""))
+      })));
 
       const isSub = st.activeSection !== "main";
       const hubIcon = isSub
@@ -542,6 +546,7 @@
           <div class="pdf-radial-ring"></div>
           <svg class="radial-ed-drop" viewBox="-112 -112 224 224" aria-hidden="true"></svg>
           ${itemsHtml}
+          ${dotsHtml}
           <div class="pdf-radial-hub" style="${hasExtraHub ? "gap:6px;" : ""}">
             <button type="button"
               class="pdf-radial-hub-btn"

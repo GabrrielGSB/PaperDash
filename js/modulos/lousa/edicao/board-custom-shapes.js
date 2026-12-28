@@ -437,6 +437,9 @@ Object.assign(BoardEditor, {
         geom = `<path d="M${x + w * 0.02},${y + h * 0.02} H${x + w * 0.98} V${y + h * 0.82} Q${x + w * 0.74},${y + h * 0.97} ${x + w * 0.5},${y + h * 0.85} T${x + w * 0.02},${y + h * 0.88} Z" fill="${fill}"${fillOp} stroke="${stroke}" stroke-width="${sw}"${dash} stroke-linejoin="round" vector-effect="non-scaling-stroke" />`;
       } else if (n.type === "database") {
         geom = `<path d="M${x + w * 0.02},${y + h * 0.16} A${w * 0.48},${h * 0.14} 0 0,1 ${x + w * 0.98},${y + h * 0.16} V${y + h * 0.84} A${w * 0.48},${h * 0.14} 0 0,1 ${x + w * 0.02},${y + h * 0.84} Z" fill="${fill}"${fillOp} stroke="${stroke}" stroke-width="${sw}"${dash} vector-effect="non-scaling-stroke" /><ellipse cx="${x + w * 0.5}" cy="${y + h * 0.16}" rx="${w * 0.48}" ry="${h * 0.14}" fill="${fill}"${fillOp} stroke="${stroke}" stroke-width="${sw}"${dash} vector-effect="non-scaling-stroke" />`;
+      } else if (this.isSolidNode(n)) {
+        const size = this.solidDrawing(n);
+        geom = `<g transform="translate(${x}, ${y}) scale(${(w / size.w).toFixed(4)}, ${(h / size.h).toFixed(4)})">${this.solidSvgBody(n, { fill, fillOpacity, stroke, dash, strokeWidth: sw })}</g>`;
       } else if (n.type === "custom-shape" && n.customElements) {
         const inner = this.buildCustomShapeSvg(n.customElements, useOverride ? overrideColorKey : n.color, forIcon);
         geom = `<g transform="translate(${x}, ${y}) scale(${(w / Math.max(1, n.customElements.baseW)).toFixed(4)}, ${(h / Math.max(1, n.customElements.baseH)).toFixed(4)})">${inner.replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g>`;

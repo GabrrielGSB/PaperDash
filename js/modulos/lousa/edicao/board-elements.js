@@ -10,7 +10,7 @@ Object.assign(BoardEditor, {
   // Aplica o padrão a um bloco recém-criado (chamado por addPaletteElement)
   applyElementDefaults(node) {
     if (!this.elementBorder && (this.isGeometricShapeNode(node) || node.type === "postit" || node.type === "text")) node.noBorder = true;
-    if (this.elementEffect3d && this.isGeometricShapeNode(node)) node.effect3d = true;
+    if (this.elementEffect3d && this.isGeometricShapeNode(node) && !this.isSolidNode(node)) node.effect3d = true;
     return node;
   },
 

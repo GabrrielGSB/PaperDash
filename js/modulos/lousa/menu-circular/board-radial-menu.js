@@ -5,6 +5,7 @@ Object.assign(BoardEditor, {
     { id: "main", label: "Menu Principal" },
     { id: "shapes", label: "Formas" },
     { id: "flowchart", label: "Fluxograma" },
+    { id: "solids", label: "Formas tridimensionais" },
     { id: "arrow", label: "Setas" },
     { id: "draw", label: "Cores do traço" },
     { id: "pens", label: "Estilos do desenho livre" },
@@ -30,9 +31,13 @@ Object.assign(BoardEditor, {
         this.addSlotVariants(parsed);
         this.renewCadPages(parsed);
         this.addFramesPage(parsed);
+        this.renewMainMenu(parsed);
+        this.addSolidsPage(parsed);
         return this._radialMenuConfigCache;
       }
     } catch (_) { }
+    this.renewMainMenu(null);
+    this.addSolidsPage(null);
     this._radialMenuConfigCache = { sections: {} };
     return this._radialMenuConfigCache;
   },
@@ -58,7 +63,7 @@ Object.assign(BoardEditor, {
   // sections[menu].variants = { id da principal: { shift: id, ctrl: id, alt: id } }
   SLOT_KEYS: { shift: "Shift", ctrl: "Ctrl", alt: "Alt" },
   DEFAULT_SLOT_VARIANTS: {
-    main: { "tool:select": { shift: "tool:pan" } },
+    main: { "tool:select": { shift: "tool:pan" }, "tool:draw": { shift: "tool:erase" } },
     // As variantes das ferramentas de desenho são as mesmas do esboço 3D
     ...Object.fromEntries(["cad", "cad-edit"].map(page => [page, Object.fromEntries(Object.entries(window.SketchTools.VARIANTS)
       .filter(([id]) => ["fillet", "trim", "pattern"].includes(id) === (page === "cad-edit"))
@@ -88,6 +93,48 @@ Object.assign(BoardEditor, {
     if (!Array.isArray(main?.items) || main.items.includes("page:frames")) return;
     main.items = [...main.items.slice(0, 15), "page:frames"];
     main.maxItems = Math.min(16, Math.max(Number(main.maxItems) || 0, main.items.length));
+    this.saveRadialMenuConfig(cfg);
+  },
+
+  // Uma vez só: num menu já arrumado no editor, a borracha passa para uma tecla do desenho livre, e o texto e a imagem
+  // vêm de Formas para o menu principal. Sem menu arrumado (null), só marca: o padrão já é assim
+  renewMainMenu(cfg) {
+    const KEY = "paperdash-lousa-main-menu-v2", MOVED = ["shape:text", "shape-action:image"];
+    try {
+      if (localStorage.getItem(KEY)) return;
+      localStorage.setItem(KEY, "1");
+    } catch (_) { return; }
+    const { main, shapes } = cfg?.sections || {};
+    if (Array.isArray(main?.items)) {
+      const slot = main.variants?.["tool:draw"] || {}, key = Object.keys(this.SLOT_KEYS).find(k => !slot[k]);
+      if (key && main.items.includes("tool:draw") && main.items.includes("tool:erase") && !main.variants?.["tool:erase"]) {
+        main.items = main.items.filter(id => id !== "tool:erase");
+        (main.variants ||= {})["tool:draw"] = { ...slot, [key]: "tool:erase" };
+      }
+      const inside = new Set(Object.values(main.variants || {}).flatMap(v => Object.values(v)));
+      const missing = MOVED.filter(id => !main.items.includes(id) && !inside.has(id)).slice(0, Math.max(0, 16 - main.items.length));
+      const at = main.items.indexOf("page:shapes") + 1 || main.items.length;
+      main.items.splice(at, 0, ...missing);
+      main.maxItems = Math.min(16, Math.max(Number(main.maxItems) || 0, main.items.length));
+    }
+    // Só sai de Formas o que está mesmo no menu principal
+    if (Array.isArray(shapes?.items)) {
+      const kept = shapes.items.filter(id => !MOVED.includes(id) || (Array.isArray(main?.items) && !main.items.includes(id)));
+      if (kept.length) shapes.items = kept;
+    }
+    if (main || shapes) this.saveRadialMenuConfig(cfg);
+  },
+
+  // Uma vez só: em Formas já arrumada no editor, as tridimensionais entram depois do último ícone
+  addSolidsPage(cfg) {
+    const KEY = "paperdash-lousa-solids-in-menu", shapes = cfg?.sections?.shapes;
+    try {
+      if (localStorage.getItem(KEY)) return;
+      localStorage.setItem(KEY, "1");
+    } catch (_) { return; }
+    if (!Array.isArray(shapes?.items) || shapes.items.includes("page:solids") || shapes.items.length > 15) return;
+    shapes.items.push("page:solids");
+    shapes.maxItems = Math.min(16, Math.max(Number(shapes.maxItems) || 0, shapes.items.length));
     this.saveRadialMenuConfig(cfg);
   },
 
@@ -131,6 +178,9 @@ Object.assign(BoardEditor, {
     clearTimeout(this.radialCloseTimer);
     const menu = document.getElementById("board-context-menu");
     if (!menu || APP.activeTab !== "lousa") return;
+    // As opções de um elemento travado não abrem
+    const target = page === "arrow-edit" ? this.findItem("arrow", this.contextArrowId) : /^(node|frame)-/.test(page) ? this.findItem("node", this.contextNodeId) : null;
+    if (this.refuseLocked(target)) return;
     this.contextMenuPage = page;
     this.contextMenuHoverId = null;
     this.radialOpened = true;
@@ -218,7 +268,7 @@ Object.assign(BoardEditor, {
           active: noBorder,
           icon: `<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" fill-opacity="0.38" stroke="none"/>`
         },
-        {
+        !this.isSolidNode(node) && {
           id: "shape-toggle-3d",
           label: node?.effect3d ? "Tirar efeito 3D" : "Efeito 3D",
           active: !!node?.effect3d,
@@ -240,7 +290,7 @@ Object.assign(BoardEditor, {
           active: !!(node && this.countTargetAnimations?.("node", node.id) > 0),
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
         }
-      ];
+      ].filter(Boolean);
     } else if (page === "node-text-edit") {
       const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
       const { fontSize } = this.getNodeTextProps(node);
@@ -430,15 +480,16 @@ Object.assign(BoardEditor, {
     } else if (page === "shapes") {
       raw = [
         { id: "shape:postit", dragShape: "postit", label: "Post-it", icon: `<rect x="4" y="4" width="16" height="16" rx="2.5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8"/><path d="M14 20v-4a1 1 0 011-1h5" stroke="#ca8a04" stroke-width="1.5" fill="none"/>` },
-        { id: "shape:text", dragShape: "text", label: "Texto / Markdown", icon: `<rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 13l2.900-6.500L11.800 13M7 10.800h3.800M17.800 8.600V13"/><circle cx="15.900" cy="10.900" r="2"/><path stroke-linecap="round" stroke-opacity="0.6" d="M6 16.700h8.500"/><path stroke-linecap="round" stroke="#a78bfa" d="M17.800 15.400v2.600"/>` },
         { id: "shape:rect", dragShape: "rect", label: "Retângulo", icon: `<rect x="3" y="5" width="18" height="14" rx="3"/>` },
         { id: "shape:ellipse", dragShape: "ellipse", label: "Elipse", icon: `<ellipse cx="12" cy="12" rx="8.5" ry="7"/>` },
         { id: "shape:diamond", dragShape: "diamond", label: "Losango", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
         { id: "page:flowchart", label: "Fluxograma (mais formas)", icon: `<rect x="3" y="3" width="7" height="5" rx="2.5"/><polygon points="17,10 22,14 17,18 12,14"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 8v6h5.5M17 18v3"/>` },
+        { id: "page:solids", label: "Formas tridimensionais", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M2.5 11.5l5.500-2.700 5.500 2.700v6L8 20.500l-5.500-3zM2.500 11.500L8 14.500l5.500-3M8 14.500v6"/><circle cx="17" cy="7" r="4.300"/><path stroke-linecap="round" stroke-width="1.300" d="M12.700 7c0 2 8.600 2 8.600 0"/>` },
         { id: "page:custom-shapes", label: "Minhas Formas", icon: `<rect x="3" y="4" width="18" height="16" rx="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 14l2.5-4 2.5 3 2-2 2 3"/>` },
         { id: "shape-action:new-custom-shape", label: "Nova Forma", icon: `<rect x="3" y="4" width="18" height="16" rx="3" stroke-dasharray="3 2.5"/><path stroke-linecap="round" d="M12 8.5v7M8.5 12h7"/>` },
-        { id: "shape-action:image", label: "Imagem (selecionar arquivo)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"/>` }
       ];
+    } else if (page === "solids") {
+      raw = this.solidMenuItems();
     } else if (page === "custom-shapes") {
       const savedShapes = this.getCustomShapes?.() || [];
       if (!savedShapes.length) {
@@ -575,6 +626,8 @@ Object.assign(BoardEditor, {
         { id: "tool:draw", label: `${this.drawPenLabel()} • ${wText} (role o mouse; dois cliques: estilos)`, active: this.activeTool === "draw", icon: this.getToolIconSvg("draw"), sizeBadge: wText },
         { id: "tool:erase", label: "Borracha (ou segure ~1s na lousa)", active: this.activeTool === "erase", icon: this.getToolIconSvg("erase") },
         { id: "page:shapes", label: "Formas (arrastar)", icon: `<rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><polygon points="12,13 18,20 6,20"/>` },
+        { id: "shape:text", dragShape: "text", label: "Texto / Markdown", icon: `<rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 13l2.900-6.500L11.800 13M7 10.800h3.800M17.800 8.600V13"/><circle cx="15.900" cy="10.900" r="2"/><path stroke-linecap="round" stroke-opacity="0.6" d="M6 16.700h8.500"/><path stroke-linecap="round" stroke="#a78bfa" d="M17.800 15.400v2.600"/>` },
+        { id: "shape-action:image", label: "Imagem (selecionar arquivo)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"/>` },
         { id: "page:cad", label: "Desenho CAD", active: !!this.isCadTool?.(this.activeTool), icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 20V5l15 15H4z"/><path stroke-linecap="round" d="M8 16v-4.5l4.5 4.5H8z"/>` },
         { id: "page:frames", label: "Regiões e apresentação (arrastar)", icon: `<rect x="3" y="4" width="18" height="12" rx="1.500"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 16v3M8 20l4-1 4 1M7 12l3-3 2.500 2L17 7.500"/>` },
         { id: "page:code-blocks", label: "C/C++", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
@@ -684,10 +737,10 @@ Object.assign(BoardEditor, {
   },
 
   // Um ponto por tecla ocupada; aceso, é a opção à mostra. Contornado, a ferramenta em uso está ali dentro
-  slotDotsHtml(it) {
-    if (!it.slot) return "";
-    const { variants, layer } = it.slot;
-    return `<span class="radial-slot-dots" aria-hidden="true">${Object.entries(variants).map(([key, item]) => `<i class="${key === layer ? "is-on" : item.active ? "is-active" : ""}"></i>`).join("")}</span>`;
+  slotDotsHtml(items) {
+    return window.radialSlotDots(items.filter(it => it.slot).map(({ angle, slot: { variants, layer } }) => ({
+      angle, dots: Object.entries(variants).map(([key, item]) => key === layer ? "is-on" : item.active ? "is-active" : "")
+    })));
   },
 
   updateRadialHoverUI(hoverId) {
@@ -734,6 +787,12 @@ Object.assign(BoardEditor, {
       this.renderRadialMenu();
       return;
     }
+    // Clique no setor, fora do ícone. No próprio ícone, quem coloca é o soltar do arraste (onPaletteDragEnd)
+    const shape = this.getRadialMenuItems().find(it => it.id === itemId)?.dragShape;
+    if (shape) {
+      this.placePaletteAtCenter(shape);
+      return;
+    }
     if (itemId === "stroke-add" || itemId.startsWith("stroke-delete:")) {
       this.onStrokeColorItem(itemId);
       return;
@@ -755,7 +814,7 @@ Object.assign(BoardEditor, {
         this.contextMenuPage = this._strokeColorFrom || "pens"; // volta para onde ela foi aberta
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
-      } else if (this.contextMenuPage === "flowchart" || this.contextMenuPage === "custom-shapes") {
+      } else if (this.contextMenuPage === "flowchart" || this.contextMenuPage === "solids" || this.contextMenuPage === "custom-shapes") {
         this.contextMenuPage = "shapes";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
@@ -832,12 +891,10 @@ Object.assign(BoardEditor, {
       return;
     }
     if (itemId === "shape-bring-front" || itemId === "shape-send-back") {
-      const idx = this.board?.nodes.findIndex(n => n.id === this.contextNodeId) ?? -1;
-      if (idx >= 0) {
+      const node = this.findItem("node", this.contextNodeId);
+      if (node) {
         this.pushHistory();
-        const [node] = this.board.nodes.splice(idx, 1);
-        if (itemId === "shape-bring-front") this.board.nodes.push(node);
-        else this.board.nodes.unshift(node);
+        this.placeInLayer([{ kind: "node", id: node.id }], this.layerOf(node).id, itemId === "shape-send-back" ? "bottom" : null);
         this.scheduleSave();
         this.renderNodesAndSvg();
       }
@@ -1090,7 +1147,9 @@ Object.assign(BoardEditor, {
     const el = document.querySelector(`[data-node-id="${node.id}"]`);
     if (el) {
       const svgShapes = el.querySelectorAll("[data-shape-svg-el]");
-      if (svgShapes.length) {
+      if (this.isSolidNode(node)) {
+        this.redrawSolid(node);
+      } else if (svgShapes.length) {
         svgShapes.forEach(s => {
           s.setAttribute("fill", pal.bg);
           if (nextOpacity < 1) s.setAttribute("fill-opacity", nextOpacity.toFixed(2));
@@ -1366,11 +1425,11 @@ Object.assign(BoardEditor, {
           ${it.id === "arrow-width" ? `onwheel="BoardEditor.onArrowWidthWheel(event)"` : ""}
           ${it.id === "shape-fill-opacity" ? `onwheel="BoardEditor.onNodeFillOpacityWheel(event)"` : ""}
           onmouseenter="BoardEditor.updateRadialHoverUI('${it.id}')"
-          onclick="event.stopPropagation(); ${it.dragShape ? "" : `BoardEditor.handleRadialItemClick('${it.id}')`}"
+          onclick="event.stopPropagation(); ${it.dragShape ? "if (!event.detail) " : ""}BoardEditor.handleRadialItemClick('${it.id}')"
           title="${escapeHtml(this.slotLabel(it))}" aria-label="${escapeHtml(this.slotLabel(it))}"
           style="--rx:${rx}px; --ry:${ry}px; --rx-hover:${rxh}px; --ry-hover:${ryh}px; ${it.dragShape ? "touch-action:none; cursor:grab;" : ""}"
           class="pdf-radial-item${this._radialFlip === it.id ? " is-flipping" : ""}">
-          ${inner}${this.slotDotsHtml(it)}
+          ${inner}
         </button>
       `;
     }).join("");
@@ -1388,6 +1447,7 @@ Object.assign(BoardEditor, {
     menu.innerHTML = `
       <div class="pdf-radial-ring" onclick="if(BoardEditor.contextMenuHoverId && BoardEditor.contextMenuHoverId !== 'hub') BoardEditor.handleRadialItemClick(BoardEditor.contextMenuHoverId);"></div>
       ${itemsHtml}
+      ${this.slotDotsHtml(items)}
       <div class="pdf-radial-hub" style="${hasExtraHub ? "gap:6px;" : ""}">
         <button type="button" class="pdf-radial-hub-btn" data-hovered="${this.contextMenuHoverId === 'hub' ? 'true' : 'false'}"
           style="${hasExtraHub ? "width:34px; height:34px;" : ""}"
@@ -1451,16 +1511,7 @@ for (const type of ["pointerup", "pointercancel"]) document.addEventListener(typ
     if (!item) return;
     editor.closeRadialMenu();
     if (item.dragShape) {
-      const def = editor.getPaletteShapeDef(item.dragShape);
-      if (!def) return;
-      editor.pushHistory();
-      const before = new Set([...editor.board.nodes, ...editor.board.arrows].map((i) => i.id));
-      editor.addPaletteElement(item.dragShape, def, editor.screenToWorld(at.x, at.y));
-      editor.activeTool = "select";
-      editor.scheduleSave();
-      editor.renderNodesAndSvg();
-      editor.updateToolbarUI();
-      editor.popInNewElements(before);
+      editor.placePaletteItem(item.dragShape, editor.screenToWorld(at.x, at.y));
     } else if (id === "shape-action:image") {
       editor.triggerImageUpload(editor.screenToWorld(at.x, at.y));
     } else if (id.startsWith("page:")) {

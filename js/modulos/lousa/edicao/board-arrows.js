@@ -180,6 +180,7 @@ Object.assign(BoardEditor, {
     if (node.type === "custom-shape") {
       return this.getCustomShapeAnchors(node);
     }
+    if (this.isSolidNode(node)) return this.getSolidAnchors(node);
     const pts = this.ANCHOR_POINTS[node.type];
     if (!pts) return [];
     return pts.map(p => ({
@@ -199,6 +200,7 @@ Object.assign(BoardEditor, {
     let best = null;
     let bestDist = maxDist;
     for (const n of this.board.nodes) {
+      if (this.isHidden(n)) continue;
       for (const a of this.getNodeAnchors(n)) {
         const d = Math.hypot(wx - a.x, wy - a.y);
         if (d <= bestDist) {
@@ -211,7 +213,8 @@ Object.assign(BoardEditor, {
   },
 
 
-  resolveArrowEndpointSnap(wp, shiftHeld) {
+  // Primeiro os encaixes dos blocos; depois, o corpo de outra seta. selfId: a seta dona da ponta, se já existe
+  resolveArrowEndpointSnap(wp, shiftHeld, selfId = null) {
     if (!shiftHeld) {
       const anchor = this.findNearestNodeAnchor(wp.x, wp.y);
       if (anchor) {
@@ -223,6 +226,8 @@ Object.assign(BoardEditor, {
             : { nodeId: anchor.nodeId, rx: anchor.rx, ry: anchor.ry }
         };
       }
+      const joint = this.findArrowJoint(wp.x, wp.y, selfId);
+      if (joint) return joint;
       return { x: this.snap(wp.x), y: this.snap(wp.y), bind: null };
     }
     return { x: Math.round(wp.x), y: Math.round(wp.y), bind: null };
@@ -248,7 +253,7 @@ Object.assign(BoardEditor, {
       return { x: Math.round(x), y: Math.round(y) };
     };
     for (const arr of this.board.arrows) {
-      if (arr.startBind) {
+      if (arr.startBind && !arr.startBind.arrowId) {
         const pt = resolveBind(arr.startBind);
         if (pt) {
           arr.x1 = pt.x;
@@ -258,7 +263,7 @@ Object.assign(BoardEditor, {
           delete arr.startBind;
         }
       }
-      if (arr.endBind) {
+      if (arr.endBind && !arr.endBind.arrowId) {
         const pt = resolveBind(arr.endBind);
         if (pt) {
           arr.x2 = pt.x;
@@ -269,7 +274,7 @@ Object.assign(BoardEditor, {
         }
       }
     }
-    return changed;
+    return this.syncArrowJoints() || changed; // depois dos blocos: a seta de baixo já está no lugar
   },
 
 
@@ -280,8 +285,9 @@ Object.assign(BoardEditor, {
       if (overlay) overlay.innerHTML = "";
       return;
     }
-    let html = "";
+    let html = this.jointPreviewHtml(activeBind);
     for (const n of this.board.nodes) {
+      if (this.isHidden(n)) continue;
       for (const a of this.getNodeAnchors(n)) {
         const isActive = activeBind && activeBind.nodeId === a.nodeId && activeBind.rx === a.rx && activeBind.ry === a.ry;
         html += isActive
@@ -557,25 +563,31 @@ Object.assign(BoardEditor, {
         <marker id="board-arrow-${c.id}-round" viewBox="0 0 10 10" refX="5.0" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse">
           <path d="M 1.7 2.6 L 8.2 5 L 1.7 7.4 L 3 5 Z" fill="${hex}" stroke="${hex}" stroke-width="2.4" stroke-linejoin="round" />
         </marker>`;
-    }).join("")}${this.LIGHT_3D}</defs>`;
+    }).join("")}${this.LIGHT_3D}${this.SOLID_LIGHT}</defs>`;
 
+    this.ensureDepth();
+    this.syncArrowJoints(); // a forma de uma seta muda em muitos lugares: aqui as presas nela sempre acompanham
     this.renderSmudges(svg);
-    const strokesHtml = this.board.strokes.filter(s => !this.isSmudge(s)).map(s => {
+    const pieces = [];
+    let handlesHtml = ""; // as alças ficam na folha de cima, mesmo com a seta embaixo de um bloco
+    this.board.strokes.filter(s => !this.isSmudge(s) && !this.isHidden(s)).forEach(s => {
       const hex = this.resolveStrokeHex(s.colorId);
       const isSel = this.isItemSelected("stroke", s.id);
       const d = this.buildSmoothPath(s.points);
-      return `
+      const html = `
         <g data-stroke-id="${s.id}" style="cursor:move; pointer-events:stroke;">
           <path d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(14, this.strokeReach(s) + 10)}" stroke-linecap="round" stroke-linejoin="round" />
           ${isSel ? `<path d="${d}" fill="none" stroke="#2563eb" stroke-width="${this.strokeReach(s) + 5}" stroke-opacity="0.35" stroke-linecap="round" stroke-linejoin="round" />` : ""}
           ${this.penMarkup(s, hex)}
         </g>`;
-    }).join("");
+      pieces.push({ kind: "stroke", item: s, html });
+    });
 
-    const arrowsHtml = this.board.arrows.map(a => {
+    const lift = html => { handlesHtml += html; return ""; };
+    const arrowHtml = a => {
       const hex = this.resolveStrokeHex(a.colorId || "ink");
       const isSel = this.isItemSelected("arrow", a.id);
-      const showEndpoints = single?.kind === "arrow" && single.id === a.id;
+      const showEndpoints = single?.kind === "arrow" && single.id === a.id && !this.isLocked(a);
       const sw = a.width || 2.5, dash = Math.max(1, sw / 2.5); // o pontilhado abre junto com a grossura
       const isDashed = !!(a.dashed || a.style === "dashed");
       const isCppCodeId = (nid) => {
@@ -616,11 +628,11 @@ Object.assign(BoardEditor, {
             <${shape(fullPtsStr)} data-arrow-id="${a.id}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" stroke-linejoin="round" style="cursor:move; pointer-events:stroke;" />
             ${isSel ? `<${shape(renderPtsStr)} fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linejoin="round" stroke-linecap="butt" pointer-events="none" />` : ""}
             <${shape(renderPtsStr)} data-arrow-id="${a.id}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
-            ${showEndpoints ? `
+            ${showEndpoints ? lift(`
               <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
               ${midHandlesHtml}
               <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
-            ` : ""}
+            `) : ""}
             ${tailHtml}
           </g>`;
       }
@@ -636,11 +648,11 @@ Object.assign(BoardEditor, {
             <path data-arrow-id="${a.id}" d="${g.fullD}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
             ${isSel ? `<path d="${curvePathD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
             <path data-arrow-id="${a.id}" d="${curvePathD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
-            ${showEndpoints ? `
+            ${showEndpoints ? lift(`
               <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
               ${curveHandlesHtml}
               <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
-            ` : ""}
+            `) : ""}
             ${tailHtml}
           </g>`;
       }
@@ -650,13 +662,14 @@ Object.assign(BoardEditor, {
           <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${a.x2}" y2="${a.y2}" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
           ${isSel ? `<line x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
           <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
-          ${showEndpoints ? `
+          ${showEndpoints ? lift(`
             <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
             <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
-          ` : ""}
+          `) : ""}
           ${tailHtml}
         </g>`;
-    }).join("");
+    };
+    this.board.arrows.filter(a => !this.isHidden(a)).forEach(a => pieces.push({ kind: "arrow", item: a, html: arrowHtml(a) }));
 
     let groupOutlinesHtml = "";
     const renderedGroupIds = new Set();
@@ -681,15 +694,17 @@ Object.assign(BoardEditor, {
       }
     }
 
-    const cadHtml = (this.board.cadShapes || []).map(c =>
-      this.buildCadShapeSvgMarkup?.(c, { forBoard: true, isSelected: this.isItemSelected("cad", c.id) }) || ""
-    ).join("");
+    (this.board.cadShapes || []).filter(c => !this.isHidden(c)).forEach(c => pieces.push({
+      kind: "cad", item: c, html: this.buildCadShapeSvgMarkup?.(c, { forBoard: true, isSelected: this.isItemSelected("cad", c.id) }) || ""
+    }));
+    this.renderSlices(svg, pieces);
     const cadOverlayHtml = this.cadHandlesMarkup?.() || "";
 
-    svg.innerHTML = defsHtml + groupOutlinesHtml + strokesHtml + cadHtml + arrowsHtml + cadOverlayHtml + `<g id="board-anchor-overlay" pointer-events="none">${this.anchorPreviewHtml || ""}</g><g id="board-guides-overlay" pointer-events="none">${this.alignGuidesHtml || ""}</g>`;
+    svg.innerHTML = defsHtml + groupOutlinesHtml + handlesHtml + cadOverlayHtml + `<g id="board-anchor-overlay" pointer-events="none">${this.anchorPreviewHtml || ""}</g><g id="board-guides-overlay" pointer-events="none">${this.alignGuidesHtml || ""}</g>`;
     this.syncCppPortConnectionDots();
     if (this._customShapeDraft) this.checkCustomShapeBounds?.();
     window.CadSketch?.pull();
+    window.BoardLayers?.refresh();
   },
 
 

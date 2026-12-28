@@ -1,5 +1,32 @@
-/* A barra de opções que acompanha o que está selecionado. */
+/* A barra de opções que acompanha o que está selecionado: só ícones, nos botões afundados do app. O nome fica no title e no aria-label. */
 Object.assign(BoardEditor, {
+  CONTEXT_ICONS: {
+    present: '<path fill="currentColor" stroke="none" d="M8 5.14v14l11-7z"/><path d="M4 5v14"/>',
+    run: '<path fill="currentColor" stroke="none" d="M8 5.14v14l11-7z"/>',
+    running: '<path d="M12 3a9 9 0 1 1-9 9"/>',
+    code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+    subflow: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8h4v4H7zM13 13h4v4h-4zM11 10h4v3"/>',
+    enter: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M10.5 7.8v5.4M7.8 10.5h5.4"/>',
+    rename: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+    group: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
+    ungroup: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/><path d="M15 9l4-4M5 19l4-4"/>',
+    png: '<path d="M12 3v11M8 10l4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+    aspect: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 12V9h3M17 12v3h-3"/>',
+    dashed: '<path d="M3 12h4M10 12h4M17 12h4"/>',
+    animate: '<path d="M5 12h4l2-5 3 10 2-5h3"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/>',
+    unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 7.700-1.500"/>',
+    duplicate: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+    delete: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
+  },
+
+  // active: ligado (roxo). tone: "is-danger" ou "is-go", a cor do ícone
+  contextButton(icon, label, call, { active = false, tone = "", disabled = false } = {}) {
+    return `<button type="button" class="nav-icon-3d header-action-3d board-ctx-btn ${tone}" onclick="BoardEditor.${call}" title="${label}" aria-label="${label}"${active ? ' data-active="true"' : ""}${disabled ? " disabled" : ""}>
+      <svg${icon === "running" ? ' class="is-turning"' : ""} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${this.CONTEXT_ICONS[icon]}</svg>
+    </button>`;
+  },
+
   renderContextBar() {
     const bar = document.getElementById("board-context-bar");
     if (!bar) return;
@@ -12,7 +39,8 @@ Object.assign(BoardEditor, {
     }
 
     let html = "";
-    if (this.selectedItems.length > 1) {
+    const locked = this.selectionLocked(); // travado: só dá para destravar ou copiar
+    if (!locked && this.selectedItems.length > 1) {
       const { groupIds, isSingleGroup } = this.getSelectionGroupInfo();
       const selectedCppFlowNodes = this.selectedItems
         .filter(s => s.kind === "node")
@@ -24,123 +52,53 @@ Object.assign(BoardEditor, {
       const cppFlowGroupCount = selectedCppFlowNodes.filter(n => this.isCppFlowBlockType?.(n.type)).length;
       const executedFlowOut = selectedCppFlowNodes.find(n => (n.type === "cpp-output" || n.type === "cpp-plot" || n.type === "cpp-csv") && n.cppFlowRun?.code);
       const showFlowCodeTab = canRunCppFlow && !!executedFlowOut;
-      html = `
-        ${this.presentableFrames().length ? `
-          <button type="button" onclick="BoardEditor.startPresentation()" title="Apresentar em tela cheia (setas do teclado passam)"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-brand-600 hover:bg-brand-700 text-white inline-flex items-center gap-1 shrink-0">
-            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.140v14l11-7-11-7z"/></svg>Apresentar
-          </button>
-        ` : ""}
-        ${showFlowCodeTab ? `
-          <button type="button" onclick="BoardEditor.openCppFlowCodeModal()" title="Ver código C/C++ completo executado"
-            style="background:#4f46e5; color:#ffffff;"
-            class="cpp-flow-code-tab px-2 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 shrink-0">
-            <span class="shrink-0">&lt;</span><span class="cpp-flow-code-label">Código</span>
-          </button>
-        ` : ""}
-        ${canRunCppFlow ? `
-          <button type="button" onclick="BoardEditor.runSelectedCppFlow()" ${this._runningCppFlow ? "disabled" : ""}
-            title="${this._runningCppFlow ? "Executando..." : "Executar C/C++ (Ctrl+Enter)"}" aria-label="Executar C/C++"
-            class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-75 inline-flex items-center justify-center">
-            ${this._runningCppFlow
-            ? `<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle><path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>`
-            : `<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5.14v14l11-7-11-7z"/></svg>`}
-          </button>
-        ` : ""}
-        ${cppFlowGroupCount >= 1 ? `
-          <button type="button" onclick="BoardEditor.groupSelectionIntoCppGroup()" title="Agrupar blocos C/C++ em Subfluxo"
-            style="background:#4f46e5; color:#ffffff;"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold hover:opacity-90">
-            Subfluxo
-          </button>
-        ` : ""}
-        ${!isSingleGroup ? `
-          <button type="button" onclick="BoardEditor.groupSelected()" title="Agrupar selecionados (Ctrl+G)"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60">
-            Agrupar
-          </button>
-        ` : ""}
-        ${groupIds.size > 0 ? `
-          <button type="button" onclick="BoardEditor.ungroupSelected()" title="Desagrupar (Ctrl+Shift+G)"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">
-            Desagrupar
-          </button>
-          <button type="button" onclick="BoardEditor.exportSelectionAsPng()" title="Exportar região deste grupo como PNG"
-            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60">
-            Exportar PNG
-          </button>
-        ` : ""}
-        <button type="button" onclick="BoardEditor.deleteSelected()" title="Apagar todos os selecionados"
-          class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">
-          Apagar selecionados (${this.selectedItems.length})
-        </button>
-      `;
-    } else {
+      const running = !!this._runningCppFlow;
+      html = [
+        this.presentableFrames().length && this.contextButton("present", "Apresentar em tela cheia (setas do teclado passam)", "startPresentation()"),
+        showFlowCodeTab && this.contextButton("code", "Ver código C/C++ completo executado", "openCppFlowCodeModal()"),
+        canRunCppFlow && this.contextButton(running ? "running" : "run", running ? "Executando..." : "Executar C/C++ (Ctrl+Enter)", "runSelectedCppFlow()", { tone: "is-go", disabled: running }),
+        cppFlowGroupCount >= 1 && this.contextButton("subflow", "Agrupar blocos C/C++ em Subfluxo", "groupSelectionIntoCppGroup()"),
+        !isSingleGroup && this.contextButton("group", "Agrupar selecionados (Ctrl+G)", "groupSelected()"),
+        groupIds.size > 0 && this.contextButton("ungroup", "Desagrupar (Ctrl+Shift+G)", "ungroupSelected()"),
+        groupIds.size > 0 && this.contextButton("png", "Exportar região deste grupo como PNG", "exportSelectionAsPng()")
+      ].filter(Boolean).join("");
+    } else if (!locked) {
       const single = this.selectedItems[0];
       if (single.kind === "node") {
         const node = this.board.nodes.find(n => n.id === single.id);
         if (!node) { bar.classList.add("hidden"); return; }
         if (node.type === "image") {
-          html = `
-            <button type="button" onclick="BoardEditor.resetImageAspect('${node.id}')" title="Restaurar proporção original"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Proporção</button>
-          `;
+          html = this.contextButton("aspect", "Restaurar proporção original", `resetImageAspect('${node.id}')`);
         } else if (node.type === "custom-shape") {
-          const hasSub = Array.isArray(node.innerNodes) && node.innerNodes.length > 0;
-          html = `
-            ${hasSub ? `
-              <button type="button" onclick="BoardEditor.enterCppGroup('${node.id}')" title="Abrir Subfluxo (Zoom)"
-                style="background:#4f46e5; color:#ffffff;"
-                class="px-2 py-0.5 rounded-lg text-[11px] font-semibold hover:opacity-90">Zoom</button>
-            ` : ""}
-          `;
+          if (Array.isArray(node.innerNodes) && node.innerNodes.length) html = this.contextButton("enter", "Abrir Subfluxo (Zoom)", `enterCppGroup('${node.id}')`);
         } else if (node.type === "cpp-group") {
-          html = `
-            <button type="button" onclick="BoardEditor.enterCppGroup('${node.id}')" title="Abrir Subfluxo (Zoom)"
-              style="background:#4f46e5; color:#ffffff;"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold hover:opacity-90">Zoom</button>
-            <button type="button" onclick="BoardEditor.openCppGroupRenameModal('${node.id}')" title="Renomear Subfluxo"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Renomear</button>
-            <button type="button" onclick="BoardEditor.ungroupCppGroupNode('${node.id}')" title="Desagrupar Subfluxo"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700">Desagrupar</button>
-          `;
-        } else {
-          const canSingleSubflow = this.isCppFlowBlockType?.(node.type) && node.type !== "cpp-group";
-          html = `
-            ${canSingleSubflow ? `
-              <button type="button" onclick="BoardEditor.groupSelectionIntoCppGroup()" title="Criar Subfluxo a partir deste bloco"
-                style="background:#4f46e5; color:#ffffff;"
-                class="px-2 py-0.5 rounded-lg text-[11px] font-semibold hover:opacity-90">Subfluxo</button>
-            ` : ""}
-          `;
+          html = this.contextButton("enter", "Abrir Subfluxo (Zoom)", `enterCppGroup('${node.id}')`)
+            + this.contextButton("rename", "Renomear Subfluxo", `openCppGroupRenameModal('${node.id}')`)
+            + this.contextButton("ungroup", "Desagrupar Subfluxo", `ungroupCppGroupNode('${node.id}')`);
+        } else if (this.isCppFlowBlockType?.(node.type)) {
+          html = this.contextButton("subflow", "Criar Subfluxo a partir deste bloco", "groupSelectionIntoCppGroup()");
         }
       } else if (single.kind === "cad") {
         const cad = (this.board.cadShapes || []).find(c => c.id === single.id);
         if (!cad) { bar.classList.add("hidden"); return; }
-        html = `
-          ${cad.cadKind !== "dimension" ? `
-            <button type="button" onclick="BoardEditor.toggleSelectedCadDashed()"
-              class="px-2 py-0.5 rounded-lg text-[11px] font-semibold ${cad.dashed ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'} hover:opacity-90">Tracejado</button>
-          ` : ""}
-        `;
+        if (cad.cadKind !== "dimension") html = this.contextButton("dashed", "Tracejado", "toggleSelectedCadDashed()", { active: !!cad.dashed });
       }
     }
 
-    const animTarget = this.resolveAnimTarget?.();
+    // Estas valem para qualquer seleção
+    const animTarget = !locked && this.resolveAnimTarget?.();
     if (animTarget) {
       const animCount = this.countTargetAnimations?.(animTarget.kind, animTarget.id) || 0;
-      html += `
-        <button type="button" onclick="BoardEditor.openAnimInspector()" title="Animar elemento selecionado"
-          class="px-2 py-0.5 rounded-lg text-[11px] font-semibold ${animCount ? "bg-indigo-600 text-white" : "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300"} hover:opacity-90 inline-flex items-center gap-1 shrink-0">
-          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/></svg>
-          <span>Animar${animCount ? ` (${animCount})` : ""}</span>
-        </button>
-      `;
+      html += this.contextButton("animate", animCount ? `Animar (${animCount})` : "Animar", "openAnimInspector()", { active: animCount > 0 });
     }
+    const many = this.selectedItems.length > 1 ? ` selecionados (${this.selectedItems.length})` : "";
+    html += this.contextButton("duplicate", `Duplicar${many}`, "duplicateSelected()");
+    html += this.contextButton(locked ? "lock" : "unlock", `${locked ? "Destravar" : "Travar"}${many}`, "toggleLockSelected()", { active: locked });
+    if (!locked) html += this.contextButton("delete", `Apagar${many}`, "deleteSelected()", { tone: "is-danger" });
 
     bar.innerHTML = html;
-    bar.classList.toggle("hidden", !html.trim());
-    bar.classList.toggle("flex", !!html.trim());
+    bar.classList.remove("hidden");
+    bar.classList.add("flex");
     this.renderColorArc();
     this.positionContextBar();
   },

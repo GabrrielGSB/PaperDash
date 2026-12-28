@@ -6,6 +6,8 @@
 Object.assign(BoardEditor, {
   ROTATE_LOCK: 7,     // a quantos graus de um ângulo reto o giro trava
   ROTATE_FINE: 0.2,   // com Shift, quanto do movimento da mão vira giro
+  ROTATE_SIDE_LOCK: 4, // o mesmo, para um lado ficar paralelo ao de um vizinho
+  ROTATE_NEAR: 60,    // até que distância um vizinho conta, em px da Lousa
   ROTATE_GAP: 32,     // do elemento ao botão, em px de tela
 
   normAngle(deg) {
@@ -171,7 +173,7 @@ Object.assign(BoardEditor, {
     const btn = document.getElementById("board-rotate-handle");
     if (!btn) return;
     const it = this.interaction?.mode === "rotate-selection" ? this.interaction : null;
-    const show = this.board && this.selectedItems.length && !this.editingNodeId;
+    const show = this.board && this.selectedItems.length && !this.editingNodeId && !this.selectedItems.some(s => this.isLocked(this.findItem(s.kind, s.id)));
     const frame = !show ? null : it ? { ...it.frame, angle: it.shown } : this.getRotationFrame();
     const spot = frame && this.rotateHandleSpot(frame, it ? it.side : null);
     this._rotateSpot = spot || null;
@@ -212,7 +214,8 @@ Object.assign(BoardEditor, {
       <line class="up" x1="${c.x}" y1="${c.y}" x2="${c.x}" y2="${c.y - len}" />
       ${it.shown ? `<path d="M ${c.x} ${c.y - r} A ${r} ${r} 0 ${it.shown > 180 ? 1 : 0} 1 ${c.x + ux * r} ${c.y + uy * r}" />` : ""}
       <line x1="${c.x}" y1="${c.y}" x2="${c.x + ux * len}" y2="${c.y + uy * len}" />
-      <circle cx="${c.x}" cy="${c.y}" r="3.5" />`;
+      <circle cx="${c.x}" cy="${c.y}" r="3.5" />
+      ${it.match ? `<polygon class="match" points="${it.match.map(([x, y]) => { const p = this.worldToScreen(x, y); return `${p.x},${p.y}`; }).join(" ")}" />` : ""}`;
     label.textContent = `${it.shown.toFixed(it.fine || it.shown % 1 ? 1 : 0).replace(".", ",")}°`;
     label.classList.toggle("is-locked", it.locked);
     const vp = document.getElementById("board-viewport");
@@ -248,6 +251,8 @@ Object.assign(BoardEditor, {
       shown: frame.angle,
       locked: frame.angle % 90 === 0,
       fine: false,
+      neighbors: this.rotateNeighbors(this.selectedItems, frame),
+      match: null, // o contorno do vizinho em que o ângulo encaixou
       moved: false,
       animAutoKey,
       animPoseBefore
@@ -264,11 +269,97 @@ Object.assign(BoardEditor, {
     return Math.atan2(wp.x - frame.cx, frame.cy - wp.y) * 180 / Math.PI;
   },
 
-  // Do giro da mão para o ângulo do elemento: trava perto dos ângulos retos, ou vai de décimo em décimo com Shift
-  resolveRotateAngle(raw, fine) {
+  // Cantos das formas que não são uma caixa, em frações da largura e da altura (os mesmos do desenho, em board-render.js)
+  SHAPE_CORNERS: {
+    diamond: [[0.5, 0.02], [0.98, 0.5], [0.5, 0.98], [0.02, 0.5]],
+    parallelogram: [[0.16, 0.02], [0.98, 0.02], [0.84, 0.98], [0.02, 0.98]],
+    hexagon: [[0.14, 0.02], [0.86, 0.02], [0.98, 0.5], [0.86, 0.98], [0.14, 0.98], [0.02, 0.5]]
+  },
+
+  // O contorno de um elemento e a direção dos lados dele, em graus de 0 a 180. `box`: os eixos da caixa, que todo bloco tem
+  elementSides(kind, item) {
+    const lines = [];
+    let outline = null, box = null;
+    const close = pts => pts.forEach((p, i) => lines.push([p, pts[(i + 1) % pts.length]]));
+    if (kind === "node") {
+      const world = (x, y) => this.fromNodeSpace(item.x + x, item.y + y, item);
+      const solid = this.isSolidNode(item) ? this.solidDrawing(item) : null;
+      const corners = solid && !solid.isRound ? this.solidHull(item).map(([x, y]) => [x / solid.w, y / solid.h]) : this.SHAPE_CORNERS[item.type];
+      box = [item.angle || 0, (item.angle || 0) + 90];
+      outline = corners ? corners.map(([x, y]) => world(x * item.w, y * item.h)) : this.getNodeCorners(item);
+      if (corners) close(outline);
+      // Forma própria: os lados do desenho técnico de dentro dela
+      const own = item.type === "custom-shape" && item.customElements;
+      for (const c of own?.cadShapes || []) for (const [x1, y1, x2, y2] of this.getCadShapeSegments(c)) {
+        const kx = item.w / (own.baseW || item.w), ky = item.h / (own.baseH || item.h);
+        lines.push([world(x1 * kx, y1 * ky), world(x2 * kx, y2 * ky)]);
+      }
+    } else if (kind === "cad") {
+      // Só o que tem lados: círculos, arcos e curvas viram muitos pedacinhos sem direção própria
+      const straight = item.cadKind !== "sketch" || item.loop?.type === "rect" || item.loop?.segments?.every(g => !g.via && !g.pts);
+      if (straight) for (const [x1, y1, x2, y2] of this.getCadShapeSegments(item)) lines.push([[x1, y1], [x2, y2]]);
+    } else if (kind === "arrow" && item.style !== "curved") {
+      const pts = item.style === "elbow" ? this.getElbowPoints(item) : [[item.x1, item.y1], [item.x2, item.y2]];
+      pts.slice(1).forEach((p, i) => lines.push([pts[i], p]));
+    }
+    outline ||= lines.flat();
+    const half = deg => ((deg % 180) + 180) % 180;
+    // Os lados mais longos primeiro; os paralelos contam uma vez
+    const sides = [];
+    for (const { deg } of lines.map(([[x1, y1], [x2, y2]]) => ({ deg: half(Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI), size: Math.hypot(x2 - x1, y2 - y1) })).filter(l => l.size > 4).sort((a, b) => b.size - a.size)) {
+      if (sides.length < 6 && !sides.some(d => Math.abs(half(d - deg + 90) - 90) < 0.5)) sides.push(deg);
+    }
+    return { outline, box: box?.map(half) || null, sides };
+  },
+
+  // Quanto girar para um lado da seleção ficar paralelo a um lado de um elemento bem perto e na mesma linha que ela (lado a
+  // lado ou um em cima do outro), de qualquer forma: [{ turn, reach, outline }], com `turn` a cada meia-volta.
+  // Lido uma vez, no começo do gesto, para o encaixe não ir e vir enquanto a seleção gira
+  rotateNeighbors(items, frame) {
+    if (!this.rotateAlignEnabled) return [];
+    const mine = new Set(items.map(s => s.id)), box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (const s of items) {
+      const b = this.getElementBox(s.kind, this.findItem(s.kind, s.id));
+      if (!b) continue;
+      box.minX = Math.min(box.minX, b.minX); box.maxX = Math.max(box.maxX, b.maxX);
+      box.minY = Math.min(box.minY, b.minY); box.maxY = Math.max(box.maxY, b.maxY);
+    }
+    const middle = (b, axis) => (b[`min${axis}`] + b[`max${axis}`]) / 2;
+    const gap = (b, axis) => Math.max(0, b[`min${axis}`] - box[`max${axis}`], box[`min${axis}`] - b[`max${axis}`]);
+    // Na mesma linha: o meio de um está na altura (ou na largura) do outro
+    const inside = (v, b, axis) => v >= b[`min${axis}`] && v <= b[`max${axis}`];
+    const lined = (b, axis) => inside(middle(b, axis), box, axis) || inside(middle(box, axis), b, axis);
+
+    // Várias coisas juntas giram como uma caixa só
+    const me = items.length === 1 ? this.elementSides(items[0].kind, this.findItem(items[0].kind, items[0].id)) : { box: [frame.angle, frame.angle + 90], sides: [] };
+    const found = [];
+    for (const [kind, list] of [["node", this.board.nodes], ["cad", this.board.cadShapes || []], ["arrow", this.board.arrows]]) for (const item of list) {
+      if (mine.has(item.id) || item.type === "frame" || this.isHidden(item)) continue;
+      const b = this.getElementBox(kind, item);
+      if (!b || Math.max(gap(b, "X"), gap(b, "Y")) > this.ROTATE_NEAR || !(lined(b, "Y") || lined(b, "X"))) continue;
+      const it = this.elementSides(kind, item), far = Math.hypot(gap(b, "X"), gap(b, "Y"));
+      const add = (from, to, reach) => from.forEach(a => to.forEach(c => found.push({ turn: c - a, reach, outline: it.outline, far })));
+      if (me.box && it.box) add(me.box, it.box, this.ROTATE_LOCK);
+      add([...(me.box || []), ...me.sides], [...(it.box || []), ...it.sides], this.ROTATE_SIDE_LOCK);
+    }
+    return found.sort((a, b) => a.far - b.far);
+  },
+
+  // Do giro da mão para o ângulo do elemento: trava perto dos ângulos retos e onde um lado fica paralelo ao de um vizinho,
+  // ou vai de décimo em décimo com Shift. Entre duas travas, vale a mais próxima. `base`: o ângulo no começo do gesto
+  resolveRotateAngle(raw, fine, neighbors = [], base = 0) {
     const right = Math.round(raw / 90) * 90;
-    const angle = fine ? Math.round(raw * 10) / 10 : (Math.abs(raw - right) <= this.ROTATE_LOCK ? right : Math.round(raw));
-    return { angle: Number(this.normAngle(angle).toFixed(1)) % 360, locked: Math.abs(angle - right) < 0.05 };
+    let target = right, reach = this.ROTATE_LOCK, match = null;
+    if (!fine) for (const n of neighbors) {
+      const at = base + n.turn + Math.round((raw - base - n.turn) / 180) * 180, off = Math.abs(raw - at);
+      if (off > n.reach || Math.abs(at - right) < 0.5 || off >= Math.abs(raw - target) - 1e-6) continue;
+      target = at;
+      reach = n.reach;
+      match = n.outline;
+    }
+    const caught = !fine && Math.abs(raw - target) <= reach;
+    const angle = fine ? Math.round(raw * 10) / 10 : caught ? target : Math.round(raw);
+    return { angle: Number(this.normAngle(angle).toFixed(1)) % 360, locked: caught || Math.abs(angle - right) < 0.05, match: caught ? match : null };
   },
 
   moveRotateSelection(it, e) {
@@ -285,7 +376,8 @@ Object.assign(BoardEditor, {
       it.moved = true;
     }
 
-    const { angle, locked } = this.resolveRotateAngle(it.frame.angle + it.turn, it.fine);
+    const { angle, locked, match } = this.resolveRotateAngle(it.frame.angle + it.turn, it.fine, it.neighbors, it.frame.angle);
+    it.match = match;
     it.shown = angle;
     it.locked = locked;
     this.applyRotation(it, angle - it.frame.angle);
@@ -294,7 +386,7 @@ Object.assign(BoardEditor, {
 
   applyRotation(it, deg) {
     const { cx, cy } = it.frame;
-    const turning = new Set(it.items.filter(s => s.kind === "node").map(s => s.id));
+    const turning = new Set(it.items.map(s => s.id));
     const lists = { node: this.board.nodes, arrow: this.board.arrows, stroke: this.board.strokes, cad: this.board.cadShapes || [] };
     for (const s of it.items) {
       const i = lists[s.kind].findIndex(x => x.id === s.id);
@@ -317,8 +409,8 @@ Object.assign(BoardEditor, {
       }
       if (s.kind === "arrow" && deg) {
         // Como ao mover: a ponta presa num bloco que não está girando se solta
-        if (next.startBind && !turning.has(next.startBind.nodeId)) delete next.startBind;
-        if (next.endBind && !turning.has(next.endBind.nodeId)) delete next.endBind;
+        if (next.startBind && !turning.has(next.startBind.nodeId || next.startBind.arrowId)) delete next.startBind;
+        if (next.endBind && !turning.has(next.endBind.nodeId || next.endBind.arrowId)) delete next.endBind;
       }
       lists[s.kind][i] = next;
     }

@@ -30,7 +30,7 @@ MAX_BODY = 20 * 1024 * 1024
 POLL_SECONDS = 20
 AWAY_SECONDS = 35
 LOG_LIMIT = 4000
-COLLECTIONS = ("nodes", "arrows", "strokes", "cadShapes")
+COLLECTIONS = ("nodes", "arrows", "strokes", "cadShapes", "layers")
 COLORS = ("#e11d48", "#059669", "#d97706", "#0284c7", "#9333ea", "#db2777")
 
 

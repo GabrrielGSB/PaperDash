@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
 
-  const COLS = ["nodes", "arrows", "strokes", "cadShapes", "animations"];
+  const COLS = ["nodes", "arrows", "strokes", "cadShapes", "animations", "layers"];
   const TICK_MS = 200;
   const ROOM_PORT = 8124;
   const guestCode = new URLSearchParams(location.search).get("room");

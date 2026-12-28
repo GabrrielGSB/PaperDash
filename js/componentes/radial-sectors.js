@@ -12,6 +12,18 @@
   const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const angleOf = (btn) => Math.atan2(parseFloat(btn.style.getPropertyValue("--ry")), parseFloat(btn.style.getPropertyValue("--rx")));
 
+  // Bolinhas das opções guardadas num espaço (Shift, Ctrl e Alt): em arco, perto da borda de fora, com folga para ela e para
+  // os atalhos escritos ali. São do setor, e não do ícone: sobem junto com ele (update) e não mudam quando o ícone é trocado.
+  // spots: [{ angle, dots: ["", "is-on" ou "is-active"] }]
+  window.radialSlotDots = (spots) => {
+    const R = 101, GAP = 7.5 / R;
+    const groups = spots.filter(({ dots }) => dots.length).map(({ angle, dots }) => `<g data-angle="${angle}" style="--lx:${(Math.cos(angle) * LIFT).toFixed(2)}px; --ly:${(Math.sin(angle) * LIFT).toFixed(2)}px">${dots.map((state, i) => {
+      const [x, y] = point(R, angle + (i - (dots.length - 1) / 2) * GAP).split(" ");
+      return `<circle class="${state}" cx="${x}" cy="${y}" r="2.2"/>`;
+    }).join("")}</g>`);
+    return groups.length ? `<svg class="radial-slot-dots" viewBox="-112 -112 224 224" aria-hidden="true">${groups.join("")}</svg>` : "";
+  };
+
   function el(name, attrs, parent) {
     const node = document.createElementNS(NS, name);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -73,6 +85,9 @@
       s.path.classList.toggle("is-on", on);
       s.path.classList.toggle("is-active", s.btn.dataset.active === "true");
       if (on) lit = s;
+    }
+    for (const spot of menu.querySelectorAll(":scope > .radial-slot-dots > g")) {
+      spot.classList.toggle("is-lifted", !!lit && Math.abs(turn(lit.angle - Number(spot.dataset.angle))) < 0.01);
     }
     fx.beam.classList.toggle("is-on", !!lit);
     if (lit === fx.lit) return;
@@ -348,6 +363,7 @@
         ["Ctrl+Z", "Desfazer"],
         ["Ctrl+Y · Ctrl+Shift+Z", "Refazer"],
         ["Ctrl+C · Ctrl+V", "Copiar e colar (Ctrl+V também cola imagens)"],
+        ["Segurar 2 s no vazio (Selecionar)", "Colocar a imagem copiada ou uma da galeria"],
         ["Ctrl+G · Ctrl+Shift+G", "Agrupar e desagrupar"],
         ["Shift+clique", "Somar ou tirar da seleção"],
         ["Alt+arrastar uma região", "Mover só a região, sem o que está dentro"],
@@ -357,7 +373,7 @@
         ["Selecionar um trecho + botão direito", "Cor e tamanho daquelas letras"],
         ["Shift+Enter", "Concluir o texto (clicar fora também conclui)"],
         ["Ctrl+Enter", "Executar o fluxo C/C++ selecionado"],
-        ["Esc", "Fechar o menu ou a janela aberta, ou sair do editor"],
+        ["Esc", "Fechar o menu ou a janela aberta, sair do editor ou desmarcar o selecionado"],
       ]],
       ["Apresentação", [
         ["→ · ↓ · Espaço · clique", "Próxima região"],

@@ -4,7 +4,7 @@ Object.assign(BoardEditor, {
   beginArrowTailEdit(arrowId) {
     const arr = this.board?.arrows.find(a => a.id === arrowId);
     const world = document.getElementById("board-world");
-    if (!arr || !world) return;
+    if (!arr || !world || this.refuseLocked(arr)) return;
     if (this._tailEdit?.id === arrowId && document.getElementById("board-arrow-tail-editor")) return;
     document.getElementById("board-arrow-tail-editor")?.blur(); // conclui a edição de outra seta
 

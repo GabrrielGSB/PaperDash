@@ -183,7 +183,8 @@
       }
 
       // 2. Setas SVG
-      const svg = document.getElementById("board-svg");
+      this.followPoseJoints(pose);
+      const svg = document.querySelector("#board-world > .board-slices");
       if (svg && pose.arrows.size) {
         this._animTouchedSvg = true;
         for (const [id, ap] of pose.arrows) {

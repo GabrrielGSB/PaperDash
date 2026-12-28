@@ -40,29 +40,6 @@
   filter: brightness(1.06);
 }
 
-.cpp-flow-code-tab {
-  max-width: 26px;
-  overflow: hidden;
-  white-space: nowrap;
-  transition: max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1), padding 0.24s ease, filter 0.15s ease;
-}
-
-.cpp-flow-code-tab .cpp-flow-code-label {
-  opacity: 0;
-  transition: opacity 0.18s ease;
-}
-
-.cpp-flow-code-tab:hover,
-.cpp-flow-code-tab:focus-visible {
-  max-width: 110px;
-  filter: brightness(1.08);
-}
-
-.cpp-flow-code-tab:hover .cpp-flow-code-label,
-.cpp-flow-code-tab:focus-visible .cpp-flow-code-label {
-  opacity: 1;
-}
-
 .cpp-port-pin {
   position: absolute;
   width: 0;

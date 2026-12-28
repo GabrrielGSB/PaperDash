@@ -69,6 +69,7 @@ Object.assign(BoardEditor, {
       if (!ghost) return;
       document.body.appendChild(ghost);
       d.ghostEl = ghost;
+      this.dropSelection();
       d.alignCtx = ghost._alignGeom
         ? { anchor: ghost._alignGeom.anchor, origBox: ghost._alignGeom.origBox, otherBoxes: this.collectBoardAlignBoxes() }
         : null;
@@ -105,10 +106,12 @@ Object.assign(BoardEditor, {
     const rect = vp.getBoundingClientRect();
     const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
 
-    if (!moved || !inside) {
-      if (!moved) showToast("Clique e arraste a forma até a lousa para adicioná-la.", "info");
+    if (!moved) {
+      // Segurar o dedo num espaço com mais de uma opção só troca a opção
+      if (Date.now() >= this._radialHoldUntil) this.placePaletteAtCenter(shapeType);
       return;
     }
+    if (!inside) return;
 
     const rawPos = this.screenToWorld(e.clientX, e.clientY);
     let worldPos = rawPos;
@@ -118,6 +121,29 @@ Object.assign(BoardEditor, {
       this.setAlignGuidesHtml("");
       worldPos = { x: sdx, y: sdy };
     }
+    this.placePaletteItem(shapeType, worldPos);
+  },
+
+  // Só um clique no item: ele aparece no meio do que se vê da Lousa. Se já há um elemento bem ali, fica um pouco ao lado
+  placePaletteAtCenter(shapeType) {
+    const vp = document.getElementById("board-viewport"), def = this.getPaletteShapeDef(shapeType);
+    if (!vp || !def) return;
+    const rect = vp.getBoundingClientRect(), at = this.screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const middles = [
+      ...this.board.nodes.filter(n => n.type !== "frame" || def.frame).map(n => [n.x + n.w / 2, n.y + n.h / 2]),
+      ...this.board.arrows.map(a => [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2])
+    ];
+    const near = Math.max(14, this.snapEnabled ? this.SNAP_STEP : 0);
+    while (middles.some(([x, y]) => Math.abs(x - at.x) < near && Math.abs(y - at.y) < near)) {
+      at.x += near * 2;
+      at.y += near * 2;
+    }
+    this.closeRadialMenu();
+    this.placePaletteItem(shapeType, at);
+  },
+
+  // Coloca o item na Lousa, já selecionado, salvo e podendo ser desfeito
+  placePaletteItem(shapeType, worldPos) {
     const def = this.getPaletteShapeDef(shapeType);
     if (!def) return;
     this.pushHistory();
@@ -130,6 +156,7 @@ Object.assign(BoardEditor, {
     this.renderNodesAndSvg();
     this.updateToolbarUI();
     this.popInNewElements(idsBefore);
+    if (def.frame) this.offerFrameZoom(this.board.nodes.at(-1)); // não cabe na tela: oferece ajustar o zoom
   },
 
   // Coloca na Lousa o item escolhido no menu circular (sem salvar nem redesenhar)
@@ -163,7 +190,8 @@ Object.assign(BoardEditor, {
         w: def.defaultW,
         h: def.defaultH,
         color: def.defaultColor,
-        text: def.defaultText || ""
+        text: def.defaultText || "",
+        ...(def.dims && { dims: { ...def.dims } }) // medidas das formas 3D (board-solids.js)
       };
       this.board.nodes.push(this.applyElementDefaults(node));
       this.setSingleSelected("node", node.id);
@@ -212,7 +240,7 @@ Object.assign(BoardEditor, {
         svg.setAttribute("height", h);
         svg.setAttribute("overflow", "visible");
         svg.setAttribute("viewBox", `${Math.min(arrow.x1, arrow.x2)} ${arrow.y1 - h / 2} ${w} ${h}`);
-        document.querySelectorAll(`#board-svg [data-arrow-id="${arrow.id}"]`).forEach(el => {
+        document.querySelectorAll(`#board-world > .board-slices [data-arrow-id="${arrow.id}"]`).forEach(el => {
           if (el.tagName !== "circle" && el.getAttribute("stroke") !== "transparent") svg.appendChild(el.cloneNode(true));
         });
         inner.appendChild(svg);

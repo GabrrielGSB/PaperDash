@@ -167,6 +167,7 @@ const BoardEditor = {
   zoomLocked: false,
   snapEnabled: false,
   alignGuidesEnabled: true,
+  rotateAlignEnabled: true, // ao girar, encaixa nos lados de um elemento vizinho
   boardAnimationsEnabled: true,
   bgStyle: "dots",
   settingsOpen: false,
@@ -192,6 +193,7 @@ const BoardEditor = {
       this.loadElementColors(parsed.elementColors);
       this.loadStrokeColors(parsed.strokeColors);
       if (Array.isArray(parsed.textColors)) this.textColors = [...new Set(parsed.textColors.filter(c => this.isHexColor(c)))].slice(0, this.TEXT_COLORS_MAX);
+      if (typeof parsed.rotateAlignEnabled === "boolean") this.rotateAlignEnabled = parsed.rotateAlignEnabled;
       if (typeof parsed.alignGuidesEnabled === "boolean") {
         this.alignGuidesEnabled = parsed.alignGuidesEnabled;
       }
@@ -228,6 +230,7 @@ const BoardEditor = {
         drawPen: this.drawPen,
         arrowStyle: this.arrowStyle,
         alignGuidesEnabled: this.alignGuidesEnabled,
+        rotateAlignEnabled: this.rotateAlignEnabled,
         boardAnimationsEnabled: this.boardAnimationsEnabled,
         bgStyle: this.bgStyle,
         snapStep: this.SNAP_STEP
@@ -280,6 +283,7 @@ const BoardEditor = {
         strokes: Array.isArray(rec.strokes) ? rec.strokes : [],
         cadShapes: Array.isArray(rec.cadShapes) ? rec.cadShapes : [],
         animations: window.BoardAnimCore ? window.BoardAnimCore.normalizeAnimations(rec.animations) : (Array.isArray(rec.animations) ? rec.animations : []),
+        ...(Array.isArray(rec.layers) && rec.layers.length && { layers: rec.layers }),
         ...(Array.isArray(rec.cadVariables) && { cadVariables: rec.cadVariables })
       }
       : this.createEmptyBoard(boardId);
@@ -419,7 +423,7 @@ const BoardEditor = {
             </div>
           </div>
           <div id="board-context-bar"
-            class="hidden absolute z-30 items-center gap-1 px-2 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-lg">
+            role="toolbar" aria-label="Opções da seleção" class="hidden absolute z-30 items-center">
           </div>
           <!-- Girar a seleção (js/modulos/lousa/edicao/board-rotate.js) -->
           <svg id="board-rotate-guide" hidden aria-hidden="true"></svg>
@@ -448,7 +452,7 @@ const BoardEditor = {
 
           <!-- Indicador de zoom no canto inferior esquerdo, à mesma distância das duas bordas -->
           <div style="left: 1rem;" class="absolute bottom-4 z-30 flex items-center" onpointerdown="event.stopPropagation()">
-            <button type="button" id="board-zoom-label" onclick="BoardEditor.resetView()" title="Resetar zoom e centralizar"
+            <button type="button" id="board-zoom-label" onclick="BoardEditor.resetView()" title="Centralizar os elementos"
               class="inline-flex items-center gap-1 cursor-pointer px-2.5 py-1 rounded-full text-[11px] font-semibold tabular-nums bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 shadow-md backdrop-blur-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition">
               ${zoomPct}%
             </button>
@@ -470,6 +474,16 @@ const BoardEditor = {
                 <circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M17.5 14.3A6.5 6.5 0 0 1 21.5 20" />
               </svg>
             </button>
+            <span class="board-layers-spot">
+              <i id="board-layers-count" aria-hidden="true">1</i>
+              <button type="button" id="board-layers-fab" onclick="BoardLayers.toggle()"
+                title="Camadas" aria-label="Camadas" aria-haspopup="dialog" aria-expanded="false"
+                class="text-slate-700 dark:text-slate-200 border">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5" />
+                </svg>
+              </button>
+            </span>
             <button type="button" id="board-files-fab" onclick="BoardFiles.toggle()"
               title="Lousas" aria-label="Lousas" aria-haspopup="dialog" aria-expanded="false"
               class="w-11 h-11 rounded-full bg-white/95 dark:bg-slate-900/95 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center transition active:scale-95">
@@ -502,6 +516,7 @@ const BoardEditor = {
     `;
 
     window.BoardFiles?.mount(document.getElementById("board-shell"));
+    window.BoardLayers?.mount(document.getElementById("board-shell"));
     this.placeFullscreenButton();
     this.renderNodesAndSvg();
     this.applyViewportTransform();
@@ -681,6 +696,19 @@ const BoardEditor = {
         }
         if (window.BoardFiles?.open) {
           window.BoardFiles.toggle(false);
+          return;
+        }
+        if (window.BoardLayers?.open) {
+          window.BoardLayers.toggle(false);
+          return;
+        }
+        // Sem menu nem janela aberta, o Esc tira a seleção (escrevendo, ele é do texto; no meio de um arraste, espera)
+        const writing = this.editingNodeId || document.activeElement?.closest?.("input, textarea, select, [contenteditable='true']");
+        if (this.selectedItems.length && !writing && !this.interaction) {
+          e.preventDefault();
+          this.clearSelection();
+          this.syncSelectionDOMClasses();
+          this.updateToolbarUI();
           return;
         }
         if (this.boardFullscreen && !this.editingFullscreen) {

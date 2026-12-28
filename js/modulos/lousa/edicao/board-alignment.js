@@ -69,6 +69,12 @@ Object.assign(BoardEditor, {
     showToast(this.snapEnabled ? `Modo snap (${this.SNAP_STEP}px) ativado.` : "Modo snap desativado.", "info");
   },
 
+  toggleRotateAlign() {
+    this.rotateAlignEnabled = !this.rotateAlignEnabled;
+    this.savePrefs();
+    this.renderSettingsPopover();
+  },
+
   toggleAlignGuides() {
     this.alignGuidesEnabled = !this.alignGuidesEnabled;
     this.savePrefs();

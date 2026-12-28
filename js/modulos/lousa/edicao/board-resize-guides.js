@@ -8,7 +8,7 @@ Object.assign(BoardEditor, {
   resizeNeighbors(it) {
     if (it.neighbors) return it.neighbors;
     const vp = document.getElementById("board-viewport"), a = this.screenToWorldLocal(0, 0), b = this.screenToWorldLocal(vp?.clientWidth || 0, vp?.clientHeight || 0);
-    it.neighbors = this.board.nodes.filter(n => n.id !== it.nodeId && n.w && n.h).map(n => ({ node: n, ...this.getElementBox("node", n) }))
+    it.neighbors = this.board.nodes.filter(n => n.id !== it.nodeId && n.w && n.h && !this.isHidden(n)).map(n => ({ node: n, ...this.getElementBox("node", n) }))
       .filter(o => o.maxX > a.x && o.minX < b.x && o.maxY > a.y && o.minY < b.y);
     return it.neighbors;
   },

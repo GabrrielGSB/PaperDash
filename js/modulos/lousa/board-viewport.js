@@ -24,7 +24,7 @@ Object.assign(BoardEditor, {
     zoomLbl.innerHTML = this.zoomLocked
       ? `<svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg><span>${pct}</span>`
       : pct;
-    zoomLbl.title = this.zoomLocked ? "Zoom travado (clique para centralizar posição)" : "Resetar zoom e centralizar";
+    zoomLbl.title = this.zoomLocked ? "Zoom travado (clique para centralizar posição)" : "Centralizar os elementos";
   },
 
   applyViewportTransform() {
@@ -70,10 +70,26 @@ Object.assign(BoardEditor, {
     this.zoomAtPoint(this.board.viewport.zoom + delta, rect.left + rect.width / 2, rect.top + rect.height / 2);
   },
 
+  // Põe o centroide dos elementos à vista (a média dos centros deles) no meio da tela. O zoom volta a 100%, ou menos, se for
+  // preciso para todos caberem. Lousa vazia: volta ao começo
   resetView() {
     if (!this.board) return;
-    const currentZoom = this.board.viewport?.zoom || 1;
-    this.board.viewport = { panX: 120, panY: 80, zoom: this.zoomLocked ? currentZoom : 1 };
+    const currentZoom = this.board.viewport?.zoom || 1, vp = document.getElementById("board-viewport");
+    const boxes = this.elementLists().flatMap(([kind, list]) => list
+      .filter(item => !this.isHidden(item) && !(kind === "stroke" && this.isSmudge(item)))
+      .map(item => this.getElementBox(kind, item))).filter(b => b && [b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite));
+    if (!boxes.length || !vp?.clientWidth) {
+      this.board.viewport = { panX: 120, panY: 80, zoom: this.zoomLocked ? currentZoom : 1 };
+    } else {
+      const mean = pick => boxes.reduce((sum, b) => sum + pick(b), 0) / boxes.length;
+      const cx = mean(b => (b.minX + b.maxX) / 2), cy = mean(b => (b.minY + b.maxY) / 2);
+      // O mais longe que alguém está do centroide, de cada lado
+      const reachX = Math.max(1, ...boxes.map(b => Math.max(cx - b.minX, b.maxX - cx))), reachY = Math.max(1, ...boxes.map(b => Math.max(cy - b.minY, b.maxY - cy)));
+      const halfW = vp.clientWidth / 2, halfH = vp.clientHeight / 2, room = 48;
+      const fit = Math.min(1, (halfW - room) / reachX, (halfH - room) / reachY);
+      const zoom = this.zoomLocked ? currentZoom : Math.max(0.2, fit);
+      this.board.viewport = { panX: halfW - cx * zoom, panY: halfH - cy * zoom, zoom };
+    }
     this.applyViewportTransform();
     this.scheduleSave();
     if (this.zoomLocked) {

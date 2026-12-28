@@ -2,7 +2,7 @@
 
 > **O que é:** como o PaperDash está dividido, o que cada arquivo faz e o que é preciso para acrescentar qualquer coisa.
 > **Para quem:** todo agente de IA que for mexer no projeto. Leia as partes 1 a 5 antes da primeira mudança.
-> **Conferido no código em:** 28/12/2026, versão 1.15.10.
+> **Conferido no código em:** 28/12/2026, versão 1.16.0
 > **Se o guia e o código discordarem, vale o código.** Corrija o guia na mesma tarefa (parte 11).
 
 ## Como usar
@@ -541,6 +541,8 @@ A Lousa e o 3D dividem a mesma sala (`server/paperdash_room.py`). A cada ciclo, 
 5. A ajuda, em `js/modulos/lousa/board-help.js`: chave `shape:<nome>`.
 6. Confira girar, redimensionar, setas, animação, exportar em PNG e colaboração.
 
+**Uma forma tridimensional** (vizinho: `solid-pyramid`): um item em `SOLIDS`, em `js/modulos/lousa/edicao/board-solids.js`, com as medidas, o que cada aresta mede (`keys`) e os cantos, faces e arestas. Menu, ícone, setas, redimensionar e edição das medidas saem dali.
+
 **Um bloco de C/C++** (vizinho: `cpp-ternary`)
 
 1. Crie `js/modulos/lousa/blocos-cpp/board-cpp-<nome>.js` com `SHAPE_DEFS`, as portas, o desenho, o valor na tela e a expressão em C++.
@@ -561,6 +563,8 @@ A Lousa e o 3D dividem a mesma sala (`server/paperdash_room.py`). A cada ciclo, 
    | Ajuda | `board-help.js` |
 
 4. O valor da tela e o do programa compilado precisam ser iguais. Teste os dois.
+
+**Ordem, ocultar e travar** (`edicao/board-layers.js`): um elemento novo só precisa entrar na lista dele; sem `z`, nasce por cima. Código que acha elementos pelo ponto usa `visibleFromTop`; código que muda um elemento confere `isLocked`.
 
 **Uma caneta:** `PEN_STYLES` e as camadas do traço, em `js/modulos/lousa/aparencia/board-pens.js`; ajuda `pen:<id>` em `board-help.js`.
 
@@ -874,6 +878,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `board-settings.js` | A seção da Lousa nas Configurações do app |
 | `board-export.js` | Exportar como PNG |
 | `board-files.js` | O gerenciador de lousas, com pastas |
+| `board-layers-win.js` | A janela de camadas e o número no botão dela |
 | `board-help.js` | A explicação de cada botão e ícone |
 | `collab.js` | Colaboração em tempo real |
 | `projeto.js` | Backup e o índice das lousas do projeto (`BoardIndex`) |
@@ -898,14 +903,19 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `board-alignment.js` | Encaixe na grade e linhas de alinhamento ao mover |
 | `board-resize-guides.js` | Linhas de alinhamento ao redimensionar |
 | `board-images.js` | Imagens: escolher, colar, soltar e carregar |
+| `board-image-hold.js` | Segurar a tela por 2 s: menu com a imagem copiada e a galeria |
 | `board-palette.js` | Arrastar um elemento novo do menu |
 | `board-text-editor.js` | Escrever dentro de um elemento |
 | `board-context-bar.js` | A barra que acompanha a seleção |
 | `board-clipboard.js` | Seleção, copiar, colar, duplicar e agrupar |
 | `board-rotate.js` | Girar |
 | `board-elements.js` | Efeito 3D das formas e como os elementos nascem |
+| `board-solids.js` | Formas tridimensionais: medidas, desenho em perspectiva e a edição de uma aresta |
+| `board-layers.js` | Camadas: a altura de cada elemento, ocultar e travar |
 | `board-frames.js` | Regiões e modo de apresentação |
+| `board-frame-zoom.js` | O aviso de região maior que a tela e o ajuste do zoom |
 | `board-arrows.js` | Setas: encaixe, caminho e desenho |
+| `board-arrow-joints.js` | Pontas presas no corpo de outra seta |
 | `board-arrow-edit.js` | Texto e opções de uma seta |
 | `board-arrow-block-anchors.js` | Onde as setas encaixam nos blocos e nas formas próprias |
 | `board-custom-shapes.js` | Formas próprias: lista, criar, editar e colocar |

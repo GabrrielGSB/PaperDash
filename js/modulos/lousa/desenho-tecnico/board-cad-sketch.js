@@ -221,7 +221,7 @@
     cadHandlesMarkup() {
       const single = !this.cadSketchOpen && this.activeTool === "select" && this.getSingleSelected();
       const item = single?.kind === "cad" && this.findItem("cad", single.id);
-      if (!item) return "";
+      if (!item || this.isLocked(item)) return "";
       const it = this.interaction?.mode === "cad-handle" ? this.interaction : null;
       const label = it?.label ? `<text x="${f2(it.at[0] + 14)}" y="${f2(it.at[1] - 14)}" class="board-cad-measure" font-size="12" font-weight="700">${escapeHtml(it.label)}</text>` : "";
       return `<g id="board-cad-handles">${this.cadHandles(item).map(([h, p, soft]) =>
@@ -596,7 +596,7 @@
 
     /* ---------- Lousa → esboço ---------- */
     read(only) {
-      const items = (B.board.cadShapes || []).filter((c) => (!only || only.includes(c.id)) && B.cadLoop(c));
+      const items = (B.board.cadShapes || []).filter((c) => (!only || only.includes(c.id)) && !B.isHidden(c) && !B.isLocked(c) && B.cadLoop(c));
       const ids = items.map((c) => c.id), index = new Map(ids.map((id, i) => [id, i]));
       const constraints = [];
       for (const c of items) for (const rule of c.rules || []) {
@@ -681,7 +681,10 @@
         if (!owner || c.refs.some((r) => !items[r.loop])) continue;
         mine.get(owner).push({ ...clone(c), refs: c.refs.map(({ loop, ...r }) => (items[loop] === owner ? r : { ...r, item: items[loop].id })) });
       }
+      const here = new Set(items.map((c) => c.id));
       for (const [item, rules] of mine) {
+        // Restrição com um desenho oculto ou travado: não está no esboço, mas continua valendo
+        rules.unshift(...(item.rules || []).filter((r) => r.refs?.some((x) => x.item && !here.has(x.item) && B.findItem("cad", x.item))));
         if (rules.length) item.rules = rules;
         else delete item.rules;
       }
