@@ -521,7 +521,8 @@
   }
 
   /* ---------------- Seed inicial idempotente ---------------- */
-  function createInitialSeed() {
+  // own: itens restaurados de um backup antes de o SPICE abrir neste aparelho. Ficam no lugar dos nossos de mesmo id, ou de mesmo tipo e nome
+  function createInitialSeed(own = []) {
     const now = new Date().toISOString();
     const items = [
       {
@@ -812,6 +813,11 @@
 
     const seed = { schema_version: "1.0", updated_at: now, items };
     addDigitalLibrary(seed);
+    if (own.length) {
+      const nameOf = i => (i.type === "folder" ? null : `${i.type}:${normalizeNameKey(i.name)}`);
+      const ids = new Set(own.map(i => i.id)), names = new Set(own.map(nameOf).filter(Boolean));
+      seed.items = seed.items.filter(i => !ids.has(i.id) && !names.has(nameOf(i))).concat(own);
+    }
     return seed;
   }
 
@@ -819,6 +825,7 @@
     if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) {
       return createInitialSeed();
     }
+    if (raw.partial) return createInitialSeed(raw.items);
     return {
       schema_version: "1.0",
       updated_at: raw.updated_at || new Date().toISOString(),
@@ -837,7 +844,7 @@
     }
     const tree = normalizeTree(parsed);
     tree.items = tree.items.map(unpackItem);
-    if (addDigitalLibrary(tree) || !parsed) {
+    if (addDigitalLibrary(tree) || !parsed || parsed.partial) {
       saveTree(tree);
     }
     return tree;
@@ -1773,6 +1780,7 @@
     mergeFolders,
     deleteItem,
     syncSymbols,
+    reload() { syncSymbols(); emitChange("restore"); }, // a árvore foi trocada por fora (backup)
     onChange,
     mount
   };

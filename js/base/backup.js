@@ -8,11 +8,12 @@ const ProjectContent = {
   /* id do módulo → {
        keys: chaves dele no arquivo de backup,
        collect(ctx, payload): põe em payload o que é do projeto e devolve como isso se chama na mensagem (ou nada)
-       restore(payload, ctx): grava o que veio e devolve a frase da mensagem (ou nada)
+       restore(payload, ctx): grava o que veio e devolve a frase da mensagem (ou uma lista delas, ou nada)
        reloads: true se o módulo guarda o projeto na memória e precisa reler depois de restaurar
        inProgress: true se ele guarda algo junto com o progresso do documento (user_state)
        move({ from, to, oldId, newId }), clear({ ref, paperId }), warning(paperId): opcionais
-     }  ctx: { paper, paperId, isCurrent, boardId, kanbanId, targetId } */
+     }  ctx: { paper, paperId, isCurrent, boardId, kanbanId, targetId, library }
+     library: levar também o que vale para todos os projetos (formas próprias, simulações salvas…) */
   register(id, part) { this.parts.set(id, { id, ...part }); },
 
   // As partes na ordem dos módulos. Faltando uma, para tudo: um backup incompleto é pior do que nenhum
@@ -110,7 +111,7 @@ async function restoreBackupPayload(parsed, options = {}) {
   await leaveProjectModules(reload);
   for (const part of parts) {
     const message = await part.restore(parsed, ctx);
-    if (message) restoredItems.push(message);
+    if (message) restoredItems.push(...[message].flat());
   }
   enterProjectModules(reload);
 
@@ -142,7 +143,7 @@ async function restoreBackupPayload(parsed, options = {}) {
 
 /* ---- exportar ---- */
 // allowNoPaper: sem documento aberto, leva o que não pertence a um (Lousa e Quadro gerais, circuitos, modelos, gráficos)
-async function buildPaperBackupPayload(targetPaper = null, { allowNoPaper = false } = {}) {
+async function buildPaperBackupPayload(targetPaper = null, { allowNoPaper = false, library = true } = {}) {
   const paper = targetPaper || APP.currentPaper;
   if (!paper && !allowNoPaper) return null;
   const parts = await ProjectContent.all();
@@ -168,7 +169,7 @@ async function buildPaperBackupPayload(targetPaper = null, { allowNoPaper = fals
   };
   const extras = paper ? ["documento", "seu progresso"] : [];
   for (const part of parts) {
-    const name = await part.collect({ paper, paperId, isCurrent, boardId, kanbanId: paper ? boardId : "global" }, payload);
+    const name = await part.collect({ paper, paperId, isCurrent, boardId, kanbanId: paper ? boardId : "global", library }, payload);
     if (name) extras.push(name);
   }
   return { payload, extras };

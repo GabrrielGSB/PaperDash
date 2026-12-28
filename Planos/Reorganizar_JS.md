@@ -311,9 +311,11 @@ Outros pontos:
 - O Armazenamento não contava nem apagava os documentos do Markdown de cada projeto.
 - Apagar os dados da Lousa apagava também a preferência de sistema operacional, que é do app inteiro.
 
-**Visto no caminho, já era assim antes. Decidir:**
+**Visto no caminho, já era assim antes:**
 
-- [ ] As formas próprias e os subfluxos da Lousa, e as simulações salvas no SPICE, não vão no backup.
+- [x] As formas próprias e os subfluxos da Lousa, e as simulações salvas no SPICE, não iam no backup. Agora vão em todo backup, menos nos tutoriais, porque valem para todos os projetos. Na volta se juntam ao que já existe, e os exemplos de fábrica sem alteração ficam de fora.
+- [x] Os modelos próprios do SPICE também não iam. Agora vão os criados e os de fábrica editados. Na volta, um modelo do usuário fica no lugar do de fábrica com o mesmo nome.
+- [ ] O subcircuito criado a partir do esquema some da paleta ao recarregar e não vai no backup. O texto dele fica no banco (`spice_models`), mas nada o lê de volta. Guardá-lo no Gerenciador de Modelos resolve os dois. Decidir.
 
 ### Etapa 3: dividir `app.js` e `study-modules.js`
 

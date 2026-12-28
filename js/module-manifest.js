@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.15.1",
+ "version": "1.15.2",
  "tabs": [
   {
    "id": "visao-geral",
@@ -1548,7 +1548,7 @@
   "./css/modulos/spice/arduino.css": 24041,
   "./css/modulos/spice/spice.css": 64096,
   "./css/modulos/visao-geral.css": 10084,
-  "./js/base/backup.js": 9591,
+  "./js/base/backup.js": 9763,
   "./js/base/cabecalho.js": 25956,
   "./js/base/configuracoes.js": 18100,
   "./js/base/conversao.js": 6624,
@@ -1599,14 +1599,14 @@
   "./js/modulos/estudo/glossario.js": 37928,
   "./js/modulos/estudo/secoes.js": 80703,
   "./js/modulos/estudo/visao-geral.js": 51914,
-  "./js/modulos/lousa/projeto.js": 9855,
+  "./js/modulos/lousa/projeto.js": 11813,
   "./js/modulos/quadro/projeto.js": 2119,
   "./js/modulos/pdf/projeto.js": 1419,
   "./js/modulos/pdf/divisao.js": 11953,
   "./js/modulos/cpp-studio/projeto.js": 1524,
   "./js/modulos/markdown/projeto.js": 3387,
   "./js/modulos/latex/projeto.js": 3031,
-  "./js/modulos/spice/projeto.js": 2058,
+  "./js/modulos/spice/projeto.js": 10143,
   "./js/modulos/model3d/projeto.js": 3477,
   "./js/modulos/model3d/collab3d.js": 20265,
   "./js/modulos/graficos/projeto.js": 2412,
@@ -1615,7 +1615,7 @@
   "./js/modulos/tutoriais/tour-copy.js": 3752,
   "./js/modulos/tutoriais/tutorial-colors.js": 12879,
   "./js/modulos/tutoriais/tutorial-data.js": 53487,
-  "./js/modulos/tutoriais/tutorial-engine.js": 65172,
+  "./js/modulos/tutoriais/tutorial-engine.js": 65204,
   "./js/modulos/tutoriais/tutorial-library.js": 11520,
   "./js/modulos/tutoriais/tutorial-timeline.js": 93334,
   "./vendor/katex/katex.min.css": 23336,
@@ -1757,7 +1757,7 @@
   "./js/modulos/spice/modelos/spice-model-code-editor.js": 18160,
   "./js/modulos/spice/modelos/spice-model-formats.js": 44142,
   "./js/modulos/spice/modelos/spice-model-import.js": 13605,
-  "./js/modulos/spice/modelos/spice-models-explorer.js": 70924,
+  "./js/modulos/spice/modelos/spice-models-explorer.js": 71577,
   "./js/modulos/spice/modelos/spice-models.js": 7625,
   "./js/modulos/spice/motor/spice-engine-adapter.js": 14530,
   "./js/modulos/spice/motor/spice-engine-bridge.js": 10252,

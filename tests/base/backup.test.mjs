@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import vm from "node:vm";
 import { openApp } from "./app.mjs";
 
 const FILE = new URL("backup-referencia.json", import.meta.url), record = !!process.env.GRAVAR;
@@ -206,6 +207,175 @@ test("falta de espaço não interrompe a restauração", async () => {
   const items = await target.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
   assert.ok(items.some((i) => /NÃO restaurados/.test(i)), items.join("; "));
   assert.equal(target.dump().stores.papers.length, 1);
+});
+
+/* ---- coleções que valem para todos os projetos ---- */
+const SHAPES = "paperdash-lousa-formas", SUBFLOWS = "paperdash-lousa-subfluxos", SIMULATIONS = "paperdash-spice-simulacoes";
+const shape = (id, extra) => ({ id, name: id, elements: { baseW: 10 }, createdAt: at, ...extra }), subflow = (id) => ({ id, name: id, innerNodes: [{ id: "n" }], savedAt: at });
+const again = (value) => JSON.parse(JSON.stringify(value));
+// As simulações como a janela do SPICE as grava, com os exemplos de fábrica
+function simulations(change, time = Date.parse("2026-12-01T00:00:00.000Z")) {
+  let raw = null, now = time;
+  const ctx = { console, Math, JSON, localStorage: { getItem: () => raw, setItem: (k, v) => { raw = v; } }, Date: class extends Date { constructor(...a) { super(...(a.length ? a : [now++])); } static now() { return now++; } } };
+  ctx.window = ctx;
+  for (const file of ["spice-templates.js", "spice-examples-explorer.js"]) vm.runInNewContext(readFileSync(new URL(`../../js/modulos/spice/exemplos/${file}`, import.meta.url), "utf8"), ctx);
+  ctx.SpiceExamplesExplorer.loadFS();
+  now += 60000;
+  change?.(ctx.SpiceExamplesExplorer, () => { now += 5000; });
+  return raw;
+}
+const sims = (app) => JSON.parse(app.dump().local[SIMULATIONS]);
+const factoryId = JSON.parse(simulations()).files[0].id;
+const mySimulations = () => simulations((ex, wait) => {
+  const outer = ex.createFolder(null, "Minhas"), inner = ex.createFolder(outer.id, "Filtro"); ex.createFolder(null, "Vazia"); wait();
+  ex.saveFile({ name: "Meu RC", parentId: inner.id, netlist: "R1 a b 1k" }); wait();
+  ex.renameItem("file", factoryId, "Exemplo mudado"); wait();
+});
+const openLibrary = (local, id = "p1") => {
+  const app = openApp({ stores: { papers: [paper("p1")] }, local });
+  if (id) app.APP.currentPaper = paper(id);
+  return app;
+};
+
+for (const id of ["p1", null]) test(`formas, subfluxos e simulações vão e voltam: ${id ? "documento" : "sem documento"}`, async () => {
+  const source = openLibrary({ [SHAPES]: JSON.stringify([shape("cs_1")]), [SUBFLOWS]: JSON.stringify([subflow("sf_1"), subflow("sf_2")]), [SIMULATIONS]: mySimulations() }, id);
+  const { payload, extras } = await source.ctx.buildPaperBackupPayload(null, { allowNoPaper: true });
+  assert.deepEqual([...payload.spice_simulations.files].map((f) => f.name).sort(), ["Exemplo mudado", "Meu RC"], "sem os exemplos que ninguém mexeu");
+  for (const name of ["formas próprias", "subfluxos", "simulações salvas do SPICE"]) assert.ok(extras.join(", ").includes(name), name);
+  const target = openApp(), items = await target.ctx.restoreBackupPayload(again(payload));
+  assert.ok(items.includes("Coleção da Lousa restaurada: 1 forma própria e 2 subfluxos") && items.includes("2 simulação(ões) salva(s) do SPICE restaurada(s)"), items.join("; "));
+  const { local } = target.dump(), fs = sims(target), folder = (name) => fs.folders.find((f) => f.name === name);
+  assert.deepEqual(JSON.parse(local[SHAPES]), [shape("cs_1")]);
+  assert.deepEqual(JSON.parse(local[SUBFLOWS]).map((s) => s.id), ["sf_1", "sf_2"]);
+  assert.equal(fs.files.find((f) => f.name === "Meu RC").parentId, folder("Filtro").id);
+  assert.equal(folder("Filtro").parentId, folder("Minhas").id);
+  assert.ok(folder("Vazia") && fs.seededTemplateIds.includes(factoryId.slice(5)), "o SPICE não recria o exemplo alterado");
+  assert.deepEqual([...source.warnings, ...target.warnings], []);
+  const before = plain(target.dump());
+  await target.ctx.restoreBackupPayload(again(payload));
+  assert.deepEqual(plain(target.dump()), before, "de novo por cima, nada se repete");
+});
+
+test("restaurar as coleções junta com o que já existe e não troca o mais novo pelo antigo", async () => {
+  const source = openLibrary({ [SHAPES]: JSON.stringify([shape("cs_1"), shape("cs_2")]), [SIMULATIONS]: mySimulations() });
+  const { payload } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
+  // Outro computador, aberto depois: o exemplo de fábrica de lá é mais recente, mas ninguém mexeu nele
+  const later = simulations((ex) => ex.saveFile({ name: "Deste computador", netlist: "R2" }), Date.parse("2026-12-20T00:00:00.000Z"));
+  const target = openApp({ local: { [SHAPES]: JSON.stringify([shape("cs_1", { name: "mais nova", updatedAt: "2026-05-05T00:00:00.000Z" }), shape("minha")]), [SIMULATIONS]: later } });
+  await target.ctx.restoreBackupPayload(again(payload));
+  assert.deepEqual(JSON.parse(target.dump().local[SHAPES]).map((s) => s.name), ["mais nova", "minha", "cs_2"]);
+  const files = sims(target).files, before = JSON.parse(later).files.length;
+  assert.equal(files.find((f) => f.id === factoryId).name, "Exemplo mudado");
+  assert.ok(files.some((f) => f.name === "Deste computador") && files.length === before + 1);
+  // Exemplo alterado lá depois do backup: fica o de lá
+  const edited = openApp({ local: { [SIMULATIONS]: simulations((ex) => ex.renameItem("file", factoryId, "Mudado lá"), Date.parse("2026-12-20T00:00:00.000Z")) } });
+  await edited.ctx.restoreBackupPayload(again(payload));
+  assert.equal(sims(edited).files.find((f) => f.id === factoryId).name, "Mudado lá");
+});
+
+test("só exemplos de fábrica não contam como conteúdo, e um tutorial não leva as coleções de quem gravou", async () => {
+  const fresh = openLibrary({ [SIMULATIONS]: simulations() }, null);
+  assert.deepEqual([...(await fresh.ctx.buildPaperBackupPayload(null, { allowNoPaper: true })).extras], []);
+  const app = openLibrary({ [SHAPES]: JSON.stringify([shape("cs_1")]), [SIMULATIONS]: mySimulations() });
+  const { payload } = await app.ctx.buildPaperBackupPayload(null, { allowNoPaper: true, library: false });
+  assert.ok(!payload.custom_shapes && !payload.spice_simulations);
+});
+
+test("falta de espaço nas coleções é avisada, e o que já existia fica", async () => {
+  const source = openLibrary({ [SHAPES]: JSON.stringify([shape("cs_1")]), [SIMULATIONS]: mySimulations() }), { payload } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
+  const target = openApp({ local: { [SHAPES]: JSON.stringify([shape("minha")]) } }), store = target.ctx.localStorage;
+  Object.defineProperty(target.ctx, "localStorage", { value: new Proxy(store, { get: (t, k) => (k === "setItem" ? (key, v) => { if ([SHAPES, SIMULATIONS].includes(key)) throw new Error("QuotaExceededError"); t.setItem(key, v); } : t[k]) }) });
+  const items = await target.ctx.restoreBackupPayload(again(payload));
+  assert.equal(items.filter((i) => /NÃO restaurada/.test(i)).length, 2, items.join("; "));
+  assert.deepEqual(JSON.parse(target.dump().local[SHAPES]).map((s) => s.id), ["minha"]);
+});
+
+/* ---- modelos próprios do SPICE ---- */
+const MODELS = "paperdash-spice-modelos";
+// O gerenciador de verdade, sobre os dados de um app
+function manager(raw, hour = 0) {
+  let text = raw, now = Date.parse("2026-12-01T00:00:00.000Z") + hour * 3600000;
+  const ctx = { console, localStorage: { getItem: () => text, setItem: (k, v) => { text = v; } }, Date: class extends Date { constructor(...a) { super(...(a.length ? a : [now += 1000])); } static now() { return now += 1000; } } };
+  ctx.window = ctx;
+  for (const file of ["spice-utils.js", "esquematico/spice-symbols.js", "modelos/spice-digital-models.js", "modelos/spice-models-explorer.js"]) vm.runInNewContext(readFileSync(new URL(`../../js/modulos/spice/${file}`, import.meta.url), "utf8"), ctx);
+  ctx.SpiceModelsExplorer.loadTree();
+  return { ex: ctx.SpiceModelsExplorer, symbols: ctx.SpiceSymbols, raw: () => text, items: () => [...ctx.SpiceModelsExplorer.loadTree().items] };
+}
+const named = (items, name, type = "model_code") => items.filter((i) => i.type === type && i.name === name);
+const digital = manager(null).items().find((i) => i.lib && i.type === "model_code").name;
+function myModels(hour) {
+  const m = manager(null, hour), folder = m.ex.createFolder("fld_code_analogico", "Meus");
+  m.ex.createModelCode(folder.id, { name: "MEU_AMP", code: ".subckt MEU_AMP IN OUT\nR1 IN OUT 2k\n.ends MEU_AMP\n" });
+  m.ex.createModelDesign("fld_des_analogico", { name: "MEU_AMP" });
+  m.ex.updateModelCode("mdl_resistor", { code: "* mudei\n.model RESISTOR R()\n" });
+  m.ex.updateModelDesign(named(m.items(), digital, "model_design")[0].id, { shapes: [{ kind: "rect", x: 0, y: 0, w: 9, h: 9 }] });
+  return m;
+}
+const modelsBackup = async () => {
+  const source = openLibrary({ [MODELS]: myModels().raw() }), { payload, extras } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
+  assert.ok(extras.join(", ").includes("modelos do SPICE"));
+  assert.deepEqual(source.warnings, []);
+  return again(payload);
+};
+const duplicated = (items) => { const seen = new Set(); return items.filter((i) => i.type !== "folder").filter((i) => { const k = i.type + i.name.toLowerCase(), had = seen.has(k); seen.add(k); return had; }).map((i) => i.name); };
+
+test("modelos próprios vão e voltam, sem os de fábrica, num app em que o SPICE nunca abriu", async () => {
+  const payload = await modelsBackup(), sent = payload.spice_models.items;
+  assert.deepEqual(sent.filter((i) => i.type !== "folder").map((i) => i.name).sort(), ["MEU_AMP", "MEU_AMP", "RESISTOR", digital].sort());
+  assert.ok(JSON.stringify(sent).length < 6000 && !sent.some((i) => i.svgBody));
+  const target = openApp(), message = await target.ctx.restoreBackupPayload(again(payload));
+  assert.ok(message.includes("3 modelo(s) próprio(s) do SPICE restaurado(s)"), message.join("; "));
+  assert.deepEqual(target.warnings, []);
+  const before = plain(target.dump());
+  await target.ctx.restoreBackupPayload(again(payload));
+  assert.deepEqual(plain(target.dump()), before, "de novo por cima, nada se repete");
+  // Ao abrir, o gerenciador põe os de fábrica em volta
+  const opened = manager(target.dump().local[MODELS]), items = opened.items(), fresh = manager(null).items();
+  assert.equal(items.length, fresh.length + 3, "a pasta e o MEU_AMP a mais");
+  assert.deepEqual(duplicated(items), []);
+  assert.match(items.find((i) => i.id === "mdl_resistor").code, /mudei/);
+  assert.equal(named(items, digital, "model_design")[0].shapes.length, 1);
+  assert.ok(named(items, digital)[0].code, "o código de fábrica do par continua");
+  assert.equal(items.find((i) => i.id === named(items, "MEU_AMP")[0].parentId).name, "Meus");
+  assert.ok(!JSON.parse(opened.raw()).partial);
+  // O circuito acha o modelo e o desenho pelo nome
+  assert.equal(opened.ex.resolveModelBindings(items).byCodeId.get(named(items, "MEU_AMP")[0].id).status, "linked");
+  opened.ex.syncSymbols();
+  assert.ok(opened.symbols.listCustomSymbols().some((s) => s.label === "MEU_AMP" && s.svgBody));
+});
+
+test("restaurar modelos junta com os que já existem", async () => {
+  const payload = await modelsBackup();
+  // Aberto depois, com um modelo de lá, outro MEU_AMP mais novo e o resistor de fábrica
+  const later = manager(null, 48);
+  later.ex.createModelCode(null, { name: "DE_LA", code: ".model DE_LA D()" });
+  later.ex.createModelCode(null, { name: "meu_amp", code: "* mais novo" });
+  const target = openApp({ local: { [MODELS]: later.raw() } });
+  await target.ctx.restoreBackupPayload(again(payload));
+  const items = manager(target.dump().local[MODELS], 72).items();
+  assert.equal(named(items, "DE_LA").length, 1);
+  assert.equal(named(items, "meu_amp")[0].code, "* mais novo");
+  assert.match(items.find((i) => i.id === "mdl_resistor").code, /mudei/, "o de fábrica de lá não vale como mais novo");
+  assert.deepEqual(duplicated(items), []);
+  // Um mais antigo, com outro id, é atualizado no lugar
+  const older = manager(null, -48), rec = older.ex.createModelCode(null, { name: "MEU_AMP", code: "* antigo" });
+  const other = openApp({ local: { [MODELS]: older.raw() } });
+  await other.ctx.restoreBackupPayload(again(payload));
+  const updated = named(manager(other.dump().local[MODELS]).items(), "MEU_AMP");
+  assert.deepEqual(updated.map((i) => [i.id, /2k/.test(i.code)]), [[rec.id, true]]);
+});
+
+test("modelos que só estão no banco também contam, e os de fábrica sozinhos não", async () => {
+  const row = (raw) => ({ spice_models: [{ model_id: "__spice_models_tree_v1__", content: raw }] });
+  const source = openApp({ stores: row(myModels().raw()) }), { payload } = await source.ctx.buildPaperBackupPayload(null, { allowNoPaper: true });
+  assert.ok(payload.spice_models.items.some((i) => i.name === "MEU_AMP"));
+  const fresh = openApp({ local: { [MODELS]: manager(null).raw() } });
+  assert.deepEqual([...(await fresh.ctx.buildPaperBackupPayload(null, { allowNoPaper: true })).extras], []);
+  const target = openApp({ stores: row(manager(null).raw()) });
+  await target.ctx.restoreBackupPayload(again(payload));
+  const { local, stores } = target.dump();
+  assert.equal(stores.spice_models[0].content, local[MODELS], "o banco e o localStorage ficam iguais");
+  assert.ok(!JSON.parse(local[MODELS]).partial);
 });
 
 test.after(() => { if (record) writeFileSync(FILE, JSON.stringify(expected, null, 1) + "\n"); });

@@ -107,10 +107,42 @@ const BoardIndex = {
 };
 window.BoardIndex = BoardIndex;
 
-ProjectContent.register("lousa", {
-  keys: ["board", "board_files"],
+// "Minhas Formas" e os subfluxos salvos valem para todos os projetos: vão em todo backup e, na volta, se juntam aos que já existem
+const BOARD_LIBRARY = {
+  custom_shapes: { key: "paperdash-lousa-formas", one: "forma própria", many: "formas próprias" },
+  saved_subflows: { key: "paperdash-lousa-subfluxos", one: "subfluxo", many: "subfluxos" }
+};
 
-  async collect({ paper, boardId }, payload) {
+function restoreBoardLibrary(payload) {
+  const done = [], failed = [];
+  for (const [name, { key, one, many }] of Object.entries(BOARD_LIBRARY)) {
+    const stamp = item => String(item.updatedAt || item.createdAt || item.savedAt || "");
+    const items = new Map(readStoredList(key).map(item => [item?.id, item]));
+    let count = 0;
+    for (const item of Array.isArray(payload[name]) ? payload[name] : []) {
+      if (!/^[\w-]+$/.test(item?.id) || (items.has(item.id) && stamp(items.get(item.id)) >= stamp(item))) continue;
+      items.set(item.id, item);
+      count++;
+    }
+    if (!count) continue;
+    try {
+      localStorage.setItem(key, JSON.stringify([...items.values()]));
+      done.push(`${count} ${count === 1 ? one : many}`);
+    } catch (err) {
+      console.warn(`Aviso ao restaurar ${many}:`, err);
+      failed.push(many);
+    }
+  }
+  return [
+    ...(done.length ? [`Coleção da Lousa restaurada: ${done.join(" e ")}`] : []),
+    ...(failed.length ? [`Coleção da Lousa NÃO restaurada (${failed.join(" e ")}): falta espaço no navegador`] : [])
+  ];
+}
+
+ProjectContent.register("lousa", {
+  keys: ["board", "board_files", ...Object.keys(BOARD_LIBRARY)],
+
+  async collect({ paper, boardId, library }, payload) {
     let record = typeof BoardEditor !== "undefined" && BoardEditor.board?.board_id === boardId
       ? BoardEditor.board
       : (APP.boardMemory[boardId] || null);
@@ -153,10 +185,22 @@ ProjectContent.register("lousa", {
       else if (cachedUrl) assets.push({ asset_id: id, data_url: cachedUrl, mime: "image/png", created_at: new Date().toISOString() });
     }
     if (assets.length) payload.board_assets = assets;
-    return files?.files.length > 1 ? "lousas" : hasContent || files ? "lousa" : null;
+    const names = files?.files.length > 1 ? ["lousas"] : hasContent || files ? ["lousa"] : [];
+    for (const [name, { key, many }] of library ? Object.entries(BOARD_LIBRARY) : []) {
+      const items = readStoredList(key);
+      if (!items.length) continue;
+      payload[name] = items;
+      names.push(many);
+    }
+    return names.join(", ");
   },
 
-  async restore(payload, { paper, boardId }) {
+  async restore(payload, ctx) {
+    const message = await this.restoreBoards(payload, ctx);
+    return [...(message ? [message] : []), ...restoreBoardLibrary(payload)];
+  },
+
+  async restoreBoards(payload, { paper, boardId }) {
     for (const asset of Array.isArray(payload.board_assets) ? payload.board_assets : []) {
       if (!asset?.asset_id || !asset?.data_url) continue;
       ImageStore.cache.set(asset.asset_id, asset.data_url);

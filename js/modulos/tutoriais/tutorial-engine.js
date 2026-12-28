@@ -68,7 +68,7 @@
   // Cópia do documento como ele está ao começar a gravar: é sobre ela que quem assistir verá o tutorial
   async function keepSnapshot() {
     try {
-      const result = await window.buildPaperBackupPayload?.(null, { allowNoPaper: true });
+      const result = await window.buildPaperBackupPayload?.(null, { allowNoPaper: true, library: false });
       await files("readwrite", (store) => (result ? store.put(result.payload, "own") : store.delete("own")));
     } catch (error) { console.error(error); }
   }
@@ -1293,7 +1293,7 @@
     try {
       if (imported()) snapshot = await files("readonly", (store) => store.get("copy"));
       else if (authoring()) snapshot = (await fileData()).copy;
-      if (!imported() && !snapshot) snapshot = (await window.buildPaperBackupPayload?.(null, { allowNoPaper: true }))?.payload || null;
+      if (!imported() && !snapshot) snapshot = (await window.buildPaperBackupPayload?.(null, { allowNoPaper: true, library: false }))?.payload || null;
     } catch (error) {
       console.error(error);
       return toast("Não consegui copiar o documento atual; nada foi exportado.", "error");
