@@ -7,6 +7,8 @@ O guia do projeto é [agentes/Guia_do_Projeto.md](agentes/Guia_do_Projeto.md). E
 3. **Para achar um arquivo**, procure na parte 10. Não precisa ler o catálogo inteiro.
 4. **Antes de terminar**, siga a parte 8. Mudou a estrutura? Atualize o guia na mesma tarefa.
 
+**Vai criar ou executar um plano?** Siga [agentes/Criar_um_Plano.md](agentes/Criar_um_Plano.md). Pediram um plano: escreva o plano e não mexa no código até ser aprovado.
+
 ## O essencial
 
 - App em JavaScript puro, sem build nem npm. Funciona sem internet: nada de CDN.

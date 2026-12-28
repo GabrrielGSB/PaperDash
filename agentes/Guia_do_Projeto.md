@@ -13,6 +13,7 @@
 | Acrescentar algo | Parte 6, para achar a receita certa, e depois a receita na parte 7 |
 | Achar onde algo está | Parte 10, o catálogo de arquivos |
 | Terminar uma mudança | Parte 8 (conferir) e parte 9 (versão e commit) |
+| Escrever ou executar um plano | [Criar_um_Plano.md](Criar_um_Plano.md) |
 
 ---
 
@@ -49,7 +50,7 @@ PaperDash/
 ├── sw.js                   service worker: guarda os arquivos para o uso sem internet
 ├── manifest.webmanifest    nome, cores e ícones do app instalado
 ├── AGENTS.md, CLAUDE.md    mandam os agentes de IA lerem este guia
-├── agentes/                instruções para agentes de IA (este guia)
+├── agentes/                instruções para agentes de IA: este guia e como criar um plano
 ├── css/                    estilos, com a mesma divisão do js/
 ├── js/
 │   ├── module-manifest.js  GERADO: todos os arquivos, abas e dados de cada módulo
@@ -1393,6 +1394,7 @@ Não edite arquivos de `vendor/`. Exceção: `vendor/avr8js/cpu/instruction-tabl
 
 | Pasta | O que tem |
 |---|---|
+| `agentes/Criar_um_Plano.md` | Como escrever, executar e encerrar um plano, com o modelo |
 | `Skill/paperDashSkill.md` | As regras para uma IA gerar o JSON de um documento |
 | `Skill/tutorial.md` | Pedidos prontos para usar com essas regras |
 | `tutoriais/` | Os tutoriais e o `index.json`, que o servidor local refaz |
