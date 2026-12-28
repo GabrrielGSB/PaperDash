@@ -19,15 +19,6 @@
     </svg>`;
   }
 
-  function docSvg() {
-    return `<svg class="latex-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-      <path d="M10 4h24l14 14v38a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round"/>
-      <path d="M34 4v10a4 4 0 0 0 4 4h10" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
-      <rect x="10" y="29" width="36" height="17" rx="4" fill="#4f46e5"/>
-      <text x="28" y="41.5" text-anchor="middle" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.5" font-weight="800">DOC</text>
-    </svg>`;
-  }
-
   const navButton = (id, title, path) => `<button type="button" class="latex-studio-ex-action-btn" id="${id}" title="${title}" aria-label="${title}">
     <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg></button>`;
 
@@ -37,7 +28,6 @@
     rootName: "Biblioteca",
     fileWords: ["documento", "documentos"],
     folderSvg,
-    docSvg,
     open: false,
     cwd: "",
     selected: null,
@@ -152,7 +142,7 @@
       return {
         id: p.paper_id,
         name: this.title(p),
-        icon: docSvg(),
+        icon: FileIcons.svg("paper", "latex-studio-ex-icon-svg"),
         extra: APP.currentPaper?.paper_id === p.paper_id ? " is-open" : "",
         tip: [this.title(p), (p.meta?.authors || []).join(", "), p.meta?.year].filter(Boolean).join(" · ")
       };

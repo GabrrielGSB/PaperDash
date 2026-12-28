@@ -6,10 +6,6 @@
   const folderArt = `<svg class="md-studio-ex-icon-svg" viewBox="0 0 64 52" aria-hidden="true">
     <path d="M4 10a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v26a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#65a30d"/>
     <path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#84cc16"/></svg>`;
-  const modelArt = `<svg class="md-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-    <path d="M28 6 52 19 28 32 4 19z" fill="#c7d2fe"/><path d="M4 19 28 32v26L4 45z" fill="#6366f1"/><path d="M52 19 28 32v26l24-13z" fill="#4338ca"/></svg>`;
-
-  const imageArt = `<svg class="md-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true"><rect x="4" y="10" width="48" height="44" rx="6" fill="#0ea5e9"/><circle cx="19" cy="24" r="6" fill="#fef08a"/><path d="M8 50 24 34l10 10 7-7 11 13z" fill="#e0f2fe"/></svg>`;
   const readJSON = (key, fallback) => {
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
   };
@@ -103,7 +99,7 @@
         const key = `${it.kind}:${it.id}`;
         const isOpen = it.kind === "model" && it.id === studio.model?.model_id;
         return `<div class="md-studio-ex-tile${this.selected === key ? " is-selected" : ""}${isOpen ? " is-open" : ""}" data-key="${key}" draggable="${this.renaming !== key}" title="${esc(it.name)}">
-          <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : it.kind === "image" ? this.imageThumb(it.id) : modelArt}</div>
+          <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : it.kind === "image" ? this.imageThumb(it.id) : FileIcons.svg("model3d")}</div>
           ${this.renaming === key
             ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(it.name)}" aria-label="Novo nome">`
             : `<div class="md-studio-ex-label">${esc(it.name)}</div>`}
@@ -129,7 +125,7 @@
       const url = studio.cachedImage(id);
       if (url) return `<img class="m3d-fx-thumb${studio.isPlaced(id) ? " placed" : ""}" src="${url}" alt="" draggable="false">`;
       studio.imageUrl(id).then((found) => { if (found) this.render(); });
-      return imageArt;
+      return FileIcons.svg("image");
     },
 
     // Marca a seleção sem redesenhar, para o duplo clique cair no mesmo elemento

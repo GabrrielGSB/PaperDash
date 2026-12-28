@@ -62,6 +62,26 @@ test("parseLatexProject expande \\input, numera seções e resolve \\cite e \\re
   assert.ok(res.html.includes("Meu Artigo"));
 });
 
+test("texto em volta de um título na mesma linha não se perde", () => {
+  const content = [
+    "\\begin{document}",
+    "\\section{A}\\label{sec:a} Depois da seção.",
+    "\\paragraph{Nota} Texto do parágrafo.",
+    "Antes \\subsection{Meio} e fim.",
+    "Use \\verb|\\section{X}| no código e \\textbf{\\section{Z}}.",
+    "\\begin{verbatim}",
+    "abc \\section{Y} def",
+    "\\end{verbatim}",
+    "\\end{document}"
+  ].join("\n");
+  const res = Latex.parseLatexProject({ entrypoint: "main.tex", files: [{ path: "main.tex", kind: "tex", content }] });
+  assert.deepEqual(res.toc.map(t => [t.num, t.title, t.line]), [["1", "A", 2], ["•", "Nota", 3], ["1.1", "Meio", 4]]);
+  assert.equal(res.labels["sec:a"], "1");
+  for (const text of ["Depois da seção.", "Texto do parágrafo.", "Antes ", "e fim."]) assert.ok(res.html.includes(text), text);
+  assert.ok(res.html.includes("abc \\section{Y} def"), "código fica como foi escrito");
+  assert.ok(!res.html.includes("\\label"));
+});
+
 test("parseLatexProject detecta \\input ausente sem quebrar", () => {
   const project = {
     id: "proj_missing",

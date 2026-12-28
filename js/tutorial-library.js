@@ -45,13 +45,6 @@
     },
   };
 
-  const tutorialSvg = () => `<svg class="latex-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-      <path d="M10 4h24l14 14v38a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round"/>
-      <path d="M34 4v10a4 4 0 0 0 4 4h10" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
-      <rect x="9" y="29" width="38" height="17" rx="4" fill="#4f46e5"/>
-      <text x="28" y="40.5" text-anchor="middle" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.6" font-weight="800">TUTORIAL</text>
-    </svg>`;
-
   const report = (error) => showToast(error.message, "error");
 
   const TutorialLibrary = Object.assign(Object.create(base), {
@@ -113,7 +106,7 @@
     },
 
     title(file) { return nameOf(file.path); },
-    fileTile(file) { return { id: file.path, name: nameOf(file.path), icon: tutorialSvg(), extra: "", tip: nameOf(file.path) }; },
+    fileTile(file) { return { id: file.path, name: nameOf(file.path), icon: FileIcons.svg("tutorial", "latex-studio-ex-icon-svg"), extra: "", tip: nameOf(file.path) }; },
     emptyText() { return `${this.cwd ? "Pasta vazia." : "Nenhum tutorial ainda."} Botão direito para criar.`; },
 
     listEntries(cwd) {

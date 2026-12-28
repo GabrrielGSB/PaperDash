@@ -7,13 +7,9 @@
   const folderShape = (back, front, extra = "") => `<svg class="md-studio-ex-icon-svg" viewBox="0 0 64 52" aria-hidden="true">
     <path d="M4 10a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v26a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="${back}"/>
     <path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="${front}"/>${extra}</svg>`;
-  const page = (inner) => `<svg class="md-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-    <path d="M10 3h24l14 14v40a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5z" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/><path d="M34 3v10a4 4 0 0 0 4 4h10" fill="#cbd5e1"/>${inner}</svg>`;
   const ART = {
     folder: folderShape("#65a30d", "#84cc16"),
-    list: folderShape("#b91c1c", "#ef4444", '<path d="M27 21l13 8-13 8z" fill="#fff"/>'),
-    audio: page('<g fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 47V29l15-3v18"/><circle cx="17" cy="47" r="4" fill="#4f46e5"/><circle cx="32" cy="44" r="4" fill="#4f46e5"/></g>'),
-    video: page('<rect x="10" y="27" width="33" height="23" rx="6" fill="#ef4444"/><path d="M23 32.500l10 6-10 6z" fill="#fff"/>')
+    list: folderShape("#b91c1c", "#ef4444", '<path d="M27 21l13 8-13 8z" fill="#fff"/>')
   };
   const readJSON = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } };
   const byName = (a, b) => a.name.localeCompare(b.name, "pt-BR", { numeric: true });
@@ -46,6 +42,12 @@
     folderOf(track, index) { const id = index.where[track.track_id]; return index.folders.some((f) => f.id === id) ? id : null; },
     kindOf: (t) => (t.kind === "yt-playlist" ? "list" : t.kind === "yt-video" ? "video" : "audio"),
     track: (id) => MusicPlayer.tracks.find((t) => t.track_id === id),
+    thumbUrl(it) {
+      if (it.kind !== "video" && it.kind !== "item") return "";
+      const raw = it.kind === "item" ? it.id : this.track(it.id)?.videoId;
+      const id = String(raw || "").replace(/[^a-zA-Z0-9_-]/g, "");
+      return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : "";
+    },
     openList() { return this.folderId?.startsWith(LIST) ? this.track(this.folderId.slice(LIST.length)) : null; },
     // Onde entram as coisas novas: numa playlist, na pasta em que ela está
     target() { const list = this.openList(); return list ? this.folderOf(list, this.index()) : this.folderId; },
@@ -148,8 +150,10 @@
       const grid = this.el.querySelector(".md-studio-ex-grid"), scroll = grid.scrollTop;
       grid.innerHTML = items.length ? items.map((it) => {
         const key = `${it.kind}:${it.id}`;
+        const thumb = this.thumbUrl(it);
+        const iconHtml = ART[it.kind] || FileIcons.svg(it.kind === "item" ? "video" : it.kind);
         return `<div class="md-studio-ex-tile${this.selected === key ? " is-selected" : ""}${playing(it) ? " is-open" : ""}" data-key="${esc(key)}" draggable="${it.kind !== "item" && this.renaming !== key}" title="${esc(it.name)}">
-          <div class="md-studio-ex-icon">${ART[it.kind === "item" ? "video" : it.kind]}</div>
+          <div class="md-studio-ex-icon${thumb ? " has-thumb" : ""}">${iconHtml}${thumb ? `<img class="music-fx-thumb" src="${thumb}" alt="" draggable="false" loading="lazy" onerror="this.remove()">` : ""}</div>
           ${this.renaming === key
             ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(it.name)}" maxlength="200" aria-label="Novo nome">`
             : `<div class="md-studio-ex-label">${esc(short(it.name))}</div>`}

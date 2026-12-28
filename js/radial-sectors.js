@@ -133,6 +133,16 @@
     if (hit) fire(hit, ["mouseenter", "pointerenter"], e);
   }, true);
 
+  // Do setor para o botão do centro, para outro ícone ou para fora do menu, o anel não recebe mais o mouse e o
+  // setor ficava aceso. No pointerover, porque o destaque do botão novo (pointerenter) tem de vir depois
+  document.addEventListener("pointerover", (e) => {
+    if (!current || e.target.closest?.(".pdf-radial-ring")) return;
+    const next = e.target.closest?.(ITEMS) || null;
+    if (next === current) return;
+    fire(current, ["pointerleave"], e);
+    current = next;
+  }, true);
+
   // Na prévia do editor não há código de destaque: o setor sob o mouse acende
   document.addEventListener("pointermove", (e) => {
     const menu = document.getElementById("board-radial-editor-ring");

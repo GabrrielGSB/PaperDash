@@ -304,16 +304,6 @@ console.log(saudacao("Pesquisador"));
     </svg>`;
   }
 
-  function explorerDocSvg() {
-    return `<svg class="md-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-      <path d="M10 4h24l14 14v38a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round"/>
-      <path d="M34 4v10a4 4 0 0 0 4 4h10" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M14 24h20M14 51h28" stroke="#cbd5e1" stroke-width="2.4" stroke-linecap="round"/>
-      <rect x="10" y="29" width="36" height="17" rx="4" fill="#4f46e5"/>
-      <text x="28" y="41.5" text-anchor="middle" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" font-weight="800" letter-spacing="0.6">MD</text>
-    </svg>`;
-  }
-
   const MarkdownStudio = {
     state: loadState(),
     configMenuOpen: false,
@@ -1411,7 +1401,7 @@ console.log(saudacao("Pesquisador"));
         data-kind="${kind}" data-id="${esc(item.id)}" role="button" tabindex="-1"
         aria-label="${esc((kind === "folder" ? "Pasta " : "Documento ") + label)}"
         ${isRen ? "" : 'draggable="true"'} title="${esc(hint)}">
-        <div class="md-studio-ex-icon">${kind === "folder" ? explorerFolderSvg() : explorerDocSvg()}</div>
+        <div class="md-studio-ex-icon">${kind === "folder" ? explorerFolderSvg() : FileIcons.svg("markdown")}</div>
         ${isRen
           ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(baseName)}" aria-label="Renomear ${esc(label)}" />`
           : `<div class="md-studio-ex-label">${esc(label)}</div>`}

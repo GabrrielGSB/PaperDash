@@ -236,7 +236,7 @@ button.primary.arrow:disabled{opacity:.4;pointer-events:none}
 <section class="screen" id="done">
   <div class="frost">
   <h1><span style="--d:0s">Tudo</span> <span style="--d:.18s">pronto!</span></h1>
-  <p class="notice">Essas são as ferramentas que irão carregar inicialmente.</p>
+  <p class="notice">Só essas ferramentas serão baixadas. As outras você ativa depois, nas Configurações gerais.</p>
   <div class="bar" id="bar"></div>
   <div class="foot"><button class="ghost arrow" data-go="pick" aria-label="Voltar" title="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button class="primary arrow" id="open-app" aria-label="Abrir o PaperDash" title="Abrir o PaperDash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
   </div>
@@ -526,11 +526,16 @@ function go(id) {
 
 // a seta da direita leva para o PaperDash de verdade
 // guarda a escolha (mesma chave das Configurações do app) e não mostra esta tela de novo
-$("#open-app").addEventListener("click", () => {
+$("#open-app").addEventListener("click", async () => {
   try {
     const hidden = MODULES.filter((m) => !chosen.has(m.id)).map((m) => m.id);
     localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(hidden));
     localStorage.setItem("paperdash-welcome-done", "1");
+  } catch (_) { }
+  try {
+    // O instalador (sw.js) não lê o localStorage: a escolha vai num cache, que ele apaga ao terminar. Só os marcados são baixados
+    if (!(await caches.has("paperdash-modules-managed")))
+      await (await caches.open("paperdash-welcome-choice")).put("./welcome-choice", new Response(JSON.stringify([...chosen])));
   } catch (_) { }
   location.replace("./index.html");
 });

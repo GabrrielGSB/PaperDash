@@ -1,10 +1,12 @@
 importScripts("./js/module-manifest.js");
 const MANIFEST = self.PAPERDASH_MODULE_MANIFEST;
 // Cache do núcleo (suba o número a cada mudança) e um cache por módulo baixável, só de quem foi baixado
-const CACHE_NAME = "paperdash-pwa-v873";
+const CACHE_NAME = "paperdash-pwa-v874";
 const MODULE_PREFIX = "paperdash-module-";
 // Existe depois que o app passou a separar os módulos: sem ele, nada é tratado como "não baixado"
 const MARKER = "paperdash-modules-managed";
+// Ferramentas marcadas nas boas-vindas (boas-vindas.html); apagado na ativação, com os outros caches antigos
+const CHOICE_CACHE = "paperdash-welcome-choice";
 // Cache separado e opt-in do motor ngspice WASM: sobrevive às atualizações do app
 // e NUNCA entra no precache. Só é gravado quando o usuário baixa o motor.
 const SPICE_WASM_CACHE = "paperdash-spice-wasm-v1";
@@ -42,8 +44,11 @@ self.addEventListener("install", (event) => {
     const firstInstall = !keys.includes(MARKER) && !keys.some((k) => k.startsWith("paperdash-pwa-") && k !== CACHE_NAME);
     const cache = await caches.open(CACHE_NAME);
     await Promise.all(PRECACHE_ASSETS.map((asset) => cache.add(fresh(asset))));
-    // Instalação nova: os módulos leves já vêm; os pesados o usuário escolhe
-    if (firstInstall) for (const module of MANIFEST.modules.filter((m) => m.light)) await fillModule(module);
+    // Instalação nova: só vêm os módulos marcados nas boas-vindas. Quem não passou por elas (abriu um link) recebe os leves
+    if (firstInstall) {
+      const choice = keys.includes(CHOICE_CACHE) && await (await caches.open(CHOICE_CACHE)).match("./welcome-choice").then((r) => r?.json()).catch(() => null);
+      for (const module of MANIFEST.modules.filter((m) => (choice ? choice.includes(m.id) : m.light))) await fillModule(module);
+    }
     // Não há atualização por módulo: os baixados são atualizados junto com o app
     for (const module of MANIFEST.modules.filter((m) => moduleCacheOf(keys, m.id))) await fillModule(module, true);
     await self.skipWaiting();

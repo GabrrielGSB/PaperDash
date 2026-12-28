@@ -464,11 +464,16 @@ const ModuleState = {
   async refresh() {
     if (!("caches" in window) || !this.manifest) return;
     const keys = await caches.keys();
+    // Antes de a instalação terminar, vale a escolha das boas-vindas: o que não foi marcado não está baixado
+    let choice = null;
+    if (!keys.includes("paperdash-modules-managed")) {
+      if (keys.includes("paperdash-welcome-choice")) choice = await (await caches.open("paperdash-welcome-choice")).match("./welcome-choice").then((r) => r?.json()).catch(() => null);
+      if (!choice) return this.removed.clear();
+    }
     this.removed.clear();
-    if (!keys.includes("paperdash-modules-managed")) return;
     for (const module of this.manifest.modules) {
       const own = keys.filter((k) => k.startsWith(`paperdash-module-${module.id}-v`));
-      if (!own.length) this.removed.add(module.id);
+      if (!own.length && !choice?.includes(module.id)) this.removed.add(module.id);
     }
   },
   canOpen(id) { return !this.removed.has(id) || !!this.loaded[id]?.(); }
@@ -1105,7 +1110,7 @@ function getBoardMarkedInstance() {
 
   _boardMarkedInstance = new window.marked.Marked({
     gfm: true,
-    breaks: true,
+    breaks: false,
     renderer
   });
   return _boardMarkedInstance;
@@ -5567,6 +5572,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    // Primeira visita: os módulos acabaram de ser separados; já marca os que não estão baixados
+    navigator.serviceWorker.addEventListener("controllerchange", () => ModuleState.refresh().then(renderNavigation).catch(console.warn));
     navigator.serviceWorker.register("./sw.js").catch((swErr) => {
       console.warn("Aviso ao registrar Service Worker:", swErr);
     });

@@ -138,6 +138,11 @@
             for await (const [name, h] of d.entries()) {
               if (h.kind === "directory" || /\.(json|pdf)$/i.test(name)) this.entries.push({ name, folder: h.kind === "directory" });
             }
+            // De que módulo é cada JSON, para o ícone
+            await Promise.all(this.entries.filter(e => !e.folder && /\.json$/i.test(e.name)).map(async (e) => {
+              const kind = await d.getFileHandle(e.name).then(h => h.getFile()).then(f => root.DiskFolders.kindOf(f, joined(this.cwd, e.name))).catch(() => null);
+              e.kind = kind === "documento" ? "backup" : kind || "json";
+            }));
             this.entries.sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { numeric: true }));
           }
         } catch (_) {
@@ -223,13 +228,12 @@
 
     /* ---------- o que o gerenciador faz aqui: arquivos de verdade, no disco ---------- */
     listEntries(cwd) {
-      const list = (folder) => this.entries.filter(e => e.folder === folder).map(e => ({ id: joined(cwd, e.name), name: e.name }));
+      const list = (folder) => this.entries.filter(e => e.folder === folder).map(e => ({ id: joined(cwd, e.name), name: e.name, kind: e.kind }));
       return { folders: list(true), files: list(false) };
     },
 
     fileTile(file) {
-      const pdf = /\.pdf$/i.test(file.name);
-      const icon = pdf ? this.docSvg().replace("#4f46e5", "#dc2626").replace(">DOC<", ">PDF<") : this.docSvg().replace(">DOC<", ">JSON<");
+      const icon = FileIcons.svg(FileIcons.typeOf(file.name, file.kind), "latex-studio-ex-icon-svg");
       return { id: file.id, name: file.name, icon, extra: "", tip: file.name };
     },
 

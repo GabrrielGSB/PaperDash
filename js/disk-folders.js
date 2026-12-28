@@ -10,9 +10,6 @@
   const folderArt = `<svg class="md-studio-ex-icon-svg" viewBox="0 0 64 52" aria-hidden="true">
     <path d="M4 10a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v26a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#65a30d"/>
     <path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#84cc16"/></svg>`;
-  const fileArt = (color, label) => `<svg class="md-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-    <path d="M10 3h24l14 14v40a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5z" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/><path d="M34 3v10a4 4 0 0 0 4 4h10" fill="#cbd5e1"/>
-    <rect x="5" y="33" width="43" height="17" fill="${color}"/><text x="26.500" y="45.500" text-anchor="middle" font-size="11.500" font-weight="800" font-family="system-ui, sans-serif" fill="#fff">${label}</text></svg>`;
 
   const esc = (s) => escapeHtml(String(s));
   const parts = (p) => p.split("/").filter(Boolean);
@@ -38,7 +35,7 @@
      current(): o que está aberto; all(): tudo o que está guardado → [{ path, name, data }]; open(file): traz para o módulo */
   const MODULES = {
     board: {
-      one: "lousa", many: "lousas", json: true, art: fileArt("#2a5a45", "LOUSA"),
+      one: "lousa", many: "lousas", json: true,
       item: async (f, path) => ({ path, name: `${safeName(f.name)}.json`, data: JSON.stringify(await BoardEditor.boardFilePayload(f.id), null, 2) }),
       current() { return this.item(BoardIndex.read().files.find(f => f.id === BoardEditor.getBoardId()), []); },
       all() { const index = BoardIndex.read(); return Promise.all(index.files.map(f => this.item(f, chain(index.folders, f.folderId)))); },
@@ -48,7 +45,7 @@
       }
     },
     markdown: {
-      one: "documento", many: "documentos", exts: [".md", ".markdown"], art: fileArt("#475569", "MD"),
+      one: "documento", many: "documentos", exts: [".md", ".markdown"],
       item: (d, path) => ({ path, name: `${safeName(MarkdownStudio.stripMdExt(d.title))}.md`, data: d.content || "" }),
       current() { MarkdownStudio.saveNow(); return this.item(MarkdownStudio.getActiveDoc(), []); },
       all() {
@@ -58,7 +55,7 @@
       open: (file) => MarkdownStudio.handleImportFiles([file])
     },
     latex: {
-      one: "arquivo", many: "arquivos do projeto", exts: [".tex", ".bib", ".sty", ".cls", ".png", ".jpg", ".jpeg"], art: fileArt("#7c3aed", "TEX"),
+      one: "arquivo", many: "arquivos do projeto", exts: [".tex", ".bib", ".sty", ".cls", ".png", ".jpg", ".jpeg"],
       async item(f, path) {
         const data = f.kind === "image" ? await (await fetch(f.content)).blob() : f.content || "";
         return { path, name: safeName(baseOf(f.path)), data };
@@ -81,7 +78,7 @@
       }
     },
     spice: {
-      one: "circuito", many: "simulações", json: true, art: fileArt("#d97706", "SPICE"),
+      one: "circuito", many: "simulações", json: true,
       item: (c, path) => ({ path, name: `${safeName(c.title)}.json`, data: JSON.stringify({ ...SpiceJsonIO.exportCircuitJson(c), stepSweep: c.stepSweep || null }, null, 2) }),
       current() { return this.item(SpiceStudio.currentCircuitForFile(), []); },
       all() {
@@ -94,7 +91,7 @@
       }
     },
     model3d: {
-      one: "modelo", many: "modelos", json: true, art: fileArt("#4f46e5", "3D"),
+      one: "modelo", many: "modelos", json: true,
       item: async (m, path) => ({ path, name: `${safeName(m.name)}.json`, data: JSON.stringify(await Model3DStudio.modelFilePayload(m)) }),
       current() { return this.item(Model3DStudio.model, []); },
       async all() {
@@ -106,7 +103,7 @@
     },
     // Só os áudios: links e playlists do YouTube não são arquivos
     music: {
-      one: "áudio", many: "áudios", exts: [".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac"], art: fileArt("#4f46e5", "SOM"),
+      one: "áudio", many: "áudios", exts: [".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac"],
       async item(t, path) {
         const record = await DB.getAudioTrack(t.track_id);
         if (!record?.blob) throw new Error(`O áudio "${t.name}" não está guardado neste navegador.`);
@@ -124,7 +121,7 @@
       open: (file) => MusicPlayer.addFiles([file], MusicFiles.target())
     },
     graficos: {
-      title: "Gráficos", one: "gráfico", many: "gráficos", json: true, art: fileArt("#0891b2", "GRÁF"),
+      title: "Gráficos", one: "gráfico", many: "gráficos", json: true,
       item: (g) => ({ path: [], name: `${safeName(g.name)}.json`, data: JSON.stringify(g, null, 2) }),
       async current() { return this.item(await GraficosStudio.currentGraphFile()); },
       async all() { return (await GraficosStudio.allGraphFiles()).map(this.item); },
@@ -266,6 +263,8 @@
   const closeMenu = () => menu.classList.remove("open");
 
   const DiskFolders = {
+    kindOf: jsonKind,
+
     busy: false,
 
     // `shell` é o gerenciador do próprio módulo; as abas alternam entre ele e a pasta do computador
@@ -392,7 +391,7 @@
         ? `<div class="md-studio-ex-empty">${v.state === "locked" ? "O navegador precisa da sua permissão para abrir esta pasta." : "Não foi possível ler a pasta. Ela pode ter sido movida ou excluída."}
             <button type="button" class="disk-allow" data-act="${v.state === "locked" ? "allow" : "refresh"}">${v.state === "locked" ? "Permitir acesso" : "Tentar de novo"}</button></div>`
         : v.items.map((it) => `<div class="md-studio-ex-tile${v.selected === key(it) ? " is-selected" : ""}" data-key="${esc(key(it))}" draggable="${v.renaming !== key(it)}" title="${esc(it.name)}">
-            <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : M.art}</div>
+            <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : FileIcons.svg(FileIcons.typeOf(it.name, v.id))}</div>
             ${v.renaming === key(it)
               ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(it.kind === "file" ? it.name.slice(0, it.name.length - extOf(it.name).length) : it.name)}" aria-label="Novo nome">`
               : `<div class="md-studio-ex-label">${esc(it.name)}</div>`}

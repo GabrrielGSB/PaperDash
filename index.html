@@ -1292,33 +1292,34 @@
 
   <!-- ==================== MODAL: DETALHES DO CARTÃO (QUADRO KANBAN) ==================== -->
   <div id="kanban-card-modal" onclick="if(event.target===this) closeModal('kanban-card-modal')"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
-      <div
-        class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="radial-ed-win kanban-card-win w-full max-w-3xl max-h-[90vh]">
+      <div class="kanban-card-win-head px-5 py-4 flex items-start justify-between gap-3 shrink-0">
         <div class="min-w-0 space-y-1">
           <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Cartão do Quadro</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">Edite título, etiquetas, checklist, descrição
             (Markdown + LaTeX) e vínculo com o artigo.</p>
         </div>
-        <button onclick="closeModal('kanban-card-modal')" aria-label="Fechar cartão"
-          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <button type="button" onclick="closeModal('kanban-card-modal')" title="Fechar cartão" aria-label="Fechar cartão"
+          class="radial-ed-close-btn">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
       </div>
 
-      <div class="p-5 overflow-y-auto space-y-4 flex-1">
+      <div class="kanban-card-win-body p-5 overflow-y-auto space-y-4 flex-1">
         <div class="space-y-1.5">
           <label for="kanban-card-title-input"
             class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Título</label>
-          <input id="kanban-card-title-input" type="text" data-typing-rise="1"
-            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div class="flex-1 min-w-0">
+              <input id="kanban-card-title-input" type="text" data-typing-rise="1"
+                class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+            <div id="kanban-card-meta-row" class="kb-card-meta-row shrink-0"></div>
+          </div>
         </div>
-
-        <div id="kanban-card-meta-row" class="kb-card-meta-row"></div>
 
         <div id="kanban-card-cover-field" class="space-y-1.5">
           <span class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Capa do
@@ -1326,14 +1327,13 @@
           <div id="kanban-card-cover-picker" class="kanban-cover-picker"></div>
         </div>
 
-        <div
-          class="space-y-2 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+        <div class="kanban-card-section space-y-2 p-3.5 rounded-2xl">
           <div class="kanban-labels-head">
             <span
               class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Etiquetas</span>
             <button id="kanban-new-label-toggle" type="button" onclick="KanbanBoard.toggleNewLabelComposer()"
               aria-expanded="false" aria-controls="kanban-new-label-wrap" title="Nova etiqueta"
-              aria-label="Nova etiqueta" class="kanban-new-label-toggle">
+              aria-label="Nova etiqueta" class="nav-icon-3d header-action-3d kb-win-icon-btn kanban-new-label-toggle">
               <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
               </svg>
@@ -1354,7 +1354,7 @@
                   </svg>
                 </button>
                 <button type="button" onclick="KanbanBoard.createBoardLabel()"
-                  class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">Criar</button>
+                  class="nav-icon-3d header-action-3d kb-win-btn is-sm">Criar</button>
               </div>
             </div>
           </div>
@@ -1368,7 +1368,7 @@
             <select id="kanban-card-ref-select" onchange="KanbanBoard.syncPaperRefGoBtn()"
               class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500"></select>
             <button id="kanban-card-ref-go-btn" type="button" onclick="KanbanBoard.jumpFromModalRef()"
-              class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-brand-50 hover:bg-brand-100 dark:bg-indigo-950/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0 transition">
+              class="hidden nav-icon-3d header-action-3d kb-win-btn is-sm shrink-0">
               Abrir item →
             </button>
           </div>
@@ -1381,15 +1381,34 @@
                 class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Descrição</label>
               <button id="kanban-card-desc-collapse-btn" type="button" onclick="KanbanBoard.toggleCardDescCollapse()"
                 aria-expanded="true" title="Recolher descrição"
-                class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                class="nav-icon-3d header-action-3d kb-win-icon-btn is-xs">
                 <svg id="kanban-card-desc-collapse-icon" class="w-3.5 h-3.5 transition-transform duration-150"
                   fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                 </svg>
               </button>
             </div>
-            <span id="kanban-card-desc-hint" class="text-[11px] text-slate-400 dark:text-slate-500">Clique 3× para
-              editar</span>
+            <div class="flex items-center gap-2">
+              <span id="kanban-card-desc-hint" class="text-[11px] text-slate-400 dark:text-slate-500">Clique 3× para
+                editar</span>
+              <input type="file" id="kanban-card-desc-md-input" accept=".md,.markdown,text/markdown"
+                class="hidden" onchange="KanbanBoard.onCardDescMdFileChange(this)" />
+              <button id="kanban-card-desc-md-btn" type="button" onclick="KanbanBoard.triggerImportDescMd()"
+                title="Importar arquivo .md para a descrição" aria-label="Importar arquivo .md para a descrição"
+                class="nav-icon-3d header-action-3d kanban-desc-import-btn">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1H4z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 15V4m0 0l-4 4m4-4l4 4" />
+                </svg>
+              </button>
+              <button id="kanban-card-desc-fs-btn" type="button" onclick="KanbanBoard.openDescFullscreen()"
+                title="Tela cheia da descrição" aria-label="Tela cheia da descrição"
+                class="nav-icon-3d header-action-3d kanban-desc-import-btn">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                </svg>
+              </button>
+            </div>
           </div>
           <div id="kanban-card-desc-body">
             <div id="kanban-card-desc-preview" onclick="KanbanBoard.onCardDescPreviewClick(event)"
@@ -1406,7 +1425,7 @@
           </div>
         </div>
 
-        <div class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div class="space-y-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/40">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Checklist</span>
             <span id="kanban-card-chk-text"
@@ -1422,30 +1441,121 @@
               placeholder="Adicionar item à checklist... (Enter)"
               class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
             <button type="button" onclick="KanbanBoard.addChecklistItem()"
-              class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0">Adicionar</button>
+              class="nav-icon-3d header-action-3d kb-win-btn is-sm shrink-0">Adicionar</button>
           </div>
         </div>
       </div>
 
-      <div
-        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div class="kanban-card-win-foot px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2">
           <button type="button" onclick="KanbanBoard.promptDeleteEditingCard()"
-            class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+            class="nav-icon-3d header-action-3d kb-win-btn is-danger">
             Excluir
           </button>
           <button type="button" onclick="KanbanBoard.duplicateEditingCard()"
-            class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+            class="nav-icon-3d header-action-3d kb-win-btn">
             Duplicar
           </button>
         </div>
         <div class="flex items-center gap-2 ml-auto">
           <button type="button" onclick="closeModal('kanban-card-modal')"
-            class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+            class="nav-icon-3d header-action-3d kb-win-btn">Cancelar</button>
           <button type="button" onclick="KanbanBoard.saveCardModal()"
-            class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar
+            class="nav-icon-3d header-action-3d kb-win-btn" data-active="true">Salvar
             cartão</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DESCRIÇÃO EM TELA CHEIA (MARKDOWN / LATEX NO QUADRO) ==================== -->
+  <div id="kanban-desc-fullscreen-overlay" style="z-index: 70;"
+    class="hidden fixed inset-0 kanban-desc-fs-win flex flex-col">
+    <div
+      class="kanban-desc-fs-head px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="kanban-desc-fs-title" class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">Descrição do Cartão</span>
+        <span class="text-[11px] font-mono text-slate-400 hidden sm:inline">MD • $LaTeX$</span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div role="group" aria-label="Modo de visualização" class="inline-flex items-center gap-1">
+          <button id="kanban-desc-fs-mode-raw" type="button" onclick="KanbanBoard.setDescFsMode('raw')"
+            title="Apenas texto bruto" aria-label="Apenas texto bruto" aria-pressed="false" data-active="false"
+            class="nav-icon-3d header-action-3d kb-win-btn is-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3M16 9l3 3-3 3M14 5l-4 14" />
+            </svg>
+            <span class="hidden sm:inline">Bruto</span>
+          </button>
+          <button id="kanban-desc-fs-mode-split" type="button" onclick="KanbanBoard.setDescFsMode('split')"
+            title="Split View (Markdown ao vivo)" aria-label="Split View (Markdown ao vivo)" aria-pressed="true" data-active="true"
+            class="nav-icon-3d header-action-3d kb-win-btn is-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path stroke-linecap="round" d="M12 4v16" />
+            </svg>
+            <span class="hidden sm:inline">Split View</span>
+          </button>
+          <button id="kanban-desc-fs-mode-preview" type="button" onclick="KanbanBoard.setDescFsMode('preview')"
+            title="Apenas Markdown renderizado" aria-label="Apenas Markdown renderizado" aria-pressed="false" data-active="false"
+            class="nav-icon-3d header-action-3d kb-win-btn is-sm">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span class="hidden sm:inline">Markdown</span>
+          </button>
+        </div>
+        <button id="kanban-desc-fs-orient-btn" type="button" onclick="KanbanBoard.toggleDescFsOrientation()"
+          title="Alternar Split View (Lado a lado / Cima e baixo)" aria-label="Alternar orientação do Split View"
+          class="hidden nav-icon-3d header-action-3d kb-win-icon-btn">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path stroke-linecap="round" d="M3 12h18" />
+          </svg>
+        </button>
+        <button id="kanban-desc-fs-scroll-sync-btn" type="button" onclick="KanbanBoard.toggleDescFsScrollSync()"
+          title="Sincronizar rolagem no Split View" aria-label="Sincronizar rolagem no Split View" aria-pressed="false" data-active="false"
+          class="hidden nav-icon-3d header-action-3d kb-win-icon-btn">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+        </button>
+        <button type="button" onclick="KanbanBoard.closeDescFullscreen()" title="Sair da tela cheia (Esc)"
+          aria-label="Sair da tela cheia"
+          class="nav-icon-3d header-action-3d kb-win-icon-btn">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4H4M15 9V4h5M9 15v5H4M15 15v5h5" />
+          </svg>
+        </button>
+        <button type="button" onclick="KanbanBoard.closeDescFullscreen()"
+          class="nav-icon-3d header-action-3d kb-win-btn is-sm" data-active="true">Concluir</button>
+      </div>
+    </div>
+    <div id="kanban-desc-fs-grid" class="flex-1 min-h-0 p-3 sm:p-4 flex flex-row overflow-hidden">
+      <div id="kanban-desc-fs-editor-pane" class="min-w-0 min-h-0 flex flex-col flex-1">
+        <textarea id="kanban-desc-fs-textarea" data-typing-rise="1" data-typing-syntax="1" data-typing-md="1"
+          onkeydown="KanbanBoard.onDescFullscreenKeyDown(event)" oninput="KanbanBoard.onDescFullscreenInput(this.value)"
+          placeholder="Escreva em Markdown (.md) ou LaTeX ($...$ / $$...$$)"
+          class="w-full flex-1 min-h-0 resize-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3.5 text-sm leading-relaxed text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+      </div>
+      <div id="kanban-desc-fs-resizer" data-kanban-split-resizer="fullscreen" style="touch-action: none;"
+        title="Arraste para redimensionar (duplo clique para 50/50)"
+        class="hidden board-split-resizer shrink-0 items-center justify-center relative z-20 select-none">
+        <button id="kanban-desc-fs-flip-btn" type="button" onpointerdown="event.stopPropagation();"
+          onclick="event.stopPropagation(); KanbanBoard.toggleDescFsOrientation();"
+          title="Alternar Split View (Lado a lado / Cima e baixo)" aria-label="Alternar orientação do Split View"
+          class="p-1.5 rounded-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-400 shadow-md transition relative z-30">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+          </svg>
+        </button>
+      </div>
+      <div id="kanban-desc-fs-preview-wrap"
+        class="hidden relative flex-1 min-w-0 min-h-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 board-split-deep p-4 overflow-y-auto">
+        <div id="kanban-desc-fs-preview"
+          class="board-node-content board-md text-sm leading-relaxed text-slate-800 dark:text-slate-100"></div>
       </div>
     </div>
   </div>
@@ -1816,6 +1926,7 @@
   <script defer src="./js/tutorial-colors.js"></script>
   <script defer src="./js/tutorial-data.js"></script>
   <script defer src="./js/module-manifest.js"></script>
+  <script defer src="./js/file-icons.js"></script>
   <script defer src="./js/app.js"></script>
   <script defer src="./js/header-help.js"></script>
   <script defer src="./js/library-explorer.js"></script>

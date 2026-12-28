@@ -574,7 +574,7 @@
     }
     running = null;
     if (document.querySelector(`.storage-missing[data-module="${id}"]`) && APP.activeTab === id) {
-      if (ok) renderActiveModule(); else renderMissing(document.getElementById("main-content"), id, false);
+      if (ok) renderActiveModule(); else renderMissing(document.getElementById("main-content"), id);
     }
     await refresh();
   }
@@ -719,13 +719,13 @@
     refresh();
   }
 
-  // Aba de um módulo que não está baixado: com internet, baixa e abre
-  function renderMissing(main, id, auto = true) {
-    const module = moduleOf(id);
+  // Aba de um módulo que não está baixado: mostra o peso e espera o pedido para baixar
+  function renderMissing(main, id) {
+    const module = moduleOf(id), files = assetsOf(module);
     main.innerHTML = `<div class="storage-missing storage-card" data-module="${id}">
       <span class="storage-icon big" style="--c:${COLORS[id]}">${iconOf(id)}</span><h2>${esc(nameOf(id))}</h2>
       <p>Este módulo não está baixado neste aparelho.</p>
-      <p class="storage-note">Download de ~${size(declared(assetsOf(module)))}. <span data-data></span></p>
+      <p class="storage-note">Vai ocupar <b>~${size(declared(files))}</b> em <b>${files.length} ${files.length === 1 ? "arquivo" : "arquivos"}</b>. <span data-data></span></p>
       ${navigator.onLine ? "" : '<p class="storage-note">Conecte-se à internet para baixar este módulo uma vez. Depois ele funciona offline.</p>'}
       <div data-progress></div>
       <div><button type="button" class="storage-btn" data-back>Voltar</button><button type="button" class="storage-btn primary" data-get>Baixar e abrir</button></div></div>`;
@@ -739,7 +739,6 @@
     });
     main.querySelector("[data-get]").addEventListener("click", () => download(id));
     paintMissing();
-    if (auto && !running && navigator.onLine) download(id);
   }
 
   function paintMissing() {

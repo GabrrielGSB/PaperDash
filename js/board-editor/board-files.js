@@ -6,10 +6,6 @@
   const folderArt = `<svg class="md-studio-ex-icon-svg" viewBox="0 0 64 52" aria-hidden="true">
     <path d="M4 10a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v26a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#65a30d"/>
     <path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#84cc16"/></svg>`;
-  const boardArt = `<svg class="md-studio-ex-icon-svg" viewBox="0 0 64 56" aria-hidden="true">
-    <rect x="3" y="6" width="58" height="42" rx="4" fill="#8a5c32"/><rect x="7" y="10" width="50" height="34" rx="2" fill="#2a5a45"/>
-    <g fill="none" stroke="#f1f5f9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="13" y="17" width="13" height="10" rx="2"/><path d="M27 22h9M33 19l3 3-3 3"/><circle cx="45" cy="22" r="6"/><path d="M14 36c5-5 8 4 13 0s8 3 12 0"/></g>
-    <rect x="40" y="44" width="11" height="4" rx="1.5" fill="#f8fafc"/></svg>`;
   const readJSON = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } };
   const byName = (a, b) => a.name.localeCompare(b.name, "pt-BR", { numeric: true });
 
@@ -239,7 +235,7 @@
       grid.innerHTML = items.length ? items.map((it) => {
         const key = `${it.kind}:${it.id}`;
         return `<div class="md-studio-ex-tile${this.selected === key ? " is-selected" : ""}${it.kind === "board" && it.id === index.current ? " is-open" : ""}" data-key="${esc(key)}" draggable="${this.renaming !== key}" title="${esc(it.name)}">
-          <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : boardArt}</div>
+          <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : FileIcons.svg("board")}</div>
           ${this.renaming === key
             ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(it.name)}" aria-label="Novo nome">`
             : `<div class="md-studio-ex-label">${esc(it.name)}</div>`}

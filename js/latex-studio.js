@@ -589,6 +589,29 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
     return html;
   }
 
+  // Título de seção no meio da linha também vale no LaTeX: cada um passa a ter a própria linha, com os
+  // \label que o seguem, e o texto em volta continua no documento. Código (verbatim e \verb) não conta
+  const HEADING = /\\(?:section|subsection|subsubsection|paragraph)\*?\s*(?:\[[^\]]*\])?\s*\{(?:[^{}]|\{[^{}]*\})*\}(?:\s*\\label\s*\{[^}]+\})*/g;
+  function splitHeadings(lines) {
+    let code = null; // ambiente de código aberto
+    return lines.flatMap((ln) => {
+      if (!code) code = /\\begin\s*\{(verbatim|lstlisting)\}/.exec(ln.text)?.[1] || null;
+      if (code) {
+        if (new RegExp(`\\\\end\\s*\\{${code}\\}`).test(ln.text)) code = null;
+        return ln;
+      }
+      const text = ln.text.replace(/\\verb([^a-zA-Z\s])[\s\S]*?\1/g, (verb) => " ".repeat(verb.length));
+      const cuts = [0];
+      for (const m of text.matchAll(HEADING)) {
+        const before = text.slice(0, m.index).replace(/\\[\\{}]/g, "");
+        const inside = before.split("{").length !== before.split("}").length; // argumento de outro comando
+        if (!inside && text[m.index - 1] !== "\\") cuts.push(m.index, m.index + m[0].length);
+      }
+      if (cuts.length === 1) return ln;
+      return cuts.map((at, k) => ({ ...ln, text: ln.text.slice(at, cuts[k + 1]) })).filter((part) => part.text.trim());
+    });
+  }
+
   function parseLatexProject(project) {
     const files = Array.isArray(project?.files) ? project.files : [];
     const byPath = new Map();
@@ -661,9 +684,9 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
     const preambleText = beginDocIdx >= 0
       ? expandedLines.slice(0, beginDocIdx).map(l => l.text).join("\n")
       : "";
-    const bodyLines = beginDocIdx >= 0
+    const bodyLines = splitHeadings(beginDocIdx >= 0
       ? expandedLines.slice(beginDocIdx + 1, endDocIdx >= 0 ? endDocIdx : expandedLines.length)
-      : expandedLines;
+      : expandedLines);
 
     const macros = extractMacros(preambleText);
     const getMeta = (cmd) => {
@@ -1074,20 +1097,6 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
       <path d="M4 10a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v26a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#65a30d"/>
       <path d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v25a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6z" fill="#84cc16"/>
       <rect x="4" y="17" width="56" height="4" rx="2" fill="#a3e635" fill-opacity="0.55"/>
-    </svg>`;
-  }
-
-  function exFileSvg(kind) {
-    const badge = kind === "bib" ? { txt: "BIB", col: "#d97706" }
-      : kind === "image" ? { txt: "IMG", col: "#059669" }
-      : kind === "cls" ? { txt: "CLS", col: "#7c3aed" }
-      : kind === "sty" ? { txt: "STY", col: "#0284c7" }
-      : { txt: "TeX", col: "#4f46e5" };
-    return `<svg class="latex-studio-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-      <path d="M10 4h24l14 14v38a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round"/>
-      <path d="M34 4v10a4 4 0 0 0 4 4h10" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
-      <rect x="10" y="29" width="36" height="17" rx="4" fill="${badge.col}"/>
-      <text x="28" y="41.5" text-anchor="middle" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.5" font-weight="800">${badge.txt}</text>
     </svg>`;
   }
 
@@ -2339,7 +2348,7 @@ Conforme mostrado na Equação~\\eqref{eq:tf}, a frequência de corte ocorre em 
           const isMain = normalizePath(fi.path) === normalizePath(proj.entrypoint);
           return `<div class="latex-studio-ex-tile${isSel ? " is-selected" : ""}${isOpen ? " is-open" : ""}" data-kind="file" data-id="${escHtml(fi.id)}" ${isRen ? "" : 'draggable="true"'} title="${escHtml(fi.path)}">
             ${isMain ? `<span class="main-star" title="Arquivo principal">★</span>` : ""}
-            <div class="latex-studio-ex-icon">${fi.kind === "image" ? `<img class="latex-studio-ex-thumb" src="${escHtml(fi.content)}" alt="" draggable="false" />` : exFileSvg(fi.kind)}</div>
+            <div class="latex-studio-ex-icon">${fi.kind === "image" ? `<img class="latex-studio-ex-thumb" src="${escHtml(fi.content)}" alt="" draggable="false" />` : FileIcons.svg(FileIcons.typeOf(fi.path, "tex"), "latex-studio-ex-icon-svg")}</div>
             ${isRen
               ? `<input type="text" class="latex-studio-ex-rename-inp" value="${escHtml(baseOf(fi.path))}" />`
               : `<div class="latex-studio-ex-label">${escHtml(baseOf(fi.path))}</div>`}

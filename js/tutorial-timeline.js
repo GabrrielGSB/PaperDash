@@ -1698,8 +1698,8 @@
       .pdt-dock button:disabled{opacity:.4;cursor:default;transform:none;filter:none}
       .pdt-dock button.rec,.dark .pdt-dock button.rec{background:#e11d48;color:#fff;box-shadow:0 0 10px rgba(225,29,72,.7)}
       .pdt-dock .pdt-close{position:absolute;top:0;right:0;z-index:9;width:52px;height:52px;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px 8px 0 0;border:0;border-radius:0 0 0 100%;box-shadow:none;color:#64748b;opacity:.75;
-        background:radial-gradient(circle 52px at 100% 0,rgba(100,116,139,.35),rgba(100,116,139,.15) 55%,rgba(100,116,139,0) 100%);transition:opacity .2s ease,color .2s ease}
-      .pdt-dock .pdt-close:hover,.dark .pdt-dock .pdt-close:hover{opacity:1;color:#fff;transform:none;background:radial-gradient(circle 52px at 100% 0,rgb(225,29,72),rgba(225,29,72,.75) 55%,rgba(225,29,72,0) 100%);filter:drop-shadow(0 0 8px rgba(225,29,72,.7))}
+        background:radial-gradient(circle 43px at 100% 0,rgba(100,116,139,.35),rgba(100,116,139,.15) 55%,rgba(100,116,139,0) 100%);transition:opacity .2s ease,color .2s ease}
+      .pdt-dock .pdt-close:hover,.dark .pdt-dock .pdt-close:hover{opacity:1;color:#fff;transform:none;background:radial-gradient(circle 43px at 100% 0,rgb(225,29,72),rgba(225,29,72,.75) 55%,rgba(225,29,72,0) 100%);filter:drop-shadow(0 0 6px rgba(225,29,72,.6))}
       .pdt-bar{display:flex;align-items:center;gap:8px;min-height:50px;box-sizing:border-box;padding:9px 56px 9px 16px;flex-wrap:wrap;cursor:move;touch-action:none}
       .pdt-move{color:var(--soft);font-size:15px}
       .pdt-sep{width:1px;height:20px;background:var(--line)}
