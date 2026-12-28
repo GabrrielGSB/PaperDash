@@ -968,6 +968,12 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `kanban-render.js` | Desenha a barra, as listas e os cartões |
 | `kanban-toolbar.js` | Busca, filtros, configurações e cartões criados das seções |
 | `kanban-lists.js` | Criar, renomear, mover, limpar e excluir listas |
+| `kanban-list-filters.js` | Os filtros de cada lista, por etiqueta e prioridade |
+| `kanban-list-groups.js` | Selecionar, agrupar e recolher listas |
+| `kanban-list-family.js` | Lista pai e filhas: soltar uma lista sobre outra e a pilha |
+| `kanban-list-mini.js` | A lista minimizada |
+| `kanban-archive.js` | Arquivar listas, e o painel para restaurar |
+| `kanban-list-radial.js` | O menu circular das listas, com o nome e as cores do grupo |
 | `kanban-cards.js` | Criar, renomear, agrupar e excluir cartões |
 | `kanban-drag.js` | Eventos e arrastar |
 | `cartao/card-modal.js` | A janela do cartão: prazo, prioridade, lista de verificação |
@@ -1355,6 +1361,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `js/dependencias.test.mjs` | Nenhum módulo usa outro sem declarar |
 | `storage/test_manifest.py` | O manifesto está em dia |
 | `storage/sobras.test.mjs` | Só é apagado o que é sobra |
+| `quadro/grupos-de-listas.test.mjs` | Listas, grupos, filtros e o JSON do Quadro |
 | `board/animation.test.mjs` | Animações da Lousa |
 | `board/collab.test.mjs` | Duas pessoas na mesma Lousa |
 | `latex/parser-and-zip.test.mjs` | Leitura do LaTeX e o `.zip` |

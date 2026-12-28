@@ -3,12 +3,13 @@ Object.assign(KanbanBoard, {
   /* -------------------- CARTÕES: CRIAR INLINE -------------------- */
   openAddCard(listId) {
     this.addingCardListId = listId;
+    this.kanban.lists.filter(l => l.id === listId).forEach(l => this.setListMinimized(l, false));
     this.addingListOpen = false;
-    this.openListMenuId = null;
     this.renderBoardColumns();
     requestAnimationFrame(() => {
       const ta = document.getElementById(`kanban-new-card-title-${listId}`);
       if (ta) {
+        if (this._newCardDraft?.listId === listId) ta.value = this._newCardDraft.text;
         if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(ta.parentElement || document.getElementById("kanban-board-scroll"));
         if (typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(ta, true);
         ta.focus();
@@ -54,8 +55,10 @@ Object.assign(KanbanBoard, {
       updatedAt: now
     });
     this.addingCardListId = keepOpen ? listId : null;
+    this._newCardDraft = null;
     this.scheduleSave();
     this.renderBoardColumns();
+    this.warnIfListFilterHides(this.kanban.cards[this.kanban.cards.length - 1].id);
     if (keepOpen) {
       requestAnimationFrame(() => {
         const ta = document.getElementById(`kanban-new-card-title-${listId}`);
@@ -70,7 +73,25 @@ Object.assign(KanbanBoard, {
 
   cancelAddCard() {
     this.addingCardListId = null;
+    this._newCardDraft = null;
     this.renderBoardColumns();
+  },
+
+  // Um clique fora fecha a caixa de novo cartão. O que estava escrito volta ao abri-la de novo na mesma lista
+  closeAddCardOnOutsideClick(e) {
+    const listId = this.addingCardListId;
+    if (!listId) return;
+    const find = () => document.getElementById(`kanban-new-card-title-${listId}`);
+    const ta = find();
+    // Selecionar o texto e soltar o mouse do lado de fora não conta
+    if (ta?.closest(".kanban-column-footer").contains(e.target) || this._pressInNewCard) return;
+    const text = ta?.value || "";
+    this._newCardDraft = text.trim() ? { listId, text } : null;
+    this.addingCardListId = null;
+    // Só depois do clique, para o botão ou cartão clicado ainda responder; ele mesmo pode já ter redesenhado
+    setTimeout(() => {
+      if (!this.addingCardListId && find()) this.renderBoardColumns();
+    }, 0);
   },
 
   // Um clique abre o cartão; dois cliques editam só o título, no próprio cartão

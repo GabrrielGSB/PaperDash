@@ -3,11 +3,6 @@ Object.assign(KanbanBoard, {
   /* -------------------- FILTROS E AÇÕES DA BARRA -------------------- */
   closeWorkspacePopovers() {
     let changed = false;
-    if (this.openListMenuId) {
-      this.openListMenuId = null;
-      this.renderBoardColumns();
-      changed = true;
-    }
     if (this.openFilterMenu) {
       this.openFilterMenu = null;
       this.syncFilterMenusUI();

@@ -2,6 +2,7 @@
 #pdf-context-menu,
 #board-context-menu,
 #m3d-context-menu,
+#kanban-list-radial,
 .spice-radial-menu {
   width: 224px;
   height: 224px;
@@ -17,6 +18,7 @@
 #pdf-context-menu[data-open="false"],
 #board-context-menu[data-open="false"],
 #m3d-context-menu[data-open="false"],
+#kanban-list-radial[data-open="false"],
 .spice-radial-menu[data-open="false"] {
   pointer-events: none;
 }
@@ -24,6 +26,7 @@
 #pdf-context-menu[data-open="true"],
 #board-context-menu[data-open="true"],
 #m3d-context-menu[data-open="true"],
+#kanban-list-radial[data-open="true"],
 .spice-radial-menu[data-open="true"] {
   opacity: 1;
   transform: scale(1);

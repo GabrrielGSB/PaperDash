@@ -18,9 +18,12 @@ const KanbanBoard = {
   effect3d: true,
   settingsOpen: false,
   addingCardListId: null,
+  _newCardDraft: null, // { listId, text }: o que estava escrito quando um clique fora fechou a caixa
   addingListOpen: false,
   editingListTitleId: null,
-  openListMenuId: null,
+  selectedListIds: new Set(),
+  listFilters: {}, // id da lista → { label, priority }
+  groupColors: null, // as cores da roda dos grupos de listas; nulo enquanto forem as padrões
 
   editingCardId: null,
   isEditingCardDesc: false,
@@ -66,6 +69,7 @@ const KanbanBoard = {
           this.compactMode = !!parsed.compactMode;
           this.showPaperRef = parsed.showPaperRef !== undefined ? !!parsed.showPaperRef : true;
           this.effect3d = parsed.effect3d !== undefined ? !!parsed.effect3d : true;
+          this.groupColors = Array.isArray(parsed.groupColors) ? parsed.groupColors.filter(c => this.isHexColor(c)) : null;
         }
       }
     } catch (_) {
@@ -78,7 +82,8 @@ const KanbanBoard = {
       localStorage.setItem(KANBAN_PREFS_KEY, JSON.stringify({
         compactMode: !!this.compactMode,
         showPaperRef: !!this.showPaperRef,
-        effect3d: !!this.effect3d
+        effect3d: !!this.effect3d,
+        ...(this.groupColors ? { groupColors: this.groupColors } : {})
       }));
     } catch (_) {
       // ignora erro de armazenamento
@@ -170,12 +175,9 @@ const KanbanBoard = {
         { id: "lbl_revisar", name: "Revisar", color: "amber" },
         { id: "lbl_concluido", name: "Concluído", color: "emerald" }
       ],
-      lists: [
-        { id: "lst_todo", title: "A Fazer", collapsed: false },
-        { id: "lst_doing", title: "Estudando", collapsed: false },
-        { id: "lst_review", title: "Revisar", collapsed: false },
-        { id: "lst_done", title: "Concluído", collapsed: false }
-      ],
+      lists: [],
+      listGroups: [],
+      archived: [],
       cards: []
     };
   },
@@ -227,14 +229,16 @@ const KanbanBoard = {
       }
     });
 
-    return {
+    return this.tidyListGroups({
       kanban_id: kanbanId,
       updated_at: rec.updated_at || new Date().toISOString(),
       coverPalette,
       labels: Array.isArray(rec.labels) ? rec.labels : def.labels,
       lists: Array.isArray(rec.lists) && rec.lists.length ? rec.lists : def.lists,
+      listGroups: rec.listGroups,
+      archived: this.cleanArchive(rec.archived),
       cards
-    };
+    });
   },
 
   async loadForCurrentContext() {
@@ -250,12 +254,16 @@ const KanbanBoard = {
     this.kanban = this.normalizeRecord(rec, kanbanId);
     APP.kanbanMemory[kanbanId] = this.kanban;
     this.addingCardListId = null;
+    this._newCardDraft = null;
     this.addingListOpen = false;
     this.editingListTitleId = null;
-    this.openListMenuId = null;
+    this.selectedListIds = new Set();
+    this.listFilters = {};
+    this.closeListFilterMenu();
     if (APP.activeTab === "quadro") {
       this.renderWorkspace();
     }
+    window.KanbanFiles?.render();
   },
 
   scheduleSave() {
@@ -286,7 +294,7 @@ const KanbanBoard = {
     const topCards = this.kanban.cards
       .filter(c => c.listId === listId && !c.parentId)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-    if (!includeFiltered || !this.hasActiveFilter()) return topCards;
+    if (!includeFiltered || !(this.hasActiveFilter() || this.hasListFilter(listId))) return topCards;
     return topCards.filter(c => {
       if (this.matchesFilters(c)) return true;
       return this.getGroupChildren(c.id).some(ch => this.matchesFilters(ch));
@@ -294,6 +302,7 @@ const KanbanBoard = {
   },
 
   matchesFilters(card) {
+    if (!this.matchesListFilter(card)) return false;
     const q = (this.searchQuery || "").trim().toLowerCase();
     if (q) {
       const labelNames = (card.labelIds || [])
@@ -374,6 +383,14 @@ const KanbanBoard = {
   },
 
   /* -------------------- RENDERIZAÇÃO DO WORKSPACE -------------------- */
+  tagSvg() {
+    return `<svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" fill-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" d="M9.6 5.6A2 2 0 0 0 8.2 5H3a1 1 0 0 0-1 1v5.2a2 2 0 0 0 .6 1.4l5.7 5.7a2.4 2.4 0 0 0 3.4 0l3.6-3.6a2.4 2.4 0 0 0 0-3.4z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="m15 5 6.3 6.3a2.4 2.4 0 0 1 0 3.4L17 19" />
+      <circle cx="6.6" cy="9.4" r="1.4" fill="currentColor" stroke="none" />
+    </svg>`;
+  },
+
   flagSvg(cls = "") {
     return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
       <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v18M5 4h11l-2.5 4.5L16 13H5" />

@@ -25,11 +25,7 @@ Object.assign(KanbanBoard, {
           title="Filtrar por etiqueta" aria-label="Filtrar por etiqueta"
           class="kanban-filter-btn${activeLabel ? ` is-active ${activeLabelStyle.cls}` : ""}"
           ${activeLabel && activeLabelStyle.style ? `style="${activeLabelStyle.style}"` : ""}>
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="currentColor" fill-opacity="0.24" stroke-linecap="round" stroke-linejoin="round" d="M9.6 5.6A2 2 0 0 0 8.2 5H3a1 1 0 0 0-1 1v5.2a2 2 0 0 0 .6 1.4l5.7 5.7a2.4 2.4 0 0 0 3.4 0l3.6-3.6a2.4 2.4 0 0 0 0-3.4z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="m15 5 6.3 6.3a2.4 2.4 0 0 1 0 3.4L17 19" />
-            <circle cx="6.6" cy="9.4" r="1.4" fill="currentColor" stroke="none" />
-          </svg>
+          ${this.tagSvg()}
           <span class="kanban-filter-value"><span>${activeLabel ? escapeHtml(activeLabel.name) : ""}</span></span>
         </button>
         <div class="kanban-filter-menu" role="menu">
@@ -138,6 +134,7 @@ Object.assign(KanbanBoard, {
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
+            ${this.buildArchiveButtonHTML()}
             <button type="button" onclick="KanbanBoard.openNewListComposer()"
               title="Nova lista" aria-label="Nova lista"
               class="kanban-new-list-icon-btn inline-flex items-center justify-center rounded-xl bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
@@ -218,21 +215,28 @@ Object.assign(KanbanBoard, {
     const lists = this.kanban.lists || [];
     const filtering = this.hasActiveFilter();
 
-    const colsHtml = lists.map((list, idx) => {
+    const columns = lists.map((list) => {
+      const listFiltering = filtering || this.hasListFilter(list.id);
       const cards = this.getListCards(list.id, true);
       const totalInList = this.kanban.cards.filter(c => c.listId === list.id).length;
-      const visibleCount = filtering
+      const visibleCount = listFiltering
         ? cards.reduce((acc, c) => {
             const ch = this.getGroupChildren(c.id).filter(k => this.matchesFilters(k));
             return acc + (this.matchesFilters(c) ? 1 : 0) + ch.length;
           }, 0)
         : totalInList;
       const isEditingTitle = this.editingListTitleId === list.id;
-      const isMenuOpen = this.openListMenuId === list.id;
       const isAddingCard = this.addingCardListId === list.id;
+      const group = this.listGroupById(list.groupId);
+      // A busca abre a lista minimizada que tem resultados, sem mudar o que está guardado
+      const minimized = !!list.minimized && !(filtering && cards.length);
+      const family = group?.parentId ? (group.parentId === list.id ? " is-parent-list" : " is-child-list") : "";
+      const attrs = `class="kanban-column${group ? " is-grouped" : ""}${family}${minimized ? " is-minimized" : ""}${this.selectedListIds.has(list.id) ? " is-selected" : ""}"
+          data-kanban-list-id="${escapeHtml(list.id)}"${group ? ` style="--kb-set:${group.color}"` : ""}`;
+      if (minimized) return this.buildMiniListHTML(list, attrs, totalInList);
 
       return `
-        <section class="kanban-column" data-kanban-list-id="${escapeHtml(list.id)}">
+        <section ${attrs}>
           <div class="kanban-column-header">
             <div class="kanban-list-drag-handle" title="Arrastar para reordenar lista">
               <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -240,6 +244,9 @@ Object.assign(KanbanBoard, {
               </svg>
             </div>
 
+            ${group?.parentId === list.id ? `
+              <svg class="kanban-parent-mark" fill="currentColor" viewBox="0 0 24 24" role="img" aria-label="Lista pai"><title>Lista pai</title><path d="M4 18h16v2H4zM4 16L3 6l5.5 4L12 4l3.5 6L21 6l-1 10H4z"/></svg>
+            ` : ""}
             ${isEditingTitle ? `
               <input id="kanban-list-title-input-${escapeHtml(list.id)}" type="text"
                 value="${escapeHtml(list.title)}"
@@ -247,52 +254,21 @@ Object.assign(KanbanBoard, {
                 onblur="KanbanBoard.commitListTitle('${escapeHtml(list.id)}', this.value)"
                 class="flex-1 min-w-0 px-2 py-1 rounded-lg border border-brand-500 bg-white dark:bg-slate-950 text-xs sm:text-sm font-bold text-slate-900 dark:text-white outline-none" />
             ` : `
-              <button type="button" onclick="KanbanBoard.beginEditListTitle('${escapeHtml(list.id)}')"
-                title="Clique para renomear"
-                class="flex-1 min-w-0 text-left text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate hover:text-brand-600 dark:hover:text-brand-400 transition">
+              <button type="button" onclick="KanbanBoard.onListTitleClick(event, '${escapeHtml(list.id)}')"
+                title="Clique para selecionar, duas vezes para renomear"
+                class="kanban-list-title flex-1 min-w-0 text-left text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate hover:text-brand-600 dark:hover:text-brand-400 transition">
                 ${escapeHtml(list.title)}
               </button>
             `}
 
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
-              ${filtering ? `${visibleCount}/${totalInList}` : totalInList}
+            ${this.buildListFilterButtonsHTML(list.id)}
+            <span class="kanban-list-count" title="Cartões nesta lista">
+              ${listFiltering ? `${visibleCount}/${totalInList}` : totalInList}
             </span>
-
-            <div class="relative shrink-0" onclick="event.stopPropagation()">
-              <button type="button" onclick="KanbanBoard.toggleListMenu('${escapeHtml(list.id)}')"
-                title="Opções da lista" aria-label="Opções da lista ${escapeHtml(list.title)}"
-                class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v.01M12 12v.01M12 19v.01" />
-                </svg>
-              </button>
-              ${isMenuOpen ? `
-                <div class="kanban-list-menu bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5 space-y-0.5">
-                  <button type="button" onclick="KanbanBoard.beginEditListTitle('${escapeHtml(list.id)}')"
-                    class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Renomear lista</button>
-                  <button type="button" onclick="KanbanBoard.openAddCard('${escapeHtml(list.id)}')"
-                    class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Adicionar cartão</button>
-                  ${idx > 0 ? `
-                    <button type="button" onclick="KanbanBoard.moveList('${escapeHtml(list.id)}', -1)"
-                      class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Mover para esquerda</button>
-                  ` : ""}
-                  ${idx < lists.length - 1 ? `
-                    <button type="button" onclick="KanbanBoard.moveList('${escapeHtml(list.id)}', 1)"
-                      class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">Mover para direita</button>
-                  ` : ""}
-                  ${totalInList > 0 ? `
-                    <button type="button" onclick="KanbanBoard.promptClearList('${escapeHtml(list.id)}')"
-                      class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-800">Limpar cartões (${totalInList})</button>
-                  ` : ""}
-                  <button type="button" onclick="KanbanBoard.promptDeleteList('${escapeHtml(list.id)}')"
-                    class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">Excluir lista</button>
-                </div>
-              ` : ""}
-            </div>
           </div>
 
           <div class="kanban-cards-list" data-kanban-cards-host="${escapeHtml(list.id)}">
-            ${cards.map(c => this.buildTopItemHTML(c, filtering)).join("")}
+            ${cards.map(c => this.buildTopItemHTML(c, listFiltering)).join("")}
           </div>
 
           <div class="kanban-column-footer">
@@ -319,9 +295,11 @@ Object.assign(KanbanBoard, {
               </button>
             `}
           </div>
+          ${this.buildFamilyToggleHTML(list, group)}
         </section>
       `;
-    }).join("");
+    });
+    const colsHtml = this.joinListBlocksHTML(columns, filtering);
 
     const addListHtml = this.addingListOpen ? `
       <div class="kanban-column kanban-new-list-box">
@@ -340,7 +318,11 @@ Object.assign(KanbanBoard, {
       </div>
     ` : "";
 
-    return colsHtml + addListHtml;
+    const emptyHtml = !lists.length && !this.addingListOpen
+      ? `<p class="kanban-board-empty">Quadro vazio. Use o + no topo para criar a primeira lista.</p>`
+      : "";
+
+    return colsHtml + addListHtml + emptyHtml;
   },
 
   buildTopItemHTML(card, filtering = false) {

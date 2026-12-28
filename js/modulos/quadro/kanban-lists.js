@@ -4,7 +4,6 @@ Object.assign(KanbanBoard, {
   openNewListComposer() {
     this.addingListOpen = true;
     this.addingCardListId = null;
-    this.openListMenuId = null;
     this.renderBoardColumns();
     requestAnimationFrame(() => {
       const inp = document.getElementById("kanban-new-list-input");
@@ -41,21 +40,9 @@ Object.assign(KanbanBoard, {
     this.renderBoardColumns();
   },
 
-  toggleListMenu(listId) {
-    this.openListMenuId = this.openListMenuId === listId ? null : listId;
-    this.renderBoardColumns();
-  },
-
-  closeListMenus() {
-    if (this.openListMenuId) {
-      this.openListMenuId = null;
-      this.renderBoardColumns();
-    }
-  },
-
   beginEditListTitle(listId) {
     this.editingListTitleId = listId;
-    this.openListMenuId = null;
+    this.kanban.lists.filter(l => l.id === listId).forEach(l => this.setListMinimized(l, false));
     this.renderBoardColumns();
     requestAnimationFrame(() => {
       const inp = document.getElementById(`kanban-list-title-input-${listId}`);
@@ -88,19 +75,29 @@ Object.assign(KanbanBoard, {
     this.renderBoardColumns();
   },
 
+  // Um grupo recolhido conta como uma lista só: a lista passa por cima dele inteiro
+  listUnits() {
+    return this.listBlocks().flatMap(b => (b.collapsed ? [b.lists] : b.lists.map(l => [l])));
+  },
+
+  canMoveList(listId, delta) {
+    const units = this.listUnits();
+    return !!units[units.findIndex(u => u.some(l => l.id === listId)) + delta];
+  },
+
   moveList(listId, delta) {
-    this.openListMenuId = null;
-    const idx = this.kanban.lists.findIndex(l => l.id === listId);
+    const units = this.listUnits();
+    const idx = units.findIndex(u => u.some(l => l.id === listId));
     const target = idx + delta;
-    if (idx < 0 || target < 0 || target >= this.kanban.lists.length) return;
-    const [moved] = this.kanban.lists.splice(idx, 1);
-    this.kanban.lists.splice(target, 0, moved);
-    this.scheduleSave();
-    this.renderBoardColumns();
+    if (idx < 0 || target < 0 || target >= units.length) return;
+    const [moved] = units.splice(idx, 1);
+    units.splice(target, 0, moved);
+    this.kanban.lists = units.flat();
+    this.tidyListGroups();
+    this.commitListChange();
   },
 
   promptClearList(listId) {
-    this.openListMenuId = null;
     const list = this.kanban.lists.find(l => l.id === listId);
     if (!list) return;
     const textEl = document.getElementById("confirm-modal-text");
@@ -119,7 +116,6 @@ Object.assign(KanbanBoard, {
   },
 
   promptDeleteList(listId) {
-    this.openListMenuId = null;
     const list = this.kanban.lists.find(l => l.id === listId);
     if (!list) return;
     const count = this.getListCards(listId, false).length;
@@ -133,6 +129,8 @@ Object.assign(KanbanBoard, {
         closeModal("confirm-modal");
         this.kanban.lists = this.kanban.lists.filter(l => l.id !== listId);
         this.kanban.cards = this.kanban.cards.filter(c => c.listId !== listId);
+        this.selectedListIds.delete(listId);
+        this.tidyListGroups();
         this.scheduleSave();
         this.renderWorkspace();
         showToast("Lista excluída.", "info");

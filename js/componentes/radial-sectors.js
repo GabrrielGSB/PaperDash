@@ -1,8 +1,8 @@
-/* Visual dos menus circulares (Lousa, Leitor de PDF, SPICE e Modelagem 3D):
+/* Visual dos menus circulares (Lousa, Leitor de PDF, SPICE, Modelagem 3D e Quadro):
    vidro transparente, um setor por ícone que se eleva inteiro e um feixe de neon fosco indo do centro à borda.
    Só decora o menu já desenhado; o destaque segue o atributo data-hovered de cada botão. */
 (() => {
-  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu, #board-radial-editor-ring, #pdt-color-menu";
+  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu, #board-radial-editor-ring, #pdt-color-menu, #kanban-list-radial";
   const NS = "http://www.w3.org/2000/svg";
   const INNER = 47, OUTER = 111, LIFT = 9;
   const ICON = 78 + LIFT, HALO = 20; // distância do ícone erguido e raio da luz em volta dele
@@ -118,7 +118,7 @@
   // Os eventos repassados levam as teclas apertadas: é por elas que um botão troca de variante
   const fire = (btn, types, from) => types.forEach((type) => btn.dispatchEvent(new MouseEvent(type, { shiftKey: from.shiftKey, ctrlKey: from.ctrlKey, altKey: from.altKey })));
   document.addEventListener("pointermove", (e) => {
-    const menu = e.target.closest?.("#m3d-context-menu, .spice-radial-menu");
+    const menu = e.target.closest?.("#m3d-context-menu, .spice-radial-menu, #kanban-list-radial");
     if (!menu?._radial) { current = null; return; }
     if (e.target.closest("button")) { current = e.target.closest(ITEMS); return; }
     const r = menu.getBoundingClientRect();
@@ -162,7 +162,7 @@
 
   // No SPICE o anel não fazia nada: clicar no setor aceso vale como clicar no ícone (e permite arrastar)
   document.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !current || !e.target.closest?.(".spice-radial-menu .pdf-radial-ring")) return;
+    if (e.button !== 0 || !current || !e.target.closest?.(":is(.spice-radial-menu, #kanban-list-radial) .pdf-radial-ring")) return;
     e.preventDefault();
     e.stopPropagation();
     const btn = current;
@@ -174,7 +174,7 @@
 /* Passar para um submenu (ou voltar) é como arrastar a tela para o lado: os dois menus andam juntos. No
    submenu, o atual sai pela esquerda e o novo entra pela direita; ao voltar, o contrário. */
 (() => {
-  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu";
+  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu, #kanban-list-radial";
 
   // 1 = entra num submenu, -1 = volta, 0 = o clique não troca de menu
   const way = (target, menu) => {
