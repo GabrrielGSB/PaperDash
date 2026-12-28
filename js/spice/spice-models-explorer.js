@@ -22,6 +22,7 @@
     "Semicondutores",
     "Controle",
     "Analógico",
+    "Digital",
     "Conexões",
     "Subcircuitos"
   ];
@@ -38,6 +39,10 @@
     PNP: { prefix: "Q", pins: ["C", "B", "E"] },
     NMOS: { prefix: "M", pins: ["D", "G", "S"] },
     PMOS: { prefix: "M", pins: ["D", "G", "S"] },
+    VDMOS: { prefix: "M", pins: ["D", "G", "S"] },
+    NMF: { prefix: "Z", pins: ["D", "G", "S"] },
+    PMF: { prefix: "Z", pins: ["D", "G", "S"] },
+    VSWITCH: { prefix: "S", pins: ["n+", "n-", "nc+", "nc-"] },
     NJF: { prefix: "J", pins: ["D", "G", "S"] },
     PJF: { prefix: "J", pins: ["D", "G", "S"] },
     SW: { prefix: "S", pins: ["n+", "n-", "nc+", "nc-"] },
@@ -81,6 +86,67 @@
       try { return require("./spice-symbols.js"); } catch (_) { }
     }
     return null;
+  }
+
+  /* ---------------- Biblioteca digital (spice-digital-models.js) ---------------- */
+  function getDigitalApi() {
+    if (root.SpiceDigitalModels) return root.SpiceDigitalModels;
+    if (typeof require === "function") {
+      try { return require("./spice-digital-models.js"); } catch (_) { }
+    }
+    return null;
+  }
+
+  // Itens prontos da biblioteca, por id: o código e o design de cada modelo
+  let digitalCache = null;
+  function digitalItems() {
+    if (digitalCache) return digitalCache;
+    const api = getDigitalApi(), map = new Map();
+    if (!api) return map;
+    for (const m of api.MODELS) {
+      const key = slugify(m.name), analysis = analyzeModelCode(m.code, m.name);
+      map.set(`mdl_dig_${key}`, {
+        type: "model_code", code: m.code, spiceKind: analysis.spiceKind, prefix: analysis.prefix,
+        extractedPins: analysis.extractedPins, extractedParams: analysis.extractedParams, encrypted: false,
+        builtinKind: null, userModified: false, defaultName: m.name, folder: `fld_code_digital_${m.group}`
+      });
+      map.set(`des_dig_${key}`, {
+        type: "model_design", gridSize: GRID, shapes: m.shapes, ports: normalizeDesignPorts(m.ports), labelAnchor: m.labelAnchor,
+        valueAnchor: { ...m.labelAnchor, y: m.labelAnchor.y + 13 }, svgBody: compileDesignSvg(m.shapes), group: m.group, symbolValue: m.value,
+        builtinKind: null, userModified: false, defaultName: m.name, folder: `fld_des_digital_${m.group}`
+      });
+    }
+    return (digitalCache = map);
+  }
+
+  // Um item da biblioteca que ninguém editou é guardado só como referência; o conteúdo vem do programa
+  const packItem = (it) => (it.lib && !it.userModified ? { id: it.id, type: it.type, name: it.name, parentId: it.parentId, lib: it.lib } : it);
+  function unpackItem(it) {
+    if (!it.lib || it.shapes || it.code) return it;
+    const { defaultName, folder, ...content } = digitalItems().get(it.id) || {};
+    return { ...content, ...it };
+  }
+
+  // Põe a biblioteca nas pastas uma única vez: o que a pessoa apagar não volta, e um modelo dela com o mesmo nome fica no lugar do nosso
+  function addDigitalLibrary(tree) {
+    const api = getDigitalApi();
+    if (!api || Number(tree.libs?.digital) >= api.VERSION) return false;
+    const ids = new Set(tree.items.map(i => i.id));
+    const folder = (id, name, parentId) => {
+      if (!ids.has(id)) tree.items.push({ id, type: "folder", name, parentId, category: "Digital", system: false });
+    };
+    for (const [side, rootId] of [["code", "fld_root_codes"], ["des", "fld_root_designs"]]) {
+      folder(`fld_${side}_digital`, "Digital", rootId);
+      for (const g of api.GROUPS) folder(`fld_${side}_digital_${g.id}`, g.name, `fld_${side}_digital`);
+    }
+    const taken = new Set(tree.items.filter(i => i.type !== "folder").map(i => normalizeNameKey(i.name)));
+    for (const [id, content] of digitalItems()) {
+      if (!ids.has(id) && !taken.has(normalizeNameKey(content.defaultName))) {
+        tree.items.push(unpackItem({ id, type: content.type, name: content.defaultName, parentId: content.folder, lib: "digital" }));
+      }
+    }
+    tree.libs = { ...tree.libs, digital: api.VERSION };
+    return true;
   }
 
   let memFallback = null;
@@ -327,6 +393,9 @@
       }
       return `<line x1="${fmtNum(s.x1)}" y1="${fmtNum(s.y1)}" x2="${fmtNum(s.x2)}" y2="${fmtNum(s.y2)}" ${strokeAttrs}/>`;
     }
+    if (kind === "text") {
+      return `<text x="${fmtNum(s.x)}" y="${fmtNum(s.y)}" font-size="${fmtNum(s.size || 9)}" text-anchor="${esc(s.anchor || "middle")}" fill="currentColor" font-family="ui-monospace, monospace">${esc(s.text)}</text>`;
+    }
     if (kind === "path" && s.d) {
       return `<path d="${esc(s.d)}" ${strokeAttrs}/>`;
     }
@@ -341,7 +410,7 @@
       if (!s) continue;
       const cadKind = s.cadKind || s.kind;
       if (cadKind === "dimension") continue; // cotas são auxiliares, não entram no símbolo final
-      if (cadKind !== "path" && be && typeof be.buildCadShapeSvgMarkup === "function") {
+      if (cadKind !== "path" && cadKind !== "text" && be && typeof be.buildCadShapeSvgMarkup === "function") {
         try {
           const fakeHost = {
             ...be,
@@ -568,7 +637,7 @@
         name: "D_IDEAL",
         category: "Semicondutores",
         builtinKind: "diode",
-        code: ".model D_IDEAL D(IS=1e-14 N=1.0 RS=0.05)\n",
+        code: ".model D_IDEAL D(IS=1e-14 N=1.0 RS=0.05 CJO=5p)\n",
         shapes: [
           { kind: "line", x1: 0, y1: -40, x2: 0, y2: -10, strokeWidth: 2 },
           { kind: "polyline", points: [[-12, -10], [12, -10], [0, 10], [-12, -10]], strokeWidth: 2 },
@@ -741,11 +810,9 @@
       });
     }
 
-    return {
-      schema_version: "1.0",
-      updated_at: now,
-      items
-    };
+    const seed = { schema_version: "1.0", updated_at: now, items };
+    addDigitalLibrary(seed);
+    return seed;
   }
 
   function normalizeTree(raw) {
@@ -755,6 +822,7 @@
     return {
       schema_version: "1.0",
       updated_at: raw.updated_at || new Date().toISOString(),
+      libs: raw.libs || {},
       items: raw.items.slice()
     };
   }
@@ -768,7 +836,8 @@
       parsed = null;
     }
     const tree = normalizeTree(parsed);
-    if (!parsed) {
+    tree.items = tree.items.map(unpackItem);
+    if (addDigitalLibrary(tree) || !parsed) {
       saveTree(tree);
     }
     return tree;
@@ -778,7 +847,8 @@
     const clean = {
       schema_version: "1.0",
       updated_at: new Date().toISOString(),
-      items: Array.isArray(tree?.items) ? tree.items.slice() : []
+      libs: tree?.libs || {},
+      items: Array.isArray(tree?.items) ? tree.items.map(packItem) : []
     };
     writeRawStorage(JSON.stringify(clean));
     persistTreeToDB(clean);
@@ -1120,6 +1190,8 @@
         label: code.name,
         modelName: code.name,
         category,
+        group: design.group || null,
+        value: design.symbolValue || null,
         prefix: code.prefix || (code.spiceKind === "model" ? "D" : "X"),
         spiceKind: code.spiceKind || "subckt",
         subcktDef: code.spiceKind === "subckt" ? code.code : "",
@@ -1163,18 +1235,6 @@
       </svg>`;
   }
 
-  function modelCodeFileSvg() {
-    return `
-      <svg class="spice-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-        <path d="M10 4h24l14 14v38a4 4 0 01-4 4H10a4 4 0 01-4-4V8a4 4 0 014-4z" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round"/>
-        <path d="M34 4v10a4 4 0 004 4h10" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M14 23h28" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/>
-        <rect x="8" y="29" width="40" height="18" rx="4" fill="#4f46e5"/>
-        <text x="28" y="41.5" text-anchor="middle" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="800" letter-spacing="0.2">model</text>
-        <path d="M14 53h18" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/>
-      </svg>`;
-  }
-
   function designPreviewSvg(item) {
     const body = item.svgBody || compileDesignSvg(item.shapes);
     const ports = Array.isArray(item.ports) ? item.ports : [];
@@ -1183,7 +1243,7 @@
       return `<circle cx="${fmtNum(p.x)}" cy="${fmtNum(p.y)}" r="4.2" fill="${color}" stroke="#ffffff" stroke-width="1.2"/>`;
     }).join("");
     return `
-      <svg class="spice-mdl-design-svg" viewBox="-56 -56 112 112" aria-hidden="true">
+      <svg class="spice-mdl-design-svg" viewBox="${getSymbolsApi()?.fitViewBox?.(ports, 56) || "-56 -56 112 112"}" aria-hidden="true">
         <g>${body}</g>
         <g>${dots}</g>
       </svg>`;
@@ -1232,9 +1292,10 @@
           <div class="spice-ex-crumbs" data-role="crumbs"></div>
           <div class="spice-mdl-actions">
             <input type="search" class="spice-mdl-search" data-role="search" placeholder="Buscar..." aria-label="Buscar modelos e designs" />
-            <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="new-folder" title="Nova pasta">+ Pasta</button>
-            <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="new-code" title="Novo arquivo de modelo">+ Modelo</button>
-            <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="new-design" title="Novo arquivo de design">+ Design</button>
+            <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="import-model" title="Importar componente (.lib, .sub, .asy, .kicad_sym...)" aria-label="Importar componente"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500V15M7.500 10.500L12 15l4.500-4.500M4.500 14v4a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg></button>
+            <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="new-folder" title="Nova pasta" aria-label="Nova pasta"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" fill-opacity="0.18"/><path d="M12 10.500v6M9 13.500h6"/></svg></button>
+            <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="new-code" title="Novo arquivo de modelo" aria-label="Novo arquivo de modelo"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="16" rx="1.5" fill="currentColor" fill-opacity="0.18"/><path d="M2.500 8H6M2.500 12H6M2.500 16H6M18 8h3.500M18 12h3.500M18 16h3.500M12 9v6M9 12h6"/></svg></button>
+            <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="new-design" title="Novo arquivo de design" aria-label="Novo arquivo de design"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500l15.500 8.500L6 20.500z" fill="currentColor" fill-opacity="0.18"/><path d="M2.500 8.500H6M2.500 15.500H6M11.500 9.200v5.600M8.700 12h5.600"/></svg></button>
           </div>
         </div>
         <div class="spice-ex-grid spice-mdl-grid" data-role="grid"></div>
@@ -1340,6 +1401,13 @@
       }
     }
 
+    container.querySelector('[data-role="import-model"]').onclick = () => root.SpiceModelImport?.pick({
+      onImported: (items) => { // mostra onde ficou
+        if (items[0]) openFolder(items[0].parentId);
+        selectedId = items[0]?.id || null;
+        render();
+      }
+    });
     container.querySelector('[data-role="new-folder"]').onclick = () => handleCreateFolder(currentFolderId);
     container.querySelector('[data-role="new-code"]').onclick = () => handleCreateCode(currentFolderId);
     container.querySelector('[data-role="new-design"]').onclick = () => handleCreateDesign(currentFolderId);
@@ -1445,6 +1513,7 @@
           ? `Nenhum modelo ou design encontrado para "${searchQuery}".`
           : "Pasta vazia. Clique com o botão direito para criar pasta, modelo ou design.";
         gridEl.appendChild(empty);
+        root.PDFileFx?.enter("spice-models", `${currentFolderId || ""}|${searchQuery}`, gridEl);
         return;
       }
 
@@ -1466,7 +1535,7 @@
           badgeHtml = `<span class="spice-mdl-count">${childCount}</span>`;
         } else if (item.type === "model_code") {
           const info = bindings.byCodeId.get(item.id);
-          iconHtml = `<div class="spice-ex-icon">${modelCodeFileSvg()}</div>`;
+          iconHtml = `<div class="spice-ex-icon">${FileIcons.svg("chip", "spice-ex-icon-svg")}</div>`;
           badgeHtml = bindingBadgeHtml(info);
         } else {
           const info = bindings.byDesignId.get(item.id);
@@ -1512,21 +1581,18 @@
             closeCtxMenu();
             if (Date.now() < folderOpenGuardUntil) return;
             selectedId = item.id;
-            if (item.type === "folder") {
-              openFolder(item.id);
-              return;
-            }
-            render();
+            // Marca sem redesenhar, para o duplo clique chegar ao mesmo elemento
+            tile.parentElement.querySelectorAll(".spice-ex-tile").forEach(t => t.classList.toggle("is-selected", t === tile));
           });
 
-          if (item.type !== "folder") {
-            tile.addEventListener("dblclick", (ev) => {
-              ev.stopPropagation();
-              closeCtxMenu();
-              if (item.type === "model_code") onOpenCodeEditor(clone(item));
-              else onOpenDesignEditor(clone(item));
-            });
-          }
+          tile.addEventListener("dblclick", (ev) => {
+            ev.stopPropagation();
+            closeCtxMenu();
+            if (Date.now() < folderOpenGuardUntil) return;
+            if (item.type === "folder") openFolder(item.id);
+            else if (item.type === "model_code") onOpenCodeEditor(clone(item));
+            else onOpenDesignEditor(clone(item));
+          });
 
           tile.addEventListener("contextmenu", (ev) => {
             ev.preventDefault();
@@ -1543,12 +1609,7 @@
                   label: "Excluir",
                   danger: true,
                   disabled: !!item.system,
-                  onClick: () => {
-                    if (deleteItem(item.id)) {
-                      if (selectedId === item.id) selectedId = null;
-                      render();
-                    }
-                  }
+                  onClick: () => removeWithFx(item.id)
                 }
               ]);
               return;
@@ -1590,12 +1651,7 @@
               {
                 label: "Excluir",
                 danger: true,
-                onClick: () => {
-                  if (deleteItem(item.id)) {
-                    if (selectedId === item.id) selectedId = null;
-                    render();
-                  }
-                }
+                onClick: () => removeWithFx(item.id)
               }
             ]);
           });
@@ -1621,6 +1677,18 @@
 
         gridEl.appendChild(tile);
       }
+      root.PDFileFx?.enter("spice-models", `${currentFolderId || ""}|${searchQuery}`, gridEl);
+    }
+
+    // O item encolhe e só então é excluído; os do sistema ficam
+    function removeWithFx(id) {
+      if (!findItem(id) || findItem(id).system) return;
+      const done = () => {
+        if (deleteItem(id) && selectedId === id) selectedId = null;
+        render();
+      };
+      if (root.PDFileFx) root.PDFileFx.leave(gridEl, id, done);
+      else done();
     }
 
     gridEl.addEventListener("click", () => {
@@ -1646,7 +1714,7 @@
         startRename(selectedId);
       } else if (ev.key === "Delete" && selectedId) {
         ev.preventDefault();
-        if (deleteItem(selectedId)) { selectedId = null; render(); }
+        removeWithFx(selectedId);
       } else if (ev.key === "Escape") {
         closeCtxMenu();
       } else if (ev.key === "Backspace" && currentFolderId !== null) {

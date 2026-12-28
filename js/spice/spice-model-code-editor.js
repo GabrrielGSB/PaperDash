@@ -23,7 +23,6 @@
     head.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button,input")) return;
       e.preventDefault();
-      win.style.zIndex = String(++winZ);
       const rect = win.getBoundingClientRect();
       const ox = e.clientX - rect.left;
       const oy = e.clientY - rect.top;
@@ -43,39 +42,118 @@
     });
   }
 
-  function showConfirmCloseModal({ title, onSave, onDiscard, onCancel }) {
-    const overlay = document.createElement("div");
-    overlay.className = "spice-confirm-overlay";
-    overlay.innerHTML = `
-      <div class="spice-confirm-card" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
-        <div class="spice-confirm-title">${esc(title)}</div>
-        <div class="spice-confirm-msg">Existem alterações não salvas. O que deseja fazer?</div>
-        <div class="spice-confirm-actions">
-          <button type="button" class="spice-btn" data-act="cancel">Cancelar</button>
-          <button type="button" class="spice-btn spice-btn-danger" data-act="discard">Descartar</button>
-          <button type="button" class="spice-btn spice-btn-primary" data-act="save">Salvar</button>
-        </div>
-      </div>
-    `;
-    const cleanup = () => overlay.remove();
-    overlay.querySelector('[data-act="cancel"]').onclick = () => { cleanup(); onCancel?.(); };
-    overlay.querySelector('[data-act="discard"]').onclick = () => { cleanup(); onDiscard?.(); };
-    overlay.querySelector('[data-act="save"]').onclick = () => { cleanup(); onSave?.(); };
-    overlay.addEventListener("click", (e) => { if (e.target === overlay) { cleanup(); onCancel?.(); } });
-    document.body.appendChild(overlay);
+  // Os botões da barra de cima, em tamanho de janela
+  const BTN = "nav-icon-3d header-action-3d spice-top-btn is-wide";
+  const svgIcon = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+  // Acima de todas as janelas soltas do SPICE, cada uma com a sua contagem
+  function bringToFront(win) {
+    const others = [...document.querySelectorAll(".spice-float-win")].filter((w) => w !== win).map((w) => Number(w.style.zIndex) || 0);
+    winZ = Math.max(winZ, ...others) + 1;
+    win.style.zIndex = String(winZ);
   }
 
-  function closeExisting() {
-    if (activeWin) {
-      activeWin.remove();
-      activeWin = null;
+  // Os dois cantos de baixo redimensionam, como nas Formas de onda; pelo da esquerda, a borda direita fica parada
+  function makeResizable(win, minW, minH) {
+    for (const side of ["left", "right"]) {
+      const grip = Object.assign(document.createElement("div"), { className: "spice-wf-grip" });
+      grip.dataset.side = side;
+      win.appendChild(grip);
+      grip.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        grip.setPointerCapture(e.pointerId);
+        const r = win.getBoundingClientRect(), left = side === "left";
+        const move = (ev) => {
+          const dx = ev.clientX - e.clientX, w = Math.max(minW, left ? Math.min(r.right, r.width - dx) : Math.min(root.innerWidth - r.left, r.width + dx));
+          const h = Math.max(minH, Math.min(root.innerHeight - r.top, r.height + ev.clientY - e.clientY));
+          Object.assign(win.style, { width: `${w}px`, height: `${h}px`, left: `${left ? r.right - w : r.left}px` });
+        };
+        const stop = () => {
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", stop);
+          grip.removeEventListener("pointercancel", stop);
+        };
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", stop);
+        grip.addEventListener("pointercancel", stop);
+      });
     }
+  }
+
+  // Quem abriu a janela: o botão clicado ou o arquivo
+  function openerRect() {
+    const r = document.activeElement !== document.body && document.activeElement?.getBoundingClientRect();
+    return r?.width && r.width < 400 ? r : null;
+  }
+
+  // No meio da tela, inteira mesmo nas pequenas, na frente das outras e com os cantos de redimensionar
+  function settle(win, wide, tall, minW, minH) {
+    const w = Math.min(wide, root.innerWidth - 16), h = Math.min(tall, root.innerHeight - 16);
+    Object.assign(win.style, { width: `${w}px`, height: `${h}px`, left: `${Math.max(8, (root.innerWidth - w) / 2)}px`, top: `${Math.max(8, (root.innerHeight - h) / 2)}px` });
+    makeDraggable(win, win.querySelector(".spice-float-head"));
+    makeResizable(win, Math.min(minW, w), Math.min(minH, h));
+    bringToFront(win);
+    win.addEventListener("pointerdown", () => bringToFront(win), true);
+  }
+
+  // A janela cresce a partir de quem a abriu (o botão ou o arquivo) e volta para lá ao fechar
+  function fly(win, origin, closing) {
+    if (!origin?.width || root.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+    const box = win.getBoundingClientRect();
+    const small = { transform: `translate(${origin.x + origin.width / 2 - box.x - box.width / 2}px, ${origin.y + origin.height / 2 - box.y - box.height / 2}px) scale(${origin.width / box.width}, ${origin.height / box.height})`, opacity: 0 };
+    const full = { transform: "none", opacity: 1 };
+    return win.animate(closing ? [full, small] : [small, full], { duration: closing ? 260 : 420, easing: closing ? "cubic-bezier(0.5, 0, 0.75, 0)" : "cubic-bezier(0.22, 1, 0.36, 1)", fill: closing ? "forwards" : "none" });
+  }
+
+  // Aviso ao fechar com mudanças, também usado pelo editor de designs
+  function confirmClose({ title, onSave, onDiscard, onCancel }) {
+    const overlay = document.createElement("div");
+    overlay.className = "radial-ed-backdrop spice-confirm-overlay";
+    overlay.innerHTML = `
+      <div class="radial-ed-win spice-sim-win spice-confirm-card" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
+        <header class="files-win-title">${svgIcon('<path d="M12 4L2.500 20h19zM12 10v4.500M12 17.500h.01"/>')}<span>${esc(title)}</span></header>
+        <p>Existem mudanças não salvas. O que você quer fazer?</p>
+        <footer>
+          <button type="button" class="${BTN}" data-act="cancel">Cancelar</button>
+          <button type="button" class="${BTN} is-danger" data-act="discard">Descartar</button>
+          <button type="button" class="${BTN}" data-active="true" data-act="save">Salvar</button>
+        </footer>
+      </div>`;
+    const finish = (then) => {
+      document.removeEventListener("keydown", onKey, true);
+      overlay.remove();
+      then?.();
+    };
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      finish(onCancel);
+    };
+    document.addEventListener("keydown", onKey, true);
+    overlay.querySelector('[data-act="cancel"]').onclick = () => finish(onCancel);
+    overlay.querySelector('[data-act="discard"]').onclick = () => finish(onDiscard);
+    overlay.querySelector('[data-act="save"]').onclick = () => finish(onSave);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) finish(onCancel); });
+    document.body.appendChild(overlay);
+    overlay.querySelector('[data-act="save"]').focus({ preventScroll: true });
+  }
+
+  function closeExisting(origin) {
+    const win = activeWin;
+    if (!win) return;
+    activeWin = null;
+    win.removeAttribute("id");
+    win.style.pointerEvents = "none";
+    const motion = fly(win, origin, true);
+    if (motion) motion.onfinish = () => win.remove(); else win.remove();
   }
 
   function open(item, opts = {}) {
     if (!item || !root.SpiceModelsExplorer) return null;
     const EXP = root.SpiceModelsExplorer;
     const freshItem = EXP.findItem(item.id) || item;
+    const origin = openerRect();
     closeExisting();
 
     let savedName = freshItem.name || "NOVO_MODELO";
@@ -84,19 +162,19 @@
 
     const win = document.createElement("div");
     win.id = "spice-model-code-editor-win";
-    win.className = "spice-float-win spice-code-ed-win";
-    win.style.zIndex = String(++winZ);
+    win.className = "spice-float-win spice-examples-win spice-code-ed-win";
     win.setAttribute("role", "dialog");
     win.setAttribute("aria-label", `Código do Modelo — ${savedName}`);
 
     win.innerHTML = `
       <div class="spice-float-head spice-code-ed-head">
-        <div class="spice-code-ed-title">
-          <span>Código do Modelo —</span>
-          <input type="text" class="spice-code-ed-name-inp" data-role="name-inp" value="${esc(savedName)}" aria-label="Nome do modelo" />
+        <div class="files-win-title spice-code-ed-title">
+          ${svgIcon('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 4l-3 16"/>')}<span>Modelo</span>
+          <input type="text" class="spice-code-ed-name-inp" data-role="name-inp" value="${esc(savedName)}" aria-label="Nome do modelo" spellcheck="false" autocomplete="off" />
+          <span class="files-win-module">SPICE</span>
           <span class="spice-code-ed-dirty hidden" data-role="dirty">● alterado</span>
         </div>
-        <button type="button" class="spice-btn" data-role="head-close" title="Fechar">✕</button>
+        <button type="button" class="files-win-close" data-role="head-close" title="Fechar janela" aria-label="Fechar janela"></button>
       </div>
       <div class="spice-code-ed-body">
         <div class="spice-code-ed-main">
@@ -111,10 +189,10 @@
         <aside class="spice-code-ed-side" data-role="analysis"></aside>
       </div>
       <div class="spice-code-ed-foot">
-        <span class="spice-code-ed-hint">Atalhos: Ctrl+S salvar · Tab indenta</span>
+        <span class="spice-code-ed-hint">Ctrl+S salva · Tab recua</span>
         <div class="spice-code-ed-btns">
-          <button type="button" class="spice-btn" data-role="exit">Sair</button>
-          <button type="button" class="spice-btn spice-btn-primary" data-role="save">Salvar</button>
+          <button type="button" class="${BTN} is-small" data-role="exit">Sair</button>
+          <button type="button" class="${BTN} is-small" data-active="true" data-role="save">Salvar</button>
         </div>
       </div>
     `;
@@ -122,7 +200,6 @@
     document.body.appendChild(win);
     activeWin = win;
 
-    const head = win.querySelector(".spice-code-ed-head");
     const nameInp = win.querySelector('[data-role="name-inp"]');
     const dirtyBadge = win.querySelector('[data-role="dirty"]');
     const gutter = win.querySelector('[data-role="gutter"]');
@@ -130,8 +207,8 @@
     const ta = win.querySelector('[data-role="textarea"]');
     const analysisEl = win.querySelector('[data-role="analysis"]');
 
-    makeDraggable(win, head);
-    win.addEventListener("pointerdown", () => { win.style.zIndex = String(++winZ); });
+    settle(win, 720, 480, 440, 300);
+    fly(win, origin, false);
 
     ta.value = savedCode;
 
@@ -159,6 +236,7 @@
     function renderAnalysis() {
       const curName = nameInp.value.trim() || savedName;
       const info = EXP.analyzeModelCode(ta.value, curName);
+      const kindOf = root.SpiceModelFormats?.describe(ta.value).subtype;
       const tree = EXP.loadTree();
       const key = EXP.normalizeNameKey(curName);
       const designs = tree.items.filter(i => i.type === "model_design" && EXP.normalizeNameKey(i.name) === key);
@@ -173,7 +251,7 @@
             <div class="spice-code-ed-box-title">${mismatch ? "⚠ Pinos divergentes" : "● Design vinculado"}</div>
             <div>Design: <strong>${esc(d.name)}</strong> (${portCount} portas)</div>
             ${mismatch ? `<div class="spice-code-ed-warn-txt">O código .subckt declara ${info.extractedPins.length} pino(s), mas o design possui ${portCount} porta(s).</div>` : ""}
-            <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="open-design">Abrir Design CAD</button>
+            <button type="button" class="${BTN} is-small" data-role="open-design">Abrir Design</button>
           </div>
         `;
       } else if (designs.length > 1) {
@@ -188,13 +266,13 @@
           <div class="spice-code-ed-box is-warn">
             <div class="spice-code-ed-box-title">○ Sem Design vinculado</div>
             <div>Crie um design com o nome "${esc(curName)}" para desenhar o símbolo customizado.</div>
-            <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="create-design">+ Criar Design</button>
+            <button type="button" class="${BTN} is-small" data-role="create-design">+ Criar Design</button>
           </div>
         `;
       }
 
       const mismatchBtn = info.nameMismatch
-        ? `<button type="button" class="spice-btn spice-mdl-mini-btn" data-role="sync-name">Renomear arquivo para "${esc(info.declaredName)}"</button>`
+        ? `<button type="button" class="${BTN} is-small" data-role="sync-name">Usar o nome ${esc(info.declaredName)}</button>`
         : "";
 
       const warningsHtml = info.warnings.length
@@ -202,7 +280,8 @@
         : "";
 
       analysisEl.innerHTML = `
-        <div class="spice-code-ed-sec-title">Análise em Tempo Real</div>
+        <div class="spice-code-ed-sec-title">Análise do código</div>
+        ${kindOf ? `<div class="spice-code-ed-kv"><span>Subtipo:</span><strong>${esc(kindOf)}</strong></div>` : ""}
         <div class="spice-code-ed-kv"><span>Tipo:</span><strong>.${esc(info.spiceKind)}${info.modelType ? ` (${esc(info.modelType)})` : ""}</strong></div>
         <div class="spice-code-ed-kv"><span>Nome interno:</span><strong>${esc(info.declaredName || "—")}</strong></div>
         <div class="spice-code-ed-kv"><span>Prefixo SPICE:</span><strong>${esc(info.prefix || "—")}</strong></div>
@@ -255,19 +334,19 @@
 
     function requestClose() {
       if (!dirty) {
-        closeExisting();
+        closeExisting(origin);
         opts.onClose?.();
         return;
       }
-      showConfirmCloseModal({
+      confirmClose({
         title: `Fechar "${nameInp.value.trim() || savedName}"`,
         onSave: () => {
           doSave();
-          closeExisting();
+          closeExisting(origin);
           opts.onClose?.();
         },
         onDiscard: () => {
-          closeExisting();
+          closeExisting(origin);
           opts.onClose?.();
         }
       });
@@ -316,5 +395,5 @@
     };
   }
 
-  root.SpiceModelCodeEditor = { open, close: closeExisting };
+  root.SpiceModelCodeEditor = { open, confirmClose, close: () => closeExisting(), frame: { BTN, svgIcon, openerRect, settle, fly } }; // frame: a moldura, também do editor de designs
 })(typeof window !== "undefined" ? window : globalThis);

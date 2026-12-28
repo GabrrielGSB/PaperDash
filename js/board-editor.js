@@ -4276,7 +4276,7 @@ const BoardEditor = {
       }
 
       if (n.type === "spice-symbol") {
-        const strokeCol = this.isDarkMode() ? "#e2e8f0" : "#0f172a";
+        const strokeCol = n.inkColor ? this.resolveStrokeHex(n.inkColor) : this.isDarkMode() ? "#e2e8f0" : "#0f172a";
         return `
           <div data-node-id="${n.id}"
             style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; background:transparent; border:none; color:${strokeCol};"
@@ -4692,7 +4692,7 @@ const BoardEditor = {
       expandBounds(wx, wy, wx + vbW, wy + vbH);
       preparedComps.push({ c, sym, lMinX, lMinY, vbW, vbH, wx, wy });
 
-      const lo = S.getLabelOffset ? S.getLabelOffset(c) : { x: 24, y: -4, anchor: "start" };
+      const lo = S.getLabelOffset ? S.getLabelOffset(c, components) : { x: 24, y: -4, anchor: "start" };
       const topText = c.kind === "ground" ? "" : (c.kind === "net_label" ? (c.name || "NET") : c.id);
       const valText = (c.kind === "net_label" || c.kind === "ground") ? "" : (c.value || c.model || c.subckt || "");
 
@@ -4703,7 +4703,7 @@ const BoardEditor = {
         const str = String(topText);
         const tw = Math.max(28, Math.ceil(str.length * 7.2 + 8));
         const th = 16;
-        const lx = Math.round(c.x + pos.x - (pos.anchor === "middle" ? tw / 2 : 0));
+        const lx = Math.round(c.x + pos.x - (pos.anchor === "middle" ? tw / 2 : pos.anchor === "end" ? tw : 0));
         const ly = Math.round(c.y + pos.y - th / 2);
         expandBounds(lx, ly, lx + tw, ly + th);
         preparedLabels.push({ x: lx, y: ly, w: tw, h: th, text: str, anchor: pos.anchor, spiceLabel: "name", fontSize: 11 });
@@ -4744,7 +4744,7 @@ const BoardEditor = {
         groupId,
         points: pts.map(([px, py]) => [Math.round(px + dx), Math.round(py + dy)]),
         closed: false,
-        colorId: "ink",
+        colorId: w.color || "ink",
         width: 2
       });
       createdRefs.push({ kind: "cad", id });
@@ -4783,6 +4783,7 @@ const BoardEditor = {
         flipX: !!item.c.flipX,
         flipY: !!item.c.flipY,
         compKind: item.c.kind,
+        ...(item.c.color || item.c.kind === "net_label" ? { inkColor: item.c.color || "amber" } : {}),
         color: "neutral"
       });
       createdRefs.push({ kind: "node", id });

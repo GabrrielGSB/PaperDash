@@ -30,22 +30,29 @@ C1 out 0 1u
     sessionId: null,
     engineMode: "auto",
     activeCircuitId: null,
+    blankId: null, // o circuito vazio da abertura, enquanto ninguém mexeu nele
     circuits: [],
     lastResult: null,
+    simulated: null, // { netlist, data }: o que gerou o lastResult, para as pontas de prova do esquemático
     netlistOpen: false,
     examplesOpen: false,
     modelsOpen: false,
-    rightOpen: false,
-    rightTab: "waveforms", // waveforms | log
+    waveformsOpen: false,
+    logOpen: false,        // janela do Log e métricas
+    arduinoOpen: false,    // janela de código do Arduino
+    registersOpen: false,  // janela de Registradores do Arduino
+    memoryOpen: false,     // janela de Memória do Arduino
     leftTab: "schematic",  // esquemático é o padrão
-    mobileTab: "netlist",  // netlist | waveforms | log
-    splitPct: 48,
     saveTimer: null
   };
 
   let editor = null;
   let schematic = null;
   let waveforms = null;
+  let arduinoCode = null, arduinoRegs = null, arduinoMem = null; // janelas do Arduino (js/spice/arduino)
+  let regWatch = []; // registradores e variáveis postos nas Formas de onda
+  let live = null; // simulação em tempo real: { ctl, circuit, nets, netlist, ... }
+  let probeMap = null; // consultas das pontas de prova; refeitas quando o esquemático muda
   let examplesExplorer = null;
   let modelsExplorer = null;
   let floatZ = 950;
@@ -94,6 +101,27 @@ C1 out 0 1u
     await refreshWasmStatus();
     updateOfflineButton();
   }
+
+  // Ícones da barra de cima, no traço dos do menu superior
+  const TOP_ICONS = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" fill-opacity="0.18"/>',
+    chip: '<rect x="7" y="4" width="10" height="16" rx="1.5" fill="currentColor" fill-opacity="0.18"/><path d="M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/>',
+    save: '<path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z" fill="currentColor" fill-opacity="0.18"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+    help: '<path d="M8.500 9a3.500 3.500 0 1 1 5.200 3.100c-1.100.600-1.700 1.300-1.700 2.400M12 18.500h.01"/>',
+    play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
+    pause: '<path d="M8.500 5.500v13M15.500 5.500v13" stroke-width="3.600"/>',
+    stop: '<rect x="6.500" y="6.500" width="11" height="11" rx="1.500" fill="currentColor"/>',
+    export: '<path d="M12 15V3.500M7.500 8L12 3.500 16.500 8M4.500 14v4a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/>',
+    netlist: '<path d="M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="currentColor" fill-opacity="0.18"/><path d="M14 3v4h4M8.500 11.500h.01M11.500 11.500h3.500M8.500 14.500h.01M11.500 14.500h3.500M8.500 17.500h.01M11.500 17.500h3.500"/>',
+    waveforms: '<path d="M2 12h4l3-7 4 14 3-7h6"/>',
+    log: '<path d="M6 20v-6M12 20V6M18 20V10"/>',
+    code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/>',
+    registers: '<rect x="3" y="5" width="18" height="14" rx="1.500" fill="currentColor" fill-opacity="0.18"/><path d="M3 9.700h18M3 14.300h18M9 5v14M15 5v14"/>',
+    memory: '<rect x="5" y="5" width="14" height="14" rx="1.500" fill="currentColor" fill-opacity="0.18"/><path d="M9 9h6v6H9zM9 5V2.500M15 5V2.500M9 21.500V19M15 21.500V19M5 9H2.500M5 15H2.500M21.500 9H19M21.500 15H19"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>'
+  };
+  const topIcon = (name) => `<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${TOP_ICONS[name]}</svg>`;
 
   function offlineLabel() {
     const mb = approxMB();
@@ -161,6 +189,7 @@ C1 out 0 1u
     if (!c) return;
     if (editor) c.netlist = editor.getValue();
     if (schematic) c.schematic = schematic.getData();
+    if (isUntouched(c)) return;
     c.updated_at = new Date().toISOString();
     saveActiveToLocalStorage(c);
     if (typeof window.DB?.saveCircuit === "function") {
@@ -168,7 +197,16 @@ C1 out 0 1u
     }
   }
 
+  // O circuito vazio da abertura só é gravado depois de receber alguma coisa
+  function isUntouched(c) {
+    if (c.circuit_id !== state.blankId) return false;
+    if (!c.schematic?.components?.length && !c.schematic?.wires?.length && c.title === "Novo Circuito") return true;
+    state.blankId = null;
+    return false;
+  }
+
   async function loadCircuits() {
+    const open = activeCircuit();
     let list = [];
     if (typeof window.DB?.getAllCircuits === "function") {
       try {
@@ -198,21 +236,25 @@ C1 out 0 1u
       }
     }
 
-    if (!state.circuits.length) {
-      const rcTpl = window.SpiceTemplates?.getById?.("rc_step");
-      const initial = makeCircuitRecord(rcTpl?.title || "Filtro RC — Resposta ao Degrau", rcTpl?.netlist || DEFAULT_NETLIST);
-      initial.templateId = rcTpl ? rcTpl.id : null;
-      initial.schematic = rcTpl?.schematic ? JSON.parse(JSON.stringify(rcTpl.schematic)) : { components: [], wires: [] };
-      if (typeof window.DB?.saveCircuit === "function") {
-        try { await window.DB.saveCircuit(initial); } catch (e) { /* ignore */ }
-      }
-      saveActiveToLocalStorage(initial);
-      state.circuits = [initial];
+    // Circuito pedido pela Lousa antes de o SPICE Studio estar carregado
+    const asked = window.__pendingSpiceCircuitId;
+    delete window.__pendingSpiceCircuitId;
+    if (asked && state.circuits.some(c => c.circuit_id === asked)) state.activeCircuitId = asked;
+    // O que já está aberto nesta sessão continua aberto; ao recarregar, volta o último em que a pessoa trabalhou.
+    // O espelho do localStorage é regravado a cada mudança e ao sair, então é ele que diz qual foi
+    if (state.circuits.some(c => c.circuit_id === state.activeCircuitId)) return;
+    if (open && open.paper_ref === currentPaperRef()) return state.circuits.unshift(open);
+    const lastId = readPrefs().lastCircuitId;
+    const last = cached || state.circuits.find(c => c.circuit_id === lastId) || state.circuits[0];
+    if (last) {
+      state.activeCircuitId = last.circuit_id;
+      return;
     }
-
-    const lastId = readPrefs().lastCircuitId || cached?.circuit_id;
-    const found = state.circuits.find(c => c.circuit_id === lastId);
-    state.activeCircuitId = found ? found.circuit_id : state.circuits[0].circuit_id;
+    // Nenhum circuito ainda: começa vazio
+    const blank = makeCircuitRecord("Novo Circuito", "");
+    blank.schematic = { components: [], wires: [] };
+    state.circuits.unshift(blank);
+    state.activeCircuitId = state.blankId = blank.circuit_id;
   }
 
   function activeCircuit() {
@@ -224,6 +266,7 @@ C1 out 0 1u
     if (cNow) {
       if (editor) cNow.netlist = editor.getValue();
       if (schematic) cNow.schematic = schematic.getData();
+      if (isUntouched(cNow)) return;
       cNow.updated_at = new Date().toISOString();
       saveActiveToLocalStorage(cNow);
     }
@@ -284,6 +327,9 @@ C1 out 0 1u
         ${e.action && e.action.type === "apply-preset"
           ? `<button type="button" class="spice-btn spice-err-action" data-err-idx="${i}">${escapeHtml(e.action.label)}</button>`
           : ""}
+        ${e.action && e.action.type === "use-live"
+          ? `<button type="button" class="spice-btn spice-err-action" data-err-idx="${i}">${escapeHtml(e.action.label)}</button>`
+          : ""}
         ${e.action && e.action.type === "open-models"
           ? `<button type="button" class="spice-btn spice-err-action" data-err-idx="${i}">${escapeHtml(e.action.label || "Abrir Modelos")}</button>`
           : ""}
@@ -292,6 +338,7 @@ C1 out 0 1u
       btn.onclick = () => {
         const err = list[parseInt(btn.dataset.errIdx, 10)];
         if (err?.action?.type === "open-models") setModelsOpen(true);
+        else if (err?.action?.type === "use-live") { schematic?.useLive(); startLive(); }
         else if (err?.action?.preset && editor) editor.applyPreset(err.action.preset);
       };
     });
@@ -367,7 +414,7 @@ C1 out 0 1u
     state.engineMode = "wasm";
     writePrefs({ engineMode: "wasm" });
     const sel = document.getElementById("spice-engine-sel");
-    if (sel) sel.value = "wasm";
+    setSelect(sel, "wasm");
     hideFallbackBanner();
     setEngineStatus("Motor: WASM offline (ngspice)", "idle");
     if (typeof showToast === "function") showToast("Motor alternado para WASM offline (ngspice).", "info");
@@ -408,6 +455,7 @@ C1 out 0 1u
     const c = activeCircuit();
     const data = schematic.getData();
     const comps = Array.isArray(data?.components) ? data.components : [];
+    refreshArduino(data);
     if (!comps.length) {
       editor.setValue("");
       if (c) c.netlist = "";
@@ -422,7 +470,8 @@ C1 out 0 1u
         : extractDirectiveLines(c?.netlist || editor.getValue()));
     const res = window.SpiceNetlistGen.generate(data, {
       title: c?.title || "Esquemático PaperDash",
-      directives
+      directives,
+      netHints: live?.nets // rodando, os nós ficam com os nomes que já tinham
     });
     editor.setValue(res.netlist);
     if (c) c.netlist = res.netlist;
@@ -438,8 +487,19 @@ C1 out 0 1u
   }
 
   async function runSimulation(runOpts = {}) {
-    if (state.running || !editor) return;
+    if (!editor) return;
     const isSelection = !!(runOpts && runOpts.schematicData);
+    if (live && !isSelection) return togglePauseLive();
+    if (live) {
+      if (typeof showToast === "function") showToast("Pare a simulação em tempo real para simular só a seleção.", "info");
+      return;
+    }
+    if (state.running) return;
+    if (!isSelection && liveControl()) return startLive();
+    if (!isSelection && arduinoOf()) {
+      setEngineStatus("O Arduino pede o tempo real", "err");
+      return renderStatusErrors([{ message: "O Arduino só roda na análise Tempo real.", hint: "Nas outras, o circuito é calculado sem ele.", action: { type: "use-live", label: "Usar tempo real" } }]);
+    }
     const circ = activeCircuit();
     let netlist = "";
     if (isSelection) {
@@ -488,14 +548,20 @@ C1 out 0 1u
       const timeoutMs = timeoutSec === 0 ? 0 : Math.max(1000, Math.round(timeoutSec * 1000));
       const simOptions = { timeoutMs };
       if (circ?.stepSweep) simOptions.stepSweep = circ.stepSweep;
+      const data = isSelection ? runOpts.schematicData : schematic?.getData?.() || { components: [], wires: [] };
+      // Só o ngspice entende o pedido das correntes; os outros motores já as entregam
+      const ngspice = ["auto", "wasm", "bridge-ngspice"].includes(state.engineMode);
       const result = await window.SpiceEngineAdapter.run({
         sessionId,
         engine: state.engineMode,
-        netlist,
+        netlist: ngspice && window.SpiceProbe ? window.SpiceProbe.withCurrents(netlist, data.components) : netlist,
         options: simOptions,
         onProgress: (p) => { if (p?.detail) setEngineStatus(p.detail, "busy"); }
       });
       state.lastResult = result;
+      if (state.simulated?.circuit !== circ?.circuit_id) waveforms?.clearProbes();
+      state.simulated = { netlist, data: isSelection ? data : null, circuit: circ?.circuit_id };
+      probeMap = null;
       renderLogAndOp(result);
       if (waveforms) waveforms.setResult(result, 0);
 
@@ -525,7 +591,390 @@ C1 out 0 1u
     }
   }
 
+  /* ---------------- Tempo real ----------------
+     O controle de simulação em "Tempo real" roda até pausar. O circuito pode mudar no meio: o motor continua do
+     estado em que estava (js/spice/spice-live.js) */
+  // As listas do app têm um desenho próprio, que só percebe uma troca feita por código se for avisado
+  function setSelect(sel, value) {
+    if (!sel) return;
+    sel.value = value;
+    if (sel._pdTrigger && typeof refreshCustomSelect === "function") refreshCustomSelect(sel);
+  }
+
+  const LIVE_VALUES = { v: "Tensões", vi: "Tensões e correntes", off: "Sem valores" };
+  const liveControl = (data = schematic?.getData?.()) => (data?.components || []).find(c => c.kind === "sim_control" && c.analysisType === "live");
+
+  const arduinoOf = (data = schematic?.getData?.()) => (data?.components || []).find(c => window.SpiceSymbols.isBoard(c)) || null;
+
+  // O que a pessoa ajusta numa peça (a distância do ultrassônico) muda sem recomeçar o circuito
+  const partSets = (a) => Object.fromEntries((a?.parts || []).filter(p => p.set).map(p => [p.id, p.set]));
+  const pinsKey = (a) => JSON.stringify(a, (k, v) => (k === "set" ? undefined : v));
+
+  // O que vai para o motor, a partir do esquemático de agora
+  function liveCircuit() {
+    const res = syncNetlistFromSchematic(), data = schematic.getData(), control = liveControl(data);
+    if (!res?.netlist || !control) return null;
+    const from = {};
+    if (live) {
+      const known = new Set(Object.values(live.nets));
+      for (const [pin, net] of Object.entries(res.pinNets)) if (net !== "0" && !known.has(net) && live.nets[pin] && live.nets[pin] !== "0") from[net] = live.nets[pin];
+    }
+    const uno = arduinoOf(data);
+    return {
+      res, data, control, uno,
+      run: { ...(uno && res.arduino ? { arduino: { hex: uno.hex, ...res.arduino, fast: !!uno.fast, eeprom: uno.eeprom && window.ArduinoMemory.fromBase64(uno.eeprom) } } : {}), netlist: res.netlist, maxStep: Number(/^\.tran\s+(\S+)/im.exec(res.netlist)?.[1]) || 1e-3, uic: control.liveUic !== false, save: window.SpiceProbe.liveSaves(res.netlist, data.components, res.pinNets), from }
+    };
+  }
+
+  let preparing = false;
+  async function startLive() {
+    if (!window.SpiceLive || !window.SpiceProbe || live || preparing) return;
+    const board = arduinoOf();
+    if (board && !window.ArduinoCode.ready(board)) { // código novo: compila antes
+      preparing = true;
+      const opened = state.activeCircuitId;
+      setEngineStatus("Compilando o programa do Arduino...", "busy");
+      let ok = false;
+      try { ok = await arduinoCode?.compile(); } finally { preparing = false; }
+      if (!ok) { setPanelOpen("arduinoCode", true); setEngineStatus("O programa do Arduino não compilou", "err"); }
+      if (!ok || opened !== state.activeCircuitId || live) return;
+    }
+    const c = liveCircuit(), circuit = activeCircuit()?.circuit_id;
+    if (!c) return;
+    if (state.simulated?.circuit !== circuit) waveforms?.clearProbes();
+    renderStatusErrors([]);
+    const ctl = window.SpiceLive.create({ onFrame: onLiveFrame, onError: onLiveError, arduino: {
+      onSerial: (bytes, at, baud) => arduinoCode?.serial(bytes, at, baud),
+      onState: (s) => { if (state.arduinoOpen) arduinoCode?.setState(s); if (state.registersOpen) arduinoRegs?.setState(s); if (state.memoryOpen) arduinoMem?.setState(s); },
+      onEeprom: (bytes) => { keepEeprom(bytes); arduinoMem?.setEeprom(bytes); },
+      onBreak: (hit) => {
+        if (!live) return;
+        const uno = arduinoOf();
+        live.why = window.ArduinoBreaks.why((uno?.breaks || []).find(b => b.id === hit.id), hit, uno?.symbols);
+        arduinoMem?.stops(hit);
+        paintLive(ctl.status(), true);
+      },
+      onChip: showChipState,
+      onParts: (parts) => { if (live) schematic?.setDisplays(parts); },
+      onPause: (paused) => { if (!live) return; live.paused = paused; if (!paused) resumedArduino(); paintLive(ctl.status(), true); syncLiveUI(); }
+    } });
+    live = { arduino: !!c.run.arduino, board: c.res.arduino?.board, pins: pinsKey(c.res.arduino), sets: partSets(c.res.arduino), hex: c.uno?.hex, hot: "", ctl, circuit, nets: c.res.pinNets, netlist: c.res.netlist, shell: document.getElementById("spice-studio-shell"), painted: 0, lit: 0, paused: false, timer: null };
+    state.running = true;
+    state.simulated = { netlist: editor.getValue().trim(), data: null, circuit, nets: c.res.pinNets };
+    state.lastResult = { ok: true, engineUsed: "ngspice (tempo real)", plots: [ctl.plot()], log: "Simulação em tempo real.", errors: [], warnings: [], stats: { totalPoints: 0, elapsedMs: 0 } };
+    probeMap = null;
+    renderLogAndOp(state.lastResult);
+    refreshLiveAnchors(c.data);
+    syncLiveUI();
+    ctl.setSpeed(Number(c.control.liveSpeed) || 1);
+    if (live.arduino) {
+      arduinoCode?.clearSerial();
+      arduinoRegs?.clear();
+      arduinoMem?.clear();
+      syncLook();
+      sendBreaks();
+      sendRegWatch();
+    }
+    setEngineStatus("Abrindo o motor do tempo real...", "busy");
+    ctl.start(c.run);
+  }
+
+  function stopLive(message = "Tempo real parado") {
+    if (!live) return;
+    const { ctl, timer } = live;
+    clearTimeout(timer);
+    waveforms?.setLive(state.lastResult.plots[0], { ...ctl.status(), running: false }); // a última tela fica, para medir
+    ctl.stop();
+    live = null;
+    state.running = false;
+    schematic?.setLiveValues([]);
+    schematic?.setLamps([]);
+    schematic?.setDisplays([]);
+    syncLiveUI();
+    if (message) setEngineStatus(message, "idle");
+  }
+
+  function togglePauseLive() {
+    if (!live) return;
+    live.paused = !live.paused;
+    if (live.paused) live.ctl.pause(); else { live.ctl.resume(); resumedArduino(); }
+    if (live.paused && (state.registersOpen || state.memoryOpen || state.arduinoOpen) && live.arduino) live.ctl.order({ act: "look" });
+    paintLive(live.ctl.status(), true);
+    syncLiveUI();
+  }
+
+  function onLiveFrame(status) {
+    if (!live) return;
+    // Outro circuito aberto, ou o módulo fechado
+    if (!live.shell?.isConnected || live.circuit !== state.activeCircuitId) return stopLive("");
+    paintLive(status);
+  }
+
+  function onLiveError(err) {
+    if (!live) return;
+    stopLive("");
+    const log = String(err.log || err.message || ""), found = window.SpiceNetlistEditor?.translateSpiceErrors?.(log) || [];
+    const errors = found.length ? found : [{ message: err.message || "O tempo real parou.", hint: "" }];
+    renderLogAndOp({ log: log || err.message, errors, plots: [] });
+    setEngineStatus("Tempo real parou por um erro", "err");
+  }
+
+  // O gráfico acompanha cada quadro; os números, 8 vezes por segundo, para dar tempo de ler
+  function paintLive(status, force = false) {
+    const plot = live.ctl.plot();
+    state.lastResult.plots[0] = plot;
+    state.lastResult.stats.totalPoints = plot.numPoints;
+    if (state.waveformsOpen) waveforms?.setLive(plot, { span: status.span, running: !live.paused });
+    const now = performance.now();
+    if (live.lamps.length && (force || now - live.lit >= 60)) {
+      live.lit = now;
+      const recent = live.ctl.recent(0.08 * Math.min(status.speed, status.rate || status.speed)); // 80 ms de relógio
+      schematic.setLamps(live.lamps.map(l => ({ id: l.id, part: l.part, level: l.level(recent) })));
+    }
+    if (!force && now - live.painted < 125) return;
+    live.painted = now;
+    const fmt = (v, unit) => window.SpiceUtils.formatSI(Math.abs(v) < 1e-12 ? 0 : v, unit, 3), tail = live.ctl.plot(3);
+    schematic.setLiveValues(live.anchors.map(a => {
+      const w = a.compute(tail), v = w?.re[w.re.length - 1];
+      if (!Number.isFinite(v)) return { ...a, text: "" };
+      if (!a.arrows) return { ...a, text: fmt(v, a.unit) };
+      // A seta diz o sentido, então o número vai sem sinal; abaixo de 1 nA é só ruído do cálculo
+      return { ...a, text: Math.abs(v) < 1e-9 ? "0 A" : `${a.arrows[v > 0 ? 0 : 1]} ${fmt(Math.abs(v), "A")}` };
+    }));
+    const bar = document.getElementById("spice-live-bar");
+    if (!bar) return;
+    bar.querySelector("[data-live-time]").textContent = `${status.time < 1 ? fmt(status.time, "s") : `${status.time.toFixed(1)} s`}`;
+    pruneRegWatch();
+    const slow = bar.querySelector("[data-live-rate]");
+    slow.hidden = live.paused || !status.behind;
+    if (!slow.hidden) slow.textContent = `alcança 1 s = ${window.SpiceUtils.formatSI(status.rate, "s", 2)}`;
+    setEngineStatus(live.paused ? (live.why ? `Parou: ${live.why}` : "Tempo real pausado") : "Tempo real · ngspice offline", live.paused ? "idle" : "ok");
+    const stop = bar.querySelector("[data-live-stop]");
+    stop.hidden = !(live.paused && live.why);
+    stop.textContent = stop.title = live.why || "";
+  }
+
+  function refreshLiveAnchors(data) {
+    const mode = readPrefs().liveValues || "v", probes = window.SpiceProbe.create(data, live.nets);
+    live.anchors = mode === "off" ? [] : probes.anchors(mode === "vi");
+    live.lamps = probes.lamps();
+    if (!live.lamps.length) schematic.setLamps([]);
+  }
+
+  // O esquemático mudou com a simulação andando
+  function updateLive() {
+    if (!live) return;
+    if (live.circuit !== state.activeCircuitId) { stopLive(""); syncNetlistFromSchematic(); return; }
+    const c = liveCircuit();
+    if (!c) return stopLive();
+    if (live.arduino !== !!c.run.arduino || live.board !== c.res.arduino?.board) { stopLive(""); return startLive(); } // o Arduino entrou ou saiu: é outro motor
+    const pins = pinsKey(c.res.arduino), changed = c.res.netlist !== live.netlist || pins !== live.pins;
+    live.pins = pins;
+    live.nets = c.res.pinNets;
+    live.netlist = c.res.netlist;
+    state.simulated.netlist = editor.getValue().trim();
+    probeMap = null;
+    refreshLiveAnchors(c.data);
+    const speed = Number(c.control.liveSpeed) || 1;
+    if (speed !== live.ctl.status().speed) live.ctl.setSpeed(speed);
+    syncLiveUI();
+    if (c.res.errors.length) renderStatusErrors(c.res.errors.map(e => ({ message: e.message }))); else renderStatusErrors([]);
+    if (changed) live.ctl.update(c.run);
+    const sets = partSets(c.res.arduino);
+    for (const [part, set] of Object.entries(sets)) if (!changed && JSON.stringify(set) !== JSON.stringify(live.sets[part])) live.ctl.order({ act: "part", part, set });
+    live.sets = sets;
+    if (live.paused) paintLive(live.ctl.status(), true);
+  }
+
+  // A pessoa mexeu numa peça que está no emulador: vai direto, sem esperar a netlist. Verdadeiro se ela está lá
+  function touchPart(comp) {
+    if (!live?.sets?.[comp.id]) return false;
+    const set = window.SpiceSymbols.partSet(comp);
+    if (JSON.stringify(set) !== JSON.stringify(live.sets[comp.id])) { live.sets[comp.id] = set; live.ctl.order({ act: "part", part: comp.id, set }); }
+    return true;
+  }
+
+  function syncLiveUI() {
+    const run = document.getElementById("spice-run-btn"), stop = document.getElementById("spice-stop-btn"), bar = document.getElementById("spice-live-bar");
+    const label = !live ? "Simular (Ctrl+Enter)" : live.paused ? "Continuar" : "Pausar";
+    if (run) {
+      run.innerHTML = topIcon(live && !live.paused ? "pause" : "play");
+      run.title = label;
+      run.setAttribute("aria-label", label);
+      run.classList.remove("hidden");
+    }
+    stop?.classList.toggle("hidden", !live);
+    if (!bar) return;
+    bar.classList.toggle("hidden", !live);
+    arduinoRegs?.refresh();
+    if (!live?.paused) arduinoCode?.setState(null);
+    if (state.memoryOpen) arduinoMem?.refresh();
+    if (!live) return;
+    const mode = bar.querySelector("[data-live-mode]"), fast = !!arduinoOf()?.fast;
+    mode.hidden = !live.arduino;
+    bar.querySelector("[data-live-reset]").hidden = !live.held;
+    mode.textContent = fast ? "Rápido" : "Preciso";
+    bar.dataset.paused = String(live.paused);
+    setSelect(bar.querySelector("[data-live-speed]"), String(Number(liveControl()?.liveSpeed) || 1));
+    bar.querySelector("[data-live-values]").textContent = LIVE_VALUES[readPrefs().liveValues || "v"];
+  }
+
+  function bindLiveBar() {
+    const bar = document.getElementById("spice-live-bar");
+    if (!bar) return;
+    bar.querySelector("[data-live-speed]").onchange = (e) => { const c = liveControl(); if (c) schematic.setSimControl(c.id, { liveSpeed: Number(e.target.value) }); };
+    bar.querySelector("[data-live-mode]").onclick = () => {
+      const fast = !arduinoOf()?.fast;
+      setArduino({ fast: fast || undefined });
+      live?.ctl.order({ act: "mode", fast });
+      syncLiveUI();
+    };
+    bar.querySelector("[data-live-values]").onclick = () => {
+      const order = Object.keys(LIVE_VALUES), at = order.indexOf(readPrefs().liveValues || "v");
+      writePrefs({ liveValues: order[(at + 1) % order.length] });
+      if (!live) return;
+      refreshLiveAnchors(schematic.getData());
+      paintLive(live.ctl.status(), true);
+      syncLiveUI();
+    };
+  }
+
+  /* ---------------- Arduino ----------------
+     O programa mora no componente do esquemático; as janelas estão em js/spice/arduino */
+  function setArduino(patch) {
+    const old = patch.hex && arduinoOf();
+    if (old?.breaks && patch.hex !== old.hex) { // outro programa: as paradas seguem os nomes
+      const { breaks, lost } = window.ArduinoBreaks.remap(old.breaks, patch.symbols);
+      patch = { ...patch, breaks };
+      if (lost) showToast(`O programa mudou: ${lost === 1 ? "uma parada foi desligada" : `${lost} paradas foram desligadas`}. Veja em Memória, Paradas.`, "info");
+    }
+    if (!schematic?.setArduino(patch)) return;
+    scheduleSaveCircuit();
+    if (patch.hex && live?.arduino && patch.hex !== live.hex) { live.hex = patch.hex; bootArduino(patch.hex); } // compilado com tudo rodando
+    if (patch.hex) breaksChanged();
+  }
+  /* As linhas do código vão junto: uma parada em linha sem código vale na próxima que tiver. Se o código mudou e ainda não foi
+     compilado, a linha é a do texto que está rodando (live.source) */
+  function sendBreaks() {
+    if (!live?.arduino) return;
+    const uno = arduinoOf(), src = uno?.symbols?.src, D = window.ArduinoDwarf;
+    if (live.linesOf !== uno?.hex) { live.linesOf = uno?.hex; live.source = window.ArduinoCode.ready(uno) ? uno.code : null; live.ctl.order({ act: "lines", lines: src ? D.tables(src, window.AvrChips.ofPart(uno).flash / 2) : null }); }
+    const list = (uno?.breaks || []).filter(b => b.on).map(b => (b.type === "line" ? { ...b, line: D.lineWithCode(src, live.source == null || live.source === uno.code ? b.line : window.ArduinoBreaks.shift([b], uno.code, live.source)[0].line) } : b)).filter(b => b.type !== "line" || b.line);
+    const key = JSON.stringify(list);
+    if (key !== live.sentBreaks) { live.sentBreaks = key; live.ctl.order({ act: "breaks", list }); }
+  }
+  function breaksChanged() { sendBreaks(); arduinoMem?.stops(); arduinoCode?.repaint(); }
+  function resumedArduino() { live.why = ""; arduinoRegs?.resumed(); arduinoMem?.stops(null); arduinoCode?.setState(null); }
+  function bootArduino(hex) {
+    if (!live?.arduino) return;
+    live.why = "";
+    arduinoCode?.clearSerial();
+    live.ctl.order({ act: "boot", hex });
+  }
+  // Rodar, da janela de código: compila se preciso, passa para o tempo real e começa, ou reinicia o que já está rodando
+  async function runArduino() {
+    arduinoCode?.flush();
+    if (!arduinoOf()) return;
+    if (live) {
+      const old = live.hex;
+      if (!window.ArduinoCode.ready(arduinoOf()) && !await arduinoCode.compile()) return;
+      if (arduinoOf()?.hex === old) bootArduino(); // um .hex novo já reiniciou ao ser guardado
+      if (live?.paused) togglePauseLive();
+      return;
+    }
+    if (!liveControl()) { schematic.useLive(); if (typeof showToast === "function") showToast("A análise passou para Tempo real, a única em que o Arduino roda.", "info"); }
+    startLive();
+  }
+
+  // Os botões do Arduino só aparecem com um no esquemático
+  let arduinoCircuit = null;
+  function refreshArduino(data) {
+    const uno = arduinoOf(data);
+    document.querySelectorAll('[data-spice-rtoggle="arduinoCode"], [data-spice-rtoggle="registers"], [data-spice-rtoggle="memory"]').forEach(b => b.classList.toggle("hidden", !uno));
+    if (uno) document.querySelectorAll("[data-board]").forEach(b => { b.textContent = window.SpiceSymbols.getSymbol(uno.kind).prefix; });
+    if (!uno) for (const name of ["arduinoCode", "registers", "memory"]) if (state[PANEL_WINS[name].open]) setPanelOpen(name, false);
+    if (arduinoCircuit !== state.activeCircuitId) { arduinoCircuit = state.activeCircuitId; arduinoCode?.clearSerial(); arduinoRegs?.clear(); }
+    arduinoCode?.sync();
+    if (uno) { arduinoRegs?.sync(); arduinoMem?.sync(); arduinoMem?.stops(); }
+  }
+
+  // O Worker só manda o estado do chip, e só anota os acessos à memória, para as janelas abertas
+  function syncLook() {
+    if (!live?.arduino) return;
+    if (live.tracking !== state.memoryOpen) { live.tracking = state.memoryOpen; live.ctl.order({ act: "track", on: state.memoryOpen }); }
+    live.ctl.look(state.registersOpen || state.memoryOpen || state.arduinoOpen);
+  }
+
+  // A EEPROM fica guardada com o circuito, como na placa desligada. Vazia, não ocupa lugar
+  function keepEeprom(bytes) { setArduino({ eeprom: bytes.some(b => b !== 0xff) ? window.ArduinoMemory.toBase64(bytes) : undefined }); }
+
+  // O que o chip de verdade não perdoaria, e o RESET apertado
+  function showChipState({ hot, held, clash }) {
+    if (live && live.held !== held) { live.held = held; const bar = document.querySelector("#spice-live-bar [data-live-reset]"); if (bar) bar.hidden = !held; }
+    const text = clash ? "AREF" : hot.map(([p, a]) => `${p.toUpperCase().replace(/^D/, "Pino ")}: ${window.SpiceUtils.formatSI(Math.abs(a), "A", 2)}`).join(" · ");
+    if (!live || (!text && !live.hot) || (text && live.hot && performance.now() - live.hotAt < 1000)) return;
+    live.hot = text; live.hotAt = performance.now();
+    renderStatusErrors(clash ? [{ message: "Tensão no AREF com o programa usando a referência de 5 V ou de 1,1 V.", hint: "Na placa de verdade, isso pode queimar o chip. Chame analogReference(EXTERNAL) antes do primeiro analogRead." }] : text ? [{ message: `Corrente demais no Arduino. ${text}.`, hint: "Um pino aguenta 40 mA: na placa de verdade, ele queimaria. Ponha um resistor." }] : []);
+  }
+
+  // Registradores nas Formas de onda: o Worker anota cada mudança deles
+  const sendRegWatch = () => { if (live?.arduino) live.ctl.order({ act: "watch", list: regWatch.map(({ key, addr, wide, bit, size, kind }) => ({ name: key, addr, wide, bit, size, kind })) }); };
+  function pruneRegWatch() {
+    const kept = regWatch.filter(r => waveforms?.hasProbe(r.key));
+    if (kept.length === regWatch.length) return;
+    regWatch = kept;
+    sendRegWatch();
+  }
+  function toggleRegWave(curve) {
+    if (!live?.arduino) return showToast("Rode a simulação para acompanhar isso no gráfico.", "info");
+    if (!state.waveformsOpen) setPanelOpen("waveforms", true);
+    const on = waveforms.toggleProbe({ key: curve.key, label: curve.label, unit: "", compute: (plot) => ({ re: plot.traces[curve.key]?.data || new Float64Array(plot.xData.length).fill(NaN), im: null }) });
+    regWatch = regWatch.filter(r => r.key !== curve.key);
+    if (on) regWatch.push(curve);
+    sendRegWatch();
+    showToast(on ? `${curve.label} está nas Formas de onda.` : `${curve.label} saiu das Formas de onda.`, "info");
+  }
+
+  function mountArduino() {
+    const toast = (text, tone) => { if (typeof showToast === "function") showToast(text, tone); };
+    const base = { circuit: () => state.activeCircuitId, get: () => arduinoOf(), set: setArduino, run: runArduino, toast, breaks: window.ArduinoBreaks?.store({ get: () => arduinoOf(), set: setArduino }, breaksChanged), reset: () => (live?.arduino ? bootArduino() : runArduino()) };
+    arduinoCode = window.ArduinoCode?.mount(document.getElementById("spice-pane-arduino"), {
+      ...base,
+      bridge: () => String(readPrefs().bridgeUrl || "http://127.0.0.1:8765").replace(/\/+$/, ""),
+      send(text) {
+        if (!live?.arduino) { toast("Rode a simulação para enviar.", "info"); return false; }
+        live.ctl.order({ act: "type", text });
+        return true;
+      },
+      live: () => (live?.arduino ? { paused: live.paused } : null),
+      pause: togglePauseLive,
+      line(kind) { if (!live?.arduino) return; if (!live.paused) togglePauseLive(); live.why = ""; live.ctl.order({ act: "line", kind }); }
+    });
+    arduinoRegs = window.ArduinoRegisters?.mount(document.getElementById("spice-pane-registers"), {
+      ...base,
+      live: () => (live?.arduino ? { paused: live.paused } : null),
+      pause: togglePauseLive,
+      order(order, still) { if (!live?.arduino) return; if (still && !live.paused) togglePauseLive(); live.ctl.order(order); },
+      wave: toggleRegWave
+    });
+    arduinoMem = window.ArduinoMemory?.mount(document.getElementById("spice-pane-memory"), {
+      ...base,
+      live: () => (live?.arduino ? { paused: live.paused } : null),
+      order(order) { if (live?.arduino) live.ctl.order(order); },
+      wave: toggleRegWave,
+      setEeprom: keepEeprom
+    });
+  }
+
+  function onArduinoMenu(what) {
+    if (what === "memory") return setPanelOpen("memory", true);
+    if (what === "reset") return live?.arduino ? bootArduino() : runArduino();
+    setPanelOpen(what === "registers" ? "registers" : "arduinoCode", true);
+    if (what === "serial") arduinoCode?.showSerial();
+  }
+
   function stopSimulation() {
+    if (live) return stopLive();
     if (window.SpiceEngineAdapter?.cancel) {
       window.SpiceEngineAdapter.cancel(state.sessionId);
     }
@@ -540,51 +989,24 @@ C1 out 0 1u
     win.style.zIndex = String(floatZ);
   }
 
-  function setNetlistOpen(open) {
-    state.netlistOpen = !!open;
-    const win = document.getElementById("spice-netlist-win");
-    const btn = document.getElementById("spice-netlist-toggle-btn");
-    if (win) {
-      win.classList.toggle("hidden", !state.netlistOpen);
-      if (state.netlistOpen) bringFloatToFront(win);
-    }
-    if (btn) {
-      btn.classList.toggle("is-active", state.netlistOpen);
-      btn.setAttribute("aria-pressed", String(state.netlistOpen));
-    }
-  }
+  const setNetlistOpen = (open) => setPanelOpen("netlistText", open);
+  const setExamplesOpen = (open) => setManagerOpen("examples", open, () => examplesExplorer?.render?.());
+  const setModelsOpen = (open) => setManagerOpen("models", open, () => modelsExplorer?.render?.());
 
-  function setExamplesOpen(open) {
-    state.examplesOpen = !!open;
-    const win = document.getElementById("spice-examples-win");
-    const btn = document.getElementById("spice-examples-btn");
-    if (win) {
-      win.classList.toggle("hidden", !state.examplesOpen);
-      if (state.examplesOpen) {
-        bringFloatToFront(win);
-        examplesExplorer?.render?.();
-      }
+  // Os gerenciadores (arquivos e modelos) também saem do botão deles e voltam para ele
+  function setManagerOpen(name, open, render) {
+    const key = `${name}Open`, was = state[key], win = document.getElementById(`spice-${name}-win`), btn = document.getElementById(`spice-${name}-btn`);
+    state[key] = !!open;
+    if (win && open) {
+      win.classList.remove("hidden");
+      bringFloatToFront(win);
+      render();
     }
+    if (win && was !== !!open) flyPanel(win, [btn], !open);
+    else if (win && !open) win.classList.add("hidden");
     if (btn) {
-      btn.classList.toggle("is-active", state.examplesOpen);
-      btn.setAttribute("aria-pressed", String(state.examplesOpen));
-    }
-  }
-
-  function setModelsOpen(open) {
-    state.modelsOpen = !!open;
-    const win = document.getElementById("spice-models-win");
-    const btn = document.getElementById("spice-models-btn");
-    if (win) {
-      win.classList.toggle("hidden", !state.modelsOpen);
-      if (state.modelsOpen) {
-        bringFloatToFront(win);
-        modelsExplorer?.render?.();
-      }
-    }
-    if (btn) {
-      btn.classList.toggle("is-active", state.modelsOpen);
-      btn.setAttribute("aria-pressed", String(state.modelsOpen));
+      btn.dataset.active = state[key];
+      btn.setAttribute("aria-pressed", String(state[key]));
     }
   }
 
@@ -662,82 +1084,160 @@ C1 out 0 1u
 
   function syncRightToggleButtons() {
     document.querySelectorAll("[data-spice-rtoggle]").forEach(b => {
-      const active = state.rightOpen && b.dataset.spiceRtoggle === state.rightTab;
-      b.classList.toggle("is-active", active);
+      const active = state[PANEL_WINS[b.dataset.spiceRtoggle].open];
+      b.dataset.active = active;
       b.setAttribute("aria-pressed", String(active));
     });
-  }
-
-  function setRightOpen(open) {
-    state.rightOpen = !!open;
-    const body = document.getElementById("spice-split-body");
-    if (body) body.classList.toggle("right-collapsed", !state.rightOpen);
-    syncRightToggleButtons();
-    if (state.rightOpen && state.rightTab === "waveforms") {
-      setTimeout(() => waveforms?.resize(), 20);
+    const netlist = document.getElementById("spice-netlist-toggle-btn");
+    if (netlist) {
+      netlist.dataset.active = state.netlistOpen;
+      netlist.setAttribute("aria-pressed", String(state.netlistOpen));
     }
   }
 
-  function toggleRightPane(tab) {
-    if (state.rightOpen && state.rightTab === tab) {
-      setRightOpen(false);
-    } else {
-      setRightTab(tab);
-      setRightOpen(true);
+  // Clicar no esquemático põe a curva no gráfico. Se o circuito mudou depois da simulação, os nós podem ser outros:
+  // aí só volta a valer depois de simular de novo
+  const schematicProbe = {
+    active() {
+      const plot = state.lastResult?.plots?.[0];
+      return !!(state.waveformsOpen && waveforms && window.SpiceProbe && plot && plot.kind !== "op" && plot.xData?.length && state.simulated?.netlist === editor?.getValue?.().trim());
+    },
+    describe(target, mode, point) {
+      probeMap ||= window.SpiceProbe.create(state.simulated.data || schematic.getData(), state.simulated.nets);
+      const found = probeMap.describe(target, mode, point);
+      if (!found || found.reason) return found;
+      if (!found.compute(state.lastResult.plots[0])) return { reason: mode === "p" && state.lastResult.plots[0].isComplex ? "Potência só na análise no tempo" : `O motor não entregou esta ${{ v: "tensão", i: "corrente", p: "potência" }[mode]}` };
+      return { ...found, on: waveforms.hasProbe(found.key) };
+    },
+    toggle(found) {
+      waveforms.toggleProbe({ key: found.key, label: found.label, unit: found.unit, compute: found.compute });
     }
-  }
+  };
 
-  function setRightTab(tab) {
-    state.rightTab = tab;
-    const wf = document.getElementById("spice-pane-wf");
-    const lg = document.getElementById("spice-pane-log");
-    document.querySelectorAll("[data-spice-rtab]").forEach(b => b.classList.toggle("is-active", b.dataset.spiceRtab === tab));
-    if (wf) wf.classList.toggle("hidden", tab !== "waveforms");
-    if (lg) lg.classList.toggle("hidden", tab !== "log");
-    syncRightToggleButtons();
-    if (tab === "waveforms" && state.rightOpen) waveforms?.resize();
-  }
+  /* ---------------- Formas de onda, Log e Netlist: janelas soltas que saem do botão e voltam para ele ---------------- */
+  // Posição e tamanho ficam guardados, cada uma na sua preferência
+  const PANEL_WINS = {
+    waveforms: { id: "spice-wf-win", open: "waveformsOpen", pref: "waveformsWin", w: 760, h: 460, right: true },
+    log: { id: "spice-log-win", open: "logOpen", pref: "logWin", w: 520, h: 400, right: false },
+    netlistText: { id: "spice-netlist-win", open: "netlistOpen", pref: "netlistWin", w: 560, h: 420, right: false },
+    arduinoCode: { id: "spice-arduino-win", open: "arduinoOpen", pref: "arduinoWin", w: 620, h: 560, right: false },
+    registers: { id: "spice-registers-win", open: "registersOpen", pref: "registersWin", w: 640, h: 540, right: true },
+    memory: { id: "spice-memory-win", open: "memoryOpen", pref: "memoryWin", w: 680, h: 540, right: true }
+  };
 
-  function setMobileTab(tab) {
-    state.mobileTab = tab;
-    const shell = document.getElementById("spice-studio-shell");
-    if (shell) shell.dataset.mtab = tab;
-    document.querySelectorAll("[data-spice-mtab]").forEach(b => b.classList.toggle("is-active", b.dataset.spiceMtab === tab));
-    if (tab === "waveforms") {
-      setRightTab("waveforms");
-      setTimeout(() => waveforms?.resize(), 20);
-    } else if (tab === "log") {
-      setRightTab("log");
-    }
-  }
-
-  function bindResizer() {
-    const resizer = document.getElementById("spice-split-resizer");
-    const body = document.getElementById("spice-split-body");
-    if (!resizer || !body) return;
-    resizer.onpointerdown = (e) => {
-      e.preventDefault();
-      resizer.setPointerCapture(e.pointerId);
-      const rect = body.getBoundingClientRect();
-      const move = (ev) => {
-        const pct = Math.min(75, Math.max(25, ((ev.clientX - rect.left) / rect.width) * 100));
-        state.splitPct = pct;
-        body.style.setProperty("--spice-split-pct", pct + "%");
+  function setPanelOpen(name, open, animate = true) {
+    const panel = PANEL_WINS[name], was = state[panel.open];
+    state[panel.open] = !!open;
+    const win = document.getElementById(panel.id);
+    if (win && open) {
+      if (window.innerWidth < 1024) Object.keys(PANEL_WINS).forEach(other => { if (other !== name && state[PANEL_WINS[other].open]) setPanelOpen(other, false); });
+      const reopening = win.classList.contains("hidden");
+      win.classList.remove("hidden");
+      if (reopening) placePanelWindow(win, panel);
+      bringFloatToFront(win);
+      if (name === "registers" || name === "memory" || name === "arduinoCode") syncLook();
+      if (name === "memory") arduinoMem?.sync();
+      if (name === "memory") arduinoMem?.resize();
+      if (name === "waveforms") {
         waveforms?.resize();
-      };
-      const up = () => {
-        resizer.removeEventListener("pointermove", move);
-        resizer.removeEventListener("pointerup", up);
-      };
-      resizer.addEventListener("pointermove", move);
-      resizer.addEventListener("pointerup", up);
+        if (live) paintLive(live.ctl.status(), true);
+      }
+    }
+    if ((name === "registers" || name === "memory" || name === "arduinoCode") && !open) syncLook();
+    if (win && animate && was !== !!open) flyPanel(win, panelButtons(name), !open);
+    else if (win && !open) win.classList.add("hidden");
+    document.querySelector(`[data-spice-mtab="${name}"]`)?.classList.toggle("is-active", state[panel.open]);
+    syncRightToggleButtons();
+  }
+
+  // Os botões de uma janela. No celular, os do canto do esquemático dão lugar às abas de baixo
+  const panelButtons = (name) => (name === "netlistText" ? [document.getElementById("spice-netlist-toggle-btn")] : [...document.querySelectorAll(`[data-spice-rtoggle="${name}"], [data-spice-mtab="${name}"]`)]);
+
+  // A janela cresce a partir do botão ou encolhe até ele. No meio do caminho, parte de onde estiver
+  function flyPanel(win, buttons, closing) {
+    const running = win._fly?.some(a => a.playState !== "finished");
+    const now = running ? (({ transform, opacity }) => ({ transform, opacity }))(getComputedStyle(win)) : null;
+    win._fly?.forEach(a => a.cancel());
+    win._fly = null;
+    win.style.pointerEvents = closing ? "none" : "";
+    const done = () => {
+      win._fly?.forEach(a => a.cancel());
+      win._fly = null;
+      win.style.pointerEvents = "";
+      if (closing) win.classList.add("hidden");
     };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+    const btn = buttons.find(b => b?.offsetWidth);
+    const r = win.getBoundingClientRect(), b = btn?.getBoundingClientRect() || r;
+    const atButton = `translate(${b.left + b.width / 2 - r.left - r.width / 2}px, ${b.top + b.height / 2 - r.top - r.height / 2}px) scale(${btn ? Math.min(1, b.width / r.width).toFixed(3) : 0.9})`;
+    const move = win.animate([{ transform: now?.transform || (closing ? "none" : atButton) }, { transform: closing ? atButton : "none" }],
+      { duration: closing ? 300 : 420, easing: closing ? "cubic-bezier(0.5, 0, 0.75, 0)" : "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" });
+    // A transparência dura pouco, só junto do botão: enquanto ela muda, o vidro da janela fica sem desfoque
+    const fade = win.animate([{ opacity: now?.opacity ?? (closing ? 1 : 0) }, { opacity: closing ? 0 : 1 }],
+      { duration: closing ? 90 : 120, delay: closing ? 210 : 0, fill: "forwards" });
+    win._fly = [move, fade];
+    move.onfinish = done;
+  }
+
+  function placePanelWindow(win, { pref, w: w0, h: h0, right }) {
+    const saved = readPrefs()[pref], W = window.innerWidth, H = window.innerHeight;
+    const w = Math.min(saved?.w || w0, W - 16), h = Math.min(saved?.h || h0, H - 16);
+    // Sempre ao alcance, mesmo que a tela tenha diminuído
+    const x = Math.min(Math.max(0, saved?.x ?? (right ? W - w - 32 : 32)), W - 80), y = Math.min(Math.max(0, saved?.y ?? Math.max(90, H - h - 110)), H - 40);
+    Object.assign(win.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+  }
+
+  function bindPanelWindow(name) {
+    const panel = PANEL_WINS[name], win = document.getElementById(panel.id);
+    if (!win) return;
+    // Pegar a janela enquanto ela ainda abre: ela termina de abrir na hora
+    win.addEventListener("pointerdown", () => win._fly?.forEach(a => a.finish()), true);
+    bindFloatingWindowDrag(panel.id, `${panel.id}-head`, `${panel.id}-close`, () => setPanelOpen(name, false));
+    let timer = null;
+    const save = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        // offset*, e não a medida na tela, que muda durante a animação
+        if (win.offsetWidth && window.innerWidth >= 1024) writePrefs({ [panel.pref]: { x: win.offsetLeft, y: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight } });
+      }, 200);
+    };
+    win.addEventListener("pointerup", save); // arrasto
+    // Os dois cantos de baixo redimensionam: o da esquerda leva a borda junto, e a direita fica onde está
+    win.querySelectorAll(".spice-wf-grip").forEach((grip) => {
+      grip.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        grip.setPointerCapture(e.pointerId);
+        const r = win.getBoundingClientRect(), left = grip.dataset.side === "left", MIN_W = 380, MIN_H = 300;
+        const move = (ev) => {
+          const dx = ev.clientX - e.clientX, h = Math.max(MIN_H, Math.min(window.innerHeight - r.top, r.height + ev.clientY - e.clientY));
+          const w = Math.max(MIN_W, left ? Math.min(r.right, r.width - dx) : Math.min(window.innerWidth - r.left, r.width + dx));
+          Object.assign(win.style, { width: `${w}px`, height: `${h}px`, left: `${left ? r.right - w : r.left}px` });
+        };
+        const stop = () => {
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", stop);
+          grip.removeEventListener("pointercancel", stop);
+        };
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", stop);
+        grip.addEventListener("pointercancel", stop);
+      });
+    });
+    if (state[panel.open]) setPanelOpen(name, true, false);
+  }
+
+  // No celular, Gráfico e Log abrem a janela; a outra aba volta ao esquemático
+  function setMobileTab(tab) {
+    if (PANEL_WINS[tab]) return setPanelOpen(tab, !state[PANEL_WINS[tab].open]);
+    Object.keys(PANEL_WINS).forEach(name => { if (state[PANEL_WINS[name].open]) setPanelOpen(name, false); });
   }
 
   /* ---------------- Renderização principal ---------------- */
   async function renderWorkspace() {
     const main = document.getElementById("main-content");
     if (!main) return;
+    stopLive("");
     state.engineMode = readPrefs().engineMode || "auto";
     await loadCircuits();
 
@@ -745,16 +1245,24 @@ C1 out 0 1u
     const current = activeCircuit();
 
     main.innerHTML = `
-      <div id="spice-studio-shell" class="spice-studio-shell" data-mtab="${state.mobileTab}">
+      <div id="spice-studio-shell" class="spice-studio-shell">
         <header class="spice-topbar">
           <div class="spice-topbar-group">
-            <button type="button" id="spice-new-btn" class="spice-btn" title="Novo circuito limpo" aria-label="Novo circuito limpo">+</button>
-            <button type="button" id="spice-examples-btn" class="spice-btn${state.examplesOpen ? " is-active" : ""}" title="Abrir gerenciador de arquivos" aria-pressed="${state.examplesOpen ? "true" : "false"}">📁 Arquivos</button>
-            <button type="button" id="spice-models-btn" class="spice-btn${state.modelsOpen ? " is-active" : ""}" title="Abrir gerenciador de modelos e designs CAD" aria-pressed="${state.modelsOpen ? "true" : "false"}">🧩 Modelos</button>
-            <button type="button" id="spice-save-example-btn" class="spice-btn spice-btn-save-dark" title="Salvar este esquemático na raiz dos Arquivos">Salvar</button>
+            <button type="button" id="spice-new-btn" class="nav-icon-3d header-action-3d spice-top-btn" title="Novo circuito limpo" aria-label="Novo circuito limpo">${topIcon("plus")}</button>
+            <button type="button" id="spice-examples-btn" class="nav-icon-3d header-action-3d spice-top-btn" data-active="${state.examplesOpen}" title="Abrir gerenciador de arquivos" aria-label="Arquivos" aria-pressed="${state.examplesOpen ? "true" : "false"}">${topIcon("folder")}</button>
+            <button type="button" id="spice-models-btn" class="nav-icon-3d header-action-3d spice-top-btn" data-active="${state.modelsOpen}" title="Abrir modelos e designs" aria-label="Modelos e designs" aria-pressed="${state.modelsOpen ? "true" : "false"}">${topIcon("chip")}</button>
+            <button type="button" id="spice-save-example-btn" class="nav-icon-3d header-action-3d spice-top-btn" title="Salvar este esquemático na raiz dos Arquivos" aria-label="Salvar">${topIcon("save")}</button>
+            <button type="button" id="spice-netlist-toggle-btn" class="nav-icon-3d header-action-3d spice-top-btn" data-active="${state.netlistOpen}" title="Netlist" aria-label="Netlist" aria-pressed="${state.netlistOpen ? "true" : "false"}">${topIcon("netlist")}</button>
+          </div>
+          <div class="spice-sim-title-wrap">
+            <input type="text" id="spice-sim-title-inp" class="spice-sim-title-inp"
+              value="${escapeHtml(current?.title || "Novo Circuito")}"
+              placeholder="Nome da simulação..."
+              title="Clique para editar o nome da simulação"
+              aria-label="Nome da simulação" />
           </div>
           <div class="spice-topbar-group">
-            <button type="button" class="spice-btn" onclick="ShortcutsHelp.toggle('spice', this)" title="Atalhos do SPICE Studio" aria-label="Atalhos do SPICE Studio" aria-haspopup="dialog" aria-expanded="false">?</button>
+            <button type="button" class="nav-icon-3d header-action-3d spice-top-btn" onclick="ShortcutsHelp.toggle('spice', this)" title="Atalhos do SPICE Studio" aria-label="Atalhos do SPICE Studio" aria-haspopup="dialog" aria-expanded="false">${topIcon("help")}</button>
             <select id="spice-engine-sel" class="pd-select spice-topbar-sel" title="Motor de simulação">
               <option value="auto">Motor: Auto</option>
               <option value="wasm">Motor: WASM</option>
@@ -763,19 +1271,18 @@ C1 out 0 1u
               <option value="bridge-ltspice">Motor: Bridge (LTspice)</option>
               <option value="bridge-qspice">Motor: Bridge (QSPICE)</option>
             </select>
-            <button type="button" id="spice-engine-info-btn" class="spice-btn" title="Sobre os motores de simulação" aria-expanded="false">ⓘ</button>
-            <button type="button" id="spice-run-btn" class="spice-btn spice-btn-primary" title="Ctrl+Enter">▶ Simular</button>
-            <button type="button" id="spice-stop-btn" class="spice-btn spice-btn-danger hidden">■ Parar</button>
+            <button type="button" id="spice-run-btn" class="nav-icon-3d header-action-3d spice-top-btn" title="Simular (Ctrl+Enter)" aria-label="Simular">${topIcon("play")}</button>
+            <button type="button" id="spice-stop-btn" class="nav-icon-3d header-action-3d spice-top-btn hidden" title="Parar a simulação" aria-label="Parar a simulação">${topIcon("stop")}</button>
             <div class="spice-dropdown" id="spice-export-dropdown">
-              <button type="button" id="spice-export-menu-btn" class="spice-btn" aria-haspopup="menu" aria-expanded="false">Exportar ▾</button>
+              <button type="button" id="spice-export-menu-btn" class="nav-icon-3d header-action-3d spice-top-btn" title="Exportar" aria-label="Exportar" aria-haspopup="menu" aria-expanded="false">${topIcon("export")}</button>
               <div id="spice-export-menu" class="spice-dropdown-menu hidden" role="menu">
                 <button type="button" id="spice-copy-md-btn" class="spice-btn" role="menuitem" title="Copiar relatório Markdown + LaTeX">📋 MD + LaTeX</button>
                 <button type="button" id="spice-import-json-btn" class="spice-btn" role="menuitem" title="Importar circuito via JSON (IA / Backup)">Importar JSON</button>
                 <button type="button" id="spice-send-board-btn" class="spice-btn" role="menuitem" title="Enviar cópia do esquemático para a Lousa">${getBoardNavArrow()} Lousa</button>
               </div>
             </div>
-            <button type="button" id="spice-offline-btn" class="spice-btn" title="Baixar motor WASM para uso offline"></button>
-            <button type="button" id="spice-offline-clear" class="spice-btn hidden" title="Limpar cache WASM">✕</button>
+            <button type="button" id="spice-offline-btn" class="nav-icon-3d header-action-3d spice-top-btn is-wide" title="Baixar motor WASM para uso offline"></button>
+            <button type="button" id="spice-offline-clear" class="nav-icon-3d header-action-3d spice-top-btn hidden" title="Limpar cache WASM" aria-label="Limpar cache WASM">${topIcon("close")}</button>
           </div>
         </header>
 
@@ -784,43 +1291,18 @@ C1 out 0 1u
           <button type="button" id="spice-fallback-btn" class="spice-btn spice-btn-primary">Alternar para WASM Offline (ngspice)</button>
           <button type="button" id="spice-fallback-close" class="spice-btn" title="Dispensar">✕</button>
         </div>
-        <div id="spice-engine-info" class="spice-engine-info hidden">
-          <strong>Motores de simulação</strong>
-          <ul>
-            <li><b>WASM (ngspice offline):</b> roda no navegador, funciona em qualquer dispositivo, sem instalar nada.</li>
-            <li><b>Bridge · ngspice:</b> ngspice nativo via Bridge Local (mais rápido, simulações grandes).</li>
-            <li><b>Bridge · LTspice / QSPICE:</b> opcionais; exigem o executável configurado no computador por variáveis de ambiente (<code>SPICE_LTSPICE_CMD</code>, <code>SPICE_QSPICE_CMD</code>, <code>SPICE_QUX_CMD</code>) e Wine no Linux.</li>
-            <li><b>Altair PSIM:</b> não suportado. Não há automação padrão devido à licença comercial/FlexNet e à dependência de GUI do Windows.</li>
-          </ul>
-        </div>
-        <div id="spice-split-body" class="spice-split-body${state.rightOpen ? "" : " right-collapsed"}" style="--spice-split-pct:${state.splitPct}%;">
+        <div class="spice-split-body">
           <section class="spice-panel spice-left-pane" id="spice-left-pane">
-            <div class="spice-right-tabs" style="align-items:center;gap:6px;">
-              <button type="button" id="spice-netlist-toggle-btn" class="spice-btn${state.netlistOpen ? " is-active" : ""}" title="Mostrar/ocultar janela flutuante da Netlist" aria-pressed="${state.netlistOpen ? "true" : "false"}">Netlist</button>
-              <div class="spice-sim-title-wrap">
-                <input type="text" id="spice-sim-title-inp" class="spice-sim-title-inp"
-                  value="${escapeHtml(current?.title || "Novo Circuito")}"
-                  placeholder="Nome da simulação..."
-                  title="Clique para editar o nome da simulação"
-                  aria-label="Nome da simulação" />
-              </div>
-              <button type="button" data-spice-rtoggle="waveforms" class="spice-btn spice-icon-toggle" title="Waveforms" aria-label="Waveforms" aria-pressed="false">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2 12 6 12 9 5 13 19 16 12 22 12"/></svg>
-              </button>
-              <button type="button" data-spice-rtoggle="log" class="spice-btn spice-icon-toggle" title="Log &amp; Métricas" aria-label="Log &amp; Métricas" aria-pressed="false">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="20" x2="6" y2="14"/><line x1="12" y1="20" x2="12" y2="6"/><line x1="18" y1="20" x2="18" y2="10"/></svg>
-              </button>
+            <div id="spice-live-bar" class="spice-live-bar hidden" role="group" aria-label="Simulação em tempo real">
+              <i aria-hidden="true"></i><b data-live-time>0 s</b>
+              <select data-live-speed title="Velocidade: quanto do circuito passa em um segundo" aria-label="Velocidade">${(window.SpiceLive?.SPEEDS || [1]).map(v => `<option value="${v}">${window.SpiceLive?.speedLabel(v) || v}</option>`).join("")}</select>
+              <span data-live-rate title="O computador não alcança a velocidade pedida neste circuito" hidden></span>
+              <span data-live-stop hidden></span>
+              <span data-live-reset title="O pino RESET está em baixo" hidden>RESET: programa parado</span>
+              <button type="button" data-live-mode title="Preciso: o Arduino vê o circuito no instante exato. Rápido: só a cada 4 ms, para acompanhar o relógio" hidden></button>
+              <button type="button" data-live-values title="Valores mostrados no esquemático"></button>
             </div>
             <div id="spice-pane-sch" class="spice-right-content"></div>
-          </section>
-          <div class="spice-resizer" id="spice-split-resizer" aria-hidden="true"></div>
-          <section class="spice-panel spice-right-pane">
-            <div id="spice-pane-wf" class="spice-right-content"></div>
-            <div id="spice-pane-log" class="spice-right-content spice-log-pane hidden">
-              <div id="spice-errors-box" class="spice-errors-box hidden"></div>
-              <div id="spice-op-box" class="spice-op-box hidden"></div>
-              <pre id="spice-log-box" class="spice-log-box">(execute uma simulação para ver o log do ngspice)</pre>
-            </div>
           </section>
         </div>
         <div class="spice-statusbar">
@@ -832,12 +1314,63 @@ C1 out 0 1u
             <button type="button" data-spice-mtab="log" class="spice-tab-btn">Log &amp; .op</button>
           </div>
         </div>
-        <div id="spice-netlist-win" class="spice-float-win${state.netlistOpen ? "" : " hidden"}" role="dialog" aria-label="Netlist SPICE">
+        <div id="spice-netlist-win" class="spice-float-win spice-examples-win spice-code-ed-win spice-wf-win spice-netlist-win hidden" role="dialog" aria-label="Netlist">
           <div id="spice-netlist-win-head" class="spice-float-head">
-            <span>Netlist SPICE</span>
-            <button type="button" id="spice-netlist-win-close" class="spice-btn" title="Fechar janela">✕</button>
+            <span class="files-win-title">${topIcon("netlist")}<span>Netlist</span><span class="files-win-module">SPICE</span></span>
+            <button type="button" id="spice-netlist-win-close" class="files-win-close" title="Fechar janela" aria-label="Fechar janela"></button>
           </div>
           <div id="spice-pane-netlist" class="spice-float-body"></div>
+          <div class="spice-wf-grip" data-side="left"></div>
+          <div class="spice-wf-grip" data-side="right"></div>
+        </div>
+        <div id="spice-wf-win" class="spice-float-win spice-examples-win spice-wf-win hidden" role="dialog" aria-label="Formas de onda">
+          <div id="spice-wf-win-head" class="spice-float-head">
+            <span class="files-win-title">${topIcon("waveforms")}<span>Formas de onda</span><span class="files-win-module">SPICE</span></span>
+            <button type="button" id="spice-wf-win-close" class="files-win-close" title="Fechar janela" aria-label="Fechar janela"></button>
+          </div>
+          <div id="spice-pane-wf" class="spice-float-body"></div>
+          <div class="spice-wf-grip" data-side="left"></div>
+          <div class="spice-wf-grip" data-side="right"></div>
+        </div>
+        <div id="spice-log-win" class="spice-float-win spice-examples-win spice-wf-win hidden" role="dialog" aria-label="Log e métricas">
+          <div id="spice-log-win-head" class="spice-float-head">
+            <span class="files-win-title">${topIcon("log")}<span>Log e métricas</span><span class="files-win-module">SPICE</span></span>
+            <button type="button" id="spice-log-win-close" class="files-win-close" title="Fechar janela" aria-label="Fechar janela"></button>
+          </div>
+          <div id="spice-pane-log" class="spice-float-body spice-log-pane">
+            <div id="spice-errors-box" class="spice-errors-box hidden"></div>
+            <div id="spice-op-box" class="spice-op-box hidden"></div>
+            <pre id="spice-log-box" class="spice-log-box">(execute uma simulação para ver o log do ngspice)</pre>
+          </div>
+          <div class="spice-wf-grip" data-side="left"></div>
+          <div class="spice-wf-grip" data-side="right"></div>
+        </div>
+        <div id="spice-arduino-win" class="spice-float-win spice-examples-win spice-wf-win ard-win hidden" role="dialog" aria-label="Código do Arduino">
+          <div id="spice-arduino-win-head" class="spice-float-head">
+            <span class="files-win-title">${topIcon("code")}<span>Código do Arduino</span><span class="files-win-module" data-board>UNO</span></span>
+            <button type="button" id="spice-arduino-win-close" class="files-win-close" title="Fechar janela" aria-label="Fechar janela"></button>
+          </div>
+          <div id="spice-pane-arduino" class="spice-float-body ard-pane"></div>
+          <div class="spice-wf-grip" data-side="left"></div>
+          <div class="spice-wf-grip" data-side="right"></div>
+        </div>
+        <div id="spice-registers-win" class="spice-float-win spice-examples-win spice-wf-win ard-win hidden" role="dialog" aria-label="Registradores">
+          <div id="spice-registers-win-head" class="spice-float-head">
+            <span class="files-win-title">${topIcon("registers")}<span>Registradores</span><span class="files-win-module" data-board>UNO</span></span>
+            <button type="button" id="spice-registers-win-close" class="files-win-close" title="Fechar janela" aria-label="Fechar janela"></button>
+          </div>
+          <div id="spice-pane-registers" class="spice-float-body ard-pane"></div>
+          <div class="spice-wf-grip" data-side="left"></div>
+          <div class="spice-wf-grip" data-side="right"></div>
+        </div>
+        <div id="spice-memory-win" class="spice-float-win spice-examples-win spice-wf-win ard-win hidden" role="dialog" aria-label="Memória">
+          <div id="spice-memory-win-head" class="spice-float-head">
+            <span class="files-win-title">${topIcon("memory")}<span>Memória</span><span class="files-win-module" data-board>UNO</span></span>
+            <button type="button" id="spice-memory-win-close" class="files-win-close" title="Fechar janela" aria-label="Fechar janela"></button>
+          </div>
+          <div id="spice-pane-memory" class="spice-float-body ard-pane"></div>
+          <div class="spice-wf-grip" data-side="left"></div>
+          <div class="spice-wf-grip" data-side="right"></div>
         </div>
         <div id="spice-examples-win" class="spice-float-win spice-examples-win${state.examplesOpen ? "" : " hidden"}" role="dialog" aria-label="Gerenciador de arquivos do SPICE">
           <div id="spice-examples-win-head" class="spice-float-head">
@@ -846,10 +1379,10 @@ C1 out 0 1u
           </div>
           <div id="spice-pane-examples" class="spice-float-body"></div>
         </div>
-        <div id="spice-models-win" class="spice-float-win spice-models-win${state.modelsOpen ? "" : " hidden"}" role="dialog" aria-label="Modelos">
+        <div id="spice-models-win" class="spice-float-win spice-examples-win spice-models-win${state.modelsOpen ? "" : " hidden"}" role="dialog" aria-label="Modelos e Designs do SPICE">
           <div id="spice-models-win-head" class="spice-float-head">
-            <span>Modelos &amp; Designs CAD</span>
-            <button type="button" id="spice-models-win-close" class="spice-btn" title="Fechar janela">✕</button>
+            <span class="files-win-title">${topIcon("chip")}<span>Modelos e Designs</span><span class="files-win-module">SPICE</span></span>
+            <button type="button" id="spice-models-win-close" class="files-win-close" title="Fechar janela" aria-label="Fechar janela"></button>
           </div>
           <div id="spice-pane-models" class="spice-float-body"></div>
         </div>
@@ -882,11 +1415,6 @@ C1 out 0 1u
     };
     document.getElementById("spice-fallback-btn").onclick = switchToWasm;
     document.getElementById("spice-fallback-close").onclick = hideFallbackBanner;
-    document.getElementById("spice-engine-info-btn").onclick = () => {
-      const box = document.getElementById("spice-engine-info");
-      const open = box.classList.toggle("hidden") === false;
-      document.getElementById("spice-engine-info-btn").setAttribute("aria-expanded", String(open));
-    };
     checkEngineAvailability();
 
     document.getElementById("spice-new-btn").onclick = async () => {
@@ -1005,9 +1533,12 @@ C1 out 0 1u
     document.getElementById("spice-offline-clear").onclick = () => clearWasmCache();
 
     document.getElementById("spice-netlist-toggle-btn").onclick = () => setNetlistOpen(!state.netlistOpen);
-    bindFloatingWindowDrag("spice-netlist-win", "spice-netlist-win-head", "spice-netlist-win-close", () => setNetlistOpen(false));
     bindFloatingWindowDrag("spice-examples-win", "spice-examples-win-head", "spice-examples-win-close", () => setExamplesOpen(false));
     bindFloatingWindowDrag("spice-models-win", "spice-models-win-head", "spice-models-win-close", () => setModelsOpen(false));
+    for (const id of ["spice-examples-win", "spice-models-win"]) { // pegar a janela enquanto abre: ela termina de abrir na hora
+      const win = document.getElementById(id);
+      win?.addEventListener("pointerdown", () => win._fly?.forEach(a => a.finish()), true);
+    }
 
     if (window.SpiceModelsExplorer) {
       window.SpiceModelsExplorer.hydrateFromDB?.().then(() => {
@@ -1093,10 +1624,6 @@ C1 out 0 1u
       }
     });
     window.DiskFolders?.attach("spice", document.getElementById("spice-pane-examples"), document.querySelector("#spice-pane-examples > .spice-ex-shell"));
-    document.querySelectorAll("[data-spice-rtoggle]").forEach(b => {
-      b.onclick = () => toggleRightPane(b.dataset.spiceRtoggle);
-    });
-    syncRightToggleButtons();
     document.querySelectorAll("[data-spice-mtab]").forEach(b => {
       b.onclick = () => setMobileTab(b.dataset.spiceMtab);
     });
@@ -1109,8 +1636,7 @@ C1 out 0 1u
 
     let initialSch = current?.schematic;
     if (!initialSch || !Array.isArray(initialSch.components) || !initialSch.components.length) {
-      const tplMatch = (current?.templateId && window.SpiceTemplates?.getById?.(current.templateId))
-        || (current?.title && current.title !== "Novo Circuito" ? window.SpiceTemplates?.getById?.("rc_step") : null);
+      const tplMatch = current?.templateId && window.SpiceTemplates?.getById?.(current.templateId);
       if (tplMatch?.schematic) {
         initialSch = JSON.parse(JSON.stringify(tplMatch.schematic));
         if (current) current.schematic = initialSch;
@@ -1120,16 +1646,39 @@ C1 out 0 1u
     }
     schematic = window.SpiceSchematic?.mount(document.getElementById("spice-pane-sch"), {
       data: initialSch,
+      onPart: touchPart,
       onChange: () => {
-        syncNetlistFromSchematic();
+        probeMap = null;
+        if (live) { // junta as mudanças de um arrasto numa troca só
+          clearTimeout(live.timer);
+          live.timer = setTimeout(updateLive, 120);
+        } else syncNetlistFromSchematic();
         scheduleSaveCircuit();
       },
+      live: () => !!live && !live.paused,
+      onArduino: onArduinoMenu,
+      // Ao lado do botão de configurações
+      cornerHtml: [["arduinoCode", "Código e Serial do Arduino", "code"], ["registers", "Registradores do Arduino"], ["memory", "Memória do Arduino"], ["waveforms", "Formas de onda"], ["log", "Log e métricas"]].map(([tab, label, icon]) =>
+        `<button type="button" data-spice-rtoggle="${tab}" class="spice-corner-btn${tab === "arduinoCode" || tab === "registers" || tab === "memory" ? " hidden" : ""}" title="${label}" aria-label="${label}" aria-pressed="false">${topIcon(icon || tab)}</button>`).join(""),
+      probe: schematicProbe,
       onSimulateSelection: (selData) => runSimulation({ schematicData: selData, isSelection: true })
     });
+    document.querySelectorAll("[data-spice-rtoggle]").forEach(b => {
+      b.onclick = () => setPanelOpen(b.dataset.spiceRtoggle, !state[PANEL_WINS[b.dataset.spiceRtoggle].open]);
+    });
+    mountArduino();
+    syncRightToggleButtons();
+    bindLiveBar();
     makeEditorReadOnly();
     syncNetlistFromSchematic();
 
-    waveforms = window.SpiceWaveforms?.mount(document.getElementById("spice-pane-wf"));
+    const simulatedProbe = () => (state.simulated && window.SpiceProbe ? (probeMap ||= window.SpiceProbe.create(state.simulated.data || schematic.getData(), state.simulated.nets)) : null);
+    waveforms = window.SpiceWaveforms?.mount(document.getElementById("spice-pane-wf"), {
+      keep: waveforms?.keep(),
+      names: () => simulatedProbe()?.names(),
+      resolve: (plot, ref) => simulatedProbe()?.resolve(plot, ref)
+    });
+    Object.keys(PANEL_WINS).forEach(bindPanelWindow);
     if (state.lastResult) {
       waveforms?.setResult(state.lastResult, 0);
       renderLogAndOp(state.lastResult);
@@ -1142,7 +1691,6 @@ C1 out 0 1u
         if (document.hidden) flushSaveCircuit();
       });
     }
-    bindResizer();
     updateOfflineButton();
     refreshWasmStatus().then(updateOfflineButton);
     if (typeof initCustomSelects === "function") initCustomSelects(main);
@@ -1237,6 +1785,7 @@ C1 out 0 1u
     syncTitleInput(rec.title);
     if (editor) editor.setValue(rec.netlist || "");
     if (schematic) schematic.setData?.(rec.schematic || { components: [], wires: [] });
+    refreshArduino();
     if (res.warnings?.length) setEngineStatus(`Importado com ${res.warnings.length} aviso(s)`, "busy");
     else setEngineStatus(`Circuito "${rec.title}" importado`, "ok");
     if (typeof showToast === "function") showToast(`Circuito "${rec.title}" importado via JSON.`, "info");
@@ -1378,6 +1927,7 @@ C1 out 0 1u
     syncTitleInput(found.title);
     if (editor) editor.setValue(found.netlist || "");
     if (schematic) schematic.setData?.(found.schematic || { components: [], wires: [] });
+    refreshArduino();
     return true;
   }
 

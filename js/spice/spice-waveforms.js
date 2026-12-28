@@ -12,11 +12,14 @@
     "#2563eb", "#dc2626", "#16a34a", "#d97706",
     "#7c3aed", "#0891b2", "#db2777", "#65a30d"
   ];
+  const LINE_WIDTH = 1.5;
   const PAD = { left: 62, right: 56, top: 14, bottom: 26 };
 
   const U = () => root.SpiceUtils;
   const fmt = (v, unit) => (U() ? U().formatSI(v, unit, 3) : String(Number(v).toPrecision(3)) + (unit ? " " + unit : ""));
   const isDark = () => document.documentElement.classList.contains("dark");
+
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   function lowerBound(arr, val) {
     let lo = 0, hi = arr.length;
@@ -95,25 +98,23 @@
     container.innerHTML = `
       <div class="spice-wf-wrap">
         <div class="spice-wf-toolbar">
-          <div class="spice-wf-tb-group">
-            <select class="pd-select spice-wf-plot-sel hidden" data-role="plot-sel" title="Selecionar plot / passo"></select>
-            <input class="spice-inp spice-wf-expr" data-role="expr" list="spice-wf-datalist" placeholder="+ Traço / expressão (ex: v(out), db(v(out)))">
-            <datalist id="spice-wf-datalist" data-role="datalist"></datalist>
-            <button type="button" class="spice-btn" data-act="add-expr">Adicionar</button>
-          </div>
+          <select class="pd-select spice-wf-plot-sel hidden" data-role="plot-sel" title="Selecionar plot / passo"></select>
           <div class="spice-wf-tb-group hidden" data-role="step-group">
             <select class="pd-select" data-role="step-trace" title="Traço comparado entre os passos"></select>
           </div>
+          <div class="spice-wf-legend" data-role="legend"></div>
           <div class="spice-wf-tb-group">
-            <button type="button" class="spice-btn" data-act="cursors" title="Mostrar/ocultar cursores A e B">Cursores</button>
-            <button type="button" class="spice-btn" data-act="fft" title="Alternar espectro FFT / THD">FFT</button>
-            <button type="button" class="spice-btn" data-act="fit" title="Auto-fit (ou duplo clique)">Auto-fit</button>
-            <button type="button" class="spice-btn" data-act="csv">CSV</button>
-            <button type="button" class="spice-btn" data-act="png">PNG</button>
+            <div class="spice-dropdown" data-role="export">
+              <button type="button" class="spice-btn spice-wf-export" data-role="export-btn" title="Exportar o gráfico" aria-label="Exportar o gráfico" aria-haspopup="menu" aria-expanded="false">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.500M7.500 8L12 3.500 16.500 8M4.500 14v4a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg>
+              </button>
+              <div class="spice-dropdown-menu hidden" data-role="export-menu" role="menu">
+                <button type="button" class="spice-btn" role="menuitem" data-act="png"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="15" rx="2"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="M4 17l5-4.500 3.500 3 3.500-4 4.500 5"/></svg>Imagem (PNG)</button>
+                <button type="button" class="spice-btn" role="menuitem" data-act="csv"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="15" rx="2"/><path d="M3.500 9.500h17M3.500 14.500h17M9.500 4.500v15"/></svg>Dados (CSV)</button>
+              </div>
+            </div>
           </div>
         </div>
-
-        <div class="spice-wf-legend" data-role="legend"></div>
 
         <div class="spice-wf-stage" data-role="stage">
           <canvas data-layer="bg"></canvas>
@@ -123,6 +124,7 @@
         </div>
 
         <div class="spice-wf-footer" data-role="footer">
+          <span data-role="hover-info" class="spice-wf-hover"></span>
           <span data-role="cursor-info"></span>
           <span data-role="metrics-info"></span>
         </div>
@@ -130,6 +132,31 @@
     `;
 
     const el = (sel) => container.querySelector(sel);
+    const exportBtn = el('[data-role="export-btn"]'), exportMenu = el('[data-role="export-menu"]');
+    const toggleExport = (open) => {
+      exportMenu.classList.toggle("hidden", !open);
+      exportBtn.setAttribute("aria-expanded", String(open));
+    };
+    exportBtn.addEventListener("click", () => toggleExport(exportMenu.classList.contains("hidden")));
+    exportMenu.addEventListener("click", () => toggleExport(false));
+    // Fecha com um clique fora ou Esc; o gráfico é refeito a cada abertura do módulo, então os ouvintes saem junto com ele
+    const onOutside = (e) => {
+      if (!container.isConnected || !exportBtn.isConnected) {
+        document.removeEventListener("pointerdown", onOutside, true);
+        document.removeEventListener("keydown", onOutside, true);
+        return;
+      }
+      // O gráfico decide sozinho, pelo que está embaixo do clique
+      if (state.selected && e.type === "pointerdown" && !stage.contains(e.target) && !e.target.closest?.(".spice-wf-chip, #spice-wf-radial, .kb-color-popover")) selectSeries(null);
+      if (state.selected && (e.key === "Delete" || e.key === "Backspace") && !e.target.closest?.("input, textarea, select")) {
+        e.preventDefault();
+        e.stopPropagation(); // o esquemático também apaga o que está selecionado nele
+        return removeSeries(state.selected);
+      }
+      if (e.type === "keydown" ? e.key === "Escape" : !el('[data-role="export"]').contains(e.target)) toggleExport(false);
+    };
+    document.addEventListener("pointerdown", onOutside, true);
+    document.addEventListener("keydown", onOutside, true);
     const stage = el('[data-role="stage"]');
     const cBg = el('canvas[data-layer="bg"]');
     const cTr = el('canvas[data-layer="trace"]');
@@ -142,13 +169,18 @@
     const plotSel = el('[data-role="plot-sel"]');
     const stepGroup = el('[data-role="step-group"]');
     const stepTraceSel = el('[data-role="step-trace"]');
-    const exprInp = el('[data-role="expr"]');
-    const datalist = el('[data-role="datalist"]');
     const cursorInfo = el('[data-role="cursor-info"]');
+    const hoverInfo = el('[data-role="hover-info"]');
     const metricsInfo = el('[data-role="metrics-info"]');
 
     const state = {
       result: null,
+      probes: [],        // curvas puxadas do esquemático: { key, label, unit, compute(plot) }
+      pulled: false,     // alguém já puxou uma curva: as automáticas não voltam mais
+      hidden: new Set(), removed: new Set(), // ids das curvas ocultadas e apagadas pelo indicador
+      styles: new Map(), // aparência escolhida para cada curva: { color, width, line, axis }
+      live: null,        // tempo real: { span, running, zoom }; a janela do gráfico anda com o tempo
+      selected: null,    // id da curva selecionada no indicador
       plotIdx: 0,
       stepMode: "single", stepTrace: "", stepPalette: "gradient",
       plot: null,
@@ -167,7 +199,8 @@
       dragBox: null,     // { x0, y0, x1, y1 }
       hover: null,       // { px, py }
       fftMode: false,
-      fftResult: null
+      fftResult: null,
+      ...opts.keep
     };
 
     const plotW = () => Math.max(20, state.width - PAD.left - PAD.right);
@@ -199,7 +232,7 @@
     };
 
     function resize() {
-      const rect = stage.getBoundingClientRect();
+      const rect = { width: stage.clientWidth, height: stage.clientHeight }; // sem a escala da animação da janela
       const w = Math.max(120, Math.floor(rect.width));
       const h = Math.max(160, Math.floor(rect.height));
       const dpr = window.devicePixelRatio || 1;
@@ -266,12 +299,13 @@
       ctx.textBaseline = "middle";
       const yStep = niceStep(state.yMax - state.yMin, Math.max(3, Math.floor(ph / 45)));
       const y0 = Math.ceil(state.yMin / yStep) * yStep;
+      const hasLeft = !state.series.length || state.series.some(s => !s.rightAxis && s.visible); // tudo no eixo da direita
       const leftUnit = state.series.find(s => !s.rightAxis && s.visible)?.unit || "";
       for (let yv = y0; yv <= state.yMax + yStep * 1e-6; yv += yStep) {
         const py = yToPx(yv, false);
         if (py >= PAD.top - 1 && py <= PAD.top + ph + 1) {
           ctx.beginPath(); ctx.moveTo(PAD.left, py); ctx.lineTo(PAD.left + pw, py); ctx.stroke();
-          ctx.fillText(fmt(yv, leftUnit), PAD.left - 6, py);
+          if (hasLeft) ctx.fillText(fmt(yv, leftUnit), PAD.left - 6, py);
         }
       }
 
@@ -281,11 +315,14 @@
         ctx.textAlign = "left";
         const y2Step = niceStep(state.y2Max - state.y2Min, Math.max(3, Math.floor(ph / 45)));
         const y20 = Math.ceil(state.y2Min / y2Step) * y2Step;
-        ctx.fillStyle = rightSeries.color;
+        // Corrente e potência juntas à direita: a escala é a mesma, mas não tem uma unidade só
+        const rightUnits = new Set(state.series.filter(s => s.rightAxis && s.visible).map(s => s.unit));
+        const rightUnit = rightUnits.size === 1 ? rightSeries.unit : "";
+        ctx.fillStyle = rightUnits.size === 1 ? rightSeries.color : textColor;
         for (let yv = y20; yv <= state.y2Max + y2Step * 1e-6; yv += y2Step) {
           const py = yToPx(yv, true);
           if (py >= PAD.top - 1 && py <= PAD.top + ph + 1) {
-            ctx.fillText(`${Math.round(yv)}°`, PAD.left + pw + 6, py);
+            ctx.fillText(rightUnit === "°" ? `${Math.round(yv)}°` : fmt(yv, rightUnit), PAD.left + pw + 6, py);
           }
         }
       }
@@ -305,9 +342,14 @@
       const iEnd = Math.min(n, lowerBound(x, state.xMax) + 2);
       if (iEnd <= iStart) return;
 
+      if (s.line === "points") return drawSeriesPoints(ctx, s, iStart, iEnd);
+
+      const w = s.width, broken = s.line !== "solid";
       ctx.strokeStyle = s.color;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash(s.dashed ? [6, 4] : []);
+      ctx.lineWidth = w;
+      ctx.lineJoin = "round";
+      ctx.lineCap = broken && s.line === "dotted" ? "round" : "butt";
+      ctx.setLineDash(!broken ? [] : s.line === "dotted" ? [0.01, w * 1.6 + 2.5] : [4.5 + w * 1.5, 3 + w]);
       ctx.beginPath();
 
       if (iEnd - iStart <= pw * 2) {
@@ -326,6 +368,14 @@
         const flush = (col) => {
           if (!isFinite(colMin)) return;
           const px = PAD.left + col;
+          if (broken) { // um caminho só: a cada recomeço, o tracejado voltaria ao início
+            const at = (v) => yToPx(v, s.rightAxis);
+            if (isFinite(lastPx)) ctx.lineTo(px, at(colFirst)); else ctx.moveTo(px, at(colFirst));
+            if (Math.abs(at(colMax) - at(colMin)) > 2) { ctx.lineTo(px, at(colMax)); ctx.lineTo(px, at(colMin)); }
+            ctx.lineTo(px, at(colLast));
+            lastPx = px;
+            return;
+          }
           if (isFinite(lastPx) && isFinite(colFirst)) {
             ctx.moveTo(lastPx, lastPy);
             ctx.lineTo(px, yToPx(colFirst, s.rightAxis));
@@ -355,6 +405,23 @@
       }
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // Só os valores calculados pelo motor. Onde são muitos, mostra os que cabem sem encostar um no outro
+    function drawSeriesPoints(ctx, s, iStart, iEnd) {
+      const r = s.width * 0.8 + 0.9, gap = r * 2 + 2.5;
+      let lx = -Infinity, ly = 0;
+      ctx.fillStyle = s.color;
+      ctx.beginPath();
+      for (let i = iStart; i < iEnd; i++) {
+        if (!isFinite(s.y[i]) || (state.logX && s.x[i] <= 0)) continue;
+        const px = xToPx(s.x[i]), py = yToPx(s.y[i], s.rightAxis);
+        if (Math.hypot(px - lx, py - ly) < gap) continue;
+        ctx.moveTo(px + r, py);
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        lx = px; ly = py;
+      }
+      ctx.fill();
     }
 
     function drawTraces() {
@@ -400,7 +467,7 @@
 
       // Cursores A e B
       if (state.showCursors && state.series.length) {
-        const primary = state.series.find(s => s.visible && !s.rightAxis) || state.series[0];
+        const primary = primarySeries() || state.series[0];
         const xA = pxToX(PAD.left + state.cursorA * pw);
         const xB = pxToX(PAD.left + state.cursorB * pw);
         const yA = sampleAt(primary, xA);
@@ -443,8 +510,49 @@
         }
       }
 
+      showHoverValue();
       updateMetrics();
     }
+
+    // No canto esquerdo do rodapé, o valor da curva selecionada no instante do mouse; sem seleção, o da curva sob ele.
+    // Um ponto marca o lugar na curva
+    const QUANTITY = { V: "Tensão", A: "Corrente", W: "Potência", dB: "Ganho", "°": "Fase" };
+    function showHoverValue() {
+      const { px, py } = state.hover || {}, live = state.hover && !state.dragBox && !state.draggingCursor;
+      let at = live ? curvePointAt(px, py) : null;
+      cOv.style.cursor = at ? "pointer" : "";
+      const picked = live && state.series.find(s => s.id === state.selected && s.visible && s.x?.length);
+      if (picked && px >= PAD.left && px <= PAD.left + plotW() && py >= PAD.top && py <= PAD.top + plotH()) {
+        const x = pxToX(px), inside = x >= picked.x[0] && x <= picked.x[picked.x.length - 1];
+        at = inside ? { s: picked, x, y: sampleAt(picked, x) } : null;
+      }
+      hoverInfo.textContent = "";
+      cursorInfo.style.visibility = metricsInfo.style.visibility = "";
+      if (!at) return;
+      const { s, x, y } = at, unit = state.fftMode ? "dB" : s.unit;
+      const value = unit === "dB" || unit === "°" ? `${y.toFixed(2)}${unit === "°" ? "°" : " dB"}` : U() ? U().formatSI(y, unit, 4) : `${y} ${unit}`;
+      const xName = state.fftMode || state.logX ? "f" : state.plot?.kind === "tran" ? "t" : "x";
+      const dot = document.createElement("i");
+      dot.style.background = s.color;
+      // Nos nomes dB(…) e ph(…), a grandeza já está dita
+      const name = /^(dB|ph|FFT)\(/.test(s.label) || !QUANTITY[unit] ? s.label : `${QUANTITY[unit]} ${s.label}`;
+      hoverInfo.append(dot, `${name}: ${value} · ${xName} = ${fmt(x, state.xUnit)}`);
+      // Ocupa o lugar dos cursores; as medidas da direita só saem se faltar espaço. A altura do rodapé não muda
+      cursorInfo.style.visibility = "hidden";
+      if (hoverInfo.offsetLeft + hoverInfo.offsetWidth + 12 > metricsInfo.offsetLeft) metricsInfo.style.visibility = "hidden";
+      const dotY = yToPx(y, s.rightAxis);
+      if (dotY < PAD.top || dotY > PAD.top + plotH()) return; // fora da vista, com o eixo ampliado
+      ctxOv.beginPath();
+      ctxOv.arc(xToPx(x), dotY, Math.max(4, s.width / 2 + 2.5), 0, Math.PI * 2);
+      ctxOv.fillStyle = s.color;
+      ctxOv.fill();
+      ctxOv.lineWidth = 1.5;
+      ctxOv.strokeStyle = isDark() ? "#0f172a" : "#ffffff";
+      ctxOv.stroke();
+    }
+
+    // A curva das medidas, dos cursores e do espectro: a selecionada ou a primeira à vista
+    const primarySeries = () => state.series.find(s => s.id === state.selected && s.visible) || state.series.find(s => s.visible && !s.rightAxis) || state.series.find(s => s.visible);
 
     function updateMetrics() {
       if (state.fftMode && state.fftResult) {
@@ -452,7 +560,7 @@
         metricsInfo.textContent = `FFT · f0=${fmt(f.fundamental.freq, "Hz")} · A0=${fmt(f.fundamental.amplitude, "V")} · THD=${isFinite(f.thdPercent) ? f.thdPercent.toFixed(2) + "%" : "—"}`;
         return;
       }
-      const primary = state.series.find(s => s.visible && !s.rightAxis);
+      const primary = primarySeries();
       if (!primary || !U() || state.logX) { metricsInfo.textContent = ""; return; }
       const xA = state.showCursors ? pxToX(PAD.left + Math.min(state.cursorA, state.cursorB) * plotW()) : state.xMin;
       const xB = state.showCursors ? pxToX(PAD.left + Math.max(state.cursorA, state.cursorB) * plotW()) : state.xMax;
@@ -463,28 +571,90 @@
     }
 
     function renderLegend() {
+      for (const s of state.series) {
+        s.base ||= { color: s.color, rightAxis: s.rightAxis };
+        const style = state.styles.get(s.id) || {};
+        s.color = root.SpiceRadial?.colorHex(style.color) || s.base.color;
+        s.rightAxis = style.axis ? style.axis === "right" : s.base.rightAxis;
+        s.width = style.width || LINE_WIDTH;
+        s.line = style.line || (s.dashed ? "dashed" : "solid");
+      }
       legendEl.innerHTML = state.series.map((s, idx) => `
-        <button type="button" class="spice-wf-chip ${s.visible ? "" : "is-off"}" data-idx="${idx}">
+        <button type="button" class="spice-wf-chip ${s.visible ? "" : "is-off"}" data-idx="${idx}" aria-pressed="false" title="Clique seleciona (Delete apaga) · dois cliques ocultam ou mostram · botão direito edita">
           <span class="spice-wf-swatch" style="background:${s.color};"></span>
-          <span>${s.label}</span>
+          <span>${esc(s.label)}</span>
         </button>
       `).join("");
       legendEl.querySelectorAll(".spice-wf-chip").forEach((btn) => {
-        btn.onclick = () => {
-          const s = state.series[parseInt(btn.dataset.idx, 10)];
-          if (!s) return;
-          s.visible = !s.visible;
-          btn.classList.toggle("is-off", !s.visible);
-          autoFitY();
-          drawBg(); drawTraces(); drawOverlay();
-        };
+        const s = state.series[parseInt(btn.dataset.idx, 10)];
+        btn.onclick = () => selectSeries(s.id);
+        btn.ondblclick = () => toggleHidden(s);
       });
+    }
+
+    function selectSeries(id) {
+      state.selected = state.series.some(s => s.id === id) ? id : null;
+      legendEl.querySelectorAll(".spice-wf-chip").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(state.series[btn.dataset.idx]?.id === state.selected));
+      });
+      drawTraces(); drawOverlay();
+    }
+
+    function toggleHidden(s) {
+      s.visible = !s.visible;
+      if (!state.fftMode) state.hidden[s.visible ? "delete" : "add"](s.id);
+      legendEl.querySelectorAll(".spice-wf-chip").forEach((btn) => btn.classList.toggle("is-off", !state.series[btn.dataset.idx]?.visible));
+      autoFitY();
+      drawBg(); drawTraces(); drawOverlay();
+    }
+
+    // patch: o que muda na aparência; null volta ao padrão. O zoom do tempo não muda
+    function restyle(id, patch) {
+      if (patch) state.styles.set(id, { ...state.styles.get(id), ...patch });
+      else state.styles.delete(id);
+      renderLegend();
+      selectSeries(state.selected);
+      if (!patch || patch.axis) autoFitY();
+      drawBg(); drawTraces(); drawOverlay();
+    }
+
+    const seriesAt = (px, py) => curvePointAt(px, py)?.s;
+
+    // O ponto { s, x, y } da curva à vista mais perto do ponto do gráfico, até 9 px dele
+    function curvePointAt(px, py) {
+      let best = null, min = 9;
+      if (px < PAD.left - 9 || px > PAD.left + plotW() + 9 || py < PAD.top - 9 || py > PAD.top + plotH() + 9) return null;
+      const xa = pxToX(px - 9), xb = pxToX(px + 9);
+      for (const s of state.series) {
+        if (!s.visible || !s.x?.length) continue;
+        const end = Math.min(s.x.length - 1, lowerBound(s.x, xb) + 1);
+        for (let i = Math.max(1, lowerBound(s.x, xa)); i <= end; i++) {
+          if (!isFinite(s.y[i - 1]) || !isFinite(s.y[i]) || (state.logX && s.x[i - 1] <= 0)) continue;
+          const x0 = xToPx(s.x[i - 1]), y0 = yToPx(s.y[i - 1], s.rightAxis), dx = xToPx(s.x[i]) - x0, dy = yToPx(s.y[i], s.rightAxis) - y0;
+          const t = Math.min(1, Math.max(0, ((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy || 1)));
+          const d = Math.hypot(px - x0 - t * dx, py - y0 - t * dy) - s.width / 2;
+          if (d < min) { min = d; best = { s, x: pxToX(x0 + t * dx), y: s.y[i - 1] + t * (s.y[i] - s.y[i - 1]) }; }
+        }
+      }
+      return best;
+    }
+
+    function removeSeries(id) {
+      const s = state.series.find(x => x.id === id);
+      if (!s) return;
+      if (!state.fftMode) { // apagar o espectro só volta às curvas no tempo
+        state.removed.add(id);
+        state.styles.delete(id);
+        // Em .ac cada ponta de prova dá duas curvas, ganho e fase: ela sai quando as duas forem apagadas
+        if (s.probe && !state.series.some(x => x !== s && x.probe === s.probe)) state.probes = state.probes.filter(p => p.key !== s.probe);
+      }
+      loadPlot(state.plotIdx);
     }
 
     function autoFitY() {
       const left = state.series.filter(s => !s.rightAxis);
       const right = state.series.filter(s => s.rightAxis);
-      if (left.length) {
+      if (left.length || !right.length) {
         const r1 = computeYRange(left, state.xMin, state.xMax, state.logX);
         state.yMin = r1.min; state.yMax = r1.max;
       }
@@ -495,9 +665,12 @@
     }
 
     function autoFit() {
+      if (state.live?.running) state.live.zoom = 1;
       let mn = Infinity, mx = -Infinity;
-      for (const s of state.series) {
-        if (!s.visible || !s.x || !s.x.length) continue;
+      // Sem curva à vista, vale o tempo todo da simulação
+      const visible = state.series.filter(s => s.visible && s.x?.length);
+      const base = visible.length ? visible : state.series.length ? state.series : state.plot?.xData?.length ? [{ x: state.plot.xData }] : [];
+      for (const s of base) {
         const first = state.logX ? (s.x.find(v => v > 0) || s.x[0]) : s.x[0];
         const last = s.x[s.x.length - 1];
         if (first < mn) mn = first;
@@ -540,7 +713,6 @@
       if (!names.includes(state.stepTrace)) state.stepTrace = names[0];
       stepTraceSel.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join("");
       stepTraceSel.value = state.stepTrace;
-      datalist.innerHTML = "";
       const series = [];
       group.forEach(({ q, i }, k) => {
         const t = q.traces[state.stepTrace];
@@ -574,32 +746,50 @@
         state.series = [];
         emptyEl.classList.remove("hidden");
         emptyEl.textContent = p?.kind === "op"
-          ? "Análise .op (ponto de operação) — veja os valores na aba Log & Métricas / Tabela .op."
+          ? "Análise .op (ponto de operação) — veja os valores na janela Log e métricas."
           : "Execute uma simulação para visualizar as formas de onda.";
         renderLegend(); drawBg(); drawTraces(); drawOverlay();
         return;
       }
-      emptyEl.classList.add("hidden");
       state.logX = p.kind === "ac" || p.xName === "frequency";
       state.xUnit = p.xUnit || (p.kind === "tran" ? "s" : p.kind === "ac" ? "Hz" : "");
 
       if (state.stepMode !== "single") {
         const group = stepPlotsOf(p);
+        emptyEl.classList.add("hidden");
         if (group.length > 1) return loadStepOverlay(p, group);
       }
 
+      // No tempo só aparece o que for puxado do esquemático; .ac e .dc começam com as primeiras curvas
+      const probed = state.probes.flatMap((probe) => {
+        const wave = probe.compute(p);
+        return wave ? probeSeries(probe, wave, p) : [];
+      });
+      state.series = (probed.length || state.pulled || p.kind === "tran" ? probed : autoSeries(p)).filter(s => !state.removed.has(s.id));
+      for (const s of state.series) s.visible = !state.hidden.has(s.id);
+      emptyEl.classList.toggle("hidden", state.series.length > 0);
+      emptyEl.textContent = "Clique num nó, fio ou componente do esquemático para ver a curva. Shift: corrente · Ctrl: potência.";
+      spreadAxes();
+      renderLegend();
+      selectSeries(state.selected);
+      autoFit();
+    }
+
+    // As primeiras curvas do resultado, sem ninguém ter puxado nada
+    function autoSeries(p) {
       const seen = new Set();
       const entries = Object.values(p.traces).filter(t => {
         if (!t || seen.has(t)) return false;
         seen.add(t);
         return true;
       });
-      datalist.innerHTML = entries.map(t => `<option value="${t.name}"></option>`).join("");
 
+      // As correntes pedidas para as pontas de prova (@d1[id]) só aparecem se alguém as puxar
+      const shown = entries.filter(t => !t.name.includes("@"));
       const series = [];
       let cIdx = 0;
       if (p.isComplex) {
-        for (const t of entries.slice(0, 4)) {
+        for (const t of shown.slice(0, 4)) {
           const n = t.data.length;
           const db = new Float64Array(n);
           const phRaw = new Float64Array(n);
@@ -614,7 +804,7 @@
           series.push({ id: t.name + "_ph", label: `ph(${t.displayName})`, unit: "°", color, visible: true, dashed: true, rightAxis: true, x: p.xData, y: ph });
         }
       } else {
-        for (const t of entries.slice(0, 6)) {
+        for (const t of shown.slice(0, 6)) {
           series.push({
             id: t.name, label: t.displayName || t.name, unit: t.unit || "",
             color: PALETTE[cIdx++ % PALETTE.length],
@@ -623,20 +813,110 @@
           });
         }
       }
-      state.series = series;
-      renderLegend();
-      autoFit();
+      return series;
+    }
+
+    /* ---------- pontas de prova ---------- */
+
+    // Correntes em mA somem ao lado de tensões: com grandezas diferentes no gráfico, só a primeira fica no eixo da esquerda
+    function spreadAxes() {
+      if (state.plot?.isComplex) return;
+      const left = ["V", "A", "W"].find(u => state.series.some(s => s.unit === u));
+      for (const s of state.series) s.rightAxis = ["V", "A", "W"].includes(s.unit) && s.unit !== left;
+    }
+
+    function probeSeries(probe, wave, p) {
+      const used = new Set(state.probes.filter(x => x !== probe).map(x => x.color));
+      const color = probe.color ||= PALETTE.find(c => !used.has(c)) || PALETTE[state.probes.length % PALETTE.length];
+      const base = { color, visible: true, x: p.xData, probe: probe.key };
+      if (!p.isComplex) return [{ ...base, id: probe.key, label: probe.label, unit: probe.unit, dashed: false, rightAxis: false, y: wave.re }];
+      const n = wave.re.length, db = new Float64Array(n), ph = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const im = wave.im ? wave.im[i] : 0;
+        db[i] = 20 * Math.log10(Math.max(Math.hypot(wave.re[i], im), 1e-20));
+        ph[i] = Math.atan2(im, wave.re[i]) * 180 / Math.PI;
+      }
+      return [
+        { ...base, id: `${probe.key}_db`, label: `dB(${probe.label})`, unit: "dB", dashed: false, rightAxis: false, y: db },
+        { ...base, id: `${probe.key}_ph`, label: `ph(${probe.label})`, unit: "°", dashed: true, rightAxis: true, y: U() ? U().unwrapPhaseDeg(ph) : ph }
+      ];
+    }
+
+    const hasProbe = (key) => state.probes.some(p => p.key === key);
+
+    // Em .ac e .dc, a primeira curva puxada toma o lugar das automáticas. Devolve se ela ficou no gráfico
+    function toggleProbe(probe) {
+      const on = !hasProbe(probe.key);
+      if (on && !(state.plot && probe.compute(state.plot))) return null;
+      if (on) {
+        state.pulled = true;
+        for (const id of [probe.key, `${probe.key}_db`, `${probe.key}_ph`]) { state.hidden.delete(id); state.removed.delete(id); state.styles.delete(id); }
+      }
+      state.probes = on ? [...state.probes, { ...probe }] : state.probes.filter(p => p.key !== probe.key);
+      state.stepMode = "single";
+      loadPlot(state.plotIdx);
+      return on;
+    }
+
+    // Outro circuito: as pontas de prova do anterior não valem
+    function clearProbes() {
+      state.probes = [];
+      state.pulled = false;
+      state.hidden.clear();
+      state.styles.clear();
+      state.removed.clear();
+    }
+
+    /* Tempo real. plot: os últimos segundos, refeito a cada quadro; span: segundos de circuito na largura do gráfico;
+       running: false deixa a última tela parada, para medir e ampliar. null: volta a ser um resultado comum */
+    function setLive(plot, { span = 1, running = true } = {}) {
+      if (!plot) { state.live = null; return; }
+      const first = !state.live;
+      state.live = { span, running, zoom: state.live?.zoom || 1 };
+      if (first || state.result?.plots?.[0]?.id !== "live") {
+        state.result = { plots: [plot] };
+        showPlots(false);
+        stepGroup.classList.add("hidden");
+        state.stepMode = "single";
+        loadPlot(0);
+      }
+      state.result.plots[0] = plot;
+      if (state.fftMode || !plot.xData.length) return; // o espectro fica no instante em que foi pedido
+      state.plot = plot;
+      for (const s of state.series) {
+        const probe = state.probes.find(p => p.key === s.probe), wave = probe?.compute(plot);
+        s.x = plot.xData;
+        s.y = wave ? wave.re : new Float64Array(plot.xData.length).fill(NaN);
+      }
+      const end = plot.xData[plot.xData.length - 1], width = span * state.live.zoom;
+      state.xMin = Math.max(0, end - width);
+      state.xMax = state.xMin + width;
+      const before = { yMin: state.yMin, yMax: state.yMax, y2Min: state.y2Min, y2Max: state.y2Max };
+      autoFitY();
+      // A escala cresce na hora, mas só encolhe quando sobra bastante, para o gráfico não ficar pulando
+      for (const [a, b] of [["yMin", "yMax"], ["y2Min", "y2Max"]]) {
+        if (before[a] <= state[a] && before[b] >= state[b] && before[b] - before[a] < 1.7 * (state[b] - state[a])) { state[a] = before[a]; state[b] = before[b]; }
+      }
+      drawBg(); drawTraces(); drawOverlay();
+    }
+
+    // A lista dos resultados. No app, quem aparece é o desenho próprio dela (PDSelect)
+    function showPlots(on) {
+      plotSel.classList.toggle("hidden", !on);
+      plotSel._pdTrigger?.classList.toggle("hidden", !on);
+      if (plotSel._pdTrigger && typeof refreshCustomSelect === "function") refreshCustomSelect(plotSel);
     }
 
     function setResult(result, plotIdx = 0) {
+      state.live = null;
       state.result = result;
       const plots = result?.plots || [];
       if (plots.length > 1) {
-        plotSel.classList.remove("hidden");
         plotSel.innerHTML = plots.map((p, i) => `<option value="${i}">${p.stepLabel || p.plotName || `Plot ${i + 1}`}</option>`).join("");
         plotSel.value = String(plotIdx);
+        showPlots(true);
       } else {
-        plotSel.classList.add("hidden");
+        showPlots(false);
       }
       const stepped = plots.length > 1 && !!plots[0]?.stepLabel;
       stepGroup.classList.toggle("hidden", !stepped);
@@ -644,35 +924,38 @@
       loadPlot(Math.min(plotIdx, Math.max(0, plots.length - 1)));
     }
 
+    // Devolve o motivo quando não dá para mostrar; "" quando a curva entrou no gráfico
     function addExpression(exprStr) {
       const s = String(exprStr || "").trim();
-      if (!s || !state.plot || !U()) return;
+      if (!s) return "Escreva uma expressão, por exemplo V(out)";
+      if (!state.plot || !U()) return "Execute uma simulação primeiro";
+      let compiled;
       try {
-        const compiled = U().compileTraceExpr(s);
-        const evalRes = U().evalTraceExpr(compiled, (ref) => {
-          const t = state.plot.traces[ref];
-          if (!t) return null;
-          return { re: t.data, im: t.imag || null };
-        }, state.plot.xData.length);
-        const color = PALETTE[state.series.length % PALETTE.length];
-        state.series.push({
-          id: "expr_" + Date.now().toString(36),
-          label: s,
-          unit: "",
-          color,
-          visible: true,
-          dashed: false,
-          rightAxis: false,
-          x: state.plot.xData,
-          y: evalRes.re
-        });
-        exprInp.value = "";
-        renderLegend();
-        autoFitY();
-        drawBg(); drawTraces(); drawOverlay();
+        compiled = U().compileTraceExpr(s);
       } catch (err) {
-        alert("Expressão inválida: " + err.message);
+        return `Expressão inválida: ${err.message}`;
       }
+      const evaluate = (plot) => {
+        const w = U().evalTraceExpr(compiled, (ref) => {
+          const t = plot.traces[ref];
+          return t ? { re: t.data, im: t.imag || null } : opts.resolve?.(plot, ref) || null;
+        }, plot.xData.length);
+        return { re: w.re, im: w.im || null };
+      };
+      try {
+        evaluate(state.plot);
+      } catch (err) {
+        return /^Traço desconhecido: /.test(err.message) ? `${err.message.slice(20)} não existe neste circuito` : err.message;
+      }
+      // Só somas e diferenças de uma mesma grandeza têm unidade certa
+      const kinds = new Set(compiled.refs.map(r => (/^v\(/.test(r) ? "V" : /^@|^i\w?\(/.test(r) ? "A" : "")));
+      const linear = compiled.rpn.every(t => t.t === "ref" || (t.t === "op" && ["+", "-", "neg"].includes(t.v)));
+      const probe = {
+        key: `expr:${s.replace(/\s+/g, "").toLowerCase()}`, label: s, unit: linear && kinds.size === 1 ? [...kinds][0] : "",
+        compute(plot) { try { return evaluate(plot); } catch (_) { return null; } } // outro circuito pode não ter o traço
+      };
+      if (!hasProbe(probe.key)) toggleProbe(probe);
+      return "";
     }
 
     function toggleFFT() {
@@ -681,7 +964,7 @@
         loadPlot(state.plotIdx);
         return;
       }
-      const primary = state.series.find(s => s.visible && !s.rightAxis);
+      const primary = primarySeries();
       if (!primary) return;
       const fft = U().computeFFT(primary.x, primary.y, state.xMin, state.xMax, 4096);
       state.fftMode = true;
@@ -706,7 +989,7 @@
         if (x[i] < state.xMin || x[i] > state.xMax) continue;
         lines.push([x[i], ...visible.map(s => s.y[i])].join(","));
       }
-      downloadBlob(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }), "paperdash-spice-waveforms.csv");
+      downloadBlob(new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" }), "paperdash-spice-formas-de-onda.csv");
     }
 
     function getPngDataUrl() {
@@ -728,7 +1011,7 @@
       ctx.drawImage(cBg, 0, 0, state.width, state.height);
       ctx.drawImage(cTr, 0, 0, state.width, state.height);
       ctx.drawImage(cOv, 0, 0, state.width, state.height);
-      out.toBlob((blob) => { if (blob) downloadBlob(blob, "paperdash-spice-waveforms.png"); }, "image/png");
+      out.toBlob((blob) => { if (blob) downloadBlob(blob, "paperdash-spice-formas-de-onda.png"); }, "image/png");
     }
 
     function getActiveMetrics() {
@@ -736,7 +1019,8 @@
       const U = root.SpiceUtils;
       const kind = state.plot.kind;
       const traces = [];
-      for (const s of state.series) {
+      // O relatório traz as medidas mesmo sem curva no gráfico
+      for (const s of state.series.length ? state.series : state.plot.xData?.length && kind !== "op" ? autoSeries(state.plot) : []) {
         const entry = {
           label: s.label,
           unit: s.unit || "",
@@ -813,11 +1097,117 @@
     // Eventos de interação
     plotSel.onchange = () => loadPlot(parseInt(plotSel.value, 10));
     stepTraceSel.onchange = () => { state.stepTrace = stepTraceSel.value; loadPlot(state.plotIdx); };
-    el('[data-act="add-expr"]').onclick = () => addExpression(exprInp.value);
-    exprInp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addExpression(exprInp.value); } };
-    el('[data-act="cursors"]').onclick = () => { state.showCursors = !state.showCursors; drawOverlay(); };
-    el('[data-act="fft"]').onclick = toggleFFT;
-    el('[data-act="fit"]').onclick = autoFit;
+    /* ---------- menu circular (botão direito no gráfico) ---------- */
+
+    const WAVE = "M3 17C8.500 17 9 7 21 7", TRASH = '<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6"/>';
+    const LINES = [
+      ["solid", "Contínua", `<path d="${WAVE}"/>`],
+      ["dashed", "Tracejada", `<path d="${WAVE}" stroke-dasharray="4 3.500" stroke-linecap="butt"/>`],
+      ["dotted", "Pontilhada", `<path d="${WAVE}" stroke-width="2.600" stroke-dasharray="0.010 4"/>`],
+      ["points", "Só pontos calculados", '<g fill="currentColor" stroke="none"><circle cx="4" cy="17" r="2"/><circle cx="9.500" cy="14.500" r="2"/><circle cx="14" cy="9.500" r="2"/><circle cx="20" cy="7" r="2"/></g>']
+    ];
+
+    // Botão direito numa curva: a aparência dela. A mesma roda de cores dos componentes, e a espessura muda pela rolagem
+    function curveMenu(id, x, y) {
+      const current = () => state.series.find(s => s.id === id);
+      const width = () => { const px = `${String(current().width).replace(".", ",")} px`; return { label: `Espessura: ${px} (role o mouse)`, badge: px.replace(" ", "") }; };
+      selectSeries(id);
+      root.SpiceRadial.open("spice-wf-radial", x, y, ({ menu, close, show }) => {
+        const main = () => {
+          const s = current(), line = LINES.find(l => l[0] === s.line), color = state.styles.get(id)?.color || s.base.color;
+          return [
+            root.SpiceRadial.colorAction(color, () => root.SpiceRadial.colorPage(menu, { current: color, close, pick: (c) => restyle(id, { color: c }), back: () => show(main()) })),
+            ["width", width().label, { html: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M4 5.500h16" stroke-width="1.300"/><path d="M4 11h16" stroke-width="2.600"/><path d="M5 18h14" stroke-width="4.600"/></svg><span class="spice-radial-badge">${width().badge}</span>` }, () => {}, true, false, (step, e) => {
+              const now = current().width, next = Math.min(12, Math.max(0.5, Math.round((now + step * (e.shiftKey ? 0.5 : 0.1)) * 10) / 10));
+              if (next !== now) restyle(id, { width: next });
+              return width();
+            }],
+            ["page:line", `Traço: ${line[1].toLowerCase()}`, line[2], () => show(LINES.map(([key, name, icon]) => [`line-${key}`, name, icon, () => restyle(id, { line: key }), false, current().line === key]), () => show(main())), true],
+            ["axis", s.rightAxis ? "Passar para o eixo da esquerda" : "Passar para o eixo da direita", s.rightAxis ? '<path d="M4 4v16h16M20 11H9M13 7l-4 4 4 4"/>' : '<path d="M20 4v16H4M4 11h11M11 7l4 4-4 4"/>', () => restyle(id, { axis: s.rightAxis ? "left" : "right" })],
+            ["hide", s.visible ? "Ocultar" : "Mostrar", `<path d="M2.500 12c2.700-4.400 5.900-6.600 9.500-6.600s6.800 2.200 9.500 6.600c-2.700 4.400-5.900 6.600-9.500 6.600S5.200 16.400 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>${s.visible ? '<path d="M4 20L20 4"/>' : ""}`, () => toggleHidden(s)],
+            state.styles.has(id) && ["reset", "Voltar à aparência padrão", '<path d="M4 12a8 8 0 1 0 2.340-5.660L4 8.500M4 3.500v5h5"/>', () => restyle(id, null)],
+            ["delete", state.fftMode ? "Voltar às curvas no tempo" : "Apagar a curva (Delete)", TRASH, () => removeSeries(id)]
+          ].filter(Boolean);
+        };
+        return main();
+      });
+    }
+
+    const MENU_ICONS = {
+      expr: '<path d="M4 18c3 0 3.500-4 5-8s2.500-6 5-6M6 10h8M15 13l5 7M20 13l-5 7"/>',
+      fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="M7.500 14.500c2-5 3.500-5 4.500-2.500s2.500 2.500 4.500-2.500"/>',
+      cursors: '<path d="M8 3v18M16 3v18" stroke-dasharray="3 2.500"/><circle cx="8" cy="14" r="2" fill="currentColor"/><circle cx="16" cy="9" r="2" fill="currentColor"/>',
+      fft: '<path d="M3 20h18M6 20V6M10 20v-9M14 20v-5M18 20v-2.500"/>'
+    };
+
+    container.querySelector(".spice-wf-wrap").addEventListener("contextmenu", (e) => {
+      if (e.target.closest("input, select") || !root.SpiceRadial) return;
+      e.preventDefault();
+      const chip = e.target.closest(".spice-wf-chip"), box = cOv.getBoundingClientRect();
+      const curve = chip ? state.series[chip.dataset.idx] : stage.contains(e.target) ? seriesAt(e.clientX - box.left, e.clientY - box.top) : null;
+      if (curve) return curveMenu(curve.id, e.clientX, e.clientY);
+      const ready = !!state.plot && state.series.length > 0, canFFT = state.fftMode || (ready && !state.logX);
+      const nothing = () => { if (typeof showToast === "function") showToast(state.plot?.xData?.length ? "Ponha uma curva no gráfico primeiro." : "Execute uma simulação primeiro.", "info"); };
+      root.SpiceRadial.open("spice-wf-radial", e.clientX, e.clientY, [
+        ["expr", "Adicionar traço ou expressão", MENU_ICONS.expr, () => (state.plot ? openExpression(e.clientX, e.clientY) : nothing())],
+        ["fit", "Auto-fit: enquadrar as curvas", MENU_ICONS.fit, () => (ready ? autoFit() : nothing())],
+        ["cursors", state.showCursors ? "Tirar os cursores A e B" : "Cursores A e B", MENU_ICONS.cursors, () => {
+          if (!ready) return nothing();
+          state.showCursors = !state.showCursors;
+          drawOverlay();
+        }, false, state.showCursors],
+        ["fft", state.fftMode ? "Voltar às curvas no tempo" : canFFT || !ready ? "Espectro (FFT e THD)" : "FFT: só para curvas no tempo", MENU_ICONS.fft, () => (ready ? toggleFFT() : nothing()), false, state.fftMode]
+      ]);
+    });
+
+    // Janelinha da expressão: Enter põe a curva no gráfico, Esc ou um clique fora fecha
+    function openExpression(clientX, clientY) {
+      document.querySelector(".spice-expr-pop")?.remove();
+      const pop = document.createElement("form");
+      pop.className = "spice-expr-pop";
+      pop.innerHTML = `
+        <b>Adicionar traço ou expressão</b>
+        <input type="text" autocomplete="off" spellcheck="false" placeholder="V(out)-V(in)" aria-label="Expressão do traço">
+        <p role="alert"></p>
+        <div>${traceNames().map(n => `<button type="button">${n}</button>`).join("")}</div>
+        <small>Enter adiciona · Esc fecha</small>`;
+      document.body.appendChild(pop);
+      const place = (v, size, max) => `${Math.max(8, Math.min(v, max - size - 8))}px`;
+      pop.style.left = place(clientX - pop.offsetWidth / 2, pop.offsetWidth, root.innerWidth);
+      pop.style.top = place(clientY - 30, pop.offsetHeight, root.innerHeight);
+      const inp = pop.querySelector("input"), error = pop.querySelector("p");
+      const close = () => {
+        pop.remove();
+        document.removeEventListener("pointerdown", outside, true);
+      };
+      const outside = (e) => { if (!pop.contains(e.target)) close(); };
+      document.addEventListener("pointerdown", outside, true);
+      pop.addEventListener("keydown", (e) => {
+        e.stopPropagation(); // as teclas não chegam ao esquemático
+        if (e.key === "Escape") close();
+      });
+      pop.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const why = addExpression(inp.value);
+        if (!why) return close();
+        error.textContent = why;
+        inp.focus();
+      });
+      inp.addEventListener("input", () => { error.textContent = ""; });
+      // Os nomes entram onde o cursor está
+      pop.querySelectorAll("div button").forEach((b) => b.addEventListener("click", () => {
+        inp.setRangeText(b.textContent, inp.selectionStart, inp.selectionEnd, "end");
+        error.textContent = "";
+        inp.focus();
+      }));
+      inp.focus();
+    }
+
+    function traceNames() {
+      const names = opts.names?.() || [];
+      if (names.length) return names;
+      return [...new Set(Object.values(state.plot.traces).map(t => t.displayName || t.name))].filter(n => !n.includes("@"));
+    }
     el('[data-act="csv"]').onclick = exportCSV;
     el('[data-act="png"]').onclick = exportPNG;
 
@@ -826,6 +1216,10 @@
       if (!state.series.length) return;
       e.preventDefault();
       const factor = e.deltaY > 0 ? 1.18 : 1 / 1.18;
+      if (state.live?.running) { // com o gráfico andando, a roda muda quanto tempo aparece
+        state.live.zoom = Math.min(1.5, Math.max(1e-4, state.live.zoom * factor));
+        return;
+      }
       const rect = cOv.getBoundingClientRect();
       const px = e.clientX - rect.left;
       if (e.shiftKey) {
@@ -850,7 +1244,7 @@
     }, { passive: false });
 
     cOv.addEventListener("pointerdown", (e) => {
-      if (!state.series.length) return;
+      if (!state.series.length || e.button !== 0) return;
       const rect = cOv.getBoundingClientRect();
       const px = e.clientX - rect.left, py = e.clientY - rect.top;
       if (state.showCursors) {
@@ -877,12 +1271,18 @@
       drawOverlay();
     });
 
+    cOv.addEventListener("pointerleave", () => {
+      state.hover = null;
+      drawOverlay();
+    });
+
     cOv.addEventListener("pointerup", () => {
       if (state.draggingCursor) { state.draggingCursor = null; return; }
       if (state.dragBox) {
         const b = state.dragBox;
         state.dragBox = null;
-        if (Math.abs(b.x1 - b.x0) > 10 && Math.abs(b.y1 - b.y0) > 10) {
+        if (Math.hypot(b.x1 - b.x0, b.y1 - b.y0) < 4) selectSeries(seriesAt(b.x0, b.y0)?.id);
+        if (!state.live?.running && Math.abs(b.x1 - b.x0) > 10 && Math.abs(b.y1 - b.y0) > 10) {
           const x0 = pxToX(Math.min(b.x0, b.x1));
           const x1 = pxToX(Math.max(b.x0, b.x1));
           if (x1 > x0) {
@@ -895,13 +1295,24 @@
       }
     });
 
+    // Outro tema: fundo, grade e as cores com nome mudam de tom
+    const themeWatch = new MutationObserver(() => {
+      if (!container.isConnected) return themeWatch.disconnect();
+      renderLegend();
+      selectSeries(state.selected);
+      drawBg();
+    });
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
     const ro = new ResizeObserver(resize);
     ro.observe(stage);
     resize();
 
     return {
-      setResult, resize, autoFit, exportCSV, exportPNG, getPngDataUrl, getActiveMetrics, getSnapshot,
-      destroy: () => ro.disconnect()
+      setResult, setLive, toggleProbe, hasProbe, clearProbes, resize, autoFit, exportCSV, exportPNG, getPngDataUrl, getActiveMetrics, getSnapshot,
+      // O gráfico é refeito a cada abertura do módulo: as curvas escolhidas passam para o próximo
+      keep: () => ({ probes: state.probes, pulled: state.pulled, hidden: state.hidden, removed: state.removed, styles: state.styles }),
+      destroy: () => { ro.disconnect(); themeWatch.disconnect(); }
     };
   }
 

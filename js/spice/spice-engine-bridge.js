@@ -9,7 +9,7 @@
   "use strict";
 
   const DEFAULT_URL = "http://127.0.0.1:8765";
-  const HEALTH_TIMEOUT_MS = 800;
+  const HEALTH_TIMEOUT_MS = 4000;
   const INITIAL_MAX_POINTS = 4000;
   const UNIT_BY_TYPE = { V: "V", A: "A", Hz: "Hz", s: "s", W: "W" };
 
@@ -147,7 +147,7 @@
       }
     };
     const t0 = performance.now();
-    req.onProgress?.({ phase: "simulating", pct: 0, detail: "Simulando no ngspice nativo..." });
+    req.onProgress?.({ phase: "simulating", pct: 0, detail: `Simulando no ${{ ltspice: "LTspice", qspice: "QSPICE" }[body.engine] || "ngspice nativo"}...` });
 
     let res;
     try {

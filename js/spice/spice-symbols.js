@@ -27,7 +27,13 @@
     return { x: comp.x + rx, y: comp.y + ry };
   }
 
-  // Catálogo em ordem exata de pinos do SPICE (todos em múltiplos inteiros de GRID = 20).
+  // O contrário: um ponto do esquemático, nas coordenadas do símbolo
+  function worldToPin(comp, w) {
+    const r = ((comp.rot || 0) % 360 + 360) % 360, dx = w.x - comp.x, dy = w.y - comp.y;
+    const [x, y] = r === 90 ? [dy, -dx] : r === 180 ? [-dx, -dy] : r === 270 ? [-dy, dx] : [dx, dy];
+    return { x: comp.flipX ? -x : x, y: comp.flipY ? -y : y };
+  }
+
   const SYMBOLS = {
     resistor: {
       kind: "resistor", label: "Resistor", prefix: "R", category: "Passivos",
@@ -78,6 +84,15 @@
       fields: ["model"],
       currentHint: "@{id}[id]",
       svgBody: `<path d="M0 -40 V-10 M-12 -10 H12 L0 10 Z M-12 10 H12 M0 10 V40" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+    },
+    // Acende na simulação em tempo real, na cor escolhida para ele (vermelho, sem cor)
+    led: {
+      kind: "led", label: "LED", prefix: "D", category: "Semicondutores",
+      pins: [{ name: "A", x: 0, y: -40 }, { name: "K", x: 0, y: 40 }],
+      defaults: { model: "LED_GEN" },
+      fields: ["model"],
+      currentHint: "@{id}[id]",
+      svgBody: `<path d="M0 -40 V-10 M-12 -10 H12 L0 10 Z M-12 10 H12 M0 10 V40" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M-14 -4 L-22 4 M-22 0 V4 H-18 M-11 3 L-19 11 M-19 7 V11 H-15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`
     },
     zener: {
       kind: "zener", label: "Diodo Zener", prefix: "D", category: "Semicondutores",
@@ -183,6 +198,16 @@
         M20 -40 V-24 A6 6 0 0 0 20 -12 A6 6 0 0 0 20 0 A6 6 0 0 0 20 12 A6 6 0 0 0 20 24 V40
         M-3 -24 V24 M3 -24 V24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`
     },
+    // Chave que se abre e fecha com um clique, também com a simulação em tempo real rodando
+    sw_man: {
+      kind: "sw_man", label: "Chave Manual", prefix: "SW", category: "Controle",
+      pins: [{ name: "1", x: 0, y: -40 }, { name: "2", x: 0, y: 40 }],
+      defaults: { closed: false },
+      fields: ["closed"],
+      currentHint: "@r{id}[i]",
+      svgBody: `<path d="M0 -40 V-17 M0 17 V40 M-2 14 L-16 -13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="0" cy="-15" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="0" cy="15" r="3" fill="none" stroke="currentColor" stroke-width="2"/>`,
+      svgClosed: `<path d="M0 -40 V-17 M0 17 V40 M0 12 V-12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="0" cy="-15" r="3" fill="currentColor" stroke="currentColor" stroke-width="2"/><circle cx="0" cy="15" r="3" fill="currentColor" stroke="currentColor" stroke-width="2"/>`
+    },
     ground: {
       kind: "ground", label: "Terra (0)", prefix: "", category: "Conexões",
       pins: [{ name: "0", x: 0, y: 0 }],
@@ -203,7 +228,7 @@
       kind: "sim_control", label: "Controle de Simulação", prefix: "SIM", category: "Controle",
       pins: [],
       defaults: {
-        analysisType: "tran",
+        analysisType: "tran", liveSpeed: 1,
         tstep: "10u", tstop: "5m", tstart: "", tmax: "", uic: false,
         acSweep: "dec", acPoints: "40", fstart: "1", fstop: "100k",
         dcSource: "V1", dcStart: "0", dcStop: "5", dcStep: "0.1",
@@ -217,8 +242,24 @@
     }
   };
 
+  // É uma placa com programa (Uno, Nano ou Mega)? Só cabe uma por esquemático
+  const isBoard = (comp) => !!SYMBOLS[comp?.kind]?.board;
+
   function getSymbol(kind) {
     return SYMBOLS[kind] || null;
+  }
+
+  // Os ajustes de uma peça (knobs e check), dentro dos limites: { distance: 50, clear: false }
+  function knobsOf(comp) {
+    const { knobs = [], check } = getSymbol(comp.kind) || {}, number = (v) => (v === "" || v == null ? NaN : Number(v));
+    return { ...Object.fromEntries(knobs.map((k) => [k.key, Number.isFinite(number(comp[k.key])) ? Math.min(k.max, Math.max(k.min, number(comp[k.key]))) : k.value])), ...(check ? { [check.key]: !!comp[check.key] } : {}) };
+  }
+
+  // O que a pessoa muda numa peça com a simulação rodando: ajustes, endereço ou teclas. Vai ao emulador sem mexer no circuito
+  function partSet(comp) {
+    const sym = getSymbol(comp.kind);
+    if (sym?.keys) return { down: (Array.isArray(comp.down) ? comp.down : []).filter((k) => Number.isInteger(k) && k >= 0 && k < sym.keys.length) };
+    return sym?.addressOf ? { address: sym.addressOf(comp) } : sym?.knobs ? knobsOf(comp) : null;
   }
 
   function getPinsWorld(comp) {
@@ -230,10 +271,27 @@
     });
   }
 
+  // Quadrado que cabe o símbolo inteiro, para ícones e miniaturas; min: metade do lado nos símbolos comuns
+  function fitViewBox(pins, min = 50) {
+    const r = Math.max(min, ...(pins || []).map(p => Math.max(Math.abs(p.x), Math.abs(p.y)) + 12));
+    return `${-r} ${-r} ${2 * r} ${2 * r}`;
+  }
+
   // Posição de rótulos sem deixar texto de cabeça para baixo em 180°/270°
-  function getLabelOffset(comp) {
+  // others: os componentes do circuito, para o nome de um rótulo de nó não cair em cima do rótulo vizinho
+  function getLabelOffset(comp, others = []) {
     const sym = getSymbol(comp.kind);
     const r = ((comp.rot || 0) % 360 + 360) % 360;
+    if (comp.kind === "net_label") {
+      // Centralizado logo depois da barra da seta, para onde ela estiver virada
+      const bar = pinToWorld({ ...comp, x: 0, y: 0 }, { x: 0, y: -18 });
+      if (bar.x) return { x: bar.x + Math.sign(bar.x) * 6, y: 4, anchor: bar.x > 0 ? "start" : "end" };
+      const up = bar.y < 0;
+      // Empilhados a menos de 40 px (barramentos), o nome vai para o lado: em cima está a seta do outro
+      const stacked = others.some(o => o !== comp && o.kind === "net_label" && Math.abs(o.x - comp.x) <= 20 && (up ? comp.y - o.y : o.y - comp.y) > 0 && Math.abs(o.y - comp.y) < 40);
+      if (stacked) return { x: 14, y: up ? -6 : 14, anchor: "start" };
+      return { x: 0, y: up ? bar.y - 5 : bar.y + 14, anchor: "middle" };
+    }
     if (sym && sym.labelOffset && Number.isFinite(Number(sym.labelOffset.x)) && Number.isFinite(Number(sym.labelOffset.y)) && r !== 90 && r !== 270) {
       return {
         x: Number(sym.labelOffset.x),
@@ -241,6 +299,7 @@
         anchor: sym.labelOffset.anchor || "start"
       };
     }
+    if ((sym?.group || sym?.board || sym?.part) && (r === 90 || r === 270)) return { x: 0, y: -Math.max(...sym.pins.map(p => Math.abs(p.x))) - 18, anchor: "middle" };
     if (r === 90 || r === 270) return { x: 0, y: -26, anchor: "middle" };
     return { x: 24, y: -4, anchor: "start" };
   }
@@ -286,6 +345,8 @@
       svgBody: customSvgBody,
       labelOffset,
       valueOffset,
+      group,
+      value,
       fromModelsExplorer
     } = opts;
 
@@ -363,6 +424,7 @@
       label: String(label || safeName),
       prefix: resolvedPrefix,
       category: resolvedCategory,
+      group: group || null,
       isCustom: true,
       fromModelsExplorer: !!fromModelsExplorer,
       spiceKind: resolvedSpiceKind,
@@ -374,7 +436,7 @@
       ports: symPins,
       defaults: resolvedSpiceKind === "model"
         ? { model: effectiveModelName }
-        : { subckt: effectiveModelName },
+        : { subckt: String(value || effectiveModelName) },
       fields: resolvedSpiceKind === "model" ? ["model"] : ["subckt"],
       currentHint: null,
       labelOffset: labelOffset ? { x: Number(labelOffset.x) || 0, y: Number(labelOffset.y) || 0, anchor: labelOffset.anchor || "start" } : null,
@@ -408,8 +470,8 @@
   }
 
   const api = {
-    GRID, SYMBOLS, snapToGrid, pinToWorld, getSymbol, getPinsWorld, getLabelOffset,
-    listPalette, registerCustomSymbol, unregisterCustomSymbol, clearExplorerSymbols, listCustomSymbols
+    GRID, SYMBOLS, snapToGrid, pinToWorld, getSymbol, getPinsWorld, getLabelOffset, fitViewBox,
+    listPalette, isBoard, knobsOf, partSet, worldToPin, registerCustomSymbol, unregisterCustomSymbol, clearExplorerSymbols, listCustomSymbols
   };
   root.SpiceSymbols = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

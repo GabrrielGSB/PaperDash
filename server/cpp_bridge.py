@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import codecs
+import functools
 import hashlib
 import json
 import os
@@ -36,7 +37,8 @@ except ImportError:
 
 try:
     import spice_bridge
-except ImportError:
+except Exception as exc:  # um erro no SPICE não pode derrubar o C/C++
+    print(f"SPICE desativado na ponte: {exc}")
     spice_bridge = None
 
 IS_WINDOWS = sys.platform.startswith("win")
@@ -94,6 +96,12 @@ def get_tool_version(cmd: str) -> Optional[str]:
     path = shutil.which(cmd)
     if not path:
         return None
+    return _version_of(path)
+
+
+@functools.lru_cache(maxsize=None)
+def _version_of(path: str) -> str:
+    """Primeira linha do --version. Guardada: abrir os compiladores a cada /health levava quase meio segundo."""
     try:
         res = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=3)
         first_line = (res.stdout or res.stderr or "").strip().splitlines()

@@ -5,13 +5,18 @@
    Mensagens (página → worker)
      { type: "init" }
      { type: "run", id, netlist, extraFiles?: {nome: texto}, freshInstance?: bool, maxPoints?: n }
+     { type: "live", id, op: "start" | "update" | "advance", ... }   // tempo real (js/spice/spice-live.js)
+     { type: "live", id, op: "arduino", act, ... }   // só com start({ arduino }) (js/spice/arduino)
+         act: "type" { text } | "boot" { hex? } | "mode" { fast } | "poke" { addr, value, wide } | "watch" { list } | "write" { where, addr, bytes } | "track" { on } | "look" | "step" | "over" | "free" | "breaks" { list } | "lines" { lines } | "line" { kind } | "part" { part, set }
    Mensagens (worker → página)
+     { type: "live", id, ms, time, names, cols, ... } ou { type: "live", id, error, log }
      { type: "ready", ms }
      { type: "log", id, stream: "stdout"|"stderr", text }
      { type: "result", id, ms, result: { plots, warnings } }   // buffers transferidos (zero-copy)
      { type: "error", id, message }
 ========================================================================= */
 import "./spice-raw-parser.js"; // define globalThis.SpiceRawParser (script clássico, só efeitos colaterais)
+import "./spice-live-core.js";  // define globalThis.SpiceLiveCore
 import { Simulation } from "../../vendor/ngspice-wasm/ngspice-engine.mjs";
 
 const post = (msg, transfer) => self.postMessage(msg, transfer || []);
@@ -134,8 +139,53 @@ async function handleRun(msg) {
   }
 }
 
+/* Tempo real: um Worker só para ele, com uma mensagem por vez. Cada "advance" devolve os pontos novos */
+let live = null;
+async function handleLive(msg) {
+  const { id, op } = msg, t0 = performance.now();
+  try {
+    if (op === "start") {
+      console.error = () => {}; // o ngspice escreve ali a cada pausa
+      // O emulador só é carregado quando há um Arduino no circuito
+      const Runner = msg.arduino ? (await import("./arduino/arduino-sync.js")).ArduinoSync : self.SpiceLiveCore.LiveRunner;
+      live = new Runner(await ensureSim(true), (buf) => self.SpiceRawParser.parseNgspiceRaw(buf), () => ensureSim(true));
+      live.start(msg.netlist, msg);
+    } else if (op === "update") {
+      await (live.update ? live.update(msg) : live.restart(msg));
+    } else if (op === "arduino") {
+      if (!live?.boot) throw new Error("Não há um Arduino neste circuito.");
+      if (msg.act === "type") live.type(String(msg.text));
+      else if (msg.act === "boot") live.boot(msg.hex); // sem hex: o mesmo programa, do começo
+      else if (msg.act === "mode") live.fast = !!msg.fast;
+      else if (msg.act === "poke") live.poke(msg.addr | 0, msg.value | 0, !!msg.wide);
+      else if (msg.act === "watch") live.watch(msg.list || []);
+      else if (msg.act === "write") live.write(msg.where, msg.addr | 0, Array.from(msg.bytes || [], (b) => b & 0xff));
+      else if (msg.act === "track") live.uno.track(!!msg.on);
+      else if (msg.act === "breaks") live.setBreaks(msg.list || []);
+      else if (msg.act === "free") live.free(); // desiste de parar na volta da função ou na próxima linha
+      else if (msg.act === "part") live.setPart(msg.part, msg.set);
+      else if (msg.act === "lines") live.setLines(msg.lines || null);
+      let got = null, running = false;
+      if (msg.act === "step") got = await live.one();
+      else if (msg.act === "over" && !(running = live.over())) got = await live.one();
+      else if (msg.act === "line" && !(running = live.line(msg.kind))) got = await live.one();
+      post({ type: "live", id, ms: performance.now() - t0, got, running, state: live.look() });
+      return;
+    } else {
+      const got = await live.advance(msg.dt), { time, cols } = got;
+      if (msg.look && live.look) got.state = live.look();
+      post({ type: "live", id, ms: performance.now() - t0, ...got }, [time.buffer, ...cols.map((c) => c.buffer)]);
+      return;
+    }
+    post({ type: "live", id, ms: performance.now() - t0 });
+  } catch (err) {
+    post({ type: "live", id, error: String((err && err.message) || err), log: (err && err.log) || "" });
+  }
+}
+
 self.onmessage = async (e) => {
   const msg = e.data || {};
+  if (msg.type === "live") return handleLive(msg);
   if (msg.type === "init") {
     const t0 = performance.now();
     try {

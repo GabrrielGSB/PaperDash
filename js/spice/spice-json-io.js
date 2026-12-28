@@ -27,7 +27,8 @@
       rot: Number.isFinite(Number(lbl.rot)) ? Number(lbl.rot) : 0,
       flipX: !!lbl.flipX,
       flipY: !!lbl.flipY,
-      name: isGnd ? "0" : String(lbl.name || "NET")
+      name: isGnd ? "0" : String(lbl.name || "NET"),
+      ...(lbl.color ? { color: String(lbl.color) } : {})
     };
   }
 

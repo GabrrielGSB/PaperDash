@@ -10,7 +10,9 @@
 
   const PREFS_KEY = "paperdash_spice_prefs_v1";
   const DEFAULT_BRIDGE_URL = "http://127.0.0.1:8765";
+  // No Auto, uma ponte desligada não pode atrasar a simulação. Quem escolheu a ponte espera a resposta dela
   const PING_TIMEOUT_MS = 400;
+  const PING_PATIENT_MS = 4000;
   const PING_FAIL_TTL_MS = 30000;
   const DEFAULTS = {
     wasm: { timeoutMs: 20000, maxPoints: 200000 },
@@ -32,9 +34,9 @@
   /* ---------------- Bridge: health e seleção ---------------- */
   let lastPing = { at: 0, ok: false };
 
-  async function pingBridge() {
+  async function pingBridge(timeoutMs = PING_PATIENT_MS) {
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), PING_TIMEOUT_MS);
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
       const res = await fetch(bridgeUrl() + "/health", { signal: ctl.signal, cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -72,7 +74,8 @@
       if (!root.SpiceEngineBridge) {
         throw makeError("BRIDGE_UNAVAILABLE", `O cliente do Bridge Local ainda não está carregado. Selecione "WASM offline" ou atualize o PaperDash.`);
       }
-      const health = root.PaperDashPlatform?.serverHealth || await pingBridge();
+      // Sempre pergunta de novo: a ponte pode ter sido reaberta com outros programas configurados
+      const health = await pingBridge();
       if (!health) {
         throw makeError("BRIDGE_UNAVAILABLE", `Bridge Local indisponível em ${bridgeUrl()}. Inicie server/start_cpp_bridge.sh (ou .bat) ou troque o motor para "WASM offline".`);
       }
@@ -86,7 +89,7 @@
     if (!root.SpiceEngineBridge) return { engine: "wasm", reason: "bridge não carregado" };
     let health = root.PaperDashPlatform?.serverHealth || null;
     if (!health && !(lastPing.at && !lastPing.ok && Date.now() - lastPing.at < PING_FAIL_TTL_MS)) {
-      health = await pingBridge();
+      health = await pingBridge(PING_TIMEOUT_MS);
     }
     if (bridgeToolOk(health, "bridge-ngspice")) return { engine: "bridge-ngspice", reason: "ngspice nativo detectado no bridge" };
     return { engine: "wasm", reason: health ? "ngspice ausente no bridge" : "bridge offline" };

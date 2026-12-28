@@ -29,7 +29,10 @@
   function mount(container, opts = {}) {
     if (!container || !S()) return null;
     const onChange = typeof opts.onChange === "function" ? opts.onChange : () => { };
-    const onProbe = typeof opts.onProbe === "function" ? opts.onProbe : null;
+    // Pontas de prova (js/spice/spice-probe.js): { active(), describe(alvo, "v"|"i"|"p", ponto), toggle(curva) }
+    const probe = opts.probe || null;
+    const probing = () => !!probe && state.tool === "select" && !state.spaceDown && !state.grabbed && !state.movingLabel && probe.active();
+    const live = opts.live || (() => false); // a simulação em tempo real está rodando?
     const onSimulateSelection = typeof opts.onSimulateSelection === "function" ? opts.onSimulateSelection : null;
 
     container.innerHTML = `
@@ -47,6 +50,9 @@
               <g data-layer="wires"></g>
               <g data-layer="junctions"></g>
               <g data-layer="comps"></g>
+              <g data-layer="lamps" pointer-events="none"></g>
+              <g data-layer="displays" pointer-events="none"></g>
+              <g data-layer="live" pointer-events="none"></g>
               <g data-layer="preview"></g>
               <g data-layer="sim-selection"></g>
             </g>
@@ -55,24 +61,25 @@
           <!-- Janela flutuante de configurações do Esquemático SPICE -->
           <div data-role="settings-popover"
             style="bottom: 4.75rem; touch-action: pan-y; overscroll-behavior: contain;"
-            class="hidden absolute right-4 z-40 w-72 sm:w-80 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+            class="spice-settings-pop hidden absolute right-4 z-40 w-72 sm:w-80 overflow-hidden">
           </div>
 
           <!-- Botões flutuantes do Esquemático SPICE (Tela cheia + Configurações) -->
           <div data-role="settings-fab-wrap" class="absolute bottom-4 right-4 z-30 flex items-end gap-2.5">
+            ${opts.cornerHtml || ""}
             <div class="flex flex-col items-center gap-2">
               <button type="button" data-role="fullscreen-fab"
                 title="Tela cheia do SPICE Studio"
                 aria-label="Tela cheia do SPICE Studio"
                 aria-pressed="false"
-                class="board-fullscreen-btn">
+                class="board-fullscreen-btn spice-corner-btn">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
               </button>
               <button type="button" data-role="settings-fab"
                 title="Configurações do esquemático"
                 aria-label="Configurações do esquemático"
                 aria-expanded="false"
-                class="relative w-12 h-12 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-xl border-2 border-white/80 dark:border-slate-800 flex items-center justify-center transition-transform active:scale-95">
+                class="spice-corner-btn is-gear">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round"
                     d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -93,6 +100,9 @@
     const layerWires = el('[data-layer="wires"]');
     const layerJunctions = el('[data-layer="junctions"]');
     const layerComps = el('[data-layer="comps"]');
+    const layerLamps = el('[data-layer="lamps"]');
+    const layerDisplays = el('[data-layer="displays"]');
+    const layerLive = el('[data-layer="live"]');
     const layerPreview = el('[data-layer="preview"]');
     const layerSimSel = el('[data-layer="sim-selection"]');
     const wireBadgeEl = el('[data-role="wire-badge"]');
@@ -107,10 +117,20 @@
         ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4H4M15 9V4h5M9 15v5H4M15 15v5h5" /></svg>`
         : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>`;
     }
+    // Em tela cheia o botão de sair ocupa o lugar do de configurações, como na Lousa
+    function placeFullscreenFab() {
+      if (!fullscreenFabEl || !settingsFabEl) return;
+      const middle = (b) => [b.offsetLeft + b.offsetWidth / 2, b.offsetTop + b.offsetHeight / 2];
+      const [x1, y1] = middle(fullscreenFabEl), [x2, y2] = middle(settingsFabEl);
+      fullscreenFabEl.style.translate = spiceFullscreen ? `${x2 - x1}px ${y2 - y1}px` : "";
+      fullscreenFabEl.style.scale = spiceFullscreen ? String(settingsFabEl.offsetWidth / (fullscreenFabEl.offsetWidth || 1)) : "";
+    }
     function toggleSpiceFullscreen(forceState) {
       spiceFullscreen = typeof forceState === "boolean" ? forceState : !spiceFullscreen;
       const shell = document.getElementById("spice-studio-shell");
       if (shell) shell.classList.toggle("is-spice-fullscreen", spiceFullscreen);
+      if (spiceFullscreen) closeSettingsPopover();
+      placeFullscreenFab();
       if (fullscreenFabEl) {
         fullscreenFabEl.innerHTML = getFullscreenIconHtml();
         const lbl = spiceFullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia do SPICE Studio";
@@ -147,6 +167,7 @@
       cursorWorld: { x: 0, y: 0 },
       drag: null,        // { type: "pan"|"comp", ... }
       spaceDown: false,
+      grabbed: false,    // dois cliques no vazio: o próximo arrasto move a tela
       undoStack: [],
       redoStack: []
     };
@@ -162,10 +183,31 @@
 
     const notify = () => onChange(getData());
 
+    /* O controle de simulação é um só por esquemático e se chama sempre SIM */
+    const simControl = () => state.components.find(c => c.kind === "sim_control");
+    function nameSimControl() {
+      const c = simControl();
+      if (c && !state.components.some(x => x !== c && x.id === "SIM")) c.id = "SIM"; // os antigos eram SIM1
+    }
+    // Verdadeiro, com um aviso, quando já há um controle: ele fica selecionado, para se ver onde está
+    const isBoard = (kind) => S().isBoard({ kind });
+    const arduino = () => state.components.find(c => isBoard(c.kind));
+    function secondSimControl(kind) {
+      const c = kind === "sim_control" ? simControl() : isBoard(kind) ? arduino() : null;
+      if (!c) return false;
+      if (typeof root.showToast === "function") root.showToast(isBoard(kind) ? "Este esquemático já tem um Arduino. Só é permitido um." : "Este esquemático já tem um controle de simulação (SIM). Só é permitido um.", "error");
+      clearSelection();
+      state.selectedCompIds.add(c.id);
+      syncPrimarySelection();
+      renderAll();
+      return true;
+    }
+
     function nextRefDes(prefix) {
       if (!prefix) return `${Date.now().toString(36).slice(-3)}`;
       let i = 1;
       const used = new Set(state.components.map(c => c.id));
+      if (prefix === "SIM" && !used.has(prefix)) return prefix;
       while (used.has(prefix + i)) i++;
       return prefix + i;
     }
@@ -223,6 +265,12 @@
         if (p.x > maxX) maxX = p.x;
         if (p.y < minY) minY = p.y;
         if (p.y > maxY) maxY = p.y;
+      }
+      const own = S().getSymbol(c.kind)?.bounds; // corpo bem maior que os pinos
+      if (own) for (const p of [{ x: own.minX, y: own.minY }, { x: own.maxX, y: own.maxY }]) {
+        const w = S().pinToWorld(c, p);
+        minX = Math.min(minX, w.x); maxX = Math.max(maxX, w.x);
+        minY = Math.min(minY, w.y); maxY = Math.max(maxY, w.y);
       }
       const pad = 12;
       return { minX: minX - pad, maxX: maxX + pad, minY: minY - pad, maxY: maxY + pad };
@@ -351,7 +399,7 @@
     function renderWiresAndJunctions() {
       layerWires.innerHTML = "";
       layerJunctions.innerHTML = "";
-      const count = new Map();
+      const count = new Map(), dotColors = new Map(); // a bolinha só tem cor quando todos os fios dela têm a mesma
       const bump = (x, y) => {
         const k = ptKey(x, y);
         count.set(k, (count.get(k) || 0) + 1);
@@ -359,12 +407,12 @@
 
       for (const w of state.wires) {
         const pts = w.points || [];
-        const isSel = state.selectedWireIds.has(w.id);
+        const isSel = state.selectedWireIds.has(w.id), color = itemColorHex(w.color);
         for (let i = 1; i < pts.length; i++) {
           const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
           const line = svgEl("line", {
             x1: x0, y1: y0, x2: x1, y2: y1,
-            stroke: isSel ? "#4f46e5" : "currentColor",
+            stroke: color || (isSel ? "#4f46e5" : "currentColor"),
             "stroke-width": isSel ? 3 : 2,
             "stroke-linecap": "round",
             class: `spice-sch-wire${isSel ? " is-selected" : ""}`
@@ -374,10 +422,11 @@
             stroke: "transparent",
             "stroke-width": 12,
             "stroke-linecap": "round",
-            style: "cursor:pointer;"
+            style: "cursor:pointer;",
+            "data-wire": w.id
           });
           hit.addEventListener("pointerdown", (e) => {
-            if (state.tool !== "select" || state.spaceDown || e.button !== 0) return;
+            if (state.tool !== "select" || state.spaceDown || state.grabbed || e.button !== 0) return;
             e.stopPropagation();
             if (e.shiftKey) {
               if (state.selectedWireIds.has(w.id)) state.selectedWireIds.delete(w.id);
@@ -391,15 +440,16 @@
             svg.focus({ preventScroll: true });
             renderAll();
           });
-          if (onProbe) {
-            hit.addEventListener("click", (e) => {
-              if (state.tool === "select") { e.stopPropagation(); onProbe({ type: "wire", wire: w, x: x0, y: y0 }); }
-            });
-          }
+          // Fio colorido selecionado: a cor continua à vista, com um halo por trás
+          if (isSel && color) layerWires.appendChild(svgEl("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: "#6366f1", "stroke-opacity": 0.35, "stroke-width": 9, "stroke-linecap": "round" }));
           layerWires.appendChild(line);
           layerWires.appendChild(hit);
           bump(x0, y0);
           bump(x1, y1);
+          for (const p of [[x0, y0], [x1, y1]]) {
+            const k = ptKey(...p);
+            dotColors.set(k, dotColors.has(k) && dotColors.get(k) !== color ? null : color);
+          }
         }
       }
       for (const c of state.components) {
@@ -408,10 +458,20 @@
       for (const [k, n] of count.entries()) {
         if (n >= 3) {
           const [x, y] = k.split(",").map(Number);
-          layerJunctions.appendChild(svgEl("circle", { cx: x, cy: y, r: 3.5, fill: "currentColor" }));
+          layerJunctions.appendChild(svgEl("circle", { cx: x, cy: y, r: 3.5, fill: dotColors.get(k) || "currentColor" }));
         }
       }
     }
+
+    // Cor de quem não tem cor escolhida: os rótulos de nó são laranja, para se destacarem do circuito
+    const defaultColor = (item) => (item?.kind === "net_label" ? "amber" : "ink");
+    const colorOf = (item) => item.color || defaultColor(item);
+    const itemColorHex = (c) => root.SpiceRadial.colorHex(c);
+    // As cores com nome mudam junto com o tema
+    const themeWatch = new MutationObserver(() => { if (svg.isConnected && [...state.components, ...state.wires].some(x => !colorOf(x).startsWith("#") && colorOf(x) !== "ink")) renderAll(); });
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+    nameSimControl();
 
     const justAddedIds = new Set();
     let radialDrag = null;
@@ -439,17 +499,6 @@
       }
     }
 
-    // Menu de contexto do componente (botão direito)
-    const ctxMenu = document.createElement("div");
-    ctxMenu.className = "spice-comp-ctx-menu";
-    ctxMenu.style.cssText = "position:fixed;z-index:1300;display:none;min-width:190px;padding:6px;border-radius:10px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-shadow:0 12px 32px rgba(15,23,42,0.22);font-size:12px;";
-    container.appendChild(ctxMenu);
-
-    function closeCtxMenu() {
-      ctxMenu.style.display = "none";
-      ctxMenu.innerHTML = "";
-    }
-
     function labelOffsetKey(kind) {
       return kind === "value" ? "valueOffset" : "labelOffset";
     }
@@ -465,11 +514,12 @@
           ? { x: c.labelOffset.x, y: c.labelOffset.y, anchor: "middle" }
           : { x: 0, y: -27, anchor: "middle" };
       }
-      const lo = S().getLabelOffset(c);
+      const lo = S().getLabelOffset(c, state.components);
       if (kind === "value") {
+        const own = !((c.rot || 0) % 180) && S().getSymbol(c.kind)?.valueOffset; // peças em que o valor não cabe embaixo do nome
         return c.valueOffset
           ? { x: c.valueOffset.x, y: c.valueOffset.y, anchor: "middle" }
-          : { x: lo.x, y: lo.y + 13, anchor: lo.anchor };
+          : own ? own : { x: lo.x, y: lo.y + 13, anchor: lo.anchor };
       }
       return c.labelOffset
         ? { x: c.labelOffset.x, y: c.labelOffset.y, anchor: "middle" }
@@ -527,8 +577,8 @@
 
     function openInlineLabelEditor(c, kind = "value") {
       if (!c || c.kind === "ground" || !stageEl) return;
+      if (c.kind === "sim_control" && (kind === "name" || c.analysisType === "live")) return openSimControlModal(c); // o nome é sempre SIM
       closeInlineEditor(true);
-      closeCtxMenu();
       closeRadialMenu();
       closeSettingsPopover();
 
@@ -679,7 +729,6 @@
 
     function startMoveLabel(c, kind = "name") {
       if (!c) return;
-      closeCtxMenu();
       closeRadialMenu();
       closeInlineEditor(true);
       const key = labelOffsetKey(kind);
@@ -711,7 +760,7 @@
 
     function bindLabelPointerEvents(textEl, c, kind) {
       textEl.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0 || state.tool !== "select" || state.spaceDown || state.movingLabel) return;
+        if (e.button !== 0 || state.tool !== "select" || state.spaceDown || state.grabbed || state.movingLabel || probing()) return;
         e.stopPropagation();
         e.preventDefault();
         if (pendingLabelClick && pendingLabelClick.kind === kind && pendingLabelClick.id === c.id) {
@@ -732,48 +781,46 @@
       });
     }
 
-    function openCompCtxMenu(c, clientX, clientY) {
-      const dark = document.documentElement.classList.contains("dark");
-      ctxMenu.style.background = dark ? "#0f172a" : "#ffffff";
-      ctxMenu.style.color = dark ? "#e2e8f0" : "#0f172a";
-      ctxMenu.style.borderColor = dark ? "#334155" : "#cbd5e1";
-
-      const valLabel = c.kind === "net_label" || c.kind === "ground" ? "" : (c.value || c.model || c.subckt || "");
-      const btnCss = `display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;text-align:left;font-size:12px;`;
-      const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-      ctxMenu.innerHTML = `
-        <div style="padding:4px 8px 6px;border-bottom:1px solid ${dark ? "#1e293b" : "#e2e8f0"};margin-bottom:4px;">
-          <div style="font-weight:700;">${esc(c.id)}</div>
-          ${c.kind !== "ground" ? `<div style="font-size:11px;opacity:0.78;margin-top:2px;">Valor: <code>${esc(valLabel || c.name || "—")}</code></div>` : ""}
-        </div>
-        ${c.kind !== "ground" ? `<button type="button" data-ctx="edit" style="${btnCss}"><span>Editar valor</span><span style="opacity:0.65;">${esc(valLabel || c.name || "")}</span></button>` : ""}
-        ${c.kind !== "ground" ? `<button type="button" data-ctx="toggle-name" style="${btnCss}"><span>${c.hideName ? "Mostrar nome" : "Ocultar nome"}</span></button>` : ""}
-        ${c.kind !== "ground" && c.kind !== "net_label" ? `<button type="button" data-ctx="toggle-val" style="${btnCss}"><span>${c.hideValue ? "Mostrar valor" : "Ocultar valor"}</span></button>` : ""}
-      `;
-
-      ctxMenu.querySelectorAll("button").forEach(b => {
-        b.onmouseenter = () => { b.style.background = dark ? "#1e293b" : "#f1f5f9"; };
-        b.onmouseleave = () => { b.style.background = "transparent"; };
-      });
-      const bEdit = ctxMenu.querySelector('[data-ctx="edit"]');
-      if (bEdit) bEdit.onclick = () => { closeCtxMenu(); editComponent(c); };
-      const bName = ctxMenu.querySelector('[data-ctx="toggle-name"]');
-      if (bName) bName.onclick = () => { pushUndo(); c.hideName = !c.hideName; closeCtxMenu(); renderAll(); notify(); };
-      const bVal = ctxMenu.querySelector('[data-ctx="toggle-val"]');
-      if (bVal) bVal.onclick = () => { pushUndo(); c.hideValue = !c.hideValue; closeCtxMenu(); renderAll(); notify(); };
-
-      ctxMenu.style.display = "block";
-      const mw = ctxMenu.offsetWidth || 200;
-      const mh = ctxMenu.offsetHeight || 160;
-      ctxMenu.style.left = Math.min(window.innerWidth - mw - 8, Math.max(8, clientX)) + "px";
-      ctxMenu.style.top = Math.min(window.innerHeight - mh - 8, Math.max(8, clientY)) + "px";
-    }
-
     function onDocPointerDown(e) {
-      if (ctxMenu.style.display !== "none" && !ctxMenu.contains(e.target)) closeCtxMenu();
+      if (!radialEl.classList.contains("hidden") && !radialEl.contains(e.target) && !e.target.closest?.(".kb-color-popover")) closeRadialMenu();
     }
     document.addEventListener("pointerdown", onDocPointerDown, true);
+
+    /* Luzes do tempo real: { id, part, level } de cada LED (part -1) e segmento de display (0 a 7), desenhadas por cima
+       dos símbolos. Os segmentos apagados ficam da cor do fundo, para os acesos se destacarem */
+    const SEGMENTS = ["M-6 -40 H22", "M24 -38 V-2", "M24 2 V38", "M-6 40 H22", "M-8 2 V38", "M-8 -38 V-2", "M-6 0 H22", "M32 40 h0.01"];
+    let lamps = [];
+    function drawLamps() {
+      if (layerLamps.childElementCount !== lamps.length) layerLamps.replaceChildren(...lamps.map(({ id, part }) => {
+        const g = svgEl("g", { class: `spice-lamp ${part === -1 ? "is-led" : part === -2 ? "is-board" : "is-seg"}` }), d = part === -2 ? S().getSymbol(state.components.find(x => x.id === id)?.kind)?.lamp || "" : part < 0 ? "M-12 -10 H12 L0 10 Z" : SEGMENTS[part];
+        g.append(svgEl("path", { d, class: "is-dark" }), svgEl("path", { d, class: "is-lit" }));
+        return g;
+      }));
+      lamps.forEach(({ id, level }, i) => {
+        const g = layerLamps.children[i], c = state.components.find(x => x.id === id);
+        g.style.display = c ? "" : "none"; // apagado do esquemático agora mesmo
+        if (!c) return;
+        const at = `translate(${c.x},${c.y}) rotate(${c.rot || 0}) scale(${c.flipX ? -1 : 1},${c.flipY ? -1 : 1})`, color = (c.color && c.color !== "ink" && itemColorHex(c.color)) || (isBoard(c.kind) ? "#ffb020" : "#ff2d2d");
+        if (g.getAttribute("transform") !== at) g.setAttribute("transform", at);
+        g.style.setProperty("--lamp", color);
+        g.lastChild.style.opacity = level < 0.02 ? 0 : (0.25 + 0.75 * level).toFixed(2);
+      });
+    }
+
+    // Telas e servos do tempo real: o que o Worker disse de cada um, desenhado por LcdView, OledView e ServoView
+    let displays = [];
+    function drawDisplays() {
+      if (layerDisplays.childElementCount !== displays.length || displays.some((v, i) => layerDisplays.children[i].dataset.kind !== v.kind)) layerDisplays.replaceChildren(...displays.map((v) => svgEl("g", { class: { servo: "spice-servo", oled: "spice-oled" }[v.kind] || "spice-lcd", "data-kind": v.kind })));
+      svg.classList.toggle("has-servo", displays.some(v => v.kind === "servo")); // o braço tracejado do símbolo sai
+      displays.forEach((view, i) => {
+        const g = layerDisplays.children[i], c = state.components.find(x => x.id === view.id && x.kind === view.kind);
+        g.style.display = c ? "" : "none";
+        if (!c) return;
+        const at = `translate(${c.x},${c.y}) rotate(${c.rot || 0}) scale(${c.flipX ? -1 : 1},${c.flipY ? -1 : 1})`;
+        if (g.getAttribute("transform") !== at) g.setAttribute("transform", at);
+        ({ servo: root.ServoView, oled: root.OledView }[view.kind] || root.LcdView).paint(g, view, c);
+      });
+    }
 
     // Detecta duplo clique manualmente porque renderAll() recria os nós SVG no 1º pointerdown
     let lastClick = { type: "", id: "", time: 0 };
@@ -792,6 +839,8 @@
           class: `spice-sch-comp ${selected ? "is-selected" : ""}`,
           "data-id": c.id
         });
+        const color = colorOf(c) === "ink" ? null : itemColorHex(colorOf(c));
+        if (color) g.style.color = color;
         const hb = getComponentBounds(c);
         g.appendChild(svgEl("rect", {
           x: hb.minX - c.x - COMP_HIT_PAD,
@@ -800,7 +849,9 @@
           height: (hb.maxY - hb.minY) + COMP_HIT_PAD * 2,
           fill: "transparent",
           "pointer-events": "all",
-          style: "cursor:pointer;"
+          style: "cursor:pointer;",
+          // Colorido e selecionado: a cor continua à vista, e um contorno mostra a seleção
+          ...(selected && color ? { rx: 6, stroke: "#6366f1", "stroke-opacity": 0.6, "stroke-width": 1.5, "stroke-dasharray": "4 3" } : {})
         }));
         const animWrap = svgEl("g", {
           class: `spice-comp-anim${justAddedIds.has(c.id) ? " is-entering" : ""}`
@@ -808,7 +859,7 @@
         const body = svgEl("g", {
           transform: `rotate(${c.rot || 0}) scale(${c.flipX ? -1 : 1},${c.flipY ? -1 : 1})`
         });
-        body.innerHTML = sym.svgBody;
+        body.innerHTML = sym.draw ? sym.draw(c) : c.closed && sym.svgClosed ? sym.svgClosed : sym.svgBody;
         animWrap.appendChild(body);
         g.appendChild(animWrap);
 
@@ -830,7 +881,7 @@
         const topLabel = c.kind === "ground" ? "" : (c.kind === "net_label" ? (c.name || "NET") : c.id);
         const valLabel = c.kind === "net_label" || c.kind === "ground"
           ? ""
-          : (c.kind === "sim_control" ? getSimControlSummary(c) : (c.value || c.model || c.subckt || ""));
+          : (c.kind === "sim_control" ? getSimControlSummary(c) : hasKnobs(c) ? knobsText(c) : (c.value || c.model || c.subckt || ""));
         if (topLabel && !c.hideName) {
           const isMoving = state.movingLabel?.compId === c.id && state.movingLabel?.kind === "name";
           const t1 = svgEl("text", {
@@ -855,7 +906,7 @@
         }
 
         g.addEventListener("pointerdown", (e) => {
-          if (state.tool !== "select" || state.spaceDown || e.button !== 0) return;
+          if (state.tool !== "select" || state.spaceDown || state.grabbed || e.button !== 0) return;
           e.stopPropagation();
           const isLabelTarget = e.target.classList?.contains("spice-sch-lbl") || e.target.classList?.contains("spice-sch-val");
           if (!isLabelTarget) {
@@ -912,6 +963,8 @@
         });
         layerComps.appendChild(g);
       }
+      if (lamps.length) drawLamps();
+      if (displays.length) drawDisplays();
     }
 
     function renderPreview() {
@@ -945,6 +998,7 @@
           opacity: 0.6, "pointer-events": "none"
         });
         g.innerHTML = sym.svgBody;
+        if (sym.kind === "net_label") g.style.color = itemColorHex(defaultColor(sym));
         layerPreview.appendChild(g);
         return;
       }
@@ -956,6 +1010,7 @@
           opacity: 0.55, "pointer-events": "none"
         });
         g.innerHTML = sym.svgBody;
+        if (sym.kind === "net_label") g.style.color = itemColorHex(defaultColor(sym));
         layerPreview.appendChild(g);
       } else if (state.tool === "wire" && state.wireStart) {
         const [x0, y0] = state.wireStart;
@@ -992,150 +1047,213 @@
 
     function getSimControlSummary(c) {
       const type = String(c?.analysisType || "tran").toLowerCase();
+      if (type === "live") return root.SpiceLive?.speedLabel(Number(c.liveSpeed) || 1) || "Tempo real";
       if (type === "tran") return `.tran ${c.tstep || "10u"} ${c.tstop || "5m"}${c.uic ? " uic" : ""}`;
       if (type === "ac") return `.ac ${c.acSweep || "dec"} ${c.acPoints || "40"} ${c.fstart || "1"} ${c.fstop || "100k"}`;
       if (type === "dc") return `.dc ${c.dcSource || "V1"} ${c.dcStart ?? "0"} ${c.dcStop ?? "5"} ${c.dcStep || "0.1"}`;
       return ".op";
     }
 
+    // As análises, como botões da barra de cima
+    const ANALYSES = [
+      ["live", "Tempo real", '<path d="M18 8a4 4 0 0 1 0 8c-4 0-8-8-12-8a4 4 0 0 0 0 8c4 0 8-8 12-8z"/>', "Roda até você pausar, e aceita mudanças no circuito enquanto roda. Usa o ngspice offline."],
+      ["tran", "Transiente", '<path d="M3 19V5M3 19h18M6 15c2-9 4-9 6-3s4 3 7-6"/>', "As tensões e correntes ao longo do tempo (.tran)."],
+      ["ac", "Frequência", '<path d="M3 19V5M3 19h18M5 8h7c3 0 4 3 7 9"/>', "Ganho e fase em cada frequência, o diagrama de Bode (.ac)."],
+      ["dc", "Varredura DC", '<path d="M3 19V5M3 19h18M6 16L18 6M15 6h3v3"/>', "Varia uma fonte contínua e mostra o resultado de cada valor (.dc)."],
+      ["op", "Ponto de operação", '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>', "As tensões e correntes contínuas do circuito em repouso (.op)."]
+    ];
+
+    // Janela em vidro, com o design do editor do menu circular (.radial-ed-win) e os botões da barra de cima
     function openSimControlModal(c) {
-      const dark = document.documentElement.classList.contains("dark");
-      const bg = dark ? "#0f172a" : "#ffffff";
-      const fg = dark ? "#e2e8f0" : "#0f172a";
-      const bd = dark ? "#334155" : "#cbd5e1";
-      const inpBg = dark ? "#1e293b" : "#f8fafc";
-      const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      document.querySelector(".spice-sim-modal")?.remove();
+      const esc = escapeAttr, svgIcon = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+      const button = "nav-icon-3d header-action-3d spice-top-btn is-wide";
+      const field = (key, label, value, hint = "") => `<label><span>${label}</span><input data-sc="${key}" value="${esc(value)}" placeholder="${hint}" autocomplete="off" spellcheck="false"></label>`;
+      const list = (key, label, options, current) => `<label><span>${label}</span><select data-sc="${key}" class="w-full">${options.map(([v, text]) => `<option value="${v}"${String(v) === String(current) ? " selected" : ""}>${text}</option>`).join("")}</select></label>`;
+      const check = (key, label, on) => `<label class="is-check"><input type="checkbox" data-sc="${key}"${on ? " checked" : ""}><span>${label}</span></label>`;
+      const convergence = c.convergence || "standard", advanced = convergence !== "standard" || !!c.extraDirectives;
 
       const overlay = document.createElement("div");
-      overlay.style.cssText = "position:fixed;inset:0;z-index:1400;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.55);padding:12px;";
+      overlay.className = "radial-ed-backdrop spice-sim-modal";
       overlay.innerHTML = `
-        <div style="width:min(460px,95vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:12px;border:1px solid ${bd};background:${bg};color:${fg};box-shadow:0 20px 50px rgba(0,0,0,0.3);font-size:12px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid ${bd};padding-bottom:8px;">
-            <strong style="font-size:14px;">Controle de Simulação (${esc(c.id)})</strong>
-            <button type="button" data-sc="close" class="spice-btn">✕</button>
+        <form class="radial-ed-win spice-sim-win" role="dialog" aria-modal="true" aria-label="Controle de simulação ${esc(c.id)}">
+          <header class="files-win-title">${svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<span>Controle de simulação</span><span class="files-win-module">${esc(c.id)}</span></header>
+          <button type="button" class="radial-ed-close-btn" data-sc="close" title="Fechar" aria-label="Fechar">${svgIcon('<path d="M6 18L18 6M6 6l12 12"/>')}</button>
+          <div class="spice-sim-body">
+            <div class="spice-sim-types" role="radiogroup" aria-label="Tipo de análise">
+              ${ANALYSES.map(([type, name, icon]) => `<button type="button" role="radio" class="${button}" data-type="${type}">${svgIcon(icon)}${name}</button>`).join("")}
+            </div>
+            <p data-sc-about></p>
+            <section data-sc-sec="live">
+              ${list("liveSpeed", "Velocidade", (root.SpiceLive?.SPEEDS || [1]).map(v => [v, root.SpiceLive?.speedLabel(v) || v]), Number(c.liveSpeed) || 1)}
+              ${field("liveStep", "Passo máximo", c.liveStep || "", "auto")}
+              ${check("liveUic", "Começar com o circuito descarregado, como ao ligar", c.liveUic !== false)}
+            </section>
+            <section data-sc-sec="tran">
+              ${field("tstep", "Passo", c.tstep || "10u")}${field("tstop", "Tempo final", c.tstop || "5m")}
+              ${field("tstart", "Início", c.tstart || "", "0")}${field("tmax", "Passo máximo", c.tmax || "", "auto")}
+              ${check("uic", "Usar condições iniciais (uic)", c.uic)}
+            </section>
+            <section data-sc-sec="ac">
+              ${list("acSweep", "Varredura", [["dec", "Década"], ["oct", "Oitava"], ["lin", "Linear"]], c.acSweep || "dec")}${field("acPoints", "Pontos", c.acPoints || "40")}
+              ${field("fstart", "Frequência inicial", c.fstart || "1")}${field("fstop", "Frequência final", c.fstop || "100k")}
+            </section>
+            <section data-sc-sec="dc">
+              ${field("dcSource", "Fonte", c.dcSource || "V1")}${field("dcStep", "Passo", c.dcStep || "0.1")}
+              ${field("dcStart", "Início", c.dcStart ?? "0")}${field("dcStop", "Fim", c.dcStop ?? "5")}
+            </section>
+            <details${advanced ? " open" : ""}>
+              <summary>Avançado</summary>
+              <section>
+                <div class="is-full">${list("convergence", "Convergência", [["standard", "Padrão (analógico)"], ["power", "Chaveamento e potência"], ["precision", "Alta precisão"], ["custom", "Personalizada"], ["none", "Nenhuma"]], convergence)}</div>
+                <div class="is-full" data-sc-custom>${field("customOptions", "Opções do .options", c.customOptions || "", "method=gear reltol=1e-3")}</div>
+                <label class="is-full"><span>Diretivas extras</span><textarea data-sc="extraDirectives" rows="2" spellcheck="false" placeholder=".param Rload=100">${esc(c.extraDirectives || "")}</textarea></label>
+              </section>
+            </details>
           </div>
+          <footer>
+            <button type="button" class="${button}" data-sc="cancel">Cancelar</button>
+            <button type="submit" class="${button}" data-active="true">Aplicar</button>
+          </footer>
+        </form>`;
 
-          <label style="display:flex;flex-direction:column;gap:4px;">
-            <span style="font-weight:600;">Tipo de Análise</span>
-            <select data-sc="analysisType" style="padding:6px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};">
-              <option value="tran" ${c.analysisType === "tran" || !c.analysisType ? "selected" : ""}>Transiente (.tran)</option>
-              <option value="ac" ${c.analysisType === "ac" ? "selected" : ""}>Frequência / Bode (.ac)</option>
-              <option value="dc" ${c.analysisType === "dc" ? "selected" : ""}>Varredura DC (.dc)</option>
-              <option value="op" ${c.analysisType === "op" ? "selected" : ""}>Ponto de Operação (.op)</option>
-            </select>
-          </label>
-
-          <div data-sc-sec="tran" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Passo (tstep)</span><input data-sc="tstep" value="${esc(c.tstep || "10u")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Tempo final (tstop)</span><input data-sc="tstop" value="${esc(c.tstop || "5m")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Início (tstart)</span><input data-sc="tstart" value="${esc(c.tstart || "")}" placeholder="0" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Passo máx (tmax)</span><input data-sc="tmax" value="${esc(c.tmax || "")}" placeholder="auto" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="grid-column:1 / -1;display:flex;align-items:center;gap:6px;"><input type="checkbox" data-sc="uic" ${c.uic ? "checked" : ""}> <span>Usar condições iniciais (<code>uic</code>)</span></label>
-          </div>
-
-          <div data-sc-sec="ac" style="display:none;grid-template-columns:1fr 1fr;gap:8px;">
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Varredura</span>
-              <select data-sc="acSweep" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};">
-                <option value="dec" ${(c.acSweep || "dec") === "dec" ? "selected" : ""}>Década (dec)</option>
-                <option value="oct" ${c.acSweep === "oct" ? "selected" : ""}>Oitava (oct)</option>
-                <option value="lin" ${c.acSweep === "lin" ? "selected" : ""}>Linear (lin)</option>
-              </select>
-            </label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Pontos</span><input data-sc="acPoints" value="${esc(c.acPoints || "40")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Freq. inicial (fstart)</span><input data-sc="fstart" value="${esc(c.fstart || "1")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Freq. final (fstop)</span><input data-sc="fstop" value="${esc(c.fstop || "100k")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-          </div>
-
-          <div data-sc-sec="dc" style="display:none;grid-template-columns:1fr 1fr;gap:8px;">
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Fonte</span><input data-sc="dcSource" value="${esc(c.dcSource || "V1")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Passo</span><input data-sc="dcStep" value="${esc(c.dcStep || "0.1")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Início</span><input data-sc="dcStart" value="${esc(c.dcStart ?? "0")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-            <label style="display:flex;flex-direction:column;gap:3px;"><span>Fim</span><input data-sc="dcStop" value="${esc(c.dcStop ?? "5")}" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};"></label>
-          </div>
-
-          <div data-sc-sec="op" style="display:none;padding:8px;border-radius:6px;border:1px dashed ${bd};opacity:0.85;">
-            Calcula o ponto de operação em corrente contínua (<code>.op</code>).
-          </div>
-
-          <label style="display:flex;flex-direction:column;gap:4px;">
-            <span style="font-weight:600;">Convergência / Solver (<code>.options</code>)</span>
-            <select data-sc="convergence" style="padding:6px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};">
-              <option value="standard" ${(c.convergence || "standard") === "standard" ? "selected" : ""}>Analógico padrão (trap, reltol=1e-3)</option>
-              <option value="power" ${c.convergence === "power" ? "selected" : ""}>Chaveamento / Potência (gear, maxord=2)</option>
-              <option value="precision" ${c.convergence === "precision" ? "selected" : ""}>Alta precisão (trap, reltol=1e-5)</option>
-              <option value="custom" ${c.convergence === "custom" ? "selected" : ""}>Personalizado</option>
-              <option value="none" ${c.convergence === "none" ? "selected" : ""}>Nenhuma (.options omitida)</option>
-            </select>
-          </label>
-
-          <label data-sc-custom style="display:${c.convergence === "custom" ? "flex" : "none"};flex-direction:column;gap:3px;">
-            <span>Opções personalizadas</span>
-            <input data-sc="customOptions" value="${esc(c.customOptions || "")}" placeholder="method=gear reltol=1e-3" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};font-family:monospace;">
-          </label>
-
-          <label style="display:flex;flex-direction:column;gap:3px;">
-            <span style="font-weight:600;">Diretivas extras (opcional)</span>
-            <textarea data-sc="extraDirectives" rows="2" placeholder=".param Rload=100&#10;.temp 27" style="padding:5px 8px;border-radius:6px;border:1px solid ${bd};background:${inpBg};color:${fg};font-family:monospace;resize:vertical;">${esc(c.extraDirectives || "")}</textarea>
-          </label>
-
-          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
-            <button type="button" data-sc="cancel" class="spice-btn">Cancelar</button>
-            <button type="button" data-sc="save" class="spice-btn spice-btn-primary">Aplicar</button>
-          </div>
-        </div>
-      `;
-
-      const typeSel = overlay.querySelector('[data-sc="analysisType"]');
-      const convSel = overlay.querySelector('[data-sc="convergence"]');
-      const customWrap = overlay.querySelector('[data-sc-custom]');
-      const syncSecs = () => {
-        const t = typeSel.value;
-        overlay.querySelectorAll("[data-sc-sec]").forEach(el => {
-          el.style.display = el.dataset.scSec === t ? (t === "op" ? "block" : "grid") : "none";
+      const win = overlay.querySelector("form"), get = (k) => overlay.querySelector(`[data-sc="${k}"]`);
+      let type = ANALYSES.some(([t]) => t === c.analysisType) ? c.analysisType : "tran";
+      const sync = () => {
+        overlay.querySelectorAll("[data-type]").forEach((b) => {
+          b.dataset.active = String(b.dataset.type === type);
+          b.setAttribute("aria-checked", b.dataset.active);
         });
-        customWrap.style.display = convSel.value === "custom" ? "flex" : "none";
+        overlay.querySelectorAll("[data-sc-sec]").forEach((s) => { s.hidden = s.dataset.scSec !== type; });
+        overlay.querySelector("[data-sc-about]").textContent = ANALYSES.find(([t]) => t === type)[3];
+        overlay.querySelector("[data-sc-custom]").hidden = get("convergence").value !== "custom";
       };
-      typeSel.onchange = syncSecs;
-      convSel.onchange = syncSecs;
-      syncSecs();
+      overlay.querySelectorAll("[data-type]").forEach((b) => { b.onclick = () => { type = b.dataset.type; sync(); }; });
+      get("convergence").addEventListener("change", sync);
 
-      const close = () => overlay.remove();
-      overlay.querySelector('[data-sc="close"]').onclick = close;
-      overlay.querySelector('[data-sc="cancel"]').onclick = close;
-      overlay.onclick = (e) => { if (e.target === overlay) close(); };
+      // Como o editor do menu circular: a janela sai do componente e volta para ele
+      const from = layerComps.querySelector(`[data-id="${CSS.escape(c.id)}"]`)?.getBoundingClientRect();
+      const fly = (closing) => {
+        if (!from?.width || root.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+        const box = win.getBoundingClientRect();
+        const small = { transform: `translate(${from.x + from.width / 2 - box.x - box.width / 2}px, ${from.y + from.height / 2 - box.y - box.height / 2}px) scale(${from.width / box.width}, ${from.height / box.height})`, opacity: 0 }, full = { transform: "none", opacity: 1 };
+        const timing = { duration: closing ? 260 : 420, easing: closing ? "cubic-bezier(0.5, 0, 0.75, 0)" : "cubic-bezier(0.22, 1, 0.36, 1)", fill: closing ? "forwards" : "none" };
+        overlay.animate(closing ? [{}, { backgroundColor: "transparent" }] : [{ backgroundColor: "transparent" }, {}], timing);
+        return win.animate(closing ? [full, small] : [small, full], timing);
+      };
+      const close = () => {
+        if (overlay.style.pointerEvents) return; // já está fechando
+        document.removeEventListener("keydown", onKey, true);
+        if (typeof PDSelect !== "undefined") PDSelect.close();
+        overlay.style.pointerEvents = "none";
+        const motion = fly(true);
+        if (motion) motion.onfinish = () => overlay.remove(); else overlay.remove();
+      };
+      const onKey = (e) => {
+        if (!overlay.isConnected) return document.removeEventListener("keydown", onKey, true);
+        if (e.key !== "Escape" || (typeof PDSelect !== "undefined" && PDSelect.activeSelect)) return; // a lista aberta fecha primeiro
+        e.stopPropagation();
+        close();
+      };
+      document.addEventListener("keydown", onKey, true);
+      win.addEventListener("keydown", (e) => e.stopPropagation()); // as teclas não chegam ao esquemático
+      get("close").onclick = close;
+      get("cancel").onclick = close;
+      overlay.addEventListener("pointerdown", (e) => { if (e.target === overlay) close(); });
 
-      overlay.querySelector('[data-sc="save"]').onclick = () => {
+      win.onsubmit = (e) => {
+        e.preventDefault();
+        if (overlay.style.pointerEvents) return;
         pushUndo();
-        const get = (k) => overlay.querySelector(`[data-sc="${k}"]`);
-        c.analysisType = get("analysisType").value;
-        c.tstep = get("tstep").value.trim() || "10u";
-        c.tstop = get("tstop").value.trim() || "5m";
-        c.tstart = get("tstart").value.trim();
-        c.tmax = get("tmax").value.trim();
-        c.uic = !!get("uic").checked;
-        c.acSweep = get("acSweep").value;
-        c.acPoints = get("acPoints").value.trim() || "40";
-        c.fstart = get("fstart").value.trim() || "1";
-        c.fstop = get("fstop").value.trim() || "100k";
-        c.dcSource = get("dcSource").value.trim() || "V1";
-        c.dcStart = get("dcStart").value.trim();
-        c.dcStop = get("dcStop").value.trim();
-        c.dcStep = get("dcStep").value.trim() || "0.1";
-        c.convergence = get("convergence").value;
-        c.customOptions = get("customOptions").value.trim();
-        c.extraDirectives = get("extraDirectives").value.trim();
+        const text = (k) => get(k).value.trim();
+        Object.assign(c, {
+          analysisType: type,
+          tstep: text("tstep") || "10u", tstop: text("tstop") || "5m", tstart: text("tstart"), tmax: text("tmax"), uic: get("uic").checked,
+          liveSpeed: Number(text("liveSpeed")) || 1, liveStep: text("liveStep"), liveUic: get("liveUic").checked,
+          acSweep: text("acSweep"), acPoints: text("acPoints") || "40", fstart: text("fstart") || "1", fstop: text("fstop") || "100k",
+          dcSource: text("dcSource") || "V1", dcStart: text("dcStart"), dcStop: text("dcStop"), dcStep: text("dcStep") || "0.1",
+          convergence: text("convergence"), customOptions: text("customOptions"), extraDirectives: text("extraDirectives")
+        });
         close();
         renderAll();
         notify();
       };
 
       document.body.appendChild(overlay);
+      if (typeof initCustomSelects === "function") initCustomSelects(win); // as listas do app
+      sync();
+      fly(false);
+      win.tabIndex = -1;
+      win.focus({ preventScroll: true });
     }
 
     function editComponent(c) {
       if (!c || c.kind === "ground") return;
       if (c.kind === "sim_control") { openSimControlModal(c); return; }
+      if (c.kind === "sw_man") { if (!live()) toggleSwitch(c); return; } // rodando, um clique só já muda a chave
+      if (isBoard(c.kind)) { opts.onArduino?.("code"); return; }
+      if (hasKnobs(c)) { openKnobs(c); return; }
+      if (S().getSymbol(c.kind)?.part) { openInlineLabelEditor(c, "name"); return; }
       openInlineLabelEditor(c, c.kind === "net_label" ? "name" : "value");
+    }
+
+    /* Ajustes de uma peça (a distância do ultrassônico, a temperatura do DHT11): uma caixinha perto dela, que fica aberta
+       enquanto se arrasta, também com a simulação rodando. O que se ajusta está em knobs e check, no símbolo */
+    const hasKnobs = (c) => !!S().getSymbol(c?.kind)?.knobs;
+    const knobsText = (c) => S().getSymbol(c.kind).summary(S().knobsOf(c));
+    let closeKnobs = null;
+    function openKnobs(comp) {
+      closeKnobs?.();
+      closeRadialMenu();
+      const { id, kind } = comp, { knobs, check } = S().getSymbol(kind), find = () => state.components.find(x => x.id === id && x.kind === kind);
+      const box = document.createElement("div"), b = getComponentBounds(comp);
+      box.className = "spice-knobs";
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-label", `Ajustes do ${id}`);
+      box.innerHTML = knobs.map(({ label, unit, min, max }) => `<label><span>${label}</span><input type="range" min="${min}" max="${max}" step="1"><input type="number" min="${min}" max="${max}" step="1" aria-label="${label}, em ${unit}"><i>${unit}</i></label>`).join("") + (check ? `<label class="is-check"><input type="checkbox"> ${check.label}</label>` : "");
+      const rows = knobs.map((k, i) => { const [range, number] = box.children[i].querySelectorAll("input"); return { ...k, range, number }; }), tick = check && box.querySelector('[type="checkbox"]');
+      const show = (c) => {
+        const now = S().knobsOf(c), off = !!check && now[check.key];
+        for (const { key, range, number } of rows) {
+          if (document.activeElement !== range) range.value = now[key];
+          if (document.activeElement !== number) number.value = now[key];
+          range.disabled = number.disabled = off;
+        }
+        if (tick) tick.checked = off;
+      };
+      show(comp);
+      stageEl.appendChild(box);
+      const x = state.vp.x + ((b.minX + b.maxX) / 2) * state.vp.zoom, y = state.vp.y + b.maxY * state.vp.zoom + 16;
+      box.style.left = `${Math.max(6, Math.min(stageEl.clientWidth - box.offsetWidth - 6, x - box.offsetWidth / 2))}px`;
+      box.style.top = `${Math.max(6, Math.min(stageEl.clientHeight - box.offsetHeight - 6, y))}px`;
+      let kept = false, waiting = 0;
+      const change = (patch) => {
+        const c = find();
+        if (!c) return closeKnobs?.();
+        if (!kept) { pushUndo(); kept = true; } // um desfazer só para a caixinha toda
+        Object.assign(c, patch);
+        show(c);
+        waiting ||= requestAnimationFrame(() => { waiting = 0; opts.onPart?.(c); renderAll(); notify(); }); // onPart: a peça sente na hora, mesmo sem parar de arrastar
+      };
+      for (const { key, min, max, range, number } of rows) {
+        range.oninput = () => change({ [key]: Number(range.value) });
+        number.oninput = () => { const v = Math.round(Number(number.value)); if (number.value !== "" && v >= min && v <= max) change({ [key]: v }); };
+        number.onblur = () => { const c = find(); if (c) number.value = S().knobsOf(c)[key]; };
+      }
+      if (tick) tick.onchange = () => change({ [check.key]: tick.checked });
+      const outside = (e) => { if (!box.contains(e.target)) closeKnobs?.(); };
+      for (const type of ["pointerdown", "wheel", "dblclick", "contextmenu"]) box.addEventListener(type, (e) => e.stopPropagation());
+      box.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape" || e.key === "Enter") { closeKnobs?.(); svg.focus({ preventScroll: true }); } });
+      document.addEventListener("pointerdown", outside, true);
+      closeKnobs = () => { closeKnobs = null; document.removeEventListener("pointerdown", outside, true); box.remove(); };
+      box.querySelector("input").focus({ preventScroll: true });
+    }
+
+    function toggleSwitch(c) {
+      pushUndo();
+      c.closed = !c.closed;
+      renderAll();
+      notify();
     }
 
     function rotateSelected() {
@@ -1186,7 +1304,9 @@
 
     function pasteClipboard() {
       if (!state.clipboard) return;
-      const { components = [], wires = [] } = state.clipboard;
+      const { wires = [] } = state.clipboard;
+      let { components = [] } = state.clipboard;
+      for (const only of [c => c.kind === "sim_control", c => isBoard(c.kind)]) { const one = components.find(only); if (one && secondSimControl(one.kind)) components = components.filter(c => !only(c)); }
       if (!components.length && !wires.length) return;
       pushUndo();
       state.pasteCount += 1;
@@ -1223,11 +1343,18 @@
       notify();
     }
 
+    // Desfazer um movimento não pode trazer de volta um código antigo: ele tem o próprio desfazer, no editor
+    function keepProgram(components) {
+      const now = arduino(), was = now && components.find(c => c.id === now.id && c.kind === now.kind);
+      if (was) for (const k of ["code", "hex", "hexOf", "hexFile", "usage", "favorites", "fast", "symbols", "kinds", "eeprom", "breaks"]) if (now[k] === undefined) delete was[k]; else was[k] = clone(now[k]);
+      return components;
+    }
+
     function undo() {
       if (!state.undoStack.length) return;
       state.redoStack.push(clone({ components: state.components, wires: state.wires }));
       const prev = state.undoStack.pop();
-      state.components = prev.components;
+      state.components = keepProgram(prev.components);
       state.wires = prev.wires;
       clearSelection();
       renderAll(); notify();
@@ -1237,7 +1364,7 @@
       if (!state.redoStack.length) return;
       state.undoStack.push(clone({ components: state.components, wires: state.wires }));
       const next = state.redoStack.pop();
-      state.components = next.components;
+      state.components = keepProgram(next.components);
       state.wires = next.wires;
       clearSelection();
       renderAll(); notify();
@@ -1261,7 +1388,7 @@
     }
 
     function setPanCursor(grabbing) {
-      svg.style.cursor = grabbing ? "grabbing" : "";
+      svg.style.cursor = grabbing ? "grabbing" : state.grabbed ? "grab" : "";
     }
 
     // Menu circular radial (botão direito no vazio, estilo Lousa com submenus por categoria)
@@ -1296,11 +1423,25 @@
         icon: `<polygon points="12,4 20,12 12,20 4,12" stroke-linejoin="round"/><path stroke-linecap="round" d="M10 12h4"/>`
       },
       {
+        pageId: "arduino",
+        category: "Arduino",
+        label: "Arduino e peças",
+        shortLabel: "Arduino",
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 12c-2-3-3.500-4-5-4a4 4 0 0 0 0 8c1.500 0 3-1 5-4s3.500-4 5-4a4 4 0 0 1 0 8c-1.500 0-3-1-5-4M5.500 12h3M15.500 12h3M17 10.500v3"/>`
+      },
+      {
         pageId: "analog",
         category: "Analógico",
         label: "Analógico",
         shortLabel: "Anal.",
         icon: `<polygon points="5,5 5,19 19,12" stroke-linejoin="round"/><path stroke-linecap="round" d="M8 9.5h2.5M9.25 8.25v2.5M8 14.5h2.5"/>`
+      },
+      {
+        pageId: "digital",
+        category: "Digital",
+        label: "Digital",
+        shortLabel: "Digital",
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M3 8h4M3 16h4M7 5h5a7 7 0 0 1 0 14H7zM19 12h2"/>`
       },
       {
         pageId: "conn",
@@ -1310,6 +1451,18 @@
         icon: `<path stroke-linecap="round" d="M12 5v7M7 12h10M9 15.5h6M10.5 19h3"/>`
       }
     ];
+    // Os grupos da pasta Digital (js/spice/spice-digital-models.js)
+    const DIGITAL_GROUPS = {
+      portas: ["Portas lógicas", "Portas", `<path stroke-linecap="round" stroke-linejoin="round" d="M3 8h4M3 16h4M7 5h5a7 7 0 0 1 0 14H7zM19 12h2"/>`],
+      especiais: ["Schmitt e saídas especiais", "Schmitt", `<path stroke-linecap="round" stroke-linejoin="round" d="M4 18h9V6h7M9 18V6h4"/>`],
+      flipflops: ["Latches e flip-flops", "Flip-flop", `<rect x="6" y="4" width="12" height="16" rx="1.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.500 8H6M2.500 15H6M18 8h3.500M18 15h3.500M6 12.500l3 2.500-3 2.500"/>`],
+      combinacionais: ["Combinacionais", "Comb.", `<path stroke-linecap="round" stroke-linejoin="round" d="M7 3l10 5v8L7 21zM3 8h4M3 16h4M17 12h4"/>`],
+      contadores: ["Contadores e registradores", "Contad.", `<path stroke-linecap="round" stroke-linejoin="round" d="M4 9h16M4 15h16M10 4L8 20M16 4l-2 16"/>`],
+      memorias: ["Memórias", "Memória", `<path stroke-linejoin="round" d="M4 5h16v14H4zM4 9.700h16M4 14.300h16M12 5v14"/>`],
+      temporizacao: ["Clock e temporização", "Clock", `<path stroke-linecap="round" stroke-linejoin="round" d="M3 17h4V7h5v10h5V7h4"/>`],
+      interface: ["Interface", "Interf.", `<path stroke-linecap="round" stroke-linejoin="round" d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>`],
+      comerciais: ["CIs comerciais", "CIs", `<rect x="7" y="4" width="10" height="16" rx="1.5"/><path stroke-linecap="round" d="M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/>`]
+    };
     const DEFAULT_RADIAL_IDS = [
       ...SPICE_RADIAL_CATEGORIES.map(cat => `page:${cat.pageId}`),
       "__wire__"
@@ -1327,12 +1480,24 @@
       vsource: "V",
       isource: "I",
       diode: "D",
+      led: "LED",
       zener: "DZ",
       bjt_npn: "NPN",
       bjt_pnp: "PNP",
       mos_n: "MOS",
       mos_p: "PMOS",
       sw_v: "SW",
+      sw_man: "Chave",
+      arduino_uno: "Uno",
+      arduino_nano: "Nano",
+      arduino_mega: "Mega",
+      lcd1602: "LCD",
+      servo: "Servo",
+      hcsr04: "Ultrassom",
+      dht11: "DHT11",
+      keypad4x4: "Teclado",
+      lcd_i2c: "LCD I2C",
+      oled: "OLED",
       e_src: "E",
       g_src: "G",
       opamp_ideal: "OpAmp",
@@ -1397,16 +1562,26 @@
           label: cat.label,
           shortLabel: cat.shortLabel,
           iconSvg,
-          rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${iconSvg}<span class="text-[8px] font-semibold leading-none">${escapeAttr(cat.shortLabel)}</span></span>`
+          rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${iconSvg}<span class="spice-radial-name">${escapeAttr(cat.shortLabel)}</span></span>`
         };
         topList.push(pageItem);
         map.set(pageItem.id, pageItem);
       }
 
+      // Digital: um submenu por grupo. O círculo mostra até 12 ícones; o que passar disso vai para "Mais"
+      const digital = new Map();
+      const pageOf = (pageId, label, shortLabel, icon) => {
+        const iconSvg = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${icon}</svg>`;
+        const item = { id: `page:${pageId}`, kind: `page:${pageId}`, pageId, label, shortLabel, iconSvg, rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${iconSvg}<span class="spice-radial-name">${escapeAttr(shortLabel)}</span></span>` };
+        map.set(item.id, item);
+        byPage.set(pageId, []);
+        return item;
+      };
+
       const syms = Object.values(S().SYMBOLS || {});
       for (const sym of syms) {
-        const shortLabel = RADIAL_SHORT_LABELS[sym.kind] || sym.prefix || sym.label.slice(0, 4);
-        const iconSvg = `<svg width="20" height="20" viewBox="-50 -50 100 100" aria-hidden="true">${sym.svgBody}</svg>`;
+        const shortLabel = RADIAL_SHORT_LABELS[sym.kind] || (sym.category === "Digital" ? sym.label.slice(0, 9) : sym.prefix) || sym.label.slice(0, 4);
+        const iconSvg = `<svg width="20" height="20" viewBox="${S().fitViewBox(sym.pins)}" aria-hidden="true">${sym.svgBody}</svg>`;
         const item = {
           id: sym.kind,
           kind: sym.kind,
@@ -1414,16 +1589,34 @@
           shortLabel,
           category: sym.category,
           iconSvg,
-          rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${iconSvg}<span class="text-[8.5px] font-semibold leading-none">${escapeAttr(shortLabel)}</span></span>`
+          rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${iconSvg}<span class="spice-radial-name">${escapeAttr(shortLabel)}</span></span>`
         };
         map.set(item.id, item);
         const catDef = SPICE_RADIAL_CATEGORIES.find(c => c.category === sym.category);
-        if (catDef) {
+        if (sym.group && DIGITAL_GROUPS[sym.group] && catDef?.pageId === "digital") {
+          if (!digital.has(sym.group)) digital.set(sym.group, []);
+          digital.get(sym.group).push(item);
+        } else if (catDef) {
           byPage.get(catDef.pageId).push(item);
         } else if (sym.isCustom || sym.category === "Subcircuitos") {
           byPage.get("subckts").push(item);
         }
       }
+
+      const groupPages = [];
+      for (const [group, [label, shortLabel, icon]] of Object.entries(DIGITAL_GROUPS)) {
+        let rest = digital.get(group) || [], pageId = `digital_${group}`;
+        if (!rest.length) continue;
+        groupPages.push(pageOf(pageId, label, shortLabel, icon));
+        for (let n = 2; rest.length > 12; n++) {
+          const next = `digital_${group}_${n}`, more = pageOf(next, `${label}: mais`, "Mais", `<path stroke-linecap="round" d="M5 12h.01M12 12h.01M19 12h.01"/>`);
+          byPage.get(pageId).push(...rest.slice(0, 11), more);
+          rest = rest.slice(11);
+          pageId = next;
+        }
+        byPage.get(pageId).push(...rest);
+      }
+      byPage.get("digital").unshift(...groupPages);
 
       if (byPage.get("subckts").length) {
         const subIcon = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path stroke-linecap="round" d="M8 9h8M8 13h5"/></svg>`;
@@ -1434,7 +1627,7 @@
           label: "Subcircuitos",
           shortLabel: "Subckt",
           iconSvg: subIcon,
-          rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${subIcon}<span class="text-[8px] font-semibold leading-none">Subckt</span></span>`
+          rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${subIcon}<span class="spice-radial-name">Subckt</span></span>`
         };
         topList.push(subPageItem);
         map.set(subPageItem.id, subPageItem);
@@ -1447,7 +1640,7 @@
         label: "Desenhar fio (W)",
         shortLabel: RADIAL_SHORT_LABELS.__wire__,
         iconSvg: wireSvg,
-        rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${wireSvg}<span class="text-[8.5px] font-semibold leading-none">${escapeAttr(RADIAL_SHORT_LABELS.__wire__)}</span></span>`
+        rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${wireSvg}<span class="spice-radial-name">${escapeAttr(RADIAL_SHORT_LABELS.__wire__)}</span></span>`
       };
       topList.push(wireItem);
       map.set(wireItem.id, wireItem);
@@ -1472,6 +1665,7 @@
       if (pageId === "main" && cat.byPage.get("subckts")?.length && !ids.includes("page:subckts")) {
         ids.push("page:subckts");
       }
+      for (const page of ["digital", "arduino"]) if (pageId === "main" && cat.byPage.get(page)?.length && !ids.includes(`page:${page}`)) ids.push(`page:${page}`); // menus personalizados antes de elas existirem
       if (pageId !== "main") {
         for (const def of defaults) {
           if (def.id && !ids.includes(def.id)) {
@@ -1494,11 +1688,20 @@
     let settingsOpen = false;
     let radialPage = "main";
     let radialPageStack = [];
+    let radialComp = null; // { comp } ou { wire } do menu aberto; nulo no menu de inserir
     let radialOrigin = { clientX: 0, clientY: 0, sx: 0, sy: 0 };
 
+    // Cresce a partir do botão e volta para ele, com a mesma animação da Lousa (quando ela está carregada)
+    const settingsAnim = {};
+    function animateSettings(closing) {
+      const animate = root.BoardEditor?.animateSettingsPopover;
+      if (animate) animate.call(settingsAnim, settingsPopEl, closing);
+      else if (closing) settingsPopEl.classList.add("hidden");
+    }
+
     function closeSettingsPopover() {
+      if (settingsPopEl && settingsOpen) animateSettings(true);
       settingsOpen = false;
-      if (settingsPopEl) settingsPopEl.classList.add("hidden");
       if (settingsFabEl) settingsFabEl.setAttribute("aria-expanded", "false");
     }
 
@@ -1555,37 +1758,24 @@
             <div class="text-xs font-bold text-slate-900 dark:text-white">Configurações do SPICE Studio</div>
             <div class="text-[11px] text-slate-500 dark:text-slate-400">Simulação e menu circular</div>
           </div>
-          <button type="button" data-role="settings-close" aria-label="Fechar"
-            class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
+          <button type="button" data-role="settings-close" class="files-win-close" title="Fechar" aria-label="Fechar"></button>
         </div>
 
-        <div class="p-3.5 space-y-3 max-h-[70vh] overflow-y-auto">
-          <div class="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Tempo máximo de simulação (s)</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Limite até erro de timeout (0 = sem limite).</div>
-              </div>
-              <input type="number" min="0" max="600" step="5" data-role="settings-timeout" value="${curTimeout}"
-                class="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-right text-slate-800 dark:text-slate-100 outline-none focus:border-brand-500">
-            </div>
-            <div class="flex flex-wrap gap-1">
-              ${presets.map(p => `<button type="button" data-timeout-preset="${p.val}"
-                class="px-2 py-0.5 rounded-md text-[11px] font-medium border ${curTimeout === p.val ? "bg-brand-600 text-white border-brand-600" : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand-400"}">${p.label}</button>`).join("")}
-            </div>
-          </div>
+        <div class="board-settings-list p-3.5 space-y-3">
+          <button type="button" data-role="settings-edit-radial" class="opt-action">
+            <b>Editar o menu circular</b>
+            <span>Escolher e ordenar os ícones</span>
+          </button>
 
-          <div class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
-            <div class="min-w-0">
-              <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Menu circular</div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Personalize a ordem, visibilidade e limite de ícones.</div>
+          <div class="spice-set-card">
+            <label>
+              <b>Tempo máximo de simulação</b>
+              <input type="number" min="0" max="600" step="5" data-role="settings-timeout" value="${curTimeout}" aria-label="Tempo máximo de simulação, em segundos">
+            </label>
+            <span>Em segundos. Depois disso a simulação é interrompida; 0 deixa sem limite.</span>
+            <div>
+              ${presets.map(p => `<button type="button" data-timeout-preset="${p.val}" aria-pressed="${curTimeout === p.val}">${p.label}</button>`).join("")}
             </div>
-            <button type="button" data-role="settings-edit-radial"
-              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shrink-0 transition">
-              Editar
-            </button>
           </div>
         </div>
       `;
@@ -1616,6 +1806,7 @@
       settingsPopEl.classList.remove("hidden");
       if (settingsFabEl) settingsFabEl.setAttribute("aria-expanded", "true");
       renderSettingsPopover();
+      animateSettings(false);
     }
 
     function toggleSettingsPopover() {
@@ -1649,6 +1840,7 @@
     function closeRadialMenu() {
       radialPage = "main";
       radialPageStack = [];
+      radialComp = null;
       radialEl.setAttribute("data-open", "false");
       radialEl.classList.add("hidden");
     }
@@ -1767,7 +1959,7 @@
         const iconSvg = isPage
           ? item.iconSvg
           : (sym
-            ? `<svg width="24" height="24" viewBox="-50 -50 100 100" aria-hidden="true">${sym.svgBody}</svg>`
+            ? `<svg width="24" height="24" viewBox="${S().fitViewBox(sym.pins)}" aria-hidden="true">${sym.svgBody}</svg>`
             : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 18V10h16V6"/></svg>`);
         btn.innerHTML = `${iconSvg}<span>${escapeAttr(item.shortLabel)}</span>`;
         btn.addEventListener("pointerenter", () => {
@@ -1841,21 +2033,12 @@
       });
 
       radialEl.appendChild(caption);
-      if (animateOpen) {
-        radialEl.setAttribute("data-open", "false");
-        radialEl.classList.remove("hidden");
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (!radialEl.classList.contains("hidden")) {
-              radialEl.setAttribute("data-open", "true");
-            }
-          });
-        });
-      }
+      if (animateOpen) revealRadial();
     }
 
     // Coloca um componente do menu circular no esquemático
     function placeSymbol(sym, x, y, rot) {
+      if (secondSimControl(sym.kind)) return;
       pushUndo();
       const id = sym.kind === "ground"
         ? `GND_${Date.now().toString(36).slice(-4)}`
@@ -1904,7 +2087,7 @@
     };
     (root.RadialShortcutRunners ||= {}).spice = shortcuts;
 
-    function openRadialMenu(clientX, clientY, worldX, worldY) {
+    function placeRadial(clientX, clientY, worldX, worldY) {
       closeSettingsPopover();
       const size = 224;
       const half = size / 2;
@@ -1916,7 +2099,106 @@
       radialPageStack = [];
       radialEl.style.left = Math.round(cx - half) + "px";
       radialEl.style.top = Math.round(cy - half) + "px";
+    }
+
+    function revealRadial() {
+      radialEl.setAttribute("data-open", "false");
+      radialEl.classList.remove("hidden");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (!radialEl.classList.contains("hidden")) {
+            radialEl.setAttribute("data-open", "true");
+          }
+        });
+      });
+    }
+
+    function openRadialMenu(clientX, clientY, worldX, worldY) {
+      placeRadial(clientX, clientY, worldX, worldY);
+      radialComp = null;
       renderRadialMenuPage("main", true);
+    }
+
+    /* Menu do componente (botão direito nele): o mesmo círculo da Lousa, só com ícones e o nome no meio do caminho */
+    const COMP_ICONS = {
+      edit: '<path d="M4 20h4L19 9a2.100 2.100 0 0 0-3-3L5 17zM14.500 7.500l3 3"/>',
+      rename: '<path d="M4 7V5h11v2M9.500 5v11M7.500 16h4M15 19l5-5M20 14l1.500 1.500-5 5H15z"/>',
+      rotate: '<path d="M20 12a8 8 0 1 1-2.340-5.660L20 8.500M20 3.500v5h-5"/>',
+      flip: '<path d="M12 3v18" stroke-dasharray="2.500 2.500"/><path d="M9 7v10H3zM15 7v10h6z"/>',
+      copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+      delete: '<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6"/>',
+      sim: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/>'
+    };
+    // "R1" ou "1k" com um olho embaixo: riscado quando a opção esconde, aberto quando mostra
+    const textIcon = (text, hides) => `<text x="12" y="11" text-anchor="middle" font-size="12.500" font-weight="800" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">${text}</text><path d="M5 18c2.300-3.200 4.600-4.600 7-4.600s4.700 1.400 7 4.600c-2.300 3.200-4.600 4.600-7 4.600S7.300 21.200 5 18z" stroke-width="1.500"/>${hides ? '<path d="M6.500 23L17.500 13" stroke-width="1.700"/>' : '<circle cx="12" cy="18" r="1.700" fill="currentColor" stroke="none"/>'}`;
+
+    function componentActions(c) {
+      const change = (fn) => () => { pushUndo(); fn(); renderAll(); notify(); };
+      if (isBoard(c.kind)) return [
+        ["code", "Código", '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/>', () => opts.onArduino?.("code")],
+        ["serial", "Monitor Serial", '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>', () => opts.onArduino?.("serial")],
+        ["registers", "Registradores", '<path d="M4 6h16M4 12h16M4 18h16M9 6v12M15 6v12"/>', () => opts.onArduino?.("registers")],
+        ["memory", "Memória", '<rect x="5" y="5" width="14" height="14" rx="1.500"/><path d="M9 9h6v6H9zM9 5V2.500M15 5V2.500M9 21.500V19M15 21.500V19M5 9H2.500M5 15H2.500M21.500 9H19M21.500 15H19"/>', () => opts.onArduino?.("memory")],
+        ["reset", "Reiniciar o programa", '<path d="M4 12a8 8 0 1 0 2.340-5.660L4 8.500M4 3.500v5h5"/>', () => opts.onArduino?.("reset")],
+        ["toggle-name", c.hideName ? "Mostrar nome" : "Ocultar nome", textIcon(S().getSymbol(c.kind).prefix, !c.hideName), change(() => { c.hideName = !c.hideName; })],
+        colorAction(c),
+        ["rotate", "Girar (R)", COMP_ICONS.rotate, rotateSelected, true],
+        ["flip", "Espelhar (H)", COMP_ICONS.flip, flipSelectedX, true],
+        ["copy", "Copiar (Ctrl+C)", COMP_ICONS.copy, copySelected],
+        ["delete", "Excluir (Delete)", COMP_ICONS.delete, deleteSelected]
+      ];
+      const label = c.kind === "net_label", sim = c.kind === "sim_control", ground = c.kind === "ground";
+      const value = String(c.value || c.model || c.subckt || "");
+      const short = value.length > 28 ? `${value.slice(0, 27)}…` : value;
+      return [
+        c.kind === "sw_man" && ["switch", c.closed ? "Abrir a chave" : "Fechar a chave", c.closed ? '<path d="M12 3v5M12 16v5M11 15L5 8"/>' : '<path d="M12 3v18"/><circle cx="12" cy="8" r="1.500"/><circle cx="12" cy="16" r="1.500"/>', () => toggleSwitch(c)],
+        hasKnobs(c) && ["knobs", `Ajustar: ${knobsText(c)}`, '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', () => openKnobs(c)],
+        !ground && c.kind !== "sw_man" && !S().getSymbol(c.kind)?.part && ["edit", sim ? "Configurar a simulação" : label ? `Editar o nome: ${c.name || ""}` : `Editar valor: ${short}`, sim ? COMP_ICONS.sim : COMP_ICONS.edit, () => editComponent(c)],
+        !ground && !label && !sim && ["rename", `Mudar o nome: ${c.id}`, COMP_ICONS.rename, () => openInlineLabelEditor(c, "name")],
+        !ground && ["toggle-name", c.hideName ? "Mostrar nome" : "Ocultar nome", textIcon(label ? "Nó" : "R1", !c.hideName), change(() => { c.hideName = !c.hideName; })],
+        !ground && !label && c.kind !== "sw_man" && !S().getSymbol(c.kind)?.part && ["toggle-value", c.hideValue ? "Mostrar valor" : "Ocultar valor", textIcon("1k", !c.hideValue), change(() => { c.hideValue = !c.hideValue; })],
+        colorAction(c),
+        ["rotate", "Girar (R)", COMP_ICONS.rotate, rotateSelected, true],
+        ["flip", "Espelhar (H)", COMP_ICONS.flip, flipSelectedX, true],
+        ["copy", "Copiar (Ctrl+C)", COMP_ICONS.copy, copySelected],
+        ["delete", "Excluir (Delete)", COMP_ICONS.delete, deleteSelected]
+      ].filter(Boolean);
+    }
+
+    // target: { comp } ou { wire }
+    function openItemMenu(target, clientX, clientY) {
+      const w = clientToWorld(clientX, clientY);
+      placeRadial(clientX, clientY, w.x, w.y);
+      radialComp = target;
+      renderItemMenu(itemActions());
+      revealRadial();
+    }
+
+    const renderItemMenu = (actions) => root.SpiceRadial.render(radialEl, actions, { close: closeRadialMenu });
+    const itemActions = () => (radialComp.comp ? componentActions(radialComp.comp) : wireActions());
+
+    // O item guarda a cor escolhida; sem cor, fica na padrão dele
+    function applyItemColor(item, color) {
+      if (!item) return;
+      pushUndo();
+      if (color === defaultColor(item)) delete item.color;
+      else item.color = color;
+      renderAll();
+      notify();
+    }
+
+    const colorAction = (item) => root.SpiceRadial.colorAction(colorOf(item), () => root.SpiceRadial.colorPage(radialEl, {
+      current: colorOf(item), close: closeRadialMenu,
+      pick: (color) => applyItemColor(item, color),
+      back: () => renderItemMenu(itemActions())
+    }));
+
+    function wireActions() {
+      return [
+        colorAction(radialComp.wire),
+        ["copy", "Copiar (Ctrl+C)", COMP_ICONS.copy, copySelected],
+        ["delete", "Excluir (Delete)", COMP_ICONS.delete, deleteSelected]
+      ];
     }
 
     svg.addEventListener("contextmenu", (e) => {
@@ -1925,10 +2207,11 @@
         rightPanMoved = false;
         return;
       }
+      const wire = state.wires.find(x => x.id === e.target?.dataset?.wire);
       const elComp = e.target?.closest?.(".spice-sch-comp");
       let comp = elComp ? state.components.find(x => x.id === elComp.dataset.id) : null;
       const w = clientToWorld(e.clientX, e.clientY);
-      if (!comp) {
+      if (!comp && !wire) {
         for (let i = state.components.length - 1; i >= 0; i--) {
           const c = state.components[i];
           const b = getComponentBounds(c);
@@ -1944,7 +2227,6 @@
         const insideSel = (comp && state.selectedCompIds.has(comp.id))
           || (b && w.x >= b.minX && w.x <= b.maxX && w.y >= b.minY && w.y <= b.maxY);
         if (insideSel) {
-          closeCtxMenu();
           closeRadialMenu();
           closeSettingsPopover();
           state.simSelectionActive = true;
@@ -1959,7 +2241,17 @@
         state.selectedCompIds.add(comp.id);
         syncPrimarySelection();
         renderAll();
-        openCompCtxMenu(comp, e.clientX, e.clientY);
+        openItemMenu({ comp }, e.clientX, e.clientY);
+        return;
+      }
+      if (wire) {
+        closeRadialMenu();
+        state.selectedCompIds.clear();
+        state.selectedWireIds.clear();
+        state.selectedWireIds.add(wire.id);
+        syncPrimarySelection();
+        renderAll();
+        openItemMenu({ wire }, e.clientX, e.clientY);
         return;
       }
       openRadialMenu(e.clientX, e.clientY, w.x, w.y);
@@ -1973,6 +2265,112 @@
         commitMoveLabel(e.clientX, e.clientY);
       }
     }, true);
+
+    /* ---------- pontas de prova: com Formas de onda aberta e a simulação em dia ----------
+       O mouse num rótulo, fio ou componente mostra o símbolo da tensão; com Shift, o da corrente; com Ctrl, o da potência. O clique põe ou tira a curva */
+    const probeTip = document.createElement("div");
+    probeTip.className = "spice-probe-tip hidden";
+    stageEl.appendChild(probeTip);
+    let probeAt = null, probeDown = null; // { target, clientX, clientY }
+
+    function probeTargetAt(e) {
+      const wire = state.wires.find(x => x.id === e.target?.dataset?.wire);
+      if (wire) return { wire };
+      const id = e.target?.closest?.(".spice-sch-comp")?.dataset.id, comp = id && state.components.find(x => x.id === id);
+      return comp && comp.kind !== "sim_control" ? { comp } : null;
+    }
+
+    const PROBE_SIGN = { v: "V", i: "A", p: "W" };
+    const probeMode = (e) => (e.ctrlKey || e.metaKey ? "p" : e.shiftKey ? "i" : "v");
+
+    function showProbe(mode) {
+      const found = probeAt && probing() && !state.drag?.moved ? probe.describe(probeAt.target, mode, clientToWorld(probeAt.clientX, probeAt.clientY)) : null;
+      probeTip.classList.toggle("hidden", !found);
+      svg.classList.toggle("is-probing", !!found && !found.reason);
+      if (!found) return null;
+      probeTip.dataset.mode = mode;
+      probeTip.dataset.state = found.reason ? "none" : found.on ? "on" : "off";
+      probeTip.innerHTML = `<i>${PROBE_SIGN[mode]}</i><span>${escapeAttr(found.reason || (found.on ? `${found.label} · clique para tirar` : found.label))}</span>`;
+      const r = stageEl.getBoundingClientRect(), x = probeAt.clientX - r.left, y = probeAt.clientY - r.top;
+      // Do lado do mouse, sem sair do esquemático
+      probeTip.style.left = `${Math.min(x + 14, Math.max(0, r.width - probeTip.offsetWidth - 6))}px`;
+      probeTip.style.top = `${y - 40 > 4 ? y - 40 : y + 20}px`;
+      return found;
+    }
+
+    svg.addEventListener("pointermove", (e) => {
+      const target = e.pointerType !== "touch" && probing() ? probeTargetAt(e) : null;
+      if (!target && !probeAt) return;
+      probeAt = target && { target, clientX: e.clientX, clientY: e.clientY };
+      showProbe(probeMode(e));
+    });
+    svg.addEventListener("pointerleave", () => { probeAt = null; showProbe("v"); });
+    const onProbeKey = (e) => { if (["Shift", "Control", "Meta"].includes(e.key) && probeAt) showProbe(probeMode(e)); };
+    window.addEventListener("keydown", onProbeKey);
+    window.addEventListener("keyup", onProbeKey);
+
+    /* Teclas do teclado 4×4, com a simulação rodando: apertadas enquanto o botão do mouse está embaixo. Com Shift ou Ctrl, o
+       clique segue para as pontas de prova */
+    const PRESS_MS = 150; // quando o teclado passa pelo circuito, um clique rápido dura pelo menos isto
+    let pressed = null;   // { id, key, at }
+    let lifting = null;   // a que ainda vai ser solta: { timer, done }
+    function holdKey(id, key, on) {
+      const c = state.components.find(x => x.id === id);
+      if (!c) return;
+      const down = (c.down || []).filter(k => k !== key);
+      if (on) down.push(key);
+      if (down.length) c.down = down; else delete c.down;
+      const direct = !!opts.onPart?.(c); // o emulador recebeu; teclas não mudam o circuito nem se guardam
+      renderAll();
+      if (!direct) notify();
+      return direct;
+    }
+    svg.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || !live() || state.tool !== "select" || state.spaceDown || state.grabbed || probeMode(e) !== "v") return;
+      const c = probeTargetAt(e)?.comp, keys = S().getSymbol(c?.kind)?.keys;
+      if (!keys) return;
+      const w = clientToWorld(e.clientX, e.clientY), p = S().worldToPin(c, w), key = keys.findIndex(k => p.x >= k.x && p.x <= k.x + k.size && p.y >= k.y && p.y <= k.y + k.size);
+      if (key < 0) return; // fora das teclas, o teclado se arrasta como as outras peças
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      closeRadialMenu();
+      liftKey();
+      lifting?.done(); // com o mouse, uma tecla de cada vez
+      pressed = { id: c.id, key, at: performance.now() };
+      pressed.direct = holdKey(c.id, key, true);
+    }, true);
+    function liftKey() {
+      if (!pressed) return;
+      const { id, key, at, direct } = pressed, left = direct ? 0 : PRESS_MS - (performance.now() - at);
+      pressed = null;
+      const done = () => { clearTimeout(lifting?.timer); lifting = null; holdKey(id, key, false); };
+      if (left > 0) lifting = { done, timer: setTimeout(done, left) }; else done();
+    }
+    for (const type of ["pointerup", "pointercancel", "blur"]) window.addEventListener(type, liftKey);
+
+    svg.addEventListener("pointerdown", (e) => {
+      const over = e.button === 0 && state.tool === "select" && !state.spaceDown ? probeTargetAt(e) : null;
+      const target = over && (probing() || (live() && (over.comp?.kind === "sw_man" || hasKnobs(over.comp)))) ? over : null;
+      probeDown = target && { target, x: e.clientX, y: e.clientY };
+    }, true);
+    svg.addEventListener("pointerup", (e) => {
+      const down = probeDown;
+      probeDown = null;
+      // Arrastar continua movendo o componente
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+      const sw = live() && probeMode(e) === "v" && down.target.comp?.kind === "sw_man" && state.components.find(x => x.id === down.target.comp.id);
+      if (sw) { clearSelection(); return toggleSwitch(sw); }
+      const tuned = live() && probeMode(e) === "v" && hasKnobs(down.target.comp) && state.components.find(x => x.id === down.target.comp.id);
+      if (tuned) { clearSelection(); renderAll(); return openKnobs(tuned); }
+      const found = probe.describe(down.target, probeMode(e), clientToWorld(e.clientX, e.clientY));
+      if (found && !found.reason) probe.toggle(found);
+      clearSelection();
+      renderAll();
+      probeAt = { target: down.target, clientX: e.clientX, clientY: e.clientY };
+      showProbe(probeMode(e));
+    });
+
+    let emptyClick = null; // último clique no vazio: { time, x, y }
 
     // Pointer events no SVG
     svg.addEventListener("pointerdown", (e) => {
@@ -1997,15 +2395,21 @@
 
       const w = clientToWorld(e.clientX, e.clientY);
       const sx = snap(w.x), sy = snap(w.y);
-      if (e.button === 1 || e.button === 2 || state.spaceDown) {
+      // Como na Lousa: o segundo clique no vazio pega a tela; dá para arrastar já nele ou num terceiro
+      const mouseClick = e.button === 0 && e.pointerType === "mouse" && state.tool === "select" && !state.spaceDown;
+      const justGrabbed = mouseClick && !state.grabbed && !!emptyClick && Date.now() - emptyClick.time <= 380 && Math.hypot(e.clientX - emptyClick.x, e.clientY - emptyClick.y) <= 10;
+      emptyClick = mouseClick && !state.grabbed && !justGrabbed ? { time: Date.now(), x: e.clientX, y: e.clientY } : null;
+      if (justGrabbed) state.grabbed = true;
+      if (e.button === 1 || e.button === 2 || state.spaceDown || state.grabbed) {
         if (e.button === 2) rightPanMoved = false;
-        state.drag = { type: "pan", btn: e.button, startX: e.clientX, startY: e.clientY, origX: state.vp.x, origY: state.vp.y };
+        state.drag = { type: "pan", justGrabbed, btn: e.button, startX: e.clientX, startY: e.clientY, origX: state.vp.x, origY: state.vp.y };
         setPanCursor(true);
         svg.setPointerCapture(e.pointerId);
         return;
       }
       if (state.tool === "place" && state.placingKind) {
         const sym = S().getSymbol(state.placingKind);
+        if (secondSimControl(sym.kind)) return setTool("select");
         pushUndo();
         const id = state.placingKind === "ground"
           ? `GND_${Date.now().toString(36).slice(-4)}`
@@ -2084,6 +2488,7 @@
       if (state.drag?.type === "pan") {
         const dx = e.clientX - state.drag.startX;
         const dy = e.clientY - state.drag.startY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) state.drag.moved = true;
         if (state.drag.btn === 2 && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) rightPanMoved = true;
         state.vp.x = state.drag.origX + dx;
         state.vp.y = state.drag.origY + dy;
@@ -2153,7 +2558,12 @@
       if (activePointers.size < 2) pinchState = null;
       const wasMarquee = state.drag?.type === "marquee";
       if (state.drag?.type === "comp" && state.drag.moved) notify();
-      if (state.drag?.type === "pan") setPanCursor(false);
+      if (state.drag?.type === "pan") {
+        // Vale para um arrasto; um clique parado também solta a tela
+        if (state.drag.moved || !state.drag.justGrabbed) state.grabbed = false;
+        setPanCursor(false);
+      }
+      if (emptyClick && Math.hypot(e.clientX - emptyClick.x, e.clientY - emptyClick.y) > 6) emptyClick = null;
       if (activePointers.size === 0) state.drag = null;
       if (wasMarquee) renderPreview();
     }
@@ -2172,7 +2582,10 @@
       }
       const r = svg.getBoundingClientRect();
       const mx = e.clientX - r.left, my = e.clientY - r.top;
-      const factor = e.deltaY > 0 ? 0.9 : 1.1;
+      // Proporcional ao gesto, como na Lousa: o touchpad manda dezenas de passos pequenos por segundo, e a roda do
+      // mouse, um grande por clique. Cada passo muda no máximo 10%
+      const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
+      const factor = Math.exp(Math.max(-0.095, Math.min(0.095, -delta * (e.ctrlKey ? 0.006 : 0.001))));
       const nextZoom = Math.min(5, Math.max(0.2, state.vp.zoom * factor));
       const scale = nextZoom / state.vp.zoom;
       state.vp.x = mx - (mx - state.vp.x) * scale;
@@ -2184,7 +2597,7 @@
     svg.addEventListener("keydown", (e) => {
       const k = e.key.toLowerCase();
       if (k === " ") state.spaceDown = true;
-      else if (k === "escape") { closeCtxMenu(); cancelMoveLabel(); clearSimSelection(); closeRadialMenu(); closeSettingsPopover(); setTool("select"); }
+      else if (k === "escape") { state.grabbed = false; cancelMoveLabel(); clearSimSelection(); closeRadialMenu(); closeSettingsPopover(); setTool("select"); }
       else if (k === "r") rotateSelected();
       else if (k === "h") flipSelectedX();
       else if (k === "w") setTool(state.tool === "wire" ? "select" : "wire");
@@ -2200,7 +2613,6 @@
       const k = e.key.toLowerCase();
       if (k === "escape") {
         if (spiceFullscreen) toggleSpiceFullscreen(false);
-        closeCtxMenu();
         cancelMoveLabel();
         clearSimSelection();
         closeRadialMenu();
@@ -2242,34 +2654,119 @@
     function getData() {
       return clone({ components: state.components, wires: state.wires });
     }
+    // Circuito aberto: centraliza e aproxima até caber inteiro, com os nomes e valores. A folga de baixo é a dos botões do canto
+    let fitObserver = null;
+    function fitCircuit() {
+      fitObserver?.disconnect();
+      fitObserver = null;
+      const w = svg.clientWidth, h = svg.clientHeight;
+      if (!w || !h) {
+        // Painel ainda sem tamanho (outra aba no celular, ou acabou de ser montado): enquadra quando ele aparecer
+        fitObserver = new ResizeObserver(() => { if (svg.clientWidth && svg.clientHeight) fitCircuit(); });
+        fitObserver.observe(svg);
+        return;
+      }
+      const box = world.getBBox();
+      if (!state.components.length && !state.wires.length || !box.width && !box.height) {
+        state.vp = { x: 80, y: 60, zoom: 1 };
+      } else {
+        const side = Math.min(56, w * 0.08), top = Math.min(40, h * 0.08), bottom = Math.min(84, h * 0.18);
+        // Circuito pequeno não vira gigante
+        const zoom = Math.min(1.8, Math.max(0.2, Math.min((w - 2 * side) / Math.max(1, box.width), (h - top - bottom) / Math.max(1, box.height))));
+        state.vp = {
+          zoom,
+          x: w / 2 - (box.x + box.width / 2) * zoom,
+          y: top + (h - top - bottom) / 2 - (box.y + box.height / 2) * zoom
+        };
+      }
+      applyViewport();
+    }
+
     function setData(data) {
       state.components = Array.isArray(data?.components) ? clone(data.components) : [];
+      for (const c of state.components) if (c.down) delete c.down; // ninguém está segurando as teclas
       state.wires = Array.isArray(data?.wires) ? clone(data.wires) : [];
+      nameSimControl();
       clearSelection();
       state.undoStack = [];
       state.redoStack = [];
       renderAll();
+      fitCircuit();
     }
 
     renderAll();
+    fitCircuit();
+
+    // Valores ao vivo: { x, y, anchor, unit, text } de cada nó e componente; lista vazia tira todos
+    function setLiveValues(list) {
+      if (layerLive.childElementCount !== list.length) layerLive.replaceChildren(...list.map(() => svgEl("text", {})));
+      list.forEach((v, i) => {
+        const t = layerLive.children[i];
+        if (t.textContent !== v.text) t.textContent = v.text;
+        for (const [k, x] of [["x", v.x], ["y", v.y], ["text-anchor", v.anchor], ["class", `spice-live-val ${v.unit === "V" ? "is-v" : "is-a"}`]]) if (t.getAttribute(k) !== String(x)) t.setAttribute(k, x);
+      });
+    }
 
     return {
       getData,
       setData,
+      setLiveValues,
+      setLamps: (list) => {
+        // Outros LEDs ou displays: refaz os desenhos
+        if (list.length !== lamps.length || list.some((l, i) => l.id !== lamps[i].id || l.part !== lamps[i].part)) layerLamps.replaceChildren();
+        lamps = list;
+        drawLamps();
+      },
+      setDisplays: (list) => { displays = list; drawDisplays(); },
+      // Muda o controle de simulação sem abrir a janela dele
+      setSimControl: (id, patch) => {
+        const c = state.components.find(x => x.id === id && x.kind === "sim_control");
+        if (!c) return;
+        pushUndo();
+        Object.assign(c, patch);
+        renderAll();
+        notify();
+      },
+      // O programa e as escolhas do Arduino: não mudam o desenho nem entram no desfazer
+      setArduino: (patch) => {
+        const c = arduino();
+        if (!c) return false;
+        for (const [k, v] of Object.entries(patch)) if (v === undefined) delete c[k]; else c[k] = v;
+        return true;
+      },
+      // Deixa a análise em tempo real, criando o controle de simulação se não houver
+      useLive: () => {
+        pushUndo();
+        const c = simControl();
+        if (c) c.analysisType = "live";
+        else {
+          const bounds = state.components.map(getComponentBounds), x = Math.min(0, ...bounds.map(b => b.minX)), y = Math.min(0, ...bounds.map(b => b.minY));
+          state.components.push({ id: "SIM", kind: "sim_control", x: S().snapToGrid(x), y: S().snapToGrid(y - 60), rot: 0, ...clone(S().SYMBOLS.sim_control.defaults), analysisType: "live" });
+          markAdded("SIM");
+        }
+        renderAll();
+        notify();
+      },
       refreshPalette: () => {
         renderAll();
-        if (!radialEl.classList.contains("hidden")) {
+        if (!radialEl.classList.contains("hidden") && !radialComp) {
           renderRadialMenuPage(radialPage, false);
         }
       },
       getSvgString: () => svg.outerHTML,
       destroy: () => {
+        closeKnobs?.();
+        for (const type of ["pointerup", "pointercancel", "blur"]) window.removeEventListener(type, liftKey);
         if (spiceFullscreen) toggleSpiceFullscreen(false);
         if (pendingLabelClick) {
           clearTimeout(pendingLabelClick.timer);
           pendingLabelClick = null;
         }
         closeInlineEditor(false);
+        fitObserver?.disconnect();
+        themeWatch.disconnect();
+        window.removeEventListener("keydown", onProbeKey);
+        window.removeEventListener("keyup", onProbeKey);
         window.removeEventListener("keydown", onGlobalKeydown);
         if (root.RadialShortcutRunners?.spice === shortcuts) delete root.RadialShortcutRunners.spice;
         window.removeEventListener("pointerdown", onGlobalPointerDown, true);

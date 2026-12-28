@@ -198,7 +198,7 @@
   }
 
   root.SpiceEngineWasm = {
-    WASM_FILES, WASM_CACHE,
+    WASM_FILES, WASM_CACHE, WORKER_URL,
     create: () => new SpiceWasmEngine(),
     getOfflineCacheStatus, downloadOfflineWasm, clearOfflineCache
   };

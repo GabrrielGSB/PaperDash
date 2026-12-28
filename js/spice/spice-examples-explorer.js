@@ -297,16 +297,6 @@
       </svg>`;
   }
 
-  function simuFileSvg() {
-    return `
-      <svg class="spice-ex-icon-svg" viewBox="0 0 56 64" aria-hidden="true">
-        <path d="M10 4h24l14 14v38a4 4 0 01-4 4H10a4 4 0 01-4-4V8a4 4 0 014-4z" fill="#f8fafc" stroke="#94a3b8" stroke-width="2.2" stroke-linejoin="round"/>
-        <path d="M34 4v10a4 4 0 004 4h10" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" stroke-linejoin="round"/>
-        <rect x="10" y="29" width="36" height="17" rx="4" fill="#4f46e5"/>
-        <text x="28" y="41" text-anchor="middle" fill="#ffffff" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.5" font-weight="800" letter-spacing="0.6">SIMU</text>
-      </svg>`;
-  }
-
   function mount(container, callbacks = {}) {
     if (!container) return null;
     const onLoadExample = typeof callbacks.onLoadExample === "function" ? callbacks.onLoadExample : () => { };
@@ -461,6 +451,7 @@
         empty.className = "spice-ex-empty";
         empty.textContent = "Pasta vazia. Clique com o botão direito para criar uma nova pasta ou simulação.";
         gridEl.appendChild(empty);
+        root.PDFileFx?.enter("spice", currentFolderId || "", gridEl);
         return;
       }
 
@@ -475,7 +466,7 @@
         tile.title = kind === "folder" ? item.name : `${item.name} (duplo clique para abrir)`;
 
         tile.innerHTML = `
-          <div class="spice-ex-icon">${kind === "folder" ? folderSvg() : simuFileSvg()}</div>
+          <div class="spice-ex-icon">${kind === "folder" ? folderSvg() : FileIcons.svg("spice", "spice-ex-icon-svg")}</div>
           ${isRen
             ? `<input type="text" class="spice-ex-rename-inp" value="${esc(item.name)}" aria-label="Renomear ${esc(item.name)}" />`
             : `<div class="spice-ex-label">${esc(item.name)}</div>`}
@@ -510,21 +501,17 @@
             closeCtxMenu();
             if (Date.now() < folderOpenGuardUntil) return;
             selected = { kind, id: item.id };
-            if (kind === "folder") {
-              openFolder(item.id);
-              return;
-            }
-            render();
+            // Marca sem redesenhar, para o duplo clique chegar ao mesmo elemento
+            tile.parentElement.querySelectorAll(".spice-ex-tile").forEach(t => t.classList.toggle("is-selected", t === tile));
           });
 
-          if (kind === "file") {
-            tile.addEventListener("dblclick", (ev) => {
-              ev.stopPropagation();
-              closeCtxMenu();
-              if (Date.now() < folderOpenGuardUntil) return;
-              onLoadExample(clone(item));
-            });
-          }
+          tile.addEventListener("dblclick", (ev) => {
+            ev.stopPropagation();
+            closeCtxMenu();
+            if (Date.now() < folderOpenGuardUntil) return;
+            if (kind === "folder") openFolder(item.id);
+            else onLoadExample(clone(item));
+          });
 
           tile.addEventListener("contextmenu", (ev) => {
             ev.preventDefault();
@@ -547,17 +534,7 @@
               {
                 label: "Excluir",
                 danger: true,
-                onClick: () => {
-                  const ok = deleteItem(kind, item.id);
-                  if (selected?.id === item.id) selected = null;
-                  render();
-                  if (ok && typeof root.showToast === "function") {
-                    root.showToast(
-                      kind === "folder" ? `Pasta "${item.name}" excluída.` : `Exemplo "${item.name}" excluído.`,
-                      "info"
-                    );
-                  }
-                }
+                onClick: () => removeWithFx(kind, item.id, item.name)
               }
             ]);
           });
@@ -584,6 +561,19 @@
 
       for (const f of subFolders) gridEl.appendChild(makeTile("folder", f));
       for (const fl of files) gridEl.appendChild(makeTile("file", fl));
+      root.PDFileFx?.enter("spice", currentFolderId || "", gridEl);
+    }
+
+    // O item encolhe e só então é excluído
+    function removeWithFx(kind, id, name) {
+      const done = () => {
+        const ok = deleteItem(kind, id);
+        if (selected?.id === id) selected = null;
+        render();
+        if (ok && typeof root.showToast === "function") root.showToast(kind === "folder" ? `Pasta "${name}" excluída.` : `Exemplo "${name}" excluído.`, "info");
+      };
+      if (root.PDFileFx) root.PDFileFx.leave(gridEl, id, done);
+      else done();
     }
 
     gridEl.addEventListener("click", () => {
@@ -628,16 +618,7 @@
         const fs = loadFS();
         const list = kind === "folder" ? fs.folders : fs.files;
         const item = list.find(x => x.id === id);
-        if (deleteItem(kind, id)) {
-          selected = null;
-          render();
-          if (item && typeof root.showToast === "function") {
-            root.showToast(
-              kind === "folder" ? `Pasta "${item.name}" excluída.` : `Exemplo "${item.name}" excluído.`,
-              "info"
-            );
-          }
-        }
+        if (item) removeWithFx(kind, id, item.name);
       } else if (ev.key === "Escape") {
         closeCtxMenu();
       } else if (ev.key === "Backspace" && currentFolderId !== null) {

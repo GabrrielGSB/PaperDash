@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 MAX_TIMEOUT_S = 120
 DEFAULT_TIMEOUT_S = 30
@@ -583,36 +583,89 @@ def _unit_from_name(name: str) -> str:
     return ""
 
 
-def parse_qux_csv(text: str) -> List[dict]:
-    """CSV exportado pelo QUX (1ª coluna = eixo X) → um plot no formato do _RAW_CACHE."""
+# Só tensões e correntes do circuito: as de dentro dos subcircuitos têm um caractere especial no nome (V(o1•x2))
+_QRAW_VAR_RE = re.compile(r"^(V|I[A-Z]?)\([A-Za-z0-9_.+\-#]+\)$", re.IGNORECASE)
+_MAX_QUX_EXPR_CHARS = 20000  # a linha de comando do Windows aceita 32 mil
+
+
+def read_qraw_header(path: str) -> Dict[str, object]:
+    """Cabeçalho (texto) do .qraw: {plot, vars}. Vazio se o QSPICE não chegou a gravar os dados."""
+    head = b""
+    with open(path, "rb") as f:
+        while b"Binary:" not in head and len(head) < 4 * 1024 * 1024:
+            block = f.read(65536)
+            if not block:
+                break
+            head += block
+    end = head.find(b"Binary:")
+    if end < 0:
+        return {"plot": "", "vars": []}
+    lines = head[:end].decode("cp1252", "replace").splitlines()
+    plot = next((ln.split(":", 1)[1].strip() for ln in lines if ln.startswith("Plotname:")), "")
+    start = next((i for i, ln in enumerate(lines) if ln.strip() == "Variables:"), len(lines))
+    names = [ln.split("\t")[2] for ln in lines[start + 1:] if ln.count("\t") >= 3]
+    return {"plot": plot, "vars": names}
+
+
+def qux_expressions(names: List[str]) -> Tuple[str, int]:
+    """O QUX não tem um "todas as curvas": lista as do circuito pelo nome. Devolve (lista, quantas ficaram de fora)."""
+    wanted = [n for n in names if _QRAW_VAR_RE.match(n)]
+    out: List[str] = []
+    size = 0
+    for n in wanted:
+        if size + len(n) + 1 > _MAX_QUX_EXPR_CHARS:
+            break
+        out.append(n)
+        size += len(n) + 1
+    return ",".join(out), len(wanted) - len(out)
+
+
+def parse_qux_csv(text: str, plot_name: str = "") -> List[dict]:
+    """CSV exportado pelo QUX (1ª coluna = eixo X) → um plot no formato do _RAW_CACHE.
+    Na análise AC as colunas vêm separadas por tabulação, e cada curva traz "real,imaginária" sob um nome só."""
     import csv
     import io
-    rows = [r for r in csv.reader(io.StringIO(text.lstrip("\ufeff"))) if r and any(c.strip() for c in r)]
+    rows = [r for r in csv.reader(io.StringIO(text.lstrip("\ufeff").replace("\t", ","))) if r and any(c.strip() for c in r)]
     if len(rows) < 2:
         raise ValueError("CSV do QUX vazio.")
     names = [c.strip().strip('"').lower() for c in rows[0]]
     if len(names) < 2:
         raise ValueError("CSV do QUX com menos de 2 colunas.")
+    is_complex = len(rows[1]) == 2 * len(names) - 1
+    is_op = plot_name.lower().startswith("operating")
+    width = 2 * len(names) - 1 if is_complex else len(names)
     cols = [array.array("d") for _ in names]
+    imag = [array.array("d") if is_complex else None for _ in names]
     for r in rows[1:]:
-        if len(r) < len(names):
+        if len(r) < width:
             continue
         try:
-            vals = [float(x) for x in r[:len(names)]]
+            vals = [float(x) for x in r[:width]]
         except ValueError:
             continue
-        for c, v in zip(cols, vals):
-            c.append(v)
+        if is_complex:
+            cols[0].append(vals[0])
+            imag[0].append(0.0)
+            for i in range(1, len(names)):
+                cols[i].append(vals[2 * i - 1])
+                imag[i].append(vals[2 * i])
+        else:
+            for c, v in zip(cols, vals):
+                c.append(v)
+        if is_op:
+            break  # o ponto de operação é um só; o QUX repete a linha
+    if is_op and names[0] in names[1:]:
+        names, cols, imag = names[1:], cols[1:], imag[1:]  # sem eixo X, ele repete a primeira curva
     if not len(cols[0]):
         raise ValueError("CSV do QUX sem linhas numéricas.")
     x = names[0]
-    kind = "tran" if x in ("time", "t") else "ac" if x.startswith("freq") else "dc"
+    kind = "op" if is_op else "tran" if x in ("time", "t") else "ac" if x.startswith("freq") else "dc"
     vars_meta = [{"name": n, "unit": _unit_from_name(n)} for n in names]
     return [{
-        "plot_name": {"tran": "Transient Analysis", "ac": "AC Analysis"}.get(kind, "DC transfer characteristic"),
-        "title": "", "kind": kind, "is_complex": False, "num_points": len(cols[0]),
+        "plot_name": {"tran": "Transient Analysis", "ac": "AC Analysis", "op": "Operating Point"}.get(kind, "DC transfer characteristic"),
+        "title": "", "kind": kind, "is_complex": is_complex, "num_points": len(cols[0]),
         "x_name": names[0], "x_unit": vars_meta[0]["unit"], "vars": vars_meta,
-        "cols": cols, "imag": [None] * len(names),
+        "cols": cols, "imag": imag,
     }]
 
 
@@ -660,13 +713,13 @@ def _run_qspice_job(req: Dict[str, object]) -> Dict[str, object]:
     tmpdir = tempfile.mkdtemp(prefix="paperdash_spice_")
     log_text = ""
 
-    def run_step(cmd: List[str], stdout_path: Optional[str] = None) -> str:
+    def run_step(cmd: List[str], stdout_path: Optional[str] = None, merge_err: bool = False) -> str:
         """Executa com timeout/cancelamento. Retorna '' ou motivo da interrupção."""
         out = open(stdout_path, "wb") if stdout_path else subprocess.DEVNULL
         try:
             proc = subprocess.Popen(
                 cmd, cwd=tmpdir, env=build_external_env(), shell=False,
-                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT if merge_err else subprocess.DEVNULL,
                 start_new_session=not IS_WINDOWS,
             )
         finally:
@@ -712,13 +765,23 @@ def _run_qspice_job(req: Dict[str, object]) -> Dict[str, object]:
                 return fail("timeout", f"Simulação excedeu {timeout_s:.0f}s.", "Aumente o timeout (máx. 120s) ou simplifique.", read_log())
             return fail("cancelled", "Simulação cancelada.", "", read_log())
 
-        reason = run_step(build_external_command("qspice", ["circuit.cir"]))
-        log_text = read_log()
+        # O QSPICE conta os erros na saída do programa, não num .log
+        console = os.path.join(tmpdir, "qspice.out")
+        reason = run_step(build_external_command("qspice", ["circuit.cir"]), console, merge_err=True)
+        with open(console, "r", encoding="cp1252", errors="replace") as f:
+            log_text = "\n".join(x for x in (f.read().replace(tmpdir + os.sep, "").strip(), read_log()) if x)
         if reason:
             return interrupted(reason)
         qraw = os.path.join(tmpdir, "circuit.qraw")
-        if not os.path.exists(qraw) or os.path.getsize(qraw) == 0:
-            return fail("qspice_error", "QSPICE não gerou circuit.qraw.", "Veja o log do circuito.", log_text)
+        header = read_qraw_header(qraw) if os.path.exists(qraw) else {"plot": "", "vars": []}
+        if not header["vars"]:
+            cause = next((ln.strip() for ln in log_text.splitlines() if "error" in ln.lower()), "")
+            return fail("qspice_error", f"QSPICE: {cause}" if cause else "O QSPICE não gerou resultados.", "Veja o log do circuito.", log_text)
+        left_out = 0
+        if exprs.lower() == "all":
+            exprs, left_out = qux_expressions(header["vars"])
+            if not exprs:
+                return fail("qspice_error", "O QSPICE não devolveu nenhuma tensão ou corrente do circuito.", "Veja o log do circuito.", log_text)
         if os.path.getsize(qraw) > MAX_RAW_BYTES:
             return fail("raw_too_big", "Arquivo .qraw excedeu 500 MB.", "Reduza o tempo/pontos da análise.", log_text)
 
@@ -736,7 +799,7 @@ def _run_qspice_job(req: Dict[str, object]) -> Dict[str, object]:
             with open(stdout_path, "r", encoding="utf-8", errors="replace") as f:
                 text = f.read()
         try:
-            plots = parse_qux_csv(text)
+            plots = parse_qux_csv(text, str(header["plot"]))
         except ValueError as exc:
             return fail("qux_export_failed", f"Falha ao exportar com o QUX: {exc}",
                         "Esta versão do QUX/Wine pode não ser compatível; use ngspice ou LTspice.", log_text)
@@ -751,7 +814,7 @@ def _run_qspice_job(req: Dict[str, object]) -> Dict[str, object]:
         return {
             "ok": True, "run_id": run_id, "engine_used": "qspice",
             "elapsed_ms": round((time.time() - t0) * 1000, 1),
-            "log": log_text, "warnings": [], "errors": [], "plots": meta,
+            "log": log_text, "warnings": [f"{left_out} curva(s) ficaram de fora: circuito grande demais para exportar tudo."] if left_out else [], "errors": [], "plots": meta,
         }
     except Exception as exc:  # noqa: BLE001
         return fail("internal", f"Erro interno: {exc}", "", log_text)

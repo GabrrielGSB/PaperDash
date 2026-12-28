@@ -150,61 +150,17 @@
   }
 
   let activeWin = null;
-  let winZ = 990;
+  const frame = () => root.SpiceModelCodeEditor.frame; // a moldura das janelas de modelo
 
-  function makeDraggable(win, head) {
-    if (!win || !head) return;
-    head.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("button,input,select")) return;
-      e.preventDefault();
-      win.style.zIndex = String(++winZ);
-      const rect = win.getBoundingClientRect();
-      const ox = e.clientX - rect.left;
-      const oy = e.clientY - rect.top;
-      head.setPointerCapture(e.pointerId);
-      const onMove = (ev) => {
-        const maxX = Math.max(0, root.innerWidth - 100);
-        const maxY = Math.max(0, root.innerHeight - 40);
-        win.style.left = `${Math.min(maxX, Math.max(0, ev.clientX - ox))}px`;
-        win.style.top = `${Math.min(maxY, Math.max(0, ev.clientY - oy))}px`;
-      };
-      const onUp = () => {
-        head.removeEventListener("pointermove", onMove);
-        head.removeEventListener("pointerup", onUp);
-      };
-      head.addEventListener("pointermove", onMove);
-      head.addEventListener("pointerup", onUp);
-    });
-  }
-
-  function showConfirmCloseModal({ title, onSave, onDiscard, onCancel }) {
-    const overlay = document.createElement("div");
-    overlay.className = "spice-confirm-overlay";
-    overlay.innerHTML = `
-      <div class="spice-confirm-card" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
-        <div class="spice-confirm-title">${esc(title)}</div>
-        <div class="spice-confirm-msg">Existem alterações não salvas no design. O que deseja fazer?</div>
-        <div class="spice-confirm-actions">
-          <button type="button" class="spice-btn" data-act="cancel">Cancelar</button>
-          <button type="button" class="spice-btn spice-btn-danger" data-act="discard">Descartar</button>
-          <button type="button" class="spice-btn spice-btn-primary" data-act="save">Salvar</button>
-        </div>
-      </div>
-    `;
-    const cleanup = () => overlay.remove();
-    overlay.querySelector('[data-act="cancel"]').onclick = () => { cleanup(); onCancel?.(); };
-    overlay.querySelector('[data-act="discard"]').onclick = () => { cleanup(); onDiscard?.(); };
-    overlay.querySelector('[data-act="save"]').onclick = () => { cleanup(); onSave?.(); };
-    overlay.addEventListener("click", (e) => { if (e.target === overlay) { cleanup(); onCancel?.(); } });
-    document.body.appendChild(overlay);
-  }
-
-  function closeExisting() {
-    if (activeWin) {
-      activeWin._cleanup?.();
-      activeWin.remove();
-      activeWin = null;
-    }
+  function closeExisting(origin) {
+    const win = activeWin;
+    if (!win) return;
+    activeWin = null;
+    win._cleanup?.();
+    win.removeAttribute("id");
+    win.style.pointerEvents = "none";
+    const motion = frame().fly(win, origin, true);
+    if (motion) motion.onfinish = () => win.remove(); else win.remove();
   }
 
   const CAD_TOOLS = [
@@ -220,7 +176,9 @@
 
   async function open(item, opts = {}) {
     if (!item || !root.SpiceModelsExplorer) return null;
+    const origin = frame().openerRect();
     await ensureBoardCadLoaded();
+    const { BTN, svgIcon } = frame(), SMALL = `${BTN} is-small`, ICON = SMALL.replace(" is-wide", "");
     const EXP = root.SpiceModelsExplorer;
     const freshItem = EXP.findItem(item.id) || item;
     closeExisting();
@@ -237,7 +195,8 @@
     let draggingState = null; // { kind: "shape"|"port"|"anchor"|"pan", ... }
     let previewGridMode = false;
     let dirty = false;
-    let zoom = 2.6;
+    // Símbolos grandes já abrem inteiros na tela
+    let zoom = Math.min(2.6, 200 / Math.max(...ports.map(p => Math.max(Math.abs(p.x), Math.abs(p.y))), 1));
     let panX = 0;
     let panY = 0;
     const undoStack = [];
@@ -275,51 +234,51 @@
 
     const win = document.createElement("div");
     win.id = "spice-design-editor-win";
-    win.className = "spice-float-win spice-design-ed-win";
-    win.style.zIndex = String(++winZ);
+    win.className = "spice-float-win spice-examples-win spice-code-ed-win spice-design-ed-win";
     win.setAttribute("role", "dialog");
-    win.setAttribute("aria-label", `Editor de Design CAD — ${savedName}`);
+    win.setAttribute("aria-label", `Editor de Design — ${savedName}`);
 
     win.innerHTML = `
       <div class="spice-float-head spice-design-ed-head">
-        <div class="spice-code-ed-title">
-          <span>Design CAD —</span>
-          <input type="text" class="spice-code-ed-name-inp" data-role="name-inp" value="${esc(savedName)}" aria-label="Nome do design" />
+        <div class="files-win-title spice-code-ed-title">
+          ${svgIcon('<path d="M4 20l4-1 11-11a2 2 0 0 0-3-3L5 16zM13.500 6.500l4 4"/>')}<span>Design</span>
+          <input type="text" class="spice-code-ed-name-inp" data-role="name-inp" value="${esc(savedName)}" aria-label="Nome do design" spellcheck="false" autocomplete="off" />
+          <span class="files-win-module">SPICE</span>
           <span class="spice-code-ed-dirty hidden" data-role="dirty">● alterado</span>
         </div>
-        <div class="spice-design-ed-head-tools">
-          <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="undo" title="Desfazer (Ctrl+Z)">↶</button>
-          <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="redo" title="Refazer (Ctrl+Y)">↷</button>
-          <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="ortho" title="Modo Ortho (F8)">Ortho</button>
-          <button type="button" class="spice-btn spice-mdl-mini-btn is-active" data-role="osnap" title="OSNAP da Lousa">OSNAP</button>
-          <select class="spice-design-ed-sel" data-role="snap-step" title="Snap de desenho">
-            <option value="5">Snap 5px</option>
-            <option value="10" selected>Snap 10px</option>
-            <option value="20">Snap 20px</option>
-          </select>
-          <button type="button" class="spice-btn" data-role="head-close" title="Fechar">✕</button>
-        </div>
+        <button type="button" class="files-win-close" data-role="head-close" title="Fechar janela" aria-label="Fechar janela"></button>
       </div>
 
       <div class="spice-design-ed-toolbar">
         <div class="spice-design-ed-toolgroup" data-role="cad-tools">
           ${CAD_TOOLS.map(t => `
-            <button type="button" class="spice-design-tool-btn${t.id === activeTool ? " is-active" : ""}" data-tool="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${t.icon}</svg>
+            <button type="button" class="${ICON}${t.id === activeTool ? " is-active" : ""}" data-tool="${t.id}" title="${esc(t.label)}" aria-label="${esc(t.label)}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${t.icon}</svg>
             </button>
           `).join("")}
         </div>
         <div class="spice-design-ed-sep"></div>
         <div class="spice-design-ed-toolgroup">
-          <button type="button" class="spice-design-port-btn is-input" data-tool="port:input" title="Adicionar Porta de Entrada (grade 20px)">+ Entrada</button>
-          <button type="button" class="spice-design-port-btn is-output" data-tool="port:output" title="Adicionar Porta de Saída (grade 20px)">+ Saída</button>
-          <button type="button" class="spice-design-port-btn is-config" data-tool="port:config" title="Adicionar Porta de Configuração (grade 20px)">+ Config</button>
+          <button type="button" class="${SMALL} spice-design-port-btn is-input" data-tool="port:input" title="Adicionar Porta de Entrada (grade 20px)"><i></i>Entrada</button>
+          <button type="button" class="${SMALL} spice-design-port-btn is-output" data-tool="port:output" title="Adicionar Porta de Saída (grade 20px)"><i></i>Saída</button>
+          <button type="button" class="${SMALL} spice-design-port-btn is-config" data-tool="port:config" title="Adicionar Porta de Configuração (grade 20px)"><i></i>Config</button>
         </div>
         <div class="spice-design-ed-sep"></div>
         <div class="spice-design-ed-toolgroup">
-          <button type="button" class="spice-btn spice-mdl-mini-btn" data-tool="anchor:label" title="Posicionar âncora do nome (ex: R1)">R1</button>
-          <button type="button" class="spice-btn spice-mdl-mini-btn" data-tool="anchor:value" title="Posicionar âncora do valor (ex: 1k)">1k</button>
-          <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="del-sel" title="Excluir elemento selecionado (Delete)">🗑</button>
+          <button type="button" class="${SMALL}" data-tool="anchor:label" title="Posicionar âncora do nome (ex: R1)">R1</button>
+          <button type="button" class="${SMALL}" data-tool="anchor:value" title="Posicionar âncora do valor (ex: 1k)">1k</button>
+          <button type="button" class="${ICON}" data-role="del-sel" title="Excluir elemento selecionado (Delete)" aria-label="Excluir">${svgIcon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>')}</button>
+        </div>
+        <div class="spice-design-ed-toolgroup">
+          <button type="button" class="${ICON}" data-role="undo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">${svgIcon('<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/>')}</button>
+          <button type="button" class="${ICON}" data-role="redo" title="Refazer (Ctrl+Y)" aria-label="Refazer">${svgIcon('<path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/>')}</button>
+          <button type="button" class="${SMALL}" data-role="ortho" title="Só linhas retas, na horizontal e na vertical (F8)">Ortho</button>
+          <button type="button" class="${SMALL} is-active" data-role="osnap" title="Grudar nas pontas e nos centros do desenho">Osnap</button>
+          <select class="spice-design-ed-sel" data-role="snap-step" data-menu-min="110" title="Passo da grade ao desenhar">
+            <option value="5">Grade 5</option>
+            <option value="10" selected>Grade 10</option>
+            <option value="20">Grade 20</option>
+          </select>
         </div>
       </div>
 
@@ -346,12 +305,12 @@
         </div>
 
         <aside class="spice-design-ed-side">
-          <div class="spice-code-ed-sec-title">Portas (grade 20px)</div>
+          <div class="spice-code-ed-sec-title">Portas</div>
           <div class="spice-design-side-warn hidden" data-role="pin-warn"></div>
           <div class="spice-design-ports-list" data-role="ports-list"></div>
           <div class="spice-design-port-editor hidden" data-role="port-editor"></div>
           <div class="spice-design-side-preview">
-            <div class="spice-code-ed-sec-title">Preview 1:1</div>
+            <div class="spice-code-ed-sec-title">Tamanho real</div>
             <div class="spice-design-mini-preview" data-role="mini-preview"></div>
           </div>
         </aside>
@@ -359,12 +318,12 @@
 
       <div class="spice-code-ed-foot">
         <div class="spice-design-ed-foot-left">
-          <button type="button" class="spice-btn spice-mdl-mini-btn" data-role="test-grid">Testar encaixe na grade</button>
+          <button type="button" class="${SMALL}" data-role="test-grid">Testar encaixe na grade</button>
           <span class="spice-code-ed-hint" data-role="coords">X: 0  Y: 0</span>
         </div>
         <div class="spice-code-ed-btns">
-          <button type="button" class="spice-btn" data-role="exit">Sair</button>
-          <button type="button" class="spice-btn spice-btn-primary" data-role="save">Salvar Design</button>
+          <button type="button" class="${SMALL}" data-role="exit">Sair</button>
+          <button type="button" class="${SMALL}" data-active="true" data-role="save">Salvar</button>
         </div>
       </div>
     `;
@@ -372,7 +331,6 @@
     document.body.appendChild(win);
     activeWin = win;
 
-    const head = win.querySelector(".spice-design-ed-head");
     const nameInp = win.querySelector('[data-role="name-inp"]');
     const dirtyBadge = win.querySelector('[data-role="dirty"]');
     const canvasWrap = win.querySelector('[data-role="canvas-wrap"]');
@@ -392,8 +350,8 @@
     const osnapBtn = win.querySelector('[data-role="osnap"]');
     const snapSel = win.querySelector('[data-role="snap-step"]');
 
-    makeDraggable(win, head);
-    win.addEventListener("pointerdown", () => { win.style.zIndex = String(++winZ); });
+    frame().settle(win, 940, 620, 580, 400);
+    if (typeof initCustomSelects === "function") initCustomSelects(win.querySelector(".spice-design-ed-toolbar")); // a lista do app
 
     function markDirty(next) {
       dirty = !!next;
@@ -413,9 +371,9 @@
     }
 
     function applyViewport() {
-      const r = canvasWrap.getBoundingClientRect();
-      const cx = (r.width || 560) / 2 + panX;
-      const cy = (r.height || 400) / 2 + panY;
+      // client*, e não a medida na tela, que muda durante a animação de abrir
+      const cx = (canvasWrap.clientWidth || 560) / 2 + panX;
+      const cy = (canvasWrap.clientHeight || 400) / 2 + panY;
       cadHost.board.viewport = { panX: cx, panY: cy, zoom };
       world.setAttribute("transform", `translate(${cx},${cy}) scale(${zoom})`);
     }
@@ -472,7 +430,7 @@
         const col = ROLE_META[p.role]?.color || "#64748b";
         return `<circle cx="${p.x}" cy="${p.y}" r="3.4" fill="${col}"/>`;
       }).join("");
-      miniPreviewEl.innerHTML = `<svg viewBox="-56 -56 112 112" width="96" height="96">${body}${dots}</svg>`;
+      miniPreviewEl.innerHTML = `<svg viewBox="${root.SpiceSymbols?.fitViewBox?.(ports, 56) || "-56 -56 112 112"}" width="96" height="96">${body}${dots}</svg>`;
     }
 
     function renderCanvas() {
@@ -480,7 +438,7 @@
       // Formas CAD (usando BoardEditor.buildCadShapeSvgMarkup quando disponível)
       const shapesMarkup = cadHost.board.cadShapes.map(s => {
         const isSel = s.id === selectedShapeId;
-        if (cadHost.buildCadShapeSvgMarkup && (s.cadKind || s.kind) !== "path") {
+        if (cadHost.buildCadShapeSvgMarkup && !["path", "text"].includes(s.cadKind || s.kind)) {
           return cadHost.buildCadShapeSvgMarkup(
             { ...s, cadKind: s.cadKind || s.kind, width: Number(s.strokeWidth ?? s.width ?? 2) },
             { forBoard: true, isSelected: isSel, overrideStrokeHex: isSel ? "#4f46e5" : "currentColor" }
@@ -540,7 +498,7 @@
         <div class="spice-code-ed-sec-title">Editar Porta</div>
         <label class="spice-design-field"><span>Nome</span><input type="text" data-pe="name" value="${esc(p.name)}" /></label>
         <label class="spice-design-field"><span>Tipo</span>
-          <select data-pe="role">
+          <select data-pe="role" class="w-full">
             <option value="input" ${p.role === "input" ? "selected" : ""}>Entrada (azul)</option>
             <option value="output" ${p.role === "output" ? "selected" : ""}>Saída (verde)</option>
             <option value="config" ${p.role === "config" ? "selected" : ""}>Configuração (âmbar)</option>
@@ -552,6 +510,7 @@
       const nameE = portEditorEl.querySelector('[data-pe="name"]');
       const roleE = portEditorEl.querySelector('[data-pe="role"]');
       const defE = portEditorEl.querySelector('[data-pe="defaultValue"]');
+      if (typeof initCustomSelects === "function") initCustomSelects(portEditorEl);
       nameE.onkeydown = (e) => e.stopPropagation();
       nameE.oninput = () => {
         p.name = nameE.value.trim() || p.name;
@@ -587,7 +546,7 @@
       }
 
       if (!ports.length) {
-        portsListEl.innerHTML = `<div class="spice-code-ed-hint">Nenhuma porta ainda. Use + Entrada, + Saída ou + Config.</div>`;
+        portsListEl.innerHTML = `<div class="spice-code-ed-hint">Nenhuma porta ainda. Use Entrada, Saída ou Config, na barra de cima.</div>`;
         return;
       }
 
@@ -1076,19 +1035,19 @@
 
     function requestClose() {
       if (!dirty) {
-        closeExisting();
+        closeExisting(origin);
         opts.onClose?.();
         return;
       }
-      showConfirmCloseModal({
+      root.SpiceModelCodeEditor.confirmClose({
         title: `Fechar "${nameInp.value.trim() || savedName}"`,
         onSave: () => {
           doSave();
-          closeExisting();
+          closeExisting(origin);
           opts.onClose?.();
         },
         onDiscard: () => {
-          closeExisting();
+          closeExisting(origin);
           opts.onClose?.();
         }
       });
@@ -1128,13 +1087,17 @@
     nameInp.onkeydown = (e) => e.stopPropagation();
     nameInp.oninput = () => { markDirty(true); renderPortsList(); };
 
+    const resized = new ResizeObserver(applyViewport); // o desenho continua no meio
+    resized.observe(canvasWrap);
     win._cleanup = () => {
+      resized.disconnect();
       window.removeEventListener("keydown", onKeyDown, true);
     };
 
     renderPortsList();
     renderPortEditor();
     renderCanvas();
+    frame().fly(win, origin, false);
     setTimeout(() => svg.focus({ preventScroll: true }), 20);
 
     return { close: requestClose, save: doSave, win };
@@ -1146,7 +1109,7 @@
     ensureBoardCadLoaded,
     createCadHost,
     open,
-    close: closeExisting
+    close: () => closeExisting()
   };
   root.SpiceDesignEditor = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

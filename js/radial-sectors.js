@@ -392,6 +392,12 @@
       ["Navegação", [
         ["Espaço+arrastar", "Mover o esquemático"],
         ["Botão do meio ou direito + arrastar", "Mover o esquemático"],
+        ["Clique duplo no vazio, segurar e arrastar", "Mover o esquemático"],
+        ["Clique com Formas de onda aberta", "Curva de tensão daquele ponto (de novo, tira)"],
+        ["Shift+clique com Formas de onda aberta", "Curva de corrente"],
+        ["Ctrl+clique com Formas de onda aberta", "Curva de potência do componente"],
+        ["Clique na Chave Manual com o tempo real rodando", "Abre ou fecha a chave"],
+        ["Botão direito numa curva das Formas de onda", "Cor, espessura (role o mouse) e traço"],
         ["Roda do mouse", "Aproximar e afastar"],
         ["Shift+roda", "Mover o esquemático"],
       ]],

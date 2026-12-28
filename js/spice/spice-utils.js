@@ -110,7 +110,7 @@
      4. Expressões de traço — tokenizador + Shunting-Yard (RPN), sem eval
   --------------------------------------------------------------------- */
   const FUNCS = new Set(["abs", "sqrt", "sin", "cos", "log10", "ln", "db", "mag", "ph", "re", "im"]);
-  const REF_FUNCS = new Set(["v", "i", "p"]);
+  const REF_FUNCS = new Set(["v", "i", "p", "ic", "id"]);
   const CONSTS = { pi: Math.PI, e: Math.E };
   const PREC = { "+": 1, "-": 1, "*": 2, "/": 2, "neg": 3, "^": 4 };
   const RIGHT_ASSOC = new Set(["^", "neg"]);

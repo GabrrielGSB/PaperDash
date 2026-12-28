@@ -41,7 +41,7 @@ test("Passo 6.2 — SpiceReport gera relatório Markdown + LaTeX completo", () =
   assert.match(md, /1\.25%/);
   assert.match(md, /Ponto de Operação/);
   assert.match(md, /```spice/);
-  assert.match(md, /!\[Waveforms\]\(data:image\/png;base64,AAA=\)/);
+  assert.match(md, /!\[Formas de onda\]\(data:image\/png;base64,AAA=\)/);
 });
 
 test("Passo 6.3 — SpiceJsonIO valida, normaliza labels e gera netlist automaticamente", () => {
@@ -195,7 +195,7 @@ test("Componente sim_control gera diretivas completas (.tran/.ac/.dc/.op + .opti
   ];
 
   const tran = SpiceNetlistGen.generate({
-    components: [...base, { id: "SIM1", kind: "sim_control", x: 320, y: 120, analysisType: "tran", tstep: "1u", tstop: "2m", uic: true, convergence: "power" }],
+    components: [...base, { id: "SIM", kind: "sim_control", x: 320, y: 120, analysisType: "tran", tstep: "1u", tstop: "2m", uic: true, convergence: "power" }],
     wires
   }, { title: "SimTran" });
   assert.match(tran.netlist, /\.tran 1u 2m uic/);
@@ -203,16 +203,24 @@ test("Componente sim_control gera diretivas completas (.tran/.ac/.dc/.op + .opti
   assert.equal(tran.errors.length, 0);
 
   const ac = SpiceNetlistGen.generate({
-    components: [...base, { id: "SIM1", kind: "sim_control", x: 320, y: 120, analysisType: "ac", acSweep: "dec", acPoints: "50", fstart: "10", fstop: "1Meg", convergence: "precision" }],
+    components: [...base, { id: "SIM", kind: "sim_control", x: 320, y: 120, analysisType: "ac", acSweep: "dec", acPoints: "50", fstart: "10", fstop: "1Meg", convergence: "precision" }],
     wires
   }, { title: "SimAC" });
   assert.match(ac.netlist, /\.ac dec 50 10 1Meg/);
   assert.match(ac.netlist, /\.options method=trap reltol=1e-5/);
 
   const op = SpiceNetlistGen.generate({
-    components: [...base, { id: "SIM1", kind: "sim_control", x: 320, y: 120, analysisType: "op", convergence: "none" }],
+    components: [...base, { id: "SIM", kind: "sim_control", x: 320, y: 120, analysisType: "op", convergence: "none" }],
     wires
   }, { title: "SimOP" });
   assert.match(op.netlist, /^\.op$/m);
   assert.doesNotMatch(op.netlist, /^\.options/m);
+});
+
+test("Só o primeiro controle de simulação vale, com aviso para os outros", () => {
+  const ctl = (id, tstop) => ({ id, kind: "sim_control", x: 0, y: 0, analysisType: "tran", tstep: "1u", tstop });
+  const g = globalThis.SpiceNetlistGen.generate({ components: [ctl("SIM", "2m"), ctl("SIM2", "9m")], wires: [] });
+  assert.match(g.netlist, /\.tran 1u 2m/);
+  assert.doesNotMatch(g.netlist, /9m/);
+  assert.ok(g.warnings.some((w) => w.code === "MANY_SIM"));
 });

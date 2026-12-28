@@ -95,7 +95,7 @@
     if (includePng && pngDataUrl) {
       lines.push("## Formas de Onda");
       lines.push("");
-      lines.push(`![Waveforms](${pngDataUrl})`);
+      lines.push(`![Formas de onda](${pngDataUrl})`);
       lines.push("");
     }
 

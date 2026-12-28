@@ -146,7 +146,7 @@ C1 out 0 1u
       analysis: "tran",
       description: "Ponte retificadora com 4 diodos genéricos, filtro capacitivo e carga resistiva.",
       netlist: `* Retificador Ponte Completa com Filtro Capacitivo
-.model DGEN D(IS=1e-14 N=1.0 RS=0.1)
+.model DGEN D(IS=1e-14 N=1.0 RS=0.1 CJO=5p)
 V1 a b SIN(0 12 60)
 D1 a out DGEN
 D2 b out DGEN
@@ -169,12 +169,12 @@ Rload out 0 100
           { id: "C1", kind: "capacitor", x: 380, y: 180, rot: 0, value: "470u" },
           { id: "Rload", kind: "resistor", x: 460, y: 180, rot: 0, value: "100" },
           { id: "G1", kind: "ground", x: 280, y: 300, rot: 0 },
-          { id: "L_A", kind: "net_label", x: 180, y: 180, rot: 0, name: "A" },
+          { id: "L_A", kind: "net_label", x: 120, y: 140, rot: 0, name: "A" },
           { id: "L_B", kind: "net_label", x: 280, y: 180, rot: 0, name: "B" },
           { id: "L_OUT", kind: "net_label", x: 380, y: 80, rot: 0, name: "OUT" }
         ],
         wires: [
-          // V1+ -> nó A (180,180) e V1- -> nó B (280,180) via linha superior/inferior limpa
+          // V1+ -> nó A (180,180) e V1- -> nó B (280,180) ; o fio de B cruza a coluna de A sem ligar (nenhum pino no cruzamento)
           { id: "w1", points: [[80, 140], [180, 140], [180, 160]] },
           { id: "w2", points: [[80, 220], [140, 220], [140, 180], [280, 180]] },
           // D1 A->(180,160), K->(180,80); D2 A->(280,160), K->(280,80)
