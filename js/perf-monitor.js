@@ -578,10 +578,14 @@
     }
   }
   function animsHTML() {
-    if (!document.getAnimations) return `<p>A lista de animações ${NA}.</p>`;
+    const bAnim = window.BoardEditor?.getActiveAnimationStats?.();
+    const boardCard = bAnim && (bAnim.playing || bAnim.tracks > 0 || bAnim.totalAnimations > 0)
+      ? `<div class="perf-board-anim" data-level="${bAnim.avgTickMs > 6 ? "warn" : "ok"}"><b>Lousa · ${bAnim.playing ? "tocando" : "parada"}</b> · ${n0(bAnim.tracks)} ${bAnim.tracks === 1 ? "faixa ativa" : "faixas ativas"} · ${n0(bAnim.totalAnimations)} ${bAnim.totalAnimations === 1 ? "animação" : "animações"} · média ${n1(bAnim.avgTickMs || 0)} ms/quadro</div>`
+      : "";
+    if (!document.getAnimations) return `${boardCard}<p>A lista de animações ${NA}.</p>`;
     collect();
-    if (!groups.size) return `<p>Nenhuma animação rodando agora. As rápidas aparecem só enquanto duram; para medi-las, grave um teste.</p><p class="perf-hint">Desenhos em canvas, como a cena 3D e o giz, não entram nesta lista.</p>`;
-    return `<ul class="perf-list">${[...groups.values()].sort((a, b) => b.costly.size - a.costly.size || b.list.length - a.list.length).slice(0, 40).map(g => {
+    if (!groups.size) return `${boardCard}<p>Nenhuma animação CSS rodando agora. As rápidas aparecem só enquanto duram; para medi-las, grave um teste.</p><p class="perf-hint">Desenhos em canvas, como a cena 3D e o giz, não entram nesta lista.</p>`;
+    return `${boardCard}<ul class="perf-list">${[...groups.values()].sort((a, b) => b.costly.size - a.costly.size || b.list.length - a.list.length).slice(0, 40).map(g => {
       const paused = view.paused.has(g.list[0]), d = g.timing.duration, loops = g.timing.iterations === Infinity;
       return `<li data-anim="${esc(g.key)}" data-level="${g.costly.size ? "warn" : "ok"}"><div><b>${esc(g.name)}</b><span>${g.kind} · ${esc(g.target)}${g.list.length > 1 ? ` · ${g.list.length} cópias` : ""}</span>
         <button type="button" data-do="pause" data-arg="${esc(g.key)}">${paused ? "Continuar" : "Pausar"}</button></div>

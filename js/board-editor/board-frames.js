@@ -3,8 +3,8 @@
 (() => {
   // [id, nome, largura, altura, etiqueta]: as folhas em 96 px por polegada, as telas no tamanho próprio
   const PRESETS = [
-    ["slide", "Slide PowerPoint 16:9", 1280, 720, "16:9"],
-    ["slide43", "Slide PowerPoint 4:3", 960, 720, "4:3"],
+    ["slide", "Slide 16:9", 1280, 720, "16:9"],
+    ["slide43", "Slide 4:3", 960, 720, "4:3"],
     ["a4", "Folha A4 em pé", 794, 1123, "A4"],
     ["a4h", "Folha A4 deitada", 1123, 794, "A4"],
     ["insta", "Post do Instagram (4:5)", 1080, 1350, "4:5"],
@@ -13,6 +13,7 @@
     ["fullhd", "Tela Full HD", 1920, 1080, "HD"],
   ].map(([id, label, w, h, tag]) => ({ id, label, w, h, tag }));
   const presetOf = (node) => PRESETS.find((p) => p.id === node?.preset);
+  const cleanFrameName = (text) => String(text || "").replace(/\bSlide\s+PowerPoint\b/gi, "Slide");
   const LOCK = `<rect x="5" y="11" width="14" height="9" rx="2"/><path stroke-linecap="round" d="M8 11V8a4 4 0 0 1 8 0v3"/>`;
   const UNLOCK = `<rect x="5" y="11" width="14" height="9" rx="2"/><path stroke-linecap="round" d="M8 11V8a4 4 0 0 1 7.500-2"/>`;
 
@@ -68,6 +69,7 @@
     },
 
     renderFrameNodeHTML(n, isSel, handles, showHandles) {
+      if (typeof n.text === "string" && /\bSlide\s+PowerPoint\b/i.test(n.text)) n.text = cleanFrameName(n.text);
       const color = n.color && n.color !== "neutral" ? this.resolveNodePalette(n.color).border : "";
       return `
         <div data-node-id="${n.id}" style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px;${color ? ` --frame:${escapeHtml(color)};` : ""}"
@@ -108,7 +110,7 @@
       const input = document.createElement("input");
       input.type = "text";
       input.maxLength = 80;
-      input.value = node.text || "";
+      input.value = cleanFrameName(node.text || "");
       input.className = "board-frame-input";
       input.setAttribute("aria-label", "Nome da região");
       name.replaceWith(input);
@@ -161,6 +163,8 @@
       const show = this.presenting = { slides, at: Math.max(0, slides.findIndex((f) => f.id === startId)), viewport: { ...this.board.viewport }, selection: this.selectedItems, stop: new AbortController() };
       this.closeRadialMenu();
       this.closeSettingsPopover?.();
+      this.clearAnimStepBadges?.();
+      this.stopAnimation?.();
       this.clearSelection();
       this.editingNodeId = null;
       this.renderNodesAndSvg();
@@ -201,6 +205,9 @@
     stepPresentation(by) {
       const show = this.presenting;
       if (!show) return;
+      if ((by === 1 || by === -1) && this.advancePresentationAnimStep?.(by)) {
+        return this.flashSlideCount();
+      }
       const next = Math.max(0, Math.min(show.slides.length - 1, show.at + by));
       if (next === show.at) return this.flashSlideCount();
       show.at = next;
@@ -213,18 +220,22 @@
       if (!show || !vp || !world) return;
       const f = this.findItem("node", show.slides[show.at].id) || show.slides[show.at], W = vp.clientWidth, H = vp.clientHeight;
       const zoom = Math.min(W / f.w, H / f.h), left = (W - f.w * zoom) / 2, top = (H - f.h * zoom) / 2;
-      const move = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "0.45s cubic-bezier(0.45, 0, 0.2, 1)" : "";
+      const reduced = this.shouldReduceBoardMotion ? this.shouldReduceBoardMotion() : matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const move = animate && !reduced ? "0.45s cubic-bezier(0.45, 0, 0.2, 1)" : "";
       world.style.transition = move && `transform ${move}`;
       vp.style.transition = move && `background-position ${move}, background-size ${move}`;
       this.board.viewport = { panX: left - f.x * zoom, panY: top - f.y * zoom, zoom };
       this.applyViewportTransform();
       Object.assign(show.stage.firstElementChild.style, { left: `${left}px`, top: `${top}px`, width: `${f.w * zoom}px`, height: `${f.h * zoom}px` });
+      this.startPresentationSlideAnims?.(f);
       this.flashSlideCount();
     },
 
     flashSlideCount() {
       const { stage, at, slides } = this.presenting, count = stage.querySelector(".board-present-count");
-      count.textContent = `${at + 1} / ${slides.length}`;
+      const totalSteps = this._presentAnim?.plan?.steps?.length || 0;
+      const stepLabel = totalSteps ? ` · passo ${this._presentAnim.stepCursor}/${totalSteps}` : "";
+      count.textContent = `${at + 1} / ${slides.length}${stepLabel}`;
       count.classList.add("is-on");
       clearTimeout(this._slideCountTimer);
       this._slideCountTimer = setTimeout(() => count.classList.remove("is-on"), 1600);
@@ -234,6 +245,7 @@
       const show = this.presenting;
       if (!show) return;
       this.presenting = null;
+      this.stopPresentationAnims?.();
       show.stop.abort();
       clearTimeout(this._slideCountTimer);
       show.stage.remove();

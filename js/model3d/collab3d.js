@@ -76,6 +76,8 @@
     sent: new Set(), // arquivos importados (STL/STEP) que a sala já tem
     stale: false,
     pushing: false,
+    flight: null, // o envio em andamento
+    mine: new Map(), // "lista|id" → a ordem, na sala, da minha última mudança
     open: false,
     status: "",
 
@@ -169,6 +171,7 @@
     run() {
       this.status = "";
       this.lockKey = "";
+      this.mine = new Map();
       this.remember();
       this.timer = setInterval(() => this.tick(), TICK_MS);
       this.pollLoop(this.session);
@@ -221,7 +224,11 @@
       S.refresh();
     },
 
-    async tick() {
+    tick() {
+      const before = this.pushing, cycle = this.cycle();
+      if (!before && this.pushing) this.flight = cycle;
+    },
+    async cycle() {
       if (this.paused()) return;
       this.respectLocks();
       if (this.stale && !this.busy()) this.redraw();
@@ -238,6 +245,7 @@
           const res = await this.api("push", { code: session.code, id: session.id, ops, lock, assets });
           this.lockKey = lock.join();
           assets.forEach((a) => this.sent.add(a.asset_id));
+          if (res.seq) ops.forEach((o) => this.mine.set(`${o.col}|${o.id}`, res.seq));
           if (res.rejected.length) this.receive(res.rejected);
         }
       } catch (_) {
@@ -332,7 +340,11 @@
           const data = await this.api("poll", { code: session.code, id: session.id, since: session.seq });
           if (this.session !== session) return;
           if (this.paused()) { await wait(500); continue; } // recebe de novo depois
-          this.receive(data.ops);
+          // Duas pessoas mudaram a mesma coisa juntas: vale a última que chegou à sala, para todos. Sem isto, cada uma ficaria com
+          // a mudança da outra. O envio em andamento termina antes, para já se saber a ordem dele
+          await this.flight;
+          if (this.session !== session) return;
+          this.receive(data.ops.filter((o) => !(o.n < this.mine.get(`${o.col}|${o.id}`))));
           session.seq = data.seq;
           this.people = data.people;
           failures = 0;
@@ -425,7 +437,7 @@
       for (let tries = 0; tries < 80; tries++) {
         const S = root.Model3DStudio;
         if (S?.view && S.root?.isConnected && S.model && S.massOf) return this.joinAsGuest();
-        if (tries % 12 === 2) switchTab("model3d");
+        if (tries % 12 === 2) switchTab("model3d", true); // mesmo com o módulo oculto: a pessoa foi convidada
         await wait(250);
       }
       showToast("Abra a Modelagem 3D para entrar na sala.", "info");

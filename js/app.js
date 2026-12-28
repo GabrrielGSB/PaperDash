@@ -476,7 +476,9 @@ const ModuleState = {
       if (!own.length && !choice?.includes(module.id)) this.removed.add(module.id);
     }
   },
-  canOpen(id) { return !this.removed.has(id) || !!this.loaded[id]?.(); }
+  // Quem chega pelo link de uma sala abre o módulo dela mesmo sem o ter baixado: os arquivos vêm do servidor da sala
+  invited: ((query) => (query.has("room") ? "board" : query.has("room3d") ? "model3d" : null))(new URLSearchParams(location.search)),
+  canOpen(id) { return id === this.invited || !this.removed.has(id) || !!this.loaded[id]?.(); }
 };
 window.ModuleState = ModuleState;
 

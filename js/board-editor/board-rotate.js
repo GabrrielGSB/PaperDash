@@ -230,6 +230,11 @@ Object.assign(BoardEditor, {
     e.stopPropagation();
     this._pendingTapCandidate = null;
     this._pendingMouseClick = null;
+    this.guardAnimationBeforeEdit?.();
+    const animAutoKey = !!this.isAnimAutoKeyActive?.();
+    const animPoseBefore = animAutoKey && window.BoardAnimCore
+      ? window.BoardAnimCore.poseAtTime(this.board, this.getActiveTimelineAnimation(), this._animTime || 0)
+      : null;
     this.interaction = {
       mode: "rotate-selection",
       pointerId: e.pointerId,
@@ -243,7 +248,9 @@ Object.assign(BoardEditor, {
       shown: frame.angle,
       locked: frame.angle % 90 === 0,
       fine: false,
-      moved: false
+      moved: false,
+      animAutoKey,
+      animPoseBefore
     };
     try { document.getElementById("board-viewport").setPointerCapture(e.pointerId); } catch (_) { }
     document.getElementById("board-context-bar")?.classList.add("hidden");
@@ -321,6 +328,47 @@ Object.assign(BoardEditor, {
 
   endRotateSelection(it) {
     if (it.moved) {
+      if (it.animAutoKey && this.isAnimAutoKeyActive?.()) {
+        const poses = [];
+        const lists = { node: this.board.nodes, arrow: this.board.arrows, stroke: this.board.strokes, cad: this.board.cadShapes || [] };
+        for (const s of it.items || []) {
+          const i = lists[s.kind].findIndex(x => x.id === s.id);
+          if (i < 0) continue;
+          if (s.kind === "node") {
+            const node = lists.node[i];
+            const origAngle = s.orig.angle || 0;
+            const dAngle = (node.angle || 0) - origAngle;
+            const dx = (node.x || 0) - (s.orig.x || 0);
+            const dy = (node.y || 0) - (s.orig.y || 0);
+            const bp = it.animPoseBefore?.nodes?.get(s.id);
+            poses.push({
+              kind: "node",
+              id: s.id,
+              base: s.orig,
+              props: {
+                angle: (bp?.angle ?? origAngle) + dAngle,
+                x: (bp?.x ?? s.orig.x ?? 0) + dx,
+                y: (bp?.y ?? s.orig.y ?? 0) + dy
+              }
+            });
+            node.x = s.orig.x;
+            node.y = s.orig.y;
+            if (s.orig.angle) node.angle = s.orig.angle;
+            else delete node.angle;
+            const el = document.querySelector(`#board-nodes > [data-node-id="${s.id}"]`);
+            if (el) {
+              el.style.left = `${node.x}px`;
+              el.style.top = `${node.y}px`;
+              el.style.rotate = node.angle ? `${node.angle}deg` : "";
+            }
+          } else {
+            lists[s.kind][i] = s.orig;
+          }
+        }
+        this.syncBoundArrows();
+        this.renderSvgLayer();
+        if (poses.length) this.recordPoseForItems?.(poses, { pushHistory: false });
+      }
       if (it.items.some(s => s.kind === "arrow")) this.refreshCppFlowOutputs(true);
       this.scheduleSave();
     }

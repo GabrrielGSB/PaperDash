@@ -4,7 +4,7 @@
 (function (root) {
   "use strict";
 
-  const COLS = ["nodes", "arrows", "strokes", "cadShapes"];
+  const COLS = ["nodes", "arrows", "strokes", "cadShapes", "animations"];
   const TICK_MS = 200;
   const ROOM_PORT = 8124;
   const guestCode = new URLSearchParams(location.search).get("room");
@@ -29,7 +29,11 @@
     return value;
   }
 
-  const valid = (col, o) => col !== "strokes" || !o || (Array.isArray(o.points) && o.points.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])));
+  const valid = (col, o) => {
+    if (col === "strokes") return !o || (Array.isArray(o.points) && o.points.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])));
+    if (col === "animations") return !o || (typeof o.id === "string" && Array.isArray(o.tracks));
+    return true;
+  };
 
   const Collab = {
     session: null, // { base, code, id, seq, boardId, hostKey, link }
@@ -38,6 +42,8 @@
     sentAssets: new Set(),
     needsRender: false,
     pushing: false,
+    flight: null, // o envio em andamento
+    mine: new Map(), // "lista|id" → a ordem, na sala, da minha última mudança
     panelOpen: false,
     status: "",
 
@@ -108,6 +114,7 @@
 
     run() {
       this.status = "";
+      this.mine = new Map();
       this.timer = setInterval(() => this.tick(), TICK_MS);
       this.pollLoop(this.session);
       this.renderPanel();
@@ -120,7 +127,11 @@
           const data = await this.api("poll", { code: session.code, id: session.id, since: session.seq });
           if (this.session !== session) return;
           if (this.paused()) { await new Promise(r => setTimeout(r, 500)); continue; } // recebe de novo depois
-          await this.receive(data.ops);
+          // Duas pessoas mudaram o mesmo objeto juntas: vale a última mudança que chegou à sala, para todos. Sem isto, cada uma
+          // ficaria com a da outra. O envio em andamento termina antes, para já se saber a ordem dele
+          await this.flight;
+          if (this.session !== session) return;
+          await this.receive(data.ops.filter(o => !(o.n < this.mine.get(`${o.col}|${o.id}`))));
           session.seq = data.seq;
           this.people = data.people;
           failures = 0;
@@ -204,7 +215,11 @@
       }
     },
 
-    async tick() {
+    tick() {
+      const before = this.pushing, cycle = this.cycle();
+      if (!before && this.pushing) this.flight = cycle;
+    },
+    async cycle() {
       if (this.needsRender && !this.busy()) this.render();
       if (this.pushing || this.paused()) return;
       this.pushing = true;
@@ -219,6 +234,7 @@
           const res = await this.api("push", { code: session.code, id: session.id, ops, lock, assets });
           this.lockKey = lockKey;
           assets.forEach(a => this.sentAssets.add(a.asset_id));
+          if (res.seq) ops.forEach(o => this.mine.set(`${o.col}|${o.id}`, res.seq));
           if (res.rejected.length) await this.receive(res.rejected);
         }
       } catch (_) {
@@ -229,11 +245,17 @@
 
     /* ---------- recebimento ---------- */
     applyTo(target, op) {
-      const list = target[op.col] || (target[op.col] = []);
+      if (!Array.isArray(target[op.col])) target[op.col] = [];
+      const list = target[op.col];
       const index = list.findIndex(o => o.id === op.id);
       if (!op.value) {
         if (index >= 0) list.splice(index, 1);
       } else if (index >= 0) {
+        if (op.col === "animations") {
+          const localTs = Number(list[index].updatedAt);
+          const remoteTs = Number(op.value.updatedAt);
+          if (Number.isFinite(localTs) && Number.isFinite(remoteTs) && localTs > remoteTs) return;
+        }
         // altera o próprio objeto para não soltar referências que o editor esteja usando
         Object.keys(list[index]).forEach(k => delete list[index][k]);
         Object.assign(list[index], JSON.parse(JSON.stringify(op.value)));
@@ -275,7 +297,11 @@
       this.needsRender = false;
       if (APP.activeTab !== "board") return;
       // um objeto defeituoso vindo de outra pessoa não pode derrubar a conexão
-      try { BoardEditor.renderNodesAndSvg(); } catch (err) { console.warn("Colaboração: falha ao redesenhar", err); }
+      try {
+        BoardEditor.renderNodesAndSvg();
+        if (BoardEditor._animTimelineOpen) BoardEditor.renderAnimTimeline?.();
+        if (BoardEditor._animInspectorEl && !BoardEditor._animInspectorEl.hidden) BoardEditor.renderAnimInspector?.();
+      } catch (err) { console.warn("Colaboração: falha ao redesenhar", err); }
     },
 
     /* ---------- travas na tela ---------- */
@@ -375,7 +401,7 @@
     openBoardForGuest(tries = 0) {
       if (document.getElementById("board-viewport") && BoardEditor.board) return this.joinAsGuest();
       if (tries > 40) return showToast("Abra a Lousa para entrar na sala.", "info");
-      if (tries % 5 === 2) switchTab("board");
+      if (tries % 5 === 2) switchTab("board", true); // mesmo com o módulo oculto: a pessoa foi convidada
       setTimeout(() => this.openBoardForGuest(tries + 1), 250);
     }
   };

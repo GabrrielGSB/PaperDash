@@ -251,6 +251,8 @@ const BoardEditor = {
 
   alignGuidesEnabled: true,
 
+  boardAnimationsEnabled: true,
+
   bgStyle: "dots",
 
   settingsOpen: false,
@@ -286,6 +288,9 @@ const BoardEditor = {
       if (typeof parsed.alignGuidesEnabled === "boolean") {
         this.alignGuidesEnabled = parsed.alignGuidesEnabled;
       }
+      if (typeof parsed.boardAnimationsEnabled === "boolean") {
+        this.boardAnimationsEnabled = parsed.boardAnimationsEnabled;
+      }
       if (this.BACKGROUND_OPTIONS.some(o => o.id === parsed.bgStyle)) {
         this.bgStyle = parsed.bgStyle;
       }
@@ -316,6 +321,7 @@ const BoardEditor = {
         drawPen: this.drawPen,
         arrowStyle: this.arrowStyle,
         alignGuidesEnabled: this.alignGuidesEnabled,
+        boardAnimationsEnabled: this.boardAnimationsEnabled,
         bgStyle: this.bgStyle,
         snapStep: this.SNAP_STEP
       }));
@@ -885,11 +891,13 @@ const BoardEditor = {
       nodes: [],
       arrows: [],
       strokes: [],
-      cadShapes: []
+      cadShapes: [],
+      animations: []
     };
   },
 
   async loadForCurrentContext() {
+    this.stopAnimation?.();
     await this.flushBoardSave();
     const boardId = this.getBoardId();
     let rec = APP.boardMemory[boardId] || null;
@@ -909,6 +917,7 @@ const BoardEditor = {
         arrows: Array.isArray(rec.arrows) ? rec.arrows : [],
         strokes: Array.isArray(rec.strokes) ? rec.strokes : [],
         cadShapes: Array.isArray(rec.cadShapes) ? rec.cadShapes : [],
+        animations: window.BoardAnimCore ? window.BoardAnimCore.normalizeAnimations(rec.animations) : (Array.isArray(rec.animations) ? rec.animations : []),
         ...(Array.isArray(rec.cadVariables) && { cadVariables: rec.cadVariables })
       }
       : this.createEmptyBoard(boardId);
@@ -1786,10 +1795,42 @@ const BoardEditor = {
     showToast(this.alignGuidesEnabled ? "Linhas de alinhamento ativadas." : "Linhas de alinhamento desativadas.", "info");
   },
 
+  toggleBoardAnimations() {
+    this.boardAnimationsEnabled = !this.boardAnimationsEnabled;
+    this.savePrefs();
+    if (!this.boardAnimationsEnabled) this.stopAnimation?.();
+    this.renderAnimStepBadges?.();
+    if (this.settingsOpen) this.renderSettingsPopover();
+    showToast(this.boardAnimationsEnabled ? "Animações da Lousa ativadas." : "Animações da Lousa desativadas.", "info");
+  },
+
   setAlignGuidesHtml(html) {
     this.alignGuidesHtml = html || "";
     const overlay = document.getElementById("board-guides-overlay");
     if (overlay) overlay.innerHTML = this.alignGuidesHtml;
+  },
+
+  collectBoardAlignBoxes(excludeKeys = null) {
+    const boxes = [];
+    const pushBox = (k, item) => {
+      if (excludeKeys && excludeKeys.has(`${k}:${item.id}`)) return;
+      const b = this.getElementBox(k, item);
+      if (!b) return;
+      boxes.push({
+        isNode: k === "node",
+        minX: b.minX,
+        minY: b.minY,
+        maxX: b.maxX,
+        maxY: b.maxY,
+        midX: (b.minX + b.maxX) / 2,
+        midY: (b.minY + b.maxY) / 2
+      });
+    };
+    (this.board?.nodes || []).forEach(n => pushBox("node", n));
+    (this.board?.arrows || []).forEach(a => pushBox("arrow", a));
+    (this.board?.strokes || []).forEach(s => pushBox("stroke", s));
+    (this.board?.cadShapes || []).forEach(c => pushBox("cad", c));
+    return boxes;
   },
 
   computeMoveAlignment(it, rawDx, rawDy, zoom, shiftKey) {
@@ -2126,6 +2167,21 @@ const BoardEditor = {
         <button type="button" role="switch" aria-checked="${this.alignGuidesEnabled}" onclick="BoardEditor.toggleAlignGuides()" class="opt-toggle">
           <b>Linhas de alinhamento</b>
           <span>Exibe guias ao mover e ao redimensionar, e encaixa no mesmo tamanho.</span>
+        </button>
+
+        <button type="button" role="switch" aria-checked="${this.boardAnimationsEnabled}" onclick="BoardEditor.toggleBoardAnimations()" class="opt-toggle">
+          <b>Animações da Lousa</b>
+          <span>Liga ou desliga a reprodução e prévia de animações nos elementos da Lousa.</span>
+        </button>
+
+        <button type="button" onclick="BoardEditor.closeSettingsPopover(); BoardEditor.openAnimTimeline();" class="opt-action">
+          <b>Linha do tempo de animações</b>
+          <span>Quadros-chave, gravação de poses e marcadores</span>
+        </button>
+
+        <button type="button" onclick="BoardEditor.closeSettingsPopover(); BoardEditor.openAnimExportModal();" class="opt-action">
+          <b>Exportar animação (vídeo / GIF / PNGs)</b>
+          <span>WebM/MP4, GIF animado ou sequência de PNGs</span>
         </button>
 
         <button type="button" role="switch" aria-checked="${this.writingSounds}" onclick="BoardEditor.toggleWritingSounds()" class="opt-toggle">
@@ -2679,10 +2735,26 @@ const BoardEditor = {
       if (!ghost) return;
       document.body.appendChild(ghost);
       d.ghostEl = ghost;
+      d.alignCtx = ghost._alignGeom
+        ? { anchor: ghost._alignGeom.anchor, origBox: ghost._alignGeom.origBox, otherBoxes: this.collectBoardAlignBoxes() }
+        : null;
     }
     if (d.ghostEl) {
-      d.ghostEl.style.left = `${e.clientX}px`;
-      d.ghostEl.style.top = `${e.clientY}px`;
+      const vp = document.getElementById("board-viewport");
+      const rect = vp ? vp.getBoundingClientRect() : null;
+      const inside = !!rect && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+      if (inside && d.alignCtx) {
+        const rawPos = this.screenToWorld(e.clientX, e.clientY);
+        const zoom = this.board.viewport?.zoom || 1;
+        const { sdx, sdy } = this.computeMoveAlignment(d.alignCtx, rawPos.x, rawPos.y, zoom, e.shiftKey);
+        const scr = this.worldToScreen(sdx, sdy);
+        d.ghostEl.style.left = `${rect.left + scr.x}px`;
+        d.ghostEl.style.top = `${rect.top + scr.y}px`;
+      } else {
+        if (this.alignGuidesHtml) this.setAlignGuidesHtml("");
+        d.ghostEl.style.left = `${e.clientX}px`;
+        d.ghostEl.style.top = `${e.clientY}px`;
+      }
     }
   },
 
@@ -2691,6 +2763,7 @@ const BoardEditor = {
     if (!d || e.pointerId !== d.pointerId) return;
     const moved = d.moved;
     const shapeType = d.shapeType;
+    const alignCtx = d.alignCtx;
     this.clearPaletteGhost();
 
     const vp = document.getElementById("board-viewport");
@@ -2703,7 +2776,14 @@ const BoardEditor = {
       return;
     }
 
-    const worldPos = this.screenToWorld(e.clientX, e.clientY);
+    const rawPos = this.screenToWorld(e.clientX, e.clientY);
+    let worldPos = rawPos;
+    if (alignCtx) {
+      const zoom = this.board.viewport?.zoom || 1;
+      const { sdx, sdy } = this.computeMoveAlignment(alignCtx, rawPos.x, rawPos.y, zoom, e.shiftKey);
+      this.setAlignGuidesHtml("");
+      worldPos = { x: sdx, y: sdy };
+    }
     const def = this.getPaletteShapeDef(shapeType);
     if (!def) return;
     this.pushHistory();
@@ -2785,6 +2865,10 @@ const BoardEditor = {
         inner.appendChild(copy);
         w = node.w;
         h = node.h;
+        ghost._alignGeom = {
+          origBox: { minX: -w / 2, minY: -h / 2, maxX: w / 2, maxY: h / 2 },
+          anchor: { x: -w / 2, y: -h / 2 }
+        };
       } else if (arrow) {
         w = Math.abs(arrow.x2 - arrow.x1) || def.defaultW;
         h = 24;
@@ -2798,6 +2882,10 @@ const BoardEditor = {
           if (el.tagName !== "circle" && el.getAttribute("stroke") !== "transparent") svg.appendChild(el.cloneNode(true));
         });
         inner.appendChild(svg);
+        ghost._alignGeom = {
+          origBox: { minX: -w / 2, minY: 0, maxX: w / 2, maxY: 0 },
+          anchor: { x: -w / 2, y: 0 }
+        };
       } else {
         return null;
       }
@@ -2819,6 +2907,7 @@ const BoardEditor = {
     if (this.paletteDrag?.ghostEl) {
       this.paletteDrag.ghostEl.remove();
     }
+    if (this.alignGuidesHtml) this.setAlignGuidesHtml("");
     this.paletteDrag = null;
   },
 
@@ -3119,6 +3208,11 @@ const BoardEditor = {
       const node = this.board.nodes.find(n => n.id === nodeId);
       if (!node) return;
       e.stopPropagation();
+      this.guardAnimationBeforeEdit?.();
+      const animAutoKey = !!this.isAnimAutoKeyActive?.();
+      const animPoseBefore = animAutoKey && window.BoardAnimCore
+        ? window.BoardAnimCore.poseAtTime(this.board, this.getActiveTimelineAnimation(), this._animTime || 0)
+        : null;
       this.pushHistory();
       this.interaction = {
         mode: "resize-node",
@@ -3127,7 +3221,9 @@ const BoardEditor = {
         dir,
         startX: e.clientX,
         startY: e.clientY,
-        orig: { x: node.x, y: node.y, w: node.w, h: node.h }
+        orig: { x: node.x, y: node.y, w: node.w, h: node.h },
+        animAutoKey,
+        animPoseBefore
       };
       return;
     }
@@ -3370,6 +3466,11 @@ const BoardEditor = {
     (this.board.strokes || []).forEach(s => pushOther("stroke", s));
     (this.board.cadShapes || []).forEach(c => pushOther("cad", c));
 
+    this.guardAnimationBeforeEdit?.();
+    const animAutoKey = !!this.isAnimAutoKeyActive?.();
+    const animPoseBefore = animAutoKey && window.BoardAnimCore
+      ? window.BoardAnimCore.poseAtTime(this.board, this.getActiveTimelineAnimation(), this._animTime || 0)
+      : null;
     this.pushHistory();
     this.interaction = {
       mode: "move-selection",
@@ -3383,7 +3484,9 @@ const BoardEditor = {
       origArrows,
       origStrokes,
       origCadShapes,
-      moved: false
+      moved: false,
+      animAutoKey,
+      animPoseBefore
     };
   },
 
@@ -4213,7 +4316,49 @@ const BoardEditor = {
 
     if (it.mode === "move-selection") {
       this.setAlignGuidesHtml("");
-      if (!it.moved && this.history.length) this.history.pop();
+      if (!it.moved && this.history.length) {
+        this.history.pop();
+      } else if (it.moved && it.animAutoKey && this.isAnimAutoKeyActive?.()) {
+        const poses = [];
+        let restoredOther = false;
+        for (const orig of it.origNodes || []) {
+          const node = (this.board.nodes || []).find(n => n.id === orig.id);
+          if (!node) continue;
+          const dx = (node.x || 0) - (orig.x || 0);
+          const dy = (node.y || 0) - (orig.y || 0);
+          const bp = it.animPoseBefore?.nodes?.get(orig.id);
+          poses.push({
+            kind: "node",
+            id: orig.id,
+            base: orig,
+            props: {
+              x: (bp?.x ?? orig.x ?? 0) + dx,
+              y: (bp?.y ?? orig.y ?? 0) + dy
+            }
+          });
+          node.x = orig.x;
+          node.y = orig.y;
+          const el = document.querySelector(`#board-nodes > [data-node-id="${orig.id}"]`);
+          if (el) {
+            el.style.left = `${orig.x}px`;
+            el.style.top = `${orig.y}px`;
+          }
+        }
+        for (const orig of it.origArrows || []) {
+          const idx = (this.board.arrows || []).findIndex(a => a.id === orig.id);
+          if (idx >= 0) { this.board.arrows[idx] = orig; restoredOther = true; }
+        }
+        for (const orig of it.origStrokes || []) {
+          const idx = (this.board.strokes || []).findIndex(s => s.id === orig.id);
+          if (idx >= 0) { this.board.strokes[idx] = orig; restoredOther = true; }
+        }
+        for (const orig of it.origCadShapes || []) {
+          const idx = (this.board.cadShapes || []).findIndex(c => c.id === orig.id);
+          if (idx >= 0) { this.board.cadShapes[idx] = orig; restoredOther = true; }
+        }
+        if (restoredOther) this.renderSvgLayer?.();
+        if (poses.length) this.recordPoseForItems?.(poses, { pushHistory: false });
+      }
       this.scheduleSave();
       this.updateToolbarUI();
       return;
@@ -4229,6 +4374,36 @@ const BoardEditor = {
     if (it.mode === "resize-node" || it.mode === "move-arrow-endpoint" || it.mode === "move-arrow-elbow" || it.mode === "move-arrow-waypoint" || it.mode === "move-arrow-curve" || it.mode === "move-arrow-curvepoint") {
       this.updateAnchorPreview(false, null);
       if (it.mode === "resize-node" || it.mode === "move-arrow-endpoint") this.setAlignGuidesHtml("");
+      if (it.mode === "resize-node" && it.animAutoKey && this.isAnimAutoKeyActive?.()) {
+        const node = (this.board.nodes || []).find(n => n.id === it.nodeId);
+        if (node && it.orig) {
+          const dx = (node.x || 0) - (it.orig.x || 0);
+          const dy = (node.y || 0) - (it.orig.y || 0);
+          const dw = (node.w || 0) - (it.orig.w || 0);
+          const dh = (node.h || 0) - (it.orig.h || 0);
+          if (dx || dy || dw || dh) {
+            const bp = it.animPoseBefore?.nodes?.get(node.id);
+            const props = {
+              x: (bp?.x ?? it.orig.x ?? 0) + dx,
+              y: (bp?.y ?? it.orig.y ?? 0) + dy,
+              w: Math.max(8, (bp?.w ?? it.orig.w ?? 0) + dw),
+              h: Math.max(8, (bp?.h ?? it.orig.h ?? 0) + dh)
+            };
+            node.x = it.orig.x;
+            node.y = it.orig.y;
+            node.w = it.orig.w;
+            node.h = it.orig.h;
+            const el = document.querySelector(`#board-nodes > [data-node-id="${node.id}"]`);
+            if (el) {
+              el.style.left = `${it.orig.x}px`;
+              el.style.top = `${it.orig.y}px`;
+              el.style.width = `${it.orig.w}px`;
+              el.style.height = `${it.orig.h}px`;
+            }
+            this.recordPoseForItems?.([{ kind: "node", id: node.id, base: { ...node, ...it.orig }, props }], { pushHistory: false });
+          }
+        }
+      }
       this.scheduleSave();
       if (it.mode === "move-arrow-endpoint") this.refreshCppFlowOutputs(true);
       this.updateToolbarUI();
@@ -4532,6 +4707,7 @@ const BoardEditor = {
       this.renderCustomShapeDraftUI?.();
       this.checkCustomShapeBounds?.();
     }
+    this.renderAnimStepBadges?.();
   },
 
   findFreePlacementForBox(boxW, boxH, margin = 48) {
@@ -5619,6 +5795,18 @@ const BoardEditor = {
           ` : ""}
         `;
       }
+    }
+
+    const animTarget = this.resolveAnimTarget?.();
+    if (animTarget) {
+      const animCount = this.countTargetAnimations?.(animTarget.kind, animTarget.id) || 0;
+      html += `
+        <button type="button" onclick="BoardEditor.openAnimInspector()" title="Animar elemento selecionado"
+          class="px-2 py-0.5 rounded-lg text-[11px] font-semibold ${animCount ? "bg-indigo-600 text-white" : "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300"} hover:opacity-90 inline-flex items-center gap-1 shrink-0">
+          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/></svg>
+          <span>Animar${animCount ? ` (${animCount})` : ""}</span>
+        </button>
+      `;
     }
 
     bar.innerHTML = html;

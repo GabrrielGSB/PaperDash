@@ -121,7 +121,7 @@ class Room:
             else:
                 continue
             self.bump({"col": col, "id": oid, "value": value}, pid)
-        return 200, {"rejected": rejected}
+        return 200, {"rejected": rejected, "seq": self.seq}
 
     def poll(self, pid, since):
         deadline = time.time() + POLL_SECONDS
@@ -135,7 +135,8 @@ class Room:
                 return 410, {"error": "Sessão encerrada."}
         if self.log and since < self.log[0][0] - 1:
             return 410, {"error": "Conexão muito atrasada; entre de novo."}
-        ops = [op for seq, author, op in self.log if seq > since and op and author != pid]
+        # n: a ordem da mudança na sala, para quem recebe saber se a dele é mais nova
+        ops = [{**op, "n": seq} for seq, author, op in self.log if seq > since and op and author != pid]
         return 200, {"seq": self.seq, "ops": ops, "people": self.roster()}
 
 

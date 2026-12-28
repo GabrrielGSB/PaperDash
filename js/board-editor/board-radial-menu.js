@@ -224,6 +224,12 @@ Object.assign(BoardEditor, {
           id: "shape-send-back",
           label: "Enviar para trás",
           icon: `<rect x="4" y="8" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="8" y="4" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>`
+        },
+        {
+          id: "anim:open",
+          label: "Animar",
+          active: !!(node && this.countTargetAnimations?.("node", node.id) > 0),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
         }
       ];
     } else if (page === "node-text-edit") {
@@ -248,6 +254,12 @@ Object.assign(BoardEditor, {
           label: "Deixar em uma linha só",
           disabled: !node?.text?.trim(),
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10M6.500 8.500L3 12l3.500 3.500M17.500 8.500L21 12l-3.500 3.500"/>`
+        },
+        {
+          id: "anim:open",
+          label: "Animar",
+          active: !!(node && this.countTargetAnimations?.("node", node.id) > 0),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
         }
       ];
     } else if (page === "text-align") {
@@ -359,7 +371,13 @@ Object.assign(BoardEditor, {
           id: "arrow-insert-delay",
           label: "Adicionar atraso (Delay)",
           icon: `<circle cx="12" cy="12" r="8"/><circle cx="4" cy="12" r="1.4" fill="currentColor"/><circle cx="20" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l2.5 2"/>`
-        }] : [])
+        }] : []),
+        {
+          id: "anim:open",
+          label: "Animar",
+          active: !!(arr && this.countTargetAnimations?.("arrow", arr.id) > 0),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
+        }
       ];
     } else if (page === "arrow") {
       raw = [
@@ -870,6 +888,16 @@ Object.assign(BoardEditor, {
     if (itemId === "arrow-insert-delay") {
       this.insertDelayOnContextArrow?.();
       this.closeRadialMenu();
+      return;
+    }
+    if (itemId === "anim:open") {
+      const target = this.contextMenuPage === "arrow-edit" && this.contextArrowId
+        ? { kind: "arrow", id: this.contextArrowId }
+        : this.contextNodeId
+          ? { kind: "node", id: this.contextNodeId }
+          : null;
+      this.closeRadialMenu();
+      this.openAnimInspector?.(target);
       return;
     }
 

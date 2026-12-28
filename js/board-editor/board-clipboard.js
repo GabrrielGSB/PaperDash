@@ -219,7 +219,8 @@ Object.assign(BoardEditor, {
       nodes: this.board.nodes,
       arrows: this.board.arrows,
       strokes: this.board.strokes,
-      cadShapes: this.board.cadShapes || []
+      cadShapes: this.board.cadShapes || [],
+      animations: this.board.animations || []
     });
   },
 
@@ -229,12 +230,23 @@ Object.assign(BoardEditor, {
     this.board.arrows = state.arrows || [];
     this.board.strokes = state.strokes || [];
     this.board.cadShapes = state.cadShapes || [];
+    const rawAnims = Array.isArray(state.animations) ? state.animations : [];
+    this.board.animations = window.BoardAnimCore?.normalizeAnimations
+      ? window.BoardAnimCore.normalizeAnimations(rawAnims)
+      : rawAnims;
     this.clearSelection();
     this.editingNodeId = null;
     this.scheduleSave();
     this.renderNodesAndSvg();
     this.refreshCppFlowOutputs(true);
     this.updateToolbarUI();
+    if (this._animPoseActive && this._animId && this.getAnimation?.(this._animId)) {
+      this.seekAnimation?.(this._animId, this._animTime);
+    } else {
+      this.clearAnimationPose?.();
+    }
+    if (this._animTimelineOpen) this.renderAnimTimeline?.();
+    if (this._animInspectorEl && !this._animInspectorEl.hidden) this.renderAnimInspector?.();
   },
 
   pushHistory() {
