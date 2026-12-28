@@ -1,0 +1,1467 @@
+// PaperDash BoardEditor - board-radial-menu.js
+Object.assign(BoardEditor, {
+  RADIAL_MENU_STORAGE_KEY: "paperdash-radial-menu-config",
+  RADIAL_EDITABLE_PAGES: [
+    { id: "main", label: "Menu Principal" },
+    { id: "shapes", label: "Formas" },
+    { id: "flowchart", label: "Fluxograma" },
+    { id: "arrow", label: "Setas" },
+    { id: "draw", label: "Cores do traço" },
+    { id: "pens", label: "Estilos do desenho livre" },
+    { id: "code-blocks", label: "C/C++ (1)" },
+    { id: "code-extra", label: "C/C++ (2)" },
+    { id: "code-tertiary", label: "C/C++ (3)" },
+    { id: "code-io", label: "C/C++ (IO)" },
+    { id: "code-cond", label: "C/C++ (Condicionais)" },
+    { id: "code-loops", label: "C/C++ (Loops)" },
+    { id: "cad", label: "Desenho CAD" },
+    { id: "cad-edit", label: "Desenho CAD (2)" },
+    { id: "frames", label: "Regiões e apresentação" }
+  ],
+
+  loadRadialMenuConfig() {
+    if (this._radialMenuConfigCache) return this._radialMenuConfigCache;
+    try {
+      const raw = localStorage.getItem(this.RADIAL_MENU_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === "object" && parsed.sections && typeof parsed.sections === "object") {
+        this._radialMenuConfigCache = parsed;
+        this.moveStrokeColorToPens(parsed);
+        this.addSlotVariants(parsed);
+        this.renewCadPages(parsed);
+        this.addFramesPage(parsed);
+        return this._radialMenuConfigCache;
+      }
+    } catch (_) { }
+    this._radialMenuConfigCache = { sections: {} };
+    return this._radialMenuConfigCache;
+  },
+
+  // Uma vez só: num menu já arrumado no editor, a cor do traço também passa para dentro do desenho livre.
+  // Depois disso, vale o lugar em que a pessoa a puser
+  moveStrokeColorToPens(cfg) {
+    const KEY = "paperdash-board-stroke-color-in-pens";
+    try {
+      if (localStorage.getItem(KEY)) return;
+      localStorage.setItem(KEY, "1");
+    } catch (_) { return; }
+    const { main, pens } = cfg.sections;
+    if (Array.isArray(main?.items)) main.items = main.items.filter(id => id !== "page:draw");
+    if (Array.isArray(pens?.items) && !pens.items.includes("page:draw")) {
+      pens.items.unshift("page:draw");
+      if (Number(pens.maxItems) > 0) pens.maxItems = Math.min(16, Math.max(pens.maxItems, pens.items.length));
+    }
+    this.saveRadialMenuConfig(cfg);
+  },
+
+  // Cada espaço do menu guarda até 4 opções: a principal e uma para cada tecla.
+  // sections[menu].variants = { id da principal: { shift: id, ctrl: id, alt: id } }
+  SLOT_KEYS: { shift: "Shift", ctrl: "Ctrl", alt: "Alt" },
+  DEFAULT_SLOT_VARIANTS: {
+    main: { "tool:select": { shift: "tool:pan" } },
+    // As variantes das ferramentas de desenho são as mesmas do esboço 3D
+    ...Object.fromEntries(["cad", "cad-edit"].map(page => [page, Object.fromEntries(Object.entries(window.SketchTools.VARIANTS)
+      .filter(([id]) => ["fillet", "trim", "pattern"].includes(id) === (page === "cad-edit"))
+      .map(([id, v]) => [`cad:${id}`, Object.fromEntries(Object.entries(v).map(([key, item]) => [{ Shift: "shift", Control: "ctrl", Alt: "alt" }[key], `cad:${item[0]}`]))]))]))
+  },
+
+  // Menu arrumado antes de existirem as teclas: "Mover tela" passa para o Shift de "Selecionar".
+  // Tudo o que é salvo depois tem `variants`, e aí vale o que a pessoa montou
+  addSlotVariants(cfg) {
+    const main = cfg.sections.main;
+    if (!Array.isArray(main?.items) || main.variants) return;
+    main.variants = {};
+    if (main.items.includes("tool:select")) {
+      main.items = main.items.filter(id => id !== "tool:pan");
+      main.variants["tool:select"] = { shift: "tool:pan" };
+    }
+    this.saveRadialMenuConfig(cfg);
+  },
+
+  // Uma vez só: num menu já arrumado no editor, as regiões entram depois do último ícone
+  addFramesPage(cfg) {
+    const KEY = "paperdash-board-frames-in-menu", main = cfg.sections.main;
+    try {
+      if (localStorage.getItem(KEY)) return;
+      localStorage.setItem(KEY, "1");
+    } catch (_) { return; }
+    if (!Array.isArray(main?.items) || main.items.includes("page:frames")) return;
+    main.items = [...main.items.slice(0, 15), "page:frames"];
+    main.maxItems = Math.min(16, Math.max(Number(main.maxItems) || 0, main.items.length));
+    this.saveRadialMenuConfig(cfg);
+  },
+
+  // Menu arrumado antes de a Lousa ter as ferramentas do esboço: as páginas do desenho CAD voltam ao padrão
+  renewCadPages(cfg) {
+    if (!cfg.sections.cad || cfg.sections["cad-edit"]) return;
+    delete cfg.sections.cad;
+    delete cfg.sections["cad-snap"];
+    this.saveRadialMenuConfig(cfg);
+  },
+
+  // Ferramentas do esboço (js/modulos/model3d/esboco/sketch-tools.js): na primeira página as que desenham, na segunda as que modificam
+  cadToolItems(second) {
+    const { TOOLS, VARIANTS } = window.SketchTools, edits = ["fillet", "trim", "offset", "mirror", "pattern"], sides = this.cadPolygonSides || 6;
+    return TOOLS.filter(([id]) => edits.includes(id) === second)
+      .flatMap(([id, label, d]) => [[id, label.replace(/ \(.*$/, ""), d], ...Object.values(VARIANTS[id] || {})])
+      .map(([id, label, d]) => ({
+        id: `cad:${id}`, label: id === "polygon" ? `Polígono • ${sides} lados (role o mouse)` : id === "select" ? "Selecionar e modificar" : label,
+        active: this.activeTool === `cad:${id}`, icon: `<path stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`, ...(id === "polygon" && { sizeBadge: String(sides) })
+      }));
+  },
+
+  saveRadialMenuConfig(cfg) {
+    const clean = cfg && typeof cfg === "object" && cfg.sections ? cfg : { sections: {} };
+    this._radialMenuConfigCache = JSON.parse(JSON.stringify(clean));
+    try {
+      localStorage.setItem(this.RADIAL_MENU_STORAGE_KEY, JSON.stringify(this._radialMenuConfigCache));
+    } catch (_) { }
+  },
+
+  openRadialMenuAt(clientX, clientY, page = "main") {
+    clearTimeout(this.radialCloseTimer);
+    const menu = document.getElementById("board-context-menu");
+    if (!menu || APP.activeTab !== "board") return;
+    this.contextMenuPage = page;
+    this.contextMenuHoverId = null;
+    this.radialOpened = true;
+    this._radialLayers = {}; // ao abrir, todo espaço mostra a opção principal
+
+    const size = 224;
+    const half = size / 2;
+    const margin = 14;
+    const cx = Math.min(Math.max(clientX, half + margin), window.innerWidth - half - margin);
+    const cy = Math.min(Math.max(clientY, half + margin), window.innerHeight - half - margin);
+
+    menu.style.left = `${Math.round(cx - half)}px`;
+    menu.style.top = `${Math.round(cy - half)}px`;
+    menu.classList.remove("hidden");
+    menu.setAttribute("data-open", "false");
+    this.renderRadialMenu();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (this.radialOpened) menu.setAttribute("data-open", "true");
+      });
+    });
+  },
+
+  closeRadialMenu() {
+    if (this._textSel) this.endTextStyle();
+    this._strokeArmed = null;
+    document.getElementById("board-saved-subflow-ctx-menu")?.remove();
+    document.getElementById("board-custom-shape-ctx-menu")?.remove();
+    const menu = document.getElementById("board-context-menu");
+    this.radialOpened = false;
+    this._radialOutsideTapId = null;
+    this.contextMenuHoverId = null;
+    this.contextMenuPage = "main";
+    this.radialPinchPointers.clear();
+    this.radialPinchState = null;
+    if (!menu || menu.classList.contains("hidden")) return;
+    if (menu.getAttribute("data-open") === "false") return;
+    menu.setAttribute("data-open", "false");
+    clearTimeout(this.radialCloseTimer);
+    this.radialCloseTimer = setTimeout(() => {
+      if (!this.radialOpened) {
+        menu.classList.add("hidden");
+        menu.innerHTML = "";
+      }
+    }, 220);
+  },
+
+  getDefaultRadialPageItems(page = "main") {
+    let raw = [];
+    if (page === "text-style") return this.textStyleItems();
+    if (page === "draw") {
+      raw = this.strokeColorItems();
+    } else if (page === "pens") {
+      raw = [
+        { id: "page:draw", label: "Cor do traço", swatch: this.strokeSwatch(this.drawColorId) },
+        ...this.PEN_STYLES.map(p => ({ id: `pen:${p.id}`, label: p.label, active: this.drawPen === p.id, icon: p.icon }))
+      ];
+    } else if (page === "node-shape-edit") {
+      const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+      const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(node);
+      const pctText = noFill ? "100%" : `${Math.round((1 - fillOpacity) * 100)}%`;
+      raw = [
+        {
+          id: "shape-fill-opacity",
+          label: `Transparência do fundo • ${pctText} (role o mouse)`,
+          active: !noFill && fillOpacity < 1,
+          sizeBadge: pctText,
+          icon: `<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16V4z" fill="currentColor" fill-opacity="0.35" stroke="none"/>`
+        },
+        {
+          id: "shape-toggle-no-fill",
+          label: noFill ? "Restaurar fundo" : "Tirar fundo (só contorno)",
+          active: noFill,
+          icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><path stroke-linecap="round" d="M5 19L19 5"/>`
+        },
+        {
+          id: "shape-toggle-dashed",
+          label: dashedBorder ? "Contorno sólido" : "Contorno pontilhado",
+          active: dashedBorder,
+          icon: `<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3.2 3.2"/>`
+        },
+        {
+          id: "shape-toggle-no-border",
+          label: noBorder ? "Mostrar contorno" : "Sem contorno (só dentro)",
+          active: noBorder,
+          icon: `<rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" fill-opacity="0.38" stroke="none"/>`
+        },
+        {
+          id: "shape-toggle-3d",
+          label: node?.effect3d ? "Tirar efeito 3D" : "Efeito 3D",
+          active: !!node?.effect3d,
+          icon: `<path stroke="none" d="M16 8l4-4v12l-4 4zM4 8l4-4h12l-4 4z" fill="currentColor" fill-opacity="0.32"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h12v12H4zM4 8l4-4h12v12l-4 4M16 8l4-4"/>`
+        },
+        {
+          id: "shape-bring-front",
+          label: "Trazer para frente",
+          icon: `<rect x="8" y="4" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="4" y="8" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>`
+        },
+        {
+          id: "shape-send-back",
+          label: "Enviar para trás",
+          icon: `<rect x="4" y="8" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="8" y="4" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>`
+        },
+        {
+          id: "anim:open",
+          label: "Animar",
+          active: !!(node && this.countTargetAnimations?.("node", node.id) > 0),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
+        }
+      ];
+    } else if (page === "node-text-edit") {
+      const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+      const { fontSize } = this.getNodeTextProps(node);
+      const fsText = `${fontSize}px`;
+      raw = [
+        {
+          id: "node-size",
+          label: `Tamanho do texto • ${fsText} (role o mouse)`,
+          active: true,
+          sizeBadge: fsText,
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5h16v2M12 5v14m-3 0h6"/>`
+        },
+        {
+          id: "page:text-align",
+          label: "Alinhamento do texto",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16M4 9.500h10M4 14h16M4 18.500h7"/>`
+        },
+        {
+          id: "node-one-line",
+          label: "Deixar em uma linha só",
+          disabled: !node?.text?.trim(),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10M6.500 8.500L3 12l3.500 3.500M17.500 8.500L21 12l-3.500 3.500"/>`
+        },
+        {
+          id: "anim:open",
+          label: "Animar",
+          active: !!(node && this.countTargetAnimations?.("node", node.id) > 0),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
+        }
+      ];
+    } else if (page === "text-align") {
+      const { align, valign } = this.getNodeTextProps(this.board?.nodes.find(n => n.id === this.contextNodeId));
+      raw = [
+        {
+          id: "node-align:right",
+          label: "Alinhar texto à direita",
+          active: align === "right",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M10 10h10M6 14h14M12 18h8"/>`
+        },
+        {
+          id: "node-valign:top",
+          label: "Alinhar texto ao topo",
+          active: valign === "top",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16M8 9h8M10 13h4"/>`
+        },
+        {
+          id: "node-valign:bottom",
+          label: "Alinhar texto embaixo",
+          active: valign === "bottom",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M10 11h4M8 15h8M4 19h16"/>`
+        },
+        {
+          id: "node-valign:middle",
+          label: "Centralizar verticalmente",
+          active: valign === "middle",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 12h16M8 7h8M8 17h8"/>`
+        },
+        {
+          id: "node-align:center",
+          label: "Centralizar texto",
+          active: align === "center",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M7 10h10M5 14h14M8 18h8"/>`
+        },
+        {
+          id: "node-align:justify",
+          label: "Justificar (linhas do mesmo comprimento)",
+          active: align === "justify",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>`
+        },
+        {
+          id: "node-align:left",
+          label: "Alinhar texto à esquerda",
+          active: align === "left",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h10M4 14h14M4 18h8"/>`
+        }
+      ];
+    } else if (page === "arrow-edit") {
+      const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+      const isDashed = !!(arr && (arr.dashed || arr.style === "dashed"));
+      const isCurved = !!(arr && arr.style === "curved");
+      const isNoHead = !!(arr && (arr.noHead || arr.style === "line"));
+      const sNode = arr?.startBind?.nodeId ? this.board?.nodes.find(n => n.id === arr.startBind.nodeId) : null;
+      const eNode = arr?.endBind?.nodeId ? this.board?.nodes.find(n => n.id === arr.endBind.nodeId) : null;
+      const isCppPair = !!(sNode && eNode && (this.isCppFlowBlockType?.(sNode.type) || (sNode.type === "custom-shape" && sNode.innerNodes?.length)) && (this.isCppFlowBlockType?.(eNode.type) || (eNode.type === "custom-shape" && eNode.innerNodes?.length)));
+      const widthText = `${this.formatDrawWidth(this.arrowWidth(arr))}px`;
+      raw = [
+        {
+          id: "arrow-width",
+          label: `Grossura • ${widthText} (role o mouse)`,
+          active: true,
+          sizeBadge: widthText,
+          icon: `<path stroke="none" fill="currentColor" d="M3 5.500h18v1H3zM3 10.500h18v2.500H3zM3 16.500h18v4.500H3z"/>`
+        },
+        {
+          id: "arrow-add-point",
+          label: "Adicionar ponto (90°)",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>`
+        },
+        {
+          id: "arrow-add-curve-point",
+          label: "Adicionar ponto de curva",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 17c3-7 9-10 16-10"/><circle cx="11" cy="10" r="2.2" fill="currentColor"/>`
+        },
+        {
+          id: "arrow-toggle-dashed",
+          label: isDashed ? "Remover pontilhado" : "Tornar pontilhada",
+          active: isDashed,
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 3.5" d="M5 19L17 7"/><path stroke-linecap="round" stroke-linejoin="round" d="M11 5h8v8"/>`
+        },
+        {
+          id: "arrow-toggle-rounded",
+          label: arr?.rounded ? "Bordas retas" : "Arredondar bordas",
+          active: !!arr?.rounded,
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19v-6a7 7 0 0 1 7-7h7"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.500 2.500L19 6l-3.500 3.500"/>`
+        },
+        {
+          id: "arrow-toggle-curved",
+          label: isCurved ? "Tornar reta" : "Tornar curva",
+          active: isCurved,
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 18C6 9 12 6 19 6m0 0l-4-3.5M19 6l-4 3.5"/>`
+        },
+        {
+          id: "arrow-toggle-head",
+          label: isNoHead ? "Adicionar cabeça da seta" : "Remover cabeça da seta",
+          active: isNoHead,
+          icon: isNoHead
+            ? `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>`
+            : `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5"/>`
+        },
+        {
+          id: "arrow-edit-tail-text",
+          label: typeof arr?.tailText === "string" || arr?.style === "labeled" ? "Editar texto da seta" : "Adicionar texto na ponta",
+          active: !!(arr && (arr.style === "labeled" || (arr.tailText && arr.tailText.trim()))),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h10M9 7v10m4-5h7m0 0l-3-3m3 3l-3 3"/>`
+        },
+        ...(isCppPair ? [{
+          id: "arrow-insert-delay",
+          label: "Adicionar atraso (Delay)",
+          icon: `<circle cx="12" cy="12" r="8"/><circle cx="4" cy="12" r="1.4" fill="currentColor"/><circle cx="20" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l2.5 2"/>`
+        }] : []),
+        {
+          id: "anim:open",
+          label: "Animar",
+          active: !!(arr && this.countTargetAnimations?.("arrow", arr.id) > 0),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
+        }
+      ];
+    } else if (page === "arrow") {
+      raw = [
+        {
+          id: "arrow-style:solid",
+          label: "Seta padrão",
+          active: this.activeTool === "arrow" && this.arrowStyle === "solid",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>`
+        },
+        {
+          id: "arrow-style:line",
+          label: "Reta (sem cabeça)",
+          active: this.activeTool === "arrow" && this.arrowStyle === "line",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5"/>`
+        },
+        {
+          id: "arrow-style:dashed",
+          label: "Seta pontilhada",
+          active: this.activeTool === "arrow" && this.arrowStyle === "dashed",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 3.5" d="M5 19L17 7"/><path stroke-linecap="round" stroke-linejoin="round" d="M11 5h8v8"/>`
+        },
+        {
+          id: "arrow-style:elbow",
+          label: "Seta em L (90°)",
+          active: this.activeTool === "arrow" && this.arrowStyle === "elbow",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 18V9a2 2 0 012-2h11m0 0l-4-4m4 4l-4 4"/>`
+        },
+        {
+          id: "arrow-style:curved",
+          label: "Seta curva",
+          active: this.activeTool === "arrow" && this.arrowStyle === "curved",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 18C6 9 12 6 19 6m0 0l-4-3.5M19 6l-4 3.5"/>`
+        },
+        {
+          id: "arrow-style:labeled",
+          label: "Seta com texto",
+          active: this.activeTool === "arrow" && this.arrowStyle === "labeled",
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h6M7 7v10m4-5h9m0 0l-3.5-3.5M19 12l-3.5 3.5"/>`
+        }
+      ];
+    } else if (page === "shapes") {
+      raw = [
+        { id: "shape:postit", dragShape: "postit", label: "Post-it", icon: `<rect x="4" y="4" width="16" height="16" rx="2.5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8"/><path d="M14 20v-4a1 1 0 011-1h5" stroke="#ca8a04" stroke-width="1.5" fill="none"/>` },
+        { id: "shape:text", dragShape: "text", label: "Texto / Markdown", icon: `<rect x="2.5" y="3.5" width="19" height="17" rx="4" fill="currentColor" fill-opacity="0.16"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 13l2.900-6.500L11.800 13M7 10.800h3.800M17.800 8.600V13"/><circle cx="15.900" cy="10.900" r="2"/><path stroke-linecap="round" stroke-opacity="0.6" d="M6 16.700h8.500"/><path stroke-linecap="round" stroke="#a78bfa" d="M17.800 15.400v2.600"/>` },
+        { id: "shape:rect", dragShape: "rect", label: "Retângulo", icon: `<rect x="3" y="5" width="18" height="14" rx="3"/>` },
+        { id: "shape:ellipse", dragShape: "ellipse", label: "Elipse", icon: `<ellipse cx="12" cy="12" rx="8.5" ry="7"/>` },
+        { id: "shape:diamond", dragShape: "diamond", label: "Losango", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
+        { id: "page:flowchart", label: "Fluxograma (mais formas)", icon: `<rect x="3" y="3" width="7" height="5" rx="2.5"/><polygon points="17,10 22,14 17,18 12,14"/><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 8v6h5.5M17 18v3"/>` },
+        { id: "page:custom-shapes", label: "Minhas Formas", icon: `<rect x="3" y="4" width="18" height="16" rx="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 14l2.5-4 2.5 3 2-2 2 3"/>` },
+        { id: "shape-action:new-custom-shape", label: "Nova Forma", icon: `<rect x="3" y="4" width="18" height="16" rx="3" stroke-dasharray="3 2.5"/><path stroke-linecap="round" d="M12 8.5v7M8.5 12h7"/>` },
+        { id: "shape-action:image", label: "Imagem (selecionar arquivo)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 20"/>` }
+      ];
+    } else if (page === "custom-shapes") {
+      const savedShapes = this.getCustomShapes?.() || [];
+      if (!savedShapes.length) {
+        raw = [
+          {
+            id: "custom-shape:empty",
+            label: "Nenhuma forma criada (use Formas → Nova Forma)",
+            disabled: true,
+            icon: `<rect x="3" y="4" width="18" height="16" rx="3" stroke-dasharray="3 2.5"/><path stroke-linecap="round" d="M8 12h8"/>`
+          }
+        ];
+      } else {
+        raw = savedShapes.map(cs => ({
+          id: `custom-shape-item:${cs.id}`,
+          dragShape: `custom-shape:${cs.id}`,
+          customShapeId: cs.id,
+          customIconHtml: cs.iconSvg || "",
+          label: `${cs.name} • arraste (botão direito: excluir)`,
+          icon: `<rect x="4" y="4" width="16" height="16" rx="3"/>`
+        }));
+      }
+    } else if (page === "flowchart") {
+      raw = [
+        { id: "shape:pill", dragShape: "pill", label: "Início / Fim", icon: `<rect x="3" y="7" width="18" height="10" rx="5"/>` },
+        { id: "shape:rect", dragShape: "rect", label: "Processo", icon: `<rect x="3" y="5" width="18" height="14" rx="2.5"/>` },
+        { id: "shape:diamond", dragShape: "diamond", label: "Decisão", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
+        { id: "shape:parallelogram", dragShape: "parallelogram", label: "Entrada / Saída", icon: `<polygon points="6,5 21,5 18,19 3,19"/>` },
+        { id: "shape:document", dragShape: "document", label: "Documento", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v13q-4 3-8 0t-8 1Z"/>` },
+        { id: "shape:database", dragShape: "database", label: "Banco de Dados", icon: `<ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 6.5v11c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-11"/>` },
+        { id: "shape:hexagon", dragShape: "hexagon", label: "Preparação / Loop", icon: `<polygon points="6.5,5 17.5,5 21.5,12 17.5,19 6.5,19 2.5,12"/>` }
+      ];
+    } else if (page === "code-blocks") {
+      raw = [
+        { id: "shape:cpp", dragShape: "cpp", label: "Bloco", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
+        { id: "page:code-io", label: "IO", icon: `<rect x="3" y="5" width="18" height="14" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 10h8m0 0l-2-2m2 2l-2 2M17 14H9m0 0l2-2m-2 2l2 2"/>` },
+        { id: "shape:cpp-global", dragShape: "cpp-global", label: "Variáveis Globais", icon: `<circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="3.5" ry="8"/><path stroke-linecap="round" d="M4.5 9.5h15M4.5 14.5h15"/>` },
+        { id: "shape:cpp-func", dragShape: "cpp-func", label: "Função", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="9" r="1.5" fill="currentColor"/><circle cx="3" cy="15" r="1.5" fill="currentColor"/><circle cx="21" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 15c0-3 1.5-6 3-6s1.5 3 3 6M8.5 12h7"/>` },
+        { id: "shape:cpp-op", dragShape: "cpp-op", label: "Operação", icon: `<rect x="4" y="4" width="16" height="16" rx="2.5"/><circle cx="4" cy="9" r="1.5" fill="currentColor"/><circle cx="4" cy="15" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 12h5M12 9.5v5"/>` },
+        { id: "shape:cpp-delay", dragShape: "cpp-delay", label: "Atraso (Delay)", icon: `<circle cx="12" cy="12" r="8"/><circle cx="4" cy="12" r="1.4" fill="currentColor"/><circle cx="20" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l2.5 2"/>` },
+        { id: "page:code-cond", label: "Condicionais", icon: `<polygon points="12,3 21,12 12,21 3,12"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8.5v4m0 3.5h.01"/>` },
+        { id: "page:code-loops", label: "Loops", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0114.93-4M20 4v4h-4M20 12a8 8 0 01-14.93 4M4 20v-4h4"/>` }
+      ];
+    } else if (page === "code-extra") {
+      raw = [
+        { id: "shape:cpp-random", dragShape: "cpp-random", label: "Aleatório", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>` },
+        { id: "shape:cpp-cast", dragShape: "cpp-cast", label: "Cast", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.5" fill="currentColor"/><circle cx="21" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 9.5h8l-2.2-2M16 14.5H8l2.2 2"/>` },
+        { id: "shape:cpp-class", dragShape: "cpp-class", label: "Classe", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h6M7 16h8"/>` },
+        { id: "shape:cpp-struct", dragShape: "cpp-struct", label: "Struct", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 8h6M7 12h10M7 16h8"/>` },
+        { id: "shape:cpp-string", dragShape: "cpp-string", label: "String / Texto", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.4" fill="currentColor"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 15l2.5-6 2.5 6M8.3 13.3h3.4M14.5 11.5h3v3.5h-3z"/>` },
+        { id: "shape:cpp-vector", dragShape: "cpp-vector", label: "Vector (std::vector)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.4" fill="currentColor"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8v8h1.8M16.5 8v8h-1.8M10 12h4"/>` },
+        { id: "shape:cpp-math", dragShape: "cpp-math", label: "Matemática (<cmath>)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.4" fill="currentColor"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 14.5l2 2 2.5-7h3.5M13.5 12l2.5 3.5M16 12l-2.5 3.5"/>` },
+        { id: "shape:cpp-matrix", dragShape: "cpp-matrix", label: "Matriz", icon: `<rect x="3" y="4" width="16" height="16" rx="2.5"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 9h2m4 0h2M7 12h2m4 0h2M7 15h2m4 0h2"/>` },
+        { id: "shape:cpp-plot", dragShape: "cpp-plot", label: "Gráfico / Plot", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V8m0 8h10M9 13l2.5-3 2.5 2 2.5-4"/>` },
+        { id: "shape:cpp-csv", dragShape: "cpp-csv", label: "CSV", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 9h10M7 13h10M7 17h10M11 9v8M15 9v8"/>` }
+      ];
+    } else if (page === "code-tertiary") {
+      raw = [
+        {
+          id: "page:code-subflows",
+          label: "Subfluxos",
+          icon: `<rect x="3" y="4" width="18" height="16" rx="3"/><rect x="6.5" y="8" width="4.5" height="3.5" rx="0.8"/><rect x="13" y="12.5" width="4.5" height="3.5" rx="0.8"/><path stroke-linecap="round" d="M11 9.75h1.5v4.5H13"/>`
+        },
+        {
+          id: "shape:cpp-map",
+          dragShape: "cpp-map",
+          label: "Map / Dicionário",
+          icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.4" fill="currentColor"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 9h3M13.5 9h3M11 9l2 0M7.5 12h3M13.5 12h3M7.5 15h3M13.5 15h3"/>`
+        },
+        {
+          id: "shape:cpp-set",
+          dragShape: "cpp-set",
+          label: "Set / Conjunto",
+          icon: `<circle cx="9.5" cy="12" r="5.5"/><circle cx="14.5" cy="12" r="5.5"/>`
+        },
+        {
+          id: "shape:cpp-adapter",
+          dragShape: "cpp-adapter",
+          label: "Stack / Queue / Deque",
+          icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="12" r="1.4" fill="currentColor"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 9h9M7.5 12h9M7.5 15h9"/>`
+        }
+      ];
+    } else if (page === "code-subflows") {
+      const saved = this.getSavedSubflows?.() || [];
+      if (!saved.length) {
+        raw = [
+          {
+            id: "subflow:empty",
+            label: "Nenhum subfluxo salvo (botão direito em um Subfluxo → Salvar no menu)",
+            disabled: true,
+            icon: `<rect x="3" y="4" width="18" height="16" rx="3"/><path stroke-linecap="round" d="M8 12h8"/>`
+          }
+        ];
+      } else {
+        raw = saved.map(sf => ({
+          id: `subflow:${sf.id}`,
+          dragShape: `cpp-saved-subflow:${sf.id}`,
+          savedSubflowId: sf.id,
+          label: `${sf.name} • arraste (botão direito: excluir)`,
+          sizeBadge: String(sf.innerNodes?.length || 0),
+          icon: `<rect x="3" y="4" width="18" height="16" rx="3"/><rect x="6.5" y="8" width="4.5" height="3.5" rx="0.8"/><rect x="13" y="12.5" width="4.5" height="3.5" rx="0.8"/><path stroke-linecap="round" d="M11 9.75h1.5v4.5H13"/>`
+        }));
+      }
+    } else if (page === "code-io") {
+      raw = [
+        { id: "shape:cpp-input", dragShape: "cpp-input", label: "Entrada", icon: `<rect x="3" y="5" width="16" height="14" rx="2.5"/><circle cx="19" cy="9" r="1.6" fill="currentColor"/><circle cx="19" cy="15" r="1.6" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 10h6M7 14h4"/>` },
+        { id: "shape:cpp-stdin", dragShape: "cpp-stdin", label: "Entrada (stdin)", icon: `<rect x="3" y="5" width="18" height="14" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 10l3 2.5L7 15M12 15h5"/>` },
+        { id: "shape:cpp-output", dragShape: "cpp-output", label: "Saída", icon: `<rect x="5" y="5" width="16" height="14" rx="2.5"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 10h8v5H9z"/>` }
+      ];
+    } else if (page === "code-cond") {
+      raw = [
+        { id: "shape:cpp-if", dragShape: "cpp-if", label: "IF / ELSE", icon: `<polygon points="12,3 21,12 12,21 3,12"/><circle cx="3" cy="12" r="1.5" fill="currentColor"/><circle cx="21" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 10.5h5M12 8.5v7"/>` },
+        { id: "shape:cpp-switch", dragShape: "cpp-switch", label: "SWITCH / CASE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9h7M8.5 12h7M8.5 15h4.5"/>` },
+        { id: "shape:cpp-ternary", dragShape: "cpp-ternary", label: "Ternário (?:)", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="3" cy="9" r="1.4" fill="currentColor"/><circle cx="3" cy="15" r="1.4" fill="currentColor"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 9.2c0-1.4 1-2.2 2.2-2.2s2.2.8 2.2 2c0 1.6-2.2 1.9-2.2 3.4M10.2 15.3h.01M15 8.5h2.5M15 12h2.5M15 15.5h2.5"/>` }
+      ];
+    } else if (page === "code-loops") {
+      raw = [
+        { id: "shape:cpp-for", dragShape: "cpp-for", label: "FOR", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 9.5h8M14 7.5l2 2-2 2M8 14.5h5"/>` },
+        { id: "shape:cpp-while", dragShape: "cpp-while", label: "WHILE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12a3.5 3.5 0 116-2.4M15.5 7.5v2.2h-2.2"/>` },
+        { id: "shape:cpp-do-while", dragShape: "cpp-do-while", label: "DO / WHILE", icon: `<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3.5 3.5 0 11-6 2.4M8.5 16.5v-2.2h2.2"/>` }
+      ];
+    } else if (page === "frames") {
+      raw = this.framePresetItems();
+    } else if (page === "frame-edit") {
+      raw = this.frameEditItems();
+    } else if (page === "cad" || page === "cad-edit") {
+      raw = this.cadToolItems(page === "cad-edit");
+    } else {
+      const wText = `${this.formatDrawWidth(this.drawWidth)}px`;
+      const arrow = this.getDefaultRadialPageItems("arrow").find(it => it.id === `arrow-style:${this.arrowStyle}`);
+      raw = [
+        { id: "tool:select", label: "Selecionar", active: this.activeTool === "select", icon: this.getToolIconSvg("select") },
+        { id: "tool:pan", label: "Mover tela", active: this.activeTool === "pan", icon: this.getToolIconSvg("pan") },
+        { id: "page:arrow", label: `Setas: ${arrow.label} (dois cliques: tipos)`, active: this.activeTool === "arrow", icon: arrow.icon },
+        { id: "tool:draw", label: `${this.drawPenLabel()} • ${wText} (role o mouse; dois cliques: estilos)`, active: this.activeTool === "draw", icon: this.getToolIconSvg("draw"), sizeBadge: wText },
+        { id: "tool:erase", label: "Borracha (ou segure ~1s na lousa)", active: this.activeTool === "erase", icon: this.getToolIconSvg("erase") },
+        { id: "page:shapes", label: "Formas (arrastar)", icon: `<rect x="4" y="4" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="7.5" r="3.5"/><polygon points="12,13 18,20 6,20"/>` },
+        { id: "page:cad", label: "Desenho CAD", active: !!this.isCadTool?.(this.activeTool), icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 20V5l15 15H4z"/><path stroke-linecap="round" d="M8 16v-4.5l4.5 4.5H8z"/>` },
+        { id: "page:frames", label: "Regiões e apresentação (arrastar)", icon: `<rect x="3" y="4" width="18" height="12" rx="1.500"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 16v3M8 20l4-1 4 1M7 12l3-3 2.500 2L17 7.500"/>` },
+        { id: "page:code-blocks", label: "C/C++", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
+        { id: "undo", label: "Desfazer", disabled: !this.history.length, icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 14l-4-4m0 0l4-4m-4 4h11a4 4 0 010 8h-1"/>` },
+        { id: "clear-board", label: "Limpar lousa", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>` }
+      ];
+    }
+    return raw;
+  },
+
+  getRadialItemCatalogMap() {
+    const map = new Map();
+    for (const sec of this.RADIAL_EDITABLE_PAGES) {
+      const items = this.getDefaultRadialPageItems(sec.id);
+      for (const it of items) {
+        if (it?.id && !map.has(it.id)) {
+          map.set(it.id, it);
+        }
+      }
+    }
+    return map;
+  },
+
+  getRadialNextSectionId(page, cfgOverride = null) {
+    const cfg = cfgOverride || this.loadRadialMenuConfig();
+    const sec = cfg?.sections?.[page];
+    if (sec && Object.prototype.hasOwnProperty.call(sec, "nextSectionId")) {
+      return sec.nextSectionId || null;
+    }
+    if (page === "code-blocks") return "code-extra";
+    if (page === "code-extra") return "code-tertiary";
+    if (page === "cad") return "cad-edit";
+    return null;
+  },
+
+  getRadialMenuItems(pageOverride = null) {
+    const page = pageOverride || this.contextMenuPage || "main";
+    const defaults = this.getDefaultRadialPageItems(page);
+    let raw = defaults;
+
+    const cfg = this.loadRadialMenuConfig();
+    const sec = cfg.sections?.[page];
+    const custom = Array.isArray(sec?.items);
+    const variants = (custom ? sec.variants : this.DEFAULT_SLOT_VARIANTS[page]) || {};
+    if (!custom) {
+      const inside = new Set(Object.values(variants).flatMap(v => Object.values(v)));
+      raw = defaults.filter(it => !inside.has(it.id));
+    }
+    if (sec && Array.isArray(sec.items)) {
+      const defaultMap = new Map(defaults.map(it => [it.id, it]));
+      const catalog = this.getRadialItemCatalogMap();
+      const mapped = sec.items
+        .map(id => defaultMap.get(id) || defaultMap.get(id.replace(/^color:/, "stroke-delete:")) || catalog.get(id)) // o × fica no lugar da cor
+        .filter(Boolean);
+      const maxN = Number(sec.maxItems);
+      raw = Number.isFinite(maxN) && maxN > 0 ? mapped.slice(0, maxN) : mapped;
+      // Página de cores arrumada no editor antes de haver cores próprias: as novas, o + e o × entram mesmo assim
+      if (page === "draw") raw = [...raw, ...defaults.filter(it => !raw.includes(it) && !/^color:[a-z]/.test(it.id))];
+    }
+
+    if (Object.keys(variants).length) {
+      let catalog = null;
+      const find = id => defaults.find(it => it.id === id) || (catalog ||= this.getRadialItemCatalogMap()).get(id);
+      raw = raw.map(base => {
+        const slot = {};
+        for (const key of Object.keys(this.SLOT_KEYS)) {
+          const it = variants[base.id]?.[key] && find(variants[base.id][key]);
+          if (it) slot[key] = it;
+        }
+        if (!Object.keys(slot).length) return base;
+        const layer = this._radialLayers?.[page]?.[base.id];
+        return { ...(slot[layer] || base), slot: { base, variants: slot, layer: slot[layer] ? layer : null } };
+      });
+    }
+
+    const step = (Math.PI * 2) / Math.max(1, raw.length);
+    return raw.map((it, idx) => ({
+      ...it,
+      angle: -Math.PI / 2 + idx * step
+    }));
+  },
+
+  // Shift, Ctrl ou Alt sobre um espaço mostra a opção daquela tecla; a mesma tecla de novo volta para a principal.
+  // Devolve se o espaço tinha essa opção
+  toggleRadialLayer(key, itemId = this.contextMenuHoverId) {
+    const page = this.contextMenuPage || "main";
+    const slot = this.getRadialMenuItems().find(it => it.id === itemId)?.slot;
+    if (!slot?.variants[key]) return false;
+    const layers = ((this._radialLayers ||= {})[page] ||= {});
+    const back = slot.layer === key;
+    if (back) delete layers[slot.base.id];
+    else layers[slot.base.id] = key;
+    this.contextMenuHoverId = back ? slot.base.id : slot.variants[key].id;
+    this._radialFlip = this.contextMenuHoverId;
+    this.renderRadialMenu();
+    this._radialFlip = null;
+    this.updateRadialHoverUI(this.contextMenuHoverId);
+    return true;
+  },
+
+  // "Selecionar · Shift: Mover tela"
+  slotLabel(it) {
+    if (!it.slot) return it.label;
+    const name = item => item.label.split(/ [•(]|: /)[0];
+    const { base, variants, layer } = it.slot;
+    return [it.label, ...Object.entries(variants).map(([key, item]) => `${this.SLOT_KEYS[key]}: ${key === layer ? `voltar a ${name(base)}` : name(item)}`)].join(" · ");
+  },
+
+  // Um ponto por tecla ocupada; aceso, é a opção à mostra. Contornado, a ferramenta em uso está ali dentro
+  slotDotsHtml(it) {
+    if (!it.slot) return "";
+    const { variants, layer } = it.slot;
+    return `<span class="radial-slot-dots" aria-hidden="true">${Object.entries(variants).map(([key, item]) => `<i class="${key === layer ? "is-on" : item.active ? "is-active" : ""}"></i>`).join("")}</span>`;
+  },
+
+  updateRadialHoverUI(hoverId) {
+    this.contextMenuHoverId = hoverId;
+    const menu = document.getElementById("board-context-menu");
+    if (!menu) return;
+    menu.querySelectorAll(".pdf-radial-item").forEach(btn => {
+      btn.setAttribute("data-hovered", btn.dataset.itemId === hoverId ? "true" : "false");
+    });
+    const hubBtn = menu.querySelector(".pdf-radial-hub-btn");
+    if (hubBtn) hubBtn.setAttribute("data-hovered", hoverId === "hub" ? "true" : "false");
+    menu.querySelectorAll("[data-hub-action]").forEach(btn => {
+      btn.setAttribute("data-hovered", btn.dataset.hubAction === hoverId ? "true" : "false");
+    });
+
+    const cap = menu.querySelector(".pdf-radial-caption");
+    if (!cap) return;
+    let label = "";
+    if (hoverId && hoverId.startsWith("page:") && menu.querySelector(`[data-hub-action="${hoverId}"]`)) {
+      const nextId = hoverId.slice(5);
+      const cfg = this.loadRadialMenuConfig();
+      label = cfg.sections?.[nextId]?.label || (nextId === "code-extra" ? "Mais blocos" : "Mais opções");
+    } else if (hoverId === "hub") {
+      const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
+      if (this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode)) {
+        label = "Estilo da forma (fundo e contorno)";
+      } else {
+        label = (this.contextMenuPage === "main" || this.contextMenuPage === "text-style" || (this.contextMenuPage === "node-shape-edit" && !this._nodeShapeFromTextEdit) || this.contextMenuPage === "arrow-edit" || this.contextMenuPage === "frame-edit" || this.contextMenuPage === "node-text-edit")
+          ? "Fechar menu"
+          : "Voltar";
+      }
+    } else if (hoverId) {
+      const item = this.getRadialMenuItems().find(it => it.id === hoverId);
+      if (item) label = this.slotLabel(item);
+    }
+    cap.textContent = label;
+    cap.setAttribute("data-visible", label ? "true" : "false");
+  },
+
+  handleRadialItemClick(itemId) {
+    if (Date.now() < this._radialHoldUntil) return; // o soltar do dedo depois de segurar uma cor
+    if (this._strokeArmed && !itemId.startsWith("stroke-delete:")) {
+      this._strokeArmed = null; // tocar em outro lugar da roda só esconde o ×
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "stroke-add" || itemId.startsWith("stroke-delete:")) {
+      this.onStrokeColorItem(itemId);
+      return;
+    }
+    if (itemId.startsWith("tstyle:")) {
+      this.onTextStyleItem(itemId);
+      return;
+    }
+    if (itemId === "hub" && this.contextMenuPage === "text-style") {
+      this.closeRadialMenu();
+      return;
+    }
+    if (itemId === "hub") {
+      if (this.contextMenuPage === "text-align") {
+        this.contextMenuPage = "node-text-edit";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "draw") {
+        this.contextMenuPage = this._strokeColorFrom || "pens"; // volta para onde ela foi aberta
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "flowchart" || this.contextMenuPage === "custom-shapes") {
+        this.contextMenuPage = "shapes";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "code-cond" || this.contextMenuPage === "code-loops" || this.contextMenuPage === "code-io" || this.contextMenuPage === "code-extra") {
+        this.contextMenuPage = "code-blocks";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "code-tertiary") {
+        this.contextMenuPage = "code-extra";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "code-subflows") {
+        this.contextMenuPage = "code-tertiary";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "cad-edit") {
+        this.contextMenuPage = "cad";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit) {
+        this._nodeShapeFromTextEdit = false;
+        this.contextMenuPage = "node-text-edit";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "node-text-edit") {
+        const ctxNode = this.board?.nodes.find(n => n.id === this.contextNodeId);
+        if (this.isGeometricShapeNode(ctxNode)) {
+          this._nodeShapeFromTextEdit = true;
+          this.contextMenuPage = "node-shape-edit";
+          this.contextMenuHoverId = null;
+          this.renderRadialMenu();
+        } else {
+          this.closeRadialMenu();
+        }
+      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit") {
+        const cfg = this.loadRadialMenuConfig();
+        const prevSec = cfg.sections?.[this.contextMenuPage]?.prevSectionId;
+        this.contextMenuPage = (prevSec && (prevSec === "main" || cfg.sections?.[prevSec])) ? prevSec : "main";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else {
+        this.closeRadialMenu();
+      }
+      return;
+    }
+    if (itemId.startsWith("frame-")) {
+      this.onFrameItem(itemId);
+      return;
+    }
+    if (itemId === "page:node-shape-edit") {
+      this._nodeShapeFromTextEdit = true;
+      this.contextMenuPage = "node-shape-edit";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "node-size" || itemId === "arrow-width" || itemId === "shape-fill-opacity") {
+      return;
+    }
+    if (itemId === "shape-toggle-no-fill") {
+      this.toggleContextNodeShapeProp("noFill");
+      return;
+    }
+    if (itemId === "shape-toggle-dashed") {
+      this.toggleContextNodeShapeProp("dashedBorder");
+      return;
+    }
+    if (itemId === "shape-toggle-no-border") {
+      this.toggleContextNodeShapeProp("noBorder");
+      return;
+    }
+    if (itemId === "shape-toggle-3d") {
+      this.toggleContextNodeShapeProp("effect3d");
+      return;
+    }
+    if (itemId === "shape-bring-front" || itemId === "shape-send-back") {
+      const idx = this.board?.nodes.findIndex(n => n.id === this.contextNodeId) ?? -1;
+      if (idx >= 0) {
+        this.pushHistory();
+        const [node] = this.board.nodes.splice(idx, 1);
+        if (itemId === "shape-bring-front") this.board.nodes.push(node);
+        else this.board.nodes.unshift(node);
+        this.scheduleSave();
+        this.renderNodesAndSvg();
+      }
+      this.closeRadialMenu();
+      return;
+    }
+    if (itemId === "node-one-line") {
+      const id = this.contextNodeId;
+      this.closeRadialMenu();
+      this.fitNodeToOneLine(id);
+      return;
+    }
+    if (itemId.startsWith("node-align:")) {
+      this.setContextNodeTextProp("textAlign", itemId.slice(11));
+      return;
+    }
+    if (itemId.startsWith("node-valign:")) {
+      this.setContextNodeTextProp("textValign", itemId.slice(12));
+      return;
+    }
+    if (itemId === "arrow-add-point") {
+      this.addWaypointToContextArrow();
+      this.closeRadialMenu();
+      return;
+    }
+    if (itemId === "arrow-add-curve-point") {
+      this.addCurvePointToContextArrow();
+      this.closeRadialMenu();
+      return;
+    }
+    if (itemId === "arrow-toggle-dashed") {
+      this.toggleDashedOnContextArrow();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "arrow-toggle-rounded") {
+      this.toggleRoundedOnContextArrow();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "arrow-toggle-curved") {
+      this.toggleCurvedOnContextArrow();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "arrow-toggle-head") {
+      this.toggleHeadOnContextArrow();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "arrow-edit-tail-text") {
+      const targetId = this.contextArrowId;
+      this.closeRadialMenu();
+      if (targetId) this.beginArrowTailEdit(targetId);
+      return;
+    }
+    if (itemId === "arrow-insert-delay") {
+      this.insertDelayOnContextArrow?.();
+      this.closeRadialMenu();
+      return;
+    }
+    if (itemId === "anim:open") {
+      const target = this.contextMenuPage === "arrow-edit" && this.contextArrowId
+        ? { kind: "arrow", id: this.contextArrowId }
+        : this.contextNodeId
+          ? { kind: "node", id: this.contextNodeId }
+          : null;
+      this.closeRadialMenu();
+      this.openAnimInspector?.(target);
+      return;
+    }
+
+    if (itemId.startsWith("pen:")) {
+      this.setDrawPen(itemId.slice(4));
+      // De volta ao menu principal, onde o ícone do desenho livre já é o do estilo escolhido
+      this.contextMenuPage = "main";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    // Desenho livre: um clique liga; o segundo, logo em seguida, abre os estilos. O menu é redesenhado
+    // no primeiro, então o navegador não veria um duplo clique
+    if (itemId === "tool:draw") {
+      const now = performance.now(), again = now - (this._drawClickAt || -1000) < 420;
+      this._drawClickAt = again ? 0 : now;
+      if (again && this.radialOpened) {
+        this.contextMenuPage = "pens";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+        return;
+      }
+    }
+    if (itemId.startsWith("tool:")) {
+      this.setTool(itemId.slice(5));
+      this.updateViewportCursor();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "page:arrow") {
+      // Como no desenho livre: um clique usa a seta escolhida, dois abrem os tipos
+      const now = performance.now(), again = now - (this._arrowClickAt || -1000) < 420;
+      this._arrowClickAt = again ? 0 : now;
+      if (!again || !this.radialOpened) {
+        this.setTool("arrow");
+        this.updateViewportCursor();
+        this.renderRadialMenu();
+        return;
+      }
+      this.contextMenuPage = "arrow";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId.startsWith("arrow-style:")) {
+      const st = itemId.slice(12);
+      this.arrowStyle = this.ARROW_STYLES.includes(st) ? st : "solid";
+      this.savePrefs();
+      this.activeTool = "arrow";
+      this.updateToolbarUI();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "shape-action:image") {
+      const menu = document.getElementById("board-context-menu");
+      let wp = null;
+      if (menu) {
+        const r = menu.getBoundingClientRect();
+        wp = this.screenToWorld(r.left + r.width / 2, r.top + r.height / 2);
+      }
+      this.closeRadialMenu();
+      this.triggerImageUpload(wp);
+      return;
+    }
+    if (itemId === "shape-action:new-custom-shape") {
+      this.closeRadialMenu();
+      this.startCustomShapeCreation?.();
+      return;
+    }
+    if (itemId === "page:custom-shapes") {
+      this.contextMenuPage = "custom-shapes";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "page:cad") {
+      this.contextMenuPage = "cad";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId.startsWith("cad:")) {
+      this.setTool(itemId);
+      this.updateViewportCursor();
+      this.closeRadialMenu();
+      return;
+    }
+    if (itemId === "page:draw") {
+      this._strokeColorFrom = this.contextMenuPage;
+      this.contextMenuPage = "draw";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId.startsWith("page:")) {
+      const targetPage = itemId.slice(5);
+      const nextItems = this.getRadialMenuItems(targetPage);
+      if (!nextItems.length) return;
+      this.contextMenuPage = targetPage;
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId.startsWith("color:")) {
+      this.setDrawColor(itemId.slice(6));
+      this.updateViewportCursor();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "width:dynamic") {
+      this.activeTool = "draw";
+      this.updateViewportCursor();
+      return;
+    }
+    if (itemId === "toggle-palette") {
+      this.togglePalette();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "undo") {
+      this.undo();
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "clear-board") {
+      this.confirmClear();
+      this.closeRadialMenu();
+    }
+  },
+
+  ARROW_STYLES: ["solid", "line", "dashed", "elbow", "curved", "labeled"],
+
+  drawPenLabel() {
+    return this.drawPen === "pen" ? "Desenho livre" : `Desenho livre: ${this.penOf({ pen: this.drawPen }).label}`;
+  },
+
+  formatDrawWidth(w) {
+    return Number(Number(w || 3).toFixed(2)).toString();
+  },
+
+  canRadialPinchWidth() {
+    return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "main" && this.activeTool === "draw";
+  },
+
+  canRadialPinchNodeSize() {
+    return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "node-text-edit" && !!this.contextNodeId;
+  },
+
+  canRadialPinchArrow() {
+    return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "arrow-edit" && !!this.contextArrowId;
+  },
+
+  canRadialPinch() {
+    return this.canRadialPinchWidth() || this.canRadialPinchNodeSize() || this.canRadialPinchArrow();
+  },
+
+  toggleContextNodeShapeProp(prop) {
+    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    if (!this.isGeometricShapeNode(node)) return;
+    this.pushHistory();
+    const next = !node[prop];
+    node[prop] = next;
+    if (prop === "noFill" && next) {
+      node.noBorder = false;
+    } else if (prop === "noBorder" && next) {
+      node.noFill = false;
+      node.dashedBorder = false;
+    } else if (prop === "dashedBorder" && next) {
+      node.noBorder = false;
+    }
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.renderRadialMenu();
+  },
+
+  applyNodeFillOpacityUI(node, nextOpacity, captionHint = "role o mouse") {
+    node.fillOpacity = nextOpacity;
+    node.noFill = false;
+    this.scheduleSave();
+    const pal = this.resolveNodePalette(node.color);
+    const el = document.querySelector(`[data-node-id="${node.id}"]`);
+    if (el) {
+      const svgShapes = el.querySelectorAll("[data-shape-svg-el]");
+      if (svgShapes.length) {
+        svgShapes.forEach(s => {
+          s.setAttribute("fill", pal.bg);
+          if (nextOpacity < 1) s.setAttribute("fill-opacity", nextOpacity.toFixed(2));
+          else s.removeAttribute("fill-opacity");
+        });
+      } else {
+        el.style.background = this.faceBackground(node, this.applyAlphaToCssColor(pal.bg, nextOpacity));
+      }
+    }
+    const pctText = `${Math.round((1 - nextOpacity) * 100)}%`;
+    const label = `Transparência do fundo • ${pctText} (${captionHint})`;
+    const btn = document.querySelector('#board-context-menu [data-item-id="shape-fill-opacity"]');
+    if (btn) {
+      btn.setAttribute("data-active", nextOpacity < 1 ? "true" : "false");
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      const badgeEl = btn.querySelector("[data-draw-width-badge]");
+      if (badgeEl) badgeEl.textContent = pctText;
+    }
+    const noFillBtn = document.querySelector('#board-context-menu [data-item-id="shape-toggle-no-fill"]');
+    if (noFillBtn) noFillBtn.setAttribute("data-active", "false");
+    const cap = document.querySelector("#board-context-menu .pdf-radial-caption");
+    if (cap && (this.contextMenuHoverId === "shape-fill-opacity" || captionHint === "gesto de pinça")) {
+      cap.textContent = label;
+      cap.setAttribute("data-visible", "true");
+    }
+  },
+
+  onNodeFillOpacityWheel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    if (!this.isGeometricShapeNode(node)) return;
+    const cur = node.noFill ? 0 : (typeof node.fillOpacity === "number" ? node.fillOpacity : 1);
+    // Com Shift o passo é de 10%. Alguns navegadores trocam deltaY por deltaX quando Shift está apertado
+    const wheelDelta = e.deltaY || e.deltaX;
+    if (!wheelDelta) return;
+    const delta = (wheelDelta < 0 ? -0.01 : 0.01) * (e.shiftKey ? 10 : 1); // rolar para cima aumenta a transparência
+    const next = Math.min(1, Math.max(0, Math.round((cur + delta) * 100) / 100));
+    if (next === cur && !node.noFill) return;
+    if (this._nodeWheelHistoryId !== node.id) {
+      this.pushHistory();
+      this._nodeWheelHistoryId = node.id;
+    }
+    clearTimeout(this._nodeWheelHistoryTimer);
+    this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
+    this.fadeRadialMenuExcept("shape-fill-opacity");
+    this.applyNodeFillOpacityUI(node, next, "role o mouse");
+  },
+
+  // Alarga o elemento até nenhuma linha ser cortada pela largura dele. As quebras feitas com Enter continuam
+  fitNodeToOneLine(nodeId) {
+    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const el = node && document.querySelector(`#board-nodes > [data-node-id="${nodeId}"]`), content = el?.querySelector(":scope > .board-node-content");
+    if (!content || !node.text?.trim()) return;
+
+    // Mede uma cópia do texto já pronto (Markdown, fórmulas, letras de vários tamanhos), sem limite de largura
+    const probe = content.cloneNode(true);
+    probe.style.cssText += "position:absolute; left:0; top:0; width:max-content; height:auto; visibility:hidden; white-space:nowrap; overflow:visible; contain:none; content-visibility:visible;";
+    probe.querySelectorAll("*").forEach(child => { child.style.contentVisibility = "visible"; });
+    el.appendChild(probe);
+    // Folga maior que a barra de rolagem (6px): se ela surgir por um instante, não corta a linha e some sozinha
+    const MAX = 8000, SLACK = 8;
+    const w = Math.max(64, Math.min(MAX, Math.ceil(probe.offsetWidth + el.offsetWidth - el.clientWidth) + SLACK));
+    const needed = Math.ceil(probe.offsetHeight + el.offsetHeight - el.clientHeight) + 1;
+    probe.remove();
+    // A célula de texto fica da altura do texto; as formas e os post-its só crescem se faltar espaço
+    const h = Math.max(node.type === "text" ? 32 : node.h, needed);
+    if (w === node.w && h === node.h) return;
+
+    this.pushHistory();
+    const { align, valign } = this.getNodeTextProps(node), old = { x: node.x, y: node.y, w: node.w, h: node.h };
+    node.w = w;
+    node.h = h;
+    // O texto fica onde estava: o elemento cresce para o lado oposto ao do alinhamento
+    let x = old.x + (old.w - w) * (align === "center" ? 0.5 : align === "right" ? 1 : 0), y = old.y + (old.h - h) * (valign === "middle" ? 0.5 : valign === "bottom" ? 1 : 0);
+    if (node.angle) {
+      const [mx, my] = this.rotatePoint(x + w / 2, y + h / 2, old.x + old.w / 2, old.y + old.h / 2, node.angle);
+      x = mx - w / 2;
+      y = my - h / 2;
+    }
+    node.x = Math.round(x);
+    node.y = Math.round(y);
+    this.syncBoundArrows();
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    if (w === MAX) showToast("O texto é longo demais para uma linha só; o elemento foi até a largura máxima.", "info");
+  },
+
+  setContextNodeTextProp(prop, value) {
+    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    if (!node || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
+    if (node[prop] === value) return;
+    this.pushHistory();
+    node[prop] = value;
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.renderRadialMenu();
+  },
+
+  applyNodeFontSizeUI(node, nextSize, captionHint = "role o mouse") {
+    node.fontSize = nextSize;
+    this.scheduleSave();
+    const contentEl = document.querySelector(`[data-node-id="${node.id}"] .board-node-content`);
+    if (contentEl) contentEl.style.fontSize = `${nextSize}px`;
+    const fsText = `${nextSize}px`;
+    const label = `Tamanho do texto • ${fsText} (${captionHint})`;
+    const btn = document.querySelector('#board-context-menu [data-item-id="node-size"]');
+    if (btn) {
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      const badgeEl = btn.querySelector("[data-draw-width-badge]");
+      if (badgeEl) badgeEl.textContent = fsText;
+    }
+    const cap = document.querySelector("#board-context-menu .pdf-radial-caption");
+    if (cap && (this.contextMenuHoverId === "node-size" || captionHint === "gesto de pinça")) {
+      cap.textContent = label;
+      cap.setAttribute("data-visible", "true");
+    }
+  },
+
+  // Enquanto a roda do mouse ajusta um valor, o menu quase some para dar para ver o bloco atrás
+  fadeRadialMenuExcept(itemId) {
+    const menuEl = document.getElementById("board-context-menu");
+    if (!menuEl) return;
+    Array.from(menuEl.children).forEach(ch => {
+      if (ch.getAttribute("data-item-id") !== itemId) {
+        ch.style.transition = "opacity 0.15s ease";
+        ch.style.opacity = "0.1";
+      } else {
+        ch.style.opacity = "1";
+      }
+    });
+    clearTimeout(this._nodeWheelOpacityTimer);
+    this._nodeWheelOpacityTimer = setTimeout(() => {
+      const m = document.getElementById("board-context-menu");
+      if (!m) return;
+      Array.from(m.children).forEach(ch => {
+        ch.style.opacity = "";
+      });
+    }, 650);
+  },
+
+  onNodeFontSizeWheel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    if (!node || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
+    const cur = typeof node.fontSize === "number" ? node.fontSize : 13;
+    const next = Math.min(72, Math.max(8, cur + this.fontWheelStep(e)));
+    if (next === cur) return;
+    if (this._nodeWheelHistoryId !== node.id) {
+      this.pushHistory();
+      this._nodeWheelHistoryId = node.id;
+    }
+    clearTimeout(this._nodeWheelHistoryTimer);
+    this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
+    this.fadeRadialMenuExcept("node-size");
+    this.applyNodeFontSizeUI(node, next, "role o mouse");
+  },
+
+  arrowWidth(arr) { return Number(arr?.width) || 2.5; },
+
+  // A linha e a ponta engrossam juntas: a ponta é desenhada na proporção da linha
+  applyArrowWidthUI(arr, next, captionHint = "role o mouse") {
+    arr.width = next;
+    this.scheduleSave();
+    this.renderSvgLayer();
+    const wText = `${this.formatDrawWidth(next)}px`, label = `Grossura • ${wText} (${captionHint})`;
+    const btn = document.querySelector('#board-context-menu [data-item-id="arrow-width"]');
+    if (btn) {
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      const badgeEl = btn.querySelector("[data-draw-width-badge]");
+      if (badgeEl) badgeEl.textContent = wText;
+    }
+    const cap = document.querySelector("#board-context-menu .pdf-radial-caption");
+    if (cap && (this.contextMenuHoverId === "arrow-width" || captionHint === "gesto de pinça")) {
+      cap.textContent = label;
+      cap.setAttribute("data-visible", "true");
+    }
+  },
+
+  onArrowWidthWheel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    if (!arr) return;
+    const cur = this.arrowWidth(arr), next = Math.min(24, Math.max(0.5, cur + this.fontWheelStep(e) * 0.5));
+    if (next === cur) return;
+    if (this._nodeWheelHistoryId !== arr.id) {
+      this.pushHistory();
+      this._nodeWheelHistoryId = arr.id;
+    }
+    clearTimeout(this._nodeWheelHistoryTimer);
+    this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
+    this.fadeRadialMenuExcept("arrow-width");
+    this.applyArrowWidthUI(arr, next);
+  },
+
+  applyDrawWidthUI(next, captionHint = "role o mouse") {
+    this.drawWidth = next;
+    this.activeTool = "draw";
+    this.updateViewportCursor();
+    const wText = `${this.formatDrawWidth(next)}px`;
+    const label = `${this.drawPenLabel()} • ${wText} (${captionHint})`;
+    const btn = document.querySelector('#board-context-menu [data-item-id="tool:draw"]');
+    if (btn) {
+      btn.setAttribute("data-active", "true");
+      btn.setAttribute("title", label);
+      btn.setAttribute("aria-label", label);
+      const badgeEl = btn.querySelector("[data-draw-width-badge]");
+      if (badgeEl) badgeEl.textContent = wText;
+    }
+    const cap = document.querySelector("#board-context-menu .pdf-radial-caption");
+    if (cap && (this.contextMenuHoverId === "tool:draw" || captionHint === "gesto de pinça")) {
+      cap.textContent = label;
+      cap.setAttribute("data-visible", "true");
+    }
+  },
+
+  onDynamicWidthWheel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const delta = e.deltaY < 0 ? 0.25 : -0.25;
+    const next = Math.min(24, Math.max(0.25, Math.round((this.drawWidth + delta) * 4) / 4));
+    if (next === this.drawWidth) return;
+    this.applyDrawWidthUI(next, "role o mouse");
+  },
+
+  renderRadialMenu() {
+    const menu = document.getElementById("board-context-menu");
+    if (!menu || menu.classList.contains("hidden")) return;
+
+    const items = this.getRadialMenuItems();
+    const radius = 78;
+    const hoverShift = 8;
+    const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
+    const isTextShapeHub = this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode);
+    const isSub = (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit)
+      || (this.contextMenuPage !== "main" && this.contextMenuPage !== "text-style" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");
+    const hubIcon = isTextShapeHub
+      ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.5"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.35"/></svg>`
+      : isSub
+        ? `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M15.5 19l-7-7 7-7v14z"/></svg>`
+        : `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`;
+
+    const itemsHtml = items.map(it => {
+      const rx = +(Math.cos(it.angle) * radius).toFixed(2);
+      const ry = +(Math.sin(it.angle) * radius).toFixed(2);
+      const rxh = +(Math.cos(it.angle) * (radius + hoverShift)).toFixed(2);
+      const ryh = +(Math.sin(it.angle) * (radius + hoverShift)).toFixed(2);
+      const inner = it.swatch
+        ? `<span class="w-5 h-5 rounded-full border border-slate-900/20 shadow-sm" style="background:${it.swatch}"></span>`
+        : it.customIconHtml
+          ? `<span class="w-6 h-6 flex items-center justify-center pointer-events-none">${it.customIconHtml}</span>`
+          : it.badge
+            ? `<span class="text-[9.5px] font-bold tracking-tight leading-none">${escapeHtml(it.badge)}</span>`
+            : `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">${it.icon}</svg>${it.sizeBadge ? `<span data-draw-width-badge class="absolute -bottom-1 -right-1.5 px-1 py-[1px] rounded-full text-[8.5px] font-bold leading-none bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 border border-white/80 dark:border-slate-900 shadow-sm pointer-events-none">${escapeHtml(it.sizeBadge)}</span>` : ""}`;
+
+      return `
+        <button type="button" data-item-id="${it.id}" data-swatch="${it.swatch ? 'true' : 'false'}"
+          data-active="${it.active ? 'true' : 'false'}"
+          data-hovered="${this.contextMenuHoverId === it.id ? 'true' : 'false'}"
+          ${it.disabled ? "disabled" : ""}
+          ${it.dragShape ? `onpointerdown="BoardEditor.startPaletteDrag(event, '${it.dragShape}')"` : ""}
+          ${it.savedSubflowId ? `oncontextmenu="BoardEditor.openSavedSubflowMenuCtx(event, '${it.savedSubflowId}')"` : ""}
+          ${it.customShapeId ? `oncontextmenu="BoardEditor.openCustomShapeMenuCtx(event, '${it.customShapeId}')"` : ""}
+          ${it.id === "tool:draw" ? `onwheel="BoardEditor.onDynamicWidthWheel(event)"` : ""}
+          ${it.id === "cad:polygon" ? `onwheel="BoardEditor.onCadPolygonSidesWheel(event)"` : ""}
+          ${it.id === "tstyle:size" ? `onwheel="BoardEditor.onTextSizeWheel(event)"` : ""}
+          ${it.id === "node-size" ? `onwheel="BoardEditor.onNodeFontSizeWheel(event)"` : ""}
+          ${it.id === "arrow-width" ? `onwheel="BoardEditor.onArrowWidthWheel(event)"` : ""}
+          ${it.id === "shape-fill-opacity" ? `onwheel="BoardEditor.onNodeFillOpacityWheel(event)"` : ""}
+          onmouseenter="BoardEditor.updateRadialHoverUI('${it.id}')"
+          onclick="event.stopPropagation(); ${it.dragShape ? "" : `BoardEditor.handleRadialItemClick('${it.id}')`}"
+          title="${escapeHtml(this.slotLabel(it))}" aria-label="${escapeHtml(this.slotLabel(it))}"
+          style="--rx:${rx}px; --ry:${ry}px; --rx-hover:${rxh}px; --ry-hover:${ryh}px; ${it.dragShape ? "touch-action:none; cursor:grab;" : ""}"
+          class="pdf-radial-item${this._radialFlip === it.id ? " is-flipping" : ""}">
+          ${inner}${this.slotDotsHtml(it)}
+        </button>
+      `;
+    }).join("");
+
+    const nextSecId = this.getRadialNextSectionId(this.contextMenuPage);
+    const nextSecValid = !!(nextSecId && this.getRadialMenuItems(nextSecId).length > 0);
+    const cfg = this.loadRadialMenuConfig();
+    const hubNextPage = nextSecValid
+      ? {
+          id: `page:${nextSecId}`,
+          title: cfg.sections?.[nextSecId]?.label || (nextSecId === "code-extra" ? "Mais blocos" : nextSecId === "cad-edit" ? "Modificar o desenho" : "Mais opções")
+        }
+      : null;
+    const hasExtraHub = !!hubNextPage;
+    menu.innerHTML = `
+      <div class="pdf-radial-ring" onclick="if(BoardEditor.contextMenuHoverId && BoardEditor.contextMenuHoverId !== 'hub') BoardEditor.handleRadialItemClick(BoardEditor.contextMenuHoverId);"></div>
+      ${itemsHtml}
+      <div class="pdf-radial-hub" style="${hasExtraHub ? "gap:6px;" : ""}">
+        <button type="button" class="pdf-radial-hub-btn" data-hovered="${this.contextMenuHoverId === 'hub' ? 'true' : 'false'}"
+          style="${hasExtraHub ? "width:34px; height:34px;" : ""}"
+          onmouseenter="BoardEditor.updateRadialHoverUI('hub')"
+          onclick="event.stopPropagation(); BoardEditor.handleRadialItemClick('hub')"
+          title="${isSub ? 'Voltar' : 'Fechar menu'}" aria-label="${isSub ? 'Voltar' : 'Fechar menu'}">
+          ${hubIcon}
+        </button>
+        ${hubNextPage ? `
+          <button type="button" class="pdf-radial-hub-btn" data-hub-action="${hubNextPage.id}" data-hovered="${this.contextMenuHoverId === hubNextPage.id ? 'true' : 'false'}"
+            style="width:34px; height:34px;"
+            onmouseenter="BoardEditor.updateRadialHoverUI('${hubNextPage.id}')"
+            onclick="event.stopPropagation(); BoardEditor.handleRadialItemClick('${hubNextPage.id}')"
+            title="${hubNextPage.title}" aria-label="${hubNextPage.title}">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8.5 5l7 7-7 7V5z"/></svg>
+          </button>
+        ` : ""}
+      </div>
+      <div class="pdf-radial-caption" data-visible="false"></div>
+    `;
+  }
+});
+
+// Com o mouse sobre um espaço do menu aberto, Shift, Ctrl e Alt trocam a opção dele
+window.addEventListener("keydown", (e) => {
+  const key = { Shift: "shift", Control: "ctrl", Alt: "alt" }[e.key];
+  if (!key || APP.activeTab !== "board" || !BoardEditor.radialOpened) return;
+  if (!e.repeat && !BoardEditor.toggleRadialLayer(key)) return;
+  e.preventDefault(); // o Alt sozinho levaria o foco para o menu do navegador
+}, true);
+window.addEventListener("keyup", (e) => {
+  if (e.key === "Alt" && APP.activeTab === "board" && BoardEditor.radialOpened) e.preventDefault();
+}, true);
+
+// Sem teclado: segurar o dedo no espaço passa para a opção seguinte
+document.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse") return;
+  const id = e.target.closest?.("#board-context-menu [data-item-id]")?.dataset.itemId;
+  const slot = id && BoardEditor.getRadialMenuItems().find(it => it.id === id)?.slot;
+  if (!slot) return;
+  clearTimeout(BoardEditor._radialSlotTimer);
+  BoardEditor._radialSlotTimer = setTimeout(() => {
+    const keys = Object.keys(slot.variants), next = keys[keys.indexOf(slot.layer) + 1];
+    BoardEditor._radialHoldUntil = Infinity; // o clique de quando o dedo solta não conta (board-colors.js)
+    BoardEditor.toggleRadialLayer(next || slot.layer, id);
+  }, 500);
+}, true);
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => clearTimeout(BoardEditor._radialSlotTimer), true);
+
+// Atalhos do menu circular na Lousa: o mesmo que escolher o ícone, com o elemento caindo onde o mouse está
+(window.RadialShortcutRunners ||= {}).board = {
+  active: () => APP.activeTab === "board" && !!BoardEditor.board && !!document.getElementById("board-viewport")?.offsetParent,
+  describe(id) {
+    const label = BoardEditor.getRadialItemCatalogMap().get(id)?.label;
+    return label && (id.startsWith("page:") ? `Abrir o submenu "${label}"` : label);
+  },
+  run(id, x, y) {
+    const editor = BoardEditor;
+    const at = window.RadialShortcuts.within(document.getElementById("board-viewport"), x, y);
+    const item = editor.getRadialItemCatalogMap().get(id);
+    if (!item) return;
+    editor.closeRadialMenu();
+    if (item.dragShape) {
+      const def = editor.getPaletteShapeDef(item.dragShape);
+      if (!def) return;
+      editor.pushHistory();
+      const before = new Set([...editor.board.nodes, ...editor.board.arrows].map((i) => i.id));
+      editor.addPaletteElement(item.dragShape, def, editor.screenToWorld(at.x, at.y));
+      editor.activeTool = "select";
+      editor.scheduleSave();
+      editor.renderNodesAndSvg();
+      editor.updateToolbarUI();
+      editor.popInNewElements(before);
+    } else if (id === "shape-action:image") {
+      editor.triggerImageUpload(editor.screenToWorld(at.x, at.y));
+    } else if (id.startsWith("page:")) {
+      editor.openRadialMenuAt(at.x, at.y);
+      if (id === "page:arrow") editor._arrowClickAt = performance.now(); // o atalho abre os tipos direto
+      editor.handleRadialItemClick(id);
+    } else {
+      editor.handleRadialItemClick(id);
+      if (!editor.radialOpened) editor.contextMenuPage = "main";
+      editor.updateToolbarUI();
+    }
+  },
+};

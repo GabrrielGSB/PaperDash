@@ -1,0 +1,92 @@
+{
+  "id": "board",
+  "tipo": "baixavel",
+  "global": "BoardEditor",
+  "abas": [
+    {
+      "id": "board",
+      "label": "Lousa",
+      "short": "Lousa",
+      "ordem": 70,
+      "icon": "<rect stroke=\"none\" x=\"4\" y=\"4\" width=\"7\" height=\"7\" rx=\"1.5\" fill=\"currentColor\" fill-opacity=\"0.26\"/><rect stroke=\"none\" x=\"14\" y=\"13\" width=\"6\" height=\"7\" rx=\"1.5\" fill=\"currentColor\" fill-opacity=\"0.4\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 5a1 1 0 011-1h5a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 13a1 1 0 011-1h4a1 1 0 011 1v6a1 1 0 01-1 1h-4a1 1 0 01-1-1v-6zM11 7h4a2 2 0 012 2v3\"/>",
+      "boasVindas": {
+        "resumo": "Desenhe e conecte ideias livremente.",
+        "sobre": "Um quadro sem bordas para pensar desenhando. Cada documento tem a sua lousa.",
+        "destaques": [
+          ["Blocos", "Post-its, formas, texto em Markdown e LaTeX e imagens."],
+          ["Fluxogramas e setas", "Setas que grudam nas bordas e acompanham os blocos."],
+          ["Blocos de C/C++", "Monte um programa em fluxograma e execute."],
+          ["Desenho", "Traço livre e ferramentas de precisão no estilo CAD."],
+          ["Organização", "Grupos, subfluxos e menu circular no botão direito."],
+          ["Compartilhar", "Exporte em PNG ou JSON e colabore em tempo real."]
+        ]
+      }
+    }
+  ],
+  "scripts": [
+    "js/modulos/model3d/motor/spline.js",
+    "js/modulos/model3d/esboco/sketch-tools.js",
+    "board-editor.js",
+    "blocos-cpp/board-cpp-defs.js",
+    "blocos-cpp/board-cpp-render.js",
+    "blocos-cpp/board-cpp-eval.js",
+    "blocos-cpp/board-cpp-runner.js",
+    "blocos-cpp/board-cpp-menus.js",
+    "blocos-cpp/board-cpp-vector.js",
+    "blocos-cpp/board-cpp-loop-blocks.js",
+    "blocos-cpp/board-cpp-math.js",
+    "blocos-cpp/board-cpp-ternary.js",
+    "blocos-cpp/board-cpp-map.js",
+    "blocos-cpp/board-cpp-set.js",
+    "blocos-cpp/board-cpp-adapter.js",
+    "edicao/board-custom-shapes.js",
+    "desenho-tecnico/board-cad.js",
+    "desenho-tecnico/board-cad-sketch.js",
+    "menu-circular/board-radial-menu.js",
+    "menu-circular/board-radial-editor.js",
+    "edicao/board-arrows.js",
+    "edicao/board-rotate.js",
+    "edicao/board-elements.js",
+    "aparencia/board-colors.js",
+    "aparencia/board-text-styles.js",
+    "board-files.js",
+    "board-settings.js",
+    "edicao/board-frames.js",
+    "animacoes/board-anim-core.js",
+    "animacoes/board-anim-render.js",
+    "animacoes/board-anim-presets.js",
+    "animacoes/board-anim-ui.js",
+    "animacoes/board-anim-timeline.js",
+    "animacoes/board-anim-stage.js",
+    "animacoes/board-anim-export.js",
+    "edicao/board-resize-guides.js",
+    "aparencia/board-pens.js",
+    "aparencia/board-chalk.js",
+    "aparencia/board-sounds.js",
+    "edicao/board-clipboard.js",
+    "edicao/board-model3d.js",
+    "board-help.js",
+    "collab.js"
+  ],
+  "inicio": true,
+  "abertura": ["projeto.js"],
+  "tela": { "classe": "board-fullscreen-lock", "margem": "nenhuma", "margemDividida": "nenhuma" },
+  "arquivos": {
+    "um": "lousa",
+    "muitos": "lousas",
+    "marca": "\"schema_version\"\\s*:\\s*\"paperdash_board_v1\"",
+    "raiz": "board",
+    "campos": [["nodes", "arrows"], ["nodes", "strokes"]]
+  },
+  "cor": "#38bdf8",
+  "dados": {
+    "idb": [{ "db": "PaperDashDB", "stores": ["boards", "board_assets"] }],
+    "localStorage": ["paperdash-board-*", "paperdash_custom_shapes_v1", "paperdash_saved_subflows_v1", "paperdash-radial-menu-config", "paperdash-programming-os"]
+  },
+  "apaga": "todos os quadros da Lousa e as imagens guardadas (inclusive as usadas na Modelagem 3D e nos estudos)",
+  "usa": {
+    "model3d": "o desenho técnico é o esboço 2D da Modelagem 3D (arquivos em \"compartilhado\")",
+    "cpp": "o endereço do compilador escolhido no C/C++ Studio",
+    "spice": "desenhar e abrir um circuito do SPICE num bloco"
+  }
+}

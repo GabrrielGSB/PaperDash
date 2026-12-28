@@ -98,7 +98,7 @@ html.dark #desktop-nav button[data-nav-tab-id]:hover, html.dark #desktop-sidebar
   transform: scale(0.97);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 1px 1px 0 rgba(15, 23, 42, 0.5);
 }
-/* Módulo aberto: o roxo é da .nav-glider (app.js), que desliza até ele e fica afundada ali. O botão só cede o fundo */
+/* Módulo aberto: o roxo é da .nav-glider (js/base/navegacao.js), que desliza até ele e fica afundada ali. O botão só cede o fundo */
 #desktop-nav { position: relative; isolation: isolate; }
 #desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]), html.dark #desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]) { color: #fff; transform: none; filter: none; background: none; box-shadow: none; }
 #desktop-nav button[data-nav-tab-id] > * { position: relative; z-index: 1; }

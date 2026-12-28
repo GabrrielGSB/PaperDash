@@ -1,8 +1,513 @@
-// GERADO por tests/storage/build_manifest.py: não editar à mão.
-// Fonte única de quais arquivos e dados são de cada módulo (lida pela página e pelo sw.js).
+// GERADO por ferramentas/gerar_manifesto.py a partir dos modulo.json: não editar à mão.
+// Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.14.7",
+ "version": "1.15.0",
+ "tabs": [
+  {
+   "id": "overview",
+   "module": "estudo",
+   "label": "Visão Geral",
+   "short": "Visão",
+   "icon": "<path stroke=\"none\" d=\"M5 10.5L12 4.5l7 6V19a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 19v-8.5z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M12 4.5l7 6V19a1.5 1.5 0 01-1.5 1.5H12V4.5z\" fill=\"currentColor\" fill-opacity=\"0.14\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 12l2-2m0 0l7-7 7 7M5 10v9a1 1 0 001 1h3m10-10l2 2m-2-2v9a1 1 0 01-1 1h-3\"/><path d=\"M9.5 20v-4.5a1.5 1.5 0 011.5-1.5h2a1.5 1.5 0 011.5 1.5V20\" fill=\"currentColor\" fill-opacity=\"0.28\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+   "needsPaper": true,
+   "welcome": {
+    "tip": "Resumo do projeto e do seu progresso.",
+    "about": "A página inicial de cada documento. Antes de mergulhar no texto, ela mostra do que ele trata, qual problema ataca e como pretende resolvê-lo.",
+    "uses": [
+     [
+      "Leitura em camadas",
+      "Resumo, Problema, Ideia Central, Contribuições, Premissas e Limitações. Os botões do topo filtram o que você quer ler agora."
+     ],
+     [
+      "Mapas visuais",
+      "Um mapa do argumento e outro dos pré-requisitos para entender o estudo, em diagramas que podem ser ampliados. Você pode criar ou editar cada um."
+     ],
+     [
+      "Seu progresso",
+      "Uma barra mostra quanto das seções você já marcou como entendido."
+     ],
+     [
+      "Para que serve",
+      "Decidir se vale a leitura completa e retomar um estudo depois de dias sem precisar reler tudo."
+     ]
+    ],
+    "main": true
+   }
+  },
+  {
+   "id": "sections",
+   "module": "estudo",
+   "label": "Trilha de Seções",
+   "short": "Seções",
+   "icon": "<rect stroke=\"none\" x=\"6\" y=\"4.5\" width=\"13\" height=\"16\" rx=\"2\" fill=\"currentColor\" fill-opacity=\"0.14\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2\"/><rect stroke=\"none\" x=\"9\" y=\"3\" width=\"6\" height=\"3.5\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.32\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8.5 14l2.2 2.2 4.8-4.8\"/>",
+   "needsPaper": true,
+   "welcome": {
+    "tip": "Resuma e detalhe as seções importantes para seus estudos.",
+    "about": "O documento dividido em cartões, um para cada parte, para estudar um pedaço de cada vez sem se perder.",
+    "uses": [
+     [
+      "Resumo e pontos-chave",
+      "O resumo e os pontos-chave podem ser editados em Markdown, com fórmulas em LaTeX."
+     ],
+     [
+      "Status de leitura",
+      "Marque como A ler, Lendo, Entendido ou Revisar e veja o progresso avançar."
+     ],
+     [
+      "Aprofundamentos",
+      "Blocos recolhidos com explicações extras, que você cria. Podem ser aninhados: um aprofundamento dentro de outro."
+     ],
+     [
+      "Grifos e comentários",
+      "Destaque trechos em diferentes cores e crie anotações."
+     ],
+     [
+      "Ligação com o PDF",
+      "O selo da página leva direto ao trecho original."
+     ]
+    ],
+    "main": true
+   }
+  },
+  {
+   "id": "glossary",
+   "module": "estudo",
+   "label": "Glossário",
+   "short": "Glossário",
+   "icon": "<path stroke=\"none\" d=\"M3 6.5C5.2 5.2 9 5 12 6.5v12.5c-3-1.4-6.8-1.2-9 0V6.5z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M21 6.5C18.8 5.2 15 5 12 6.5v12.5c3-1.4 6.8-1.2 9 0V6.5z\" fill=\"currentColor\" fill-opacity=\"0.32\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 6.3v12.7m0-12.7C10.8 5.5 9.2 5 7.5 5S4.2 5.5 3 6.3v12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.4 4.5 1.2m0-12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.5 4.5 1.3v12.7c-1.2-.8-2.8-1.3-4.5-1.3s-3.3.5-4.5 1.3\"/>",
+   "needsPaper": true,
+   "welcome": {
+    "tip": "Guarde os termos e suas definições.",
+    "about": "Um dicionário do próprio documento. Os termos ficam sublinhados no texto e um clique mostra o significado sem tirar você da leitura.",
+    "uses": [
+     [
+      "Termos, siglas e símbolos",
+      "Filtre pelo tipo e busque por nome."
+     ],
+     [
+      "Grupos",
+      "Organize os termos por tema."
+     ],
+     [
+      "Autoteste",
+      "Esconda as definições e tente lembrar antes de conferir."
+     ],
+     [
+      "Arquivar",
+      "Tire da frente o que você já domina."
+     ],
+     [
+      "Primeira aparição",
+      "Veja em que seção o termo surgiu."
+     ]
+    ],
+    "main": true
+   }
+  },
+  {
+   "id": "vault",
+   "module": "estudo",
+   "label": "Cofre Técnico",
+   "short": "Cofre",
+   "icon": "<rect stroke=\"none\" x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><rect stroke=\"none\" x=\"8\" y=\"6\" width=\"8\" height=\"3.5\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.34\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h.01M12 13h.01M15 13h.01M9 16.5h.01M12 16.5h.01M15 16.5h.01\"/>",
+   "needsPaper": true,
+   "welcome": {
+    "tip": "Reúna equações, provas e seus conceitos técnicos.",
+    "about": "O lugar das partes mais técnicas: equações, definições, teoremas e algoritmos, guardados com explicação para não virarem só símbolos.",
+    "uses": [
+     [
+      "Duas visões",
+      "Leia a Intuição, o Formalismo e Premissas, ou os dois lado a lado."
+     ],
+     [
+      "Provas passo a passo",
+      "Adicione demonstrações e revele uma etapa de cada vez."
+     ],
+     [
+      "Ligações",
+      "Cada item aponta para sua seção e para os termos do glossário."
+     ]
+    ],
+    "main": true
+   }
+  },
+  {
+   "id": "results",
+   "module": "estudo",
+   "label": "Críticas",
+   "short": "Críticas",
+   "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"13\" width=\"4\" height=\"7\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.22\"/><rect stroke=\"none\" x=\"10\" y=\"9\" width=\"4\" height=\"11\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.32\"/><rect stroke=\"none\" x=\"16.5\" y=\"5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.45\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3.5 20V14a1 1 0 011-1h2a1 1 0 011 1v6m2.5 0V10a1 1 0 011-1h2a1 1 0 011 1v10m2.5 0V6a1 1 0 011-1h2a1 1 0 011 1v14\"/>",
+   "needsPaper": true,
+   "welcome": {
+    "tip": "Anote resultados e críticas ao artigo.",
+    "about": "O espaço para julgar o documento: o que ele diz ter alcançado e se as evidências sustentam isso.",
+    "uses": [
+     [
+      "Comparações",
+      "Tabelas que colocam métodos e resultados lado a lado."
+     ],
+     [
+      "Reprodutibilidade",
+      "Selos mostram se há código ou dados disponíveis."
+     ],
+     [
+      "Avaliação crítica",
+      "Registre se os experimentos e argumentos convencem."
+     ],
+     [
+      "Limitações mapeadas",
+      "Os pontos fracos reunidos em um só lugar."
+     ]
+    ],
+    "main": true
+   }
+  },
+  {
+   "id": "study",
+   "module": "estudo",
+   "label": "Estudo Ativo",
+   "short": "Estudo",
+   "icon": "<circle stroke=\"none\" cx=\"12\" cy=\"11\" r=\"4.5\" fill=\"currentColor\" fill-opacity=\"0.24\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9.7 17h4.6M12 3v1m6.4 1.6l-.7.7M21 12h-1M4 12H3m3.3-5.7l-.7-.7m2.8 9.9a5 5 0 117.1 0l-.5.5a3.4 3.4 0 00-1 2.4V19a2 2 0 11-4 0v-.5c0-.9-.4-1.8-1-2.4l-.5-.5z\"/>",
+   "needsPaper": true,
+   "welcome": {
+    "tip": "Fixe o conteúdo com perguntas e revisão.",
+    "about": "Transforma a leitura em treino de memória: em vez de reler, você tenta responder.",
+    "uses": [
+     [
+      "Flashcards",
+      "Pense na resposta antes de revelar e marque Errei, Quase ou Dominei."
+     ],
+     [
+      "Níveis",
+      "Conceito, aplicação e crítica, com filtros por nível e por situação."
+     ],
+     [
+      "Domínio",
+      "Uma barra mostra o quanto você já aprendeu."
+     ],
+     [
+      "Dúvidas respondidas",
+      "O histórico de perguntas feitas durante o estudo."
+     ]
+    ],
+    "main": true
+   }
+  },
+  {
+   "id": "board",
+   "module": "board",
+   "label": "Lousa",
+   "short": "Lousa",
+   "icon": "<rect stroke=\"none\" x=\"4\" y=\"4\" width=\"7\" height=\"7\" rx=\"1.5\" fill=\"currentColor\" fill-opacity=\"0.26\"/><rect stroke=\"none\" x=\"14\" y=\"13\" width=\"6\" height=\"7\" rx=\"1.5\" fill=\"currentColor\" fill-opacity=\"0.4\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 5a1 1 0 011-1h5a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 13a1 1 0 011-1h4a1 1 0 011 1v6a1 1 0 01-1 1h-4a1 1 0 01-1-1v-6zM11 7h4a2 2 0 012 2v3\"/>",
+   "welcome": {
+    "tip": "Desenhe e conecte ideias livremente.",
+    "about": "Um quadro sem bordas para pensar desenhando. Cada documento tem a sua lousa.",
+    "uses": [
+     [
+      "Blocos",
+      "Post-its, formas, texto em Markdown e LaTeX e imagens."
+     ],
+     [
+      "Fluxogramas e setas",
+      "Setas que grudam nas bordas e acompanham os blocos."
+     ],
+     [
+      "Blocos de C/C++",
+      "Monte um programa em fluxograma e execute."
+     ],
+     [
+      "Desenho",
+      "Traço livre e ferramentas de precisão no estilo CAD."
+     ],
+     [
+      "Organização",
+      "Grupos, subfluxos e menu circular no botão direito."
+     ],
+     [
+      "Compartilhar",
+      "Exporte em PNG ou JSON e colabore em tempo real."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "kanban",
+   "module": "kanban",
+   "label": "Quadro",
+   "short": "Quadro",
+   "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4\" width=\"4.5\" height=\"14\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.24\"/><rect stroke=\"none\" x=\"9.75\" y=\"4\" width=\"4.5\" height=\"9.5\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.34\"/><rect stroke=\"none\" x=\"16\" y=\"4\" width=\"4.5\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.44\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4.5 4h2.5a1 1 0 011 1v12a1 1 0 01-1 1H4.5a1 1 0 01-1-1V5a1 1 0 011-1zm6.25 0h2.5a1 1 0 011 1v7.5a1 1 0 01-1 1h-2.5a1 1 0 01-1-1V5a1 1 0 011-1zm6.25 0h2.5a1 1 0 011 1v10a1 1 0 01-1 1H17a1 1 0 01-1-1V5a1 1 0 011-1z\"/>",
+   "welcome": {
+    "tip": "Organize tarefas em colunas.",
+    "about": "Listas e cartões para organizar o que precisa ser feito, do fichamento à entrega.",
+    "uses": [
+     [
+      "Listas",
+      "Crie, renomeie e arraste para reordenar."
+     ],
+     [
+      "Cartões",
+      "Descrição, lista de verificação e imagem de capa."
+     ],
+     [
+      "Etiquetas e prioridade",
+      "Cores, níveis de prioridade e filtros."
+     ],
+     [
+      "Prazos",
+      "Hoje, amanhã, em 7 dias ou uma data específica."
+     ],
+     [
+      "Busca",
+      "Ache cartões pelo nome ou pela etiqueta."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "pdf",
+   "module": "pdf",
+   "label": "Leitor de PDF",
+   "short": "PDF",
+   "icon": "<path stroke=\"none\" d=\"M5 4.5A1.5 1.5 0 016.5 3H13l5 5v11.5a1.5 1.5 0 01-1.5 1.5h-10A1.5 1.5 0 015 19.5v-15z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M13 3v4a1 1 0 001 1h4l-5-5z\" fill=\"currentColor\" fill-opacity=\"0.38\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 21h10a2 2 0 002-2V9.4a1 1 0 00-.3-.7l-5.4-5.4a1 1 0 00-.7-.3H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h6M9 17h4\"/>",
+   "welcome": {
+    "tip": "Leia e marque seus PDFs.",
+    "about": "O PDF original dentro do projeto, para ler e marcar ao lado das suas anotações.",
+    "uses": [
+     [
+      "Lado a lado",
+      "Use o PDF ao lado de praticamente qualquer outro módulo."
+     ],
+     [
+      "Modos de leitura",
+      "Tira longa, uma página com virada animada ou duas páginas."
+     ],
+     [
+      "Marcações",
+      "Marca-texto, caneta, caneta laser e comentários."
+     ],
+     [
+      "Formas",
+      "Retângulos, círculos, setas e uma seleção para mover e redimensionar."
+     ],
+     [
+      "Busca e links",
+      "Encontre palavras, marque todas e crie links entre trechos."
+     ]
+    ],
+    "main": true
+   }
+  },
+  {
+   "id": "cpp",
+   "module": "cpp",
+   "label": "C/C++ Studio",
+   "short": "C/C++",
+   "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>",
+   "welcome": {
+    "tip": "Escreva e rode código C/C++.",
+    "about": "Um ambiente para escrever e testar programas em C e C++ junto do material que você estuda.",
+    "uses": [
+     [
+      "Editor",
+      "Escreva o código e compile."
+     ],
+     [
+      "Depurador",
+      "Avance linha por linha, entre em funções e acompanhe a execução."
+     ],
+     [
+      "Notebook",
+      "Várias células de código, cada uma testada separadamente."
+     ],
+     [
+      "Padrões e sistemas",
+      "C++14, 17 ou 20 e perfis de Windows, Linux, macOS e Android."
+     ],
+     [
+      "Atenção",
+      "Compilar exige o servidor local em Python."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "markdown",
+   "module": "markdown",
+   "label": "Markdown",
+   "short": "MD",
+   "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.5 15V9l3 3.5L12.5 9v6M17.5 9v6m0 0l-2-2m2 2l2-2\"/><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2.5\"/>",
+   "welcome": {
+    "tip": "Escreva documentos em Markdown.",
+    "name": "Markdown Studio",
+    "about": "Um editor para notas, resumos e relatórios, com o resultado aparecendo enquanto você escreve.",
+    "uses": [
+     [
+      "Arquivos",
+      "Documentos e pastas, com importação de .md."
+     ],
+     [
+      "Visualização",
+      "Só o editor, só o resultado ou os dois divididos."
+     ],
+     [
+      "Formatação",
+      "Títulos, listas, tabelas, imagens e links por botões."
+     ],
+     [
+      "Fórmulas e diagramas",
+      "KaTeX para equações e Mermaid para diagramas."
+     ],
+     [
+      "Saída",
+      "Copie como Markdown ou HTML, ou exporte o arquivo."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "latex",
+   "module": "latex",
+   "label": "LaTeX",
+   "short": "TeX",
+   "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.5 9.5h4M8.5 9.5v5.5M12.5 11.5l3 3.5m0-3.5l-3 3.5\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>",
+   "welcome": {
+    "tip": "Escreva documentos em LaTeX.",
+    "name": "LaTeX Studio",
+    "about": "Para documentos acadêmicos com muitas equações: escreva em LaTeX e veja a folha ao lado.",
+    "uses": [
+     [
+      "Projeto",
+      "Vários arquivos .tex e .bib, pastas e imagens."
+     ],
+     [
+      "Prévia",
+      "Instantânea, ou o PDF real com o servidor local ligado."
+     ],
+     [
+      "Inserção rápida",
+      "Equações, figuras, tabelas, matrizes, teoremas e citações."
+     ],
+     [
+      "Símbolos",
+      "Uma paleta para quando você não lembra o comando."
+     ],
+     [
+      "Do artigo",
+      "Traga as equações do documento aberto."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "spice",
+   "module": "spice",
+   "label": "SPICE Studio",
+   "short": "SPICE",
+   "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 13.5h2l1.5-4 3 7 1.5-3h4\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>",
+   "welcome": {
+    "tip": "Simule circuitos eletrônicos.",
+    "about": "Um laboratório de circuitos: desenhe o esquema, simule e veja o que acontece antes de montar de verdade.",
+    "uses": [
+     [
+      "Esquemático",
+      "Posicione componentes e ligue os fios."
+     ],
+     [
+      "Simulação",
+      "Veja as formas de onda e o registro com as medidas."
+     ],
+     [
+      "Netlist",
+      "O circuito em texto, editável por quem prefere."
+     ],
+     [
+      "Modelos",
+      "Uma biblioteca de modelos e projetos prontos."
+     ],
+     [
+      "Saída",
+      "Envie para a Lousa ou exporte relatório e JSON."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "model3d",
+   "module": "model3d",
+   "label": "Modelagem 3D",
+   "short": "3D",
+   "icon": "<path stroke=\"none\" d=\"M12 12l8-4.5v9L12 21V12z\" fill=\"currentColor\" fill-opacity=\"0.3\"/><path stroke=\"none\" d=\"M12 3l8 4.5-8 4.5-8-4.5L12 3z\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9l8-4.5M12 12L4 7.5M12 12v9\"/>",
+   "welcome": {
+    "tip": "Modele, importe e exporte peças e montagens em 3D.",
+    "name": "3D Studio",
+    "about": "Modelagem de peças e montagens direto no navegador, do sólido simples ao desenho técnico.",
+    "uses": [
+     [
+      "Sólidos",
+      "Formas básicas para combinar e montar suas peças."
+     ],
+     [
+      "Histórico",
+      "Linha do tempo: mude um passo antigo e abra outro ramo."
+     ],
+     [
+      "Desenho 2D",
+      "Vistas com cotas geradas a partir do modelo."
+     ],
+     [
+      "Exportação",
+      "Para impressão 3D, programas de desenho 3D ou CAD."
+     ],
+     [
+      "Colaboração",
+      "Edite o mesmo modelo com outro aparelho da rede."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "graficos",
+   "module": "graficos",
+   "label": "Gráficos",
+   "short": "Gráficos",
+   "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 7v9.5h10.5\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 14.5c1.8 0 1.8-5 3.6-5s1.8 5 3.6 5 1.8-3.4 3.3-3.4\"/><circle stroke=\"none\" cx=\"14.2\" cy=\"14.5\" r=\"1.35\" fill=\"currentColor\" fill-opacity=\"0.45\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>",
+   "welcome": {
+    "tip": "Crie e exporte gráficos personalizados a partir de equações e dados.",
+    "about": "Gera gráficos com qualidade de publicação a partir de equações e dados.",
+    "uses": [
+     [
+      "2D e 3D",
+      "Curvas no plano ou superfícies no espaço."
+     ],
+     [
+      "Pontos notáveis",
+      "Raízes e extremos marcados automaticamente."
+     ],
+     [
+      "Estilo",
+      "Paletas, fontes, eixos, grade e legenda, inclusive estilos de periódico."
+     ],
+     [
+      "Recorte",
+      "Exporte só o quadrante que interessa."
+     ],
+     [
+      "Exportação",
+      "Ajuste e confira a prévia antes de salvar."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "storage",
+   "module": "storage",
+   "label": "Armazenamento",
+   "short": "Armazenamento",
+   "icon": "",
+   "hidden": true
+  }
+ ],
  "core": {
   "assets": [
    "./",
@@ -38,21 +543,29 @@
    "./css/modulos/spice/spice.css",
    "./css/modulos/visao-geral.css",
    "./js/module-manifest.js",
-   "./js/tutorial-data.js",
-   "./js/header-help.js",
-   "./js/file-icons.js",
-   "./js/perf-monitor.js",
-   "./js/tour-copy.js",
-   "./js/tutorial-engine.js",
-   "./js/tutorial-timeline.js",
-   "./js/tutorial-colors.js",
-   "./js/tutorial-library.js",
-   "./js/app.js",
-   "./js/study-modules.js",
-   "./js/typing-rise.js",
-   "./js/radial-sectors.js",
-   "./js/model3d/collab3d.js",
-   "./js/storage-manager.js",
+   "./js/base/backup.js",
+   "./js/base/cabecalho.js",
+   "./js/base/configuracoes.js",
+   "./js/base/dados.js",
+   "./js/base/estado.js",
+   "./js/base/importacao.js",
+   "./js/base/inicio.js",
+   "./js/base/modulos.js",
+   "./js/base/navegacao.js",
+   "./js/base/plataforma.js",
+   "./js/base/projeto.js",
+   "./js/base/texto.js",
+   "./js/componentes/cronometro.js",
+   "./js/componentes/file-icons.js",
+   "./js/componentes/header-help.js",
+   "./js/componentes/imagens.js",
+   "./js/componentes/janelas.js",
+   "./js/componentes/pd-select.js",
+   "./js/componentes/popover-arrastavel.js",
+   "./js/componentes/radial-editor.js",
+   "./js/componentes/radial-sectors.js",
+   "./js/componentes/seletor-de-cor.js",
+   "./js/componentes/typing-rise.js",
    "./icons/icon-180.png",
    "./icons/icon-192.png",
    "./icons/icon-512-maskable.png",
@@ -71,7 +584,34 @@
    "./vendor/fonts/font-7.woff2",
    "./vendor/fonts/font-8.woff2",
    "./vendor/fonts/font-9.woff2",
-   "./vendor/fonts/fonts.css"
+   "./vendor/fonts/fonts.css",
+   "./js/modulos/estudo/atalhos.js",
+   "./js/modulos/estudo/cofre.js",
+   "./js/modulos/estudo/criticas.js",
+   "./js/modulos/estudo/estudo-ativo.js",
+   "./js/modulos/estudo/estudo.js",
+   "./js/modulos/estudo/glossario.js",
+   "./js/modulos/estudo/secoes.js",
+   "./js/modulos/estudo/visao-geral.js",
+   "./js/modulos/lousa/projeto.js",
+   "./js/modulos/quadro/projeto.js",
+   "./js/modulos/pdf/projeto.js",
+   "./js/modulos/pdf/divisao.js",
+   "./js/modulos/cpp-studio/projeto.js",
+   "./js/modulos/markdown/projeto.js",
+   "./js/modulos/latex/projeto.js",
+   "./js/modulos/spice/projeto.js",
+   "./js/modulos/model3d/projeto.js",
+   "./js/modulos/model3d/collab3d.js",
+   "./js/modulos/graficos/projeto.js",
+   "./js/modulos/armazenamento/storage-manager.js",
+   "./js/modulos/desempenho/perf-monitor.js",
+   "./js/modulos/tutoriais/tour-copy.js",
+   "./js/modulos/tutoriais/tutorial-colors.js",
+   "./js/modulos/tutoriais/tutorial-data.js",
+   "./js/modulos/tutoriais/tutorial-engine.js",
+   "./js/modulos/tutoriais/tutorial-library.js",
+   "./js/modulos/tutoriais/tutorial-timeline.js"
   ],
   "data": {
    "idb": [
@@ -84,7 +624,43 @@
     }
    ],
    "localStorage": []
-  }
+  },
+  "modules": [
+   {
+    "id": "estudo",
+    "global": "StudyModules",
+    "label": "Visão Geral",
+    "scripts": [],
+    "startup": [],
+    "projectKeys": []
+   },
+   {
+    "id": "storage",
+    "global": "PaperStorage",
+    "label": "Armazenamento",
+    "scripts": [
+     "./js/modulos/armazenamento/storage-manager.js"
+    ],
+    "startup": [],
+    "projectKeys": []
+   },
+   {
+    "id": "desempenho",
+    "global": "PerfMonitor",
+    "scripts": [
+     "./js/modulos/desempenho/perf-monitor.js"
+    ],
+    "startup": [],
+    "projectKeys": []
+   },
+   {
+    "id": "tutoriais",
+    "global": "PaperDashTour",
+    "scripts": [],
+    "startup": [],
+    "projectKeys": []
+   }
+  ]
  },
  "shared": [
   "./vendor/katex/katex.min.css",
@@ -113,15 +689,6 @@
   "./vendor/dompurify/purify.min.js",
   "./vendor/mermaid/mermaid.min.js",
   "./vendor/html2canvas/html2canvas.min.js",
-  "./js/model3d-studio.js",
-  "./js/model3d/sketch-tools.js",
-  "./js/model3d/sketch.js",
-  "./js/model3d/dimensions.js",
-  "./js/model3d/sketch-text.js",
-  "./js/model3d/sketch-edit.js",
-  "./js/model3d/constraints.js",
-  "./js/model3d/spline.js",
-  "./js/model3d/marquee.js",
   "./vendor/planegcs/index.js",
   "./vendor/planegcs/sketch/emsc_vectors.js",
   "./vendor/planegcs/sketch/gcs_wrapper.js",
@@ -134,39 +701,32 @@
   "./vendor/planegcs/planegcs_dist/gcs_system.js",
   "./vendor/planegcs/planegcs_dist/id.js",
   "./vendor/planegcs/planegcs_dist/planegcs.js",
-  "./vendor/planegcs/planegcs_dist/planegcs.wasm"
+  "./vendor/planegcs/planegcs_dist/planegcs.wasm",
+  "./js/modulos/model3d/model3d-studio.js",
+  "./js/modulos/model3d/motor/spline.js",
+  "./js/modulos/model3d/esboco/sketch-tools.js",
+  "./js/modulos/model3d/esboco/sketch.js",
+  "./js/modulos/model3d/esboco/dimensions.js",
+  "./js/modulos/model3d/esboco/sketch-text.js",
+  "./js/modulos/model3d/esboco/sketch-edit.js",
+  "./js/modulos/model3d/esboco/constraints.js",
+  "./js/modulos/model3d/esboco/marquee.js"
  ],
  "extras": [
   {
-   "id": "music",
-   "label": "Player de música",
-   "assets": [
-    "./js/music-player.js",
-    "./js/music-files.js"
-   ],
-   "data": {
-    "idb": [
-     {
-      "db": "PaperDashDB",
-      "stores": [
-       "audio_tracks"
-      ]
-     }
-    ],
-    "localStorage": [
-     "paperdash-music-*"
-    ]
-   },
-   "erases": "as músicas importadas e as preferências do player"
-  },
-  {
    "id": "library",
+   "global": null,
+   "color": "#94a3b8",
+   "icon": "<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 6.25v13m0-13C10.8 5.5 9.25 5 7.5 5S4.2 5.5 3 6.25v13c1.2-.75 2.75-1.25 4.5-1.25s3.3.5 4.5 1.25m0-13C13.2 5.5 14.75 5 16.5 5s3.3.5 4.5 1.25v13C19.8 18.5 18.25 18 16.5 18s-3.3.5-4.5 1.25\"/>",
+   "scripts": [],
+   "startup": [],
+   "projectKeys": [],
    "label": "Biblioteca e backup",
    "assets": [
-    "./js/library-explorer.js",
-    "./js/gdrive-sync.js",
-    "./js/folder-sync.js",
-    "./js/disk-folders.js"
+    "./js/componentes/arquivos/disk-folders.js",
+    "./js/componentes/arquivos/folder-sync.js",
+    "./js/componentes/arquivos/gdrive-sync.js",
+    "./js/componentes/arquivos/library-explorer.js"
    ],
    "data": {
     "idb": [
@@ -183,53 +743,169 @@
      "paperdash-gdrive-client-id"
     ]
    }
+  },
+  {
+   "id": "music",
+   "global": "MusicFiles",
+   "color": "#f472b6",
+   "icon": "<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>",
+   "files": {
+    "one": "áudio",
+    "many": "áudios",
+    "exts": [
+     ".mp3",
+     ".m4a",
+     ".wav",
+     ".ogg",
+     ".flac",
+     ".aac"
+    ]
+   },
+   "scripts": [],
+   "startup": [],
+   "projectKeys": [],
+   "label": "Player de música",
+   "assets": [
+    "./js/modulos/musica/music-files.js",
+    "./js/modulos/musica/music-player.js"
+   ],
+   "data": {
+    "idb": [
+     {
+      "db": "PaperDashDB",
+      "stores": [
+       "audio_tracks"
+      ]
+     }
+    ],
+    "localStorage": [
+     "paperdash-music-*"
+    ]
+   },
+   "erases": "as músicas importadas e as preferências do player"
   }
  ],
  "modules": [
   {
    "id": "board",
+   "global": "BoardEditor",
+   "label": "Lousa",
+   "boot": true,
+   "screen": {
+    "bodyClass": "board-fullscreen-lock",
+    "margin": "nenhuma",
+    "splitMargin": "nenhuma"
+   },
+   "color": "#38bdf8",
+   "files": {
+    "one": "lousa",
+    "many": "lousas",
+    "mark": "\"schema_version\"\\s*:\\s*\"paperdash_board_v1\"",
+    "root": "board",
+    "fields": [
+     [
+      "nodes",
+      "arrows"
+     ],
+     [
+      "nodes",
+      "strokes"
+     ]
+    ],
+    "json": true
+   },
+   "scripts": [
+    "./js/modulos/model3d/motor/spline.js",
+    "./js/modulos/model3d/esboco/sketch-tools.js",
+    "./js/modulos/lousa/board-editor.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-defs.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-render.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-eval.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-runner.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-menus.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-vector.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-loop-blocks.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-math.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-ternary.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-map.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-set.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-adapter.js",
+    "./js/modulos/lousa/edicao/board-custom-shapes.js",
+    "./js/modulos/lousa/desenho-tecnico/board-cad.js",
+    "./js/modulos/lousa/desenho-tecnico/board-cad-sketch.js",
+    "./js/modulos/lousa/menu-circular/board-radial-menu.js",
+    "./js/modulos/lousa/menu-circular/board-radial-editor.js",
+    "./js/modulos/lousa/edicao/board-arrows.js",
+    "./js/modulos/lousa/edicao/board-rotate.js",
+    "./js/modulos/lousa/edicao/board-elements.js",
+    "./js/modulos/lousa/aparencia/board-colors.js",
+    "./js/modulos/lousa/aparencia/board-text-styles.js",
+    "./js/modulos/lousa/board-files.js",
+    "./js/modulos/lousa/board-settings.js",
+    "./js/modulos/lousa/edicao/board-frames.js",
+    "./js/modulos/lousa/animacoes/board-anim-core.js",
+    "./js/modulos/lousa/animacoes/board-anim-render.js",
+    "./js/modulos/lousa/animacoes/board-anim-presets.js",
+    "./js/modulos/lousa/animacoes/board-anim-ui.js",
+    "./js/modulos/lousa/animacoes/board-anim-timeline.js",
+    "./js/modulos/lousa/animacoes/board-anim-stage.js",
+    "./js/modulos/lousa/animacoes/board-anim-export.js",
+    "./js/modulos/lousa/edicao/board-resize-guides.js",
+    "./js/modulos/lousa/aparencia/board-pens.js",
+    "./js/modulos/lousa/aparencia/board-chalk.js",
+    "./js/modulos/lousa/aparencia/board-sounds.js",
+    "./js/modulos/lousa/edicao/board-clipboard.js",
+    "./js/modulos/lousa/edicao/board-model3d.js",
+    "./js/modulos/lousa/board-help.js",
+    "./js/modulos/lousa/collab.js"
+   ],
+   "startup": [
+    "./js/modulos/lousa/projeto.js"
+   ],
+   "projectKeys": [],
    "kind": "downloadable",
    "assets": [
-    "./js/board-editor.js",
-    "./js/board-editor/board-anim-core.js",
-    "./js/board-editor/board-anim-export.js",
-    "./js/board-editor/board-anim-presets.js",
-    "./js/board-editor/board-anim-render.js",
-    "./js/board-editor/board-anim-stage.js",
-    "./js/board-editor/board-anim-timeline.js",
-    "./js/board-editor/board-anim-ui.js",
-    "./js/board-editor/board-arrows.js",
-    "./js/board-editor/board-cad-sketch.js",
-    "./js/board-editor/board-cad.js",
-    "./js/board-editor/board-chalk.js",
-    "./js/board-editor/board-clipboard.js",
-    "./js/board-editor/board-colors.js",
-    "./js/board-editor/board-cpp-adapter.js",
-    "./js/board-editor/board-cpp-defs.js",
-    "./js/board-editor/board-cpp-eval.js",
-    "./js/board-editor/board-cpp-loop-blocks.js",
-    "./js/board-editor/board-cpp-map.js",
-    "./js/board-editor/board-cpp-math.js",
-    "./js/board-editor/board-cpp-menus.js",
-    "./js/board-editor/board-cpp-render.js",
-    "./js/board-editor/board-cpp-runner.js",
-    "./js/board-editor/board-cpp-set.js",
-    "./js/board-editor/board-cpp-ternary.js",
-    "./js/board-editor/board-cpp-vector.js",
-    "./js/board-editor/board-custom-shapes.js",
-    "./js/board-editor/board-elements.js",
-    "./js/board-editor/board-files.js",
-    "./js/board-editor/board-frames.js",
-    "./js/board-editor/board-help.js",
-    "./js/board-editor/board-model3d.js",
-    "./js/board-editor/board-pens.js",
-    "./js/board-editor/board-radial-editor.js",
-    "./js/board-editor/board-radial-menu.js",
-    "./js/board-editor/board-resize-guides.js",
-    "./js/board-editor/board-rotate.js",
-    "./js/board-editor/board-sounds.js",
-    "./js/board-editor/board-text-styles.js",
-    "./js/collab.js"
+    "./js/modulos/lousa/board-editor.js",
+    "./js/modulos/lousa/animacoes/board-anim-core.js",
+    "./js/modulos/lousa/animacoes/board-anim-export.js",
+    "./js/modulos/lousa/animacoes/board-anim-presets.js",
+    "./js/modulos/lousa/animacoes/board-anim-render.js",
+    "./js/modulos/lousa/animacoes/board-anim-stage.js",
+    "./js/modulos/lousa/animacoes/board-anim-timeline.js",
+    "./js/modulos/lousa/animacoes/board-anim-ui.js",
+    "./js/modulos/lousa/aparencia/board-chalk.js",
+    "./js/modulos/lousa/aparencia/board-colors.js",
+    "./js/modulos/lousa/aparencia/board-pens.js",
+    "./js/modulos/lousa/aparencia/board-sounds.js",
+    "./js/modulos/lousa/aparencia/board-text-styles.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-adapter.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-defs.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-eval.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-loop-blocks.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-map.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-math.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-menus.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-render.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-runner.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-set.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-ternary.js",
+    "./js/modulos/lousa/blocos-cpp/board-cpp-vector.js",
+    "./js/modulos/lousa/board-files.js",
+    "./js/modulos/lousa/board-help.js",
+    "./js/modulos/lousa/board-settings.js",
+    "./js/modulos/lousa/collab.js",
+    "./js/modulos/lousa/desenho-tecnico/board-cad-sketch.js",
+    "./js/modulos/lousa/desenho-tecnico/board-cad.js",
+    "./js/modulos/lousa/edicao/board-arrows.js",
+    "./js/modulos/lousa/edicao/board-clipboard.js",
+    "./js/modulos/lousa/edicao/board-custom-shapes.js",
+    "./js/modulos/lousa/edicao/board-elements.js",
+    "./js/modulos/lousa/edicao/board-frames.js",
+    "./js/modulos/lousa/edicao/board-model3d.js",
+    "./js/modulos/lousa/edicao/board-resize-guides.js",
+    "./js/modulos/lousa/edicao/board-rotate.js",
+    "./js/modulos/lousa/menu-circular/board-radial-editor.js",
+    "./js/modulos/lousa/menu-circular/board-radial-menu.js"
    ],
    "data": {
     "idb": [
@@ -249,57 +925,24 @@
      "paperdash-programming-os"
     ]
    },
-   "erases": "todos os quadros da Lousa e as imagens guardadas (inclusive as usadas na Modelagem 3D e nos estudos)",
-   "boot": [
-    "./js/model3d/spline.js",
-    "./js/model3d/sketch-tools.js",
-    "./js/board-editor.js",
-    "./js/board-editor/board-cpp-defs.js",
-    "./js/board-editor/board-cpp-render.js",
-    "./js/board-editor/board-cpp-eval.js",
-    "./js/board-editor/board-cpp-runner.js",
-    "./js/board-editor/board-cpp-menus.js",
-    "./js/board-editor/board-cpp-vector.js",
-    "./js/board-editor/board-cpp-loop-blocks.js",
-    "./js/board-editor/board-cpp-math.js",
-    "./js/board-editor/board-cpp-ternary.js",
-    "./js/board-editor/board-cpp-map.js",
-    "./js/board-editor/board-cpp-set.js",
-    "./js/board-editor/board-cpp-adapter.js",
-    "./js/board-editor/board-custom-shapes.js",
-    "./js/board-editor/board-cad.js",
-    "./js/board-editor/board-cad-sketch.js",
-    "./js/board-editor/board-radial-menu.js",
-    "./js/board-editor/board-radial-editor.js",
-    "./js/board-editor/board-arrows.js",
-    "./js/board-editor/board-rotate.js",
-    "./js/board-editor/board-elements.js",
-    "./js/board-editor/board-colors.js",
-    "./js/board-editor/board-text-styles.js",
-    "./js/board-editor/board-files.js",
-    "./js/board-editor/board-frames.js",
-    "./js/board-editor/board-anim-core.js",
-    "./js/board-editor/board-anim-render.js",
-    "./js/board-editor/board-anim-presets.js",
-    "./js/board-editor/board-anim-ui.js",
-    "./js/board-editor/board-anim-timeline.js",
-    "./js/board-editor/board-anim-stage.js",
-    "./js/board-editor/board-anim-export.js",
-    "./js/board-editor/board-resize-guides.js",
-    "./js/board-editor/board-pens.js",
-    "./js/board-editor/board-chalk.js",
-    "./js/board-editor/board-sounds.js",
-    "./js/board-editor/board-clipboard.js",
-    "./js/board-editor/board-model3d.js",
-    "./js/board-editor/board-help.js",
-    "./js/collab.js"
-   ]
+   "erases": "todos os quadros da Lousa e as imagens guardadas (inclusive as usadas na Modelagem 3D e nos estudos)"
   },
   {
    "id": "kanban",
+   "global": "KanbanBoard",
+   "label": "Quadro",
+   "boot": true,
+   "color": "#34d399",
+   "scripts": [
+    "./js/modulos/quadro/kanban-board.js"
+   ],
+   "startup": [
+    "./js/modulos/quadro/projeto.js"
+   ],
+   "projectKeys": [],
    "kind": "downloadable",
    "assets": [
-    "./js/kanban-board.js"
+    "./js/modulos/quadro/kanban-board.js"
    ],
    "data": {
     "idb": [
@@ -315,16 +958,25 @@
     ]
    },
    "erases": "todos os quadros e cartões",
-   "boot": [
-    "./js/kanban-board.js"
-   ],
    "light": true
   },
   {
    "id": "pdf",
+   "global": "PDFViewer",
+   "label": "Leitor de PDF",
+   "ownPanel": true,
+   "color": "#f87171",
+   "scripts": [
+    "./vendor/pdfjs/pdf.min.js",
+    "./js/modulos/pdf/pdf-viewer.js"
+   ],
+   "startup": [
+    "./js/modulos/pdf/projeto.js"
+   ],
+   "projectKeys": [],
    "kind": "downloadable",
    "assets": [
-    "./js/pdf-viewer.js",
+    "./js/modulos/pdf/pdf-viewer.js",
     "./vendor/pdfjs/pdf.min.js",
     "./vendor/pdfjs/pdf.worker.min.js"
    ],
@@ -347,9 +999,19 @@
   },
   {
    "id": "cpp",
+   "global": "CppStudio",
+   "label": "C/C++ Studio",
+   "color": "#60a5fa",
+   "scripts": [
+    "./js/modulos/cpp-studio/cpp-studio.js"
+   ],
+   "startup": [
+    "./js/modulos/cpp-studio/projeto.js"
+   ],
+   "projectKeys": [],
    "kind": "downloadable",
    "assets": [
-    "./js/cpp-studio.js"
+    "./js/modulos/cpp-studio/cpp-studio.js"
    ],
    "data": {
     "idb": [],
@@ -362,9 +1024,34 @@
   },
   {
    "id": "markdown",
+   "global": "MarkdownStudio",
+   "label": "Markdown",
+   "screen": {
+    "bodyClass": "md-studio-lock",
+    "margin": "curta",
+    "splitMargin": null
+   },
+   "color": "#94a3b8",
+   "files": {
+    "one": "documento",
+    "many": "documentos",
+    "exts": [
+     ".md",
+     ".markdown"
+    ]
+   },
+   "scripts": [
+    "./js/modulos/markdown/markdown-studio.js"
+   ],
+   "startup": [
+    "./js/modulos/markdown/projeto.js"
+   ],
+   "projectKeys": [
+    "paperdash_md_studio_v1"
+   ],
    "kind": "downloadable",
    "assets": [
-    "./js/markdown-studio.js"
+    "./js/modulos/markdown/markdown-studio.js"
    ],
    "data": {
     "idb": [],
@@ -377,9 +1064,37 @@
   },
   {
    "id": "latex",
+   "global": "LatexStudio",
+   "label": "LaTeX",
+   "screen": {
+    "bodyClass": "latex-studio-lock",
+    "margin": "curta",
+    "splitMargin": null
+   },
+   "color": "#a78bfa",
+   "files": {
+    "one": "arquivo",
+    "many": "arquivos do projeto",
+    "exts": [
+     ".tex",
+     ".bib",
+     ".sty",
+     ".cls",
+     ".png",
+     ".jpg",
+     ".jpeg"
+    ]
+   },
+   "scripts": [
+    "./js/modulos/latex/latex-studio.js"
+   ],
+   "startup": [
+    "./js/modulos/latex/projeto.js"
+   ],
+   "projectKeys": [],
    "kind": "downloadable",
    "assets": [
-    "./js/latex-studio.js"
+    "./js/modulos/latex/latex-studio.js"
    ],
    "data": {
     "idb": [
@@ -400,61 +1115,132 @@
   },
   {
    "id": "spice",
+   "global": "SpiceStudio",
+   "label": "SPICE Studio",
+   "screen": {
+    "bodyClass": "spice-studio-lock",
+    "margin": "nenhuma",
+    "splitMargin": null
+   },
+   "color": "#fbbf24",
+   "files": {
+    "one": "circuito",
+    "many": "simulações",
+    "mark": "\"circuit_id\"\\s*:",
+    "fields": [
+     [
+      "components",
+      "wires"
+     ],
+     [
+      "components",
+      "netlist"
+     ]
+    ],
+    "json": true
+   },
+   "scripts": [
+    "./js/modulos/spice/spice-utils.js",
+    "./js/modulos/spice/motor/spice-raw-parser.js",
+    "./js/modulos/spice/exemplos/spice-templates.js",
+    "./js/modulos/spice/motor/spice-engine-wasm.js",
+    "./js/modulos/spice/motor/spice-engine-ideal.js",
+    "./js/modulos/spice/modelos/spice-models.js",
+    "./js/modulos/spice/motor/spice-engine-bridge.js",
+    "./js/modulos/spice/motor/spice-engine-adapter.js",
+    "./js/modulos/spice/netlist/spice-netlist-editor.js",
+    "./js/modulos/spice/esquematico/spice-radial.js",
+    "./js/modulos/spice/resultados/spice-waveforms.js",
+    "./js/modulos/spice/resultados/spice-report.js",
+    "./js/modulos/spice/spice-json-io.js",
+    "./js/modulos/spice/esquematico/spice-symbols.js",
+    "./js/modulos/spice/esquematico/spice-schematic.js",
+    "./js/modulos/spice/netlist/spice-netlist-gen.js",
+    "./js/modulos/spice/esquematico/spice-probe.js",
+    "./js/modulos/spice/motor/spice-live.js",
+    "./js/modulos/spice/exemplos/spice-examples-explorer.js",
+    "./js/modulos/spice/modelos/spice-model-code-editor.js",
+    "./js/modulos/spice/modelos/spice-model-formats.js",
+    "./js/modulos/spice/modelos/spice-model-import.js",
+    "./js/modulos/spice/esquematico/spice-design-editor.js",
+    "./js/modulos/spice/modelos/spice-digital-models.js",
+    "./js/modulos/spice/exemplos/spice-digital-templates.js",
+    "./js/modulos/spice/modelos/spice-models-explorer.js",
+    "./js/modulos/spice/arduino/avr-chips.js",
+    "./js/modulos/spice/arduino/atmega328p-map.js",
+    "./js/modulos/spice/arduino/pecas/lcd-view.js",
+    "./js/modulos/spice/arduino/pecas/servo-view.js",
+    "./js/modulos/spice/arduino/pecas/oled-view.js",
+    "./js/modulos/spice/arduino/arduino-programs.js",
+    "./js/modulos/spice/arduino/arduino-examples.js",
+    "./js/modulos/spice/arduino/arduino-code.js",
+    "./js/modulos/spice/arduino/arduino-registers.js",
+    "./js/modulos/spice/arduino/arduino-breaks.js",
+    "./js/modulos/spice/arduino/arduino-elf.js",
+    "./js/modulos/spice/arduino/arduino-dwarf.js",
+    "./js/modulos/spice/arduino/avr-disasm.js",
+    "./js/modulos/spice/arduino/arduino-memory.js",
+    "./js/modulos/spice/spice-studio.js"
+   ],
+   "startup": [
+    "./js/modulos/spice/projeto.js"
+   ],
+   "projectKeys": [],
    "kind": "downloadable",
    "assets": [
-    "./js/spice-studio.js",
-    "./js/spice/spice-design-editor.js",
-    "./js/spice/spice-digital-models.js",
-    "./js/spice/spice-digital-templates.js",
-    "./js/spice/spice-engine-adapter.js",
-    "./js/spice/spice-engine-bridge.js",
-    "./js/spice/spice-engine-ideal.js",
-    "./js/spice/spice-engine-wasm.js",
-    "./js/spice/spice-examples-explorer.js",
-    "./js/spice/spice-json-io.js",
-    "./js/spice/spice-live-core.js",
-    "./js/spice/spice-live.js",
-    "./js/spice/spice-model-code-editor.js",
-    "./js/spice/spice-model-formats.js",
-    "./js/spice/spice-model-import.js",
-    "./js/spice/spice-models-explorer.js",
-    "./js/spice/spice-models.js",
-    "./js/spice/spice-netlist-editor.js",
-    "./js/spice/spice-netlist-gen.js",
-    "./js/spice/spice-probe.js",
-    "./js/spice/spice-radial.js",
-    "./js/spice/spice-raw-parser.js",
-    "./js/spice/spice-report.js",
-    "./js/spice/spice-schematic.js",
-    "./js/spice/spice-symbols.js",
-    "./js/spice/spice-templates.js",
-    "./js/spice/spice-utils.js",
-    "./js/spice/spice-waveforms.js",
-    "./js/spice/spice-worker.js",
-    "./js/spice/arduino/arduino-breaks.js",
-    "./js/spice/arduino/arduino-code.js",
-    "./js/spice/arduino/arduino-core.js",
-    "./js/spice/arduino/arduino-dwarf.js",
-    "./js/spice/arduino/arduino-elf.js",
-    "./js/spice/arduino/arduino-examples.js",
-    "./js/spice/arduino/arduino-memory.js",
-    "./js/spice/arduino/arduino-programs.js",
-    "./js/spice/arduino/arduino-registers.js",
-    "./js/spice/arduino/arduino-sync.js",
-    "./js/spice/arduino/atmega328p-map.js",
-    "./js/spice/arduino/avr-chips.js",
-    "./js/spice/arduino/avr-disasm.js",
-    "./js/spice/arduino/dht11.js",
-    "./js/spice/arduino/hc-sr04.js",
-    "./js/spice/arduino/i2c-bus.js",
-    "./js/spice/arduino/keypad4x4.js",
-    "./js/spice/arduino/lcd-i2c.js",
-    "./js/spice/arduino/lcd-view.js",
-    "./js/spice/arduino/lcd1602.js",
-    "./js/spice/arduino/oled-view.js",
-    "./js/spice/arduino/servo-view.js",
-    "./js/spice/arduino/servo.js",
-    "./js/spice/arduino/ssd1306.js",
+    "./js/modulos/spice/spice-utils.js",
+    "./js/modulos/spice/arduino/arduino-breaks.js",
+    "./js/modulos/spice/arduino/arduino-code.js",
+    "./js/modulos/spice/arduino/arduino-core.js",
+    "./js/modulos/spice/arduino/arduino-dwarf.js",
+    "./js/modulos/spice/arduino/arduino-elf.js",
+    "./js/modulos/spice/arduino/arduino-examples.js",
+    "./js/modulos/spice/arduino/arduino-memory.js",
+    "./js/modulos/spice/arduino/arduino-programs.js",
+    "./js/modulos/spice/arduino/arduino-registers.js",
+    "./js/modulos/spice/arduino/arduino-sync.js",
+    "./js/modulos/spice/arduino/atmega328p-map.js",
+    "./js/modulos/spice/arduino/avr-chips.js",
+    "./js/modulos/spice/arduino/avr-disasm.js",
+    "./js/modulos/spice/arduino/pecas/dht11.js",
+    "./js/modulos/spice/arduino/pecas/hc-sr04.js",
+    "./js/modulos/spice/arduino/pecas/i2c-bus.js",
+    "./js/modulos/spice/arduino/pecas/keypad4x4.js",
+    "./js/modulos/spice/arduino/pecas/lcd-i2c.js",
+    "./js/modulos/spice/arduino/pecas/lcd-view.js",
+    "./js/modulos/spice/arduino/pecas/lcd1602.js",
+    "./js/modulos/spice/arduino/pecas/oled-view.js",
+    "./js/modulos/spice/arduino/pecas/servo-view.js",
+    "./js/modulos/spice/arduino/pecas/servo.js",
+    "./js/modulos/spice/arduino/pecas/ssd1306.js",
+    "./js/modulos/spice/esquematico/spice-design-editor.js",
+    "./js/modulos/spice/esquematico/spice-probe.js",
+    "./js/modulos/spice/esquematico/spice-radial.js",
+    "./js/modulos/spice/esquematico/spice-schematic.js",
+    "./js/modulos/spice/esquematico/spice-symbols.js",
+    "./js/modulos/spice/exemplos/spice-digital-templates.js",
+    "./js/modulos/spice/exemplos/spice-examples-explorer.js",
+    "./js/modulos/spice/exemplos/spice-templates.js",
+    "./js/modulos/spice/modelos/spice-digital-models.js",
+    "./js/modulos/spice/modelos/spice-model-code-editor.js",
+    "./js/modulos/spice/modelos/spice-model-formats.js",
+    "./js/modulos/spice/modelos/spice-model-import.js",
+    "./js/modulos/spice/modelos/spice-models-explorer.js",
+    "./js/modulos/spice/modelos/spice-models.js",
+    "./js/modulos/spice/motor/spice-engine-adapter.js",
+    "./js/modulos/spice/motor/spice-engine-bridge.js",
+    "./js/modulos/spice/motor/spice-engine-ideal.js",
+    "./js/modulos/spice/motor/spice-engine-wasm.js",
+    "./js/modulos/spice/motor/spice-live-core.js",
+    "./js/modulos/spice/motor/spice-live.js",
+    "./js/modulos/spice/motor/spice-raw-parser.js",
+    "./js/modulos/spice/motor/spice-worker.js",
+    "./js/modulos/spice/netlist/spice-netlist-editor.js",
+    "./js/modulos/spice/netlist/spice-netlist-gen.js",
+    "./js/modulos/spice/resultados/spice-report.js",
+    "./js/modulos/spice/resultados/spice-waveforms.js",
+    "./js/modulos/spice/spice-json-io.js",
+    "./js/modulos/spice/spice-studio.js",
     "./vendor/avr8js/index.js",
     "./vendor/avr8js/types.js",
     "./vendor/avr8js/peripherals/adc.js",
@@ -491,6 +1277,8 @@
      "id": "spice-wasm",
      "label": "Motor ngspice WASM",
      "cacheName": "paperdash-spice-wasm-v1",
+     "color": "#f59e0b",
+     "icon": "<rect x=\"7\" y=\"7\" width=\"10\" height=\"10\" rx=\"2\"/><path stroke-linecap=\"round\" d=\"M10 2v3M14 2v3M10 19v3M14 19v3M2 10h3M2 14h3M19 10h3M19 14h3\"/>",
      "assets": [
       "./vendor/ngspice-wasm/ngspice-engine.mjs",
       "./vendor/ngspice-wasm/ngspice.wasm"
@@ -500,98 +1288,151 @@
   },
   {
    "id": "model3d",
+   "global": "Model3DStudio",
+   "label": "Modelagem 3D",
+   "color": "#2dd4bf",
+   "files": {
+    "one": "modelo",
+    "many": "modelos",
+    "mark": "\"type\"\\s*:\\s*\"paperdash-model3d\"",
+    "json": true
+   },
+   "scripts": [
+    "./js/modulos/model3d/model3d-studio.js",
+    "./js/modulos/model3d/files-window.js",
+    "./js/modulos/model3d/motor/meshcache.js",
+    "./js/modulos/model3d/pecas/tools.js",
+    "./js/modulos/model3d/motor/spline.js",
+    "./js/modulos/model3d/esboco/sketch-tools.js",
+    "./js/modulos/model3d/esboco/sketch.js",
+    "./js/modulos/model3d/esboco/dimensions.js",
+    "./js/modulos/model3d/esboco/sketch-text.js",
+    "./js/modulos/model3d/pecas/extrude.js",
+    "./js/modulos/model3d/pecas/revolve.js",
+    "./js/modulos/model3d/pecas/solids.js",
+    "./js/modulos/model3d/pecas/modify.js",
+    "./js/modulos/model3d/pecas/mesh-ops.js",
+    "./js/modulos/model3d/pecas/construct.js",
+    "./js/modulos/model3d/configs.js",
+    "./js/modulos/model3d/motor/standard-data.js",
+    "./js/modulos/model3d/montagem/assembly.js",
+    "./js/modulos/model3d/analise/inspect.js",
+    "./js/modulos/model3d/cena/appearance.js",
+    "./js/modulos/model3d/analise/simulate.js",
+    "./js/modulos/model3d/pecas/surface.js",
+    "./js/modulos/model3d/motor/subd.js",
+    "./js/modulos/model3d/pecas/forms.js",
+    "./js/modulos/model3d/pecas/references.js",
+    "./js/modulos/model3d/parts.js",
+    "./js/modulos/model3d/pecas/refine.js",
+    "./js/modulos/model3d/cena/images.js",
+    "./js/modulos/model3d/radial-config.js",
+    "./js/modulos/model3d/historico/history.js",
+    "./js/modulos/model3d/historico/parametric.js",
+    "./js/modulos/model3d/historico/steppreview.js",
+    "./js/modulos/model3d/desenho/drawing-sheet.js",
+    "./js/modulos/model3d/desenho/drawing.js"
+   ],
+   "startup": [
+    "./js/modulos/model3d/projeto.js"
+   ],
+   "projectKeys": [
+    "paperdash-m3d-folders",
+    "paperdash-m3d-images",
+    "paperdash-m3d-last"
+   ],
    "kind": "downloadable",
    "assets": [
-    "./js/model3d/analysis-worker.js",
-    "./js/model3d/animation-core.js",
-    "./js/model3d/animation-curves.js",
-    "./js/model3d/animation-extras.js",
-    "./js/model3d/animation-glb.js",
-    "./js/model3d/animation-shapes.js",
-    "./js/model3d/animation-timeline.js",
-    "./js/model3d/animation-tools.js",
-    "./js/model3d/animation-video.js",
-    "./js/model3d/animation.js",
-    "./js/model3d/appearance.js",
-    "./js/model3d/arrow.js",
-    "./js/model3d/assembly.js",
-    "./js/model3d/boxselect.js",
-    "./js/model3d/clipboard.js",
-    "./js/model3d/configs.js",
-    "./js/model3d/construct.js",
-    "./js/model3d/contact.js",
-    "./js/model3d/drawing-sheet.js",
-    "./js/model3d/drawing.js",
-    "./js/model3d/dynamics.js",
-    "./js/model3d/electronics.js",
-    "./js/model3d/exporters.js",
-    "./js/model3d/extrude.js",
-    "./js/model3d/fem-mesh.js",
-    "./js/model3d/fem-shape.js",
-    "./js/model3d/fem.js",
-    "./js/model3d/files-window.js",
-    "./js/model3d/formcage.js",
-    "./js/model3d/forms.js",
-    "./js/model3d/history.js",
-    "./js/model3d/hover.js",
-    "./js/model3d/images.js",
-    "./js/model3d/inertia.js",
-    "./js/model3d/inspect.js",
-    "./js/model3d/joints-solve.js",
-    "./js/model3d/joints.js",
-    "./js/model3d/kernel-form.js",
-    "./js/model3d/kernel-inspect.js",
-    "./js/model3d/kernel-mesh.js",
-    "./js/model3d/kernel-modify.js",
-    "./js/model3d/kernel-scale.js",
-    "./js/model3d/kernel-standard.js",
-    "./js/model3d/kernel-surface.js",
-    "./js/model3d/kernel-worker.js",
-    "./js/model3d/looks.js",
-    "./js/model3d/materials.js",
-    "./js/model3d/measures.js",
-    "./js/model3d/mesh-analysis.js",
-    "./js/model3d/mesh-core.js",
-    "./js/model3d/mesh-edit.js",
-    "./js/model3d/mesh-ops.js",
-    "./js/model3d/mesh-recognize.js",
-    "./js/model3d/meshcache.js",
-    "./js/model3d/modify.js",
-    "./js/model3d/parametric.js",
-    "./js/model3d/parts.js",
-    "./js/model3d/radial-config.js",
-    "./js/model3d/record.js",
-    "./js/model3d/references.js",
-    "./js/model3d/refimages.js",
-    "./js/model3d/refine.js",
-    "./js/model3d/render.js",
-    "./js/model3d/revolve.js",
-    "./js/model3d/ruler.js",
-    "./js/model3d/sim-worker.js",
-    "./js/model3d/simulate.js",
-    "./js/model3d/sketch-import.js",
-    "./js/model3d/solids.js",
-    "./js/model3d/standard-data.js",
-    "./js/model3d/steppreview.js",
-    "./js/model3d/subd.js",
-    "./js/model3d/surface.js",
-    "./js/model3d/tablebuttons.js",
-    "./js/model3d/textures.js",
-    "./js/model3d/tools.js",
-    "./js/model3d/viewcube.js",
-    "./js/model3d/viewport.js",
-    "./js/spice/3d-models/displays-and-hmi.js",
-    "./js/spice/3d-models/enclosure-hardware.js",
-    "./js/spice/3d-models/ics-and-boards.js",
-    "./js/spice/3d-models/index.js",
-    "./js/spice/3d-models/materials.js",
-    "./js/spice/3d-models/mcus-and-comms.js",
-    "./js/spice/3d-models/passives.js",
-    "./js/spice/3d-models/power-and-panel.js",
-    "./js/spice/3d-models/robotics-and-drivers.js",
-    "./js/spice/3d-models/semiconductors.js",
-    "./js/spice/3d-models/sensors-specialized.js",
-    "./js/spice/3d-models/textures.js"
+    "./js/modulos/model3d/files-window.js",
+    "./js/modulos/model3d/analise/analysis-worker.js",
+    "./js/modulos/model3d/analise/dynamics.js",
+    "./js/modulos/model3d/analise/fem-mesh.js",
+    "./js/modulos/model3d/analise/fem-shape.js",
+    "./js/modulos/model3d/analise/fem.js",
+    "./js/modulos/model3d/analise/inertia.js",
+    "./js/modulos/model3d/analise/inspect.js",
+    "./js/modulos/model3d/analise/mesh-analysis.js",
+    "./js/modulos/model3d/analise/sim-worker.js",
+    "./js/modulos/model3d/analise/simulate.js",
+    "./js/modulos/model3d/animacao/animation-core.js",
+    "./js/modulos/model3d/animacao/animation-curves.js",
+    "./js/modulos/model3d/animacao/animation-extras.js",
+    "./js/modulos/model3d/animacao/animation-glb.js",
+    "./js/modulos/model3d/animacao/animation-shapes.js",
+    "./js/modulos/model3d/animacao/animation-timeline.js",
+    "./js/modulos/model3d/animacao/animation-tools.js",
+    "./js/modulos/model3d/animacao/animation-video.js",
+    "./js/modulos/model3d/animacao/animation.js",
+    "./js/modulos/model3d/animacao/record.js",
+    "./js/modulos/model3d/cena/appearance.js",
+    "./js/modulos/model3d/cena/arrow.js",
+    "./js/modulos/model3d/cena/boxselect.js",
+    "./js/modulos/model3d/cena/formcage.js",
+    "./js/modulos/model3d/cena/hover.js",
+    "./js/modulos/model3d/cena/images.js",
+    "./js/modulos/model3d/cena/looks.js",
+    "./js/modulos/model3d/cena/materials.js",
+    "./js/modulos/model3d/cena/measures.js",
+    "./js/modulos/model3d/cena/refimages.js",
+    "./js/modulos/model3d/cena/render.js",
+    "./js/modulos/model3d/cena/ruler.js",
+    "./js/modulos/model3d/cena/tablebuttons.js",
+    "./js/modulos/model3d/cena/textures.js",
+    "./js/modulos/model3d/cena/viewcube.js",
+    "./js/modulos/model3d/cena/viewport.js",
+    "./js/modulos/model3d/clipboard.js",
+    "./js/modulos/model3d/configs.js",
+    "./js/modulos/model3d/desenho/drawing-sheet.js",
+    "./js/modulos/model3d/desenho/drawing.js",
+    "./js/modulos/model3d/esboco/sketch-import.js",
+    "./js/modulos/model3d/historico/history.js",
+    "./js/modulos/model3d/historico/parametric.js",
+    "./js/modulos/model3d/historico/steppreview.js",
+    "./js/modulos/model3d/montagem/assembly.js",
+    "./js/modulos/model3d/montagem/contact.js",
+    "./js/modulos/model3d/montagem/joints-solve.js",
+    "./js/modulos/model3d/montagem/joints.js",
+    "./js/modulos/model3d/motor/exporters.js",
+    "./js/modulos/model3d/motor/kernel-form.js",
+    "./js/modulos/model3d/motor/kernel-inspect.js",
+    "./js/modulos/model3d/motor/kernel-mesh.js",
+    "./js/modulos/model3d/motor/kernel-modify.js",
+    "./js/modulos/model3d/motor/kernel-scale.js",
+    "./js/modulos/model3d/motor/kernel-standard.js",
+    "./js/modulos/model3d/motor/kernel-surface.js",
+    "./js/modulos/model3d/motor/kernel-worker.js",
+    "./js/modulos/model3d/motor/mesh-core.js",
+    "./js/modulos/model3d/motor/mesh-edit.js",
+    "./js/modulos/model3d/motor/mesh-recognize.js",
+    "./js/modulos/model3d/motor/meshcache.js",
+    "./js/modulos/model3d/motor/standard-data.js",
+    "./js/modulos/model3d/motor/subd.js",
+    "./js/modulos/model3d/parts.js",
+    "./js/modulos/model3d/pecas/construct.js",
+    "./js/modulos/model3d/pecas/electronics.js",
+    "./js/modulos/model3d/pecas/extrude.js",
+    "./js/modulos/model3d/pecas/forms.js",
+    "./js/modulos/model3d/pecas/mesh-ops.js",
+    "./js/modulos/model3d/pecas/modify.js",
+    "./js/modulos/model3d/pecas/references.js",
+    "./js/modulos/model3d/pecas/refine.js",
+    "./js/modulos/model3d/pecas/revolve.js",
+    "./js/modulos/model3d/pecas/solids.js",
+    "./js/modulos/model3d/pecas/surface.js",
+    "./js/modulos/model3d/pecas/tools.js",
+    "./js/modulos/model3d/radial-config.js",
+    "./js/componentes/eletronica-3d/displays-and-hmi.js",
+    "./js/componentes/eletronica-3d/enclosure-hardware.js",
+    "./js/componentes/eletronica-3d/ics-and-boards.js",
+    "./js/componentes/eletronica-3d/index.js",
+    "./js/componentes/eletronica-3d/materials.js",
+    "./js/componentes/eletronica-3d/mcus-and-comms.js",
+    "./js/componentes/eletronica-3d/passives.js",
+    "./js/componentes/eletronica-3d/power-and-panel.js",
+    "./js/componentes/eletronica-3d/robotics-and-drivers.js",
+    "./js/componentes/eletronica-3d/semiconductors.js",
+    "./js/componentes/eletronica-3d/sensors-specialized.js",
+    "./js/componentes/eletronica-3d/textures.js"
    ],
    "data": {
     "idb": [
@@ -627,9 +1468,36 @@
   },
   {
    "id": "graficos",
+   "global": "GraficosStudio",
+   "label": "Gráficos",
+   "color": "#c084fc",
+   "files": {
+    "one": "gráfico",
+    "many": "gráficos",
+    "title": "Gráficos",
+    "mark": "\"schema_version\"\\s*:\\s*\"paperdash_graph_v1\"",
+    "fields": [
+     [
+      "exprs2d"
+     ],
+     [
+      "exprs3d"
+     ]
+    ],
+    "json": true
+   },
+   "scripts": [
+    "./js/modulos/graficos/graficos-studio.js"
+   ],
+   "startup": [
+    "./js/modulos/graficos/projeto.js"
+   ],
+   "projectKeys": [
+    "paperdash-graficos-last"
+   ],
    "kind": "downloadable",
    "assets": [
-    "./js/graficos-studio.js"
+    "./js/modulos/graficos/graficos-studio.js"
    ],
    "data": {
     "idb": [
@@ -651,53 +1519,61 @@
   }
  ],
  "sizes": {
-  "./": 134104,
-  "./index.html": 134104,
-  "./boas-vindas.html": 58585,
+  "./": 135967,
+  "./index.html": 135967,
+  "./boas-vindas.html": 44242,
   "./manifest.webmanifest": 880,
-  "./css/acabamento/configuracoes.css": 4787,
-  "./css/base/base.css": 2709,
-  "./css/base/shell.css": 15261,
-  "./css/componentes/arquivos.css": 20914,
-  "./css/componentes/efeitos-texto.css": 4480,
-  "./css/componentes/menu-circular.css": 27328,
-  "./css/componentes/pd-select.css": 4337,
-  "./css/componentes/relevo.css": 12934,
-  "./css/componentes/seletor-de-cor.css": 3792,
-  "./css/componentes/tela-cheia.css": 1724,
-  "./css/componentes/vidro.css": 16524,
-  "./css/modulos/armazenamento.css": 12430,
-  "./css/modulos/cpp-studio.css": 3655,
-  "./css/modulos/desempenho.css": 8474,
-  "./css/modulos/graficos.css": 34860,
-  "./css/modulos/latex.css": 37761,
-  "./css/modulos/lousa/animacoes.css": 22374,
-  "./css/modulos/lousa/blocos-cpp.css": 3880,
-  "./css/modulos/lousa/fundos.css": 8944,
-  "./css/modulos/lousa/lousa.css": 32699,
-  "./css/modulos/markdown.css": 22861,
-  "./css/modulos/model3d.css": 69885,
-  "./css/modulos/musica.css": 14063,
-  "./css/modulos/pdf.css": 11190,
-  "./css/modulos/quadro.css": 55729,
-  "./css/modulos/spice/arduino.css": 23899,
-  "./css/modulos/spice/spice.css": 63175,
-  "./css/modulos/visao-geral.css": 9948,
-  "./js/tutorial-data.js": 53487,
-  "./js/header-help.js": 5486,
-  "./js/file-icons.js": 7415,
-  "./js/perf-monitor.js": 47000,
-  "./js/tour-copy.js": 3752,
-  "./js/tutorial-engine.js": 65062,
-  "./js/tutorial-timeline.js": 91474,
-  "./js/tutorial-colors.js": 12879,
-  "./js/tutorial-library.js": 11379,
-  "./js/app.js": 231093,
-  "./js/study-modules.js": 243855,
-  "./js/typing-rise.js": 41142,
-  "./js/radial-sectors.js": 27961,
-  "./js/model3d/collab3d.js": 19814,
-  "./js/storage-manager.js": 46900,
+  "./css/acabamento/configuracoes.css": 4933,
+  "./css/base/base.css": 2831,
+  "./css/base/shell.css": 15759,
+  "./css/componentes/arquivos.css": 21568,
+  "./css/componentes/efeitos-texto.css": 4763,
+  "./css/componentes/menu-circular.css": 28187,
+  "./css/componentes/pd-select.css": 4531,
+  "./css/componentes/relevo.css": 13093,
+  "./css/componentes/seletor-de-cor.css": 3999,
+  "./css/componentes/tela-cheia.css": 1791,
+  "./css/componentes/vidro.css": 16653,
+  "./css/modulos/armazenamento.css": 12569,
+  "./css/modulos/cpp-studio.css": 3852,
+  "./css/modulos/desempenho.css": 8562,
+  "./css/modulos/graficos.css": 35154,
+  "./css/modulos/latex.css": 38235,
+  "./css/modulos/lousa/animacoes.css": 22977,
+  "./css/modulos/lousa/blocos-cpp.css": 4069,
+  "./css/modulos/lousa/fundos.css": 9031,
+  "./css/modulos/lousa/lousa.css": 33378,
+  "./css/modulos/markdown.css": 23921,
+  "./css/modulos/model3d.css": 70625,
+  "./css/modulos/musica.css": 14203,
+  "./css/modulos/pdf.css": 11711,
+  "./css/modulos/quadro.css": 57819,
+  "./css/modulos/spice/arduino.css": 24041,
+  "./css/modulos/spice/spice.css": 64096,
+  "./css/modulos/visao-geral.css": 10084,
+  "./js/base/backup.js": 9588,
+  "./js/base/cabecalho.js": 25956,
+  "./js/base/configuracoes.js": 18100,
+  "./js/base/dados.js": 9328,
+  "./js/base/estado.js": 3070,
+  "./js/base/importacao.js": 16894,
+  "./js/base/inicio.js": 3865,
+  "./js/base/modulos.js": 9641,
+  "./js/base/navegacao.js": 31210,
+  "./js/base/plataforma.js": 5619,
+  "./js/base/projeto.js": 8753,
+  "./js/base/texto.js": 12161,
+  "./js/componentes/cronometro.js": 10178,
+  "./js/componentes/file-icons.js": 7780,
+  "./js/componentes/header-help.js": 5487,
+  "./js/componentes/imagens.js": 2509,
+  "./js/componentes/janelas.js": 7997,
+  "./js/componentes/pd-select.js": 9468,
+  "./js/componentes/popover-arrastavel.js": 3005,
+  "./js/componentes/radial-editor.js": 69097,
+  "./js/componentes/radial-sectors.js": 28487,
+  "./js/componentes/seletor-de-cor.js": 10317,
+  "./js/componentes/typing-rise.js": 41142,
   "./icons/icon-180.png": 3902,
   "./icons/icon-192.png": 4944,
   "./icons/icon-512-maskable.png": 13088,
@@ -717,6 +1593,33 @@
   "./vendor/fonts/font-8.woff2": 1640,
   "./vendor/fonts/font-9.woff2": 11624,
   "./vendor/fonts/fonts.css": 12036,
+  "./js/modulos/estudo/atalhos.js": 3301,
+  "./js/modulos/estudo/cofre.js": 39622,
+  "./js/modulos/estudo/criticas.js": 4061,
+  "./js/modulos/estudo/estudo-ativo.js": 25562,
+  "./js/modulos/estudo/estudo.js": 1119,
+  "./js/modulos/estudo/glossario.js": 37928,
+  "./js/modulos/estudo/secoes.js": 80719,
+  "./js/modulos/estudo/visao-geral.js": 51905,
+  "./js/modulos/lousa/projeto.js": 9855,
+  "./js/modulos/quadro/projeto.js": 2119,
+  "./js/modulos/pdf/projeto.js": 1419,
+  "./js/modulos/pdf/divisao.js": 11926,
+  "./js/modulos/cpp-studio/projeto.js": 1524,
+  "./js/modulos/markdown/projeto.js": 3380,
+  "./js/modulos/latex/projeto.js": 3031,
+  "./js/modulos/spice/projeto.js": 2058,
+  "./js/modulos/model3d/projeto.js": 3461,
+  "./js/modulos/model3d/collab3d.js": 20265,
+  "./js/modulos/graficos/projeto.js": 2412,
+  "./js/modulos/armazenamento/storage-manager.js": 46990,
+  "./js/modulos/desempenho/perf-monitor.js": 47636,
+  "./js/modulos/tutoriais/tour-copy.js": 3752,
+  "./js/modulos/tutoriais/tutorial-colors.js": 12879,
+  "./js/modulos/tutoriais/tutorial-data.js": 53487,
+  "./js/modulos/tutoriais/tutorial-engine.js": 65062,
+  "./js/modulos/tutoriais/tutorial-library.js": 11520,
+  "./js/modulos/tutoriais/tutorial-timeline.js": 93334,
   "./vendor/katex/katex.min.css": 23336,
   "./vendor/katex/katex.min.js": 275414,
   "./vendor/katex/fonts/KaTeX_AMS-Regular.woff2": 28076,
@@ -743,15 +1646,6 @@
   "./vendor/dompurify/purify.min.js": 21534,
   "./vendor/mermaid/mermaid.min.js": 3337746,
   "./vendor/html2canvas/html2canvas.min.js": 198708,
-  "./js/model3d-studio.js": 93660,
-  "./js/model3d/sketch-tools.js": 6422,
-  "./js/model3d/sketch.js": 196394,
-  "./js/model3d/dimensions.js": 75365,
-  "./js/model3d/sketch-text.js": 8869,
-  "./js/model3d/sketch-edit.js": 15098,
-  "./js/model3d/constraints.js": 23035,
-  "./js/model3d/spline.js": 4945,
-  "./js/model3d/marquee.js": 2965,
   "./vendor/planegcs/index.js": 1599,
   "./vendor/planegcs/sketch/emsc_vectors.js": 599,
   "./vendor/planegcs/sketch/gcs_wrapper.js": 30194,
@@ -765,112 +1659,122 @@
   "./vendor/planegcs/planegcs_dist/id.js": 42,
   "./vendor/planegcs/planegcs_dist/planegcs.js": 26181,
   "./vendor/planegcs/planegcs_dist/planegcs.wasm": 484003,
-  "./js/music-player.js": 66596,
-  "./js/music-files.js": 27129,
-  "./js/library-explorer.js": 22745,
-  "./js/gdrive-sync.js": 42870,
-  "./js/folder-sync.js": 20801,
-  "./js/disk-folders.js": 32279,
-  "./js/board-editor.js": 261304,
-  "./js/board-editor/board-anim-core.js": 37372,
-  "./js/board-editor/board-anim-export.js": 38244,
-  "./js/board-editor/board-anim-presets.js": 10246,
-  "./js/board-editor/board-anim-render.js": 27315,
-  "./js/board-editor/board-anim-stage.js": 26191,
-  "./js/board-editor/board-anim-timeline.js": 58332,
-  "./js/board-editor/board-anim-ui.js": 21175,
-  "./js/board-editor/board-arrows.js": 60323,
-  "./js/board-editor/board-cad-sketch.js": 40384,
-  "./js/board-editor/board-cad.js": 35137,
-  "./js/board-editor/board-chalk.js": 18204,
-  "./js/board-editor/board-clipboard.js": 19766,
-  "./js/board-editor/board-colors.js": 21556,
-  "./js/board-editor/board-cpp-adapter.js": 33100,
-  "./js/board-editor/board-cpp-defs.js": 47107,
-  "./js/board-editor/board-cpp-eval.js": 106016,
-  "./js/board-editor/board-cpp-loop-blocks.js": 31816,
-  "./js/board-editor/board-cpp-map.js": 34454,
-  "./js/board-editor/board-cpp-math.js": 16479,
-  "./js/board-editor/board-cpp-menus.js": 132490,
-  "./js/board-editor/board-cpp-render.js": 191300,
-  "./js/board-editor/board-cpp-runner.js": 42350,
-  "./js/board-editor/board-cpp-set.js": 26576,
-  "./js/board-editor/board-cpp-ternary.js": 13697,
-  "./js/board-editor/board-cpp-vector.js": 44318,
-  "./js/board-editor/board-custom-shapes.js": 84378,
-  "./js/board-editor/board-elements.js": 6807,
-  "./js/board-editor/board-files.js": 24649,
-  "./js/board-editor/board-frames.js": 14536,
-  "./js/board-editor/board-help.js": 19891,
-  "./js/board-editor/board-model3d.js": 10391,
-  "./js/board-editor/board-pens.js": 9011,
-  "./js/board-editor/board-radial-editor.js": 71513,
-  "./js/board-editor/board-radial-menu.js": 78362,
-  "./js/board-editor/board-resize-guides.js": 8626,
-  "./js/board-editor/board-rotate.js": 17523,
-  "./js/board-editor/board-sounds.js": 5502,
-  "./js/board-editor/board-text-styles.js": 16337,
-  "./js/collab.js": 17846,
-  "./js/kanban-board.js": 148164,
-  "./js/pdf-viewer.js": 169450,
+  "./js/modulos/model3d/model3d-studio.js": 92629,
+  "./js/modulos/model3d/motor/spline.js": 4945,
+  "./js/modulos/model3d/esboco/sketch-tools.js": 6422,
+  "./js/modulos/model3d/esboco/sketch.js": 196394,
+  "./js/modulos/model3d/esboco/dimensions.js": 76791,
+  "./js/modulos/model3d/esboco/sketch-text.js": 8869,
+  "./js/modulos/model3d/esboco/sketch-edit.js": 15098,
+  "./js/modulos/model3d/esboco/constraints.js": 23047,
+  "./js/modulos/model3d/esboco/marquee.js": 2965,
+  "./js/componentes/arquivos/disk-folders.js": 27759,
+  "./js/componentes/arquivos/folder-sync.js": 21165,
+  "./js/componentes/arquivos/gdrive-sync.js": 42893,
+  "./js/componentes/arquivos/library-explorer.js": 23192,
+  "./js/modulos/musica/music-files.js": 28649,
+  "./js/modulos/musica/music-player.js": 66611,
+  "./js/modulos/lousa/board-editor.js": 265659,
+  "./js/modulos/lousa/animacoes/board-anim-core.js": 38368,
+  "./js/modulos/lousa/animacoes/board-anim-export.js": 39106,
+  "./js/modulos/lousa/animacoes/board-anim-presets.js": 10391,
+  "./js/modulos/lousa/animacoes/board-anim-render.js": 27979,
+  "./js/modulos/lousa/animacoes/board-anim-stage.js": 26746,
+  "./js/modulos/lousa/animacoes/board-anim-timeline.js": 59485,
+  "./js/modulos/lousa/animacoes/board-anim-ui.js": 21513,
+  "./js/modulos/lousa/aparencia/board-chalk.js": 18204,
+  "./js/modulos/lousa/aparencia/board-colors.js": 20995,
+  "./js/modulos/lousa/aparencia/board-pens.js": 9011,
+  "./js/modulos/lousa/aparencia/board-sounds.js": 5502,
+  "./js/modulos/lousa/aparencia/board-text-styles.js": 16339,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-adapter.js": 33100,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-defs.js": 47107,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-eval.js": 106016,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-loop-blocks.js": 31816,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-map.js": 34454,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-math.js": 16479,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-menus.js": 132490,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-render.js": 191300,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-runner.js": 42350,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-set.js": 26576,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-ternary.js": 13697,
+  "./js/modulos/lousa/blocos-cpp/board-cpp-vector.js": 44318,
+  "./js/modulos/lousa/board-files.js": 25885,
+  "./js/modulos/lousa/board-help.js": 19903,
+  "./js/modulos/lousa/board-settings.js": 3205,
+  "./js/modulos/lousa/collab.js": 18409,
+  "./js/modulos/lousa/desenho-tecnico/board-cad-sketch.js": 40470,
+  "./js/modulos/lousa/desenho-tecnico/board-cad.js": 35157,
+  "./js/modulos/lousa/edicao/board-arrows.js": 60335,
+  "./js/modulos/lousa/edicao/board-clipboard.js": 20298,
+  "./js/modulos/lousa/edicao/board-custom-shapes.js": 84378,
+  "./js/modulos/lousa/edicao/board-elements.js": 6807,
+  "./js/modulos/lousa/edicao/board-frames.js": 14798,
+  "./js/modulos/lousa/edicao/board-model3d.js": 10397,
+  "./js/modulos/lousa/edicao/board-resize-guides.js": 8626,
+  "./js/modulos/lousa/edicao/board-rotate.js": 17901,
+  "./js/modulos/lousa/menu-circular/board-radial-editor.js": 2240,
+  "./js/modulos/lousa/menu-circular/board-radial-menu.js": 79844,
+  "./js/modulos/quadro/kanban-board.js": 142235,
+  "./js/modulos/pdf/pdf-viewer.js": 169454,
   "./vendor/pdfjs/pdf.min.js": 320025,
   "./vendor/pdfjs/pdf.worker.min.js": 1087233,
-  "./js/cpp-studio.js": 66918,
-  "./js/markdown-studio.js": 106483,
-  "./js/latex-studio.js": 170269,
-  "./js/spice-studio.js": 98179,
-  "./js/spice/spice-design-editor.js": 46521,
-  "./js/spice/spice-digital-models.js": 36853,
-  "./js/spice/spice-digital-templates.js": 13918,
-  "./js/spice/spice-engine-adapter.js": 14216,
-  "./js/spice/spice-engine-bridge.js": 10024,
-  "./js/spice/spice-engine-ideal.js": 13891,
-  "./js/spice/spice-engine-wasm.js": 7951,
-  "./js/spice/spice-examples-explorer.js": 23718,
-  "./js/spice/spice-json-io.js": 8220,
-  "./js/spice/spice-live-core.js": 11386,
-  "./js/spice/spice-live.js": 10488,
-  "./js/spice/spice-model-code-editor.js": 17907,
-  "./js/spice/spice-model-formats.js": 43592,
-  "./js/spice/spice-model-import.js": 13522,
-  "./js/spice/spice-models-explorer.js": 69136,
-  "./js/spice/spice-models.js": 7628,
-  "./js/spice/spice-netlist-editor.js": 12279,
-  "./js/spice/spice-netlist-gen.js": 34269,
-  "./js/spice/spice-probe.js": 14836,
-  "./js/spice/spice-radial.js": 12668,
-  "./js/spice/spice-raw-parser.js": 11169,
-  "./js/spice/spice-report.js": 4406,
-  "./js/spice/spice-schematic.js": 127898,
-  "./js/spice/spice-symbols.js": 40665,
-  "./js/spice/spice-templates.js": 13537,
-  "./js/spice/spice-utils.js": 21688,
-  "./js/spice/spice-waveforms.js": 61623,
-  "./js/spice/spice-worker.js": 9597,
-  "./js/spice/arduino/arduino-breaks.js": 10743,
-  "./js/spice/arduino/arduino-code.js": 29823,
-  "./js/spice/arduino/arduino-core.js": 30058,
-  "./js/spice/arduino/arduino-dwarf.js": 27701,
-  "./js/spice/arduino/arduino-elf.js": 6269,
-  "./js/spice/arduino/arduino-examples.js": 10802,
-  "./js/spice/arduino/arduino-memory.js": 43668,
-  "./js/spice/arduino/arduino-programs.js": 254986,
-  "./js/spice/arduino/arduino-registers.js": 15038,
-  "./js/spice/arduino/arduino-sync.js": 34419,
-  "./js/spice/arduino/atmega328p-map.js": 35914,
-  "./js/spice/arduino/avr-chips.js": 1908,
-  "./js/spice/arduino/avr-disasm.js": 7005,
-  "./js/spice/arduino/dht11.js": 3473,
-  "./js/spice/arduino/hc-sr04.js": 3084,
-  "./js/spice/arduino/i2c-bus.js": 4129,
-  "./js/spice/arduino/keypad4x4.js": 3799,
-  "./js/spice/arduino/lcd-i2c.js": 1308,
-  "./js/spice/arduino/lcd-view.js": 6441,
-  "./js/spice/arduino/lcd1602.js": 4256,
-  "./js/spice/arduino/oled-view.js": 1786,
-  "./js/spice/arduino/servo-view.js": 2108,
-  "./js/spice/arduino/servo.js": 2124,
-  "./js/spice/arduino/ssd1306.js": 5485,
+  "./js/modulos/cpp-studio/cpp-studio.js": 67092,
+  "./js/modulos/markdown/markdown-studio.js": 109432,
+  "./js/modulos/latex/latex-studio.js": 175251,
+  "./js/modulos/spice/spice-utils.js": 22226,
+  "./js/modulos/spice/arduino/arduino-breaks.js": 10914,
+  "./js/modulos/spice/arduino/arduino-code.js": 30248,
+  "./js/modulos/spice/arduino/arduino-core.js": 30524,
+  "./js/modulos/spice/arduino/arduino-dwarf.js": 28075,
+  "./js/modulos/spice/arduino/arduino-elf.js": 6361,
+  "./js/modulos/spice/arduino/arduino-examples.js": 10922,
+  "./js/modulos/spice/arduino/arduino-memory.js": 44211,
+  "./js/modulos/spice/arduino/arduino-programs.js": 255007,
+  "./js/modulos/spice/arduino/arduino-registers.js": 15267,
+  "./js/modulos/spice/arduino/arduino-sync.js": 34993,
+  "./js/modulos/spice/arduino/atmega328p-map.js": 36228,
+  "./js/modulos/spice/arduino/avr-chips.js": 1937,
+  "./js/modulos/spice/arduino/avr-disasm.js": 7090,
+  "./js/modulos/spice/arduino/pecas/dht11.js": 3549,
+  "./js/modulos/spice/arduino/pecas/hc-sr04.js": 3143,
+  "./js/modulos/spice/arduino/pecas/i2c-bus.js": 4205,
+  "./js/modulos/spice/arduino/pecas/keypad4x4.js": 3869,
+  "./js/modulos/spice/arduino/pecas/lcd-i2c.js": 1333,
+  "./js/modulos/spice/arduino/pecas/lcd-view.js": 6521,
+  "./js/modulos/spice/arduino/pecas/lcd1602.js": 4349,
+  "./js/modulos/spice/arduino/pecas/oled-view.js": 1818,
+  "./js/modulos/spice/arduino/pecas/servo-view.js": 2141,
+  "./js/modulos/spice/arduino/pecas/servo.js": 2172,
+  "./js/modulos/spice/arduino/pecas/ssd1306.js": 5576,
+  "./js/modulos/spice/esquematico/spice-design-editor.js": 47555,
+  "./js/modulos/spice/esquematico/spice-probe.js": 15085,
+  "./js/modulos/spice/esquematico/spice-radial.js": 12375,
+  "./js/modulos/spice/esquematico/spice-schematic.js": 130714,
+  "./js/modulos/spice/esquematico/spice-symbols.js": 41376,
+  "./js/modulos/spice/exemplos/spice-digital-templates.js": 14217,
+  "./js/modulos/spice/exemplos/spice-examples-explorer.js": 24390,
+  "./js/modulos/spice/exemplos/spice-templates.js": 13848,
+  "./js/modulos/spice/modelos/spice-digital-models.js": 37321,
+  "./js/modulos/spice/modelos/spice-model-code-editor.js": 18160,
+  "./js/modulos/spice/modelos/spice-model-formats.js": 44142,
+  "./js/modulos/spice/modelos/spice-model-import.js": 13605,
+  "./js/modulos/spice/modelos/spice-models-explorer.js": 70931,
+  "./js/modulos/spice/modelos/spice-models.js": 7628,
+  "./js/modulos/spice/motor/spice-engine-adapter.js": 14533,
+  "./js/modulos/spice/motor/spice-engine-bridge.js": 10252,
+  "./js/modulos/spice/motor/spice-engine-ideal.js": 13891,
+  "./js/modulos/spice/motor/spice-engine-wasm.js": 8176,
+  "./js/modulos/spice/motor/spice-live-core.js": 11596,
+  "./js/modulos/spice/motor/spice-live.js": 10712,
+  "./js/modulos/spice/motor/spice-raw-parser.js": 11169,
+  "./js/modulos/spice/motor/spice-worker.js": 9826,
+  "./js/modulos/spice/netlist/spice-netlist-editor.js": 12124,
+  "./js/modulos/spice/netlist/spice-netlist-gen.js": 34927,
+  "./js/modulos/spice/resultados/spice-report.js": 4514,
+  "./js/modulos/spice/resultados/spice-waveforms.js": 62880,
+  "./js/modulos/spice/spice-json-io.js": 8411,
+  "./js/modulos/spice/spice-studio.js": 100893,
   "./vendor/avr8js/index.js": 1054,
   "./vendor/avr8js/types.js": 88,
   "./vendor/avr8js/peripherals/adc.js": 7836,
@@ -887,96 +1791,96 @@
   "./vendor/avr8js/cpu/interrupt.js": 493,
   "./vendor/ngspice-wasm/ngspice-engine.mjs": 3995808,
   "./vendor/ngspice-wasm/ngspice.wasm": 6131813,
-  "./js/model3d/analysis-worker.js": 893,
-  "./js/model3d/animation-core.js": 22372,
-  "./js/model3d/animation-curves.js": 12470,
-  "./js/model3d/animation-extras.js": 11047,
-  "./js/model3d/animation-glb.js": 26633,
-  "./js/model3d/animation-shapes.js": 13327,
-  "./js/model3d/animation-timeline.js": 39575,
-  "./js/model3d/animation-tools.js": 13587,
-  "./js/model3d/animation-video.js": 9442,
-  "./js/model3d/animation.js": 32179,
-  "./js/model3d/appearance.js": 33615,
-  "./js/model3d/arrow.js": 4510,
-  "./js/model3d/assembly.js": 42308,
-  "./js/model3d/boxselect.js": 2155,
-  "./js/model3d/clipboard.js": 3471,
-  "./js/model3d/configs.js": 9446,
-  "./js/model3d/construct.js": 15030,
-  "./js/model3d/contact.js": 6553,
-  "./js/model3d/drawing-sheet.js": 43746,
-  "./js/model3d/drawing.js": 42703,
-  "./js/model3d/dynamics.js": 9697,
-  "./js/model3d/electronics.js": 19780,
-  "./js/model3d/exporters.js": 4407,
-  "./js/model3d/extrude.js": 12697,
-  "./js/model3d/fem-mesh.js": 18550,
-  "./js/model3d/fem-shape.js": 14415,
-  "./js/model3d/fem.js": 43688,
-  "./js/model3d/files-window.js": 19802,
-  "./js/model3d/formcage.js": 10652,
-  "./js/model3d/forms.js": 17408,
-  "./js/model3d/history.js": 38621,
-  "./js/model3d/hover.js": 21218,
-  "./js/model3d/images.js": 11407,
-  "./js/model3d/inertia.js": 3366,
-  "./js/model3d/inspect.js": 25779,
-  "./js/model3d/joints-solve.js": 21217,
-  "./js/model3d/joints.js": 24216,
-  "./js/model3d/kernel-form.js": 3350,
-  "./js/model3d/kernel-inspect.js": 2754,
-  "./js/model3d/kernel-mesh.js": 28674,
-  "./js/model3d/kernel-modify.js": 18966,
-  "./js/model3d/kernel-scale.js": 7686,
-  "./js/model3d/kernel-standard.js": 6137,
-  "./js/model3d/kernel-surface.js": 15885,
-  "./js/model3d/kernel-worker.js": 77898,
-  "./js/model3d/looks.js": 28622,
-  "./js/model3d/materials.js": 11257,
-  "./js/model3d/measures.js": 2506,
-  "./js/model3d/mesh-analysis.js": 11824,
-  "./js/model3d/mesh-core.js": 42166,
-  "./js/model3d/mesh-edit.js": 29525,
-  "./js/model3d/mesh-ops.js": 12463,
-  "./js/model3d/mesh-recognize.js": 27792,
-  "./js/model3d/meshcache.js": 2947,
-  "./js/model3d/modify.js": 21209,
-  "./js/model3d/parametric.js": 16667,
-  "./js/model3d/parts.js": 29501,
-  "./js/model3d/radial-config.js": 19267,
-  "./js/model3d/record.js": 7861,
-  "./js/model3d/references.js": 11467,
-  "./js/model3d/refimages.js": 11416,
-  "./js/model3d/refine.js": 52881,
-  "./js/model3d/render.js": 13065,
-  "./js/model3d/revolve.js": 18136,
-  "./js/model3d/ruler.js": 10168,
-  "./js/model3d/sim-worker.js": 7364,
-  "./js/model3d/simulate.js": 47485,
-  "./js/model3d/sketch-import.js": 23520,
-  "./js/model3d/solids.js": 24512,
-  "./js/model3d/standard-data.js": 5242,
-  "./js/model3d/steppreview.js": 18014,
-  "./js/model3d/subd.js": 25297,
-  "./js/model3d/surface.js": 17792,
-  "./js/model3d/tablebuttons.js": 10886,
-  "./js/model3d/textures.js": 16027,
-  "./js/model3d/tools.js": 35422,
-  "./js/model3d/viewcube.js": 5168,
-  "./js/model3d/viewport.js": 71194,
-  "./js/spice/3d-models/displays-and-hmi.js": 56437,
-  "./js/spice/3d-models/enclosure-hardware.js": 59897,
-  "./js/spice/3d-models/ics-and-boards.js": 177017,
-  "./js/spice/3d-models/index.js": 55656,
-  "./js/spice/3d-models/materials.js": 5849,
-  "./js/spice/3d-models/mcus-and-comms.js": 57273,
-  "./js/spice/3d-models/passives.js": 110467,
-  "./js/spice/3d-models/power-and-panel.js": 102109,
-  "./js/spice/3d-models/robotics-and-drivers.js": 46399,
-  "./js/spice/3d-models/semiconductors.js": 54798,
-  "./js/spice/3d-models/sensors-specialized.js": 35744,
-  "./js/spice/3d-models/textures.js": 75986,
+  "./js/modulos/model3d/files-window.js": 20859,
+  "./js/modulos/model3d/analise/analysis-worker.js": 893,
+  "./js/modulos/model3d/analise/dynamics.js": 9707,
+  "./js/modulos/model3d/analise/fem-mesh.js": 18564,
+  "./js/modulos/model3d/analise/fem-shape.js": 14429,
+  "./js/modulos/model3d/analise/fem.js": 43688,
+  "./js/modulos/model3d/analise/inertia.js": 3366,
+  "./js/modulos/model3d/analise/inspect.js": 25802,
+  "./js/modulos/model3d/analise/mesh-analysis.js": 11838,
+  "./js/modulos/model3d/analise/sim-worker.js": 7364,
+  "./js/modulos/model3d/analise/simulate.js": 47922,
+  "./js/modulos/model3d/animacao/animation-core.js": 22718,
+  "./js/modulos/model3d/animacao/animation-curves.js": 12626,
+  "./js/modulos/model3d/animacao/animation-extras.js": 11213,
+  "./js/modulos/model3d/animacao/animation-glb.js": 26992,
+  "./js/modulos/model3d/animacao/animation-shapes.js": 13562,
+  "./js/modulos/model3d/animacao/animation-timeline.js": 39965,
+  "./js/modulos/model3d/animacao/animation-tools.js": 13778,
+  "./js/modulos/model3d/animacao/animation-video.js": 9560,
+  "./js/modulos/model3d/animacao/animation.js": 32739,
+  "./js/modulos/model3d/animacao/record.js": 8009,
+  "./js/modulos/model3d/cena/appearance.js": 34013,
+  "./js/modulos/model3d/cena/arrow.js": 4516,
+  "./js/modulos/model3d/cena/boxselect.js": 2169,
+  "./js/modulos/model3d/cena/formcage.js": 10658,
+  "./js/modulos/model3d/cena/hover.js": 21224,
+  "./js/modulos/model3d/cena/images.js": 10426,
+  "./js/modulos/model3d/cena/looks.js": 29068,
+  "./js/modulos/model3d/cena/materials.js": 10911,
+  "./js/modulos/model3d/cena/measures.js": 2512,
+  "./js/modulos/model3d/cena/refimages.js": 11422,
+  "./js/modulos/model3d/cena/render.js": 13299,
+  "./js/modulos/model3d/cena/ruler.js": 10174,
+  "./js/modulos/model3d/cena/tablebuttons.js": 10892,
+  "./js/modulos/model3d/cena/textures.js": 16033,
+  "./js/modulos/model3d/cena/viewcube.js": 5174,
+  "./js/modulos/model3d/cena/viewport.js": 72702,
+  "./js/modulos/model3d/clipboard.js": 3471,
+  "./js/modulos/model3d/configs.js": 9446,
+  "./js/modulos/model3d/desenho/drawing-sheet.js": 43660,
+  "./js/modulos/model3d/desenho/drawing.js": 42703,
+  "./js/modulos/model3d/esboco/sketch-import.js": 23520,
+  "./js/modulos/model3d/historico/history.js": 39360,
+  "./js/modulos/model3d/historico/parametric.js": 16667,
+  "./js/modulos/model3d/historico/steppreview.js": 18020,
+  "./js/modulos/model3d/montagem/assembly.js": 42308,
+  "./js/modulos/model3d/montagem/contact.js": 6681,
+  "./js/modulos/model3d/montagem/joints-solve.js": 21581,
+  "./js/modulos/model3d/montagem/joints.js": 24645,
+  "./js/modulos/model3d/motor/exporters.js": 4407,
+  "./js/modulos/model3d/motor/kernel-form.js": 3356,
+  "./js/modulos/model3d/motor/kernel-inspect.js": 2754,
+  "./js/modulos/model3d/motor/kernel-mesh.js": 28680,
+  "./js/modulos/model3d/motor/kernel-modify.js": 18972,
+  "./js/modulos/model3d/motor/kernel-scale.js": 7692,
+  "./js/modulos/model3d/motor/kernel-standard.js": 6143,
+  "./js/modulos/model3d/motor/kernel-surface.js": 15891,
+  "./js/modulos/model3d/motor/kernel-worker.js": 79389,
+  "./js/modulos/model3d/motor/mesh-core.js": 42166,
+  "./js/modulos/model3d/motor/mesh-edit.js": 29525,
+  "./js/modulos/model3d/motor/mesh-recognize.js": 27792,
+  "./js/modulos/model3d/motor/meshcache.js": 3042,
+  "./js/modulos/model3d/motor/standard-data.js": 5242,
+  "./js/modulos/model3d/motor/subd.js": 25297,
+  "./js/modulos/model3d/parts.js": 30054,
+  "./js/modulos/model3d/pecas/construct.js": 15030,
+  "./js/modulos/model3d/pecas/electronics.js": 20359,
+  "./js/modulos/model3d/pecas/extrude.js": 12697,
+  "./js/modulos/model3d/pecas/forms.js": 17408,
+  "./js/modulos/model3d/pecas/mesh-ops.js": 12463,
+  "./js/modulos/model3d/pecas/modify.js": 21209,
+  "./js/modulos/model3d/pecas/references.js": 11467,
+  "./js/modulos/model3d/pecas/refine.js": 53818,
+  "./js/modulos/model3d/pecas/revolve.js": 18136,
+  "./js/modulos/model3d/pecas/solids.js": 24512,
+  "./js/modulos/model3d/pecas/surface.js": 17792,
+  "./js/modulos/model3d/pecas/tools.js": 36101,
+  "./js/modulos/model3d/radial-config.js": 19577,
+  "./js/componentes/eletronica-3d/displays-and-hmi.js": 56437,
+  "./js/componentes/eletronica-3d/enclosure-hardware.js": 59897,
+  "./js/componentes/eletronica-3d/ics-and-boards.js": 177017,
+  "./js/componentes/eletronica-3d/index.js": 55656,
+  "./js/componentes/eletronica-3d/materials.js": 5849,
+  "./js/componentes/eletronica-3d/mcus-and-comms.js": 57273,
+  "./js/componentes/eletronica-3d/passives.js": 110467,
+  "./js/componentes/eletronica-3d/power-and-panel.js": 102109,
+  "./js/componentes/eletronica-3d/robotics-and-drivers.js": 46399,
+  "./js/componentes/eletronica-3d/semiconductors.js": 54798,
+  "./js/componentes/eletronica-3d/sensors-specialized.js": 35744,
+  "./js/componentes/eletronica-3d/textures.js": 75986,
   "./vendor/three/OrbitControls.js": 43009,
   "./vendor/three/TransformControls.js": 53899,
   "./vendor/three/three.core.js": 1562677,
@@ -985,7 +1889,7 @@
   "./vendor/replicad/replicad.js": 732414,
   "./vendor/replicad/replicad_single.js": 60601,
   "./vendor/replicad/replicad_single.wasm": 22942327,
-  "./js/graficos-studio.js": 195473
+  "./js/modulos/graficos/graficos-studio.js": 195735
  }
 };
 })(typeof self !== "undefined" ? self : this);

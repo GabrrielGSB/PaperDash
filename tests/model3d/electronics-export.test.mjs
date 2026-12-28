@@ -8,9 +8,9 @@ import * as THREE from "../../vendor/three/three.module.js";
 const pen = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : /^create|^getImageData/.test(String(k)) ? () => ({ addColorStop() {}, data: [] }) : () => {}), set: () => true });
 globalThis.document = { createElement: () => ({ getContext: () => pen, style: {} }) };
 globalThis.window = { Model3DStudio: {} };
-const { buildElectronicVisual, extractElectronicTriangles } = await import("../../js/model3d/electronics.js");
-const { SPICE_3D_CATALOG } = await import("../../js/spice/3d-models/index.js");
-const { to3MF, toOBJ } = await import("../../js/model3d/exporters.js");
+const { buildElectronicVisual, extractElectronicTriangles } = await import("../../js/modulos/model3d/pecas/electronics.js");
+const { SPICE_3D_CATALOG } = await import("../../js/componentes/eletronica-3d/index.js");
+const { to3MF, toOBJ } = await import("../../js/modulos/model3d/motor/exporters.js");
 
 const boards = SPICE_3D_CATALOG.filter((e) => /protoboard/i.test(e.label));
 const feature = (catalogId, more = {}) => ({ name: "Placa", type: "electronic", position: [0, 0, 0], rotation: [0, 0, 0], ...more, params: { catalogId, ...more.params } });

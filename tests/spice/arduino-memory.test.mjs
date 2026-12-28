@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { board, hex, Uno, F } from "./arduino/board.mjs";
-const require = createRequire(import.meta.url), dir = "../../js/spice/arduino/";
+const require = createRequire(import.meta.url), dir = "../../js/modulos/spice/arduino/";
 const Elf = require(`${dir}arduino-elf.js`), Dis = require(`${dir}avr-disasm.js`), Mem = require(`${dir}arduino-memory.js`), Programs = require(`${dir}arduino-programs.js`);
 const elf = (n) => new Uint8Array(readFileSync(new URL(`arduino/exemplos/${n}.elf`, import.meta.url)));
 const base = join(process.env.PAPERDASH_ARDUINO_DIR || join(homedir(), ".paperdash-arduino"), "data/packages/arduino/tools/avr-gcc"), bin = existsSync(base) && join(base, readdirSync(base)[0], "bin");

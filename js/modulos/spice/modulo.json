@@ -1,0 +1,95 @@
+{
+  "id": "spice",
+  "tipo": "baixavel",
+  "global": "SpiceStudio",
+  "abas": [
+    {
+      "id": "spice",
+      "label": "SPICE Studio",
+      "short": "SPICE",
+      "ordem": 130,
+      "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 13.5h2l1.5-4 3 7 1.5-3h4\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>",
+      "boasVindas": {
+        "resumo": "Simule circuitos eletrônicos.",
+        "sobre": "Um laboratório de circuitos: desenhe o esquema, simule e veja o que acontece antes de montar de verdade.",
+        "destaques": [
+          ["Esquemático", "Posicione componentes e ligue os fios."],
+          ["Simulação", "Veja as formas de onda e o registro com as medidas."],
+          ["Netlist", "O circuito em texto, editável por quem prefere."],
+          ["Modelos", "Uma biblioteca de modelos e projetos prontos."],
+          ["Saída", "Envie para a Lousa ou exporte relatório e JSON."]
+        ]
+      }
+    }
+  ],
+  "scripts": [
+    "spice-utils.js",
+    "motor/spice-raw-parser.js",
+    "exemplos/spice-templates.js",
+    "motor/spice-engine-wasm.js",
+    "motor/spice-engine-ideal.js",
+    "modelos/spice-models.js",
+    "motor/spice-engine-bridge.js",
+    "motor/spice-engine-adapter.js",
+    "netlist/spice-netlist-editor.js",
+    "esquematico/spice-radial.js",
+    "resultados/spice-waveforms.js",
+    "resultados/spice-report.js",
+    "spice-json-io.js",
+    "esquematico/spice-symbols.js",
+    "esquematico/spice-schematic.js",
+    "netlist/spice-netlist-gen.js",
+    "esquematico/spice-probe.js",
+    "motor/spice-live.js",
+    "exemplos/spice-examples-explorer.js",
+    "modelos/spice-model-code-editor.js",
+    "modelos/spice-model-formats.js",
+    "modelos/spice-model-import.js",
+    "esquematico/spice-design-editor.js",
+    "modelos/spice-digital-models.js",
+    "exemplos/spice-digital-templates.js",
+    "modelos/spice-models-explorer.js",
+    "arduino/avr-chips.js",
+    "arduino/atmega328p-map.js",
+    "arduino/pecas/lcd-view.js",
+    "arduino/pecas/servo-view.js",
+    "arduino/pecas/oled-view.js",
+    "arduino/arduino-programs.js",
+    "arduino/arduino-examples.js",
+    "arduino/arduino-code.js",
+    "arduino/arduino-registers.js",
+    "arduino/arduino-breaks.js",
+    "arduino/arduino-elf.js",
+    "arduino/arduino-dwarf.js",
+    "arduino/avr-disasm.js",
+    "arduino/arduino-memory.js",
+    "spice-studio.js"
+  ],
+  "abertura": ["projeto.js"],
+  "tela": { "classe": "spice-studio-lock", "margem": "nenhuma" },
+  "arquivos": { "um": "circuito", "muitos": "simulações", "marca": "\"circuit_id\"\\s*:", "campos": [["components", "wires"], ["components", "netlist"]] },
+  "vendor": [
+    "vendor/avr8js/index.js",
+    "vendor/avr8js/types.js",
+    "vendor/avr8js/peripherals/*.js",
+    "vendor/avr8js/cpu/cpu.js",
+    "vendor/avr8js/cpu/instruction-table.js",
+    "vendor/avr8js/cpu/interrupt.js"
+  ],
+  "subitens": [
+    {
+      "id": "spice-wasm",
+      "rotulo": "Motor ngspice WASM",
+      "cache": "paperdash-spice-wasm-v1",
+      "cor": "#f59e0b",
+      "icone": "<rect x=\"7\" y=\"7\" width=\"10\" height=\"10\" rx=\"2\"/><path stroke-linecap=\"round\" d=\"M10 2v3M14 2v3M10 19v3M14 19v3M2 10h3M2 14h3M19 10h3M19 14h3\"/>",
+      "vendor": ["vendor/ngspice-wasm/ngspice-engine.mjs", "vendor/ngspice-wasm/ngspice.wasm"]
+    }
+  ],
+  "cor": "#fbbf24",
+  "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["circuits", "spice_models"] }], "localStorage": ["paperdash_spice_*", "paperdash-spice-*"] },
+  "apaga": "os circuitos e os modelos .model/.subckt",
+  "usa": {
+    "board": "desenho dos componentes com as ferramentas da Lousa e envio do circuito para ela"
+  }
+}

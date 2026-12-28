@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const Explorer = require("../../js/spice/spice-examples-explorer.js");
+const Explorer = require("../../js/modulos/spice/exemplos/spice-examples-explorer.js");
 
 function makeMemoryStorage() {
   const map = new Map();

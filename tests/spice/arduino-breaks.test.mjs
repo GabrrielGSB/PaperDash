@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { board, hex, Uno, F } from "./arduino/board.mjs";
-const require = createRequire(import.meta.url), dir = "../../js/spice/arduino/";
+const require = createRequire(import.meta.url), dir = "../../js/modulos/spice/arduino/";
 const B = require(`${dir}arduino-breaks.js`), { ard_botao, ard_pwm } = require(`${dir}arduino-programs.js`), Dis = require(`${dir}avr-disasm.js`), Mem = require(`${dir}arduino-memory.js`);
 const N = 0x11a; // a variável n de conta.ino, um int
 const n = { type: "value", label: "n", addr: N, size: 2, kind: "i" };

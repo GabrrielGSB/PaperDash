@@ -1,0 +1,42 @@
+{
+  "id": "graficos",
+  "tipo": "baixavel",
+  "global": "GraficosStudio",
+  "abas": [
+    {
+      "id": "graficos",
+      "label": "Gráficos",
+      "short": "Gráficos",
+      "ordem": 150,
+      "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 7v9.5h10.5\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 14.5c1.8 0 1.8-5 3.6-5s1.8 5 3.6 5 1.8-3.4 3.3-3.4\"/><circle stroke=\"none\" cx=\"14.2\" cy=\"14.5\" r=\"1.35\" fill=\"currentColor\" fill-opacity=\"0.45\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>",
+      "boasVindas": {
+        "resumo": "Crie e exporte gráficos personalizados a partir de equações e dados.",
+        "sobre": "Gera gráficos com qualidade de publicação a partir de equações e dados.",
+        "destaques": [
+          ["2D e 3D", "Curvas no plano ou superfícies no espaço."],
+          ["Pontos notáveis", "Raízes e extremos marcados automaticamente."],
+          ["Estilo", "Paletas, fontes, eixos, grade e legenda, inclusive estilos de periódico."],
+          ["Recorte", "Exporte só o quadrante que interessa."],
+          ["Exportação", "Ajuste e confira a prévia antes de salvar."]
+        ]
+      }
+    }
+  ],
+  "scripts": ["graficos-studio.js"],
+  "abertura": ["projeto.js"],
+  "arquivos": {
+    "um": "gráfico",
+    "muitos": "gráficos",
+    "titulo": "Gráficos",
+    "marca": "\"schema_version\"\\s*:\\s*\"paperdash_graph_v1\"",
+    "campos": [["exprs2d"], ["exprs3d"]]
+  },
+  "leve": true,
+  "cor": "#c084fc",
+  "dados": {
+    "idb": [{ "db": "PaperDashDB", "stores": ["graphs", "graph_presets", "graph_style_snapshots"] }],
+    "localStorage": ["paperdash-graficos-*"],
+    "porProjeto": ["paperdash-graficos-last"]
+  },
+  "apaga": "todos os gráficos salvos, os presets e os estilos de exportação"
+}

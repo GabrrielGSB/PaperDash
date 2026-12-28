@@ -3,12 +3,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { board, hex } from "./arduino/board.mjs";
-import { Lcd1602 } from "../../js/spice/arduino/lcd1602.js";
-const require = createRequire(import.meta.url), dir = "../../js/spice/";
-const S = globalThis.SpiceSymbols = require(`${dir}spice-symbols.js`);
+import { Lcd1602 } from "../../js/modulos/spice/arduino/pecas/lcd1602.js";
+const require = createRequire(import.meta.url), dir = "../../js/modulos/spice/";
+const S = globalThis.SpiceSymbols = require(`${dir}esquematico/spice-symbols.js`);
 globalThis.SpiceUtils = require(`${dir}spice-utils.js`);
-globalThis.SpiceModelsExplorer = require(`${dir}spice-models-explorer.js`);
-const Net = require(`${dir}spice-netlist-gen.js`), Templates = require(`${dir}spice-templates.js`), Probe = require(`${dir}spice-probe.js`), View = require(`${dir}arduino/lcd-view.js`);
+globalThis.SpiceModelsExplorer = require(`${dir}modelos/spice-models-explorer.js`);
+const Net = require(`${dir}netlist/spice-netlist-gen.js`), Templates = require(`${dir}exemplos/spice-templates.js`), Probe = require(`${dir}esquematico/spice-probe.js`), View = require(`${dir}arduino/pecas/lcd-view.js`);
 require(`${dir}arduino/arduino-examples.js`);
 
 const lines = (v) => [0, 16].map((k) => String.fromCharCode(...v.cells.slice(k, k + 16)));

@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { board, hex, Uno } from "./arduino/board.mjs";
-const require = createRequire(import.meta.url), dir = "../../js/spice/arduino/";
+const require = createRequire(import.meta.url), dir = "../../js/modulos/spice/arduino/";
 const D = require(`${dir}arduino-dwarf.js`), E = require(`${dir}arduino-elf.js`), B = require(`${dir}arduino-breaks.js`), Mem = require(`${dir}arduino-memory.js`), Programs = require(`${dir}arduino-programs.js`);
 const url = new URL("arduino/depura.elf", import.meta.url), elf = new Uint8Array(readFileSync(url)), src = D.read(elf), names = E.read(elf), code = readFileSync(new URL("arduino/depura.ino", import.meta.url), "utf8").split(/\r?\n/), T = src.types;
 const flash = Mem.hexBytes(hex("depura"), 0x8000), addr = (n) => names.vars.find((v) => v[0] === n)[1], typeOf = (n) => src.vars.find((v) => v[0] === addr(n))[1];

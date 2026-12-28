@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const P = require("../../js/spice/spice-raw-parser.js");
+const P = require("../../js/modulos/spice/motor/spice-raw-parser.js");
 
 const enc = new TextEncoder();
 const cat = (...parts) => {

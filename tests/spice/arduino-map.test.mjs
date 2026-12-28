@@ -5,8 +5,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { Uno } from "../../js/spice/arduino/arduino-core.js";
-const Map328 = createRequire(import.meta.url)("../../js/spice/arduino/atmega328p-map.js");
+import { Uno } from "../../js/modulos/spice/arduino/arduino-core.js";
+const Map328 = createRequire(import.meta.url)("../../js/modulos/spice/arduino/atmega328p-map.js");
 const hex = (n) => readFileSync(new URL(`arduino/${n}.hex`, import.meta.url), "utf8");
 
 test("endereços e nomes únicos, bits sem repetição e todos explicados", () => {

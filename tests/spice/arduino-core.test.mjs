@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Uno, parseHex, F } from "../../js/spice/arduino/arduino-core.js";
+import { Uno, parseHex, F } from "../../js/modulos/spice/arduino/arduino-core.js";
 import { CPU } from "../../vendor/avr8js/index.js";
 import { avrInstruction as original } from "../../vendor/avr8js/cpu/instruction.js";
 import { avrInstruction as table } from "../../vendor/avr8js/cpu/instruction-table.js";

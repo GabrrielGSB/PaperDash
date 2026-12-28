@@ -242,41 +242,24 @@ button.primary.arrow:disabled{opacity:.4;pointer-events:none}
   </div>
 </section>
 
+<script src="./js/module-manifest.js"></script>
 <script>
-const MODULES = [{"id": "overview", "label": "Visão Geral", "icon": "<path stroke=\"none\" d=\"M5 10.5L12 4.5l7 6V19a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 19v-8.5z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M12 4.5l7 6V19a1.5 1.5 0 01-1.5 1.5H12V4.5z\" fill=\"currentColor\" fill-opacity=\"0.14\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 12l2-2m0 0l7-7 7 7M5 10v9a1 1 0 001 1h3m10-10l2 2m-2-2v9a1 1 0 01-1 1h-3\"/><path d=\"M9.5 20v-4.5a1.5 1.5 0 011.5-1.5h2a1.5 1.5 0 011.5 1.5V20\" fill=\"currentColor\" fill-opacity=\"0.28\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"}, {"id": "sections", "label": "Trilha de Seções", "icon": "<rect stroke=\"none\" x=\"6\" y=\"4.5\" width=\"13\" height=\"16\" rx=\"2\" fill=\"currentColor\" fill-opacity=\"0.14\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2\"/><rect stroke=\"none\" x=\"9\" y=\"3\" width=\"6\" height=\"3.5\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.32\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8.5 14l2.2 2.2 4.8-4.8\"/>"}, {"id": "glossary", "label": "Glossário", "icon": "<path stroke=\"none\" d=\"M3 6.5C5.2 5.2 9 5 12 6.5v12.5c-3-1.4-6.8-1.2-9 0V6.5z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M21 6.5C18.8 5.2 15 5 12 6.5v12.5c3-1.4 6.8-1.2 9 0V6.5z\" fill=\"currentColor\" fill-opacity=\"0.32\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 6.3v12.7m0-12.7C10.8 5.5 9.2 5 7.5 5S4.2 5.5 3 6.3v12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.4 4.5 1.2m0-12.7c1.2-.8 2.8-1.2 4.5-1.2s3.3.5 4.5 1.3v12.7c-1.2-.8-2.8-1.3-4.5-1.3s-3.3.5-4.5 1.3\"/>"}, {"id": "vault", "label": "Cofre Técnico", "icon": "<rect stroke=\"none\" x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><rect stroke=\"none\" x=\"8\" y=\"6\" width=\"8\" height=\"3.5\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.34\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h.01M12 13h.01M15 13h.01M9 16.5h.01M12 16.5h.01M15 16.5h.01\"/>"}, {"id": "results", "label": "Críticas", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"13\" width=\"4\" height=\"7\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.22\"/><rect stroke=\"none\" x=\"10\" y=\"9\" width=\"4\" height=\"11\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.32\"/><rect stroke=\"none\" x=\"16.5\" y=\"5\" width=\"4\" height=\"15\" rx=\"1\" fill=\"currentColor\" fill-opacity=\"0.45\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3.5 20V14a1 1 0 011-1h2a1 1 0 011 1v6m2.5 0V10a1 1 0 011-1h2a1 1 0 011 1v10m2.5 0V6a1 1 0 011-1h2a1 1 0 011 1v14\"/>"}, {"id": "study", "label": "Estudo Ativo", "icon": "<circle stroke=\"none\" cx=\"12\" cy=\"11\" r=\"4.5\" fill=\"currentColor\" fill-opacity=\"0.24\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9.7 17h4.6M12 3v1m6.4 1.6l-.7.7M21 12h-1M4 12H3m3.3-5.7l-.7-.7m2.8 9.9a5 5 0 117.1 0l-.5.5a3.4 3.4 0 00-1 2.4V19a2 2 0 11-4 0v-.5c0-.9-.4-1.8-1-2.4l-.5-.5z\"/>"}, {"id": "board", "label": "Lousa", "icon": "<rect stroke=\"none\" x=\"4\" y=\"4\" width=\"7\" height=\"7\" rx=\"1.5\" fill=\"currentColor\" fill-opacity=\"0.26\"/><rect stroke=\"none\" x=\"14\" y=\"13\" width=\"6\" height=\"7\" rx=\"1.5\" fill=\"currentColor\" fill-opacity=\"0.4\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4 5a1 1 0 011-1h5a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 13a1 1 0 011-1h4a1 1 0 011 1v6a1 1 0 01-1 1h-4a1 1 0 01-1-1v-6zM11 7h4a2 2 0 012 2v3\"/>"}, {"id": "kanban", "label": "Quadro", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4\" width=\"4.5\" height=\"14\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.24\"/><rect stroke=\"none\" x=\"9.75\" y=\"4\" width=\"4.5\" height=\"9.5\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.34\"/><rect stroke=\"none\" x=\"16\" y=\"4\" width=\"4.5\" height=\"12\" rx=\"1.2\" fill=\"currentColor\" fill-opacity=\"0.44\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4.5 4h2.5a1 1 0 011 1v12a1 1 0 01-1 1H4.5a1 1 0 01-1-1V5a1 1 0 011-1zm6.25 0h2.5a1 1 0 011 1v7.5a1 1 0 01-1 1h-2.5a1 1 0 01-1-1V5a1 1 0 011-1zm6.25 0h2.5a1 1 0 011 1v10a1 1 0 01-1 1H17a1 1 0 01-1-1V5a1 1 0 011-1z\"/>"}, {"id": "pdf", "label": "Leitor de PDF", "icon": "<path stroke=\"none\" d=\"M5 4.5A1.5 1.5 0 016.5 3H13l5 5v11.5a1.5 1.5 0 01-1.5 1.5h-10A1.5 1.5 0 015 19.5v-15z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M13 3v4a1 1 0 001 1h4l-5-5z\" fill=\"currentColor\" fill-opacity=\"0.38\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 21h10a2 2 0 002-2V9.4a1 1 0 00-.3-.7l-5.4-5.4a1 1 0 00-.7-.3H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h6M9 17h4\"/>"}, {"id": "cpp", "label": "C/C++ Studio", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>"}, {"id": "markdown", "label": "Markdown Studio", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.5 15V9l3 3.5L12.5 9v6M17.5 9v6m0 0l-2-2m2 2l2-2\"/><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2.5\"/>"}, {"id": "latex", "label": "LaTeX Studio", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.5 9.5h4M8.5 9.5v5.5M12.5 11.5l3 3.5m0-3.5l-3 3.5\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>"}, {"id": "spice", "label": "SPICE Studio", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 13.5h2l1.5-4 3 7 1.5-3h4\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>"}, {"id": "model3d", "label": "3D Studio", "icon": "<path stroke=\"none\" d=\"M12 12l8-4.5v9L12 21V12z\" fill=\"currentColor\" fill-opacity=\"0.3\"/><path stroke=\"none\" d=\"M12 3l8 4.5-8 4.5-8-4.5L12 3z\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9l8-4.5M12 12L4 7.5M12 12v9\"/>"}, {"id": "graficos", "label": "Gráficos", "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 7v9.5h10.5\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 14.5c1.8 0 1.8-5 3.6-5s1.8 5 3.6 5 1.8-3.4 3.3-3.4\"/><circle stroke=\"none\" cx=\"14.2\" cy=\"14.5\" r=\"1.35\" fill=\"currentColor\" fill-opacity=\"0.45\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>"}];
-const CORE = ["overview","sections","glossary","vault","results","study","pdf"];
+// Nomes, ícones e textos vêm da ficha de cada módulo ("boasVindas", no modulo.json)
+const MODULES = PAPERDASH_MODULE_MANIFEST.tabs.filter((tab) => tab.welcome).map((tab) => ({ ...tab.welcome, id: tab.id, label: tab.welcome.name || tab.label, icon: tab.icon }));
 const chosen = new Set(); // tudo começa desmarcado
 const svg = (m) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">${m.icon}</svg>`;
-const extras = MODULES.filter((m) => !CORE.includes(m.id));
+const extras = MODULES.filter((m) => !m.main);
 const $ = (s) => document.querySelector(s);
 
 const toggle = (m, delay) => `<button class="tool" style="--d:${delay}ms" data-tool="${m.id}" aria-pressed="${chosen.has(m.id)}"><span class="mark"></span>${svg(m)}${m.label}</button>`;
-$("#core").innerHTML = MODULES.filter((m) => CORE.includes(m.id)).map((m, i) => toggle(m, i * 40)).join("");
+$("#core").innerHTML = MODULES.filter((m) => m.main).map((m, i) => toggle(m, i * 40)).join("");
 $("#extra").innerHTML = extras.map((m, i) => toggle(m, 250 + i * 45)).join("");
-
-const TIPS = {
-  overview: "Resumo do projeto e do seu progresso.",
-  sections: "Resuma e detalhe as seções importantes para seus estudos.",
-  glossary: "Guarde os termos e suas definições.",
-  vault: "Reúna equações, provas e seus conceitos técnicos.",
-  results: "Anote resultados e críticas ao artigo.",
-  study: "Fixe o conteúdo com perguntas e revisão.",
-  board: "Desenhe e conecte ideias livremente.",
-  kanban: "Organize tarefas em colunas.",
-  pdf: "Leia e marque seus PDFs.",
-  cpp: "Escreva e rode código C/C++.",
-  markdown: "Escreva documentos em Markdown.",
-  latex: "Escreva documentos em LaTeX.",
-  spice: "Simule circuitos eletrônicos.",
-  model3d: "Modele, importe e exporte peças e montagens em 3D.",
-  graficos: "Crie e exporte gráficos personalizados a partir de equações e dados.",
-};
 
 // balão único, preso à janela para não sair das bordas
 const tip = $("#tip");
 function showTip(chip) {
   const m = MODULES.find((x) => x.id === chip.dataset.tip);
-  tip.innerHTML = `<b>${m.label}</b>${TIPS[m.id]}`;
+  tip.innerHTML = `<b>${m.label}</b>${m.tip}`;
   const r = chip.firstElementChild.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   const center = r.left + r.width / 2;
   const left = Math.max(10, Math.min(center - w / 2, document.documentElement.clientWidth - w - 10));
@@ -417,27 +400,10 @@ document.addEventListener("pointerover", (e) => {
 });
 
 // botão direito (ou toque longo) num módulo: o cartão cresce e vira a tela de detalhes
-const DETAILS = {
-  overview: ["A página inicial de cada documento. Antes de mergulhar no texto, ela mostra do que ele trata, qual problema ataca e como pretende resolvê-lo.", [["Leitura em camadas", "Resumo, Problema, Ideia Central, Contribuições, Premissas e Limitações. Os botões do topo filtram o que você quer ler agora."], ["Mapas visuais", "Um mapa do argumento e outro dos pré-requisitos para entender o estudo, em diagramas que podem ser ampliados. Você pode criar ou editar cada um."], ["Seu progresso", "Uma barra mostra quanto das seções você já marcou como entendido."], ["Para que serve", "Decidir se vale a leitura completa e retomar um estudo depois de dias sem precisar reler tudo."]]],
-  sections: ["O documento dividido em cartões, um para cada parte, para estudar um pedaço de cada vez sem se perder.", [["Resumo e pontos-chave", "O resumo e os pontos-chave podem ser editados em Markdown, com fórmulas em LaTeX."], ["Status de leitura", "Marque como A ler, Lendo, Entendido ou Revisar e veja o progresso avançar."], ["Aprofundamentos", "Blocos recolhidos com explicações extras, que você cria. Podem ser aninhados: um aprofundamento dentro de outro."], ["Grifos e comentários", "Destaque trechos em diferentes cores e crie anotações."], ["Ligação com o PDF", "O selo da página leva direto ao trecho original."]]],
-  glossary: ["Um dicionário do próprio documento. Os termos ficam sublinhados no texto e um clique mostra o significado sem tirar você da leitura.", [["Termos, siglas e símbolos", "Filtre pelo tipo e busque por nome."], ["Grupos", "Organize os termos por tema."], ["Autoteste", "Esconda as definições e tente lembrar antes de conferir."], ["Arquivar", "Tire da frente o que você já domina."], ["Primeira aparição", "Veja em que seção o termo surgiu."]]],
-  vault: ["O lugar das partes mais técnicas: equações, definições, teoremas e algoritmos, guardados com explicação para não virarem só símbolos.", [["Duas visões", "Leia a Intuição, o Formalismo e Premissas, ou os dois lado a lado."], ["Provas passo a passo", "Adicione demonstrações e revele uma etapa de cada vez."], ["Ligações", "Cada item aponta para sua seção e para os termos do glossário."]]],
-  results: ["O espaço para julgar o documento: o que ele diz ter alcançado e se as evidências sustentam isso.", [["Comparações", "Tabelas que colocam métodos e resultados lado a lado."], ["Reprodutibilidade", "Selos mostram se há código ou dados disponíveis."], ["Avaliação crítica", "Registre se os experimentos e argumentos convencem."], ["Limitações mapeadas", "Os pontos fracos reunidos em um só lugar."]]],
-  study: ["Transforma a leitura em treino de memória: em vez de reler, você tenta responder.", [["Flashcards", "Pense na resposta antes de revelar e marque Errei, Quase ou Dominei."], ["Níveis", "Conceito, aplicação e crítica, com filtros por nível e por situação."], ["Domínio", "Uma barra mostra o quanto você já aprendeu."], ["Dúvidas respondidas", "O histórico de perguntas feitas durante o estudo."]]],
-  pdf: ["O PDF original dentro do projeto, para ler e marcar ao lado das suas anotações.", [["Lado a lado", "Use o PDF ao lado de praticamente qualquer outro módulo."], ["Modos de leitura", "Tira longa, uma página com virada animada ou duas páginas."], ["Marcações", "Marca-texto, caneta, caneta laser e comentários."], ["Formas", "Retângulos, círculos, setas e uma seleção para mover e redimensionar."], ["Busca e links", "Encontre palavras, marque todas e crie links entre trechos."]]],
-  board: ["Um quadro sem bordas para pensar desenhando. Cada documento tem a sua lousa.", [["Blocos", "Post-its, formas, texto em Markdown e LaTeX e imagens."], ["Fluxogramas e setas", "Setas que grudam nas bordas e acompanham os blocos."], ["Blocos de C/C++", "Monte um programa em fluxograma e execute."], ["Desenho", "Traço livre e ferramentas de precisão no estilo CAD."], ["Organização", "Grupos, subfluxos e menu circular no botão direito."], ["Compartilhar", "Exporte em PNG ou JSON e colabore em tempo real."]]],
-  kanban: ["Listas e cartões para organizar o que precisa ser feito, do fichamento à entrega.", [["Listas", "Crie, renomeie e arraste para reordenar."], ["Cartões", "Descrição, lista de verificação e imagem de capa."], ["Etiquetas e prioridade", "Cores, níveis de prioridade e filtros."], ["Prazos", "Hoje, amanhã, em 7 dias ou uma data específica."], ["Busca", "Ache cartões pelo nome ou pela etiqueta."]]],
-  cpp: ["Um ambiente para escrever e testar programas em C e C++ junto do material que você estuda.", [["Editor", "Escreva o código e compile."], ["Depurador", "Avance linha por linha, entre em funções e acompanhe a execução."], ["Notebook", "Várias células de código, cada uma testada separadamente."], ["Padrões e sistemas", "C++14, 17 ou 20 e perfis de Windows, Linux, macOS e Android."], ["Atenção", "Compilar exige o servidor local em Python."]]],
-  markdown: ["Um editor para notas, resumos e relatórios, com o resultado aparecendo enquanto você escreve.", [["Arquivos", "Documentos e pastas, com importação de .md."], ["Visualização", "Só o editor, só o resultado ou os dois divididos."], ["Formatação", "Títulos, listas, tabelas, imagens e links por botões."], ["Fórmulas e diagramas", "KaTeX para equações e Mermaid para diagramas."], ["Saída", "Copie como Markdown ou HTML, ou exporte o arquivo."]]],
-  latex: ["Para documentos acadêmicos com muitas equações: escreva em LaTeX e veja a folha ao lado.", [["Projeto", "Vários arquivos .tex e .bib, pastas e imagens."], ["Prévia", "Instantânea, ou o PDF real com o servidor local ligado."], ["Inserção rápida", "Equações, figuras, tabelas, matrizes, teoremas e citações."], ["Símbolos", "Uma paleta para quando você não lembra o comando."], ["Do artigo", "Traga as equações do documento aberto."]]],
-  spice: ["Um laboratório de circuitos: desenhe o esquema, simule e veja o que acontece antes de montar de verdade.", [["Esquemático", "Posicione componentes e ligue os fios."], ["Simulação", "Veja as formas de onda e o registro com as medidas."], ["Netlist", "O circuito em texto, editável por quem prefere."], ["Modelos", "Uma biblioteca de modelos e projetos prontos."], ["Saída", "Envie para a Lousa ou exporte relatório e JSON."]]],
-  model3d: ["Modelagem de peças e montagens direto no navegador, do sólido simples ao desenho técnico.", [["Sólidos", "Formas básicas para combinar e montar suas peças."], ["Histórico", "Linha do tempo: mude um passo antigo e abra outro ramo."], ["Desenho 2D", "Vistas com cotas geradas a partir do modelo."], ["Exportação", "Para impressão 3D, programas de desenho 3D ou CAD."], ["Colaboração", "Edite o mesmo modelo com outro aparelho da rede."]]],
-  graficos: ["Gera gráficos com qualidade de publicação a partir de equações e dados.", [["2D e 3D", "Curvas no plano ou superfícies no espaço."], ["Pontos notáveis", "Raízes e extremos marcados automaticamente."], ["Estilo", "Paletas, fontes, eixos, grade e legenda, inclusive estilos de periódico."], ["Recorte", "Exporte só o quadrante que interessa."], ["Exportação", "Ajuste e confira a prévia antes de salvar."]]],
-};
 let detail = null;
 function openDetail(card) {
   if (detail) return;
-  const id = card.dataset.tool, m = MODULES.find((x) => x.id === id), [about, uses] = DETAILS[id];
+  const id = card.dataset.tool, m = MODULES.find((x) => x.id === id), { about, uses } = m;
   hint?.remove();
   hinted = true;
   const back = document.body.appendChild(document.createElement("div"));
@@ -503,7 +469,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetai
 
 // metade de cada lado; os mais próximos da logo entram primeiro
 const half = Math.ceil(MODULES.length / 2);
-const chip = (m, i, far, side) => `<span class="chip" tabindex="0" aria-label="${m.label}: ${TIPS[m.id]}" data-tip="${m.id}" style="--d:${.5 + far * .07}s;--b:${-i * .45}s;--from:${side}"><i>${svg(m)}</i></span>`;
+const chip = (m, i, far, side) => `<span class="chip" tabindex="0" aria-label="${m.label}: ${m.tip}" data-tip="${m.id}" style="--d:${.5 + far * .07}s;--b:${-i * .45}s;--from:${side}"><i>${svg(m)}</i></span>`;
 $(".side.left").innerHTML = MODULES.slice(0, half).map((m, i) => chip(m, i, half - 1 - i, "40px")).join("");
 $(".side.right").innerHTML = MODULES.slice(half).map((m, i) => chip(m, i + half, i, "-40px")).join("");
 
@@ -534,8 +500,11 @@ $("#open-app").addEventListener("click", async () => {
   } catch (_) { }
   try {
     // O instalador (sw.js) não lê o localStorage: a escolha vai num cache, que ele apaga ao terminar. Só os marcados são baixados
-    if (!(await caches.has("paperdash-modules-managed")))
+    if (!(await caches.has("paperdash-modules-managed"))) {
       await (await caches.open("paperdash-welcome-choice")).put("./welcome-choice", new Response(JSON.stringify([...chosen])));
+      // As bibliotecas grandes dos marcados vêm depois do núcleo, pela página (fetchChosenLibraries, em js/base/modulos.js)
+      localStorage.setItem("paperdash-welcome-libs", JSON.stringify([...chosen]));
+    }
   } catch (_) { }
   location.replace("./index.html");
 });

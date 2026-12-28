@@ -1,0 +1,89 @@
+{
+  "id": "model3d",
+  "tipo": "baixavel",
+  "global": "Model3DStudio",
+  "abas": [
+    {
+      "id": "model3d",
+      "label": "Modelagem 3D",
+      "short": "3D",
+      "ordem": 140,
+      "icon": "<path stroke=\"none\" d=\"M12 12l8-4.5v9L12 21V12z\" fill=\"currentColor\" fill-opacity=\"0.3\"/><path stroke=\"none\" d=\"M12 3l8 4.5-8 4.5-8-4.5L12 3z\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 9l8-4.5M12 12L4 7.5M12 12v9\"/>",
+      "boasVindas": {
+        "nome": "3D Studio",
+        "resumo": "Modele, importe e exporte peças e montagens em 3D.",
+        "sobre": "Modelagem de peças e montagens direto no navegador, do sólido simples ao desenho técnico.",
+        "destaques": [
+          ["Sólidos", "Formas básicas para combinar e montar suas peças."],
+          ["Histórico", "Linha do tempo: mude um passo antigo e abra outro ramo."],
+          ["Desenho 2D", "Vistas com cotas geradas a partir do modelo."],
+          ["Exportação", "Para impressão 3D, programas de desenho 3D ou CAD."],
+          ["Colaboração", "Edite o mesmo modelo com outro aparelho da rede."]
+        ]
+      }
+    }
+  ],
+  "scripts": [
+    "model3d-studio.js",
+    "files-window.js",
+    "motor/meshcache.js",
+    "pecas/tools.js",
+    "motor/spline.js",
+    "esboco/sketch-tools.js",
+    "esboco/sketch.js",
+    "esboco/dimensions.js",
+    "esboco/sketch-text.js",
+    "pecas/extrude.js",
+    "pecas/revolve.js",
+    "pecas/solids.js",
+    "pecas/modify.js",
+    "pecas/mesh-ops.js",
+    "pecas/construct.js",
+    "configs.js",
+    "motor/standard-data.js",
+    "montagem/assembly.js",
+    "analise/inspect.js",
+    "cena/appearance.js",
+    "analise/simulate.js",
+    "pecas/surface.js",
+    "motor/subd.js",
+    "pecas/forms.js",
+    "pecas/references.js",
+    "parts.js",
+    "pecas/refine.js",
+    "cena/images.js",
+    "radial-config.js",
+    "historico/history.js",
+    "historico/parametric.js",
+    "historico/steppreview.js",
+    "desenho/drawing-sheet.js",
+    "desenho/drawing.js"
+  ],
+  "abertura": ["projeto.js"],
+  "nucleo": ["collab3d.js"],
+  "compartilhado": [
+    "model3d-studio.js",
+    "motor/spline.js",
+    "esboco/sketch-tools.js",
+    "esboco/sketch.js",
+    "esboco/dimensions.js",
+    "esboco/sketch-text.js",
+    "esboco/sketch-edit.js",
+    "esboco/constraints.js",
+    "esboco/marquee.js"
+  ],
+  "arquivos": { "um": "modelo", "muitos": "modelos", "marca": "\"type\"\\s*:\\s*\"paperdash-model3d\"" },
+  "inclui": ["js/componentes/eletronica-3d/*.js"],
+  "cacheBibliotecas": "paperdash-3d-v1",
+  "bibliotecas": ["vendor/three/*.js", "vendor/replicad/*.js", "vendor/replicad/*.wasm"],
+  "cor": "#2dd4bf",
+  "dados": {
+    "idb": [{ "db": "PaperDashDB", "stores": ["models3d"] }, { "db": "paperdash-m3d-cache", "stores": ["meshes"] }],
+    "localStorage": ["paperdash-m3d-*"],
+    "porProjeto": ["paperdash-m3d-folders", "paperdash-m3d-images", "paperdash-m3d-last"]
+  },
+  "apaga": "todos os modelos 3D",
+  "usa": {
+    "board": "enviar o modelo para a Lousa"
+  }
+}

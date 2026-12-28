@@ -3,8 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { dropKeys, ease, keyTimes, moveKeys, movedParts, pickOf, poseAt, removeKey, setKey, sameTarget, snapTime, tidy, timeAt, trackOf, valueAt } from "../../js/model3d/animation-core.js";
-import { groupRecord, poseOf, solve } from "../../js/model3d/joints-solve.js";
+import { dropKeys, ease, keyTimes, moveKeys, movedParts, pickOf, poseAt, removeKey, setKey, sameTarget, snapTime, tidy, timeAt, trackOf, valueAt } from "../../js/modulos/model3d/animacao/animation-core.js";
+import { groupRecord, poseOf, solve } from "../../js/modulos/model3d/montagem/joints-solve.js";
 
 const near = (a, b, tol, what = "") => [].concat(a).forEach((v, i) => assert.ok(Math.abs(v - [].concat(b)[i]) <= tol, `${what} ${a}, esperado ${b}`));
 const track = (keys, target = { kind: "param", name: "x" }, more = {}) => ({ id: "t", target, keys: keys.map(([t, v, e]) => ({ t, v, ease: e || "linear" })), ...more });
@@ -116,11 +116,11 @@ const store = new Map(), frames = [];
 Object.assign(globalThis, { window: globalThis, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }, location: new URL("http://localhost/"), APP: { activeTab: "model3d" }, showToast() {}, requestAnimationFrame: (fn) => frames.push(fn),
   document: { addEventListener() {}, querySelector: () => null, readyState: "loading" }, addEventListener() {}, DB: { saveModel3d: async () => {} } });
 const run = (file) => vm.runInThisContext(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), { filename: file });
-run("js/model3d-studio.js");
+run("js/modulos/model3d/model3d-studio.js");
 const S = globalThis.Model3DStudio;
-await import("../../js/model3d/animation.js");
-await import("../../js/model3d/animation-shapes.js");
-run("js/model3d/collab3d.js");
+await import("../../js/modulos/model3d/animacao/animation.js");
+await import("../../js/modulos/model3d/animacao/animation-shapes.js");
+run("js/modulos/model3d/collab3d.js");
 const C = globalThis.Collab3D;
 let ids = 0;
 Object.assign(S, { uid: (p) => `${p}${++ids}`, persist() {}, save() {}, refresh() { this.stopTimeline(false); }, isShown: () => true, closeSketch() {}, root: { isConnected: true }, solveJoints: null, applyFeatureExpressions: null });
@@ -241,7 +241,7 @@ test("abrir uma ferramenta ou outro modelo fecha o modo e devolve as peças", ()
 });
 
 /* ---------------- Etapa 3: juntas, contato e vista explodida ---------------- */
-const { explodeShift, fromSweeps } = await import("../../js/model3d/animation-core.js"), { animate, pull } = await import("../../js/model3d/joints-solve.js"), THREE = await import("../../vendor/three/three.module.js");
+const { explodeShift, fromSweeps } = await import("../../js/modulos/model3d/animacao/animation-core.js"), { animate, pull } = await import("../../js/modulos/model3d/montagem/joints-solve.js"), THREE = await import("../../vendor/three/three.module.js");
 const jointKeys = (id = "j1", key = "angle") => trackOf(S.currentAnimation(), { kind: "joint", id, key })?.keys.map((k) => [k.t, k.v]);
 const withJoints = (features, joints) => { const m = { features, joints }; solve(m); const placed = enter(m.features); S.model.joints = m.joints; S.renderAnimation(); placed.length = 0; return placed; };
 const spin = (deg) => [0, 0, deg];
@@ -301,7 +301,7 @@ test("contato: a cena espera no último quadro livre e segue quando desencosta, 
 });
 
 /* ---------------- Etapa 4: câmera, aparência e vídeo ---------------- */
-const { codecsFor, muxMP4, muxWebM } = await import("../../js/model3d/animation-video.js");
+const { codecsFor, muxMP4, muxWebM } = await import("../../js/modulos/model3d/animacao/animation-video.js");
 const cam = (position, target = [0, 0, 0], fov = 45) => ({ position, target, fov }), far = (c) => Math.hypot(...c.position.map((v, i) => v - c.target[i]));
 
 test("câmera: gira em volta do alvo pelo lado mais curto, sem atravessar a peça, e de cima não perde o rumo", () => {
@@ -352,7 +352,7 @@ test("WebM: todos os quadros, na ordem e no instante certo, com os saltos no lug
 });
 
 /* ---------------- Etapa 5: parâmetros ---------------- */
-const { convertMotion, runningPiece } = await import("../../js/model3d/animation-core.js");
+const { convertMotion, runningPiece } = await import("../../js/modulos/model3d/animacao/animation-core.js");
 // Conta de mentira: números, nomes, + - * e parênteses, com a mesma procura de nomes do estúdio
 const evaluate = (source, seen = []) => { const words = String(source).replace(/[\p{L}_][\p{L}\p{N}_]*/gu, (name) => { const found = S.parameters().find((v) => v.name === name); if (!found) throw new Error(`O parâmetro "${name}" não existe.`); if (seen.includes(name)) throw new Error("circular"); return `(${evaluate(found.expr, [...seen, name])})`; }); return Function(`return ${words}`)(); };
 const params = (vars = { largura: "20", altura: "largura * 2" }) => {

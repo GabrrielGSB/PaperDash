@@ -1,9 +1,9 @@
 // Um Arduino num circuito, com o ngspice do app, para os testes. Os .hex desta pasta são os .ino compilados pelo arduino-cli
 import { readFileSync } from "node:fs";
-import "../../../js/spice/spice-raw-parser.js";
-import "../../../js/spice/spice-live-core.js";
-import { Uno, F } from "../../../js/spice/arduino/arduino-core.js";
-import { ArduinoSync } from "../../../js/spice/arduino/arduino-sync.js";
+import "../../../js/modulos/spice/motor/spice-raw-parser.js";
+import "../../../js/modulos/spice/motor/spice-live-core.js";
+import { Uno, F } from "../../../js/modulos/spice/arduino/arduino-core.js";
+import { ArduinoSync } from "../../../js/modulos/spice/arduino/arduino-sync.js";
 export { Uno, F };
 export const hex = (n) => readFileSync(new URL(`${n}.hex`, import.meta.url), "utf8");
 const wasm = readFileSync(new URL("../../../vendor/ngspice-wasm/ngspice.wasm", import.meta.url));

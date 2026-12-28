@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const Latex = require("../../js/latex-studio.js");
+const Latex = require("../../js/modulos/latex/latex-studio.js");
 
 test("parseLatexProject expande \\input, numera seções e resolve \\cite e \\ref", () => {
   const project = {

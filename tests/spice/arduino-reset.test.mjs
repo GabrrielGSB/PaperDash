@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { board, net, F } from "./arduino/board.mjs";
-const require = createRequire(import.meta.url), S = globalThis.SpiceSymbols = require("../../js/spice/spice-symbols.js"), Net = require("../../js/spice/spice-netlist-gen.js");
+const require = createRequire(import.meta.url), S = globalThis.SpiceSymbols = require("../../js/modulos/spice/esquematico/spice-symbols.js"), Net = require("../../js/modulos/spice/netlist/spice-netlist-gen.js");
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, esperado ${b}`);
 // Botão de RESET apertado de 50 a 80 ms, com o pull-up da placa
 const BUTTON = "Vr vr 0 5\nRr vr rst 10k\nVb b 0 PWL(0 0 50m 0 50.0001m 5 80m 5 80.0001m 0)\nSb rst 0 b 0 BT\n.model BT SW(VT=2.5 VH=0 RON=10 ROFF=1e9)\nR8 d8 0 1k";

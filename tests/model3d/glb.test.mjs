@@ -7,9 +7,9 @@ import * as THREE from "../../vendor/three/three.module.js";
 globalThis.window = { Model3DStudio: {} };
 globalThis.APP = { activeTab: "model3d" };
 globalThis.showToast = () => {};
-await import("../../js/model3d/animation.js");
-await import("../../js/model3d/animation-shapes.js");
-const { boxUV, buildGLB, splitTexture } = await import("../../js/model3d/animation-glb.js");
+await import("../../js/modulos/model3d/animacao/animation.js");
+await import("../../js/modulos/model3d/animacao/animation-shapes.js");
+const { boxUV, buildGLB, splitTexture } = await import("../../js/modulos/model3d/animacao/animation-glb.js");
 const S = window.Model3DStudio;
 
 const near = (a, b, e = 1e-5, what = "") => [].concat(a).forEach((v, k) => assert.ok(Math.abs(v - [].concat(b)[k]) <= e, `${what} ${a} ≠ ${b}`));

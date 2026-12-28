@@ -1,0 +1,11 @@
+{
+  "id": "library",
+  "tipo": "extra",
+  "rotulo": "Biblioteca e backup",
+  "cor": "#94a3b8",
+  "icone": "<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 6.25v13m0-13C10.8 5.5 9.25 5 7.5 5S4.2 5.5 3 6.25v13c1.2-.75 2.75-1.25 4.5-1.25s3.3.5 4.5 1.25m0-13C13.2 5.5 14.75 5 16.5 5s3.3.5 4.5 1.25v13C19.8 18.5 18.25 18 16.5 18s-3.3.5-4.5 1.25\"/>",
+  "dados": {
+    "idb": [{ "db": "PaperDashFolder", "stores": ["handles"] }],
+    "localStorage": ["paperdash-library-folders", "paperdash-folder-makers", "paperdash-gdrive-client-id"]
+  }
+}

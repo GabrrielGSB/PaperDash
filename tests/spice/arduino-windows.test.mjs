@@ -2,11 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { Uno } from "../../js/spice/arduino/arduino-core.js";
+import { Uno } from "../../js/modulos/spice/arduino/arduino-core.js";
 import { hex } from "./arduino/board.mjs";
 const require = createRequire(import.meta.url);
-const { highlight, SerialLog, sameBaud } = require("../../js/spice/arduino/arduino-code.js"), { flip, parse, hexOf } = require("../../js/spice/arduino/arduino-registers.js"), M = require("../../js/spice/arduino/atmega328p-map.js");
-const plain = (h) => h.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+const { highlight, SerialLog, sameBaud } = require("../../js/modulos/spice/arduino/arduino-code.js"), { flip, parse, hexOf } = require("../../js/modulos/spice/arduino/arduino-registers.js"), M = require("../../js/modulos/spice/arduino/atmega328p-map.js");
+const plain = (h) => h.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 
 test("cores: o texto fica igual, e nada do código vira HTML", () => {
   const code = '#include <Servo.h> // <b>\n/* dois\n   "x" */ void setup() { Serial.print("<img src=x onerror=1> // não é comentário"); char c = \'\\\'\'; int x = 0x1F + 2.5e3; if (a<b && c>d) loop(); }\n"sem fim\n/* aberto <i>';

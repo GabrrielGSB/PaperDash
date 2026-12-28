@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 
 const mem = {};
 globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
-const Symbols = require("../../js/spice/spice-symbols.js"), Models = require("../../js/spice/spice-models-explorer.js"), Net = require("../../js/spice/spice-netlist-gen.js");
+const Symbols = require("../../js/modulos/spice/esquematico/spice-symbols.js"), Models = require("../../js/modulos/spice/modelos/spice-models-explorer.js"), Net = require("../../js/modulos/spice/netlist/spice-netlist-gen.js");
 globalThis.SpiceModelsExplorer = Models;
 globalThis.SpiceSymbols = Symbols;
 const digital = (tree) => tree.items.filter((i) => i.lib === "digital");

@@ -1,0 +1,10 @@
+{
+  "id": "desempenho",
+  "tipo": "nucleo",
+  "global": "PerfMonitor",
+  "scripts": ["perf-monitor.js"],
+  "usa": {
+    "board": "medidas das animações",
+    "model3d": "medidas da cena"
+  }
+}

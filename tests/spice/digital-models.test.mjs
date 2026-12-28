@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { MODELS, GROUPS } = require("../../js/spice/spice-digital-models.js");
+const { MODELS, GROUPS } = require("../../js/modulos/spice/modelos/spice-digital-models.js");
 const wasm = readFileSync(new URL("../../vendor/ngspice-wasm/ngspice.wasm", import.meta.url));
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (u) => (String(u).includes(".wasm") ? new Response(wasm, { headers: { "content-type": "application/wasm" } }) : realFetch(u));

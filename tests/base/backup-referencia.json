@@ -1,0 +1,1672 @@
+{
+ "documento": {
+  "extras": [
+   "documento",
+   "seu progresso",
+   "lousas",
+   "quadro",
+   "marcações do PDF",
+   "documentos do Markdown",
+   "circuitos SPICE",
+   "modelos 3D",
+   "gráficos"
+  ],
+  "payload": {
+   "board": {
+    "arrows": [],
+    "board_id": "paper:p1",
+    "cadShapes": [],
+    "nodes": [
+     {
+      "assetId": "img_a",
+      "id": "n1",
+      "type": "image",
+      "x": 0,
+      "y": 0
+     }
+    ],
+    "strokes": [
+     {
+      "id": "t1",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     }
+    ],
+    "updated_at": "2026-01-02T03:04:05.000Z",
+    "viewport": {
+     "panX": 1,
+     "panY": 2,
+     "zoom": 1.5
+    }
+   },
+   "board_assets": [
+    {
+     "asset_id": "img_a",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_b",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_estudo",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    }
+   ],
+   "board_files": {
+    "current": "",
+    "files": [
+     {
+      "board": {
+       "arrows": [],
+       "board_id": "paper:p1",
+       "cadShapes": [],
+       "nodes": [
+        {
+         "assetId": "img_a",
+         "id": "n1",
+         "type": "image",
+         "x": 0,
+         "y": 0
+        }
+       ],
+       "strokes": [
+        {
+         "id": "t1",
+         "points": [
+          [
+           0,
+           0
+          ],
+          [
+           1,
+           1
+          ]
+         ]
+        }
+       ],
+       "updated_at": "2026-01-02T03:04:05.000Z",
+       "viewport": {
+        "panX": 1,
+        "panY": 2,
+        "zoom": 1.5
+       }
+      },
+      "folderId": null,
+      "id": "",
+      "name": "Lousa 1"
+     },
+     {
+      "board": {
+       "arrows": [],
+       "board_id": "paper:p1#b2",
+       "cadShapes": [],
+       "nodes": [
+        {
+         "assetId": "img_b",
+         "id": "n1",
+         "type": "image",
+         "x": 0,
+         "y": 0
+        }
+       ],
+       "strokes": [
+        {
+         "id": "t1",
+         "points": [
+          [
+           0,
+           0
+          ],
+          [
+           1,
+           1
+          ]
+         ]
+        }
+       ],
+       "updated_at": "2026-01-02T03:04:05.000Z",
+       "viewport": {
+        "panX": 1,
+        "panY": 2,
+        "zoom": 1.5
+       }
+      },
+      "folderId": "pa",
+      "id": "#b2",
+      "name": "Rascunho"
+     }
+    ],
+    "folders": [
+     {
+      "id": "pa",
+      "name": "Pasta",
+      "parentId": null
+     }
+    ]
+   },
+   "circuits": [
+    {
+     "circuit_id": "c1",
+     "netlist": "R1",
+     "paper_ref": "paper:p1",
+     "title": "RC"
+    }
+   ],
+   "exported_at": "agora",
+   "graphics": {
+    "graphs": [
+     {
+      "graph_id": "g1",
+      "name": "Seno",
+      "paper_ref": "paper:p1",
+      "updatedAt": 5
+     }
+    ],
+    "presets": [
+     {
+      "presetNumber": 1,
+      "preset_id": "gp1"
+     }
+    ],
+    "styles": [
+     {
+      "name": "IEEE",
+      "style_id": "gs1"
+     }
+    ]
+   },
+   "kanban": {
+    "cards": [
+     {
+      "id": "c1",
+      "list_id": "l1",
+      "title": "Cartão"
+     }
+    ],
+    "coverPalette": [
+     "#fff"
+    ],
+    "kanban_id": "paper:p1",
+    "labels": [],
+    "lists": [
+     {
+      "id": "l1",
+      "title": "Minha lista"
+     }
+    ],
+    "updated_at": "2026-01-02T03:04:05.000Z"
+   },
+   "markdown": {
+    "docs": [
+     {
+      "id": "x"
+     }
+    ],
+    "folders": []
+   },
+   "model3d": {
+    "folders": [
+     {
+      "id": "fo1",
+      "name": "Peças"
+     }
+    ],
+    "images": [
+     {
+      "data_url": "data:image/png;base64,AAAA",
+      "id": "img_3d",
+      "name": "Ref"
+     }
+    ],
+    "models": [
+     {
+      "extra": {
+       "$bin": "Uint8Array",
+       "data": "Bwg="
+      },
+      "features": [
+       {
+        "id": "f1",
+        "type": "mesh"
+       }
+      ],
+      "meshes": {
+       "f1": {
+        "$bin": "ArrayBuffer",
+        "data": "AACAPwAAAEAAAEBA"
+       }
+      },
+      "model_id": "m1",
+      "name": "Peça",
+      "paper_ref": "paper:p1",
+      "updated_at": "2026-01-02T03:04:05.000Z"
+     }
+    ]
+   },
+   "paper_data": {
+    "flashcards": [],
+    "glossary": [],
+    "meta": {
+     "title": "Artigo p1"
+    },
+    "paper_id": "p1",
+    "sections": [
+     {
+      "deep_dive": [
+       {
+        "content": "figura ![x](pd-asset://img_estudo)",
+        "id": "d1"
+       }
+      ],
+      "id": "s1"
+     }
+    ],
+    "technical_vault": []
+   },
+   "pdf_annotations": [
+    {
+     "items": [
+      {
+       "id": "h1",
+       "page": 2
+      }
+     ],
+     "pdf_key": "a.pdf::10",
+     "updatedAt": "agora"
+    }
+   ],
+   "schema_version": "1.0",
+   "type": "backup",
+   "user_state": {
+    "paper_id": "p1",
+    "section_status": {
+     "s1": "reading"
+    }
+   }
+  }
+ },
+ "outro documento": {
+  "extras": [
+   "documento",
+   "seu progresso",
+   "lousa",
+   "circuitos SPICE",
+   "modelos 3D",
+   "gráficos"
+  ],
+  "payload": {
+   "board": {
+    "arrows": [],
+    "board_id": "paper:p2",
+    "cadShapes": [],
+    "nodes": [
+     {
+      "assetId": "img_a",
+      "id": "n1",
+      "type": "image",
+      "x": 0,
+      "y": 0
+     }
+    ],
+    "strokes": [
+     {
+      "id": "t1",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     }
+    ],
+    "updated_at": "2026-01-02T03:04:05.000Z",
+    "viewport": {
+     "panX": 1,
+     "panY": 2,
+     "zoom": 1.5
+    }
+   },
+   "board_assets": [
+    {
+     "asset_id": "img_a",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_estudo",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    }
+   ],
+   "circuits": [
+    {
+     "circuit_id": "c2",
+     "paper_ref": "paper:p2",
+     "title": "Outro"
+    }
+   ],
+   "exported_at": "agora",
+   "graphics": {
+    "graphs": [
+     {
+      "graph_id": "g2",
+      "name": "Outro",
+      "paper_ref": "paper:p2",
+      "updatedAt": 5
+     }
+    ],
+    "presets": [
+     {
+      "presetNumber": 1,
+      "preset_id": "gp1"
+     }
+    ],
+    "styles": [
+     {
+      "name": "IEEE",
+      "style_id": "gs1"
+     }
+    ]
+   },
+   "model3d": {
+    "folders": [],
+    "images": [],
+    "models": [
+     {
+      "extra": {
+       "$bin": "Uint8Array",
+       "data": "Bwg="
+      },
+      "features": [
+       {
+        "id": "f1",
+        "type": "mesh"
+       }
+      ],
+      "meshes": {
+       "f1": {
+        "$bin": "ArrayBuffer",
+        "data": "AACAPwAAAEAAAEBA"
+       }
+      },
+      "model_id": "m2",
+      "name": "Peça",
+      "paper_ref": "paper:p2",
+      "updated_at": "2026-01-02T03:04:05.000Z"
+     }
+    ]
+   },
+   "paper_data": {
+    "flashcards": [],
+    "glossary": [],
+    "meta": {
+     "title": "Artigo p2"
+    },
+    "paper_id": "p2",
+    "sections": [
+     {
+      "deep_dive": [
+       {
+        "content": "figura ![x](pd-asset://img_estudo)",
+        "id": "d1"
+       }
+      ],
+      "id": "s1"
+     }
+    ],
+    "technical_vault": []
+   },
+   "schema_version": "1.0",
+   "type": "backup",
+   "user_state": {
+    "archived_flashcards": {},
+    "archived_glossary": {},
+    "flashcard_progress": {},
+    "glossary_groups": [],
+    "glossary_item_groups": {},
+    "paper_id": "p2",
+    "section_highlights": [],
+    "section_notes": {},
+    "section_status": {},
+    "stopwatch_seconds": 0
+   }
+  }
+ },
+ "sem documento": {
+  "extras": [
+   "lousa",
+   "quadro",
+   "circuitos SPICE",
+   "gráficos"
+  ],
+  "payload": {
+   "board": {
+    "arrows": [],
+    "board_id": "global-board",
+    "cadShapes": [],
+    "nodes": [
+     {
+      "assetId": "img_a",
+      "id": "n1",
+      "type": "image",
+      "x": 0,
+      "y": 0
+     }
+    ],
+    "strokes": [
+     {
+      "id": "t1",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     }
+    ],
+    "updated_at": "2026-01-02T03:04:05.000Z",
+    "viewport": {
+     "panX": 1,
+     "panY": 2,
+     "zoom": 1.5
+    }
+   },
+   "board_assets": [
+    {
+     "asset_id": "img_a",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    }
+   ],
+   "circuits": [
+    {
+     "circuit_id": "c3",
+     "paper_ref": "global",
+     "title": "Solto"
+    }
+   ],
+   "exported_at": "agora",
+   "graphics": {
+    "graphs": [],
+    "presets": [
+     {
+      "presetNumber": 1,
+      "preset_id": "gp1"
+     }
+    ],
+    "styles": [
+     {
+      "name": "IEEE",
+      "style_id": "gs1"
+     }
+    ]
+   },
+   "kanban": {
+    "cards": [
+     {
+      "id": "c1",
+      "list_id": "l1",
+      "title": "Cartão"
+     }
+    ],
+    "coverPalette": [
+     "#fff"
+    ],
+    "kanban_id": "global",
+    "labels": [],
+    "lists": [
+     {
+      "id": "l1",
+      "title": "Minha lista"
+     }
+    ],
+    "updated_at": "2026-01-02T03:04:05.000Z"
+   },
+   "schema_version": "1.0",
+   "type": "backup"
+  }
+ },
+ "restaurado: documento": {
+  "items": [
+   "1 circuito(s) SPICE restaurado(s)",
+   "1 gráfico(s) restaurado(s)",
+   "1 marcação(ões) do PDF restaurada(s)",
+   "1 modelo(s) 3D restaurado(s)",
+   "2 lousas restauradas",
+   "Backup \"Artigo p1\" restaurado",
+   "Conteúdo do documento carregado",
+   "Progresso e anotações locais restaurados",
+   "Quadro do documento restaurado"
+  ],
+  "local": {
+   "paperdash-board-files:paper:p1": "{\"files\":[{\"id\":\"paper:p1\",\"name\":\"Lousa 1\",\"folderId\":null},{\"id\":\"paper:p1#b2\",\"name\":\"Rascunho\",\"folderId\":\"pa\"}],\"folders\":[{\"id\":\"pa\",\"name\":\"Pasta\",\"parentId\":null}],\"current\":\"paper:p1\"}",
+   "paperdash-last-paper": "p1",
+   "paperdash-legacy-owner": "p1",
+   "paperdash-m3d-folders:p1": "[{\"id\":\"fo1\",\"name\":\"Peças\"}]",
+   "paperdash-m3d-images:p1": "[{\"id\":\"img_3d\",\"name\":\"Ref\"}]"
+  },
+  "stores": {
+   "board_assets": [
+    {
+     "asset_id": "img_3d",
+     "created_at": "agora",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_a",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_b",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_estudo",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    }
+   ],
+   "boards": [
+    {
+     "arrows": [],
+     "board_id": "paper:p1",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    },
+    {
+     "arrows": [],
+     "board_id": "paper:p1#b2",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_b",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    }
+   ],
+   "circuits": [
+    {
+     "circuit_id": "c1",
+     "netlist": "R1",
+     "paper_ref": "paper:p1",
+     "title": "RC"
+    }
+   ],
+   "graph_presets": [
+    {
+     "presetNumber": 1,
+     "preset_id": "gp1"
+    }
+   ],
+   "graph_style_snapshots": [
+    {
+     "name": "IEEE",
+     "style_id": "gs1"
+    }
+   ],
+   "graphs": [
+    {
+     "graph_id": "g1",
+     "name": "Seno",
+     "paper_ref": "paper:p1",
+     "updatedAt": 5
+    }
+   ],
+   "kanbans": [
+    {
+     "cards": [
+      {
+       "id": "c1",
+       "list_id": "l1",
+       "title": "Cartão"
+      }
+     ],
+     "coverPalette": [
+      "#fff"
+     ],
+     "kanban_id": "paper:p1",
+     "labels": [],
+     "lists": [
+      {
+       "id": "l1",
+       "title": "Minha lista"
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "models3d": [
+    {
+     "extra": {
+      "[object Uint8Array]": [
+       7,
+       8
+      ]
+     },
+     "features": [
+      {
+       "id": "f1",
+       "type": "mesh"
+      }
+     ],
+     "meshes": {
+      "f1": {
+       "bytes": [
+        0,
+        0,
+        128,
+        63,
+        0,
+        0,
+        0,
+        64,
+        0,
+        0,
+        64,
+        64
+       ]
+      }
+     },
+     "model_id": "m1",
+     "name": "Peça",
+     "paper_ref": "paper:p1",
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "papers": [
+    {
+     "flashcards": [],
+     "glossary": [],
+     "meta": {
+      "title": "Artigo p1"
+     },
+     "paper_id": "p1",
+     "sections": [
+      {
+       "deep_dive": [
+        {
+         "content": "figura ![x](pd-asset://img_estudo)",
+         "id": "d1"
+        }
+       ],
+       "id": "s1"
+      }
+     ],
+     "technical_vault": []
+    }
+   ],
+   "pdf_annotations": [
+    {
+     "items": [
+      {
+       "id": "h1",
+       "page": 2
+      }
+     ],
+     "pdf_key": "a.pdf::10",
+     "updatedAt": "agora"
+    }
+   ],
+   "user_states": [
+    {
+     "paper_id": "p1",
+     "section_status": {
+      "s1": "reading"
+     }
+    }
+   ]
+  }
+ },
+ "restaurado: sem documento": {
+  "items": [
+   "1 circuito(s) SPICE restaurado(s)",
+   "Backup restaurado",
+   "Lousa restaurada",
+   "Quadro restaurado"
+  ],
+  "local": {},
+  "stores": {
+   "board_assets": [
+    {
+     "asset_id": "img_a",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    }
+   ],
+   "boards": [
+    {
+     "arrows": [],
+     "board_id": "global-board",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    }
+   ],
+   "circuits": [
+    {
+     "circuit_id": "c3",
+     "paper_ref": "global",
+     "title": "Solto"
+    }
+   ],
+   "graph_presets": [
+    {
+     "presetNumber": 1,
+     "preset_id": "gp1"
+    }
+   ],
+   "graph_style_snapshots": [
+    {
+     "name": "IEEE",
+     "style_id": "gs1"
+    }
+   ],
+   "kanbans": [
+    {
+     "cards": [
+      {
+       "id": "c1",
+       "list_id": "l1",
+       "title": "Cartão"
+      }
+     ],
+     "coverPalette": [
+      "#fff"
+     ],
+     "kanban_id": "global",
+     "labels": [],
+     "lists": [
+      {
+       "id": "l1",
+       "title": "Minha lista"
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    }
+   ]
+  }
+ },
+ "movido": {
+  "local": {
+   "paperdash-board-files:paper:novo": "{\"files\":[{\"id\":\"paper:novo\",\"name\":\"Lousa 1\",\"folderId\":null},{\"id\":\"paper:novo#b2\",\"name\":\"Rascunho\",\"folderId\":\"pa\"}],\"folders\":[{\"id\":\"pa\",\"name\":\"Pasta\",\"parentId\":null}],\"current\":\"paper:novo\"}",
+   "paperdash-graficos-last:novo": "g1",
+   "paperdash-legacy-owner": "novo",
+   "paperdash-m3d-folders:novo": "[{\"id\":\"fo1\",\"name\":\"Peças\"}]",
+   "paperdash-m3d-images:novo": "[{\"id\":\"img_3d\",\"name\":\"Ref\"}]",
+   "paperdash-m3d-last:novo": "m1",
+   "paperdash_md_studio_v1:novo": "{\"docs\":[{\"id\":\"x\"}]}",
+   "paperdash_md_studio_v1:p2": "{}"
+  },
+  "stores": {
+   "board_assets": [
+    {
+     "asset_id": "img_3d",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_a",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_b",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_estudo",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    }
+   ],
+   "boards": [
+    {
+     "arrows": [],
+     "board_id": "global-board",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    },
+    {
+     "arrows": [],
+     "board_id": "paper:novo",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    },
+    {
+     "arrows": [],
+     "board_id": "paper:novo#b2",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_b",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    },
+    {
+     "arrows": [],
+     "board_id": "paper:p1",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    },
+    {
+     "arrows": [],
+     "board_id": "paper:p2",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    }
+   ],
+   "circuits": [
+    {
+     "_cache": 1,
+     "circuit_id": "c1",
+     "netlist": "R1",
+     "paper_ref": "paper:novo",
+     "results": [
+      1
+     ],
+     "title": "RC",
+     "updated_at": "agora"
+    },
+    {
+     "circuit_id": "c2",
+     "paper_ref": "paper:p2",
+     "title": "Outro"
+    },
+    {
+     "circuit_id": "c3",
+     "paper_ref": "global",
+     "title": "Solto"
+    }
+   ],
+   "graph_presets": [
+    {
+     "presetNumber": 1,
+     "preset_id": "gp1"
+    }
+   ],
+   "graph_style_snapshots": [
+    {
+     "name": "IEEE",
+     "style_id": "gs1"
+    }
+   ],
+   "graphs": [
+    {
+     "graph_id": "g1",
+     "name": "Seno",
+     "paper_ref": "paper:novo",
+     "updatedAt": 5
+    },
+    {
+     "graph_id": "g2",
+     "name": "Outro",
+     "paper_ref": "paper:p2",
+     "updatedAt": 5
+    }
+   ],
+   "kanbans": [
+    {
+     "cards": [
+      {
+       "id": "c1",
+       "list_id": "l1",
+       "title": "Cartão"
+      }
+     ],
+     "coverPalette": [
+      "#fff"
+     ],
+     "kanban_id": "global",
+     "labels": [],
+     "lists": [
+      {
+       "id": "l1",
+       "title": "Minha lista"
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    },
+    {
+     "cards": [
+      {
+       "id": "c1",
+       "list_id": "l1",
+       "title": "Cartão"
+      }
+     ],
+     "coverPalette": [
+      "#fff"
+     ],
+     "kanban_id": "paper:novo",
+     "labels": [],
+     "lists": [
+      {
+       "id": "l1",
+       "title": "Minha lista"
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    },
+    {
+     "cards": [
+      {
+       "id": "c1",
+       "list_id": "l1",
+       "title": "Cartão"
+      }
+     ],
+     "coverPalette": [
+      "#fff"
+     ],
+     "kanban_id": "paper:p1",
+     "labels": [],
+     "lists": [
+      {
+       "id": "l1",
+       "title": "Minha lista"
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "models3d": [
+    {
+     "extra": {
+      "[object Uint8Array]": [
+       7,
+       8
+      ]
+     },
+     "features": [
+      {
+       "id": "f1",
+       "type": "mesh"
+      }
+     ],
+     "meshes": {
+      "f1": {
+       "bytes": [
+        0,
+        0,
+        128,
+        63,
+        0,
+        0,
+        0,
+        64,
+        0,
+        0,
+        64,
+        64
+       ]
+      }
+     },
+     "model_id": "m1",
+     "name": "Peça",
+     "paper_ref": "paper:novo",
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    },
+    {
+     "extra": {
+      "[object Uint8Array]": [
+       7,
+       8
+      ]
+     },
+     "features": [
+      {
+       "id": "f1",
+       "type": "mesh"
+      }
+     ],
+     "meshes": {
+      "f1": {
+       "bytes": [
+        0,
+        0,
+        128,
+        63,
+        0,
+        0,
+        0,
+        64,
+        0,
+        0,
+        64,
+        64
+       ]
+      }
+     },
+     "model_id": "m2",
+     "name": "Peça",
+     "paper_ref": "paper:p2",
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    },
+    {
+     "features": [],
+     "model_id": "m3",
+     "name": "Modelo 1",
+     "paper_ref": "paper:novo",
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "papers": [
+    {
+     "flashcards": [],
+     "glossary": [],
+     "meta": {
+      "title": "Artigo p1"
+     },
+     "paper_id": "p1",
+     "sections": [
+      {
+       "deep_dive": [
+        {
+         "content": "figura ![x](pd-asset://img_estudo)",
+         "id": "d1"
+        }
+       ],
+       "id": "s1"
+      }
+     ],
+     "technical_vault": []
+    },
+    {
+     "flashcards": [],
+     "glossary": [],
+     "meta": {
+      "title": "Artigo p2"
+     },
+     "paper_id": "p2",
+     "sections": [
+      {
+       "deep_dive": [
+        {
+         "content": "figura ![x](pd-asset://img_estudo)",
+         "id": "d1"
+        }
+       ],
+       "id": "s1"
+      }
+     ],
+     "technical_vault": []
+    }
+   ],
+   "pdf_annotations": [
+    {
+     "items": [
+      {
+       "id": "h1"
+      }
+     ],
+     "pdf_key": "a.pdf::10",
+     "updatedAt": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "user_states": [
+    {
+     "paper_id": "p1",
+     "section_status": {
+      "s1": "reading"
+     }
+    }
+   ]
+  }
+ },
+ "apagado": {
+  "local": {
+   "paperdash-legacy-owner": "p1",
+   "paperdash_md_studio_v1:p2": "{}"
+  },
+  "stores": {
+   "board_assets": [
+    {
+     "asset_id": "img_3d",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_a",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_b",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    },
+    {
+     "asset_id": "img_estudo",
+     "created_at": "2026-01-02T03:04:05.000Z",
+     "data_url": "data:image/png;base64,AAAA",
+     "mime": "image/png"
+    }
+   ],
+   "boards": [
+    {
+     "arrows": [],
+     "board_id": "global-board",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    },
+    {
+     "arrows": [],
+     "board_id": "paper:p1",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    },
+    {
+     "arrows": [],
+     "board_id": "paper:p2",
+     "cadShapes": [],
+     "nodes": [
+      {
+       "assetId": "img_a",
+       "id": "n1",
+       "type": "image",
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "strokes": [
+      {
+       "id": "t1",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         1,
+         1
+        ]
+       ]
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z",
+     "viewport": {
+      "panX": 1,
+      "panY": 2,
+      "zoom": 1.5
+     }
+    }
+   ],
+   "circuits": [
+    {
+     "circuit_id": "c2",
+     "paper_ref": "paper:p2",
+     "title": "Outro"
+    },
+    {
+     "circuit_id": "c3",
+     "paper_ref": "global",
+     "title": "Solto"
+    }
+   ],
+   "graph_presets": [
+    {
+     "presetNumber": 1,
+     "preset_id": "gp1"
+    }
+   ],
+   "graph_style_snapshots": [
+    {
+     "name": "IEEE",
+     "style_id": "gs1"
+    }
+   ],
+   "graphs": [
+    {
+     "graph_id": "g2",
+     "name": "Outro",
+     "paper_ref": "paper:p2",
+     "updatedAt": 5
+    }
+   ],
+   "kanbans": [
+    {
+     "cards": [
+      {
+       "id": "c1",
+       "list_id": "l1",
+       "title": "Cartão"
+      }
+     ],
+     "coverPalette": [
+      "#fff"
+     ],
+     "kanban_id": "global",
+     "labels": [],
+     "lists": [
+      {
+       "id": "l1",
+       "title": "Minha lista"
+      }
+     ],
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "models3d": [
+    {
+     "extra": {
+      "[object Uint8Array]": [
+       7,
+       8
+      ]
+     },
+     "features": [
+      {
+       "id": "f1",
+       "type": "mesh"
+      }
+     ],
+     "meshes": {
+      "f1": {
+       "bytes": [
+        0,
+        0,
+        128,
+        63,
+        0,
+        0,
+        0,
+        64,
+        0,
+        0,
+        64,
+        64
+       ]
+      }
+     },
+     "model_id": "m2",
+     "name": "Peça",
+     "paper_ref": "paper:p2",
+     "updated_at": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "papers": [
+    {
+     "flashcards": [],
+     "glossary": [],
+     "meta": {
+      "title": "Artigo p1"
+     },
+     "paper_id": "p1",
+     "sections": [
+      {
+       "deep_dive": [
+        {
+         "content": "figura ![x](pd-asset://img_estudo)",
+         "id": "d1"
+        }
+       ],
+       "id": "s1"
+      }
+     ],
+     "technical_vault": []
+    },
+    {
+     "flashcards": [],
+     "glossary": [],
+     "meta": {
+      "title": "Artigo p2"
+     },
+     "paper_id": "p2",
+     "sections": [
+      {
+       "deep_dive": [
+        {
+         "content": "figura ![x](pd-asset://img_estudo)",
+         "id": "d1"
+        }
+       ],
+       "id": "s1"
+      }
+     ],
+     "technical_vault": []
+    }
+   ],
+   "pdf_annotations": [
+    {
+     "items": [
+      {
+       "id": "h1"
+      }
+     ],
+     "pdf_key": "a.pdf::10",
+     "updatedAt": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "user_states": [
+    {
+     "paper_id": "p1",
+     "section_status": {
+      "s1": "reading"
+     }
+    }
+   ]
+  }
+ }
+}

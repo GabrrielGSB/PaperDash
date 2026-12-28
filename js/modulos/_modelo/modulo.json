@@ -1,0 +1,26 @@
+{
+  "id": "exemplo",
+  "tipo": "baixavel",
+  "global": "ExemploStudio",
+  "abas": [
+    {
+      "id": "exemplo",
+      "label": "Exemplo",
+      "short": "Exemplo",
+      "ordem": 900,
+      "icon": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" d=\"M8 9h8M8 13h8M8 17h5\"/>",
+      "boasVindas": {
+        "resumo": "Uma frase curta, mostrada ao passar o mouse.",
+        "sobre": "Duas ou três linhas sobre o que o módulo faz.",
+        "destaques": [["Anotação", "Guarda um texto por projeto."]]
+      }
+    }
+  ],
+  "scripts": ["exemplo.js"],
+  "abertura": ["projeto.js"],
+  "arquivos": { "um": "anotação", "muitos": "anotações", "marca": "\"type\"\\s*:\\s*\"paperdash-exemplo\"" },
+  "leve": true,
+  "cor": "#6366f1",
+  "dados": { "idb": [], "localStorage": ["paperdash-exemplo-*"], "porProjeto": ["paperdash-exemplo-nota"] },
+  "apaga": "as anotações de exemplo"
+}

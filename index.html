@@ -7,7 +7,7 @@
   <title>PaperDash — Visualizador Interativo de Estudo</title>
 
   <!-- Cópia temporária dos tutoriais importados: antes de qualquer leitura dos dados -->
-  <script src="./js/tour-copy.js"></script>
+  <script src="./js/modulos/tutoriais/tour-copy.js"></script>
 
   <!-- Primeira entrada: tela de boas-vindas. Quem já usava o app (tem algo salvo) ou abre um link com parâmetros segue direto. -->
   <script>
@@ -285,7 +285,7 @@
         <nav id="desktop-nav" class="flex flex-col gap-1"></nav>
         <div id="app-version-badge"
           class="sidebar-label px-3 pt-2 text-[11px] font-mono text-slate-600 dark:text-slate-300 select-none">
-          versão: 1.14
+          versão: 1.15
         </div>
       </div>
     </aside>
@@ -715,7 +715,7 @@
               aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
             </svg></summary>
-          <div id="app-board-options" class="space-y-2.5"></div>
+          <div data-module-settings="board" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Programação (C/C++ &
@@ -1921,26 +1921,52 @@
 
 
   <!-- ==================== SCRIPTS MODULARES ==================== -->
-  <script defer src="./js/tutorial-engine.js"></script>
-  <script defer src="./js/tutorial-timeline.js"></script>
-  <script defer src="./js/tutorial-colors.js"></script>
-  <script defer src="./js/tutorial-data.js"></script>
+  <script defer src="./js/modulos/tutoriais/tutorial-engine.js"></script>
+  <script defer src="./js/modulos/tutoriais/tutorial-timeline.js"></script>
+  <script defer src="./js/modulos/tutoriais/tutorial-colors.js"></script>
+  <script defer src="./js/modulos/tutoriais/tutorial-data.js"></script>
   <script defer src="./js/module-manifest.js"></script>
-  <script defer src="./js/file-icons.js"></script>
-  <script defer src="./js/app.js"></script>
-  <script defer src="./js/header-help.js"></script>
-  <script defer src="./js/library-explorer.js"></script>
-  <script defer src="./js/tutorial-library.js"></script>
-  <script defer src="./js/typing-rise.js"></script>
-  <script defer src="./js/study-modules.js"></script>
-  <!-- Lousa e Quadro são carregados pelo app.js, e só se estiverem baixados -->
-  <script defer src="./js/model3d/collab3d.js"></script>
-  <script defer src="./js/radial-sectors.js"></script>
-  <script defer src="./js/gdrive-sync.js"></script>
-  <script defer src="./js/folder-sync.js"></script>
-  <script defer src="./js/disk-folders.js"></script>
-  <script defer src="./js/music-player.js"></script>
-  <script defer src="./js/music-files.js"></script>
+  <script defer src="./js/componentes/file-icons.js"></script>
+  <script defer src="./js/base/dados.js"></script>
+  <script defer src="./js/base/plataforma.js"></script>
+  <script defer src="./js/base/estado.js"></script>
+  <script defer src="./js/base/modulos.js"></script>
+  <script defer src="./js/base/backup.js"></script>
+  <script defer src="./js/base/texto.js"></script>
+  <script defer src="./js/base/projeto.js"></script>
+  <script defer src="./js/base/importacao.js"></script>
+  <script defer src="./js/base/navegacao.js"></script>
+  <script defer src="./js/base/cabecalho.js"></script>
+  <script defer src="./js/modulos/estudo/atalhos.js"></script>
+  <script defer src="./js/base/configuracoes.js"></script>
+  <script defer src="./js/componentes/cronometro.js"></script>
+  <script defer src="./js/componentes/janelas.js"></script>
+  <script defer src="./js/componentes/pd-select.js"></script>
+  <script defer src="./js/componentes/imagens.js"></script>
+  <script defer src="./js/componentes/seletor-de-cor.js"></script>
+  <script defer src="./js/componentes/popover-arrastavel.js"></script>
+  <script defer src="./js/modulos/pdf/divisao.js"></script>
+  <script defer src="./js/base/inicio.js"></script>
+  <script defer src="./js/componentes/header-help.js"></script>
+  <script defer src="./js/componentes/arquivos/library-explorer.js"></script>
+  <script defer src="./js/modulos/tutoriais/tutorial-library.js"></script>
+  <script defer src="./js/componentes/typing-rise.js"></script>
+  <script defer src="./js/modulos/estudo/visao-geral.js"></script>
+  <script defer src="./js/modulos/estudo/glossario.js"></script>
+  <script defer src="./js/modulos/estudo/secoes.js"></script>
+  <script defer src="./js/modulos/estudo/cofre.js"></script>
+  <script defer src="./js/modulos/estudo/criticas.js"></script>
+  <script defer src="./js/modulos/estudo/estudo-ativo.js"></script>
+  <script defer src="./js/modulos/estudo/estudo.js"></script>
+  <!-- Lousa e Quadro são carregados por js/base/modulos.js, e só se estiverem baixados -->
+  <script defer src="./js/modulos/model3d/collab3d.js"></script>
+  <script defer src="./js/componentes/radial-sectors.js"></script>
+  <script defer src="./js/componentes/radial-editor.js"></script>
+  <script defer src="./js/componentes/arquivos/gdrive-sync.js"></script>
+  <script defer src="./js/componentes/arquivos/folder-sync.js"></script>
+  <script defer src="./js/componentes/arquivos/disk-folders.js"></script>
+  <script defer src="./js/modulos/musica/music-player.js"></script>
+  <script defer src="./js/modulos/musica/music-files.js"></script>
 </body>
 
 </html>

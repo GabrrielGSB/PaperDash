@@ -1,0 +1,34 @@
+{
+  "id": "latex",
+  "tipo": "baixavel",
+  "global": "LatexStudio",
+  "abas": [
+    {
+      "id": "latex",
+      "label": "LaTeX",
+      "short": "TeX",
+      "ordem": 120,
+      "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.5 9.5h4M8.5 9.5v5.5M12.5 11.5l3 3.5m0-3.5l-3 3.5\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>",
+      "boasVindas": {
+        "nome": "LaTeX Studio",
+        "resumo": "Escreva documentos em LaTeX.",
+        "sobre": "Para documentos acadêmicos com muitas equações: escreva em LaTeX e veja a folha ao lado.",
+        "destaques": [
+          ["Projeto", "Vários arquivos .tex e .bib, pastas e imagens."],
+          ["Prévia", "Instantânea, ou o PDF real com o servidor local ligado."],
+          ["Inserção rápida", "Equações, figuras, tabelas, matrizes, teoremas e citações."],
+          ["Símbolos", "Uma paleta para quando você não lembra o comando."],
+          ["Do artigo", "Traga as equações do documento aberto."]
+        ]
+      }
+    }
+  ],
+  "scripts": ["latex-studio.js"],
+  "abertura": ["projeto.js"],
+  "tela": { "classe": "latex-studio-lock", "margem": "curta" },
+  "arquivos": { "um": "arquivo", "muitos": "arquivos do projeto", "extensoes": [".tex", ".bib", ".sty", ".cls", ".png", ".jpg", ".jpeg"] },
+  "leve": true,
+  "cor": "#a78bfa",
+  "dados": { "idb": [{ "db": "PaperDashLatexDB", "stores": ["projects", "snapshots"] }], "localStorage": ["paperdash_latex_*"] },
+  "apaga": "todos os projetos LaTeX e seus instantâneos"
+}

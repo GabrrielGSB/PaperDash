@@ -1,11 +1,11 @@
 // Circuitos com várias peças, para arduino-juntas.test.mjs: monta, roda, aperta teclas e lê as telas
 import { createRequire } from "node:module";
 import { board, hex } from "./board.mjs";
-const require = createRequire(import.meta.url), dir = "../../../js/spice/";
-export const S = globalThis.SpiceSymbols = require(`${dir}spice-symbols.js`);
+const require = createRequire(import.meta.url), dir = "../../../js/modulos/spice/";
+export const S = globalThis.SpiceSymbols = require(`${dir}esquematico/spice-symbols.js`);
 globalThis.SpiceUtils = require(`${dir}spice-utils.js`);
-globalThis.SpiceModelsExplorer = require(`${dir}spice-models-explorer.js`);
-export const Net = require(`${dir}spice-netlist-gen.js`), Templates = require(`${dir}spice-templates.js`), Probe = require(`${dir}spice-probe.js`);
+globalThis.SpiceModelsExplorer = require(`${dir}modelos/spice-models-explorer.js`);
+export const Net = require(`${dir}netlist/spice-netlist-gen.js`), Templates = require(`${dir}exemplos/spice-templates.js`), Probe = require(`${dir}esquematico/spice-probe.js`);
 require(`${dir}arduino/arduino-examples.js`);
 const KEYS = "123A456B789C*0#D";
 export const C = (id, kind, x, y, f = {}) => ({ id, kind, x, y, rot: 0, ...structuredClone(S.SYMBOLS[kind].defaults), ...f });

@@ -1,0 +1,31 @@
+{
+  "id": "cpp",
+  "tipo": "baixavel",
+  "global": "CppStudio",
+  "abas": [
+    {
+      "id": "cpp",
+      "label": "C/C++ Studio",
+      "short": "C/C++",
+      "ordem": 100,
+      "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7\"/><rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"15\" rx=\"2.5\"/>",
+      "boasVindas": {
+        "resumo": "Escreva e rode código C/C++.",
+        "sobre": "Um ambiente para escrever e testar programas em C e C++ junto do material que você estuda.",
+        "destaques": [
+          ["Editor", "Escreva o código e compile."],
+          ["Depurador", "Avance linha por linha, entre em funções e acompanhe a execução."],
+          ["Notebook", "Várias células de código, cada uma testada separadamente."],
+          ["Padrões e sistemas", "C++14, 17 ou 20 e perfis de Windows, Linux, macOS e Android."],
+          ["Atenção", "Compilar exige o servidor local em Python."]
+        ]
+      }
+    }
+  ],
+  "scripts": ["cpp-studio.js"],
+  "abertura": ["projeto.js"],
+  "leve": true,
+  "cor": "#60a5fa",
+  "dados": { "idb": [], "localStorage": ["paperdash-cpp-*"] },
+  "apaga": "o código guardado no editor"
+}

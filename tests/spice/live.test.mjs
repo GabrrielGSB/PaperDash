@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-globalThis.SpiceSymbols = require("../../js/spice/spice-symbols.js");
-globalThis.SpiceUtils = require("../../js/spice/spice-utils.js");
-globalThis.SpiceModelsExplorer = require("../../js/spice/spice-models-explorer.js");
-const Net = require("../../js/spice/spice-netlist-gen.js"), Templates = require("../../js/spice/spice-templates.js");
-require("../../js/spice/spice-digital-templates.js");
+globalThis.SpiceSymbols = require("../../js/modulos/spice/esquematico/spice-symbols.js");
+globalThis.SpiceUtils = require("../../js/modulos/spice/spice-utils.js");
+globalThis.SpiceModelsExplorer = require("../../js/modulos/spice/modelos/spice-models-explorer.js");
+const Net = require("../../js/modulos/spice/netlist/spice-netlist-gen.js"), Templates = require("../../js/modulos/spice/exemplos/spice-templates.js");
+require("../../js/modulos/spice/exemplos/spice-digital-templates.js");
 SpiceModelsExplorer.syncSymbols();
-require("../../js/spice/spice-raw-parser.js");
-const { LiveRunner, moveSource, buildNetlist } = require("../../js/spice/spice-live-core.js");
+require("../../js/modulos/spice/motor/spice-raw-parser.js");
+const { LiveRunner, moveSource, buildNetlist } = require("../../js/modulos/spice/motor/spice-live-core.js");
 const wasm = readFileSync(new URL("../../vendor/ngspice-wasm/ngspice.wasm", import.meta.url));
 globalThis.fetch = async () => new Response(wasm, { headers: { "content-type": "application/wasm" } });
 const { Simulation } = await import("../../vendor/ngspice-wasm/ngspice-engine.mjs");
@@ -158,7 +158,7 @@ test("retificador em ponte: o esquemático e a netlist do exemplo rodam até o f
 });
 
 test("luzes: LED pela corrente e segmentos do display pela tensão", async () => {
-  const { create, liveSaves } = require("../../js/spice/spice-probe.js");
+  const { create, liveSaves } = require("../../js/modulos/spice/esquematico/spice-probe.js");
   const lit = async (data, seconds) => {
     data.components = data.components.filter((c) => c.kind !== "sim_control").concat({ id: "SIM", kind: "sim_control", x: 0, y: 0, analysisType: "live" });
     const g = Net.generate(data, {}), r = await runner(g.netlist, { maxStep: 2e-3, save: liveSaves(g.netlist, data.components, g.pinNets) });

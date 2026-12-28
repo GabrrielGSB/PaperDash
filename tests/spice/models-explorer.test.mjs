@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const SpiceUtils = require("../../js/spice/spice-utils.js");
-const SpiceSymbols = require("../../js/spice/spice-symbols.js");
-const SpiceNetlistGen = require("../../js/spice/spice-netlist-gen.js");
-const ModelsExplorer = require("../../js/spice/spice-models-explorer.js");
+const SpiceUtils = require("../../js/modulos/spice/spice-utils.js");
+const SpiceSymbols = require("../../js/modulos/spice/esquematico/spice-symbols.js");
+const SpiceNetlistGen = require("../../js/modulos/spice/netlist/spice-netlist-gen.js");
+const ModelsExplorer = require("../../js/modulos/spice/modelos/spice-models-explorer.js");
 
 globalThis.SpiceUtils = SpiceUtils;
 globalThis.SpiceSymbols = SpiceSymbols;

@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const SpiceUtils = require("../../js/spice/spice-utils.js");
-const SpiceSymbols = require("../../js/spice/spice-symbols.js");
-const SpiceNetlistGen = require("../../js/spice/spice-netlist-gen.js");
-const SpiceReport = require("../../js/spice/spice-report.js");
-const SpiceJsonIO = require("../../js/spice/spice-json-io.js");
-const SpiceEngineIdeal = require("../../js/spice/spice-engine-ideal.js");
-const SpiceTemplates = require("../../js/spice/spice-templates.js");
+const SpiceUtils = require("../../js/modulos/spice/spice-utils.js");
+const SpiceSymbols = require("../../js/modulos/spice/esquematico/spice-symbols.js");
+const SpiceNetlistGen = require("../../js/modulos/spice/netlist/spice-netlist-gen.js");
+const SpiceReport = require("../../js/modulos/spice/resultados/spice-report.js");
+const SpiceJsonIO = require("../../js/modulos/spice/spice-json-io.js");
+const SpiceEngineIdeal = require("../../js/modulos/spice/motor/spice-engine-ideal.js");
+const SpiceTemplates = require("../../js/modulos/spice/exemplos/spice-templates.js");
 
 // Garante referências globais entre módulos
 globalThis.SpiceUtils = SpiceUtils;

@@ -1,0 +1,242 @@
+/* Tutorial pelo botão direito: explica cada botão da Lousa e cada ícone do menu circular, na mesma janelinha dos botões do
+   menu superior (js/componentes/header-help.js). Ligado, o nome dos botões não aparece ao passar o mouse. Liga e desliga nas Configurações da Lousa. */
+(() => {
+  // id ou função do botão, ou id do ícone → [o que é, dicas]. O título é o nome do próprio botão, se não vier um terceiro valor
+  const K = (key) => `<kbd>${key}</kbd>`;
+  const DRAG = "Arraste o ícone para a Lousa para colocar o elemento";
+  const WHEEL = "Role o mouse sobre o ícone para mudar o valor";
+  const HELP = {
+    /* botões dos cantos */
+    "board-zoom-label": ["Mostra o zoom da Lousa.", ["Clique volta ao começo, em 100%", "A roda do mouse aproxima e afasta"], "Zoom"],
+    "board-help-fab": ["Lista os atalhos de teclado e do mouse.", ["Os atalhos que você criou no menu circular vêm primeiro"], "Atalhos da Lousa"],
+    "board-collab-fab": ["Edita esta Lousa junto com outras pessoas, ao vivo.", ["Crie uma sala e passe o endereço dela", "O bloco que alguém está editando fica travado para os outros"], "Colaborar"],
+    "board-files-fab": ["Guarda as suas lousas em pastas.", ["Duplo clique abre uma lousa", "Dá para importar e baixar em JSON"], "Gerenciador de arquivos"],
+    "board-fullscreen-btn": ["A Lousa ocupa a janela inteira e os outros botões somem.", ["Clique de novo ou aperte " + K("Esc") + " para voltar"], "Tela cheia"],
+    "board-settings-fab": ["Abre as opções da Lousa: fundo, alinhamento, menu circular e ajuda.", ["Um contorno amarelo avisa que a trava de zoom ou o modo snap está ligado"], "Configurações da Lousa"],
+    "board-rotate-handle": ["Gira o que está selecionado.", ["Trava nos ângulos retos", "Com " + K("Shift") + " gira devagar, sem travar"], "Girar"],
+    /* barra que aparece com a seleção */
+    startPresentation: ["Mostra as regiões escolhidas em tela cheia, uma por vez.", ["As setas do teclado passam de uma para outra", K("Esc") + " encerra", "A ordem é a de leitura: de cima para baixo, da esquerda para a direita"], "Apresentar"],
+    groupSelected: ["Junta os elementos: passam a ser escolhidos e movidos juntos.", ["Atalho: " + K("Ctrl+G")], "Agrupar"],
+    ungroupSelected: ["Separa os elementos do grupo.", ["Atalho: " + K("Ctrl+Shift+G")], "Desagrupar"],
+    exportSelectionAsPng: ["Salva uma imagem só do que está selecionado.", [], "Exportar seleção"],
+    deleteSelected: ["Apaga o que está selecionado.", ["Atalho: " + K("Delete"), K("Ctrl+Z") + " traz de volta"], "Apagar"],
+    toggleSelectedCadDashed: ["Alterna o traço do desenho entre cheio e tracejado.", [], "Tracejado"],
+    resetImageAspect: ["Devolve à imagem a proporção original.", [], "Proporção da imagem"],
+    runSelectedCppFlow: ["Compila e executa os blocos C/C++ ligados.", ["Atalho: " + K("Ctrl+Enter")], "Executar"],
+    openCppFlowCodeModal: ["Mostra o programa C/C++ montado a partir dos blocos.", [], "Código"],
+    groupSelectionIntoCppGroup: ["Guarda os blocos C/C++ escolhidos dentro de um bloco só.", ["Abra-o de novo pelo botão Zoom"], "Subfluxo"],
+    enterCppGroup: ["Entra no subfluxo para ver e editar os blocos de dentro.", [], "Abrir subfluxo"],
+    exportAsPng: ["Salva a Lousa inteira como uma imagem PNG.", [], "Exportar PNG"],
+    /* ferramentas do menu circular */
+    "tool:select": ["Escolhe, move e redimensiona os elementos.", ["Arraste no vazio para escolher vários", K("Shift+clique") + " soma à seleção", "Atalho: " + K("V")]],
+    "tool:pan": ["Arrasta a Lousa em vez dos elementos.", ["Também funciona com " + K("Espaço") + " apertado ou com o botão do meio"]],
+    "tool:draw": ["Desenha à mão livre.", ["Role o mouse sobre o ícone para mudar a grossura", "Dois cliques abrem os estilos e a cor", "Atalho: " + K("P")], "Desenho livre"],
+    "tool:erase": ["Apaga o elemento ou o traço por onde passar.", ["Com o giz, apaga só o pedaço"], "Borracha"],
+    "page:arrow": ["Desenha setas e retas.", ["Dois cliques abrem os tipos", "A ponta gruda nos blocos e nos ângulos retos; " + K("Shift") + " solta", "Atalho: " + K("A")], "Setas"],
+    "page:shapes": ["Textos, post-its, formas e imagens.", ["Abre um submenu; arraste de lá para a Lousa"], "Formas"],
+    "page:flowchart": ["Mais formas, para fluxogramas.", ["Arraste de lá para a Lousa"], "Fluxograma"],
+    "page:custom-shapes": ["As formas que você mesmo criou.", ["Botão direito numa delas: excluir"], "Minhas formas"],
+    "page:cad": ["Desenho técnico, com medidas exatas, cotas e restrições.", ["As ferramentas são as do esboço da Modelagem 3D", "Depois de pronto, o desenho se move e se modifica como qualquer elemento"], "Desenho CAD"],
+    "page:cad-edit": ["Ferramentas que modificam um desenho já feito.", [], "Modificar o desenho"],
+    "page:frames": ["Regiões com tamanhos prontos: slide, folha A4, post.", ["Arraste uma para a Lousa", "Escolha duas ou mais do mesmo tamanho para apresentar"], "Regiões e apresentação"],
+    "page:code-blocks": ["Blocos que viram um programa C/C++ quando ligados.", ["Arraste de lá para a Lousa e ligue as portas"], "C/C++"],
+    "page:code-io": ["Blocos de entrada e saída de dados.", [], "Entrada e saída"],
+    "page:code-cond": ["Blocos que escolhem um caminho: IF, SWITCH e ternário.", [], "Condicionais"],
+    "page:code-loops": ["Blocos que repetem: FOR, WHILE e DO/WHILE.", [], "Loops"],
+    "page:code-subflows": ["Os subfluxos que você guardou no menu.", ["Botão direito num deles: excluir"], "Subfluxos"],
+    "page:draw": ["Escolhe a cor do traço.", ["Segure uma cor para excluí-la; o + cria outra"], "Cor do traço"],
+    "page:text-align": ["Posição do texto dentro do elemento.", [], "Alinhamento do texto"],
+    undo: ["Volta o último passo.", ["Atalho: " + K("Ctrl+Z"), K("Ctrl+Y") + " refaz"]],
+    "clear-board": ["Apaga tudo o que está na Lousa.", ["Pede confirmação antes"]],
+    hub: ["Fecha o menu ou volta ao anterior.", ["Clicar fora também fecha"], "Miolo do menu"],
+    "shape-action:image": ["Coloca uma imagem do computador.", ["Também dá para soltar o arquivo na Lousa ou colar com " + K("Ctrl+V")], "Imagem"],
+    "shape-action:new-custom-shape": ["Cria uma forma sua a partir do que você desenhar.", ["Ela fica guardada em Minhas Formas"], "Nova forma"],
+    /* estilos do desenho livre e das setas */
+    "pen:pen": ["Traço liso, da mesma grossura.", []],
+    "pen:pencil": ["Traço fino e granulado, como grafite.", []],
+    "pen:marker": ["Faixa larga e transparente, para destacar.", []],
+    "pen:brush": ["Traço que engrossa e afina, como tinta.", []],
+    "pen:nib": ["A grossura muda com a direção, como numa caneta de caligrafia.", []],
+    "pen:chalk": ["Traço de giz; a borracha apaga só por onde passa.", ["Combina com o fundo de quadro negro"]],
+    "pen:neon": ["Traço com brilho em volta.", []],
+    "pen:dashed": ["Traço em pedaços.", []],
+    "pen:dotted": ["Traço em pontos.", []],
+    "arrow-style:solid": ["Uma linha reta com ponta.", []],
+    "arrow-style:line": ["Uma linha reta, sem ponta.", []],
+    "arrow-style:dashed": ["Linha pontilhada com ponta.", []],
+    "arrow-style:elbow": ["Dobra em ângulo reto, boa para fluxogramas.", ["Arraste o quadradinho para mudar a dobra"]],
+    "arrow-style:curved": ["Faz uma curva entre as pontas.", ["Arraste o ponto do meio para mudar a curva"]],
+    "arrow-style:labeled": ["Uma seta com um texto na ponta.", ["Clique duplo no texto para escrever"]],
+    /* seta selecionada */
+    "arrow-width": ["Muda a grossura da seta inteira, linha e ponta.", [WHEEL], "Grossura"],
+    "arrow-add-point": ["Cria uma dobra em ângulo reto onde você clicou.", []],
+    "arrow-add-curve-point": ["Cria um ponto por onde a curva passa.", []],
+    "arrow-toggle-dashed": ["Alterna entre linha cheia e pontilhada.", [], "Pontilhado"],
+    "arrow-toggle-rounded": ["Arredonda ou deixa retas as dobras e a ponta.", [], "Bordas"],
+    "arrow-toggle-curved": ["Alterna entre seta reta e curva.", [], "Curva"],
+    "arrow-toggle-head": ["Põe ou tira a ponta da seta.", [], "Cabeça da seta"],
+    "arrow-edit-tail-text": ["Escreve um texto preso ao começo da seta.", [], "Texto da seta"],
+    "arrow-insert-delay": ["Põe uma espera no meio da ligação entre dois blocos C/C++.", []],
+    /* elemento selecionado */
+    "node-size": ["Muda o tamanho das letras do elemento.", [WHEEL], "Tamanho do texto"],
+    "node-one-line": ["Alarga o elemento até o texto caber numa linha só.", ["As quebras feitas com " + K("Enter") + " continuam"]],
+    "shape-fill-opacity": ["Deixa o fundo mais ou menos transparente.", [WHEEL], "Transparência do fundo"],
+    "shape-toggle-no-fill": ["Tira ou devolve o fundo da forma.", [], "Fundo"],
+    "shape-toggle-dashed": ["Alterna o contorno entre cheio e pontilhado.", [], "Contorno pontilhado"],
+    "shape-toggle-no-border": ["Mostra ou esconde o contorno.", [], "Contorno"],
+    "shape-toggle-3d": ["Dá volume à forma, com espessura e sombra.", [], "Efeito 3D"],
+    "shape-bring-front": ["Põe a forma por cima das outras.", []],
+    "shape-send-back": ["Põe a forma por baixo das outras.", []],
+    "frame-lock": ["Libera ou bloqueia os pontos de redimensionar a região.", ["Ela já vem bloqueada, para não perder a medida"], "Redimensionamento"],
+    "frame-rename": ["Muda o nome que aparece em cima da região.", ["Clique duplo no nome faz o mesmo"]],
+    "frame-reset": ["Volta à medida do modelo.", [], "Tamanho original"],
+    "frame-present": ["Apresenta em tela cheia todas as regiões deste tamanho, começando por esta.", ["As setas do teclado passam", K("Esc") + " encerra"]],
+    /* formas */
+    "shape:postit": ["Um papel colorido para anotações.", [DRAG, "Clique duplo para escrever"]],
+    "shape:text": ["Texto solto, que aceita Markdown e fórmulas.", [DRAG, "Clique duplo para escrever"]],
+    /* desenho técnico */
+    "cad:select": ["Escolhe, move e modifica os traços do desenho técnico.", ["Botão direito num traço: cotas e restrições", K("Shift+clique") + " junta outro traço"]],
+    "cad:ruler": ["Mede a distância entre dois pontos.", ["Entre dois elementos do desenho, vira cota"], "Régua"],
+    "cad:line": ["Dois cliques fazem uma reta.", ["Digite um número para dar a medida exata", K("Shift") + " solta o encaixe"]],
+    "cad:lineguide": ["Reta tracejada que serve de guia.", []],
+    "cad:linecenter": ["Marca um eixo do desenho.", []],
+    "cad:arc": ["Clique no começo, no fim e num ponto do meio.", []],
+    "cad:arccenter": ["Clique no centro, no começo e no fim.", []],
+    "cad:arctan": ["Sai da ponta de um traço sem fazer quina.", []],
+    "cad:rect": ["Dois cliques, em cantos opostos.", ["Digite a largura e a altura; " + K("Tab") + " troca de campo"]],
+    "cad:rectcenter": ["Clique no centro e depois num canto.", []],
+    "cad:rect3": ["Os dois primeiros cliques fazem um lado, em qualquer ângulo; o terceiro dá a altura.", []],
+    "cad:circle": ["Clique no centro e depois onde o raio chega.", ["Digite um número para dar a medida"]],
+    "cad:circle2": ["Os dois cliques são as pontas do diâmetro.", []],
+    "cad:circle3": ["Passa pelos três pontos clicados.", []],
+    "cad:circletan": ["Encosta em duas ou três retas.", []],
+    "cad:polygon": ["Clique no centro e depois num vértice.", ["A roda do mouse muda o número de lados"], "Polígono"],
+    "cad:polycircum": ["Clique no centro e depois no meio de um lado.", []],
+    "cad:polyedge": ["Os dois cliques são um dos lados.", []],
+    "cad:ellipse": ["Clique no centro, na ponta de um eixo e na largura.", []],
+    "cad:slot": ["Duas pontas redondas ligadas por retas.", ["Clique nos dois centros e depois na largura"]],
+    "cad:slotcenter": ["O rasgo a partir do meio dele.", []],
+    "cad:slotends": ["O rasgo de uma ponta à outra.", []],
+    "cad:spline": ["Uma curva que passa pelos pontos clicados.", [K("Enter") + " ou o botão direito termina"]],
+    "cad:splinectl": ["Uma curva puxada pelos pontos clicados.", [K("Enter") + " ou o botão direito termina"]],
+    "cad:conic": ["Clique nas duas pontas e no vértice.", ["A roda do mouse muda a forma"]],
+    "cad:point": ["Marca um ponto solto.", []],
+    "cad:text": ["Escreve letras como contornos do desenho.", []],
+    "cad:fillet": ["Arredonda o canto entre duas retas.", ["Clique no canto, afaste o mouse e clique de novo"]],
+    "cad:chamfer": ["Corta o canto entre duas retas.", []],
+    "cad:trim": ["Apaga o pedaço do traço até o próximo cruzamento.", ["Arraste para passar por vários"]],
+    "cad:extend": ["Leva a ponta até o próximo traço.", []],
+    "cad:break": ["Divide o traço no ponto clicado.", []],
+    "cad:offset": ["Faz uma cópia paralela do contorno.", []],
+    "cad:mirror": ["Copia o que está escolhido para o outro lado de uma reta.", ["Escolha os traços antes de clicar na reta"]],
+    "cad:pattern": ["Repete o que está escolhido em linhas e colunas.", []],
+    "cad:patterncircle": ["Repete o que está escolhido em volta de um ponto.", []],
+    /* blocos C/C++ */
+    "shape:cpp": ["Um trecho livre de código.", [DRAG]],
+    "shape:cpp-global": ["Variáveis e inclusões que valem para o programa todo.", [DRAG]],
+    "shape:cpp-func": ["Uma função com entradas e um resultado.", [DRAG]],
+    "shape:cpp-op": ["Uma conta entre dois valores.", [DRAG]],
+    "shape:cpp-delay": ["Espera um tempo antes de seguir.", [DRAG]],
+    "shape:cpp-random": ["Sorteia um número.", [DRAG]],
+    "shape:cpp-cast": ["Converte um valor de um tipo para outro.", [DRAG]],
+    "shape:cpp-class": ["Uma classe com dados e métodos.", [DRAG]],
+    "shape:cpp-struct": ["Um conjunto de campos com nome.", [DRAG]],
+    "shape:cpp-string": ["Operações com texto.", [DRAG]],
+    "shape:cpp-vector": ["Uma lista que cresce.", [DRAG]],
+    "shape:cpp-math": ["Funções matemáticas: raiz, seno, potência…", [DRAG]],
+    "shape:cpp-matrix": ["Uma tabela de números e as contas com ela.", [DRAG]],
+    "shape:cpp-plot": ["Desenha um gráfico com os valores que recebe.", [DRAG]],
+    "shape:cpp-csv": ["Lê ou grava uma tabela CSV.", [DRAG]],
+    "shape:cpp-map": ["Guarda valores por chave.", [DRAG]],
+    "shape:cpp-set": ["Guarda valores sem repetir.", [DRAG]],
+    "shape:cpp-adapter": ["Pilha, fila ou fila de duas pontas.", [DRAG]],
+    "shape:cpp-input": ["Um valor que entra no programa.", [DRAG]],
+    "shape:cpp-stdin": ["Um valor digitado durante a execução.", [DRAG]],
+    "shape:cpp-output": ["Mostra o resultado.", [DRAG, "Selecione os blocos e aperte " + K("Ctrl+Enter")]],
+    "shape:cpp-if": ["Segue um caminho ou outro conforme uma condição.", [DRAG]],
+    "shape:cpp-switch": ["Escolhe entre vários casos.", [DRAG]],
+    "shape:cpp-ternary": ["Escolhe entre dois valores numa linha só.", [DRAG]],
+    "shape:cpp-for": ["Repete um número certo de vezes.", [DRAG]],
+    "shape:cpp-while": ["Repete enquanto a condição valer.", [DRAG]],
+    "shape:cpp-do-while": ["Executa uma vez e repete enquanto a condição valer.", [DRAG]],
+  };
+  // Famílias inteiras com a mesma explicação
+  const FAMILIES = [
+    [/^frame:/, ["Uma região deste tamanho, em pixels.", ["Arraste para a Lousa", "Vem com o tamanho bloqueado; libere pelo botão direito", "Ao mover, leva o que está dentro (com " + K("Alt") + " vai só ela)"]]],
+    [/^(shape|custom-shape):/, ["Um elemento que aceita texto, cor e setas.", [DRAG, "Clique duplo para escrever dentro"]]],
+    [/^subflow:/, ["Um subfluxo que você guardou.", [DRAG]]],
+    [/^node-v?align:/, ["Muda a posição do texto dentro do elemento.", []]],
+    [/^(color|stroke-delete|tstyle:color|tstyle:delete):/, ["Usa esta cor.", ["Segure por um instante para excluí-la"], "Cor"]],
+    [/^(stroke-add|tstyle:add)$/, ["Cria uma cor nova.", [], "Nova cor"]],
+    [/^tstyle:size$/, ["Muda o tamanho das letras escolhidas.", [WHEEL], "Tamanho das letras"]],
+    [/^page:/, ["Abre outra página do menu.", ["O miolo volta para a anterior"]]],
+  ];
+
+  const plain = (s) => String(s || "").split(/ [•(·]/)[0].trim();
+  const MENUS = "#board-context-menu, #m3d-context-menu";
+  const active = () => APP.activeTab === "board" && BoardEditor.rightHelp;
+
+  // O botão da Lousa sob o mouse; no menu circular, o setor inteiro vale como o ícone
+  function target(e) {
+    const menu = e.target.closest?.(MENUS);
+    if (menu) {
+      const own = e.target.closest("button");
+      return own || (e.target.closest(".pdf-radial-ring") && menu.querySelector('.pdf-radial-item[data-hovered="true"]')) || null;
+    }
+    // Dentro dos elementos e do gerenciador de arquivos, o botão direito já tem o próprio menu
+    const button = e.target.closest?.("#board-shell button");
+    return button && !button.closest("#board-nodes, #board-files-win, #board-color-arc") ? button : null;
+  }
+
+  function entryOf(button) {
+    const menu = button.closest(MENUS), hub = button.classList.contains("pdf-radial-hub-btn");
+    const label = button.getAttribute("aria-label") || button.dataset.helpTitle || button.title || button.querySelector("b")?.textContent || button.textContent.trim();
+    let found;
+    if (menu) {
+      const id = hub ? button.dataset.hubAction || (button.dataset.itemId === "next" ? "page:" : "hub") : button.dataset.itemId || "";
+      // No desenho técnico, os menus do 3D trazem as mesmas ferramentas sem o prefixo
+      found = HELP[id] || (menu.id === "m3d-context-menu" && HELP[`cad:${id}`]) || FAMILIES.find(([rule]) => rule.test(id))?.[1];
+      if (!found && menu.id === "m3d-context-menu") found = ["Vale para o traço em que você clicou.", ["Restrições mantêm a condição quando o desenho muda", K("Ctrl+Z") + " desfaz"]];
+    } else {
+      const call = /BoardEditor\.(\w+)\(/.exec(button.getAttribute("onclick") || "")?.[1];
+      found = HELP[button.id] || HELP[call];
+      const note = button.querySelector("b + span")?.textContent; // opções das configurações já trazem a explicação
+      if (!found && note) return [button.querySelector("b").textContent, note, []];
+    }
+    const [text, tips, title] = found || ["Clique para usar.", []];
+    return [title || plain(label) || "Botão", text, tips];
+  }
+
+  document.addEventListener("contextmenu", (e) => {
+    if (!active()) return;
+    const button = target(e);
+    // Formas e subfluxos guardados: ali o botão direito já exclui
+    if (!button || /^(custom-shape|subflow):(?!empty)/.test(button.dataset.itemId || "")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.HeaderHelp?.show(entryOf(button), e.clientX, e.clientY);
+  }, true);
+
+  // Com o tutorial ligado, o nome flutuante do navegador não aparece; desligado, ele volta
+  document.addEventListener("pointerover", (e) => {
+    if (APP.activeTab !== "board") return;
+    const button = e.target.closest?.(`#board-shell button, #board-shell [title], :is(${MENUS}) button`);
+    if (!button || button.closest("#board-nodes, #board-files-win")) return;
+    if (BoardEditor.rightHelp && button.title) {
+      button.dataset.helpTitle = button.title;
+      if (!button.getAttribute("aria-label")) button.setAttribute("aria-label", button.title);
+      button.removeAttribute("title");
+    } else if (!BoardEditor.rightHelp && button.dataset.helpTitle) {
+      button.title = button.dataset.helpTitle;
+      delete button.dataset.helpTitle;
+    }
+  }, true);
+
+  BoardEditor.toggleRightHelp = function () {
+    this.rightHelp = !this.rightHelp;
+    if (!this.rightHelp) window.HeaderHelp?.close();
+    this.savePrefs();
+    this.renderSettingsPopover();
+  };
+  BoardEditor.RIGHT_HELP = { HELP, FAMILIES, entryOf };
+})();

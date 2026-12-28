@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const U = require("../../js/spice/spice-utils.js");
+const U = require("../../js/modulos/spice/spice-utils.js");
 
 const approx = (got, exp, tol, msg) => {
   assert.ok(Math.abs(got - exp) <= tol, `${msg || ""}: obtido ${got}, esperado ${exp} (±${tol})`);

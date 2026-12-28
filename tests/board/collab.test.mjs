@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("../..", import.meta.url)), PORT = 8131, base = `http://127.0.0.1:${PORT}`, source = readFileSync(`${root}/js/collab.js`, "utf8");
+const root = fileURLToPath(new URL("../..", import.meta.url)), PORT = 8131, base = `http://127.0.0.1:${PORT}`, source = readFileSync(`${root}/js/modulos/lousa/collab.js`, "utf8");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), plain = (v) => JSON.parse(JSON.stringify(v));
 const server = spawn("python", ["server/paperdash_room.py", String(PORT)], { cwd: root, env: { ...process.env, PAPERDASH_ROOM_BIND: "127.0.0.1", PYTHONDONTWRITEBYTECODE: "1" }, stdio: "ignore" });
 test.after(() => server.kill());

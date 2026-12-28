@@ -5,11 +5,11 @@ import { hex, net, LED } from "./arduino/board.mjs";
 globalThis.self = globalThis;
 const replies = [];
 globalThis.postMessage = (msg) => replies.push(msg);
-await import("../../js/spice/spice-worker.js");
+await import("../../js/modulos/spice/motor/spice-worker.js");
 const engine = globalThis.onmessage;
 const post = globalThis.postMessage;
 const ask = async (msg) => { globalThis.postMessage = post; replies.length = 0; await engine({ data: { type: "live", id: 1, ...msg } }); return replies.at(-1); };
-await import("../../js/spice/spice-live.js");
+await import("../../js/modulos/spice/motor/spice-live.js");
 const circuit = (name, extra = {}) => ({ netlist: net(LED), maxStep: 1e-4, uic: true, save: ["v(d13)"], arduino: { hex: hex(name), pins: { d13: "d13" }, ...extra } });
 
 test("Worker: começar, avançar, digitar, trocar o circuito e reiniciar", async () => {

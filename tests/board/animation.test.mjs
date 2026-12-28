@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const src = readFileSync(new URL("../../js/board-editor/board-anim-core.js", import.meta.url), "utf8");
-const presetsSrc = readFileSync(new URL("../../js/board-editor/board-anim-presets.js", import.meta.url), "utf8");
-const exportSrc = readFileSync(new URL("../../js/board-editor/board-anim-export.js", import.meta.url), "utf8");
+const src = readFileSync(new URL("../../js/modulos/lousa/animacoes/board-anim-core.js", import.meta.url), "utf8");
+const presetsSrc = readFileSync(new URL("../../js/modulos/lousa/animacoes/board-anim-presets.js", import.meta.url), "utf8");
+const exportSrc = readFileSync(new URL("../../js/modulos/lousa/animacoes/board-anim-export.js", import.meta.url), "utf8");
 const ctx = { console, Math, Number, Array, Map, Object, Date, RegExp, Uint8Array, Uint32Array, DataView, TextEncoder };
 ctx.globalThis = ctx;
 vm.runInNewContext(presetsSrc, ctx, { filename: "board-anim-presets.js" });

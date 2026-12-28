@@ -7,14 +7,14 @@ globalThis.window = { Model3DStudio: {}, matchMedia: () => ({ matches: false }),
 globalThis.APP = { activeTab: "model3d" };
 globalThis.showToast = () => {};
 globalThis.requestAnimationFrame = () => 0;
-await import("../../js/model3d/animation.js");
-await import("../../js/model3d/animation-shapes.js");
-await import("../../js/model3d/animation-extras.js");
-await import("../../js/model3d/animation-curves.js");
-const { pickOf, poseAt, setKey, tidy, valueAt } = await import("../../js/model3d/animation-core.js");
-const { fromDynamics, handlesOf, noteAlpha, paintNotes, projector, reduceKeys, ticks, turntable } = await import("../../js/model3d/animation-tools.js");
-const { simulate } = await import("../../js/model3d/dynamics.js");
-const { solve } = await import("../../js/model3d/joints-solve.js");
+await import("../../js/modulos/model3d/animacao/animation.js");
+await import("../../js/modulos/model3d/animacao/animation-shapes.js");
+await import("../../js/modulos/model3d/animacao/animation-extras.js");
+await import("../../js/modulos/model3d/animacao/animation-curves.js");
+const { pickOf, poseAt, setKey, tidy, valueAt } = await import("../../js/modulos/model3d/animacao/animation-core.js");
+const { fromDynamics, handlesOf, noteAlpha, paintNotes, projector, reduceKeys, ticks, turntable } = await import("../../js/modulos/model3d/animacao/animation-tools.js");
+const { simulate } = await import("../../js/modulos/model3d/analise/dynamics.js");
+const { solve } = await import("../../js/modulos/model3d/montagem/joints-solve.js");
 const S = window.Model3DStudio;
 
 const near = (a, b, e, what = "") => [].concat(a).forEach((v, k) => assert.ok(Math.abs(v - [].concat(b)[k]) <= e, `${what} ${a} ≠ ${b}`));

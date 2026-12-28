@@ -1,0 +1,34 @@
+{
+  "id": "markdown",
+  "tipo": "baixavel",
+  "global": "MarkdownStudio",
+  "abas": [
+    {
+      "id": "markdown",
+      "label": "Markdown",
+      "short": "MD",
+      "ordem": 110,
+      "icon": "<rect stroke=\"none\" x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2.5\" fill=\"currentColor\" fill-opacity=\"0.16\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.5 15V9l3 3.5L12.5 9v6M17.5 9v6m0 0l-2-2m2 2l2-2\"/><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"14\" rx=\"2.5\"/>",
+      "boasVindas": {
+        "nome": "Markdown Studio",
+        "resumo": "Escreva documentos em Markdown.",
+        "sobre": "Um editor para notas, resumos e relatórios, com o resultado aparecendo enquanto você escreve.",
+        "destaques": [
+          ["Arquivos", "Documentos e pastas, com importação de .md."],
+          ["Visualização", "Só o editor, só o resultado ou os dois divididos."],
+          ["Formatação", "Títulos, listas, tabelas, imagens e links por botões."],
+          ["Fórmulas e diagramas", "KaTeX para equações e Mermaid para diagramas."],
+          ["Saída", "Copie como Markdown ou HTML, ou exporte o arquivo."]
+        ]
+      }
+    }
+  ],
+  "scripts": ["markdown-studio.js"],
+  "abertura": ["projeto.js"],
+  "tela": { "classe": "md-studio-lock", "margem": "curta" },
+  "arquivos": { "um": "documento", "muitos": "documentos", "extensoes": [".md", ".markdown"] },
+  "leve": true,
+  "cor": "#94a3b8",
+  "dados": { "idb": [], "localStorage": ["paperdash_md_studio_v1"], "porProjeto": ["paperdash_md_studio_v1"] },
+  "apaga": "TODOS os documentos do Markdown"
+}

@@ -1,0 +1,40 @@
+{
+  "id": "pdf",
+  "tipo": "baixavel",
+  "global": "PDFViewer",
+  "abas": [
+    {
+      "id": "pdf",
+      "label": "Leitor de PDF",
+      "short": "PDF",
+      "ordem": 90,
+      "icon": "<path stroke=\"none\" d=\"M5 4.5A1.5 1.5 0 016.5 3H13l5 5v11.5a1.5 1.5 0 01-1.5 1.5h-10A1.5 1.5 0 015 19.5v-15z\" fill=\"currentColor\" fill-opacity=\"0.18\"/><path stroke=\"none\" d=\"M13 3v4a1 1 0 001 1h4l-5-5z\" fill=\"currentColor\" fill-opacity=\"0.38\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7 21h10a2 2 0 002-2V9.4a1 1 0 00-.3-.7l-5.4-5.4a1 1 0 00-.7-.3H7a2 2 0 00-2 2v14a2 2 0 002 2zM9 13h6M9 17h4\"/>",
+      "boasVindas": {
+        "principal": true,
+        "resumo": "Leia e marque seus PDFs.",
+        "sobre": "O PDF original dentro do projeto, para ler e marcar ao lado das suas anotações.",
+        "destaques": [
+          ["Lado a lado", "Use o PDF ao lado de praticamente qualquer outro módulo."],
+          ["Modos de leitura", "Tira longa, uma página com virada animada ou duas páginas."],
+          ["Marcações", "Marca-texto, caneta, caneta laser e comentários."],
+          ["Formas", "Retângulos, círculos, setas e uma seleção para mover e redimensionar."],
+          ["Busca e links", "Encontre palavras, marque todas e crie links entre trechos."]
+        ]
+      }
+    }
+  ],
+  "scripts": ["vendor/pdfjs/pdf.min.js", "pdf-viewer.js"],
+  "abertura": ["projeto.js"],
+  "nucleo": ["divisao.js"],
+  "painelProprio": true,
+  "vendor": ["vendor/pdfjs/*.js"],
+  "cor": "#f87171",
+  "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["pdfs", "pdf_annotations"] }], "localStorage": ["paperdash-pdf-*", "paperdash-split-*"] },
+  "apaga": "o PDF aberto e todas as marcações",
+  "usa": {
+    "board": "links das marcações",
+    "kanban": "links das marcações",
+    "markdown": "links das marcações",
+    "latex": "links das marcações"
+  }
+}
