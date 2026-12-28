@@ -565,6 +565,7 @@
 
     async exportModel(format) {
       if (format === "json") return this.exportModelJSON();
+      if (format === "glb") { if (!this.exportGLB) await import("./animation-glb.js"); return this.exportGLB(); }
       const { list: visible, picked } = this.exportScope();
       const features = visible.filter((f) => !f.hole);
       if (!features.length) return showToast("Não há peças sólidas visíveis para exportar.", "info");

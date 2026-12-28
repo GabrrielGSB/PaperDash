@@ -67,7 +67,7 @@ export function collide(fa, ga, fb, gb, slack = SLACK) {
 }
 
 // Pares de peças dos conjuntos de contato ligados
-const pairsOf = (joints) => {
+export const pairsOf = (joints) => {
   const out = new Map();
   for (const c of joints.filter((j) => j.type === "contact" && !j.off)) c.parts.forEach((a, i) => c.parts.slice(i + 1).forEach((b) => out.set([a, b].sort().join("|"), [a, b])));
   return [...out.values()];

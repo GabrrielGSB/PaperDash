@@ -103,8 +103,8 @@ export function createLooks({ scene, camera, renderer, controls, el, meshes, ren
       if (part.userData.mask || !part.material) continue;
       if ((part.material.clippingPlanes || null) !== planes) { part.material.clippingPlanes = planes; part.material.needsUpdate = true; }
     }
-    // O contorno da seleção é o avesso da peça: com ela aberta, ele apareceria por dentro
-    if (mesh.userData.outline) mesh.userData.outline.visible = !cut && window.Model3DStudio.lit?.(mesh.userData.id);
+    // O contorno da seleção é o avesso da peça: com ela aberta ou transparente, ele apareceria por dentro
+    if (mesh.userData.outline) mesh.userData.outline.visible = !cut && !(mesh.userData.fade < 1) && window.Model3DStudio.lit?.(mesh.userData.id);
     if (base.clippingPlanes !== planes) { base.clippingPlanes = planes; base.needsUpdate = true; }
     mesh.material.visible = !covered && style !== "wire";
     base.wireframe = style === "mesh";
@@ -424,6 +424,12 @@ export function createLooks({ scene, camera, renderer, controls, el, meshes, ren
         mesh.geometry.computeBoundingBox();
         const { min, max } = mesh.geometry.boundingBox, fine = (v) => Math.round(v * 1e5) / 1e5;
         return { at: p.toArray().map((v, k) => fine((v - min.getComponent(k)) / (max.getComponent(k) - min.getComponent(k) || 1))), n: n.toArray().map(fine) };
+      },
+      // Os decalques da peça sobre outra geometria dela
+      decalsOn(geometry, list) {
+        geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox;
+        return list.map((d) => [d, window.Model3DStudio.decalSource(d)]).filter(([, src]) => src).map(([d, src]) => ({ geometry: decalGeometry(geometry, { ...d, p: d.at.map((v, k) => min.getComponent(k) + v * (max.getComponent(k) - min.getComponent(k))) }), map: imageTexture(src, render), opacity: d.opacity ?? 1 }));
       },
       // Peças como estão na cena, para o render: geometria, lugar e decalques
       stageParts() {

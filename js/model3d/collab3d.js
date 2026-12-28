@@ -4,8 +4,8 @@
 (function (root) {
   "use strict";
 
-  const COLS = ["parts", "joints", "meta"];
-  const META = ["name", "material", "density", "drawing", "measures", "bom", "explode", "views", "render", "sim"];
+  const COLS = ["parts", "joints", "meta", "animations"];
+  const META = ["name", "material", "density", "drawing", "measures", "bom", "explode", "views", "render", "sim", "variables", "motion"];
   const TICK_MS = 250;
   const ROOM_PORT = 8124;
   const guestCode = new URLSearchParams(location.search).get("room3d");
@@ -21,9 +21,31 @@
     return value;
   };
 
+  // Cada animação e cada faixa vão em separado: duas pessoas podem mexer em faixas diferentes da mesma animação
+  const flat = (animations) => (animations || []).flatMap(({ tracks = [], ...own }) => [own, ...tracks.map((t) => ({ ...t, of: own.id }))]);
+  function applyAnimation(list, op) {
+    const { of, ...value } = structuredClone(op.value || {}), home = list.findIndex((a) => a.id === op.id);
+    if (op.value && !of) {
+      if (home >= 0) list[home] = { ...value, tracks: list[home].tracks || [] }; else list.push({ ...value, tracks: [] });
+    } else if (home >= 0) list.splice(home, 1);
+    else {
+      const owner = list.find((a) => (of ? a.id === of : a.tracks?.some((t) => t.id === op.id)));
+      if (!owner) return;
+      const tracks = [...(owner.tracks || [])], i = tracks.findIndex((t) => t.id === op.id);
+      if (!op.value) tracks.splice(i, 1); else if (i >= 0) tracks[i] = value; else tracks.push(value);
+      owner.tracks = tracks;
+    }
+  }
+  const gather = (items) => {
+    const list = [];
+    for (const track of [false, true]) for (const value of items) if (!!value.of === track) applyAnimation(list, { id: value.id, value });
+    return list;
+  };
+
   const lists = (model) => ({
     parts: model.features,
     joints: model.joints || [],
+    animations: flat(model.animations),
     meta: [{ id: "meta", ...Object.fromEntries(META.filter((k) => model[k] !== undefined).map((k) => [k, model[k]])) }],
   });
 
@@ -124,7 +146,7 @@
         this.saveAssets(model, joined.assets);
         const state = clean(joined.state);
         const { id: _, ...meta } = state.meta?.[0] || {};
-        Object.assign(model, meta, { features: state.parts || [], joints: state.joints || [] });
+        Object.assign(model, meta, { features: state.parts || [], joints: state.joints || [], animations: gather(state.animations || []) });
         S.openModel(modelId);
         S.undoStack = [];
         S.redoStack = [];
@@ -231,8 +253,10 @@
       const ops = incoming.filter((o) => !o.asset && COLS.includes(o.col))
         .map((o) => ({ col: o.col, id: clean(o.id), value: o.value ? clean(o.value) : null }));
       if (!ops.length && !assets.length) return;
+      if (ops.some((op) => op.col === "animations")) model.animations = structuredClone(model.animations || []);
       for (const op of ops) {
-        if (op.col === "meta") {
+        if (op.col === "animations") applyAnimation(model.animations, op);
+        else if (op.col === "meta") {
           if (op.value) META.forEach((k) => { if (op.value[k] !== undefined) model[k] = op.value[k]; });
         } else applyTo(op.col === "parts" ? model.features : (model.joints ||= []), op);
         if (op.value) this.shadow[op.col].set(op.id, JSON.stringify(op.col === "meta" ? lists(model).meta[0] : op.value));
@@ -241,8 +265,13 @@
       // O Ctrl+Z desfaz só o que é meu: o que veio dos outros entra também no histórico
       const S = studio();
       const rewrite = (stack) => stack.map((snapshot) => {
-        const [features, joints, line] = JSON.parse(snapshot);
-        ops.forEach((op) => op.col !== "meta" && applyTo(op.col === "parts" ? features : joints, op));
+        const saved = JSON.parse(snapshot);
+        if (saved.animations) {
+          ops.forEach((op) => op.col === "animations" && applyAnimation(saved.animations, op));
+          return JSON.stringify(saved);
+        }
+        const [features, joints, line] = saved;
+        ops.forEach((op) => (op.col === "parts" || op.col === "joints") && applyTo(op.col === "parts" ? features : joints, op));
         return JSON.stringify([features, joints, line]);
       });
       S.undoStack = rewrite(S.undoStack);
@@ -255,7 +284,7 @@
     // Redesenhar agora interromperia quem está digitando, arrastando, esboçando ou animando
     busy() {
       const S = studio();
-      return !!(this.pointerDown || S.extruding || S.revolving || S.operating || S.sketch || S.tool || S.animation || S.renaming
+      return !!(this.pointerDown || S.extruding || S.revolving || S.operating || S.sketch || S.tool || S.animation || S.timelineRun?.playing || S.renaming
         || document.activeElement?.matches?.(".m3d input:not([type='checkbox']), .m3d textarea, .m3d select"));
     },
 

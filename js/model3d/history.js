@@ -560,8 +560,8 @@
     versions() { return (this.model.versions ||= []); },
 
     versionData() {
-      const { features, joints = [], folders = [], images = {} } = this.model;
-      return clone({ features, joints, folders, images });
+      const { features, joints = [], folders = [], images = {}, animations = [] } = this.model;
+      return clone({ features, joints, folders, images, ...(animations.length && { animations }) });
     },
 
     // Há algo que a última versão não guarda?
@@ -598,6 +598,7 @@
       this.childPath = null;
       this.model.folders = data.folders;
       this.model.images = data.images;
+      this.changeAnimations?.((list) => list.splice(0, list.length, ...(data.animations || [])));
       this.change((list) => {
         list.splice(0, list.length, ...data.features);
         this.model.joints = data.joints;

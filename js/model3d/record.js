@@ -1,4 +1,6 @@
-// Grava a cena em movimento: GIF (codificador próprio) ou vídeo (gravador do navegador). Sem tela.
+// Grava a cena em movimento: GIF (codificador próprio) ou vídeo. O vídeo sai quadro a quadro (animation-video.js); só se este
+// navegador não souber, usa-se o gravador dele, em tempo real, que pode perder quadros. Sem tela.
+import { encodeVideo, pickCodec } from "./animation-video.js";
 
 /* ---------------- GIF ---------------- */
 // Paleta de até 255 cores pelo corte da mediana; `samples`: lista de [r, g, b]
@@ -87,13 +89,23 @@ export function createGif(width, height, fps, palette) {
 export const videoTypes = () => [["mp4", "MP4", ["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.42E01E", "video/mp4"]], ["webm", "WebM", ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]]]
   .map(([ext, name, list]) => ({ ext, name, mime: typeof MediaRecorder !== "undefined" && list.find((m) => MediaRecorder.isTypeSupported(m)) })).filter((t) => t.mime);
 
+// Os formatos que este navegador grava: { ext, name, mime (do gravador em tempo real, ou undefined), exact: quadro a quadro? }
+export async function movieTypes() {
+  const live = new Map(videoTypes().map((t) => [t.ext, t])), out = [];
+  for (const [ext, name] of [["mp4", "MP4"], ["webm", "WebM"]]) {
+    const exact = !!(await pickCodec(ext, 1280, 720, 30));
+    if (exact || live.has(ext)) out.push({ ext, name, mime: live.get(ext)?.mime, exact });
+  }
+  return out;
+}
+
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-// `draw(t)`: canvas do instante t (0 a 1). `stopped()`: a pessoa cancelou? Devolve um Blob, ou null
-export async function record({ draw, seconds, fps, width, height, type, progress, stopped }) {
+// `draw(t)`: canvas do instante t (0 a 1), ou uma promessa dele. `type`: "gif", "mp4" ou "webm"; `mime`: para o gravador em tempo real. `stopped()`: a pessoa cancelou? Devolve um Blob, ou null
+export async function record({ draw, seconds, fps, width, height, type, mime, progress, stopped }) {
   if (type === "gif") {
-    const count = Math.max(2, Math.round(seconds * fps)), read = (t) => draw(t).getContext("2d").getImageData(0, 0, width, height).data, samples = [];
+    const count = Math.max(2, Math.round(seconds * fps)), read = async (t) => (await draw(t)).getContext("2d").getImageData(0, 0, width, height).data, samples = [];
     for (let i = 0; i < 8; i++) {
-      const data = read(i / 8), step = Math.max(1, Math.floor((width * height) / 5000));
+      const data = await read(i / 8), step = Math.max(1, Math.floor((width * height) / 5000));
       for (let k = 0; k < data.length; k += step * 4) samples.push([data[k], data[k + 1], data[k + 2]]);
       progress((i / 8) * 0.1);
       await pause(0);
@@ -101,19 +113,22 @@ export async function record({ draw, seconds, fps, width, height, type, progress
     }
     const gif = createGif(width, height, fps, paletteOf(samples));
     for (let i = 0; i < count; i++) {
-      gif.add(read(i / count));
+      gif.add(await read(i / count));
       progress(0.1 + (0.9 * (i + 1)) / count);
       await pause(0);
       if (stopped()) return null;
     }
     return new Blob([gif.finish()], { type: "image/gif" });
   }
+  const pick = await pickCodec(type, width, height, fps);
+  if (pick) return encodeVideo({ draw, seconds, fps, width, height, pick, progress, stopped });
+  if (!mime) throw new Error("este navegador não grava vídeo nesse tamanho");
   // O navegador grava em tempo real: cada quadro mostra o instante em que é desenhado
   const canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
   canvas.width = width;
   canvas.height = height;
-  pen.drawImage(draw(0), 0, 0);
-  const stream = canvas.captureStream(0), track = stream.getVideoTracks()[0], chunks = [], recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.round(width * height * fps * 0.18) });
+  pen.drawImage(await draw(0), 0, 0);
+  const stream = canvas.captureStream(0), track = stream.getVideoTracks()[0], chunks = [], recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.round(width * height * fps * 0.18) });
   recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const done = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = (e) => reject(e.error || new Error("o navegador não conseguiu gravar")); });
   recorder.start();
@@ -121,7 +136,7 @@ export async function record({ draw, seconds, fps, width, height, type, progress
   for (let i = 0; !stopped(); i++) {
     const t = (performance.now() - begin) / 1000 / seconds;
     if (t >= 1) break;
-    pen.drawImage(draw(t), 0, 0);
+    pen.drawImage(await draw(t), 0, 0);
     track.requestFrame();
     progress(t);
     await pause(Math.max(0, begin + ((i + 1) * 1000) / fps - performance.now()));
@@ -129,5 +144,5 @@ export async function record({ draw, seconds, fps, width, height, type, progress
   recorder.stop();
   await done;
   track.stop();
-  return stopped() ? null : new Blob(chunks, { type: type.split(";")[0] });
+  return stopped() ? null : new Blob(chunks, { type: mime.split(";")[0] });
 }

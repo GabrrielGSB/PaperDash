@@ -34,7 +34,7 @@ COLLECTIONS = ("nodes", "arrows", "strokes", "cadShapes")
 COLORS = ("#e11d48", "#059669", "#d97706", "#0284c7", "#9333ea", "#db2777")
 
 
-COLLECTIONS_3D = ("parts", "joints", "meta")
+COLLECTIONS_3D = ("parts", "joints", "meta", "animations")
 
 
 class Room:

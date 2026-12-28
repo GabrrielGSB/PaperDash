@@ -64,6 +64,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   let toolMarks = null; // medidas das janelas de ferramentas
   let boxSelect = null;
   let refImages = null;
+  let looks = null; // o primeiro quadro pode ser pedido antes de tudo estar pronto
   const render = () => {
     if (queued) return;
     queued = true;
@@ -77,7 +78,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       toolMarks?.update();
       refImages?.update();
       for (const [id, table] of Object.entries(tables)) table.group.visible = tableOn(id);
-      if (looks.capturing()) return;
+      if (looks?.capturing()) return;
       renderer.render(scene, camera);
       frameHook?.();
       overlayHook?.();
@@ -160,7 +161,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
   new ResizeObserver(() => {
     const w = el.clientWidth, h = el.clientHeight;
-    if (!w || !h || looks.capturing()) return;
+    if (!w || !h || looks?.capturing()) return;
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -365,8 +366,9 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
   const meshes = new Map();
   const overlays = new Map(); // linhas avulsas por cima da cena
+  const ghosts = new THREE.Group();
   // Corte, estilos, cores por ponto, texturas e câmera. `helpers`: o que não sai em imagem e vídeo
-  const looks = createLooks({ scene, camera, renderer, controls, el, meshes, render, helpers: () => scene.children.filter((o) => o !== parts && o !== camera && !o.isLight && !o.userData.keep && ![...meshes.values()].includes(o)) });
+  looks = createLooks({ scene, camera, renderer, controls, el, meshes, render, helpers: () => scene.children.filter((o) => o !== parts && o !== camera && !o.isLight && !o.userData.keep && ![...meshes.values()].includes(o)) });
   let snapStep = 1;
 
   // Posição, rotação e espelho de uma peça como matriz
@@ -759,6 +761,23 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         overlays.set(key, line);
         scene.add(line);
       }
+      render();
+    },
+
+    // Cópias transparentes das peças em outras poses: [{ id, position, rotation, color, opacity }]
+    setGhosts(list) {
+      ghosts.children.forEach((g) => g.material.dispose());
+      ghosts.clear();
+      for (const g of list) {
+        const mesh = meshes.get(g.id);
+        if (!mesh) continue;
+        const copy = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: g.color, transparent: true, opacity: g.opacity, depthWrite: false }));
+        copy.position.fromArray(g.position);
+        copy.rotation.set(...g.rotation.map(THREE.MathUtils.degToRad));
+        copy.raycast = () => {};
+        ghosts.add(copy);
+      }
+      if (list.length) scene.add(ghosts); else ghosts.removeFromParent();
       render();
     },
 
@@ -1326,14 +1345,18 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       const surface = window.Model3DStudio.isSurface?.(feature);
       // Forma livre ainda não convertida: lilás
       const free = window.Model3DStudio.isFreeForm?.(feature);
-      m.color.set(feature.hole ? 0x94a3b8 : surface && !free ? 0x2dd4bf : window.Model3DStudio.tintOf?.(feature) || (free ? 0xa78bfa : 0x818cf8));
+      m.color.set(feature.tint || feature.hole && 0x94a3b8 || (surface && !free ? 0x2dd4bf : window.Model3DStudio.tintOf?.(feature) || (free ? 0xa78bfa : 0x818cf8)));
       const side = surface ? THREE.DoubleSide : THREE.FrontSide;
       if (m.side !== side) { m.side = side; m.needsUpdate = true; }
       outline(mesh, selected);
-      const clear = !!feature.hole || !!m.userData.glass;
+      // fade: transparência da animação (1: nenhuma)
+      const veil = feature.fade ?? 1, clear = !!feature.hole || !!m.userData.glass || veil < 1, lines = mesh.children[0]?.material;
+      if (lines && (lines.transparent !== veil < 1 || lines.opacity !== veil)) { if (lines.transparent !== veil < 1) lines.needsUpdate = true; Object.assign(lines, { transparent: veil < 1, opacity: veil }); }
+      if (veil < 0.004) mesh.visible = false;
+      mesh.userData.fade = veil;
       if (m.transparent !== clear) { m.transparent = clear; m.needsUpdate = true; }
-      m.opacity = feature.hole ? 0.4 : m.userData.glass ? 1 - m.userData.glass * 0.65 : 1;
-      m.depthWrite = !feature.hole;
+      m.opacity = (feature.hole ? 0.4 : m.userData.glass ? 1 - m.userData.glass * 0.65 : 1) * veil;
+      m.depthWrite = !feature.hole && veil === 1;
       mesh.userData.opacity = m.opacity;
       mesh.userData.base = mesh.position.clone();
       looks.placed(mesh, !!surface);

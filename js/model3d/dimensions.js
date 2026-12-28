@@ -1030,6 +1030,8 @@
       if (this.parameters().some((v) => uses(v.expr)) || this.sketch?.constraints.some((c) => uses(c.expr)) || inSketches(this.model.features) || inMeasures(this.model.features)) {
         return showToast(`"${name}" é usado numa cota ou em outro parâmetro.`, "warning");
       }
+      const moving = this.animations?.().find((a) => a.tracks.some((t) => (t.target.kind === "param" && t.target.name === name) || uses(t.expr) || t.pieces?.some((p) => uses(p.expr))));
+      if (moving) return showToast(`"${name}" é usado na animação "${moving.name}".`, "warning");
       const index = this.parameters().findIndex((v) => v.name === name);
       if (index < 0) return;
       // Ctrl+Z traz de volta enquanto a exclusão for a última coisa feita

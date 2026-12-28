@@ -177,8 +177,9 @@ function followLinks(model, oldJoints) {
   return any;
 }
 
-// Recoloca todas as peças móveis, das referências para as pontas. `before` é o estado anterior à mudança
-export function solve(model, before) {
+// Recoloca todas as peças móveis, das referências para as pontas. `before` é o estado anterior à mudança.
+// `turns`: o giro arrastado segue de onde a junta estava, contando voltas
+export function solve(model, before, turns) {
   if (!model.joints?.length) return;
   const byId = new Map(model.features.map((f) => [f.id, f]));
   // Um acabamento (filete, casca...) troca a peça por outra que a guarda: a junta vai junto
@@ -223,7 +224,7 @@ export function solve(model, before) {
       const above = bodies.get(joint.parent);
       place(above);
       const parent = byId.get(joint.parent), child = byId.get(joint.child);
-      if (take && body.moved && !above.moved && oldJoints.has(joint.id) && JSON.stringify(oldJoints.get(joint.id)) === JSON.stringify(joint)) absorb(parent, child, joint, linked.has(joint.id));
+      if (take && body.moved && !above.moved && oldJoints.has(joint.id) && JSON.stringify(oldJoints.get(joint.id)) === JSON.stringify(joint)) absorb(parent, child, joint, turns || linked.has(joint.id));
       Object.assign(child, poseOf(parent, child, joint));
       carry(body, child.id);
     };
@@ -243,6 +244,33 @@ export function idleJoints(model) {
     if (!body || body === bodies.get(j.parent) || driven.has(body)) idle.add(j.id); else driven.add(body);
   }
   return idle;
+}
+// Peças cujo lugar sai de uma junta, com as que estão no mesmo grupo rígido
+export function drivenParts(model) {
+  const out = new Set(), bodies = bodiesOf({ ...model, joints: model.joints || [] });
+  for (const j of (model.joints || []).filter(isJoint)) {
+    const body = bodies.get(j.child), above = bodies.get(j.parent);
+    if (body && above && body !== above) for (const id of body.rest.keys()) out.add(id);
+  }
+  return out;
+}
+// A junta que leva a peça (ou o grupo rígido dela), ou null
+export function driverOf(model, id) {
+  const bodies = bodiesOf({ ...model, joints: model.joints || [] }), body = bodies.get(id);
+  return (body && (model.joints || []).find((j) => isJoint(j) && bodies.get(j.child) === body && bodies.get(j.parent) && bodies.get(j.parent) !== body)) || null;
+}
+/* Peças arrastadas: `moves` é Map(peça → { position?, rotation? }). Devolve o estado depois, com o que cada junta deixou, e os
+   movimentos das juntas que mudaram, sem os comandados por um vínculo: [{ id, key, v }] */
+export function pull(state, moves, settle) {
+  let after = { features: state.features.map((f) => ({ ...f, ...moves.get(f.id) })), joints: state.joints.map((j) => ({ ...j })) };
+  solve(after, state, true); // de 170° a mais 20° dá 190°, e não -170°; e o limite é o do lado para onde se girou
+  after = settle?.(after) || after;
+  const was = new Map(state.joints.map((j) => [j.id, j])), { out } = drivenKeys(after.joints), changed = [];
+  for (const j of after.joints.filter(isJoint)) for (const key of TYPES[j.type].keys) {
+    const old = was.get(j.id)?.[key] || 0, v = j[key] || 0;
+    if (Math.abs(v - old) > 1e-3 && !out.has(`${j.id}|${key}`)) changed.push({ id: j.id, key, v });
+  }
+  return { after, changed };
 }
 // Prender `child` em `parent` fecharia um ciclo?
 export function wouldLoop(model, parent, child) {
@@ -277,20 +305,25 @@ export function drivenKeys(joints) {
   return { out, follow };
 }
 export function animate(joints, start, seconds) {
-  const { out } = drivenKeys(joints);
-  for (const joint of joints) {
-    if (!movable(joint)) continue;
-    const was = start.get(joint.id), cycles = seconds / (joint.period || 4), type = TYPES[joint.type];
-    type.keys.forEach((key, i) => {
-      if (out.has(`${joint.id}|${key}`)) return;
-      const { min, max, unit } = KEYS[key], free = joint[min] === undefined && joint[max] === undefined;
-      const size = unit === "mm" ? 20 : 90;
-      if (key === "angle" && free && !type.free) joint.angle = (was.angle || 0) + cycles * 360;
-      // Mais de um movimento: cada um no seu ritmo, para dar para ver todos
-      else joint[key] = swing(free && type.free ? [-25, 25] : span(joint[min], joint[max], size), was[key] || 0, cycles / (i + 1));
-    });
+  const byId = new Map(joints.map((j) => [j.id, j]));
+  for (const { id, key, spin, range, period } of sweeps(joints)) {
+    const was = start.get(id)[key] || 0;
+    byId.get(id)[key] = spin ? was + (seconds / period) * 360 : swing(range, was, seconds / period);
   }
   chain(joints);
+}
+// O que cada movimento faz na prévia: gira sem parar (spin), ou vai e volta entre os extremos (range), num ciclo de `period` segundos
+export function sweeps(joints) {
+  const { out } = drivenKeys(joints);
+  return joints.filter(movable).flatMap((joint) => {
+    const type = TYPES[joint.type];
+    return type.keys.map((key, i) => {
+      const { min, max, unit } = KEYS[key], free = joint[min] === undefined && joint[max] === undefined;
+      if (key === "angle" && free && !type.free) return { id: joint.id, key, spin: true, period: joint.period || 4 };
+      // Mais de um movimento: cada um no seu ritmo, para dar para ver todos
+      return { id: joint.id, key, range: free && type.free ? [-25, 25] : span(joint[min], joint[max], unit === "mm" ? 20 : 90), period: (joint.period || 4) * (i + 1) };
+    }).filter(({ key }) => !out.has(`${joint.id}|${key}`));
+  });
 }
 // Os movimentos comandados por um vínculo seguem os que comandam
 export function chain(joints) {

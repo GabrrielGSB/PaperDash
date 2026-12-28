@@ -374,7 +374,7 @@
             ${s.error ? `<p class="m3d-warn">Não foi possível calcular: ${esc(s.error)}</p>` : ""}
             ${o ? `<h4>Resultado</h4><div class="m3d-relation">${button("play", s.playing ? "❚❚" : "▶", 'aria-label="Tocar ou parar"')}<input type="range" data-k="t" min="0" max="1" step="any" value="${s.t}" aria-label="Instante"><span data-time></span></div>
               <div class="m3d-relation">Gráfico <select class="m3d-field" data-k="show">${options(SHOWS, s.show)}</select></div>${plots()}
-              <div class="m3d-configs-actions">${button("csv", "Baixar tabela (CSV)")}${button("record", "Gravar…")}${button("clear", "Voltar as peças")}</div>` : ""}
+              <div class="m3d-configs-actions">${button("timeline", "Levar para a linha do tempo")}${button("csv", "Baixar tabela (CSV)")}${button("record", "Gravar…")}${button("clear", "Voltar as peças")}</div>` : ""}
             <p>As peças são rígidas e seguem as juntas e os limites delas. Batidas entre peças soltas não entram na conta.</p>`;
         },
         click(action, el) {
@@ -384,6 +384,7 @@
           if (action === "drop") { data.forces.splice(Number(el.dataset.i), 1); keep(); }
           if (action === "play") { if (state.playing) { state.playing = false; this.renderTool(); } else play(state.t >= 1 ? 0 : state.t); }
           if (action === "clear") { reset(); marks(); this.renderTool(); }
+          if (action === "timeline") { const { out } = state; this.closeTool(); this.motionToTimeline(out); return; }
           if (action === "record") { state.playing = false; state.handing = true; this.openRecord(); }
           if (action === "csv") {
             const o = state.out, cell = (v) => String(Math.round(v * 1e4) / 1e4).replace(".", ","), head = ["Tempo (s)", ...o.free.flatMap((x) => [`${nameOf(x)} (${x.turn ? "°" : "mm"})`, `velocidade (${x.turn ? "°/s" : "mm/s"})`, `esforço (${x.turn ? "N·mm" : "N"})`]), "Energia de movimento (J)", "Energia de posição (J)"];

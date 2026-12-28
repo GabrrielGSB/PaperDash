@@ -342,13 +342,17 @@ window.Model3DStudio = {
     this.recordStep?.(previous);
     this.save();
     this.refresh();
+    this.modelMoved?.(previous.features);
   },
 
   step(from, to) {
     this.cancelOperation?.();
     if (!from.length) return;
+    const saved = JSON.parse(from.pop());
+    // Mudança nas animações: as peças não mudam
+    if (saved.animations) return void to.push(JSON.stringify({ animations: this.swapAnimations(saved.animations) }));
     to.push(JSON.stringify([this.model.features, this.model.joints || [], this.lineRef?.()]));
-    const [features, joints, line] = JSON.parse(from.pop());
+    const [features, joints, line] = saved;
     Object.assign(this.model, { features, joints });
     this.restoreLine?.(line);
     this.selection = this.selection.filter((id) => this.model.features.some((f) => f.id === id));
@@ -487,6 +491,7 @@ window.Model3DStudio = {
 
   // Resultado de um arraste no gizmo; a escala vira medida (o B-rep não guarda escala solta)
   applyTransform(id, { position, rotation, scale }) {
+    if (this.anim && this.poseMoved(id, { position, rotation, scale })) return;
     this.change((list) => {
       const f = list.find((item) => item.id === id);
       if (!f) return;
@@ -584,6 +589,7 @@ window.Model3DStudio = {
               <button type="button" role="menuitem" data-export="3mf"><b>3MF</b><span>Impressão 3D, com as peças separadas</span></button>
               <button type="button" role="menuitem" data-export="obj"><b>OBJ</b><span>Para programas de desenho 3D</span></button>
               <button type="button" role="menuitem" data-export="step"><b>STEP</b><span>Para outros programas CAD</span></button>
+              <button type="button" role="menuitem" data-export="glb"><b>GLB</b><span>Com cores e animações, para Blender e páginas da web</span></button>
               <button type="button" role="menuitem" data-act="to-board" title="Enviar este modelo para a Lousa"><b>Lousa</b><span>Visualizador 3D, sem edição</span></button>
             </div>
           </div>
@@ -643,6 +649,7 @@ window.Model3DStudio = {
                 </select>
               </label>
               <button type="button" class="m3d-btn m3d-ruler-btn" data-act="ruler" title="Régua: segure e arraste até a grade" aria-label="Régua"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l3 3M13 7l2 2"/></svg></button>
+              <button type="button" class="m3d-btn m3d-animate-btn" data-act="animate" title="Animação: linha do tempo e quadros-chave" aria-label="Animação"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M9 4l7 4-7 4zM7 18v-2M12 18v-2M17 18v-2"/></svg></button>
             </div>
             <div class="m3d-busy">Calculando…</div>
             <div class="m3d-timeline" role="toolbar" aria-label="Linha do tempo"></div>
@@ -662,7 +669,6 @@ window.Model3DStudio = {
     if (!window.SketchTools) await loadScriptOnce("./js/model3d/sketch-tools.js");
     if (!this.startSketch) await loadScriptOnce("./js/model3d/sketch.js");
     if (!this.openSketchElementMenu) await loadScriptOnce("./js/model3d/dimensions.js");
-    if (!this.mountMotion) await loadScriptOnce("./js/model3d/motion.js");
     if (!this.openSketchText) await loadScriptOnce("./js/model3d/sketch-text.js");
     if (!this.startExtrude) await loadScriptOnce("./js/model3d/extrude.js");
     if (!this.startRevolve) await loadScriptOnce("./js/model3d/revolve.js");
@@ -690,6 +696,11 @@ window.Model3DStudio = {
     this.bindHistory(root);
     try {
       if (!this.solveJoints) await import("./model3d/joints.js");
+      if (!this.playTimeline) await import("./model3d/animation.js");
+      if (!this.makeShapes) await import("./model3d/animation-shapes.js");
+      if (!this.drawTraces) await import("./model3d/animation-extras.js");
+      if (!this.curvesHTML) await import("./model3d/animation-curves.js");
+      if (!this.drawAnimation) await import("./model3d/animation-timeline.js");
       await import("./model3d/clipboard.js");
       if (!this.massOf) await import("./model3d/materials.js");
       if (!this.openElectronicsMenu) await import("./model3d/electronics.js");
@@ -708,12 +719,12 @@ window.Model3DStudio = {
     if (!this.view) {
       this._viewPromise ||= import("./model3d/viewport.js").then((m) =>
         m.createViewport({
-        onPick: (id, additive, hit) => (this.toolPanel?.def.pick ? this.toolPanel.def.pick.call(this, id, additive, hit) : this.pick(id, additive, hit)), onTransform: (id, t) => this.applyTransform(id, t),
+        onPick: (id, additive, hit) => (this.anim?.aiming ? this.aimNote(id, hit) : this.toolPanel?.def.pick ? this.toolPanel.def.pick.call(this, id, additive, hit) : this.pick(id, additive, hit)), onTransform: (id, t) => this.applyTransform(id, t),
         // Sobre uma peça: o que fazer com ela. No vazio, sem seleção: criar uma forma
         onRuler: (origin) => this.placeRuler(origin),
         onRulerMenu: (x, y) => this.openRulerMenu(x, y),
         canBox: () => !this.tool && !this.sketch && !this.operating,
-        onTableButton: (name, shift) => { if (name === "center") this.centerParts(shift); else if (name === "params") { this.paramsFrom = null; this.toggleParameters(); } else if (name === "time") this.toggleMotion(); },
+        onTableButton: (name, shift) => { if (name === "center") this.centerParts(shift); else if (name === "params") { this.paramsFrom = null; this.toggleParameters(); } else if (name === "time") this.toggleAnimation(); },
         onImage: (event) => this.onImageEvent(event),
         onBox: (ids, additive, drag) => this.boxSelect(ids, additive, drag),
         onDimension: (...args) => this.editDimension(...args),
@@ -746,7 +757,6 @@ window.Model3DStudio = {
     this.bindTree(root);
     window.Model3DFiles.mount(root);
     this.mountParameters(root);
-    this.mountMotion(root);
     this.bindImageDrop(root);
     this.refresh();
     if (this.view.lost?.()) this.showSceneError("lost");
@@ -802,6 +812,7 @@ window.Model3DStudio = {
       else if (d.act === "ribbon-center") { if (!this.sketch && !this.tool) this.centerParts(e.shiftKey); else showToast("Termine o que está fazendo para centralizar as peças.", "info"); }
       else if (d.act === "ribbon-params") { this.paramsFrom = b; this.toggleParameters(); }
       else if (d.act === "ribbon-configs") this.openConfigs();
+      else if (d.act === "animate") this.toggleAnimation();
       else if (d.tool) this.runRibbonTool(d.tool);
       else if (d.act === "collab") window.Collab3D.toggle();
       else if (d.act === "files") window.Model3DFiles.toggle();
@@ -1081,7 +1092,7 @@ window.Model3DStudio = {
     '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M56 160v36a16 16 0 0 0 16 16h112a16 16 0 0 0 16-16v-36"/><path d="M128 40v120M84 118l44 44 44-44" stroke="#fbbf24" stroke-width="20"/></g></svg>'],
     ["params", "Parâmetros", "Medidas com nome, para usar nas cotas",
     '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"><path d="M122 56c-28-8-40 6-44 34l-14 96c-4 22-14 28-30 22M50 108h62"/><path d="M134 116l72 80M206 116l-72 80" stroke="#fbbf24" stroke-width="20"/></g></svg>'],
-    ["time", "Animação", "Parâmetros que mudam com o tempo",
+    ["time", "Animação", "Linha do tempo: peças, juntas, câmera e parâmetros",
     '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><circle cx="128" cy="128" r="84"/><path d="M108 90v76l60-38z" fill="#fbbf24" stroke="#fbbf24"/></g></svg>']],
 
   hiddenTableButtons() {
@@ -1235,6 +1246,7 @@ window.Model3DStudio = {
   },
 
   setField(field, key, raw) {
+    if (this.anim && this.poseField(field, key, raw)) return;
     this.change((list) => {
       const f = this.childPath ? this.resolve(this.childPath, list) : list.find((i) => i.id === this.selectedId);
       if (!f) return;
@@ -1266,10 +1278,22 @@ window.Model3DStudio = {
     const esc = (s) => escapeHtml(String(s));
     this.cancelObsolete();
     this.stopAnimation?.();
-    this.stopMotion?.(false);
-    this.renderMotion?.();
+    this.stopTimeline?.(false);
+    this.adoptMotion?.();
     const features = this.model.features;
     if (this.childPath && !this.resolve(this.childPath)) this.childPath = null;
+    // A peça da ferramenta sumiu (desfazer, apagar, outro modelo): a ferramenta e o menu dela saem junto
+    const toolPart = this.tool?.id || this.tool?.child;
+    if (toolPart && !features.some((f) => f.id === toolPart)) {
+      this.closeRadial?.();
+      this.setTool(null);
+    }
+    // O mesmo para a prévia de extrusão ou revolução cujo desenho (ou sólido em edição) sumiu
+    const made = (this.extruding || this.revolving)?.data?.edit;
+    if (made && !this.resolve(made)) {
+      this.cancelExtrude?.();
+      this.cancelRevolve?.();
+    }
     const sel = this.target();
 
     window.Model3DFiles.render();
@@ -1344,6 +1368,7 @@ window.Model3DStudio = {
     this.renderConfigs?.();
     this.syncImages?.();
     this.toolRefreshed?.();
+    this.renderAnimation?.();
   },
 
   // Botões da faixa Ferramentas que abrem janelas: [nome do grupo, [[id, título, ícone, função], …]]
@@ -1361,6 +1386,9 @@ window.Model3DStudio = {
       ["inertia", "Massa e momentos de inércia", "M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 3v5M12 16v5M3 12h5M16 12h5M18.500 5.500a9 9 0 0 1 2 3M20.500 5v3.500H17", "openInertia"],
       ["check", "Análise de superfície: inclinação, zebra e curvatura", "M3 17C7 5 17 5 21 17M7 10.500l2 9M12 8v12M17 10.500l-2 9", "openSurfaceCheck"],
       ["walls", "Espessura das paredes e alcance da ferramenta", "M4 4h5v16H4zM15 4h5v16h-5zM9 12h6M11 10l-2 2 2 2M13 10l2 2-2 2", "openWalls"],
+    ]],
+    ["Animação", [
+      ["animate", "Animação: linha do tempo e quadros-chave", "M3 17h18M7 17v.01M12 17v.01M17 17v.01M9 4l7 4-7 4z", "toggleAnimation"],
     ]],
     ["Aparência", [
       ["looks", "Aparências: biblioteca de materiais e texturas", "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 3a14 14 0 0 1 0 18M4 8.500c5 2.500 11 2.500 16 0M4 15.500c5-2.500 11-2.500 16 0", "openLooks"],
@@ -1415,7 +1443,7 @@ window.Model3DStudio = {
     for (const f of features) {
       // Peça com um acabamento aberto para edição: a ferramenta cuida do que aparece
       if (this.tool?.path && f.id === this.tool.id) continue;
-      const shown = { ...f, visible: this.isShown(f) && f.id !== editing };
+      const posed = this.posedPart?.(f) || f, shown = { ...posed, visible: this.isShown(f) && f.id !== editing && posed.shown !== false };
       if (this.CONSTRUCTION.includes(f.type)) {
         const key = `${f.type}|${f.params.size}`;
         if (this.meshKeys.get(f.id) !== key) {
@@ -1460,7 +1488,9 @@ window.Model3DStudio = {
         this.view.setGeometry(f.id, data);
         if (now.type === "electronic") this.syncElectronicVisual?.(now);
         if (data.lost) showToast(`"${now.name}": ${data.lost} aresta(s) ou face(s) escolhidas não existem mais.`, "warning");
-        this.view.place({ ...now, visible: this.isShown(now) }, this.lit(now.id));
+        const posed = this.posedPart?.(now) || now;
+        this.view.place({ ...posed, visible: this.isShown(now) && posed.shown !== false }, this.lit(now.id));
+        this.shapeLanded?.(now.id);
         if (this.mode && this.selection.includes(now.id)) this.view.attach(this.selectedId, this.selection);
         this.updateMeasures?.();
         this.updateJointMarks?.();

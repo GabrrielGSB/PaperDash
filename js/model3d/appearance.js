@@ -272,7 +272,10 @@
     // Fontes: { nome, disponível?, start(), at(t), end() }
     motionSources() {
       const loop = (t) => t * t * (3 - 2 * t), there = (t) => loop(t < 0.5 ? t * 2 : 2 - t * 2);
+      // Cada animação da linha do tempo, com a duração e os quadros dela
+      const timeline = Object.fromEntries((this.animations?.() || []).filter((a) => a.tracks.length || a.notes).map((a) => [`an:${a.id}`, { label: `Animação: ${a.name}`, ok: true, seconds: a.seconds, fps: a.fps, start: () => {}, at: async (t) => { await this.readyShapes(a, t * a.seconds); this.showAnimation(a.id, t * a.seconds); this.notesAt = t * a.seconds; }, paint: (canvas) => this.paintNotesOf(a, this.notesAt, canvas.getContext("2d"), canvas.width, canvas.height), end: () => this.stopTimeline(true) }]));
       return {
+        ...timeline,
         spin: { label: "Giro em volta da peça", ok: true, start: () => { this.recordTurn = 0; }, at: (t) => { this.view.orbitBy((t - this.recordTurn) * 360); this.recordTurn = t; }, end: () => {} },
         joints: { label: "Movimento das juntas", ok: this.canAnimate?.(), start: () => this.beginRecordJoints(), at: (t, seconds) => this.animationFrame(t * seconds), end: () => this.stopAnimation(true) },
         explode: { label: "Abrir e montar (vista explodida)", ok: this.bodies().length > 1, start: () => { this.explodeBoxes = null; }, at: (t) => this.showExploded(there(t)), end: () => { this.exploded = undefined; this.view.setLines("explode", null); this.syncScene(); } },
@@ -280,8 +283,46 @@
         sim: { label: "Resultado da simulação", ok: !!this.simPlayer, start: () => {}, at: (t) => this.simPlayer?.(t), end: () => this.simPlayer?.(1) },
       };
     },
-    openRecord() {
-      const sources = () => Object.entries(this.motionSources()).filter(([, s]) => s.ok), state = { source: this.simPlayer ? "sim" : this.canAnimate?.() ? "joints" : "spin", seconds: 4, fps: 24, size: "1280x720", type: "", back: "#ffffff", busy: false, stop: false };
+    // Quadros com a luz do Render: `samples` amostras por quadro. source: a fonte, para medir por onde as peças passam
+    async movieRender(source, { width, height, samples, stopped }) {
+      const self = this;
+      const [, { createRender }] = await Promise.all([ready(), import("./render.js")]), by = new Map(this.model.features.map((f) => [f.id, f]));
+      for (const f of this.model.features) { const look = this.ownLook(f); if (look?.image) await this.imageUrl(look.image); }
+      const worn = {};
+      const parts = this.view.stageParts().filter((p) => by.has(p.id) && !by.get(p.id).hole).map((p) => ({ ...p, look: this.renderLook(by.get(p.id)) })), ids = new Set(parts.map((p) => p.id));
+      if (!parts.length) throw new Error("não há peças à vista");
+      // A luz e o chão são feitos para o espaço todo que a animação ocupa
+      const bounds = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+      source.start();
+      for (let i = 0; i <= 24; i++) {
+        await source.at(i / 24, source.seconds || 4);
+        for (const id of ids) { const b = this.view.bounds(id); if (b) for (let k = 0; k < 3; k++) { bounds.min[k] = Math.min(bounds.min[k], b.min[k]); bounds.max[k] = Math.max(bounds.max[k], b.max[k]); } }
+      }
+      const canvas = document.createElement("canvas"), out = document.createElement("canvas"), set = this.model.render || {};
+      Object.assign(out, { width, height });
+      const pen = out.getContext("2d", { willReadFrequently: true }), job = createRender({ canvas, parts, view: this.view.getCamera(), bounds, manual: true });
+      job.set({ env: "estudio", background: "#e9edf3", floor: "shadow", light: 1, exposure: 1, soft: 0.2, blur: 0, turn: 0, ...set, samples, width, height });
+      return {
+        async shoot() {
+          const looks = new Map((self.timelineRun?.shown || []).map((f) => [f.id, f]));
+          // Peças que mudaram de forma levam a malha nova para o render
+          for (const [id, form] of self.formsShown || []) if (ids.has(id) && worn[id] !== form) { worn[id] = form; job.reshape(id, self.view.geometryOf(id)); }
+          job.pose(new Map(self.view.stageParts().filter((p) => ids.has(p.id)).map((p) => [p.id, { matrix: p.matrix, fade: looks.get(p.id)?.fade, tint: looks.get(p.id)?.tint }])));
+          job.place(self.view.getCamera());
+          const image = await job.shoot(samples, stopped);
+          pen.clearRect(0, 0, width, height);
+          pen.drawImage(image, 0, 0);
+          return out;
+        },
+        close: () => job.close(),
+      };
+    },
+    // id: animação da linha do tempo que já vem escolhida
+    openRecord(id) {
+      if (this.anim) this.closeAnimation();
+      const sources = () => Object.entries(this.motionSources()).filter(([, s]) => s.ok), own = (this.motionSources()[`an:${id || this.lastAnimation}`] && `an:${id || this.lastAnimation}`) || Object.keys(this.motionSources()).find((k) => k.startsWith("an:")), state = { source: this.simPlayer ? "sim" : own || (this.canAnimate?.() ? "joints" : "spin"), seconds: 4, fps: 24, size: "1280x720", type: "", back: "#ffffff", look: "scene", busy: false, stop: false };
+      const pickSource = (k) => { const s = this.motionSources()[k]; state.source = k; state.fixed = s?.seconds; if (s?.seconds) Object.assign(state, { seconds: s.seconds, fps: s.fps }); };
+      pickSource(state.source);
       let types = [];
       const go = async () => {
         const { record } = await import("./record.js"), source = this.motionSources()[state.source], [w, h] = state.size.split("x").map(Number), gif = state.type === "gif", k = gif ? Math.min(1, 640 / Math.max(w, h)) : 1, width = Math.round((w * k) / 2) * 2, height = Math.round((h * k) / 2) * 2;
@@ -289,14 +330,23 @@
         Object.assign(state, { busy: true, stop: false });
         this.selection = [];
         this.refresh();
-        source.start();
-        this.view.beginCapture(width, height, state.back);
         this.renderTool();
+        this.recordFps = gif ? Math.min(state.fps, 25) : state.fps; // as formas dos parâmetros saem no ritmo do vídeo
+        const samples = { scene: 0, draft: 24, good: 64, high: 200 }[state.look];
+        let movie = null, screen = false;
         try {
-          const blob = await record({ draw: (t) => { source.at(t, state.seconds); return this.view.capture(); }, seconds: state.seconds, fps: gif ? Math.min(state.fps, 25) : state.fps, width, height, type: gif ? "gif" : types.find((x) => x.ext === state.type).mime, progress: (v) => this.toolProgress(v, "Gravando…"), stopped: () => state.stop });
+          if (samples) movie = await this.movieRender(source, { width, height, samples, stopped: () => state.stop });
+          source.start();
+          if (!movie) { this.view.beginCapture(width, height, state.back); screen = true; }
+          // Legendas e setas vão por cima da imagem pronta
+          const signed = (canvas) => { source.paint?.(canvas); return canvas; };
+          const draw = movie ? async (t) => { await source.at(t, state.seconds); return signed(await movie.shoot()); } : async (t) => { await source.at(t, state.seconds); return signed(this.view.capture()); };
+          const blob = await record({ draw, seconds: state.seconds, fps: gif ? Math.min(state.fps, 25) : state.fps, width, height, type: state.type, mime: types.find((x) => x.ext === state.type)?.mime, progress: (v) => this.toolProgress(v, "Gravando…"), stopped: () => state.stop });
           if (blob) this.download(blob, `${clean(this.model.name)}_animacao.${state.type}`);
         } catch (e) { console.error(e); showToast(`Não foi possível gravar: ${e.message}`, "error"); }
-        this.view.endCapture();
+        if (screen) this.view.endCapture();
+        movie?.close();
+        this.recordFps = null;
         source.end();
         this.view.setCamera(camera, 0);
         state.busy = false;
@@ -309,18 +359,18 @@
         html() {
           const s = state, off = s.busy ? "disabled" : "";
           return `<div class="m3d-relation">Mostrar <select class="m3d-field" data-k="source" ${off}>${options(sources().map(([k, x]) => [k, x.label]), s.source)}</select></div>
-            <div class="m3d-relation">Duração <input class="m3d-field m3d-short" data-k="seconds" value="${text(s.seconds)}" ${off}> s · <select class="m3d-field" data-k="fps" ${off}>${options([[12, "12 quadros/s"], [24, "24 quadros/s"], [30, "30 quadros/s"], [60, "60 quadros/s"]], s.fps)}</select></div>
+            <div class="m3d-relation">Duração <input class="m3d-field m3d-short" data-k="seconds" value="${text(s.seconds)}" ${off || (s.fixed ? 'disabled title="A duração é a da animação"' : "")}> s · <select class="m3d-field" data-k="fps" ${off}>${options([...new Set([12, 24, 30, 60, s.fps])].sort((a, b) => a - b).map((n) => [n, `${n} quadros/s`]), s.fps)}</select></div>
             <div class="m3d-relation">Formato <select class="m3d-field" data-k="type" ${off}>${options([...types.map((t) => [t.ext, `Vídeo ${t.name}`]), ["gif", "GIF (até 640 px)"]], s.type)}</select> <select class="m3d-field" data-k="size" ${off}>${options(this.SIZES.filter(([v]) => v !== "3840x2160"), s.size)}</select></div>
-            <div class="m3d-relation">Fundo <input type="color" data-k="back" value="${s.back}" ${off}></div>
+            <div class="m3d-relation">Imagem <select class="m3d-field" data-k="look" ${off}>${options([["scene", "Como na tela (rápido)"], ["draft", "Realista, rascunho"], ["good", "Realista, boa (lento)"], ["high", "Realista, alta (muito lento)"]], s.look)}</select>${s.look === "scene" ? ` Fundo <input type="color" data-k="back" value="${s.back}" ${off}>` : ""}</div>
             ${this.TOOL_PROGRESS}
             <div class="m3d-configs-actions">${s.busy ? button("stop", "Cancelar") : button("go", "● Gravar")}</div>
-            <p>A gravação usa o ângulo, o estilo e o corte que estão na tela, sem a grade.${this.model.views?.length > 1 ? "" : " Com duas vistas salvas ou mais, dá para gravar um passeio entre elas."}</p>`;
+            <p>${s.look === "scene" ? "A gravação usa o ângulo, o estilo e o corte que estão na tela, sem a grade." : "Usa a luz, o fundo e o chão escolhidos em Render, sem o estilo nem o corte da tela."}${types.length && s.type !== "gif" && !types.find((t) => t.ext === s.type)?.exact ? " Neste navegador, o vídeo é gravado em tempo real e pode perder quadros." : ""}${this.model.views?.length > 1 ? "" : " Com duas vistas salvas ou mais, dá para gravar um passeio entre elas."}</p>`;
         },
         click(action) { if (action === "go") go(); else if (action === "stop") state.stop = true; },
-        change(t) { const k = t.dataset.k; state[k] = k === "seconds" ? Math.max(0.5, Math.min(60, read(t.value) || 4)) : k === "fps" ? Number(t.value) : t.value; this.renderTool(); },
+        change(t) { const k = t.dataset.k; if (k === "source") { pickSource(t.value); return this.renderTool(); } state[k] = k === "seconds" ? Math.max(0.5, Math.min(60, read(t.value) || 4)) : k === "fps" ? Number(t.value) : t.value; this.renderTool(); },
         close() { state.stop = true; this.simWipe?.(); this.simWipe = null; },
       });
-      import("./record.js").then(({ videoTypes }) => { types = videoTypes(); state.type = types[0]?.ext || "gif"; this.renderTool(); });
+      import("./record.js").then(async ({ movieTypes }) => { types = await movieTypes(); state.type = types[0]?.ext || "gif"; this.renderTool(); });
     },
   });
   // Aparências usadas no modelo aparecem já na abertura

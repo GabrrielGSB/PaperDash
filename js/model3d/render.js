@@ -9,14 +9,15 @@ const PASS = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 const spread = (i, base) => { let f = 1, r = 0; for (let n = i + 1; n > 0; n = Math.floor(n / base)) { f /= base; r += f * (n % base); } return r; };
 
 // parts: [{ geometry, matrix, look, decals }]; view: { position, target, fov }
-export function createRender({ canvas, parts, view, onChange }) {
+// bounds: { min, max } de tudo o que a cena vai ocupar, se as peças se mexem; manual: só calcula quando pedem (shoot)
+export function createRender({ canvas, parts, view, onChange, bounds, manual }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(view.fov, 1, 1, 10000), box = new THREE.Box3(), group = new THREE.Group();
   camera.up.set(0, 0, 1);
-  const mine = [];
+  const mine = [], bodies = new Map(); // peça → as malhas dela (a própria e os decalques)
   for (const part of parts) {
     const geometry = part.geometry.clone(), material = materialFor(part.look, { fine: true, onLoad: () => restart() }), mesh = new THREE.Mesh(geometry, material);
     if (part.side !== undefined && part.side !== THREE.FrontSide) material.side = part.side;
@@ -27,6 +28,8 @@ export function createRender({ canvas, parts, view, onChange }) {
     mesh.receiveShadow = true;
     group.add(mesh);
     mine.push(geometry, material);
+    const own = [mesh];
+    bodies.set(part.id, own);
     for (const d of part.decals || []) {
       const m = new THREE.MeshPhysicalMaterial({ map: d.map.clone(), transparent: true, opacity: d.opacity, roughness: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), g = d.geometry.clone(), decal = new THREE.Mesh(g, m);
       m.map.needsUpdate = true;
@@ -35,12 +38,14 @@ export function createRender({ canvas, parts, view, onChange }) {
       decal.receiveShadow = true;
       decal.renderOrder = 1;
       group.add(decal);
+      own.push(decal);
       mine.push(g, m);
     }
   }
   scene.add(group);
   group.updateMatrixWorld(true);
   box.setFromObject(group);
+  if (bounds) { box.min.fromArray(bounds.min); box.max.fromArray(bounds.max); }
   const ball = box.getBoundingSphere(new THREE.Sphere()), R = ball.radius || 10;
   const lamp = () => {
     const light = new THREE.DirectionalLight(0xffffff, 1), s = light.shadow;
@@ -69,6 +74,7 @@ export function createRender({ canvas, parts, view, onChange }) {
   scene.add(floor);
   // Piso polido: a peça de ponta-cabeça, vista através do chão
   const mirror = group.clone();
+  for (const own of bodies.values()) own.push(...own.map((o) => mirror.children[group.children.indexOf(o)])); // o reflexo acompanha
   mirror.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; } });
   mirror.matrixAutoUpdate = false;
   mirror.matrix.makeTranslation(0, 0, 2 * box.min.z).multiply(new THREE.Matrix4().makeScale(1, 1, -1));
@@ -87,7 +93,7 @@ export function createRender({ canvas, parts, view, onChange }) {
 
   let targets = [], count = 0, run = 0, settings = null, dead = false, lens = view.fov;
   const drop = () => { targets.forEach((t) => t.dispose()); targets = []; };
-  const restart = () => { count = 0; if (!run && !dead) run = requestAnimationFrame(tick); };
+  const restart = () => { count = 0; if (!run && !dead && !manual) run = requestAnimationFrame(tick); };
   const place = (v) => { controls.target.set(...v.target); camera.position.set(...v.position); lens = v.fov || lens; camera.fov = lens; camera.updateProjectionMatrix(); controls.update(); restart(); };
   controls.addEventListener("change", restart);
 
@@ -173,6 +179,43 @@ export function createRender({ canvas, parts, view, onChange }) {
     place,
     view: () => ({ position: camera.position.toArray(), target: controls.target.toArray(), fov: lens }),
     samples: () => count,
+    // Outra forma para a peça (os decalques ficam como estavam)
+    reshape(id, geometry) {
+      const own = bodies.get(id), next = geometry.clone(), old = own[0].geometry;
+      own[0].geometry = own[own.length / 2].geometry = next;
+      mine.push(next);
+      old.dispose();
+    },
+    // Peças em outro lugar: Map(peça → { matrix, fade, tint }); quem não está nele some
+    pose(at) {
+      for (const [id, own] of bodies) {
+        const now = at.get(id);
+        own.forEach((o, i) => {
+          o.visible = !!now;
+          if (!now) return;
+          o.matrix.copy(now.matrix);
+          const m = o.material, first = (m.userData.first ||= { opacity: m.opacity, transparent: m.transparent, color: m.color.clone(), cast: o.castShadow }), fade = now.fade ?? 1;
+          m.opacity = first.opacity * fade;
+          if (m.transparent !== (first.transparent || fade < 1)) { m.transparent = first.transparent || fade < 1; m.needsUpdate = true; }
+          if (i === 0 || i === own.length / 2) m.color.copy(now.tint ? new THREE.Color(now.tint) : first.color);
+          if (o.parent === group && i === 0) o.castShadow = first.cast && fade > 0.5;
+        });
+      }
+      group.updateMatrixWorld(true);
+      mirror.updateMatrixWorld(true);
+      count = 0;
+    },
+    // A imagem pronta, com `total` amostras; stopped(): desistir?
+    async shoot(total, stopped) {
+      count = 0;
+      while (count < total && !stopped?.()) {
+        const begin = performance.now();
+        do sample(); while (count < total && performance.now() - begin < 40);
+        await new Promise((resolve) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); resolve(); }; c.port2.postMessage(0); });
+      }
+      present();
+      return canvas;
+    },
     image: () => { present(); return new Promise((resolve) => canvas.toBlob(resolve, "image/png")); },
     close() { dead = true; cancelAnimationFrame(run); controls.dispose(); drop(); mine.forEach((m) => { m.map?.dispose?.(); m.dispose(); }); fade.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };

@@ -929,6 +929,8 @@
   document.addEventListener("keydown", (e) => {
     const studio = window.Model3DStudio;
     if (e.key !== "Enter" || studio.tool?.type !== "refine" || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    // Com o menu aberto (medida da rosca, comprimento) ou em outro módulo, o Enter não é da ferramenta
+    if (APP.activeTab !== "model3d" || document.querySelector("#m3d-context-menu:not([data-closing])")) return;
     e.preventDefault();
     studio.applyRefine();
   });

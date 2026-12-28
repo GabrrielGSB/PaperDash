@@ -116,6 +116,7 @@ Object.assign(window.Model3DStudio, {
   },
   startAnimation() {
     this.closeTool?.();
+    this.stopTimeline?.(true);
     if (this.animation || !(this.model.joints || []).some(movable)) return;
     const joints = this.model.joints.map((j) => ({ ...j }));
     const scratch = { features: this.model.features.map((f) => ({ ...f })), joints };
@@ -171,8 +172,9 @@ Object.assign(window.Model3DStudio, {
   renderPlayer() {
     const stage = this.root?.querySelector(".m3d-stage");
     if (!stage) return;
-    let button = stage.querySelector(".m3d-player");
+    let button = stage.querySelector(".m3d-player:not(.keep)"), keep = stage.querySelector(".m3d-player.keep");
     const wanted = !this.sketch && !this.tool && (this.model.joints || []).some(movable);
+    if (keep && !(wanted && this.animation)) keep.remove();
     if (!wanted) return button?.remove();
     if (!button) {
       button = document.createElement("button");
@@ -184,6 +186,14 @@ Object.assign(window.Model3DStudio, {
     }
     button.textContent = this.animation ? "■ Parar" : "▶ Animar";
     button.classList.toggle("active", !!this.animation);
+    if (!this.animation || keep?.isConnected || !this.keepPreview) return;
+    keep = document.createElement("button");
+    keep.type = "button";
+    keep.className = "m3d-btn m3d-player keep";
+    keep.textContent = "Transformar em animação";
+    keep.title = "Leva este movimento para a linha do tempo, em quadros-chave";
+    keep.addEventListener("click", () => this.keepPreview());
+    stage.appendChild(keep);
   },
 
   // Indicador de cada junta na cena: o desenho do movimento e uma etiqueta com o tipo
@@ -272,6 +282,7 @@ Object.assign(window.Model3DStudio, {
   },
 
   setJoint(id, key, value) {
+    if (this.anim && this.poseJoint(id, key, value)) return;
     this.change(() => {
       const joint = (this.model.joints || []).find((j) => j.id === id);
       if (!joint) return;
