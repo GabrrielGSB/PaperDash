@@ -3,7 +3,7 @@ Rodar depois de criar, remover ou mudar o tamanho de arquivos do app:  py tests/
 import json, pathlib, re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VERSION = "1.14.3"  # versão do app; mude a cada release
+VERSION = "1.14.4"  # versão do app; mude a cada release
 
 
 def files(*patterns):
@@ -68,7 +68,8 @@ downloadable = [
     module("latex", files("js/latex-studio.js"),
            {"idb": [{"db": "PaperDashLatexDB", "stores": ["projects", "snapshots"]}], "localStorage": ["paperdash_latex_*"]},
            "todos os projetos LaTeX e seus instantâneos", light=True),
-    module("spice", files("js/spice-studio.js", "js/spice/*.js"),
+    module("spice", files("js/spice-studio.js", "js/spice/*.js", "js/spice/arduino/*.js", "vendor/avr8js/index.js", "vendor/avr8js/types.js", "vendor/avr8js/peripherals/*.js",
+                          *["vendor/avr8js/cpu/%s.js" % n for n in "cpu instruction-table interrupt".split()]),
            {"idb": [{"db": PDB, "stores": ["circuits", "spice_models"]}], "localStorage": ["paperdash_spice_*", "paperdash-spice-*"]},
            "os circuitos e os modelos .model/.subckt",
            subitems=[{"id": "spice-wasm", "label": "Motor ngspice WASM", "cacheName": "paperdash-spice-wasm-v1",

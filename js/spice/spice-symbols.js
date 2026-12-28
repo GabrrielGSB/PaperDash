@@ -34,6 +34,52 @@
     return { x: comp.flipX ? -x : x, y: comp.flipY ? -y : y };
   }
 
+  // Arduino Uno: digitais à direita, alimentação e analógicos à esquerda. A luz do pino 13 fica perto dele
+  const UNO_PINS = [
+    ...Array.from({ length: 14 }, (_, i) => ({ name: `D${13 - i}`, x: 100, y: -140 + i * 20 })),
+    ...["VIN", "5V", "3V3", "GND", "AREF", "RESET"].map((name, i) => ({ name, x: -100, y: -140 + i * 20 })),
+    ...Array.from({ length: 6 }, (_, i) => ({ name: `A${i}`, x: -100, y: 20 + i * 20 }))
+  ];
+  // Arduino Nano, com os 30 pinos nos lugares da placa, vista de cima com o USB no alto. Os dois GND e os dois RESET são o mesmo fio
+  const NANO_PINS = [["D13", "3V3", "AREF", "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "5V", "RESET", "GND", "VIN"], ["D12", "D11", "D10", "D9", "D8", "D7", "D6", "D5", "D4", "D3", "D2", "GND", "RESET", "D0", "D1"]]
+    .flatMap((side, k) => side.map((name, i) => ({ name, x: k ? 80 : -80, y: -140 + i * 20 })));
+  // Arduino Mega: de um lado a alimentação e os analógicos, do outro os digitais de 0 a 21; do 22 ao 37 em cima, e do 38 ao 53 embaixo
+  const MEGA_PINS = [
+    ...["VIN", "5V", "3V3", "GND", "AREF", "RESET", ...Array.from({ length: 16 }, (_, i) => `A${i}`)].map((name, i) => ({ name, x: -200, y: -220 + i * 20 })),
+    ...Array.from({ length: 22 }, (_, i) => ({ name: `D${i < 14 ? 13 - i : i}`, x: 200, y: -220 + i * 20 })),
+    ...Array.from({ length: 32 }, (_, i) => ({ name: `D${22 + i}`, x: -160 + (i % 16) * 20, y: i < 16 ? -260 : 240 }))
+  ];
+  const MEGA_LAMP = "M126 -220 H134";
+  const NANO_LAMP = "M-4 -96 H4";
+  // LCD 16×2, com os 16 pinos na ordem da placa de verdade
+  const LCD_PINS = ["VSS", "VDD", "V0", "RS", "RW", "E", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "A", "K"].map((name, i) => ({ name, x: -160 + i * 20, y: -80 }));
+  const SERVO_PINS = ["GND", "VCC", "SIG"].map((name, i) => ({ name, x: -80, y: -20 + i * 20 })); // marrom, vermelho e laranja
+  const SONAR_PINS = ["VCC", "TRIG", "ECHO", "GND"].map((name, i) => ({ name, x: -80, y: -20 + i * 20 }));
+  const DHT_PINS = ["VCC", "DATA", "GND"].map((name, i) => ({ name, x: -80, y: -20 + i * 20 }));
+  const PAD_PINS = ["R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"].map((name, i) => ({ name, x: -100, y: -60 + i * 20 }));
+  const PAD_KEYS = [..."123A456B789C*0#D"].map((text, k) => ({ text, x: -50 + (k & 3) * 34, y: -56 + (k >> 2) * 34, size: 30 }));
+  // down: as teclas apertadas, de 0 a 15
+  const drawPad = (down = []) => `<rect x="-80" y="-66" width="172" height="152" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="${PAD_PINS.map(p => `M-100 ${p.y} H-80`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>${PAD_PINS.map(p => `<text x="-75" y="${p.y + 3}" font-size="8.5" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}${PAD_KEYS.map(({ text, x, y, size }, k) => `<g class="pad-key${down.includes(k) ? " is-down" : ""}"><rect x="${x}" y="${y}" width="${size}" height="${size}" rx="5" fill="currentColor" fill-opacity="${down.includes(k) ? 0.75 : 0.1}" stroke="currentColor" stroke-width="1.5"/><text x="${x + size / 2}" y="${y + size / 2 + 5}" font-size="14" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif">${text}</text></g>`).join("")}`;
+  const I2C_PINS = (names, x) => names.map((name, i) => ({ name, x, y: -20 + i * 20 }));
+  const LCD_I2C_PINS = I2C_PINS(["GND", "VCC", "SDA", "SCL"], -240), OLED_PINS = I2C_PINS(["GND", "VCC", "SCL", "SDA"], -120);
+  // A troca de endereço, que na placa é uma solda, deixa pôr dois displays iguais no mesmo barramento
+  const address = (usual, other) => ({ knobs: [], check: { key: "other", label: `Endereço 0x${other.toString(16).toUpperCase()}` }, addressOf: (c) => (c.other ? other : usual), summary: (k) => `0x${(k.other ? other : usual).toString(16).toUpperCase()}` });
+  const drawLegs = (pins, to) => `<path d="${pins.map(p => `M${p.x} ${p.y} H${to}`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>${pins.map(p => `<text x="${to + 5}" y="${p.y + 3}" font-size="8.5" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`;
+  const UNO_LAMP = "M26 -140 H34";
+  const UNO_CODE = `// Pisca o LED do pino 13
+void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}
+`;
+
+  // Catálogo em ordem exata de pinos do SPICE (todos em múltiplos inteiros de GRID = 20).
   const SYMBOLS = {
     resistor: {
       kind: "resistor", label: "Resistor", prefix: "R", category: "Passivos",
@@ -207,6 +253,143 @@
       currentHint: "@r{id}[i]",
       svgBody: `<path d="M0 -40 V-17 M0 17 V40 M-2 14 L-16 -13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="0" cy="-15" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="0" cy="15" r="3" fill="none" stroke="currentColor" stroke-width="2"/>`,
       svgClosed: `<path d="M0 -40 V-17 M0 17 V40 M0 12 V-12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="0" cy="-15" r="3" fill="currentColor" stroke="currentColor" stroke-width="2"/><circle cx="0" cy="15" r="3" fill="currentColor" stroke="currentColor" stroke-width="2"/>`
+    },
+    // O programa roda num processador emulado (js/spice/arduino). Um por esquemático, e só na análise em tempo real
+    arduino_uno: {
+      kind: "arduino_uno", label: "Arduino Uno", prefix: "UNO", category: "Arduino",
+      board: "uno", // a placa, para o compilador (server/arduino_bridge.py) e o emulador (arduino/avr-chips.js)
+      i2c: ["a4", "a5"],
+      pins: UNO_PINS,
+      defaults: { code: UNO_CODE },
+      fields: [],
+      currentHint: null,
+      labelOffset: { x: 0, y: -166, anchor: "middle" },
+      lamp: UNO_LAMP,
+      svgBody: `<rect x="-80" y="-160" width="160" height="300" rx="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="${UNO_PINS.map(p => `M${p.x} ${p.y} H${Math.sign(p.x) * 80}`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="-22" y="-60" width="44" height="120" rx="4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/><path d="${UNO_LAMP}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/><text x="0" y="96" font-size="13" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif">UNO</text>${UNO_PINS.map(p => `<text x="${Math.sign(p.x) * 74}" y="${p.y + 3}" font-size="9" text-anchor="${p.x > 0 ? "end" : "start"}" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`
+    },
+    // O mesmo chip do Uno, numa placa menor, com as entradas A6 e A7 a mais
+    arduino_nano: {
+      kind: "arduino_nano", label: "Arduino Nano", prefix: "NANO", category: "Arduino",
+      board: "nano",
+      i2c: ["a4", "a5"],
+      analogOnly: ["A6", "A7"],
+      pins: NANO_PINS,
+      defaults: { code: UNO_CODE },
+      fields: [],
+      currentHint: null,
+      labelOffset: { x: 0, y: -182, anchor: "middle" },
+      bounds: { minX: -80, minY: -174, maxX: 80, maxY: 156 },
+      lamp: NANO_LAMP,
+      svgBody: `<rect x="-60" y="-156" width="120" height="312" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-15" y="-174" width="30" height="42" rx="3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/><path d="${NANO_PINS.map(p => `M${p.x} ${p.y} H${Math.sign(p.x) * 60}`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M0 -44 L22 -22 L0 0 L-22 -22 Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="${NANO_LAMP}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/><text x="0" y="66" font-size="13" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif">NANO</text>${NANO_PINS.map(p => `<text x="${Math.sign(p.x) * 55}" y="${p.y + 3}" font-size="9" text-anchor="${p.x > 0 ? "end" : "start"}" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`
+    },
+    // Outro chip, o ATmega2560: 54 pinos digitais, 16 analógicos e mais memória
+    arduino_mega: {
+      kind: "arduino_mega", label: "Arduino Mega 2560", prefix: "MEGA", category: "Arduino",
+      board: "mega",
+      i2c: ["d20", "d21"],
+      pins: MEGA_PINS,
+      defaults: { code: UNO_CODE },
+      fields: [],
+      currentHint: null,
+      labelOffset: { x: -190, y: -244, anchor: "end" },
+      lamp: MEGA_LAMP,
+      svgBody: `<rect x="-180" y="-240" width="360" height="460" rx="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="${MEGA_PINS.map(p => (Math.abs(p.x) === 200 ? `M${p.x} ${p.y} H${Math.sign(p.x) * 180}` : `M${p.x} ${p.y} V${p.y < 0 ? -240 : 220}`)).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="-46" y="-66" width="92" height="92" rx="4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/><path d="${MEGA_LAMP}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/><text x="0" y="66" font-size="15" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif">MEGA 2560</text>${MEGA_PINS.map(p => (Math.abs(p.x) === 200 ? `<text x="${Math.sign(p.x) * 174}" y="${p.y + 3}" font-size="9" text-anchor="${p.x > 0 ? "end" : "start"}" fill="currentColor" font-family="monospace">${p.name}</text>` : `<text x="${p.x}" y="${p.y < 0 ? -228 : 213}" font-size="8.5" text-anchor="middle" fill="currentColor" font-family="monospace">${p.name}</text>`)).join("")}`
+    },
+    // Os pontos são desenhados por js/spice/arduino/lcd-view.js, com o Arduino rodando
+    lcd1602: {
+      kind: "lcd1602", label: "LCD 16×2", prefix: "LCD", category: "Arduino",
+      pins: LCD_PINS,
+      defaults: {},
+      fields: [],
+      currentHint: null,
+      part: true, // sem valor para editar
+      labelOffset: { x: -10, y: -90, anchor: "middle" },
+      bounds: { minX: -190, minY: -80, maxX: 170, maxY: 70 },
+      svgBody: `<rect x="-190" y="-64" width="360" height="134" rx="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-168" y="-34" width="316" height="84" rx="5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/><path d="${LCD_PINS.map(p => `M${p.x} -80 V-64`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>${LCD_PINS.map(p => `<text x="${p.x}" y="-49" font-size="8.5" text-anchor="middle" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`
+    },
+    // O braço é desenhado por js/spice/arduino/servo-view.js; o tracejado é o do símbolo parado
+    servo: {
+      kind: "servo", label: "Servo", prefix: "SERVO", category: "Arduino",
+      pins: SERVO_PINS,
+      defaults: {},
+      fields: [],
+      currentHint: null,
+      part: true,
+      labelOffset: { x: 0, y: -66, anchor: "middle" },
+      bounds: { minX: -80, minY: -56, maxX: 90, maxY: 54 },
+      svgBody: `<path d="M-46 -20 H-60 V20 H-46 M66 -20 H80 V20 H66" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><rect x="-46" y="-30" width="112" height="60" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="${SERVO_PINS.map(p => `M-80 ${p.y} H-46`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="30" cy="0" r="15" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/><g class="servo-still"><path d="M21 6 L26.500 -46 Q30 -50 33.500 -46 L39 6 Q30 10 21 6 Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2.5"/><circle cx="30" cy="0" r="3" fill="currentColor"/></g>${SERVO_PINS.map(p => `<text x="-41" y="${p.y + 3}" font-size="8.5" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`
+    },
+    // distance: em cm; clear: nada na frente
+    hcsr04: {
+      kind: "hcsr04", label: "Ultrassônico HC-SR04", prefix: "SONAR", category: "Arduino",
+      pins: SONAR_PINS,
+      defaults: { distance: 50, clear: false },
+      // O que se ajusta com a simulação rodando, e como aparece embaixo da peça
+      knobs: [{ key: "distance", label: "Distância", unit: "cm", min: 2, max: 400, value: 50 }],
+      check: { key: "clear", label: "Nada na frente" },
+      summary: (k) => (k.clear ? "Nada na frente" : `${k.distance} cm`),
+      fields: [],
+      currentHint: null,
+      part: true,
+      labelOffset: { x: 20, y: -44, anchor: "middle" },
+      valueOffset: { x: 20, y: 66, anchor: "middle" },
+      bounds: { minX: -80, minY: -34, maxX: 100, maxY: 54 },
+      svgBody: `<rect x="-60" y="-34" width="160" height="88" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="${SONAR_PINS.map(p => `M-80 ${p.y} H-60`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>${[["T", 14], ["R", 66]].map(([name, x]) => `<circle cx="${x}" cy="6" r="22" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="2"/><circle cx="${x}" cy="6" r="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2.5"/><text x="${x}" y="45" font-size="10" font-weight="700" text-anchor="middle" fill="currentColor" font-family="monospace">${name}</text>`).join("")}${SONAR_PINS.map(p => `<text x="-55" y="${p.y + 3}" font-size="8.5" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`
+    },
+    dht11: {
+      kind: "dht11", label: "Temperatura e umidade DHT11", prefix: "DHT", category: "Arduino",
+      pins: DHT_PINS,
+      defaults: { temperature: 25, humidity: 60 },
+      knobs: [{ key: "temperature", label: "Temperatura", unit: "°C", min: 0, max: 50, value: 25 }, { key: "humidity", label: "Umidade", unit: "%", min: 20, max: 90, value: 60 }],
+      summary: (k) => `${k.temperature} °C, ${k.humidity}%`,
+      fields: [],
+      currentHint: null,
+      part: true,
+      labelOffset: { x: 0, y: -46, anchor: "middle" },
+      valueOffset: { x: 0, y: 48, anchor: "middle" },
+      bounds: { minX: -80, minY: -36, maxX: 60, maxY: 36 },
+      svgBody: `<rect x="-60" y="-36" width="120" height="72" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="${DHT_PINS.map(p => `M-80 ${p.y} H-60`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="-18" y="-27" width="68" height="54" rx="4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/><path d="${[-17, -6, 5, 16].map(y => [-10, 9, 28].map(x => `M${x} ${y} h13`).join(" ")).join(" ")}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-opacity="0.6"/>${DHT_PINS.map(p => `<text x="-55" y="${p.y + 3}" font-size="8.5" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`
+    },
+    // down: teclas apertadas com o mouse, só com a simulação rodando
+    keypad4x4: {
+      kind: "keypad4x4", label: "Teclado 4×4", prefix: "KB", category: "Arduino",
+      pins: PAD_PINS,
+      defaults: {},
+      fields: [],
+      currentHint: null,
+      part: true,
+      keys: PAD_KEYS,
+      labelOffset: { x: 6, y: -76, anchor: "middle" },
+      bounds: { minX: -100, minY: -66, maxX: 92, maxY: 86 },
+      draw: (c) => drawPad(c.down),
+      svgBody: drawPad()
+    },
+    // As telas são desenhadas por js/spice/arduino/lcd-view.js e oled-view.js, com o Arduino rodando
+    lcd_i2c: {
+      kind: "lcd_i2c", label: "LCD 16×2 I2C", prefix: "LCD", category: "Arduino",
+      pins: LCD_I2C_PINS,
+      defaults: { other: false },
+      ...address(0x27, 0x3f),
+      fields: [],
+      currentHint: null,
+      part: true,
+      labelOffset: { x: -20, y: -62, anchor: "middle" },
+      valueOffset: { x: -20, y: 82, anchor: "middle" },
+      bounds: { minX: -240, minY: -52, maxX: 166, maxY: 68 },
+      svgBody: `<rect x="-212" y="-52" width="378" height="120" rx="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-168" y="-34" width="316" height="84" rx="5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/>${drawLegs(LCD_I2C_PINS, -212)}`
+    },
+    oled: {
+      kind: "oled", label: "Tela OLED 128×64", prefix: "OLED", category: "Arduino",
+      pins: OLED_PINS,
+      defaults: { other: false },
+      ...address(0x3c, 0x3d),
+      fields: [],
+      currentHint: null,
+      part: true,
+      labelOffset: { x: 32, y: -66, anchor: "middle" },
+      valueOffset: { x: 32, y: 82, anchor: "middle" },
+      bounds: { minX: -120, minY: -56, maxX: 150, maxY: 68 },
+      svgBody: `<rect x="-86" y="-56" width="236" height="124" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-56" y="-42" width="192" height="96" rx="2" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/>${drawLegs(OLED_PINS, -86)}`
     },
     ground: {
       kind: "ground", label: "Terra (0)", prefix: "", category: "Conexões",

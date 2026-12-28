@@ -5220,6 +5220,20 @@ const SPICE_STUDIO_SCRIPTS = [
   "./js/spice/spice-digital-models.js",
   "./js/spice/spice-digital-templates.js",
   "./js/spice/spice-models-explorer.js",
+  "./js/spice/arduino/avr-chips.js",
+  "./js/spice/arduino/atmega328p-map.js",
+  "./js/spice/arduino/lcd-view.js",
+  "./js/spice/arduino/servo-view.js",
+  "./js/spice/arduino/oled-view.js",
+  "./js/spice/arduino/arduino-programs.js",
+  "./js/spice/arduino/arduino-examples.js",
+  "./js/spice/arduino/arduino-code.js",
+  "./js/spice/arduino/arduino-registers.js",
+  "./js/spice/arduino/arduino-breaks.js",
+  "./js/spice/arduino/arduino-elf.js",
+  "./js/spice/arduino/arduino-dwarf.js",
+  "./js/spice/arduino/avr-disasm.js",
+  "./js/spice/arduino/arduino-memory.js",
   "./js/spice-studio.js"
 ];
 

@@ -41,6 +41,12 @@ except Exception as exc:  # um erro no SPICE não pode derrubar o C/C++
     print(f"SPICE desativado na ponte: {exc}")
     spice_bridge = None
 
+try:
+    import arduino_bridge
+except Exception as exc:
+    print(f"Arduino desativado na ponte: {exc}")
+    arduino_bridge = None
+
 IS_WINDOWS = sys.platform.startswith("win")
 IS_MACOS = sys.platform == "darwin"
 IS_LINUX = sys.platform.startswith("linux")
@@ -968,6 +974,17 @@ if HAS_FASTAPI:
         def spice_cblock(req: Dict[str, object]):
             return spice_bridge.run_cblock_cosim(req)
 
+    if arduino_bridge is not None:
+        from fastapi import Request
+        from fastapi.responses import JSONResponse
+
+        async def arduino(request: Request):
+            headers = {k.lower(): v for k, v in request.headers.items()}
+            code, res = await asyncio.to_thread(arduino_bridge.route, request.method, request.url.path, headers, await request.body())
+            return JSONResponse(res, status_code=code)
+
+        app.add_api_route("/arduino/{action}", arduino, methods=["GET", "POST"])
+
     @app.websocket("/debug")
     async def debug_ws(ws: WebSocket):
         await ws.accept()
@@ -1139,6 +1156,11 @@ async def _handle_stdlib_client(reader: asyncio.StreamReader, writer: asyncio.St
 
         if method == "GET" and path == "/health":
             await _send_http_json(writer, 200, "OK", build_health_payload())
+            return
+
+        if path.startswith("/arduino/") and arduino_bridge is not None:
+            code, res = await asyncio.to_thread(arduino_bridge.route, method, path, headers, body_bytes)
+            await _send_http_json(writer, code, "OK" if code == 200 else "Error", res)
             return
 
         if method == "GET" and path == "/spice/raw" and spice_bridge is not None:

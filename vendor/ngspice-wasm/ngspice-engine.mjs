@@ -1583,7 +1583,7 @@ async function e(e = {}) {
 		273,
 		304,
 		334
-	], Be = (e) => (Le(e.getFullYear()) ? Re : ze)[e.getMonth()] + e.getDate() - 1, W = (e) => e < -9007199254740992 || e > 9007199254740992 ? NaN : Number(e), Ve = () => performance.now(), He = () => Date.now(), Ue = (e) => e >= 0 && e <= 3, We = () => 2147483648, Ge = (e, t) => Math.ceil(e / t) * t, Ke = (e) => {
+	], clockCache = [0, 1, 2, 3].map(() => { let c = { value: 0n, left: 0, expire: () => { c.left = 0; } }; return c; }), Be = (e) => (Le(e.getFullYear()) ? Re : ze)[e.getMonth()] + e.getDate() - 1, W = (e) => e < -9007199254740992 || e > 9007199254740992 ? NaN : Number(e), Ve = () => performance.now(), He = () => Date.now(), Ue = (e) => e >= 0 && e <= 3, We = () => 2147483648, Ge = (e, t) => Math.ceil(e / t) * t, Ke = (e) => {
 		var t = (e - Z.buffer.byteLength + 65535) / 65536 | 0;
 		try {
 			return Z.grow(t), ne(), 1;
@@ -2027,9 +2027,15 @@ async function e(e = {}) {
 			c < s ? (H(d, n, 17), H(f, r, 17)) : (H(d, r, 17), H(f, n, 17));
 		},
 		clock_time_get: function(e, t, n) {
-			if (t = W(t), !Ue(e)) return 28;
-			var r = e === 0 ? He() : Ve(), i = Math.round(r * 1e6);
-			return L[n >> 3] = BigInt(i), 0;
+			if (!Ue(e)) return 28;
+			// PaperDash: o ngspice pergunta a hora várias vezes por ponto, só para as estatísticas dele, e isso levava quase um terço
+			// da simulação. A hora lida vale por 64 perguntas, e nunca depois que o ngspice devolve o controle (a microtarefa zera)
+			var c = clockCache[e];
+			if (c.left-- <= 0) {
+				c.value = BigInt(Math.round((e === 0 ? He() : Ve()) * 1e6)), c.left = 63;
+				queueMicrotask(c.expire);
+			}
+			return L[n >> 3] = c.value, 0;
 		},
 		emscripten_date_now: He,
 		emscripten_get_heap_max: () => We(),
