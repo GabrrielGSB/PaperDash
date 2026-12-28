@@ -7,6 +7,9 @@ Object.assign(KanbanBoard, {
     if (!modal) return;
     this._modalPasteBound = true;
 
+    // No documento, porque ao abrir o cartão nenhum campo dele tem o foco
+    document.addEventListener("keydown", (ev) => this.onCardModalSaveKey(ev), true);
+
     modal.addEventListener("click", (ev) => {
       if (this.openModalMetaMenu && !ev.target.closest(".kb-card-meta")) {
         this.openModalMetaMenu = null;
@@ -68,6 +71,18 @@ Object.assign(KanbanBoard, {
     }
   },
 
+  // Ctrl+Enter ou Shift+Enter: o mesmo que clicar em Salvar cartão, de qualquer campo da janela
+  onCardModalSaveKey(ev) {
+    if (ev.key !== "Enter" || !(ev.ctrlKey || ev.metaKey || ev.shiftKey) || ev.altKey || ev.isComposing) return;
+    if (document.getElementById("kanban-card-modal")?.classList.contains("hidden") !== false) return;
+    // Algo aberto por cima da janela cuida das próprias teclas
+    const confirming = document.getElementById("confirm-modal");
+    if (this.descFullscreenOpen || ColorPicker.isOpen || (confirming && !confirming.classList.contains("hidden"))) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!ev.repeat) this.saveCardModal();
+  },
+
   openCardModal(cardId) {
     const card = this.kanban?.cards.find(c => c.id === cardId);
     if (!card) return;
@@ -89,6 +104,13 @@ Object.assign(KanbanBoard, {
     document.getElementById("kanban-card-title-input").value = card.title || "";
     document.getElementById("kanban-card-desc-input").value = card.description || "";
 
+    const created = this.formatCreatedAt(card.createdAt);
+    const createdEl = document.getElementById("kanban-card-created");
+    if (createdEl) {
+      createdEl.textContent = created ? `Criado em ${created}` : "";
+      createdEl.classList.toggle("hidden", !created);
+    }
+
     const refField = document.getElementById("kanban-card-ref-field");
     if (refField) refField.classList.toggle("hidden", !this.showPaperRef);
 
@@ -106,6 +128,7 @@ Object.assign(KanbanBoard, {
     document.getElementById("kanban-desc-fullscreen-overlay")?.classList.add("hidden");
 
     openModal("kanban-card-modal");
+    this.animateCardOpening(card.id);
     requestAnimationFrame(() => {
       const modal = document.getElementById("kanban-card-modal");
       initTypingRiseMirrors(modal);
@@ -384,7 +407,7 @@ Object.assign(KanbanBoard, {
 
     ColorPicker.close();
     this.scheduleSave();
-    closeModal("kanban-card-modal");
+    this.closeCardWindow();
     this.editingCardId = null;
     this.renderBoardColumns();
     showToast("Cartão atualizado.", "success");
@@ -407,7 +430,7 @@ Object.assign(KanbanBoard, {
     }
     this.kanban.cards.push(copy);
     this.scheduleSave();
-    closeModal("kanban-card-modal");
+    this.closeCardWindow();
     this.editingCardId = null;
     this.renderBoardColumns();
     showToast("Cartão duplicado.", "success");

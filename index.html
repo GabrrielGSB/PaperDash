@@ -1293,7 +1293,7 @@
   </div>
 
   <!-- ==================== MODAL: DETALHES DO CARTÃO (QUADRO KANBAN) ==================== -->
-  <div id="kanban-card-modal" onclick="if(event.target===this) closeModal('kanban-card-modal')"
+  <div id="kanban-card-modal"
     class="fixed inset-0 z-50 hidden items-center justify-center p-4">
     <div class="radial-ed-win kanban-card-win w-full max-w-3xl max-h-[90vh]">
       <div class="kanban-card-win-head px-5 py-4 flex items-start justify-between gap-3 shrink-0">
@@ -1302,7 +1302,7 @@
           <p class="text-xs text-slate-500 dark:text-slate-400">Edite título, etiquetas, checklist, descrição
             (Markdown + LaTeX) e vínculo com o artigo.</p>
         </div>
-        <button type="button" onclick="closeModal('kanban-card-modal')" title="Fechar cartão" aria-label="Fechar cartão"
+        <button type="button" onclick="KanbanBoard.closeCardWindow()" title="Fechar sem salvar" aria-label="Fechar cartão sem salvar"
           class="radial-ed-close-btn">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -1442,8 +1442,12 @@
             <input id="kanban-card-chk-input" type="text" onkeydown="KanbanBoard.onChecklistInputKeyDown(event)"
               placeholder="Adicionar item à checklist... (Enter)"
               class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
-            <button type="button" onclick="KanbanBoard.addChecklistItem()"
-              class="nav-icon-3d header-action-3d kb-win-btn is-sm shrink-0">Adicionar</button>
+            <button type="button" onclick="KanbanBoard.addChecklistItem()" title="Adicionar item" aria-label="Adicionar item à checklist"
+              class="nav-icon-3d header-action-3d kb-win-icon-btn">
+              <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
           </div>
         </div>
       </div>
@@ -1459,14 +1463,12 @@
             Duplicar
           </button>
         </div>
-        <div class="flex items-center gap-2 ml-auto">
-          <button type="button" onclick="closeModal('kanban-card-modal')"
-            class="nav-icon-3d header-action-3d kb-win-btn">Cancelar</button>
-          <button type="button" onclick="KanbanBoard.saveCardModal()"
-            class="nav-icon-3d header-action-3d kb-win-btn" data-active="true">Salvar
-            cartão</button>
-        </div>
+        <p id="kanban-card-created" class="kanban-card-created hidden"></p>
       </div>
+      <button type="button" onclick="KanbanBoard.saveCardModal()" title="Salvar cartão (Ctrl+Enter ou Shift+Enter)" aria-label="Salvar cartão"
+        class="radial-ed-save-btn">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8M7 3v5h8" /></svg>
+      </button>
     </div>
   </div>
 

@@ -464,6 +464,14 @@ test("as arquivadas vão no JSON, na troca de quadro e ao juntar", () => {
   assert.equal(board.normalizeRecord({ lists: [], archived: [null, { list: {} }, { list: { id: "k", title: "k" } }] }, "x").archived.length, 1);
 });
 
+test("a data de criação sai no formato daqui, e não aparece no cartão dentro da lista", () => {
+  const when = new Date(2026, 11, 5, 9, 7).toISOString();
+  const { board } = openBoard(["a"], { cards: [{ id: "k", listId: "a", title: "k", createdAt: when }] });
+  assert.equal(board.formatCreatedAt(when), "05/12/2026 às 09:07");
+  assert.equal(board.formatCreatedAt(undefined) + board.formatCreatedAt("ontem"), "", "sem data válida, não inventa");
+  assert.doesNotMatch(board.buildColumnsHTML(), /Criado em/);
+});
+
 test("com o cartão perto da borda, a lista rola sozinha e acelera", () => {
   const { board } = openBoard(["a"]);
   const rect = { top: 100, bottom: 700 }, speed = (y) => board.cardAutoScrollSpeed(rect, y);
@@ -486,3 +494,20 @@ test("com o cartão perto da borda, a lista rola sozinha e acelera", () => {
   assert.equal(frames.length, 0, "para ao soltar");
 });
 
+test("Ctrl+Enter e Shift+Enter salvam o cartão, só com a janela dele aberta e nada por cima", () => {
+  const { board } = openBoard(["a"]);
+  const hidden = { "kanban-card-modal": false, "confirm-modal": true };
+  board._document.getElementById = (id) => (id in hidden ? { classList: { contains: () => hidden[id] } } : null);
+  let saved = 0;
+  board.saveCardModal = () => { saved++; };
+  const press = (keys) => { const before = saved; board.onCardModalSaveKey({ key: "Enter", preventDefault() {}, stopPropagation() {}, ...keys }); return saved - before; };
+  assert.deepEqual([press({ ctrlKey: true }), press({ shiftKey: true }), press({ metaKey: true })], [1, 1, 1]);
+  assert.deepEqual([press({}), press({ ctrlKey: true, key: "a" }), press({ ctrlKey: true, repeat: true })], [0, 0, 0]);
+  board.descFullscreenOpen = true;
+  assert.equal(press({ ctrlKey: true }), 0, "na descrição em tela cheia, volta para o cartão");
+  board.descFullscreenOpen = false;
+  hidden["confirm-modal"] = false;
+  assert.equal(press({ ctrlKey: true }), 0);
+  hidden["confirm-modal"] = hidden["kanban-card-modal"] = true;
+  assert.equal(press({ ctrlKey: true }), 0);
+});

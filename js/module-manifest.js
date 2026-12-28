@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.15.12",
+ "version": "1.15.13",
  "tabs": [
   {
    "id": "visao-geral",
@@ -1054,6 +1054,7 @@
     "./js/modulos/quadro/kanban-cards.js",
     "./js/modulos/quadro/kanban-drag.js",
     "./js/modulos/quadro/cartao/card-modal.js",
+    "./js/modulos/quadro/cartao/card-morph.js",
     "./js/modulos/quadro/cartao/card-cover.js",
     "./js/modulos/quadro/cartao/card-labels.js",
     "./js/modulos/quadro/cartao/card-description.js",
@@ -1071,6 +1072,7 @@
     "./js/modulos/quadro/cartao/card-description.js",
     "./js/modulos/quadro/cartao/card-labels.js",
     "./js/modulos/quadro/cartao/card-modal.js",
+    "./js/modulos/quadro/cartao/card-morph.js",
     "./js/modulos/quadro/kanban-archive.js",
     "./js/modulos/quadro/kanban-cards.js",
     "./js/modulos/quadro/kanban-drag.js",
@@ -1754,8 +1756,8 @@
   }
  ],
  "sizes": {
-  "./": 137006,
-  "./index.html": 137006,
+  "./": 137391,
+  "./index.html": 137391,
   "./boas-vindas.html": 43656,
   "./manifest.webmanifest": 848,
   "./css/acabamento/configuracoes.css": 4875,
@@ -1782,7 +1784,7 @@
   "./css/modulos/model3d.css": 69885,
   "./css/modulos/musica.css": 14063,
   "./css/modulos/pdf.css": 11190,
-  "./css/modulos/quadro.css": 73840,
+  "./css/modulos/quadro.css": 74162,
   "./css/modulos/spice/arduino.css": 23899,
   "./css/modulos/spice/spice.css": 63232,
   "./css/modulos/visao-geral.css": 9948,
@@ -2010,14 +2012,15 @@
   "./js/modulos/lousa/edicao/formas/board-custom-shape-ports.js": 15100,
   "./js/modulos/lousa/menu-circular/board-radial-editor.js": 2184,
   "./js/modulos/lousa/menu-circular/board-radial-menu.js": 78378,
-  "./js/modulos/quadro/kanban-board.js": 15625,
+  "./js/modulos/quadro/kanban-board.js": 16022,
   "./js/modulos/quadro/cartao/card-cover.js": 8065,
   "./js/modulos/quadro/cartao/card-description-fullscreen.js": 11377,
   "./js/modulos/quadro/cartao/card-description.js": 15927,
   "./js/modulos/quadro/cartao/card-labels.js": 4156,
-  "./js/modulos/quadro/cartao/card-modal.js": 16932,
+  "./js/modulos/quadro/cartao/card-modal.js": 18085,
+  "./js/modulos/quadro/cartao/card-morph.js": 5441,
   "./js/modulos/quadro/kanban-archive.js": 7226,
-  "./js/modulos/quadro/kanban-cards.js": 13845,
+  "./js/modulos/quadro/kanban-cards.js": 13836,
   "./js/modulos/quadro/kanban-drag.js": 18645,
   "./js/modulos/quadro/kanban-file-manager.js": 24580,
   "./js/modulos/quadro/kanban-files.js": 14793,

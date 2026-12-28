@@ -216,7 +216,7 @@ Object.assign(KanbanBoard, {
           this.reindexList(listId);
         }
         this.scheduleSave();
-        closeModal("kanban-card-modal");
+        this.closeCardWindow();
         this.editingCardId = null;
         this.renderBoardColumns();
         showToast("Cartão excluído.", "info");

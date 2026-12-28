@@ -338,6 +338,13 @@ const KanbanBoard = {
     return !!(this.searchQuery.trim() || this.filterLabelId !== "all" || this.filterPriority !== "all");
   },
 
+  // "28/12/2026 às 14:05", no horário do aparelho; vazio se o cartão não tem data
+  formatCreatedAt(iso) {
+    const when = new Date(iso || NaN);
+    if (Number.isNaN(when.getTime())) return "";
+    const two = (n) => String(n).padStart(2, "0");
+    return `${two(when.getDate())}/${two(when.getMonth() + 1)}/${when.getFullYear()} às ${two(when.getHours())}:${two(when.getMinutes())}`;
+  },
 
   getDueBadgeInfo(dueDateStr) {
     if (!dueDateStr) return null;

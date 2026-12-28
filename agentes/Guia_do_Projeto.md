@@ -979,6 +979,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `kanban-cards.js` | Criar, renomear, agrupar e excluir cartões |
 | `kanban-drag.js` | Eventos e arrastar |
 | `cartao/card-modal.js` | A janela do cartão: prazo, prioridade, lista de verificação |
+| `cartao/card-morph.js` | A animação de abrir e fechar: o cartão vira a janela |
 | `cartao/card-cover.js` | A capa |
 | `cartao/card-labels.js` | As etiquetas |
 | `cartao/card-description.js` | A descrição |

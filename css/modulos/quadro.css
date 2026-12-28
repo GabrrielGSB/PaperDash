@@ -2383,7 +2383,6 @@ html.dark #kanban-workspace.kanban-flat #kanban-files-fab[aria-expanded="true"] 
 }
 #kanban-workspace #kanban-files-fab { width: 2.75rem; height: 2.75rem; flex-shrink: 0; }
 
-
 /* Quadro sem nenhuma lista */
 .kanban-board-empty { margin: auto; padding: 1rem; font-size: 0.875rem; text-align: center; color: #64748b; }
 html.dark .kanban-board-empty { color: #94a3b8; }
@@ -2408,6 +2407,10 @@ html.dark .kanban-archive-item button { color: #a5b4fc; }
 .kanban-archive-item button svg { width: 16px; height: 16px; }
 .kanban-archive-item:hover, .kanban-archive-item button:hover, .kanban-archive-all:hover { background: rgba(99, 102, 241, 0.14); }
 
+/* Data de criação, na base da janela do cartão */
+.kanban-card-created { flex-basis: 100%; font-size: 11px; text-align: center; line-height: 1.3; font-variant-numeric: tabular-nums; color: #64748b; }
+html.dark .kanban-card-created { color: #94a3b8; }
+
 /* No Quadro só se seleciona o texto de uma caixa em que se escreve */
 :is(#kanban-workspace, #kanban-card-modal, #kanban-desc-fullscreen-overlay, #kanban-import-dialog, #kanban-list-radial, #kanban-card-context-menu, #kanban-group-name-editor, .kanban-drag-ghost),
 :is(#kanban-workspace, #kanban-card-modal, #kanban-desc-fullscreen-overlay, #kanban-import-dialog, #kanban-list-radial, #kanban-card-context-menu, #kanban-group-name-editor, .kanban-drag-ghost) * {
@@ -2418,3 +2421,7 @@ html.dark .kanban-archive-item button { color: #a5b4fc; }
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* O cartão que vira a janela, e a volta: a cópia do cartão e a camada em que a janela encolhe */
+.kanban-card.kanban-card-morph { position: fixed; z-index: 1; margin: 0; transform-origin: 0 0; transition: none; pointer-events: none; }
+.kanban-card-closing { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
