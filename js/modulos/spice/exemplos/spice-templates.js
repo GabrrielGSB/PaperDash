@@ -200,7 +200,7 @@ Rload out 0 100
       description: "Amplificador inversor com ganho Av = -Rf/Rin = -2 usando subcircuito ideal.",
       netlist: `* Amp-Op Inversor (Subcircuito Ideal, Av = -2)
 .subckt OPAMP_IDEAL inp inm out
-E1 out 0 VALUE = { LIMIT(1e5 * (V(inp) - V(inm)), -15, 15) }
+E1 out 0 VALUE = { max(-15, min(15, 1e5 * (V(inp) - V(inm)))) }
 Rout out 0 1e6
 .ends OPAMP_IDEAL
 

@@ -763,7 +763,7 @@
         name: "PD_OPAMP_IDEAL",
         category: "Analógico",
         builtinKind: "opamp_ideal",
-        code: ".subckt PD_OPAMP_IDEAL inp inm out\nE1 out 0 VALUE = { LIMIT(1e5 * (V(inp) - V(inm)), -15, 15) }\nRout out 0 1e6\n.ends PD_OPAMP_IDEAL\n",
+        code: ".subckt PD_OPAMP_IDEAL inp inm out\nE1 out 0 VALUE = { max(-15, min(15, 1e5 * (V(inp) - V(inm)))) }\nRout out 0 1e6\n.ends PD_OPAMP_IDEAL\n",
         shapes: [
           { kind: "polygon", points: [[-24, -32], [-24, 32], [28, 0]], strokeWidth: 2 },
           { kind: "path", d: "M-40 -20 H-24 M-40 20 H-24 M28 0 H40 M-18 -16 H-10 M-14 -20 V-12 M-18 16 H-10", strokeWidth: 2 }
@@ -821,16 +821,21 @@
     return seed;
   }
 
+  // A fórmula do amp-op ideal até a 1.14: o ngspice não limita com LIMIT, e a saída ia a 100000 V. Os modelos já gravados e
+  // os que vêm de um backup antigo são corrigidos ao ler
+  const OLD_OPAMP = "LIMIT(1e5 * (V(inp) - V(inm)), -15, 15)", OPAMP = "max(-15, min(15, 1e5 * (V(inp) - V(inm))))";
+  const fixOpamp = (it) => (typeof it?.code === "string" && it.code.includes(OLD_OPAMP) ? { ...it, code: it.code.split(OLD_OPAMP).join(OPAMP) } : it);
+
   function normalizeTree(raw) {
     if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) {
       return createInitialSeed();
     }
-    if (raw.partial) return createInitialSeed(raw.items);
+    if (raw.partial) return createInitialSeed(raw.items.map(fixOpamp));
     return {
       schema_version: "1.0",
       updated_at: raw.updated_at || new Date().toISOString(),
       libs: raw.libs || {},
-      items: raw.items.slice()
+      items: raw.items.map(fixOpamp)
     };
   }
 
@@ -1300,6 +1305,7 @@
           <div class="spice-mdl-actions">
             <input type="search" class="spice-mdl-search" data-role="search" placeholder="Buscar..." aria-label="Buscar modelos e designs" />
             <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="import-model" title="Importar componente (.lib, .sub, .asy, .kicad_sym...)" aria-label="Importar componente"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500V15M7.500 10.500L12 15l4.500-4.500M4.500 14v4a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg></button>
+            <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="from-schematic" title="Criar subcircuito do esquema aberto" aria-label="Criar subcircuito do esquema aberto"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="16" rx="1.500" fill="currentColor" fill-opacity="0.18"/><path d="M2.500 8.500H7M2.500 15.500H7M17 12h4.500"/><circle cx="12" cy="12" r="1.500" fill="currentColor" stroke="none"/></svg></button>
             <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="new-folder" title="Nova pasta" aria-label="Nova pasta"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" fill-opacity="0.18"/><path d="M12 10.500v6M9 13.500h6"/></svg></button>
             <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="new-code" title="Novo arquivo de modelo" aria-label="Novo arquivo de modelo"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="16" rx="1.5" fill="currentColor" fill-opacity="0.18"/><path d="M2.500 8H6M2.500 12H6M2.500 16H6M18 8h3.500M18 12h3.500M18 16h3.500M12 9v6M9 12h6"/></svg></button>
             <button type="button" class="nav-icon-3d header-action-3d spice-top-btn is-small" data-role="new-design" title="Novo arquivo de design" aria-label="Novo arquivo de design"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500l15.500 8.500L6 20.500z" fill="currentColor" fill-opacity="0.18"/><path d="M2.500 8.500H6M2.500 15.500H6M11.500 9.200v5.600M8.700 12h5.600"/></svg></button>
@@ -1408,13 +1414,15 @@
       }
     }
 
-    container.querySelector('[data-role="import-model"]').onclick = () => root.SpiceModelImport?.pick({
-      onImported: (items) => { // mostra onde ficou
-        if (items[0]) openFolder(items[0].parentId);
-        selectedId = items[0]?.id || null;
-        render();
-      }
-    });
+    function showItem(item) { // mostra onde ficou
+      if (item) openFolder(item.parentId);
+      selectedId = item?.id || null;
+      render();
+    }
+    const handleFromSchematic = () => callbacks.onCreateFromSchematic?.(showItem);
+
+    container.querySelector('[data-role="import-model"]').onclick = () => root.SpiceModelImport?.pick({ onImported: (items) => showItem(items[0]) });
+    container.querySelector('[data-role="from-schematic"]').onclick = handleFromSchematic;
     container.querySelector('[data-role="new-folder"]').onclick = () => handleCreateFolder(currentFolderId);
     container.querySelector('[data-role="new-code"]').onclick = () => handleCreateCode(currentFolderId);
     container.querySelector('[data-role="new-design"]').onclick = () => handleCreateDesign(currentFolderId);
@@ -1710,6 +1718,7 @@
       openCtxMenu(ev.clientX, ev.clientY, [
         { label: "Novo arquivo de modelo", onClick: () => handleCreateCode(currentFolderId) },
         { label: "Novo arquivo de design", onClick: () => handleCreateDesign(currentFolderId) },
+        { label: "Criar subcircuito do esquema", onClick: handleFromSchematic },
         { label: "Nova pasta", onClick: () => handleCreateFolder(currentFolderId) }
       ]);
     });

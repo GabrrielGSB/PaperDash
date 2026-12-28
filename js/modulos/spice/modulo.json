@@ -45,6 +45,7 @@
     "modelos/spice-model-code-editor.js",
     "modelos/spice-model-formats.js",
     "modelos/spice-model-import.js",
+    "modelos/spice-subcircuit.js",
     "esquematico/spice-design-editor.js",
     "modelos/spice-digital-models.js",
     "exemplos/spice-digital-templates.js",

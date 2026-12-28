@@ -315,7 +315,8 @@ Outros pontos:
 
 - [x] As formas próprias e os subfluxos da Lousa, e as simulações salvas no SPICE, não iam no backup. Agora vão em todo backup, menos nos tutoriais, porque valem para todos os projetos. Na volta se juntam ao que já existe, e os exemplos de fábrica sem alteração ficam de fora.
 - [x] Os modelos próprios do SPICE também não iam. Agora vão os criados e os de fábrica editados. Na volta, um modelo do usuário fica no lugar do de fábrica com o mesmo nome.
-- [ ] O subcircuito criado a partir do esquema some da paleta ao recarregar e não vai no backup. O texto dele fica no banco (`spice_models`), mas nada o lê de volta. Guardá-lo no Gerenciador de Modelos resolve os dois. Decidir.
+- [x] A função que cria um subcircuito a partir do esquema existia, mas nenhum botão a chamava. Agora há o botão "Criar subcircuito do esquema" no Gerenciador de Modelos (`modelos/spice-subcircuit.js`). O subcircuito fica salvo ali e vai no backup.
+- [x] **Amp-op ideal do SPICE dava valor errado no motor offline:** o ngspice não limita com `LIMIT(x, -15, 15)`, e a saída ia a 100000 V. Agora é `max(-15, min(15, x))`. Os modelos já gravados e os de um backup antigo são corrigidos ao ler.
 
 ### Etapa 3: dividir `app.js` e `study-modules.js`
 

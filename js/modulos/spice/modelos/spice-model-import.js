@@ -195,5 +195,5 @@
     return win;
   }
 
-  root.SpiceModelImport = { pick, openFile, open, importPart, categoryOf };
+  root.SpiceModelImport = { pick, openFile, open, importPart, categoryOf, sameName, folderFor };
 })(typeof window !== "undefined" ? window : globalThis);

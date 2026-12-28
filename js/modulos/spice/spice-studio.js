@@ -1570,6 +1570,7 @@ C1 out 0 1u
             }
           });
         },
+        onCreateFromSchematic: (onSaved) => window.SpiceSubcircuit?.open({ source: () => schematic?.getData?.() || {}, name: activeCircuit()?.title || "", onSaved }),
         onModelsChanged: () => {
           schematic?.refreshPalette?.();
           syncNetlistFromSchematic();
@@ -1805,49 +1806,6 @@ C1 out 0 1u
     modal.classList.remove("hidden");
     modal.style.display = "flex";
     ta.focus();
-  }
-
-  async function createSubcktFromSchematic() {
-    if (!schematic || !window.SpiceNetlistGen?.extractSubcircuit || !window.SpiceSymbols?.registerCustomSymbol) return;
-    const data = schematic.getData();
-    const defaultNets = (data.components || [])
-      .filter(c => c.kind === "net_label")
-      .map(c => c.name)
-      .filter(Boolean);
-    const uniqueNets = Array.from(new Set(defaultNets));
-    const name = prompt("Nome do subcircuito (.subckt):", "BLOCO1");
-    if (!name) return;
-    const pinsRaw = prompt("Pinos expostos (separados por vírgula):", uniqueNets.join(", "));
-    if (pinsRaw === null) return;
-    const exposedNets = pinsRaw.split(",").map(s => s.trim()).filter(Boolean);
-    const res = window.SpiceNetlistGen.extractSubcircuit(data, { name, exposedNets });
-    if (!res.ok) {
-      if (typeof showToast === "function") showToast(res.errors.join(" "), "error");
-      else setEngineStatus(res.errors[0] || "Erro ao extrair .subckt", "err");
-      return;
-    }
-    window.SpiceSymbols.registerCustomSymbol({
-      name: res.subcktName,
-      pins: res.pins,
-      subcktDef: res.subcktDef
-    });
-    if (typeof window.DB?.saveSpiceModel === "function") {
-      try {
-        await window.DB.saveSpiceModel({
-          model_id: "subckt_" + res.subcktName.toLowerCase(),
-          name: `${res.subcktName}.sub`,
-          format: "sub",
-          content: res.subcktDef + "\n",
-          dialect: "generic",
-          encrypted: false,
-          symbols: [res.subcktName],
-          updated_at: new Date().toISOString()
-        });
-      } catch (e) { /* opcional */ }
-    }
-    schematic.refreshPalette?.();
-    setEngineStatus(`.subckt ${res.subcktName} (${res.pins.length} pinos) criado`, "ok");
-    if (typeof showToast === "function") showToast(`Subcircuito ${res.subcktName} registrado na paleta!`, "info");
   }
 
   function getBoardNavArrow() {

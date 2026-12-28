@@ -456,6 +456,7 @@ html.dark .spice-import-preview { color: #f1f5f9; background: rgba(8, 13, 28, 0.
 .spice-import-list { display: flex; flex-direction: column; gap: 4px; }
 .spice-import-row { display: flex; align-items: center; gap: 8px; padding: 0 0 0 9px; border: 1px solid var(--files-line); border-radius: 9px; background: rgba(255, 255, 255, 0.5); }
 html.dark .spice-import-row { background: rgba(8, 13, 28, 0.5); }
+.spice-subckt-pin { padding: 7px 9px; cursor: pointer; }
 .spice-import-row.is-shown { border-color: #6366f1; background: rgba(99, 102, 241, 0.16); }
 .spice-import-row input { flex-shrink: 0; width: 15px; height: 15px; accent-color: #6366f1; cursor: pointer; }
 .spice-import-row button { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; padding: 5px 8px 5px 0; border: 0; text-align: left; color: inherit; background: none; cursor: pointer; }

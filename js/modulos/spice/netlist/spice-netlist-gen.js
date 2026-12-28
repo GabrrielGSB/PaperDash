@@ -525,7 +525,7 @@
     if (needsOpampSubckt) {
       modelLines.push(
         ".subckt PD_OPAMP_IDEAL inp inm out",
-        "E1 out 0 VALUE = { LIMIT(1e5 * (V(inp) - V(inm)), -15, 15) }",
+        "E1 out 0 VALUE = { max(-15, min(15, 1e5 * (V(inp) - V(inm)))) }",
         "Rout out 0 1e6",
         ".ends PD_OPAMP_IDEAL"
       );
@@ -561,56 +561,37 @@
     };
   }
 
+  // Só os nós com rótulo podem ser pinos (available, da esquerda para a direita); o terra é sempre o mesmo dentro e fora
   function extractSubcircuit(data, { name, exposedNets } = {}) {
-    const safeName = String(name || "SUBCKT").replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "") || "SUBCKT";
-    const components = Array.isArray(data?.components) ? data.components : [];
-    const wires = Array.isArray(data?.wires) ? data.wires : [];
+    const S = getSymbols(), safeName = String(name || "SUBCKT").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9_]/g, "_").replace(/^_+/, "") || "SUBCKT";
+    const components = (Array.isArray(data?.components) ? data.components : []).filter((c) => c.kind !== "sim_control"); // a análise é de quem usa o bloco
+    const labels = components.filter((c) => c.kind === "net_label"), parts = components.filter((c) => c.kind !== "net_label" && c.kind !== "ground");
+    const gen = generate({ components, wires: Array.isArray(data?.wires) ? data.wires : [] }, { title: safeName, directives: [] });
 
-    let pins = Array.isArray(exposedNets) && exposedNets.length
-      ? exposedNets.map(n => String(n).trim()).filter(Boolean)
-      : [];
-    if (!pins.length) {
-      const seen = new Set();
-      for (const c of components) {
-        if (c.kind === "net_label") {
-          const nm = String(c.name || "").trim();
-          if (nm && !seen.has(nm.toUpperCase())) {
-            seen.add(nm.toUpperCase());
-            pins.push(nm);
-          }
-        }
-      }
-    }
+    const partIds = new Set(parts.map((c) => c.id)), used = new Set(Object.entries(gen.pinNets).filter(([pin]) => partIds.has(pin.slice(0, pin.lastIndexOf(":")))).map(([, net]) => net));
+    const available = [...new Set([...labels].sort((a, b) => a.x - b.x || a.y - b.y).map((c) => gen.pinNets[`${c.id}:0`]))].filter((n) => used.has(n) && !/^(0|gnd)$/i.test(n));
+    const wanted = Array.isArray(exposedNets) ? exposedNets.map((n) => String(n).trim()).filter(Boolean) : available;
+    const find = (n) => available.find((a) => a.toLowerCase() === n.toLowerCase());
+    const pins = [...new Set(wanted.map(find).filter(Boolean))];
 
-    const errors = [];
-    if (!pins.length) {
-      errors.push("Nenhum pino exposto encontrado. Adicione rótulos de nó (net_label) ou informe exposedNets.");
-    }
+    const errors = gen.errors.filter((e) => e.code !== "NO_GROUND").map((e) => e.message);
+    const unfit = parts.filter((c) => S?.isBoard(c) || PART_LOGIC[c.kind]).map((c) => c.id), unknown = gen.erc.filter((e) => e.code === "UNKNOWN_KIND").map((e) => e.refDes);
+    const usesItself = parts.filter((c) => String(c.subckt || S?.getSymbol(c.kind)?.subcktName || "").trim().split(/\s+/)[0].toLowerCase() === safeName.toLowerCase()).map((c) => c.id);
+    const missing = wanted.filter((n) => !find(n)), odd = pins.filter((n) => /[\s=(),;]/.test(n));
+    if (!parts.length) errors.push("O esquema não tem componentes.");
+    else if (!available.length) errors.push("Ponha um Rótulo de Nó em cada fio que vai virar pino.");
+    else if (!pins.length) errors.push("Escolha pelo menos um pino.");
+    if (missing.length) errors.push(`Nenhum componente está ligado ao rótulo ${missing.join(", ")}.`);
+    if (odd.length) errors.push(`Tire espaços e sinais do rótulo ${odd.join(", ")}.`);
+    if (unfit.length) errors.push(`O Arduino e as peças que ele controla não funcionam dentro de um subcircuito: ${unfit.join(", ")}.`);
+    if (unknown.length) errors.push(`Não sei escrever estes componentes: ${unknown.join(", ")}.`);
+    if (usesItself.length) errors.push(`O esquema já usa ${safeName} (${usesItself.join(", ")}): um subcircuito não pode conter a si mesmo.`);
 
-    const gen = generate({ components, wires }, { title: safeName, directives: [] });
-    // Remove comentários, título, .end e erros de falta de terra (subcircuitos podem não ter nó 0 interno)
-    const internalLines = gen.netlist
-      .split(/\r?\n/)
-      .filter(line => {
-        const t = line.trim();
-        if (!t) return false;
-        if (t.startsWith("*")) return false;
-        if (t.toLowerCase() === ".end") return false;
-        return true;
-      });
-
-    const subcktDef = [
-      `.subckt ${safeName} ${pins.join(" ")}`,
-      ...internalLines,
-      `.ends ${safeName}`
-    ].join("\n");
-
+    const lines = gen.netlist.split(/\r?\n/).filter((line) => line.trim() && !line.trim().startsWith("*") && line.trim().toLowerCase() !== ".end");
     return {
-      ok: errors.length === 0,
-      subcktName: safeName,
-      pins,
-      subcktDef,
-      errors
+      ok: !errors.length, subcktName: safeName, pins, available, errors,
+      sources: parts.filter((c) => c.kind === "vsource" || c.kind === "isource").map((c) => c.id),
+      subcktDef: [`.subckt ${safeName} ${pins.join(" ")}`, ...lines, `.ends ${safeName}`].join("\n")
     };
   }
 
