@@ -1,0 +1,189 @@
+.cpp-side-pop {
+  animation: cppSidePopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cpp-output-tab {
+  transform: translateX(-46px);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.15s ease;
+}
+
+.cpp-output-tab:hover,
+.cpp-output-tab:focus-visible {
+  transform: translateX(0);
+  filter: brightness(1.06);
+}
+
+@keyframes cppSidePopLeftIn {
+  from {
+    opacity: 0;
+    transform: translateX(10px) scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.cpp-side-pop-left {
+  animation: cppSidePopLeftIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cpp-includes-tab {
+  transform: translateX(64px);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.15s ease;
+}
+
+.cpp-includes-tab:hover,
+.cpp-includes-tab:focus-visible {
+  transform: translateX(0);
+  filter: brightness(1.06);
+}
+
+.cpp-flow-code-tab {
+  max-width: 26px;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1), padding 0.24s ease, filter 0.15s ease;
+}
+
+.cpp-flow-code-tab .cpp-flow-code-label {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.cpp-flow-code-tab:hover,
+.cpp-flow-code-tab:focus-visible {
+  max-width: 110px;
+  filter: brightness(1.08);
+}
+
+.cpp-flow-code-tab:hover .cpp-flow-code-label,
+.cpp-flow-code-tab:focus-visible .cpp-flow-code-label {
+  opacity: 1;
+}
+
+.cpp-port-pin {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  z-index: 1;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.cpp-port-pin-in {
+  left: 0;
+}
+
+.cpp-port-pin-in .cpp-port-label,
+.cpp-port-pin-hover-label .cpp-port-label {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+.cpp-port-pin-in .cpp-port-label {
+  position: absolute;
+  right: 12px;
+  top: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+.cpp-port-pin-hover-label .cpp-port-label {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  white-space: nowrap;
+}
+
+.cpp-port-pin-in:hover .cpp-port-label,
+.cpp-port-pin-hover-label:hover .cpp-port-label {
+  opacity: 1;
+  z-index: 100;
+}
+
+.board-node:has(.cpp-port-pin) {
+  z-index: 20;
+}
+
+.cpp-port-pin:hover {
+  z-index: 95;
+}
+
+.board-node:has(.cpp-port-pin:hover) {
+  z-index: 95 !important;
+}
+
+.cpp-port-pin-out {
+  left: 100%;
+}
+
+.cpp-port-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+  transform: translate(-50%, -50%);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-radius 0.16s ease, width 0.14s ease, height 0.14s ease;
+}
+
+.cpp-port-pin:hover .cpp-port-dot {
+  transform: translate(-50%, -50%) scale(1.25);
+}
+
+.cpp-port-pin.is-connected .cpp-port-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 55% 0 55% 55%;
+  transform: translate(-50%, -50%) rotate(var(--cpp-port-angle, 45deg));
+}
+
+.cpp-port-pin.is-connected:hover .cpp-port-dot {
+  transform: translate(-50%, -50%) rotate(var(--cpp-port-angle, 45deg)) scale(1.22);
+}
+
+.cpp-port-pin-in .cpp-port-dot {
+  background: #0284c7;
+}
+
+.cpp-port-pin-out .cpp-port-dot {
+  background: #10b981;
+}
+
+.cpp-port-pin:hover .cpp-port-dot {
+  transform: translate(-50%, -50%) scale(1.25);
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.25);
+}
+
+.cpp-port-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #e2e8f0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.cpp-floating-win {
+  position: fixed;
+  z-index: 45;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  border-radius: 14px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgba(51, 65, 85, 0.9);
+  box-shadow: 0 20px 40px rgba(2, 6, 23, 0.45);
+  overflow: hidden;
+}

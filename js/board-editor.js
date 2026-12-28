@@ -200,7 +200,7 @@ const BoardEditor = {
     { id: "grid", label: "Quadriculado", unit: "Quadros" },
     { id: "lines", label: "Pautado", unit: "Linhas" }
   ],
-  // `tiles`: tamanho de cada camada do desenho (styles.css), em passos do fundo
+  // `tiles`: tamanho de cada camada do desenho (css/modulos/lousa/fundos.css), em passos do fundo
   BACKGROUND_OPTIONS: [
     { id: "solid", type: "solid", label: "Clássico" },
     { id: "solid-contrast", type: "solid", label: "Contraste" },

@@ -1,0 +1,136 @@
+/* Botões da Visão Geral afundados na tela, como os ícones da barra lateral do editor do menu circular */
+.sunk-buttons > button {
+  background: #e2e8f0;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.dark .sunk-buttons > button {
+  background: #050914;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+.sunk-buttons > button:hover { transform: translateY(1px); filter: brightness(1.08); }
+.dark .sunk-buttons > button:hover { background: #1a2440; filter: brightness(1.2); }
+/* Roxo: continua afundado, mas com a sombra e a luz em tons do próprio roxo, sem escurecer a cor */
+.sunk-buttons > button.bg-brand-600, .dark .sunk-buttons > button.bg-brand-600 {
+  background: linear-gradient(#4f46e5, #6366f1);
+  box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45);
+}
+/* Enquanto o mouse aperta, afunda mais um pouco */
+.sunk-buttons > button:active { transform: translateY(2px); }
+
+/* Círculo de progresso da Trilha: surge no canto quando o progresso muda (showProgressRing) */
+#progress-ring {
+  position: fixed; right: 24px; bottom: 24px; z-index: 40; width: 124px; height: 124px;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%; pointer-events: none;
+  background: #fff; color: #334155; font-size: 13px; font-weight: 700;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25), inset 0 -2px 4px rgba(15, 23, 42, 0.08);
+  opacity: 0; transform: translateY(16px) scale(0.8); transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#progress-ring.is-on { opacity: 1; transform: none; }
+#progress-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+#progress-ring span { text-align: center; line-height: 1.25; }
+#progress-ring b { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#progress-ring circle { fill: none; stroke-width: 10; }
+#progress-ring .track { stroke: #e2e8f0; }
+#progress-ring .fill { stroke: #4f46e5; stroke-dasharray: 100 100; transition: stroke-dashoffset 1.4s cubic-bezier(0.65, 0, 0.35, 1); }
+html.dark #progress-ring { background: #0f172a; color: #e2e8f0; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(148, 163, 184, 0.25); }
+html.dark #progress-ring .track { stroke: #1e293b; }
+html.dark #progress-ring .fill { stroke: #818cf8; }
+@media (max-width: 767px) { #progress-ring { right: 16px; bottom: 84px; } }
+@media (prefers-reduced-motion: reduce) { #progress-ring, #progress-ring .fill { transition: none; } }
+
+/* Visão Geral: linhas de cartões que se arrastam. Sozinho na linha, o cartão ocupa a largura toda */
+.ov-rows { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; }
+.ov-row { display: flex; gap: 16px; }
+.ov-card { flex: 1 1 0; min-width: 0; cursor: grab; }
+.ov-card p, .ov-card li { cursor: text; }
+.ov-card #mermaid-target > div, .ov-card #mermaid-prereq-target > div { max-width: 100%; }
+.ov-card-round { flex: 0 0 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+@container (max-width: 640px) {
+  .ov-row { flex-direction: column; }
+  .ov-card, .ov-card-round { flex: none; }
+}
+.ov-ring { position: relative; width: 132px; height: 132px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ov-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ov-ring circle { fill: none; stroke-width: 11; }
+.ov-ring .track { stroke: #e2e8f0; }
+.ov-ring .lead, .ov-ring .fill { stroke-dasharray: 100 100; }
+.ov-ring .lead { stroke: #a5b4fc; }
+.ov-ring .fill { stroke: #4f46e5; }
+.ov-ring span { font-size: 12px; line-height: 1.3; color: #64748b; }
+.ov-ring b { display: block; font-size: 24px; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+html.dark .ov-ring .track { stroke: #1e293b; }
+html.dark .ov-ring .fill { stroke: #6366f1; }
+html.dark .ov-ring span { color: #94a3b8; }
+html.dark .ov-ring b { color: #f1f5f9; }
+.ov-lifted { opacity: 0.3; }
+.ov-ghost { position: fixed; z-index: 60; margin: 0; overflow: hidden; pointer-events: none; opacity: 0.95; box-shadow: 0 20px 45px rgba(15, 23, 42, 0.35) !important; }
+.ov-drop-line { position: fixed; z-index: 59; border-radius: 4px; background: #6366f1; box-shadow: 0 0 12px rgba(99, 102, 241, 0.7); pointer-events: none; }
+.ov-drop-line[hidden] { display: none; }
+body.ov-dragging, body.ov-dragging * { cursor: grabbing !important; user-select: none !important; }
+
+/* Visão Geral: miniatura da Lousa, só para olhar */
+.ov-board { position: relative; isolation: isolate; height: 280px; overflow: hidden; border-radius: 14px; border: 1px solid #e2e8f0; pointer-events: none; user-select: none; }
+html.dark .ov-board { border-color: #1e293b; }
+.ov-board > .board-viewport { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ov-board * { pointer-events: none !important; }
+.ov-board.is-empty { display: flex; align-items: center; justify-content: center; height: 120px; font-size: 13px; font-style: italic; color: #94a3b8; }
+
+/* Visão Geral: cartões e barra de atalhos em 3D, com espessura embaixo e à direita, luz na borda de cima e sombra no fundo */
+.ov-card, #overview-bar {
+  border-color: #dbe3ee;
+  background: linear-gradient(160deg, #fff, #f3f6fb);
+  box-shadow: inset 0 1px 0 #fff, 1px 1px 0 #cbd5e1, 2px 2px 0 #cbd5e1, 3px 3px 0 #cbd5e1, 4px 4px 0 #cbd5e1, 12px 18px 32px -8px rgba(15, 23, 42, 0.25);
+}
+html.dark .ov-card, html.dark #overview-bar {
+  border-color: #2b3a57;
+  background: linear-gradient(160deg, #18233b, #0e1629);
+  box-shadow: inset 0 1px 0 rgba(203, 213, 225, 0.2), 1px 1px 0 #24304a, 2px 2px 0 #24304a, 3px 3px 0 #24304a, 4px 4px 0 #24304a, 12px 20px 36px -8px rgba(0, 0, 0, 0.7);
+}
+.ov-row, .ov-rows { gap: 22px; }
+.ov-board::after { content: ""; position: absolute; inset: 0; z-index: 50; border-radius: 13px; box-shadow: inset 0 3px 8px rgba(15, 23, 42, 0.2); }
+html.dark .ov-board::after { box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.8); }
+
+/* Visão Geral: com o mouse em cima, o cartão se eleva (menos o que está em edição ou sendo arrastado) */
+.ov-card { position: relative; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease; }
+.ov-card.ov-ghost { position: fixed; transition: none; }
+@media (hover: hover) {
+  body:not(.ov-dragging) .ov-row > .ov-card:hover:not(:has(textarea[id^="overview-"])) {
+    transform: translateY(-6px);
+    box-shadow: inset 0 1px 0 #fff, 1px 1px 0 #cbd5e1, 2px 2px 0 #cbd5e1, 3px 3px 0 #cbd5e1, 4px 4px 0 #cbd5e1, 5px 5px 0 #cbd5e1, 6px 6px 0 #cbd5e1, 18px 32px 48px -8px rgba(15, 23, 42, 0.35);
+  }
+  html.dark body:not(.ov-dragging) .ov-row > .ov-card:hover:not(:has(textarea[id^="overview-"])) {
+    box-shadow: inset 0 1px 0 rgba(203, 213, 225, 0.3), 1px 1px 0 #2b3957, 2px 2px 0 #2b3957, 3px 3px 0 #2b3957, 4px 4px 0 #2b3957, 5px 5px 0 #2b3957, 6px 6px 0 #2b3957, 18px 34px 52px -8px rgba(0, 0, 0, 0.85);
+  }
+  /* Cobre o vão que a subida deixa embaixo: sem isto o cartão tremeria com o mouse na borda */
+  .ov-row > .ov-card:hover:not(:has(textarea[id^="overview-"]))::before { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .ov-card { transition: none; } body .ov-row > .ov-card:hover { transform: none !important; } }
+
+/* Visão Geral: contorno que acende no cartão achado pelos atalhos do topo e se apaga */
+.ov-found { outline: 3px solid transparent; outline-offset: 4px; animation: ov-found 2.4s ease; }
+.ov-ghost.ov-found { animation: none; }
+@keyframes ov-found { 0% { outline-color: transparent; } 25%, 60% { outline-color: #6366f1; } 100% { outline-color: transparent; } }
+
+/* Visão Geral: atalhos numa linha só, que rola para o lado quando não cabe */
+.ov-nav { position: relative; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: auto; scrollbar-color: auto; }
+/* Só a barrinha, sem as setas das pontas (com scrollbar-width ou scrollbar-color o navegador ignoraria isto) */
+.ov-nav::-webkit-scrollbar { height: 4px; }
+.ov-nav::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.ov-nav::-webkit-scrollbar-track { background: transparent; margin: 0 14px; }
+.ov-nav::-webkit-scrollbar-thumb { border-radius: 2px; background: rgba(148, 163, 184, 0.22); }
+.ov-nav::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+@supports not selector(::-webkit-scrollbar) { .ov-nav { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.25) transparent; } }
+.ov-nav > button { flex-shrink: 0; white-space: nowrap; }
+
+/* Visão Geral: gaveta das seções ocultas, o símbolo que a abre e os cacos do botão que quebra */
+.ov-nav { flex: 1 1 auto; min-width: 0; padding: 3px 2px; }
+.ov-nav > button { touch-action: manipulation; }
+.ov-tray { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.3s; }
+.ov-tray[data-open="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.ov-tray > div { overflow: hidden; min-height: 0; }
+.ov-tray > div > div { padding-bottom: 4px; padding-left: 2px; }
+#overview-tray-btn[aria-expanded="true"] { color: #6366f1; }
+.ov-tray-pulse { animation: ov-tray-pulse 0.6s ease 0.45s; }
+@keyframes ov-tray-pulse { 40% { transform: scale(1.18); color: #6366f1; } }
+.ov-shard { position: fixed; z-index: 70; pointer-events: none; text-align: center; white-space: nowrap; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .ov-tray, .ov-tray[data-open="true"] { transition: none; } .ov-tray-pulse { animation: none; } }

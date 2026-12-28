@@ -1,0 +1,679 @@
+/* ==================== LOUSA INFINITA (QUADRO INTERATIVO) ==================== */
+.board-viewport {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.board-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.board-node {
+  position: absolute;
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: layout style;
+}
+
+.board-node.is-selected {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.board-node-content {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  word-break: break-word;
+  overscroll-behavior: contain;
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+/* A barra de rolagem é a padrão do app (início do arquivo): com scrollbar-width o navegador a ignoraria */
+@supports not selector(::-webkit-scrollbar) { .board-node-content, .board-inline-edit textarea { scrollbar-width: thin; } }
+
+.board-export-stage .board-node-content {
+  content-visibility: visible !important;
+}
+
+.board-node-content .katex-display {
+  margin: 0.35em 0;
+}
+
+.board-md> :first-child {
+  margin-top: 0;
+}
+
+.board-md> :last-child {
+  margin-bottom: 0;
+}
+
+.board-md p {
+  margin: 0.45em 0;
+}
+
+.board-md h1,
+.board-md h2,
+.board-md h3,
+.board-md h4,
+.board-md h5,
+.board-md h6 {
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0.55em 0 0.25em;
+}
+
+.board-md h1 {
+  font-size: 1.55em;
+}
+
+.board-md h2 {
+  font-size: 1.32em;
+}
+
+.board-md h3 {
+  font-size: 1.15em;
+}
+
+.board-md h4,
+.board-md h5,
+.board-md h6 {
+  font-size: 1.05em;
+}
+
+.board-md strong,
+.board-md b {
+  font-weight: 700;
+}
+
+.board-md em,
+.board-md i {
+  font-style: italic;
+}
+
+.board-md del,
+.board-md s {
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+
+.board-md ul,
+.board-md ol {
+  margin: 0.4em 0;
+  padding-left: 1.4em;
+}
+
+.board-md ul {
+  list-style-type: disc;
+}
+
+.board-md ol {
+  list-style-type: decimal;
+}
+
+.board-md ul ul {
+  list-style-type: circle;
+}
+
+.board-md ul ul ul {
+  list-style-type: square;
+}
+
+.board-md li {
+  margin: 0.15em 0;
+}
+
+.board-md li:has(> input[type="checkbox"]) {
+  list-style-type: none;
+  margin-left: -1.1em;
+}
+
+.board-md input[type="checkbox"] {
+  margin-right: 0.4em;
+  vertical-align: middle;
+  accent-color: #4f46e5;
+  pointer-events: none;
+}
+
+.board-md blockquote {
+  border-left: 3px solid rgba(99, 102, 241, 0.55);
+  background: rgba(99, 102, 241, 0.06);
+  padding: 0.3em 0.65em;
+  margin: 0.45em 0;
+  border-radius: 0 0.35em 0.35em 0;
+  opacity: 0.92;
+}
+
+.board-md code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  background: rgba(148, 163, 184, 0.2);
+  padding: 0.1em 0.35em;
+  border-radius: 0.3em;
+}
+
+.board-md pre {
+  background: rgba(15, 23, 42, 0.07);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 0.45em;
+  padding: 0.55em 0.7em;
+  margin: 0.45em 0;
+  overflow-x: auto;
+  text-align: left;
+}
+
+html.dark .board-md pre {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.board-md pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.85em;
+}
+
+.board-md hr {
+  border: none;
+  border-top: 1px solid rgba(148, 163, 184, 0.45);
+  margin: 0.65em 0;
+}
+
+.board-md a {
+  color: #4f46e5;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+html.dark .board-md a {
+  color: #818cf8;
+}
+
+.board-md table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5em 0;
+  font-size: 0.92em;
+  display: block;
+  overflow-x: auto;
+}
+
+.board-md th,
+.board-md td {
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  padding: 0.3em 0.55em;
+}
+
+.board-md th {
+  background: rgba(148, 163, 184, 0.16);
+  font-weight: 700;
+}
+
+.board-md img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.4em;
+  margin: 0.35em 0;
+}
+
+.board-resize-handle {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  background: #ffffff;
+  border: 2px solid #2563eb;
+  border-radius: 3px;
+  z-index: 5;
+  touch-action: none;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+}
+
+html.dark .board-resize-handle {
+  background: #0f172a;
+  border-color: #60a5fa;
+}
+
+/* Girar elementos da Lousa: botão ao lado da seleção, linhas de referência e o ângulo */
+#board-rotate-handle {
+  position: absolute; z-index: 32; width: 30px; height: 30px; margin: -15px 0 0 -15px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%; border: 2px solid #fff; background: #4f46e5; color: #fff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35); cursor: grab; touch-action: none; transition: background-color 0.15s ease;
+}
+#board-rotate-handle::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; } /* área de toque maior */
+#board-rotate-handle:hover { background: #6366f1; }
+#board-rotate-handle.is-turning { background: #7c3aed; cursor: grabbing; }
+#board-rotate-handle svg { width: 15px; height: 15px; pointer-events: none; }
+#board-rotate-guide { position: absolute; inset: 0; z-index: 31; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: #6366f1; stroke-width: 2; }
+#board-rotate-guide .up { stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 5 4; }
+#board-rotate-guide circle { fill: #6366f1; stroke: #fff; }
+#board-rotate-guide.is-locked { stroke: #10b981; }
+#board-rotate-guide.is-locked circle { fill: #10b981; }
+#board-rotate-label {
+  position: absolute; z-index: 33; transform: translate(-50%, -50%); padding: 3px 10px; border-radius: 999px; pointer-events: none;
+  background: #312e81; color: #fff; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
+}
+#board-rotate-label.is-locked { background: #047857; }
+:is(#board-rotate-handle, #board-rotate-guide, #board-rotate-label)[hidden] { display: none; }
+
+.board-drag-ghost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 80;
+  transform: translate(-50%, -50%) scale(0.95);
+  opacity: 0.92;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24);
+  transition: transform 0.08s ease;
+}
+
+.board-palette-item {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.board-palette-item:active {
+  cursor: grabbing;
+}
+
+/* ==================== TRANSIÇÃO SUAVE ENTRE MENUS LATERAIS ==================== */
+@keyframes tabPanelEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.975);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.board-split-resizer {
+  background-color: rgba(203, 213, 225, 0.85);
+  border-radius: 9999px;
+  transition: background-color 0.15s ease;
+  overflow: visible;
+}
+
+.board-split-resizer:hover {
+  background-color: rgba(99, 102, 241, 0.5);
+}
+
+html.dark .board-split-resizer {
+  background-color: rgba(51, 65, 85, 0.9);
+}
+
+html.dark .board-split-resizer:hover {
+  background-color: rgba(99, 102, 241, 0.6);
+}
+
+.board-md>* {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 48px;
+}
+
+/* Texto de um bloco só não tem o que adiar: a altura estimada criaria uma barra de rolagem à toa */
+.board-md>:only-child {
+  content-visibility: visible;
+}
+
+#board-md-fs-preview {
+  height: auto;
+  overflow: visible;
+  content-visibility: visible;
+}
+
+#board-md-fs-preview-wrap,
+#board-md-fs-editor-pane {
+  contain: layout style;
+}
+
+/* Imagens customizadas (tamanho, posição e lado a lado) nos Aprofundamentos */
+.board-md .dd-img-wrap {
+  display: flex;
+  width: 100%;
+  margin: 0.75rem 0;
+}
+
+.board-md .dd-img-wrap.dd-align-left {
+  justify-content: flex-start;
+}
+
+.board-md .dd-img-wrap.dd-align-center {
+  justify-content: center;
+}
+
+.board-md .dd-img-wrap.dd-align-right {
+  justify-content: flex-end;
+}
+
+.board-md .dd-img-wrap img {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.board-md .dd-img-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0.75rem 0;
+}
+
+.board-md .dd-img-row.dd-align-left {
+  justify-content: flex-start;
+}
+
+.board-md .dd-img-row.dd-align-center {
+  justify-content: center;
+}
+
+.board-md .dd-img-row.dd-align-right {
+  justify-content: flex-end;
+}
+
+.board-md .dd-img-row img {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  margin: 0;
+  object-fit: contain;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+html.dark .board-split-deep {
+  background-color: #030712 !important;
+}
+
+/* Colaboração na Lousa */
+#board-collab-fab { position: relative; }
+#board-collab-fab.on { border-color: #6366f1; color: #6366f1; }
+#board-collab-fab.on::after { content: attr(data-count); position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: #6366f1; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; }
+#board-collab-popover { padding: 14px; font-size: 12px; line-height: 1.5; user-select: text; }
+#board-collab-popover.hidden { display: none; }
+#board-collab-popover .collab-title { font-weight: 700; margin-bottom: 8px; }
+#board-collab-popover p { margin-top: 8px; opacity: 0.75; }
+#board-collab-popover .collab-status { opacity: 1; color: #d97706; }
+#board-collab-popover .collab-person { display: flex; align-items: center; gap: 7px; }
+#board-collab-popover .collab-person span { width: 9px; height: 9px; border-radius: 50%; }
+#board-collab-popover input { width: 100%; margin-top: 8px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.5); background: transparent; color: inherit; font-size: 11px; }
+#board-collab-popover .collab-actions { display: flex; gap: 6px; margin-top: 8px; }
+#board-collab-popover .collab-actions button { padding: 6px 12px; border-radius: 10px; background: #4f46e5; color: #fff; font-weight: 600; }
+#board-collab-popover .collab-actions button.is-danger { background: #991b1b; }
+.board-node.collab-locked { outline: 2.5px solid var(--collab-color); outline-offset: 3px; }
+.board-node.collab-locked::before { content: attr(data-collab-name); position: absolute; left: -3px; bottom: calc(100% + 6px); z-index: 5; padding: 1px 8px; border-radius: 7px; background: var(--collab-color); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+
+/* Elementos apagados da Lousa: vão se apagando aos poucos, sem mudar de tamanho */
+.board-fade-layer { position: absolute; left: 0; top: 0; z-index: 11; pointer-events: none; }
+.board-fade-out { z-index: 11; animation: board-fade-out 0.5s ease-in-out forwards; }
+@keyframes board-fade-out { to { opacity: 0; } }
+
+/* Elementos recém-colocados na Lousa: caem de perto de quem olha, batem e assentam */
+.board-pop-in { transform-box: fill-box; transform-origin: center; animation: board-pop-in 0.42s linear; }
+div.board-pop-in { transform-box: border-box; }
+/* Vista de cima: o elemento está erguido na ponta do mouse e desce reto até a Lousa, sem sair do lugar. Só o tamanho, a sombra e
+   a opacidade (a partir da mesma da prévia arrastada) contam a queda; no fim ele assenta quase sem quicar */
+@keyframes board-pop-in {
+  0% { opacity: 0.55; transform: scale(1.08); filter: drop-shadow(0 14px 14px rgba(0, 0, 0, 0.28)); animation-timing-function: cubic-bezier(0.5, 0, 0.85, 0.6); }
+  72% { opacity: 1; transform: scale(0.992); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); animation-timing-function: ease-out; }
+  100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 0 rgba(0, 0, 0, 0)); }
+}
+@media (prefers-reduced-motion: reduce) { .board-pop-in { animation: none; } }
+
+/* Prévia translúcida do elemento sendo arrastado para a Lousa */
+.board-drag-preview { position: fixed; z-index: 80; transform: translate(-50%, -50%); opacity: 0.55; pointer-events: none; }
+.board-drag-preview * { pointer-events: none !important; }
+
+/* Escrita direto na caixa do elemento da Lousa: sem fundo nem borda, com a fonte e a cor do próprio elemento */
+.board-inline-edit { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; cursor: text; }
+.board-inline-edit .typing-rise-shell { flex: 0 0 auto; background: none !important; }
+.board-inline-edit textarea {
+  display: block; width: 100%; padding: 0; border: 0; border-radius: 0; outline: none; box-shadow: none; resize: none; overflow-y: auto;
+  font: inherit; letter-spacing: inherit; text-align: inherit; user-select: text; -webkit-user-select: text; touch-action: pan-y;
+}
+.board-inline-edit textarea.typing-rise-input { caret-color: var(--node-ink); }
+.board-inline-edit .typing-rise-mirror { color: var(--node-ink) !important; }
+/* Papel claro no tema escuro: as cores claras da marcação sumiriam nele */
+.board-inline-edit.is-paper .typing-rise-mirror span { color: inherit !important; }
+/* Split View: o resultado ao lado da caixa, direto na Lousa; o tracejado só mostra até onde ele vai */
+.board-split-preview { position: absolute; box-sizing: border-box; outline: 1px dashed rgba(99, 102, 241, 0.6); outline-offset: 2px; }
+/* Split View e tela cheia: fora da caixa, sempre do mesmo tamanho na tela */
+.board-edit-tools {
+  position: absolute; right: 0; bottom: calc(100% + 8px / var(--board-zoom, 1)); z-index: 30; display: flex; gap: 4px; padding: 4px; border-radius: 10px;
+  background: #fff; border: 1px solid #cbd5e1; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2); transform: scale(calc(1 / var(--board-zoom, 1))); transform-origin: bottom right;
+}
+.board-edit-tools.is-below { bottom: auto; top: calc(100% + 8px / var(--board-zoom, 1)); transform-origin: top right; }
+html.dark .board-edit-tools { background: #0f172a; border-color: #334155; }
+
+/* Arco de cores acima do elemento da Lousa. Os botões são os do seletor de capa do Quadro, redondos e menores */
+#board-color-arc { position: absolute; z-index: 30; width: 0; height: 0; }
+#board-color-arc[hidden] { display: none; }
+#board-color-arc.is-new { animation: board-arc-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes board-arc-in { from { opacity: 0; transform: translateY(8px); } }
+/* Vidro meio transparente, como o menu de configurações da Lousa */
+#board-color-arc > .glass { position: absolute; -webkit-backdrop-filter: blur(6px) saturate(1.6); backdrop-filter: blur(6px) saturate(1.6); background: rgba(255, 255, 255, 0.42); }
+#board-color-arc > svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; fill: transparent; stroke: rgba(100, 116, 139, 0.5); stroke-width: 1.5; }
+html.dark #board-color-arc > .glass { background: rgba(15, 23, 42, 0.42); }
+html.dark #board-color-arc > svg { stroke: rgba(203, 213, 225, 0.28); }
+#board-color-arc .kanban-cover-swatch-wrap { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; transition: left 0.18s ease-out, top 0.18s ease-out, scale 0.18s ease-out, transform 0.18s ease, opacity 0.18s ease; }
+#board-color-arc .is-out { pointer-events: none; } /* o pontinho que mostra que há mais cores */
+#board-color-arc .kanban-cover-btn { width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%; touch-action: none; cursor: pointer; }
+#board-color-arc .kanban-cover-btn.is-custom svg { width: 14px; height: 14px; }
+#board-color-arc .kanban-cover-btn.is-active { transform: none; }
+#board-color-arc .is-dragging { z-index: 4; transform: scale(1.18); transition: transform 0.15s ease; }
+#board-color-arc .is-dragging .kanban-cover-btn { cursor: grabbing; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.45); }
+#board-color-arc .is-deleting { transform: scale(0.15); opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { #board-color-arc.is-new { animation: none; } #board-color-arc .kanban-cover-swatch-wrap { transition: none; } }
+
+/* Roda de estilos do texto: enquanto ela está aberta, a caixa mostra o texto pronto, com o trecho escolhido marcado */
+.board-inline-edit.is-styling .typing-rise-shell { visibility: hidden; }
+.board-style-result { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; word-break: break-word; cursor: default; }
+.board-text-mark { background: rgba(99, 102, 241, 0.28); border-radius: 3px; box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.35); }
+.kanban-cover-btn.board-radial-add { width: 24px; height: 24px; min-height: 24px; padding: 0; border-radius: 50%; }
+.kanban-cover-btn.board-radial-add svg { width: 11px; height: 11px; }
+.board-radial-delete { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #e11d48; color: #fff; border: 3px solid var(--c); animation: kb-cover-wiggle 0.28s ease-in-out 4 alternate; }
+.board-radial-delete svg { width: 12px; height: 12px; }
+
+/* Texto da seta, escrito sobre a própria etiqueta */
+.board-arrow-tail-host { position: absolute; z-index: 25; }
+.board-arrow-tail-host .typing-rise-shell { background: none !important; }
+.board-arrow-tail-host .typing-rise-mirror { color: var(--tail-ink) !important; }
+#board-arrow-tail-editor {
+  display: block; box-sizing: border-box; width: 100%; height: 24px; padding: 0 4px; color: var(--tail-ink); caret-color: var(--tail-ink); border: 0; outline: none; box-shadow: none; background: transparent;
+  font: 600 12px/1 system-ui, -apple-system, sans-serif; text-align: center; user-select: text; -webkit-user-select: text;
+}
+#board-arrow-tail-editor::placeholder { color: #94a3b8; font-weight: 500; font-style: italic; opacity: 1; }
+
+/* Janela "Elementos" da Lousa */
+.board-elements-win { width: min(360px, 100%); padding: 16px; gap: 12px; }
+.board-elements-win header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.board-elements-win h2 { font-size: 15px; font-weight: 700; }
+.board-elements-win header p { font-size: 12px; opacity: 0.7; }
+.board-elements-win header { padding-right: 34px; }
+html:not(.dark) .board-elements-win button.opt-toggle { color: #475569; }
+
+/* Visualizador 3D na Lousa */
+.board-m3d { display: flex; flex-direction: column; overflow: visible; border-radius: 14px; border: 1.5px solid #6366f1; background: #0f172a; color: #e2e8f0; }
+.board-node.board-m3d.is-tinted { border: 2px solid var(--m3d-color); box-shadow: 0 0 18px 2px var(--m3d-color), 0 0 48px 10px color-mix(in srgb, var(--m3d-color) 45%, transparent); }
+.board-m3d.is-tinted .board-m3d-title { border-bottom-color: color-mix(in srgb, var(--m3d-color) 55%, transparent); }
+.board-m3d-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; border-bottom: 1px solid rgba(99, 102, 241, 0.35); }
+.board-m3d-title span { overflow: hidden; text-overflow: ellipsis; }
+.board-m3d-title small { font-size: 10px; font-weight: 400; opacity: 0.6; }
+.board-m3d-stage { flex: 1; min-height: 0; position: relative; }
+.board-m3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.board-m3d-canvas:active { cursor: grabbing; }
+
+/* Botão de dúvida da Lousa: redondo, no canto superior direito */
+#board-help-fab {
+  top: 1rem;
+  right: 1rem;
+  width: 2.375rem;
+  height: 2.375rem;
+}
+
+#board-help-fab svg {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+#board-help-fab:hover,
+#board-help-fab:focus-visible {
+  color: #c4b5fd;
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.35), 0 0 18px 4px rgba(139, 92, 246, 0.65);
+}
+
+html:not(.dark) #board-help-fab:hover,
+html:not(.dark) #board-help-fab:focus-visible {
+  color: #6d28d9;
+}
+
+#board-help-fab[hidden] {
+  display: none;
+}
+
+/* Item de ação das configurações da Lousa, igual ao "Editar o menu circular" do 3D */
+button.opt-action {
+  display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 6px 10px; border-radius: 8px; text-align: left;
+  font-size: 12px; transition: background 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+button.opt-action span { font-size: 11px; opacity: 0.65; }
+button.opt-action:hover, button.opt-action:focus-visible { background: #4f46e5; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); }
+button.opt-action:hover span { opacity: 0.85; }
+
+/* Lousa: botões flutuantes afundados, como os da Visão Geral */
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab) {
+  background: #e2e8f0; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease;
+}
+html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab) {
+  background: #050914;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.25), 0 1px 0 rgba(148, 163, 184, 0.3);
+}
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):hover { transform: translateY(1px); filter: brightness(1.08); }
+html.dark #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):hover { background: #1a2440; filter: brightness(1.2); }
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-fullscreen-btn, #board-settings-fab):active { transform: translateY(2px); }
+/* Configurações e o que estiver aberto ou ligado: roxo, com a sombra em tons de roxo */
+#board-viewport :is(#board-settings-fab, #board-collab-fab.on, #board-files-fab[aria-expanded="true"], #board-help-fab[aria-expanded="true"]), html.dark #board-viewport :is(#board-settings-fab, #board-collab-fab.on, #board-files-fab[aria-expanded="true"], #board-help-fab[aria-expanded="true"]) {
+  background: linear-gradient(#4f46e5, #6366f1); color: #fff;
+  box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45);
+}
+#board-viewport #board-settings-fab.ring-2 { outline: 2px solid #fbbf24; outline-offset: 2px; } /* aviso de opção ligada (trava, snap) */
+
+/* Configurações da Lousa: abre logo acima do botão e vai no máximo até o topo da Lousa; o que não couber rola */
+:is(#board-settings-popover, .spice-settings-pop):not(.hidden) { display: flex; flex-direction: column; max-height: calc(100% - 4.5rem - 12px); }
+/* Vidro e aspecto 3D, como a janela do editor do menu circular (.radial-ed-win). O desfoque é maior porque ele fica direto sobre a Lousa */
+:is(#board-settings-popover, .spice-settings-pop) {
+  border-radius: 22px; color: #0f172a; border: 2.5px solid rgba(100, 116, 139, 0.45); transform-origin: calc(100% - 24px) 100%;
+  -webkit-backdrop-filter: blur(9px) saturate(1.8) brightness(1.1); backdrop-filter: blur(9px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.62), rgba(226, 232, 240, 0.46));
+  box-shadow: 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
+}
+html.dark :is(#board-settings-popover, .spice-settings-pop) {
+  color: #f8fafc; border-color: rgba(203, 213, 225, 0.16);
+  background: linear-gradient(155deg, rgba(30, 42, 74, 0.5), rgba(15, 23, 42, 0.4) 55%, rgba(10, 15, 31, 0.48));
+  box-shadow: 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
+}
+:is(#board-settings-popover, .spice-settings-pop)::after {
+  content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; border-radius: 19px;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.2);
+}
+/* Sobre o vidro, os textos apagados precisam de mais contraste */
+html:not(.dark) :is(#board-settings-popover, .spice-settings-pop) :is(button.opt-toggle, .text-slate-500) { color: #334155; }
+html.dark :is(#board-settings-popover, .spice-settings-pop) :is(button.opt-toggle, .text-slate-500) { color: #cbd5e1; }
+:is(#board-settings-popover, .spice-settings-pop) > * { flex-shrink: 0; }
+:is(#board-settings-popover, .spice-settings-pop) > .board-settings-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+:is(#board-settings-popover, .spice-settings-pop) .board-settings-list, :is(#board-settings-popover, .spice-settings-pop) .board-settings-list * { touch-action: pan-y; }
+.board-settings-list::-webkit-scrollbar { width: 4px; }
+.board-settings-list::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.board-settings-list::-webkit-scrollbar-track { background: transparent; margin: 8px 0; }
+.board-settings-list::-webkit-scrollbar-thumb { border-radius: 2px; background: rgba(148, 163, 184, 0.22); }
+.board-settings-list::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+@supports not selector(::-webkit-scrollbar) { .board-settings-list { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.25) transparent; } }
+
+/* Menu circular da Lousa: até 4 opções no mesmo espaço (Shift, Ctrl e Alt). Um ponto por tecla ocupada */
+.radial-slot-dots { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; gap: 3px; pointer-events: none; }
+.radial-slot-dots i { box-sizing: border-box; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.55; }
+.radial-slot-dots i.is-on { opacity: 1; background: #a78bfa; box-shadow: 0 0 4px #a78bfa; }
+.radial-slot-dots i.is-active { opacity: 1; background: #6366f1; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); }
+.is-flipping > * { animation: radial-slot-flip 0.22s ease-out; }
+@keyframes radial-slot-flip { from { opacity: 0; scale: 0.4; } }
+/* No editor: a tecla do espaço à mostra e o contorno do que está vazio ou vai receber o ícone */
+.radial-slot-key { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); padding: 1px 5px; border-radius: 999px; background: #4f46e5; color: #fff; font-size: 8.5px; font-weight: 700; line-height: 1.3; pointer-events: none; }
+.radial-ed-ring-item.is-empty-slot { border: 2px dashed rgba(99, 102, 241, 0.75); }
+.radial-ed-ring-box .radial-ed-ring-item.is-variant-target { border: 2px solid #6366f1; background: rgba(99, 102, 241, 0.35); }
+.radial-slot-kbd { min-width: 30px; padding: 1px 4px; border-radius: 5px; background: rgba(99, 102, 241, 0.18); font: 700 9.5px/1.4 inherit; font-family: inherit; text-align: center; }
+.radial-ed-hint { position: absolute; left: 16px; right: 64px; bottom: 10px; z-index: 6; margin: 0; font-size: 11px; line-height: 1.35; color: #475569; pointer-events: none; }
+html.dark .radial-ed-hint { color: #cbd5e1; }
+@media (prefers-reduced-motion: reduce) { .is-flipping > * { animation: none; } }
+
+/* Desenho técnico da Lousa: as ferramentas do esboço 3D por cima dela. Os traços são os da própria Lousa, com a cor de cada um;
+   da camada aparecem os pontos, o que está escolhido, o rascunho e as cotas */
+.board-sketch { --m3d-panel: #ffffff; --m3d-border: #e2e8f0; --m3d-text: #334155; --m3d-soft: #f1f5f9; position: absolute; inset: 0; z-index: 20; overflow: hidden; touch-action: none; font-size: 12px; color: var(--m3d-text); }
+html.dark .board-sketch { --m3d-panel: #0f172a; --m3d-border: #1e293b; --m3d-text: #cbd5e1; --m3d-soft: #1e293b; }
+.board-sketch > canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+.board-sketch .m3d-sketch polyline.loop:not(.picked) { stroke: transparent; }
+.board-sketch .m3d-sketch .axis { display: none; }
+.board-sketch .m3d-sketch-bar { bottom: 16px; }
+.board-sketch .m3d-coords { bottom: 64px; right: 84px; } /* acima dos botões do canto */
+.board-cad-cota, .board-cad-measure { font-family: inherit; user-select: none; }
+.board-cad-measure { fill: #ffffff; stroke: #0f172a; stroke-width: 4px; paint-order: stroke; pointer-events: none; }
+
+/* Regiões da Lousa (js/modulos/lousa/edicao/board-frames.js): vazadas por dentro; pegam-se pela borda ou pelo nome */
+/* --px: um pixel da tela. Longe, a borda e o nome não encolhem junto com a Lousa */
+.board-node.board-frame { --frame: #94a3b8; --px: max(1px, 1px / var(--board-zoom, 1)); border: calc(2 * var(--px)) dashed var(--frame); pointer-events: none; contain: layout; }
+.board-node.board-frame.is-selected { outline-width: calc(2 * var(--px)); outline-offset: calc(2 * var(--px)); }
+.board-frame > i { position: absolute; pointer-events: auto; cursor: move; }
+.board-frame > :is(.t, .b) { left: calc(-9 * var(--px)); right: calc(-9 * var(--px)); height: calc(16 * var(--px)); }
+.board-frame > .t { top: calc(-9 * var(--px)); } .board-frame > .b { bottom: calc(-9 * var(--px)); }
+.board-frame > :is(.l, .r) { top: calc(-9 * var(--px)); bottom: calc(-9 * var(--px)); width: calc(16 * var(--px)); }
+.board-frame > .l { left: calc(-9 * var(--px)); } .board-frame > .r { right: calc(-9 * var(--px)); }
+.board-frame.is-selected { pointer-events: auto; cursor: move; }
+.board-frame .board-resize-handle { pointer-events: auto; scale: max(1, 1 / var(--board-zoom, 1)); }
+.board-frame-name, .board-frame-input { position: absolute; left: 0; bottom: calc(100% + 8 * var(--px)); max-width: 100%; padding: calc(2 * var(--px)) calc(8 * var(--px)); border-radius: calc(7 * var(--px)); font-size: calc(13 * var(--px)); font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; }
+.board-frame-name { background: rgba(15, 23, 42, 0.6); color: #f1f5f9; cursor: move; }
+.board-frame-input { width: calc(260 * var(--px)); border: var(--px) solid #6366f1; background: #ffffff; color: #0f172a; outline: none; user-select: text; -webkit-user-select: text; }
+html.dark .board-frame-input { background: #0f172a; color: #f8fafc; }
+
+/* Apresentação: a Lousa vai até a região e o resto da tela fica preto */
+#board-shell.is-presenting { position: fixed !important; inset: 0 !important; z-index: 1500 !important; width: 100vw !important; height: 100dvh !important; }
+#board-shell.is-presenting > :not(#board-viewport, #board-presentation), #board-shell.is-presenting #board-viewport > :not(#board-world) { display: none !important; }
+#board-shell.is-presenting #board-viewport { border: 0 !important; border-image: none !important; box-shadow: none !important; padding: 0 !important; }
+#board-shell.is-presenting #board-viewport::before, #board-shell.is-presenting #board-viewport::after { box-shadow: none !important; }
+#board-shell.is-presenting .board-frame { visibility: hidden; }
+#board-presentation { position: absolute; inset: 0; z-index: 100; overflow: hidden; cursor: none; outline: none; }
+.board-present-hole { position: absolute; box-shadow: 0 0 0 100vmax #000; }
+.board-present-count { position: absolute; right: 18px; bottom: 16px; padding: 3px 12px; border-radius: 999px; background: rgba(15, 23, 42, 0.75); color: #f1f5f9; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.3s ease; }
+.board-present-count.is-on { opacity: 1; }
+#board-shell.is-presenting #board-viewport::after { display: none !important; }
+
+/* Tela cheia da Lousa: os outros botões se apagam e o de sair desliza até o lugar do de configurações */
+#board-viewport #board-fullscreen-btn { z-index: 1; transition: translate 0.4s cubic-bezier(0.22, 1, 0.36, 1), scale 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease; }
+#board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) {
+  transition: opacity 0.25s ease, scale 0.25s ease, visibility 0s, transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease;
+}
+.is-board-fullscreen #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) {
+  opacity: 0; scale: 0.5; visibility: hidden; pointer-events: none;
+  transition: opacity 0.25s ease, scale 0.25s ease, visibility 0s 0.25s;
+}
+@media (prefers-reduced-motion: reduce) { #board-viewport #board-fullscreen-btn, #board-viewport :is(#board-zoom-label, #board-help-fab, #board-collab-fab, #board-files-fab, #board-settings-fab) { transition: none !important; } }

@@ -23,8 +23,8 @@ from urllib.parse import unquote, urlsplit
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8124
 
-PUBLIC_FILES = {"/", "/index.html", "/styles.css", "/sw.js", "/manifest.webmanifest"}
-PUBLIC_DIRS = ("/js/", "/vendor/", "/icons/")
+PUBLIC_FILES = {"/", "/index.html", "/sw.js", "/manifest.webmanifest"}
+PUBLIC_DIRS = ("/css/", "/js/", "/vendor/", "/icons/")
 
 MAX_BODY = 20 * 1024 * 1024
 POLL_SECONDS = 20

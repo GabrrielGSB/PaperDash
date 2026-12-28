@@ -1,0 +1,129 @@
+/* ==================== JANELAS DE ARQUIVOS ====================
+   Todas com o aspecto da janela do editor do menu circular (.radial-ed-win): vidro, espessura embaixo e à direita, chanfro
+   iluminado e sombra. O desfoque é maior, para ler por cima de textos e desenhos. O vidro fica no ::before: na própria janela,
+   o desfoque prenderia dentro dela o menu do botão direito */
+:is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal > div) {
+  isolation: isolate; border: 2.5px solid rgba(100, 116, 139, 0.45); border-radius: 22px; background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
+}
+#gdrive-modal > div { position: relative; }
+:is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal > div)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: 19px;
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.1); backdrop-filter: blur(10px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.7), rgba(226, 232, 240, 0.55));
+}
+:is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal > div)::after {
+  content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; border-radius: 19px;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.18);
+}
+html.dark :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal > div) {
+  border-color: rgba(203, 213, 225, 0.16); background: none;
+  box-shadow: 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
+}
+html.dark :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal > div)::before { background: linear-gradient(155deg, rgba(30, 42, 74, 0.56), rgba(15, 23, 42, 0.46) 55%, rgba(10, 15, 31, 0.54)); }
+/* No editor, o fundo da tela só escurece um pouco */
+#gdrive-modal { background: rgba(15, 23, 42, 0.3); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Por dentro, só véus: barra e rodapé um pouco mais escuros que a grade */
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) { --files-veil: rgba(15, 23, 42, 0.06); --files-line: rgba(100, 116, 139, 0.28); }
+html.dark :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) { --files-veil: rgba(2, 6, 23, 0.26); --files-line: rgba(148, 163, 184, 0.16); }
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-shell, .latex-studio-ex-shell, .spice-ex-shell, .folder-ex-start) { background: transparent; }
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-files-head, .latex-studio-files-head, .spice-float-head, .md-studio-ex-nav, .latex-studio-ex-nav, .spice-ex-nav, .md-studio-ex-foot, .latex-studio-ex-foot) { background: var(--files-veil); border-color: var(--files-line); }
+html:not(.dark) :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-foot, .latex-studio-ex-foot, .md-studio-ex-empty, .latex-studio-ex-empty) { color: #475569; }
+html.dark :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-foot, .latex-studio-ex-foot, .md-studio-ex-empty, .latex-studio-ex-empty) { color: #a9b6c9; }
+
+/* Botões afundados, como os da Visão Geral (.sunk-buttons) */
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .md-studio-ex-action-btn, .latex-studio-ex-back-btn, .latex-studio-ex-action-btn, .spice-ex-back-btn) {
+  width: 32px; height: 32px; min-height: 32px; border-color: transparent; background: #e2e8f0;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .md-studio-ex-action-btn, .latex-studio-ex-back-btn, .latex-studio-ex-action-btn, .spice-ex-back-btn) svg { width: 17px; height: 17px; }
+html.dark :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .md-studio-ex-action-btn, .latex-studio-ex-back-btn, .latex-studio-ex-action-btn, .spice-ex-back-btn) { background: #050914; box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22); }
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .md-studio-ex-action-btn, .latex-studio-ex-back-btn, .latex-studio-ex-action-btn, .spice-ex-back-btn):disabled { opacity: 0.4; cursor: default; }
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .md-studio-ex-action-btn, .latex-studio-ex-back-btn, .latex-studio-ex-action-btn, .spice-ex-back-btn):is(:hover, :focus-visible):not(:disabled):not(#_) { transform: translateY(1px); background: #e2e8f0; border-color: transparent; color: #4f46e5; filter: brightness(1.08); box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7); }
+html.dark :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .md-studio-ex-action-btn, .latex-studio-ex-back-btn, .latex-studio-ex-action-btn, .spice-ex-back-btn):is(:hover, :focus-visible):not(:disabled):not(#_) { background: #1a2440; color: #c7d2fe; filter: brightness(1.2); box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22); }
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .md-studio-ex-action-btn, .latex-studio-ex-back-btn, .latex-studio-ex-action-btn, .spice-ex-back-btn):active:not(:disabled):not(#_):not(#_) { transform: translateY(2px); }
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .md-studio-ex-action-btn, .latex-studio-ex-back-btn, .latex-studio-ex-action-btn, .spice-ex-back-btn):focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+
+/* Fechar: o X no canto da janela, num quarto de círculo cinza apagado que acende em vermelho com o mouse, igual ao da janela de tutorial
+   (.pdt-close) e ao do editor do menu circular (.radial-ed-close-btn) */
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close) {
+  position: absolute; top: 0; right: 0; z-index: 9; width: 52px; height: 52px; min-height: 0; padding: 8px 8px 0 0; border: 0; border-radius: 0 19px 0 100%;
+  display: flex; align-items: flex-start; justify-content: flex-end; font-size: 0; color: #64748b; box-shadow: none; cursor: pointer;
+  background: radial-gradient(circle 43px at 100% 0, rgba(100, 116, 139, 0.35), rgba(100, 116, 139, 0.15) 55%, rgba(100, 116, 139, 0) 100%);
+  opacity: 0.75; transition: opacity 0.2s ease, color 0.2s ease;
+}
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close)::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: var(--files-x) center / contain no-repeat; mask: var(--files-x) center / contain no-repeat;
+  --files-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 18L18 6M6 6l12 12'/%3E%3C/svg%3E");
+}
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):is(:hover, :focus-visible) {
+  opacity: 1; color: #fff; background: radial-gradient(circle 43px at 100% 0, rgb(225, 29, 72), rgba(225, 29, 72, 0.75) 55%, rgba(225, 29, 72, 0) 100%);
+  filter: drop-shadow(0 0 6px rgba(225, 29, 72, 0.6)); outline: none; transform: none;
+}
+html.dark :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):not(:hover, :focus-visible), html.dark .radial-ed-close-btn:not(:hover, :focus-visible) { color: #94a3b8; }
+/* O X saiu da linha do título: a barra guarda a altura e o espaço dele */
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-files-head, .latex-studio-files-head, .spice-float-head) { min-height: 40px; padding-right: 52px; }
+/* Backup em pasta: o gerenciador vai de borda a borda, logo abaixo do título */
+#gdrive-modal-body.is-files { display: flex; flex-direction: column; min-height: 0; padding: 0; }
+.folder-ex-pdf { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 7px 14px; font-size: 12px; color: var(--lx-text-2); border-bottom: 1px solid var(--files-line); }
+/* Ajuda: uma névoa que desce da borda de cima, ao lado do X; apagada até o mouse chegar */
+.files-win-help {
+  position: absolute; top: 0; right: 60px; z-index: 9; width: 38px; height: 34px; display: flex; align-items: flex-start; justify-content: center; padding: 7px 0 0; border: 0;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%; color: #64748b; background: radial-gradient(ellipse 19px 34px at 50% 0, rgba(100, 116, 139, 0.35), rgba(100, 116, 139, 0.15) 55%, rgba(100, 116, 139, 0) 100%);
+  opacity: 0.75; cursor: pointer; transition: opacity 0.2s ease, color 0.2s ease;
+}
+.files-win-help svg { width: 21px; height: 21px; }
+html.dark .files-win-help { color: #94a3b8; }
+html .files-win-help:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  opacity: 1; color: #fff; outline: none; background: radial-gradient(ellipse 19px 34px at 50% 0, rgb(79, 70, 229), rgba(99, 102, 241, 0.75) 55%, rgba(99, 102, 241, 0) 100%); filter: drop-shadow(0 0 4px rgba(99, 102, 241, 0.5));
+}
+
+/* Título das janelas: "Gerenciador de arquivos" e, ao lado, o módulo */
+.files-win-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.files-win-title svg { width: 15px; height: 15px; flex-shrink: 0; color: #4f46e5; }
+html.dark .files-win-title svg { color: #a5b4fc; }
+.files-win-module { padding: 2px 9px; border-radius: 999px; background: rgba(79, 70, 229, 0.16); color: #3730a3; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+html.dark .files-win-module { background: rgba(129, 140, 248, 0.24); color: #e0e7ff; }
+
+/* Voltar: a seta é desenhada (o caractere "←" fica fora do centro e muda com a fonte), maior e mais grossa */
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .latex-studio-ex-back-btn, .spice-ex-back-btn) { display: inline-flex; align-items: center; justify-content: center; padding: 0; font-size: 0; line-height: 0; color: #1e293b; }
+html.dark :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .latex-studio-ex-back-btn, .spice-ex-back-btn) { color: #f1f5f9; }
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .latex-studio-ex-back-btn, .spice-ex-back-btn) > svg { display: none; }
+html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-ex-back-btn, .latex-studio-ex-back-btn, .spice-ex-back-btn)::before {
+  content: ""; flex: none; width: 21px; height: 21px; background: currentColor;
+  -webkit-mask: var(--files-back) center / contain no-repeat; mask: var(--files-back) center / contain no-repeat;
+  --files-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H4M11 5l-7 7 7 7'/%3E%3C/svg%3E");
+}
+
+/* Configurações gerais: vidro e aspecto 3D, como as Configurações da Lousa. O vidro fica no ::before: na própria janela, o
+   desfoque prenderia dentro dela as listas que abrem por cima */
+#app-settings-modal { background: rgba(15, 23, 42, 0.3); }
+#app-settings-modal > div {
+  position: relative; isolation: isolate; border: 2.5px solid rgba(100, 116, 139, 0.45); border-radius: 22px; color: #0f172a;
+  box-shadow: 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
+}
+html.dark #app-settings-modal > div {
+  color: #f8fafc; border-color: rgba(203, 213, 225, 0.16);
+  box-shadow: 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
+}
+#app-settings-modal > div::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: 19px;
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.1); backdrop-filter: blur(10px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.7), rgba(226, 232, 240, 0.55));
+}
+html.dark #app-settings-modal > div::before { background: linear-gradient(155deg, rgba(30, 42, 74, 0.56), rgba(15, 23, 42, 0.46) 55%, rgba(10, 15, 31, 0.54)); }
+#app-settings-modal > div::after {
+  content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; border-radius: 19px;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.18);
+}
+/* Os títulos das seções são opções como as outras; o conteúdo delas fica num véu, não num cartão opaco */
+#app-settings-modal .pd-sec > summary { padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; color: inherit; transition: background 0.15s, box-shadow 0.15s, transform 0.15s; }
+#app-settings-modal .pd-sec > summary:is(:hover, :focus-visible) { background: #4f46e5; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); outline: none; }
+#app-settings-modal .pd-sec > div > .rounded-xl { background: rgba(15, 23, 42, 0.05); border-color: rgba(100, 116, 139, 0.28); }
+html.dark #app-settings-modal .pd-sec > div > .rounded-xl { background: rgba(2, 6, 23, 0.26); border-color: rgba(148, 163, 184, 0.16); }
+/* Sobre o vidro, os textos apagados precisam de mais contraste */
+html:not(.dark) #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slate-500) { color: #334155; }
+html.dark #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slate-500) { color: #cbd5e1; }
+html #app-settings-modal .pd-sec > summary.text-slate-400 { color: inherit; }
+html #app-settings-modal .pd-sec > summary.text-slate-400:is(:hover, :focus-visible) { color: #fff; }

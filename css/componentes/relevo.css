@@ -1,0 +1,145 @@
+/* Janela do botão "?" (Lousa e SPICE) */
+.keys-help { position: fixed; z-index: 1000; width: 360px; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: #fff; color: #334155; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3); animation: keys-help-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: top right; }
+html.dark .keys-help { border-color: #334155; background: #0f172a; color: #e2e8f0; }
+@keyframes keys-help-in { from { opacity: 0; transform: translateY(-10px) scaleY(0.92); } }
+@media (prefers-reduced-motion: reduce) { .keys-help { animation: none; } }
+.keys-help h4 { margin: 10px 0 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; opacity: 0.6; }
+.keys-help dl { display: grid; grid-template-columns: minmax(0, 42%) 1fr; gap: 5px 10px; align-items: start; font-size: 11.5px; line-height: 1.35; }
+.keys-help kbd { display: inline-block; padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(100, 116, 139, 0.45); border-bottom-width: 2px; font: 600 10.5px/1.5 ui-monospace, monospace; }
+.keys-help p { font-size: 11.5px; opacity: 0.7; }
+
+/* Botão de tema do menu superior: sol no claro, lua no escuro */
+/* Um se põe girando por baixo do botão enquanto o outro nasce. O !important vence a transição geral da troca de tema (theme-anim) */
+#header-theme-btn { overflow: hidden; }
+#header-theme-btn .pd-theme-sun, #header-theme-btn .pd-theme-moon {
+  position: absolute; inset: 0; margin: auto;
+  transition: transform 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) 0.12s, opacity 0.3s ease 0.12s !important;
+}
+html:not(.dark) #header-theme-btn .pd-theme-moon, html.dark #header-theme-btn .pd-theme-sun { opacity: 0; transition: transform 0.35s cubic-bezier(0.5, 0, 0.75, 0), opacity 0.3s ease 0.05s !important; }
+html:not(.dark) #header-theme-btn .pd-theme-moon { transform: translateY(130%) rotate(-90deg) scale(0.5); }
+html.dark #header-theme-btn .pd-theme-sun { transform: translateY(130%) rotate(180deg) scale(0.5); }
+@media (prefers-reduced-motion: reduce) { html #header-theme-btn .pd-theme-sun, html #header-theme-btn .pd-theme-moon, html.dark #header-theme-btn .pd-theme-sun, html:not(.dark) #header-theme-btn .pd-theme-moon { transition: none !important; } }
+
+/* Janelinha que explica um botão do menu superior (js/componentes/header-help.js), no desenho da Modelagem 3D */
+.pd-btn-help { position: fixed; z-index: 1200; width: 250px; padding: 10px 12px 12px; border-radius: 12px; font-size: 12px; line-height: 1.45; background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25); cursor: default; }
+html.dark .pd-btn-help { background: #0f172a; color: #f1f5f9; border-color: #334155; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); }
+.pd-btn-help header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.pd-btn-help header button { font-size: 18px; line-height: 1; padding: 0 4px; }
+.pd-btn-help p { margin: 4px 0 8px; opacity: 0.85; }
+.pd-btn-help ul { display: flex; flex-direction: column; gap: 4px; list-style: disc; padding-left: 16px; }
+.pd-btn-help kbd { font-family: inherit; font-size: 10px; font-weight: 700; padding: 2px 5px; border-radius: 5px; border: 1px solid #cbd5e1; }
+html.dark .pd-btn-help kbd { border-color: #475569; }
+
+/* Menu superior: botões afundados, como os da Visão Geral. Ligado, o botão fica roxo com a sombra em tons de roxo */
+.nav-icon-3d.header-action-3d {
+  background: #e2e8f0; border-color: transparent;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html.dark .nav-icon-3d.header-action-3d {
+  background: #050914; border-color: transparent;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+/* Importar continua em cinza mais forte, para se destacar */
+#header-import-btn.header-action-3d:not([data-active="true"]) {
+  background: #64748b; border-color: transparent;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.45), inset 0 -1px 0 rgba(255, 255, 255, 0.35), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html.dark #header-import-btn.header-action-3d:not([data-active="true"]) {
+  background: #334155; border-color: transparent;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.6), inset 0 -1px 1px rgba(203, 213, 225, 0.25), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+.nav-icon-3d.header-action-3d[data-active="true"], html.dark .nav-icon-3d.header-action-3d[data-active="true"] {
+  background: linear-gradient(#4f46e5, #6366f1); color: #fff; border-color: transparent;
+  box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45);
+}
+button.nav-icon-3d.header-action-3d:hover { transform: translateY(1px); filter: brightness(1.08); }
+/* O mesmo hover dos botões da Visão Geral: no escuro, o fundo acende em azul */
+html.dark button.nav-icon-3d.header-action-3d:hover { filter: brightness(1.2); }
+html.dark button.nav-icon-3d.header-action-3d:not([data-active="true"]):hover, html.dark #header-import-btn.header-action-3d:not([data-active="true"]):hover { background: #1a2440; }
+html.dark #header-gdrive-btn.header-action-3d[data-connected="true"]:hover { background: linear-gradient(#1a2440, #1a2440) padding-box, linear-gradient(135deg, #60a5fa 0%, #f87171 34%, #fbbf24 68%, #4ade80 100%) border-box; }
+button.nav-icon-3d.header-action-3d { transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), color 0.15s cubic-bezier(0.4, 0, 0.2, 1), filter 0.15s cubic-bezier(0.4, 0, 0.2, 1); }
+button.nav-icon-3d.header-action-3d:active { transform: translateY(2px); }
+/* Backup em pasta conectado: mantém a borda colorida, com o fundo afundado */
+#header-gdrive-btn.header-action-3d[data-connected="true"] {
+  background: linear-gradient(#e2e8f0, #e2e8f0) padding-box, linear-gradient(135deg, #4285F4 0%, #EA4335 34%, #FBBC05 68%, #34A853 100%) border-box;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html.dark #header-gdrive-btn.header-action-3d[data-connected="true"] {
+  background: linear-gradient(#050914, #050914) padding-box, linear-gradient(135deg, #60a5fa 0%, #f87171 34%, #fbbf24 68%, #4ade80 100%) border-box;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+
+/* Barra lateral dos módulos afundada na página, como os botões da Visão Geral: sombra por dentro em cima e dos lados, luz na borda direita */
+#desktop-sidebar:not([data-hidden="true"]) {
+  border-right-color: transparent;
+  background: #e2e8f0;
+  box-shadow: inset 0 6px 10px -2px rgba(15, 23, 42, 0.28), inset 5px 0 9px -3px rgba(15, 23, 42, 0.22), inset -5px 0 9px -3px rgba(15, 23, 42, 0.22), 1px 0 0 rgba(255, 255, 255, 0.9);
+}
+html.dark #desktop-sidebar:not([data-hidden="true"]) {
+  border-right-color: transparent;
+  background: #050914;
+  box-shadow: inset 0 8px 14px -2px rgba(0, 0, 0, 0.85), inset 6px 0 12px -3px rgba(0, 0, 0, 0.8), inset -6px 0 12px -3px rgba(0, 0, 0, 0.8), 1px 0 0 rgba(148, 163, 184, 0.22);
+}
+
+/* Botões do menu lateral em 3D: teclas com espessura embaixo e à direita. O módulo aberto é a tecla roxa, abaixada */
+#desktop-nav { gap: 8px; }
+#desktop-nav button[data-nav-tab-id], .nav-drag-ghost, #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn {
+  background: linear-gradient(160deg, #fff, #f1f5f9);
+  box-shadow: inset 0 1px 0 #fff, 1px 1px 0 #b6c2d2, 2px 2px 0 #b6c2d2, 3px 3px 0 #b6c2d2, 2px 6px 6px rgba(15, 23, 42, 0.22);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, color 0.2s ease, filter 0.16s ease;
+}
+html.dark #desktop-nav button[data-nav-tab-id], html.dark .nav-drag-ghost, html.dark #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn {
+  background: linear-gradient(160deg, #24314f, #16203a);
+  box-shadow: inset 0 1px 0 rgba(203, 213, 225, 0.22), 1px 1px 0 #0f172b, 2px 2px 0 #0f172b, 3px 3px 0 #0f172b, 2px 6px 6px rgba(0, 0, 0, 0.6);
+}
+#desktop-nav button[data-nav-tab-id]:hover, #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn:hover { transform: translate(-1px, -1px); filter: brightness(1.04); }
+html.dark #desktop-nav button[data-nav-tab-id]:hover, html.dark #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn:hover { filter: brightness(1.2); }
+#desktop-nav button[data-nav-tab-id]:active, #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn:active {
+  transform: scale(0.97);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 1px 1px 0 rgba(15, 23, 42, 0.5);
+}
+/* Módulo aberto: o roxo é da .nav-glider (app.js), que desliza até ele e fica afundada ali. O botão só cede o fundo */
+#desktop-nav { position: relative; isolation: isolate; }
+#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]), html.dark #desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]) { color: #fff; transform: none; filter: none; background: none; box-shadow: none; }
+#desktop-nav button[data-nav-tab-id] > * { position: relative; z-index: 1; }
+#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]) > * { transform: scale(0.92); }
+.nav-glider {
+  position: absolute; left: 8px; right: 8px; z-index: 0; border-radius: 0.75rem; pointer-events: none;
+  background: linear-gradient(#4338ca, #5b5ef0);
+  box-shadow: inset 0 5px 9px #312e81, inset 0 -1px 0 #a5b4fc, 0 0 0 #312e81, 0 0 0 rgba(49, 46, 129, 0);
+}
+/* Reordenando com o mouse, o destaque sai de cena e o botão (ou a cópia que segue o mouse) leva o roxo com ele */
+body.nav-dragging-active .nav-glider { display: none; }
+body.nav-dragging-active #desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]), .nav-drag-ghost:has(> [data-active="true"]), html.dark .nav-drag-ghost:has(> [data-active="true"]) { color: #fff; background: linear-gradient(#4338ca, #5b5ef0); }
+/* O ícone fica liso sobre a tecla: o relevo agora é dela */
+#desktop-nav .nav-icon-3d, .nav-drag-ghost .nav-icon-3d, html.dark #desktop-nav .nav-icon-3d, html.dark .nav-drag-ghost .nav-icon-3d { background: none; border-color: transparent; box-shadow: none; color: inherit; }
+#desktop-nav .nav-icon-3d::before, .nav-drag-ghost .nav-icon-3d::before { display: none; }
+@media (prefers-reduced-motion: reduce) { #desktop-nav button[data-nav-tab-id], #desktop-sidebar #sidebar-toggle-btn { transition: none; } }
+/* Desenho maior dentro do mesmo espaço: o botão não muda de tamanho */
+/* Tudo em pixels inteiros (6 + 29 + 6 = 41): com meio pixel de cada lado, o navegador arredondava o ícone 1 px para a direita */
+#desktop-nav button[data-nav-tab-id], .nav-drag-ghost { padding-top: 7px; padding-bottom: 7px; }
+#desktop-nav .nav-icon-3d, .nav-drag-ghost .nav-icon-3d { width: 29px; height: 29px; }
+#desktop-nav .nav-icon-3d svg, .nav-drag-ghost .nav-icon-3d svg { width: 23px; height: 23px; }
+#desktop-nav button:hover .nav-icon-3d { transform: none; }
+#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]):hover > .nav-icon-3d { transform: scale(0.92); }
+
+/* Menu superior afundado na página, como a barra lateral. O fundo é um pouco mais claro que o dos botões, para eles continuarem aparecendo como um rebaixo a mais */
+#app-header {
+  background: #eaeff6; border-bottom-color: transparent;
+  box-shadow: inset 0 6px 10px -2px rgba(15, 23, 42, 0.26), inset 6px 0 9px -4px rgba(15, 23, 42, 0.18), inset -6px 0 9px -4px rgba(15, 23, 42, 0.18), inset 0 -5px 8px -5px rgba(15, 23, 42, 0.2), 0 1px 0 #fff;
+}
+html.dark #app-header {
+  background: #0a1122; border-bottom-color: transparent;
+  box-shadow: inset 0 8px 14px -2px rgba(0, 0, 0, 0.8), inset 7px 0 12px -4px rgba(0, 0, 0, 0.7), inset -7px 0 12px -4px rgba(0, 0, 0, 0.7), inset 0 -6px 9px -6px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(148, 163, 184, 0.25);
+}
+#app-header[data-collapsed="true"], html.dark #app-header[data-collapsed="true"] { box-shadow: none; }
+#header-toggle-btn { background: #eaeff6; }
+html.dark #header-toggle-btn { background: #0a1122; }
+
+/* Versão no pé da barra lateral, centralizada: sem o recuo que os nomes dos módulos têm por causa do ícone */
+#desktop-sidebar #app-version-badge { flex-shrink: 0; margin-top: auto; margin-left: 0; max-width: none; text-align: center; }
+#desktop-sidebar[data-collapsed="true"] #app-version-badge { max-width: 0; padding-left: 0; padding-right: 0; }
+
+/* Cronômetro: o tempo fica pendurado embaixo do botão, sem ocupar altura; assim o botão se alinha aos outros */
+#header-stopwatch-wrap { position: relative; }
+#header-stopwatch-display { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1px; white-space: nowrap; }

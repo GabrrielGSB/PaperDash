@@ -1,0 +1,207 @@
+/* Seletor de cor personalizada (popover compartilhado capa / etiqueta) */
+.kb-color-popover {
+  position: fixed;
+  z-index: 65;
+  width: min(272px, calc(100vw - 16px));
+  padding: 0.875rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  animation: kb-color-in 0.16s ease;
+}
+
+html.dark .kb-color-popover {
+  background: rgba(19, 30, 51, 0.97);
+  border-color: #334155;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+@keyframes kb-color-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.kb-color-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kb-color-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+html.dark .kb-color-title {
+  color: #f8fafc;
+}
+
+.kb-color-close {
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  color: #64748b;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kb-color-close:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+html.dark .kb-color-close:hover {
+  color: #f8fafc;
+  background: #1e293b;
+}
+
+.kb-color-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.kb-color-sv {
+  position: relative;
+  height: 160px;
+  border-radius: 0.75rem;
+  border: 1px solid #cbd5e1;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+html.dark .kb-color-sv {
+  border-color: #334155;
+}
+
+.kb-color-thumb {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.kb-color-hue {
+  position: relative;
+  height: 16px;
+  border-radius: 9999px;
+  cursor: pointer;
+  touch-action: none;
+  border: 1px solid #cbd5e1;
+  background: linear-gradient(to right, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+}
+
+html.dark .kb-color-hue {
+  border-color: #334155;
+}
+
+.kb-color-hue .kb-color-thumb {
+  width: 18px;
+  height: 18px;
+  top: 50%;
+}
+
+.kb-color-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.kb-color-hex-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.kb-color-preview {
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  flex-shrink: 0;
+  border-radius: 0.6rem;
+  border: 1px solid #cbd5e1;
+}
+
+html.dark .kb-color-preview {
+  border-color: #334155;
+}
+
+.kb-color-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.kb-color-field.grow {
+  flex: 1;
+}
+
+.kb-color-field label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+
+html.dark .kb-color-field label {
+  color: #94a3b8;
+}
+
+.kb-color-field input {
+  width: 100%;
+  min-height: 36px;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.6rem;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  outline: none;
+}
+
+html.dark .kb-color-field input {
+  border-color: #334155;
+  background: #020617;
+  color: #f8fafc;
+}
+
+.kb-color-field input:focus {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35);
+}
+
+.kb-color-field input.is-invalid {
+  border-color: #e11d48;
+  box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.3);
+}
+
+.kb-color-rgb-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.kb-color-rgb-row input {
+  text-align: center;
+}
+
+.kb-color-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

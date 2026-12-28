@@ -1,0 +1,87 @@
+/* Fundos da Lousa. Papel e tinta vêm por variáveis; cada desenho só diz como a tinta entra.
+   O tamanho das camadas é posto pelo app (backgroundSizeCss), na mesma ordem delas */
+.board-viewport,
+.board-bg-preview {
+  --paper: #f8fafc; --ink: 148, 163, 184; --dot: 0.45; --line: 0.24;
+  --draw: radial-gradient(circle, rgba(var(--ink), var(--dot)) 1.45px, transparent 1.45px);
+  background-color: var(--paper);
+  background-image: var(--draw);
+  background-size: 24px 24px;
+}
+html.dark .board-viewport, html.dark .board-bg-preview { --paper: #090e1a; --ink: 100, 116, 139; --dot: 0.32; --line: 0.18; }
+
+.board-viewport * {
+  touch-action: none;
+}
+
+.board-node textarea {
+  touch-action: manipulation;
+}
+
+/* Papéis */
+[data-board-bg="solid-contrast"][data-board-bg] { --paper: #fff; }
+html.dark [data-board-bg="solid-contrast"] { --paper: #000; }
+[data-board-bg]:is([data-board-bg="warm"], [data-board-bg$="-cream"]) { --paper: #fbf7ec; --ink: 180, 152, 108; --dot: 0.42; }
+html.dark [data-board-bg]:is([data-board-bg="warm"], [data-board-bg$="-cream"]) { --paper: #171410; --ink: 168, 144, 112; --dot: 0.26; --line: 0.2; }
+[data-board-bg]:is([data-board-bg="blueprint"], [data-board-bg$="-blue"]) { --paper: #eff6ff; --ink: 59, 130, 246; --dot: 0.35; --line: 0.16; }
+html.dark [data-board-bg]:is([data-board-bg="blueprint"], [data-board-bg$="-blue"]) { --paper: #0a1628; --ink: 96, 165, 250; --dot: 0.3; --line: 0.16; }
+[data-board-bg]:is([data-board-bg$="-green"]) { --paper: #effaf3; --ink: 34, 150, 94; --dot: 0.35; }
+html.dark [data-board-bg]:is([data-board-bg$="-green"]) { --paper: #081711; --ink: 74, 222, 128; --dot: 0.24; }
+[data-board-bg]:is([data-board-bg$="-rose"]) { --paper: #fff1f4; }
+html.dark [data-board-bg]:is([data-board-bg$="-rose"]) { --paper: #1c0c13; }
+[data-board-bg]:is([data-board-bg="lines-note"]) { --paper: #fffbdd; --ink: 59, 130, 246; --line: 0.32; }
+html.dark [data-board-bg]:is([data-board-bg="lines-note"]) { --paper: #1a180c; --ink: 125, 170, 240; --line: 0.26; }
+
+/* Desenhos */
+[data-board-bg][data-board-bg^="solid"] { --draw: none; }
+/* Quadro negro: o verde das lousas de escola, com pó de giz mal apagado e o grão da pintura. Igual nos dois temas */
+[data-board-bg][data-board-bg="solid-chalk"], html.dark [data-board-bg][data-board-bg="solid-chalk"] {
+  --paper: #2a5a45;
+  --draw: radial-gradient(ellipse 44% 13% at 48% 34%, rgba(235, 245, 238, 0.1), transparent), radial-gradient(ellipse 34% 20% at 56% 68%, rgba(235, 245, 238, 0.07), transparent), radial-gradient(ellipse 30% 40% at 40% 50%, rgba(6, 28, 19, 0.2), transparent), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='192' height='192'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .5 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='192' height='192' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E");
+}
+/* A moldura de madeira em volta do quadro; não entra no PNG nem na miniatura */
+#board-viewport[data-board-bg="solid-chalk"]::after {
+  content: ""; position: absolute; inset: 0; z-index: 20; pointer-events: none;
+  border: 9px solid; border-color: #a06f3f #8a5c32 #7a4f29 #96673a;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 5px 14px rgba(0, 0, 0, 0.4), inset 0 0 60px rgba(0, 0, 0, 0.22);
+}
+[data-board-bg][data-board-bg="dots-big"] { --draw: radial-gradient(circle, rgba(var(--ink), var(--dot)) 2.6px, transparent 2.6px); }
+[data-board-bg][data-board-bg="dots-mix"] { --draw: radial-gradient(circle at 25% 25%, rgba(var(--ink), var(--dot)) 1.45px, transparent 1.45px), radial-gradient(circle at 75% 75%, rgba(var(--ink), var(--dot)) 1.45px, transparent 1.45px); }
+[data-board-bg]:is([data-board-bg^="grid"], [data-board-bg="blueprint"]) { --draw: linear-gradient(to right, rgba(var(--ink), var(--line)) 1px, transparent 1px), linear-gradient(to bottom, rgba(var(--ink), var(--line)) 1px, transparent 1px); }
+[data-board-bg][data-board-bg="grid-major"] { --draw: linear-gradient(to right, rgba(var(--ink), 0.5) 1.5px, transparent 1.5px), linear-gradient(to bottom, rgba(var(--ink), 0.5) 1.5px, transparent 1.5px), linear-gradient(to right, rgba(var(--ink), var(--line)) 1px, transparent 1px), linear-gradient(to bottom, rgba(var(--ink), var(--line)) 1px, transparent 1px); }
+[data-board-bg][data-board-bg="grid-diamond"] { --draw: linear-gradient(45deg, transparent calc(50% - 0.6px), rgba(var(--ink), var(--line)) calc(50% - 0.6px) calc(50% + 0.6px), transparent calc(50% + 0.6px)), linear-gradient(-45deg, transparent calc(50% - 0.6px), rgba(var(--ink), var(--line)) calc(50% - 0.6px) calc(50% + 0.6px), transparent calc(50% + 0.6px)); }
+[data-board-bg][data-board-bg="grid-check"] { --draw: linear-gradient(to right, rgba(var(--ink), 0.12) 50%, transparent 50%), linear-gradient(to bottom, rgba(var(--ink), 0.12) 50%, transparent 50%); }
+[data-board-bg][data-board-bg^="lines"] { --draw: linear-gradient(to bottom, rgba(var(--ink), calc(var(--line) + 0.04)) 1px, transparent 1px); }
+[data-board-bg][data-board-bg="lines-hand"] { --draw: linear-gradient(to bottom, rgba(var(--ink), 0.6) 1.5px, transparent 1.5px), linear-gradient(to bottom, rgba(var(--ink), var(--line)) 1px, transparent 1px); }
+[data-board-bg][data-board-bg="lines-vertical"] { --draw: linear-gradient(to right, rgba(var(--ink), calc(var(--line) + 0.04)) 1px, transparent 1px); }
+[data-board-bg][data-board-bg="lines-diagonal"] { --draw: linear-gradient(-45deg, transparent calc(50% - 0.6px), rgba(var(--ink), calc(var(--line) + 0.04)) calc(50% - 0.6px) calc(50% + 0.6px), transparent calc(50% + 0.6px)); }
+
+/* Lousa: janela circular dos fundos (openBackgroundRing). Transparente: só o anel de amostras cobre o quadro */
+#board-bg-ring { position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; }
+.bg-ring-fit { flex-shrink: 0; transform: scale(var(--fit, 1)); }
+.bg-ring { position: relative; width: 460px; height: 460px; filter: drop-shadow(0 14px 26px rgba(15, 23, 42, 0.35)); }
+.bg-ring > button { position: absolute; inset: 0; padding: 0; border: 0; background: none; outline: none; cursor: pointer; transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.bg-ring > button > .board-bg-preview { position: absolute; inset: 0; opacity: 0.8; transition: opacity 0.2s ease; }
+.bg-ring > button > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bg-ring > button > svg path { fill: transparent; stroke: rgba(100, 116, 139, 0.55); stroke-width: 3; transition: fill 0.2s ease, stroke 0.2s ease, stroke-width 0.2s ease; }
+.bg-ring > button > b { position: absolute; transform: translate(-50%, -50%); padding: 4px 9px; border-radius: 9px; white-space: nowrap; font-size: 12px; font-weight: 700; color: #334155; background: rgba(255, 255, 255, 0.75); }
+html.dark .bg-ring > button > svg path { stroke: rgba(148, 163, 184, 0.45); }
+html.dark .bg-ring > button > b { color: #e2e8f0; background: rgba(15, 23, 42, 0.7); }
+.bg-ring > button:hover, .bg-ring > button:focus-visible { transform: translate(var(--lx), var(--ly)); }
+.bg-ring > button:hover > .board-bg-preview, .bg-ring > button.is-active > .board-bg-preview { opacity: 1; }
+.bg-ring > button:hover > svg path, .bg-ring > button:focus-visible > svg path { stroke: #a78bfa; stroke-width: 5; }
+.bg-ring > button.is-active > svg path { fill: rgba(99, 102, 241, 0.14); stroke: #6366f1; stroke-width: 8; }
+.bg-ring > button.is-active > b, html.dark .bg-ring > button.is-active > b { color: #fff; background: #4f46e5; }
+.bg-ring-hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; text-align: center; color: #334155; text-shadow: 0 0 6px #fff, 0 0 6px #fff; }
+.bg-ring-hub small { font-size: 11px; opacity: 0.8; }
+.bg-ring-hub em { font-size: 11px; font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.bg-ring-hub em:empty { display: none; }
+.bg-ring-hub strong { font-size: 17px; font-weight: 800; }
+.bg-ring-hub > div { display: flex; gap: 8px; }
+.bg-ring-hub button[hidden] { display: none; }
+.bg-ring-hub button { pointer-events: auto; width: 40px; height: 40px; margin-top: 6px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: #475569; background: #e2e8f0; box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8); }
+.bg-ring-hub button:hover { color: #dc2626; }
+html.dark .bg-ring-hub { color: #e2e8f0; text-shadow: 0 0 6px #020617, 0 0 6px #020617; }
+html.dark .bg-ring-hub button { color: #cbd5e1; background: #050914; box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.25); }
+html.dark .bg-ring-hub button:hover { color: #f87171; }
+@media (prefers-reduced-motion: reduce) { .bg-ring > button { transition: none; } }

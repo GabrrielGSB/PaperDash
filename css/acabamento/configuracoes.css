@@ -1,0 +1,56 @@
+/* Configurações: seções recolhíveis */
+.pd-sec > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 6px; border-radius: 9px; cursor: pointer; user-select: none; list-style: none; transition: background-color 0.15s ease, color 0.15s ease; }
+.pd-sec > summary::-webkit-details-marker { display: none; }
+.pd-sec > summary:hover { background: rgba(148, 163, 184, 0.14); color: #6366f1; }
+.pd-sec > summary svg { width: 15px; height: 15px; transition: transform 0.2s ease; }
+.pd-sec[open]:not(.closing) > summary svg { transform: rotate(90deg); }
+.pd-sec[open] > summary + div { margin-top: 8px; }
+
+/* Configurações: botões só com ícone, lado a lado */
+.pd-tog-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pd-tog { position: relative; width: 44px; height: 44px; flex-shrink: 0; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #cbd5e1; background: transparent; color: #94a3b8; transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, transform 0.15s ease, box-shadow 0.15s ease; }
+html.dark .pd-tog { border-color: #26354d; color: #64748b; }
+.pd-tog:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(99, 102, 241, 0.3); }
+.pd-tog:active { transform: scale(0.92); }
+#app-settings-modal .pd-lift:active { transform: scale(0.92); }
+#app-theme-options .pd-tog-row { gap: 6px; }
+#app-theme-options .pd-tog { width: 40px; height: 40px; border-radius: 12px; }
+.pd-tog svg { width: 20px; height: 20px; }
+html .pd-tog[data-on="true"] { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+.pd-tog .pd-tog-slash { position: absolute; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 23; stroke-dashoffset: 0; transition: stroke-dashoffset 0.35s ease; }
+.pd-tog[data-on="true"] .pd-tog-slash { stroke-dashoffset: 23; visibility: hidden; transition: stroke-dashoffset 0.35s ease, visibility 0s 0.35s; }
+.pd-tog > svg:not(.pd-tog-slash) { transition: opacity 0.35s ease, transform 0.35s ease; }
+.pd-tog:not(.pd-tog-theme)[data-on="false"] > svg:not(.pd-tog-slash) { opacity: 0.5; transform: scale(0.85); }
+.pd-tog-theme span { position: absolute; display: flex; transition: opacity 0.45s ease, transform 0.45s ease; }
+.pd-tog-theme .pd-tog-on, .pd-tog-theme[data-on="true"] .pd-tog-off { opacity: 0; transform: rotate(-120deg) scale(0.3); }
+.pd-tog-theme[data-on="true"] .pd-tog-on { opacity: 1; transform: none; }
+html .pd-tog-theme[data-on="false"] { color: #d97706; }
+html.theme-anim *:not(.pd-tog):not(.pd-tog *) { transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease !important; }
+@media (prefers-reduced-motion: reduce) { .pd-tog, .pd-tog * { transition: none !important; } html.theme-anim * { transition: none !important; } }
+/* Chave liga/desliga nas configurações */
+/* Liga/desliga das configurações (3D e Lousa): o item inteiro é o botão, com uma barra na lateral */
+button.opt-toggle, button.opt-toggle:hover {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; margin-top: 3px;
+  padding: 8px 10px 8px 22px; border-radius: 10px; text-align: left; box-shadow: none; color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.22);
+  background: linear-gradient(90deg, rgba(99, 102, 241, 0.3), rgba(139, 92, 246, 0.12)) left / 0% 100% no-repeat rgba(148, 163, 184, 0.08);
+  transition: color 0.3s, border-color 0.3s, box-shadow 0.35s, background-size 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s;
+}
+button.opt-toggle::before {
+  content: ""; position: absolute; left: 8px; top: 8px; bottom: 8px; width: 4px; border-radius: 999px; background: #64748b;
+  transform: scaleY(0.4); transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s, box-shadow 0.3s;
+}
+button.opt-toggle:hover { transform: translateY(-1px); border-color: rgba(167, 139, 250, 0.6); }
+button.opt-toggle[aria-checked="true"] {
+  color: inherit; background-size: 100% 100%; border-color: rgba(139, 92, 246, 0.7); animation: opt-toggle-glow 2.4s ease-in-out 0.45s infinite;
+}
+button.opt-toggle[aria-checked="true"]::before { background: #a78bfa; transform: scaleY(1); box-shadow: 0 0 8px 2px rgba(167, 139, 250, 0.8); }
+@keyframes opt-toggle-glow {
+  0%, 100% { box-shadow: 0 0 6px rgba(139, 92, 246, 0.3); }
+  50% { box-shadow: 0 0 14px 2px rgba(139, 92, 246, 0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.opt-toggle, button.opt-toggle::before { transition: none; }
+  button.opt-toggle[aria-checked="true"] { animation: none; box-shadow: 0 0 10px rgba(139, 92, 246, 0.45); }
+}
+button.opt-toggle b { font-size: 12px; }
+button.opt-toggle span { font-size: 11px; line-height: 1.35; opacity: 0.7; }

@@ -1,0 +1,88 @@
+/* ==================== JANELA DE DESEMPENHO (js/modulos/desempenho/perf-monitor.js) ==================== */
+#perf-win {
+  --ok: #10b981; --warn: #f59e0b; --bad: #ef4444; --brand: #6366f1; --line: rgba(100, 116, 139, 0.6); --soft: rgba(148, 163, 184, 0.25); --text: #0f172a;
+  position: fixed; z-index: 1150; width: var(--w, 390px); height: var(--h, 560px); max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
+  display: flex; flex-direction: column; border-radius: 18px; border: 1px solid #dbe3ee; font-size: 12px; line-height: 1.45; color: #334155;
+  background: linear-gradient(160deg, #fff, #f3f6fb);
+  box-shadow: inset 0 1px 0 #fff, 1px 1px 0 #cbd5e1, 2px 2px 0 #cbd5e1, 3px 3px 0 #cbd5e1, 4px 4px 0 #cbd5e1, 12px 22px 44px -8px rgba(15, 23, 42, 0.4);
+}
+html.dark #perf-win {
+  --line: rgba(148, 163, 184, 0.55); --soft: rgba(148, 163, 184, 0.16); --brand: #818cf8; --text: #f1f5f9; border-color: #2b3a57; color: #cbd5e1;
+  background: linear-gradient(160deg, #18233b, #0e1629);
+  box-shadow: inset 0 1px 0 rgba(203, 213, 225, 0.2), 1px 1px 0 #24304a, 2px 2px 0 #24304a, 3px 3px 0 #24304a, 4px 4px 0 #24304a, 12px 24px 48px -8px rgba(0, 0, 0, 0.8);
+}
+#perf-win[hidden] { display: none; }
+#perf-win > * { flex-shrink: 0; }
+#perf-win b, #perf-win strong { color: var(--text); font-variant-numeric: tabular-nums; }
+#perf-win button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px; padding: 4px 10px; border-radius: 9px; font-weight: 600; background: #e2e8f0; box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.25), inset 0 -1px 0 rgba(255, 255, 255, 0.8); transition: transform 0.15s, filter 0.15s; }
+html.dark #perf-win button { background: #050914; box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.22); }
+#perf-win button:hover { transform: translateY(1px); filter: brightness(1.1); }
+html.dark #perf-win button:hover { background: #1a2440; }
+#perf-win button[aria-pressed="true"] { color: #fff; background: linear-gradient(#4f46e5, #6366f1); box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc; }
+.perf-head { display: flex; align-items: center; gap: 6px; padding: 10px 10px 8px 14px; cursor: grab; user-select: none; touch-action: none; }
+.perf-head strong { flex: 1; font-size: 14px; }
+#perf-win .perf-head button, #perf-win .perf-bar button, #perf-win .perf-pill button { padding: 4px 7px; }
+.perf-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 12px; }
+.perf-cards div { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 10px; background: var(--soft); text-align: center; }
+.perf-cards b { font-size: 17px; line-height: 24px; white-space: nowrap; }
+.perf-cards b.is-text { font-size: 13px; }
+.perf-cards span { font-size: 10px; opacity: 0.8; }
+.perf-live { width: calc(100% - 24px); height: 74px; margin: 8px 12px; border-radius: 10px; background: var(--soft); }
+.perf-tabs { display: flex; gap: 4px; padding: 0 12px 8px; }
+#perf-win .perf-tabs button { flex: 1 1 auto; padding: 4px 5px; font-size: 11px; }
+#perf-win > .perf-body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 14px 8px; }
+.perf-body h4 { margin: 10px 0 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--brand); }
+.perf-body h4:first-child { margin-top: 2px; }
+.perf-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--soft); }
+.perf-row b { text-align: right; overflow-wrap: anywhere; }
+.perf-row span { min-width: 0; overflow-wrap: anywhere; }
+.perf-row[title] span { text-decoration: underline dotted var(--line); text-underline-offset: 3px; }
+.perf-hint { margin-top: 8px; font-size: 11px; opacity: 0.75; }
+.perf-alert { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(245, 158, 11, 0.16); }
+.perf-spark { width: 100%; height: 34px; margin-top: 4px; border-radius: 8px; background: var(--soft); }
+.perf-line { width: 100%; height: 90px; border-radius: 10px; background: var(--soft); cursor: crosshair; }
+.perf-list { display: flex; flex-direction: column; gap: 6px; }
+.perf-list li { padding: 6px 9px; border-radius: 10px; background: var(--soft); border-left: 3px solid var(--ok); overflow-wrap: anywhere; }
+.perf-list li[data-level="warn"] { border-left-color: var(--warn); }
+.perf-list li[data-level="bad"] { border-left-color: var(--bad); }
+.perf-list li > div { display: flex; align-items: center; gap: 8px; }
+.perf-list li > div > b { white-space: nowrap; }
+.perf-list li > div > span { flex: 1; min-width: 0; }
+.perf-list small { opacity: 0.8; }
+.perf-body code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--brand); }
+#perf-win .perf-open { flex: 1; flex-direction: column; align-items: flex-start; gap: 0; padding: 0; background: none; box-shadow: none; text-align: left; font-weight: 400; }
+html.dark #perf-win .perf-open:hover { background: none; }
+.perf-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.perf-bar input { flex: 1; min-width: 0; padding: 5px 9px; border-radius: 9px; font-weight: 700; color: var(--text); background: var(--soft); border: 0; outline: none; }
+.perf-bar input:focus { box-shadow: 0 0 0 2px var(--brand); }
+.perf-verdict { padding: 9px 11px; border-radius: 11px; font-size: 12.5px; background: rgba(16, 185, 129, 0.16); }
+.perf-verdict[data-level="warn"] { background: rgba(245, 158, 11, 0.18); }
+.perf-verdict[data-level="bad"] { background: rgba(239, 68, 68, 0.18); }
+.perf-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+.perf-table th, .perf-table td { padding: 4px 3px; text-align: right; border-bottom: 1px solid var(--soft); font-variant-numeric: tabular-nums; }
+.perf-table td:first-child { text-align: left; }
+.perf-table [data-level="ok"] { color: var(--ok); font-weight: 700; }
+.perf-table [data-level="bad"] { color: var(--bad); font-weight: 700; }
+.perf-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 22px 10px 12px; border-top: 1px solid var(--soft); }
+.perf-foot small { flex: 1; text-align: right; font-size: 10px; opacity: 0.65; }
+#perf-win .perf-rec i { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+#perf-win .perf-rec[data-on="true"] { color: #fff; background: linear-gradient(#b91c1c, #dc2626); box-shadow: inset 0 3px 4px -1px #7f1d1d, inset 0 -1px 0 #fca5a5; }
+#perf-win .perf-rec[data-on="true"] i { border-radius: 2px; background: #fff; }
+.perf-size { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--line) 50% 58%, transparent 58% 70%, var(--line) 70% 78%, transparent 78%); border-bottom-right-radius: 16px; }
+#perf-win[data-compact="true"] { width: auto; height: auto; border-radius: 999px; }
+.perf-pill { display: flex; align-items: center; gap: 7px; padding: 6px 8px 6px 14px; cursor: grab; user-select: none; touch-action: none; }
+.perf-pill u { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.perf-pill u[data-health="ok"] { background: var(--ok); }
+.perf-pill u[data-health="warn"] { background: var(--warn); }
+.perf-pill u[data-health="bad"] { background: var(--bad); }
+.perf-pill b { font-size: 16px; min-width: 26px; text-align: right; }
+.perf-pill em { font-style: normal; min-width: 52px; font-variant-numeric: tabular-nums; }
+.perf-pill canvas { width: 110px; height: 26px; border-radius: 6px; background: var(--soft); }
+.perf-spot { position: fixed; inset: 0; z-index: 1140; pointer-events: none; }
+.perf-spot i { position: absolute; border: 2px solid #f59e0b; border-radius: 6px; background: rgba(245, 158, 11, 0.12); }
+/* Bolinha do botão: verde fluido, amarela com quedas, vermelha travando; pisca enquanto um teste grava */
+#header-perf-btn[data-health]:not([data-health=""])::after { content: ""; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #10b981; }
+#header-perf-btn[data-health="warn"][data-health]::after { background: #f59e0b; }
+#header-perf-btn[data-health="bad"][data-health]::after { background: #ef4444; }
+#header-perf-btn[data-recording="true"]::after { background: #ef4444 !important; animation: perf-rec 1s steps(2, jump-none) infinite; }
+@keyframes perf-rec { to { opacity: 0.15; } }

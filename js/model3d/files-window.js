@@ -1,5 +1,5 @@
 // Gerenciador de modelos: janela flutuante com pastas, no mesmo desenho do gerenciador do Markdown Studio
-// (reaproveita as classes .md-studio-files-* e .md-studio-ex-* do styles.css).
+// (reaproveita as classes .md-studio-files-* e .md-studio-ex-* de css/componentes/arquivos.css).
 (() => {
   const icon = (d) => `<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
   const FOLDER = "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z";
