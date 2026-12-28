@@ -168,7 +168,7 @@
 
     async warning(paperId) {
       const count = (await circuitsOf(projectRef(paperId))).length;
-      return count ? `Isso também exclui ${count} circuito(s) SPICE vinculado(s) a este documento.` : null;
+      return count ? `${count} ${count === 1 ? "circuito" : "circuitos"} SPICE` : null;
     }
   });
 })();

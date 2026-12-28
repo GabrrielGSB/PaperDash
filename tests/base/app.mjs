@@ -14,15 +14,30 @@ const nothing = () => new Proxy(function () {}, {
   apply: () => nothing(), set: (t, k, v) => { t[k] = v; return true; }
 });
 
+// Percorre [chave, registro], como o openCursor do IndexedDB
+function cursorOver(rows) {
+  const request = {};
+  let at = 0;
+  const step = () => setTimeout(() => {
+    const row = rows[at++];
+    request.result = row ? { primaryKey: row[0], value: row[1], continue: step } : null;
+    request.onsuccess?.();
+  });
+  step();
+  return request;
+}
+
 // O mínimo do IndexedDB para o banco próprio do LaTeX: { projects, snapshots }
 function fakeIndexedDB(projects) {
   const stores = new Map(projects ? [["projects", new Map(projects.map((p) => [p.id, structuredClone(p)]))], ["snapshots", new Map()]] : []);
   const later = (target, value, ...events) => (setTimeout(() => { target.result = value; for (const e of events) target[e]?.(); }), target);
-  const db = { createObjectStore: (name) => void stores.set(name, new Map()), close() {}, transaction: (name) => {
+  const db = { objectStoreNames: { contains: (name) => stores.has(name) }, createObjectStore: (name) => void stores.set(name, new Map()), close() {}, transaction: (name) => {
     const rows = stores.get(name), tx = {};
     tx.objectStore = () => ({
+      openCursor: () => cursorOver([...rows].map(([k, v]) => [k, structuredClone(v)])),
       getAll: () => { const r = later({}, structuredClone([...rows.values()])); setTimeout(() => tx.oncomplete?.()); return r; },
-      put: (v) => { rows.set(v.id, structuredClone(v)); setTimeout(() => tx.oncomplete?.()); return {}; }
+      put: (v) => { rows.set(v.id, structuredClone(v)); setTimeout(() => tx.oncomplete?.()); return {}; },
+      delete: (id) => { rows.delete(id); setTimeout(() => tx.oncomplete?.()); return {}; }
     });
     return tx;
   } };
@@ -58,6 +73,11 @@ export function openApp({ stores = {}, local = {}, latex, manifest } = {}) {
   DB._tx = async (name, _mode, fn) => fn({
     getAll: () => structuredClone([...data[name].values()]), getAllKeys: () => [...data[name].keys()], get: (id) => structuredClone(data[name].get(id)),
     put: (r) => void data[name].set(r[KEYS[name]], structuredClone(r)), delete: (id) => void data[name].delete(id), clear: () => data[name].clear()
+  });
+  const names = Object.keys(KEYS);
+  DB.open = async () => ({
+    objectStoreNames: { contains: (name) => names.includes(name), [Symbol.iterator]: () => names[Symbol.iterator]() },
+    transaction: (name) => ({ objectStore: () => ({ openCursor: () => cursorOver([...data[name]].map(([k, v]) => [k, structuredClone(v)])) }) })
   });
   for (const name of ["renderHeader", "renderNavigation", "renderActiveModule", "showToast", "closeModal", "loadStopwatchFromCurrentContext", "syncStopwatchToUserState"]) ctx[name] = () => {};
   const dump = () => ({

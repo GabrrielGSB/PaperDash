@@ -209,6 +209,52 @@ test("falta de espaço não interrompe a restauração", async () => {
   assert.equal(target.dump().stores.papers.length, 1);
 });
 
+/* ---- excluir um documento ---- */
+test("excluir apaga as lousas e os projetos LaTeX do documento, e só os dele", async () => {
+  const { ctx, dump, warnings } = await open("p1");
+  for (const name of ["projects", "snapshots"]) ctx.indexedDB.stores.set(name, new Map());
+  for (const project of writing().latex) ctx.indexedDB.stores.get("projects").set(project.id, project);
+  await ctx.deleteProjectContent("p1");
+  const after = dump();
+  assert.deepEqual(after.stores.boards.map((b) => b.board_id), ["global-board", "paper:p2"]);
+  assert.deepEqual(after.latex.map((p) => p.id).sort(), ["antigo", "t2"], "o projeto sem dono fica");
+  assert.deepEqual(after.stores.papers.length, 2, "o documento em si quem apaga é a tela");
+  assert.deepEqual(warnings, []);
+});
+
+test("o que estava aberto não volta depois de excluir", async () => {
+  const { ctx, DB, APP, dump } = await open("p1"), log = [];
+  // Como os módulos fazem: ao trocar de projeto, gravam o que está na memória
+  const studio = (id, save) => { let live = true; ctx[ctx.PAPERDASH_MODULE_MANIFEST.modules.find((m) => m.id === id).global] = { async leaveProject() { log.push(`${id} ${APP.scopeId}`); if (live) await save(); }, enterProject() { live = false; } }; };
+  studio("graficos", async () => DB.saveGraph({ graph_id: "g1", name: "Seno", paper_ref: "paper:p1" }));
+  studio("model3d", async () => DB.saveModel3d(model("m1", "paper:p1")));
+  ctx.vmBoard = board("paper:p1", "img_a");
+  vm.runInContext("var BoardEditor = { board: vmBoard, pending: true, async flushBoardSave() { if (this.pending) { this.pending = false; await DB.saveBoard(this.board); } } }", ctx);
+  await ctx.deleteProjectContent("p1");
+  await ctx.loadPaperById("p2");
+  const { stores } = dump();
+  for (const [name, list] of Object.entries({ boards: stores.boards.map((b) => b.board_id), graphs: stores.graphs.map((g) => g.paper_ref), models3d: stores.models3d.map((m) => m.paper_ref) })) assert.ok(!list.some((ref) => ref.startsWith("paper:p1")), `${name}: ${list}`);
+  assert.equal(log[0].split(" ")[1], "p1");
+  assert.equal(APP.scopeId, "p2");
+});
+
+test("excluir um documento que não está aberto não fecha o que está", async () => {
+  const { ctx, APP, dump } = await open("p1");
+  let left = 0;
+  ctx.GraficosStudio = { leaveProject() { left++; }, enterProject() { left++; } };
+  await ctx.deleteProjectContent("p2");
+  assert.deepEqual([left, APP.scopeId], [0, "p1"]);
+  assert.deepEqual(dump().stores.boards.map((b) => b.board_id), ["global-board", "paper:p1", "paper:p1#b2"]);
+});
+
+test("o aviso diz o que vai junto", async () => {
+  const app = await open("p1"), warn = async (id) => [...(await Promise.all((await app.ctx.ProjectContent.all()).map((p) => p.warning?.(id)))).filter(Boolean)];
+  assert.deepEqual(await warn("p1"), ["2 lousas", "1 circuito SPICE"]);
+  assert.deepEqual(await warn("nenhum"), []);
+  const latex = await openWriting("p1"), part = (await latex.ctx.ProjectContent.all()).find((p) => p.id === "latex");
+  assert.equal(await part.warning("p1"), "1 projeto LaTeX", "sem o artigo de exemplo que ninguém mexeu");
+});
+
 /* ---- coleções que valem para todos os projetos ---- */
 const SHAPES = "paperdash-lousa-formas", SUBFLOWS = "paperdash-lousa-subfluxos", SIMULATIONS = "paperdash-spice-simulacoes";
 const shape = (id, extra) => ({ id, name: id, elements: { baseW: 10 }, createdAt: at, ...extra }), subflow = (id) => ({ id, name: id, innerNodes: [{ id: "n" }], savedAt: at });

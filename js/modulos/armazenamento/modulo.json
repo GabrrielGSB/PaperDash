@@ -3,5 +3,6 @@
   "tipo": "nucleo",
   "global": "PaperStorage",
   "abas": [{ "id": "armazenamento", "label": "Armazenamento", "oculta": true }],
-  "scripts": ["storage-manager.js"]
+  "scripts": ["sobras.js", "storage-manager.js"],
+  "usa": { "lousa": "não apagar imagens que ainda estão no desfazer", "model3d": "não apagar imagens que ainda estão no desfazer" }
 }

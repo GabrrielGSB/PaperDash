@@ -11,7 +11,8 @@ const ProjectContent = {
        restore(payload, ctx): grava o que veio e devolve a frase da mensagem (ou uma lista delas, ou nada)
        reloads: true se o módulo guarda o projeto na memória e precisa reler depois de restaurar
        inProgress: true se ele guarda algo junto com o progresso do documento (user_state)
-       move({ from, to, oldId, newId }), clear({ ref, paperId }), warning(paperId): opcionais
+       move({ from, to, oldId, newId }), clear({ ref, paperId }): opcionais
+       warning(paperId): opcional; o que a exclusão vai apagar ("2 lousas"), para o aviso
      }  ctx: { paper, paperId, isCurrent, boardId, kanbanId, targetId, library }
      library: levar também o que vale para todos os projetos (formas próprias, simulações salvas…) */
   register(id, part) { this.parts.set(id, { id, ...part }); },
@@ -46,8 +47,14 @@ async function moveProjectContent(oldId, newId) {
 }
 
 async function deleteProjectContent(paperId) {
-  const ctx = { ref: projectRef(paperId), paperId };
-  for (const part of await ProjectContent.all()) {
+  const ctx = { ref: projectRef(paperId), paperId }, parts = await ProjectContent.all();
+  // O documento aberto é fechado antes: na troca para o próximo, o que está em memória seria gravado de novo
+  if (APP.scopeId === paperId) {
+    await leaveProjectModules();
+    APP.scopeId = null;
+    enterProjectModules();
+  }
+  for (const part of parts) {
     try { await part.clear?.(ctx); } catch (e) { console.warn("Aviso ao excluir o conteúdo do projeto:", e); }
   }
   for (const base of projectKeyBases()) localStorage.removeItem(`${base}:${paperId}`);

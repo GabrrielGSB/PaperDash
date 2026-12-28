@@ -53,15 +53,14 @@ async function switchProjectScope(paperId) {
   enterProjectModules();
 }
 
-async function createBlankProject({ quiet = false } = {}) {
-  const paperId = `projeto-${Date.now().toString(36)}`;
-  const blankPaper = {
+function newBlankPaper(paperId, title = "Novo Projeto") {
+  return {
     schema_version: "1.0",
     type: "init",
     _isBlankProject: true,
     paper_id: paperId,
     meta: {
-      title: "Novo Projeto",
+      title,
       authors: [],
       year: new Date().getFullYear(),
       venue: "Projeto em branco",
@@ -89,7 +88,11 @@ async function createBlankProject({ quiet = false } = {}) {
     flashcards: [],
     qa_log: []
   };
+}
 
+async function createBlankProject({ quiet = false } = {}) {
+  const paperId = `projeto-${Date.now().toString(36)}`;
+  const blankPaper = newBlankPaper(paperId);
   const userState = defaultUserState(paperId);
   if (DB.available) {
     try {
@@ -131,11 +134,11 @@ function setEmptyWorkspace() {
 
 function confirmDeletePaper(paperId, title) {
   const confirmText = document.getElementById("confirm-modal-text");
-  const baseText = `Tem certeza que deseja excluir "${title}" e todas as suas anotações, modelos 3D e gráficos deste dispositivo?`;
-  confirmText.textContent = baseText;
+  const baseText = `Tem certeza que deseja excluir "${title}" deste dispositivo? Vai junto tudo o que é dele: anotações, lousas, quadro, modelos 3D, gráficos, circuitos, documentos do Markdown e projetos LaTeX.`, end = " Não dá para desfazer.";
+  confirmText.textContent = baseText + end;
   ProjectContent.all().then(async (parts) => {
     const warnings = (await Promise.all(parts.map(part => part.warning?.(paperId)))).filter(Boolean);
-    if (warnings.length && confirmText.textContent === baseText) confirmText.textContent = [baseText, ...warnings].join(" ");
+    if (warnings.length && confirmText.textContent === baseText + end) confirmText.textContent = `${baseText} Isso inclui ${new Intl.ListFormat("pt-BR").format(warnings)}.${end}`;
   }).catch(console.warn);
   const btn = document.getElementById("confirm-modal-btn");
   btn.onclick = async () => {

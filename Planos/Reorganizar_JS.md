@@ -293,7 +293,8 @@ Outros pontos:
 - [x] **Markdown e LaTeX no backup.** O código do C/C++ já ia, junto com o progresso do documento; faltava só o escrito sem documento. Os exemplos que ninguém mexeu ficam de fora.
 - [x] **Importar um documento sobre um projeto em branco** não perde mais o código C/C++ nem os projetos LaTeX escritos nele.
 - [x] **Restaurar o backup do documento aberto** relê também o C/C++, que antes regravava o código antigo por cima.
-- [ ] Ao excluir um documento, a lousa principal e os projetos LaTeX dele continuam guardados no navegador. Decidir se devem ser apagados.
+- [x] Ao excluir um documento, a lousa principal e os projetos LaTeX dele também são apagados, e o aviso diz quantos são. O documento aberto é fechado antes: na troca para o próximo, o que estava na memória era gravado de novo.
+- [x] O que sobrou de documentos excluídos antes disso e as imagens que nada mais usa aparecem no Armazenamento, em "Sobras de documentos excluídos" (`armazenamento/sobras.js`). Dá para exportar como backup ou apagar, sempre com confirmação.
 
 ### Etapa 2B: ids e chaves com o nome atual
 

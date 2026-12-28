@@ -339,10 +339,14 @@
 
   async function exportJSON(module, table, item) {
     const registros = await plain(await readRecords(table, item?.key));
-    const blob = new Blob([JSON.stringify({ modulo: nameOf(module), banco: table.db, tabela: table.store, registros }, null, 2)], { type: "application/json" });
+    saveJSON({ modulo: nameOf(module), banco: table.db, tabela: table.store, registros }, item?.name || table.store);
+  }
+
+  function saveJSON(data, name) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `${(item?.name || table.store).replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 60)}.json`;
+    link.download = `${name.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 60)}.json`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -379,7 +383,8 @@
 
   let last = null, running = null, timer = null, round = 0;
   let persisted = "checking", query = "";
-  const sections = { overview: true, memory: true, modules: true, data: true };
+  let leftovers = null; // o que sobrou de documentos excluídos (sobras.js); null enquanto procura
+  const sections = { overview: true, memory: true, modules: true, leftovers: true, data: true };
   const detailed = new Set(), foldedGroups = new Set(), openTables = new Set();
 
   const button = (act, id, label, cls = "", more = "") => `<button type="button" class="storage-btn ${cls}" data-act="${act}" data-id="${id}" ${more}>${label}</button>`;
@@ -527,6 +532,53 @@
     return refresh();
   }
 
+  /* ---------- sobras ---------- */
+  const weightOfAll = (list) => list.reduce((sum, item) => sum + item.bytes, 0);
+  const imagesText = (list) => `${list.length} ${list.length === 1 ? "imagem" : "imagens"}`;
+
+  function leftoversHTML() {
+    if (!leftovers) return '<p class="storage-note">Procurando…</p>';
+    const { documents, images } = leftovers;
+    if (!documents.length && !images.length) return '<p class="storage-note">Nada sobrou de documentos excluídos.</p>';
+    const rows = documents.map((doc) => {
+      const names = doc.names.slice(0, 4).join(", ") + (doc.names.length > 4 ? "…" : "");
+      return `<div class="storage-row"><div class="storage-main"><p class="storage-name">${esc(doc.id)}</p>
+        <p class="storage-weights">${esc(doc.parts.join(", ") || "Preferências")} · <b>${size(doc.bytes)}</b>${doc.updated ? ` · mudou em ${new Date(doc.updated).toLocaleDateString("pt-BR")}` : ""}</p>
+        ${names ? `<p class="storage-weights">${esc(names)}</p>` : ""}</div>
+        <div class="storage-actions">${button("leftover-export", esc(doc.id), "Exportar")}${button("leftover-erase", esc(doc.id), "Apagar", "danger")}</div></div>`;
+    });
+    if (images.length) rows.push(`<div class="storage-row"><div class="storage-main"><p class="storage-name">Imagens sem uso</p>
+      <p class="storage-weights">${imagesText(images)} fora de qualquer lousa, seção ou modelo · <b>${size(weightOfAll(images))}</b></p>
+      <div class="storage-thumbs" data-thumbs></div></div>
+      <div class="storage-actions">${button("leftover-images", "", "Apagar", "danger")}</div></div>`);
+    return `<p class="storage-note">Exportar gera um backup: importe-o para recuperar o conteúdo em um documento novo.</p>${rows.join("")}`;
+  }
+
+  // As imagens ficam no banco: carrega só as primeiras, para a pessoa ver o que vai apagar
+  async function paintThumbs() {
+    const box = document.querySelector("[data-thumbs]"), images = leftovers?.images.filter((i) => i.mime.startsWith("image/")) || [];
+    for (const { id } of box ? images.slice(0, 12) : []) {
+      const url = (await DB.getBoardAsset(id).catch(() => null))?.data_url;
+      if (/^data:image\//.test(url || "")) box.append(Object.assign(new Image(), { src: url, alt: "" }));
+    }
+  }
+
+  function paintLeftovers() {
+    const box = document.getElementById("storage-leftovers");
+    if (!box) return;
+    box.innerHTML = leftoversHTML();
+    const bytes = leftovers ? weightOfAll([...leftovers.documents, ...leftovers.images]) : 0;
+    document.getElementById("storage-leftovers-size").textContent = bytes ? size(bytes) : "";
+    paintThumbs();
+  }
+
+  async function findLeftovers() {
+    const mine = round, found = await StorageLeftovers.find().catch((e) => { console.warn("Aviso ao procurar sobras:", e); return { documents: [], images: [] }; });
+    if (mine !== round) return;
+    leftovers = found;
+    paintLeftovers();
+  }
+
   function paint() {
     const list = document.getElementById("storage-list");
     if (!list || !last) return;
@@ -554,6 +606,7 @@
     persisted = state;
     icon?.classList.remove("spinning");
     paint();
+    findLeftovers();
   }
 
   // Um download por vez, pedido pela página ou ao abrir a aba do módulo
@@ -645,6 +698,23 @@
       if (!(await ask({ title: "Excluir este registro?", ok: "Excluir", danger: true, text: `${record.name} (${size(record.bytes)}), em ${table.db} / ${table.store}. Não tem volta.${reload}` }))) return;
       return eraseFromList({ db: table.db, store: table.store, key: record.key }, module);
     }
+    if (action === "leftover-export") {
+      return saveJSON(await StorageLeftovers.backupOf(id), `paperdash-recuperado-${id}`);
+    }
+    if (action === "leftover-erase") {
+      const doc = leftovers.documents.find((d) => d.id === id);
+      if (!(await ask({ title: "Apagar esta sobra?", ok: "Apagar", danger: true, text: `De "${id}", um documento já excluído: ${doc.parts.join(", ") || "preferências"} (${size(doc.bytes)}). Não tem volta. As imagens que só ele usava aparecem depois em Imagens sem uso.` }))) return;
+      const erased = await StorageLeftovers.eraseDocument(id);
+      showToast(erased ? "Sobra apagada." : "Nada foi apagado: este documento voltou para a Biblioteca.", erased ? "success" : "info");
+      return refresh();
+    }
+    if (action === "leftover-images") {
+      const { images } = leftovers;
+      if (!(await ask({ title: "Apagar as imagens sem uso?", ok: "Apagar", danger: true, text: `${imagesText(images)} (${size(weightOfAll(images))}). Não tem volta. Uma imagem que esteja só em um texto copiado ou em outra aba deixa de aparecer.` }))) return;
+      const count = await StorageLeftovers.eraseImages(images.map((i) => i.id));
+      showToast(`${count} ${count === 1 ? "imagem apagada" : "imagens apagadas"}.`, "success");
+      return refresh();
+    }
     if (action === "clear-table") {
       const { module, table } = findTable(id);
       const reload = inMemory(module) ? " A página recarrega para apagar." : "";
@@ -700,6 +770,7 @@
       ${section("overview", "Visão geral", '<div id="storage-overview"><p class="storage-note">Medindo…</p></div>', '<small id="storage-count"></small>')}
       ${section("memory", "Memória agora", `<div class="storage-memory"><div id="storage-heap"></div><div><h4>Carregados nesta sessão</h4><div class="storage-sessions">${sessionIcons()}</div></div></div>`)}
       ${section("modules", "Módulos", '<div id="storage-list"></div>', "<small>Excluir libera o código; seus dados ficam guardados.</small>")}
+      ${section("leftovers", "Sobras de documentos excluídos", '<div id="storage-leftovers"></div>', '<small id="storage-leftovers-size"></small>')}
       ${section("data", "Dados guardados", `<div class="storage-search"><input type="search" id="storage-query" autocomplete="off" placeholder="Buscar registro, tabela ou módulo" aria-label="Buscar registro, tabela ou módulo" value="${esc(query)}"><span id="storage-summary"></span></div><div id="storage-data"></div>`, "<small>IndexedDB e localStorage, por módulo</small>")}
     </div>`;
     const page = main.querySelector(".storage-page");
@@ -712,6 +783,8 @@
       if (last) document.getElementById("storage-data").innerHTML = dataList();
     });
     paint();
+    leftovers = null;
+    paintLeftovers();
     memory();
     clearInterval(timer);
     timer = setInterval(memory, 2000);
@@ -757,5 +830,5 @@
   window.addEventListener("online", connectionChanged);
   window.addEventListener("offline", connectionChanged);
 
-  window.PaperStorage = { renderWorkspace, renderMissing, measureAll, downloadModule, removeModule, clearModuleData, runPendingClear, isInstalled: (id) => !ModuleState.removed.has(id) };
+  window.PaperStorage = { openDb, weigh, renderWorkspace, renderMissing, measureAll, downloadModule, removeModule, clearModuleData, runPendingClear, isInstalled: (id) => !ModuleState.removed.has(id) };
 })();

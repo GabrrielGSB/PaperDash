@@ -139,6 +139,8 @@ function restoreBoardLibrary(payload) {
   ];
 }
 
+const isBoardUsed = record => ["nodes", "arrows", "strokes", "cadShapes"].some(list => record?.[list]?.length);
+
 ProjectContent.register("lousa", {
   keys: ["board", "board_files", ...Object.keys(BOARD_LIBRARY)],
 
@@ -153,7 +155,7 @@ ProjectContent.register("lousa", {
         console.warn("Aviso ao ler lousa para backup:", err);
       }
     }
-    const hasContent = ["nodes", "arrows", "strokes", "cadShapes"].some(list => record?.[list]?.length);
+    const hasContent = isBoardUsed(record);
     if (hasContent) payload.board = JSON.parse(JSON.stringify(record));
     // Mais de uma lousa, ou lousa com nome ou pasta: vão todas ("board" continua, para versões antigas do app)
     const files = await BoardIndex.pack(boardId);
@@ -237,12 +239,23 @@ ProjectContent.register("lousa", {
 
   async move({ from, to }) {
     const old = APP.boardMemory[from] || await DB.getBoard(from);
-    if (old && ["nodes", "arrows", "strokes", "cadShapes"].some(list => old[list]?.length)) {
+    if (isBoardUsed(old)) {
       APP.boardMemory[to] = { ...old, board_id: to };
       await DB.saveBoard(APP.boardMemory[to]);
     }
     await BoardIndex.move(from, to);
   },
 
-  clear({ ref }) { return BoardIndex.clear(ref); }
+  async clear({ ref }) {
+    if (typeof BoardEditor !== "undefined") await BoardEditor.flushBoardSave(); // uma gravação atrasada traria a lousa de volta
+    delete APP.boardMemory[ref];
+    if (DB.available) await DB.deleteBoard(ref);
+    await BoardIndex.clear(ref);
+  },
+
+  async warning(paperId) {
+    const boards = await Promise.all(BoardIndex.read(projectRef(paperId)).files.map(f => BoardIndex.record(f.id)));
+    const count = boards.filter(isBoardUsed).length;
+    return count ? `${count} ${count === 1 ? "lousa" : "lousas"}` : null;
+  }
 });

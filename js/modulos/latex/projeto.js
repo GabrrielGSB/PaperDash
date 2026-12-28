@@ -63,6 +63,15 @@
 
     async move({ from, to }) {
       for (const project of await all()) if (project.paper_ref === from) await save({ ...project, paper_ref: to });
+    },
+
+    async clear({ ref }) {
+      for (const project of await all()) if (project.paper_ref === ref) await run("readwrite", store => store.delete(project.id));
+    },
+
+    async warning(paperId) {
+      const count = (await all()).filter(project => project.paper_ref === projectRef(paperId) && !untouched(project)).length;
+      return count ? `${count} ${count === 1 ? "projeto" : "projetos"} LaTeX` : null;
     }
   });
 })();
