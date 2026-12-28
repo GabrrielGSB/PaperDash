@@ -118,7 +118,7 @@ window.Model3DStudio = {
     this.pending.clear();
     for (const [, job] of jobs) {
       if (obsolete(job)) job.reject(Object.assign(new Error("cálculo cancelado"), { cancelled: true }));
-      else this.compute(job.op, job.payload).then(job.resolve, job.reject);
+      else this.compute(job.op, job.payload, job.aside).then(job.resolve, job.reject);
     }
     this.busy();
   },
@@ -126,19 +126,20 @@ window.Model3DStudio = {
   computing: new Map(), // formas sendo calculadas: a tela e a miniatura esperam o mesmo cálculo
 
   // A forma de uma peça sai do que já foi guardado no navegador; o resto vai para o motor
-  async call(op, payload) {
-    if (op !== "mesh" || !window.MeshCache) return this.compute(op, payload);
+  // aside: forma de passagem, como um quadro de animação. Vai para os motores extras e não é guardada: tomaria o lugar das peças
+  async call(op, payload, aside) {
+    if (op !== "mesh" || !window.MeshCache) return this.compute(op, payload, aside);
     const key = await MeshCache.key(payload).catch(() => null);
-    if (!key) return this.compute(op, payload);
+    if (!key) return this.compute(op, payload, aside);
     let job = this.computing.get(key);
     if (!job) {
       job = (async () => {
         const saved = await MeshCache.get(key).catch(() => null);
         if (saved) return saved;
         const since = performance.now();
-        const data = await this.compute(op, payload);
+        const data = await this.compute(op, payload, aside);
         // Forma rápida de calcular não vale o espaço
-        if (performance.now() - since > 300) MeshCache.put(key, data).catch(() => {});
+        if (!aside && performance.now() - since > 300) MeshCache.put(key, data).catch(() => {});
         return data;
       })().finally(() => this.computing.delete(key));
       this.computing.set(key, job);
@@ -172,24 +173,25 @@ window.Model3DStudio = {
     return worker;
   },
 
-  workerFor(op, payload) {
-    const heavy = op === "mesh" && payload.feature?.type === "thread" && !payload.feature.params.preview;
+  helperLimit() { return Math.max(1, (navigator.hardwareConcurrency || 4) - 2); },
+  workerFor(op, payload, aside) {
+    const heavy = aside || op === "mesh" && payload.feature?.type === "thread" && !payload.feature.params.preview;
     if (!heavy) return (this.worker ||= this.startWorker());
     const load = (w) => [...this.pending.values()].filter((job) => job.worker === w).length;
     const idle = this.helpers.find((w) => !load(w));
     if (idle) return idle;
-    if (this.helpers.length < Math.max(1, (navigator.hardwareConcurrency || 4) - 2)) {
+    if (this.helpers.length < this.helperLimit()) {
       this.helpers.push(this.startWorker());
       return this.helpers.at(-1);
     }
     return this.helpers.reduce((best, w) => (load(w) < load(best) ? w : best));
   },
 
-  compute(op, payload) {
-    const worker = this.workerFor(op, payload);
+  compute(op, payload, aside) {
+    const worker = this.workerFor(op, payload, aside);
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, op, payload, worker });
+      this.pending.set(id, { resolve, reject, op, payload, worker, aside });
       this.busy();
       worker.postMessage({ id, op, payload });
     });

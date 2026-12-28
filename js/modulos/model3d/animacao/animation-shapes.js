@@ -87,7 +87,7 @@ Object.assign(window.Model3DStudio, {
       for (const f of features) {
         const flat = f.type === "sketch", form = flat ? null : JSON.stringify([f.type, f.params, !!f.mirror, f.children]), was = old.get(f.id);
         if (form && !store.forms.has(form)) {
-          const data = await this.call("mesh", { feature: f, meshes: this.meshesFor([f]) }).catch((e) => { if (e.cancelled) throw e; return null; });
+          const data = await this.call("mesh", { feature: f, meshes: this.meshesFor([f]), again: true }, true).catch((e) => { if (e.cancelled) throw e; return null; });
           if (data) { const bytes = weigh(data); if (!store.forms.has(form)) store.bytes += bytes; store.forms.set(form, { data, bytes }); } else failed.push(f.name);
         }
         if (form && !store.forms.has(form)) continue;
@@ -123,8 +123,13 @@ Object.assign(window.Model3DStudio, {
     const values = this.paramValues(animation, t);
     if (!values) return;
     this.trimShapes();
-    await this.makeShapes(values);
+    const now = this.makeShapes(values);
+    // Enquanto esta sai, os outros motores adiantam os quadros seguintes
+    for (let k = 1; this.recordFps && k < this.shapeLanes(); k++) { const next = t + k / this.recordFps; if (next <= animation.seconds) this.makeShapes(this.paramValues(animation, next)).catch(() => {}); }
+    await now;
   },
+  // Quantas formas calcular ao mesmo tempo: uma por motor extra, sem tomar o computador todo
+  shapeLanes() { return Math.min(3, this.helperLimit?.() || 1); },
   // O modelo com as peças do conjunto no lugar das originais
   shapedModel(set) {
     if (!set) return this.model;
@@ -168,31 +173,42 @@ Object.assign(window.Model3DStudio, {
   },
   // Calcula o que falta, do cursor em diante e depois o começo. Uma vez só de cada; para ao fechar o modo ou encher a memória
   async fillShapes() {
-    if (this.fillingShapes) return;
+    if (this.fillingShapes) { this.fillAgain = true; return; }
     this.fillingShapes = true;
-    let drawn = 0, failed = "";
+    this.fillAgain = false;
+    let drawn = 0, failed = "", broken = null;
+    const flying = new Set(), lanes = this.shapeLanes();
+    const landed = (set) => {
+      if (set.failed.length && !failed) { failed = set.failed[0]; showToast(`"${failed}" não pôde ser refeita em alguns instantes: fica com a última forma que deu certo.`, "warning"); }
+      const animation = this.anim && this.currentAnimation();
+      if (!animation) return;
+      if (this.anim.pose?.waiting && !this.timelineRun?.playing && this.shapesFor(this.paramValues(animation, this.anim.t) || {})) this.poseAnimation();
+      if (performance.now() - drawn > 120) { drawn = performance.now(); this.drawReady?.(); this.moveAnimationCursor?.(); }
+    };
     try {
       while (this.anim && !this.recordFps) {
+        if (broken) throw broken;
         const animation = this.currentAnimation(), store = this.shapeStore();
         if (!animation || !paramTracks(animation).length) break;
         const { count, at } = this.frameKeys(animation), here = Math.min(count - 1, Math.round(this.anim.t * animation.fps));
         let next = null;
-        for (let k = 0; k < count && !next; k++) { const frame = at((here + k) % count); if (!store.sets.has(frame.key)) next = { ...frame, k }; if (k % 400 === 399) await new Promise((r) => setTimeout(r, 0)); }
-        if (!next) break;
+        for (let k = 0; k < count && !next; k++) { const frame = at((here + k) % count); if (!store.sets.has(frame.key) && !store.making.has(frame.key)) next = { ...frame, k }; if (k % 400 === 399) await new Promise((r) => setTimeout(r, 0)); }
+        if (!next) { if (!store.making.size) break; await Promise.race([...store.making.values()].map((job) => job.catch(() => {}))); continue; }
         if (store.bytes > this.SHAPES_LIMIT) {
           // Cheia: só o quadro do cursor ainda é calculado, no lugar dos mais antigos
           if (!store.full) { store.full = true; showToast("A memória das formas encheu: as que faltam são calculadas quando o cursor chega nelas. Gravar em vídeo continua exato.", "info"); }
           if (next.k) break;
           this.trimShapes();
         }
-        const set = await this.makeShapes(next.values);
-        if (set.failed.length && !failed) { failed = set.failed[0]; showToast(`"${failed}" não pôde ser refeita em alguns instantes: fica com a última forma que deu certo.`, "warning"); }
-        if (!this.anim) break;
-        if (next.k === 0 && !this.timelineRun?.playing) this.poseAnimation();
-        if (performance.now() - drawn > 120) { drawn = performance.now(); this.drawReady?.(); this.moveAnimationCursor?.(); }
+        const job = this.makeShapes(next.values).then(landed, (e) => { broken = e; }).finally(() => flying.delete(job));
+        flying.add(job);
+        if (flying.size >= lanes) await Promise.race(flying);
       }
+      if (flying.size) await Promise.all(flying);
+      if (broken) throw broken;
     } catch (e) { if (!e.cancelled) { console.error(e); showToast("Não foi possível calcular as formas da animação.", "error"); } }
     this.fillingShapes = false;
+    if (this.fillAgain && this.anim) return this.fillShapes(); // pedida enquanto esta terminava
     this.drawReady?.();
     this.moveAnimationCursor?.();
   },

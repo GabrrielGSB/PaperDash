@@ -377,6 +377,12 @@ test("parâmetro com quadros-chave: escrever um número grava; trocar fórmula p
   S.anim.record = false; S.writeParam("largura", "28"); await settle(); await new Promise((r) => setTimeout(r, 5)); assert.equal(S.animations()[0].tracks.length, 0); assert.deepEqual(shape(), { w: 28, h: 56 }, "sem gravar, só na tela"); S.seekAnimation(0); await settle(); assert.equal(S.anim.pose.features[0].params.w, 20);
 });
 
+test("com motores extras: calcula várias ao mesmo tempo, nenhuma repetida, sem guardar no cache, e adianta as da gravação", async () => {
+  const { made } = params(); let now = 0, most = 0, kept = 0; const quick = S.call; S.helperLimit = () => 3; S.call = async (op, payload, aside) => { if (!aside) kept++; most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 2)); const out = await quick(op, payload); now--; return out; };
+  S.writeParam("largura", "=20 + 5*t"); S.editAnimation((a) => { a.seconds = 4; a.fps = 10; }); await settle(); assert.deepEqual(S.readySpans(S.currentAnimation()), [[0, 4]]); assert.equal(new Set(made.map(String)).size, made.length); assert.equal(most, 3); assert.equal(kept, 0); assert.equal(S.anim.pose.waiting, false);
+  S.shapes.sets.clear(); S.shapes.forms.clear(); S.recordFps = 10; await S.readyShapes(S.currentAnimation(), 1); assert.equal(S.shapes.sets.size + S.shapes.making.size, 3); await settle(); S.recordFps = null; delete S.helperLimit;
+});
+
 test("sem a forma pronta, fica a última e avisa; gravar espera a certa", async () => {
   params(); let open; const gate = new Promise((r) => { open = r; }), quick = S.call; S.writeParam("largura", "=20 + 5*t"); S.editAnimation((a) => { a.seconds = 4; a.fps = 5; }); await settle(); S.shapes.sets.clear(); S.shapes.forms.clear(); S.call = async (...x) => { await gate; return quick(...x); };
   S.seekAnimation(3); assert.equal(S.anim.pose.waiting, true); let ready = false; const wait = S.readyShapes(S.currentAnimation(), 3).then(() => { ready = true; }); await new Promise((r) => setTimeout(r, 5)); assert.equal(ready, false); open(); await wait; await settle(); assert.deepEqual(shape(), { w: 35, h: 70 }); assert.equal(S.anim.pose.waiting, false);

@@ -5,6 +5,7 @@ import { buildForm } from "./kernel-form.js";
 import { stretch, volumeOf } from "./kernel-scale.js";
 import { continuity, createSurfaces } from "./kernel-surface.js";
 import { createMeshes, isStep } from "./kernel-mesh.js";
+import { area2, triangulate2 } from "./mesh-core.js";
 import { standard } from "./kernel-standard.js";
 import { draftFaces, findFaces, fullRound, offsetFaces, piecesOf, pushPull, cutters, removeFaces, replaceFace, splitFaces } from "./kernel-modify.js";
 import initOpenCascade from "../../../../vendor/replicad/replicad_single.js";
@@ -74,11 +75,24 @@ function profileSolid(loops, make) {
   const polygons = loops.map(sample);
   const depth = polygons.map((p, i) => polygons.filter((q, j) => i !== j && inside(p[0], q)).length);
   let solid = null;
-  for (const i of loops.map((_, n) => n).sort((a, b) => depth[a] - depth[b])) {
-    const piece = make(drawing(loops[i]).sketchOnPlane("XY"), loops[i], depth[i] % 2 === 1);
-    solid = !solid ? piece : depth[i] % 2 ? solid.cut(piece) : solid.fuse(piece);
+  for (const level of [...new Set(depth)].sort((a, b) => a - b)) {
+    const pieces = loops.flatMap((loop, i) => (depth[i] === level ? [make(drawing(loop).sketchOnPlane("XY"), loop, level % 2 === 1)] : []));
+    for (const piece of apart(pieces)) solid = !solid ? piece : level % 2 ? solid.cut(piece) : solid.fuse(piece);
   }
   return solid;
+}
+// Junta os pedaços que não se tocam, para cortar ou somar todos numa conta só: uma por furo relê a peça inteira a cada vez, e uma
+// chapa com 40 furos levava mais de um segundo
+function apart(pieces, least = 3) {
+  if (pieces.length < least) return pieces;
+  const groups = [];
+  for (const piece of pieces) {
+    const [low, high] = piece.boundingBox.bounds, free = (g) => g.every(({ low: a, high: b }) => [0, 1, 2].some((k) => low[k] > b[k] + 1e-4 || high[k] < a[k] - 1e-4));
+    let group = groups.find(free);
+    if (!group) groups.push((group = []));
+    group.push({ piece, low, high });
+  }
+  return groups.map((g) => (g.length === 1 ? g[0].piece : rc.makeCompound(g.map((x) => x.piece))));
 }
 
 // Trecho que o sólido ocupa na normal do plano, contado a partir do desenho (o mesmo de extrude.js)
@@ -121,12 +135,41 @@ function trimmed(solid, { point, normal }, sign, reach) {
   return solid.cut(beyond.translate([0, 0, at]));
 }
 
+// Uma chapa com furos redondos ou de lados retos que não encostam em nada. Devolve { outer: qual é o contorno, area }, ou null
+const flat = (loop) => loop.type === "rect" || (loop.type === "path" && !loop.open && loop.segments.length > 2 && loop.segments.every((s) => !s.via && !s.pts));
+function plateOf(loops) {
+  if (loops.length < 3 || !loops.every((l) => l.type === "circle" || flat(l))) return null;
+  const GAP = 1e-3, around = loops.map((l) => {
+    if (l.type === "circle") return { c: [l.cx, l.cy], r: l.r, area: Math.PI * l.r ** 2 };
+    const p = sample(l), c = [0, 1].map((k) => (Math.min(...p.map((q) => q[k])) + Math.max(...p.map((q) => q[k]))) / 2);
+    return { c, p, r: Math.max(...p.map((q) => Math.hypot(q[0] - c[0], q[1] - c[1]))), area: Math.abs(p.reduce((sum, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return sum + x * v - u * y; }, 0)) / 2 };
+  });
+  const outer = around.reduce((best, a, i) => (a.area > around[best].area ? i : best), 0), wall = around[outer], holes = around.filter((_, i) => i !== outer);
+  const toEdge = (c) => (wall.p ? (inside(c, wall.p) ? Math.min(...wall.p.map(([ax, ay], i) => { const [bx, by] = wall.p[(i + 1) % wall.p.length], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((c[0] - ax) * dx + (c[1] - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(c[0] - ax - t * dx, c[1] - ay - t * dy); })) : -1) : wall.r - Math.hypot(c[0] - wall.c[0], c[1] - wall.c[1]));
+  if (!holes.every((h, i) => toEdge(h.c) > h.r + GAP && holes.every((g, j) => j <= i || Math.hypot(h.c[0] - g.c[0], h.c[1] - g.c[1]) > h.r + g.r + GAP))) return null;
+  return { outer, area: wall.area - holes.reduce((sum, h) => sum + h.area, 0) };
+}
+// O contorno de um círculo numa curva só: em duas, a parede do furo sairia dividida
+const roundWire = (l, from) => rc.drawSingleCircle(l.r).translate(l.cx, l.cy).sketchOnPlane("XY", from).wire;
+// A face da chapa já nasce furada e só é levantada, sem cortes. Devolve null se o desenho não é esse caso (aí vale profileSolid)
+function pierced(loops, from, length) {
+  const plate = plateOf(loops);
+  if (!plate) return null;
+  const { outer } = plate, wire = (l) => (l.type === "circle" ? roundWire(l, from) : drawing(l).sketchOnPlane("XY", from).wire);
+  try {
+    const solid = rc.basicFaceExtrusion(rc.addHolesInFace(rc.makeFace(wire(loops[outer])), loops.filter((_, i) => i !== outer).map(wire)), new rc.Vector([0, 0, length]));
+    const right = plate.area * Math.abs(length);
+    if (Math.abs(rc.measureVolume(solid) - right) < right * 1e-6) return solid;
+  } catch (_) { /* fica com os cortes */ }
+  return null;
+}
+
 function extruded(params) {
   const { loops, h, dir, taper, to } = params;
   const [lo, hi] = extrudeSpan(params);
   const middle = (lo + hi) / 2;
   const prism = (from, length) => profileSolid(loops, (sketch) => sketch.extrude(length).translate([0, 0, from]));
-  if (!taper && !to) return prism(lo - middle, hi - lo);
+  if (!taper && !to) return pierced(loops, lo - middle, hi - lo) || prism(lo - middle, hi - lo);
   if (to) {
     const sign = dir < 0 ? -1 : 1;
     const points = loops.flatMap(sample);
@@ -706,6 +749,13 @@ function cutHoles({ holes = [], ...first }, shape) {
   const cut = first.external ? cutBolt : cutThread;
   // Um furo marcado de outro tamanho não herda o passo fino do principal
   const all = [first, ...holes.map((hole) => ({ ...first, ...(hole.m !== first.m && { pitch: 0 }), ...hole }))];
+  // Várias roscas: encaixadas de uma vez, se couber; senão, uma a uma
+  if (all.length > 1 && !first.external && !first.plain && !first.preview) {
+    const parts = [];
+    for (const hole of all) { const part = cutThread(hole, shape, bounds, true, true); if (!part) break; parts.push(part); }
+    const made = parts.length === all.length && fitThreads(shape, parts);
+    if (made) return parts.reduce((part, { finish }) => finish(part), made);
+  }
   return all.reduce((part, hole) => cut(hole, part, bounds, holes.length > 0), shape);
 }
 
@@ -735,6 +785,54 @@ function groove(corners, pitch, depth) {
   return rc.makeSolid(faces);
 }
 
+/* Rosca guardada. Cortar as hélices leva segundos, e o resultado só depende do tamanho e do passo: ele é feito uma vez, num pedaço de
+   barra comprido, e depois só aparado na altura e encaixado na peça, no lugar de um miolo liso do mesmo tamanho.
+   kind: "in" (furo) ou "out" (pino); column: raio do miolo; reach: até onde a peça é aberta em volta dele; make(long): o pedaço de
+   barra com a rosca de `long` mm, da altura 0 para baixo, mais TAIL passos lisos no fim.
+   Devolve { zone: o que abrir na peça, piece: o miolo com a rosca, change: quanto o volume muda }, ou null quando o encaixe não serve
+   (o miolo não é uma coluna cheia) ou não vale: na primeira vez que um tamanho aparece */
+let again = false; // o pedido é um quadro de animação: outros iguais vêm logo atrás
+const threads = new Map(), seenThreads = new Set(), TAIL = 0.9;
+function threadPiece(shape, { kind, m, pitch, depth, column, reach, place, make, often }) {
+  const key = `${kind}|${m}|${pitch}`, low = depth + TAIL * pitch, bar = (radius, from, to) => rc.makeCylinder(radius, to - from, [0, 0, from]);
+  if (!often && !again && !seenThreads.has(key)) { seenThreads.add(key); return null; }
+  try {
+    const zone = () => place(bar(reach, -low, 1)), core = shape.clone().intersect(zone()), filled = rc.measureVolume(core), tall = filled / (Math.PI * column ** 2);
+    if (!(tall > pitch) || tall > low + 1e-4) return null;
+    const through = tall < low - 1e-4, bottom = through ? tall : low;
+    // Só serve uma coluna cheia, da face para dentro: o que sobra dela fora desse cilindro tem de ser nada
+    if (rc.measureVolume(core.intersect(place(bar(column, -bottom, 0)))) < filled * (1 - 1e-6)) return null;
+    let kept = threads.get(key);
+    if (!kept || kept.long < depth) {
+      const long = Math.ceil(depth / pitch + 2) * pitch;
+      kept = { long, shape: make(long), cuts: new Map() };
+    }
+    threads.delete(key);
+    threads.set(key, kept);
+    if (threads.size > 4) threads.delete(threads.keys().next().value);
+    const size = `${depth.toFixed(6)}|${bottom.toFixed(4)}`;
+    let piece = kept.cuts.get(size);
+    if (!piece) {
+      const wide = column * 4 + 10, far = kept.long + 10 * pitch;
+      piece = kept.shape.clone().translate([0, 0, kept.long - depth]).cut(rc.makeBaseBox(wide, wide, far), { simplify: false });
+      if (through) piece = piece.cut(rc.makeBaseBox(wide, wide, far).translate([0, 0, -bottom - far]), { simplify: false });
+      if (kept.cuts.size > 5) kept.cuts.delete(kept.cuts.keys().next().value);
+      kept.cuts.set(size, piece);
+    }
+    return { zone: zone(), piece: place(piece.clone()), change: rc.measureVolume(piece) - filled, filled };
+  } catch (_) { return null; }
+}
+// Abre os miolos e encaixa as roscas, todas de uma vez. null: uma encosta na outra, ou o volume não bateu
+function fitThreads(shape, parts) {
+  try {
+    const zones = apart(parts.map((p) => p.zone), 2);
+    if (zones.length !== 1) return null;
+    const want = rc.measureVolume(shape) + parts.reduce((sum, p) => sum + p.change, 0), pieces = parts.length > 1 ? rc.makeCompound(parts.map((p) => p.piece)) : parts[0].piece;
+    const out = shape.clone().cut(zones[0], { simplify: false }).fuse(pieces, { optimisation: "sameFace" });
+    return Math.abs(rc.measureVolume(out) - want) < Math.max(1e-3, parts.reduce((sum, p) => sum + p.filled, 0) * 1e-5) ? out : null;
+  } catch (_) { return null; }
+}
+
 // Rebaixo (bore) ou escareado (sink) na boca de um furo de raio `radius`
 function mouth(head, m, radius) {
   const [, bore, deep, sink] = headOf(m);
@@ -745,7 +843,7 @@ function mouth(head, m, radius) {
 
 // Rosca métrica ISO ou unificada (perfil básico de 60°), helicoidal e à direita, entrando pela face.
 // `head`: "bore" ou "sink"; `fit: "pass"`: furo liso na folga de passagem do parafuso
-function cutThread({ m, pitch: chosen, depth, at, normal, preview, plain, head, fit }, shape, bounds, several) {
+function cutThread({ m, pitch: chosen, depth, at, normal, preview, plain, head, fit }, shape, bounds, several, onlyPiece) {
   const pitch = pitchOf(m, chosen);
   const major = m / 2, minor = Math.max(0.2, (m - 1.0825 * pitch) / 2);
   const place = placer(normal, inBounds(bounds, at));
@@ -761,7 +859,12 @@ function cutThread({ m, pitch: chosen, depth, at, normal, preview, plain, head, 
   // Ele entra um pouco no miolo para não sobrar face coincidente
   const inner = minor - 0.05;
   const wide = (0.75 * pitch) / 2 + 0.05 * Math.tan(Math.PI / 6), narrow = pitch / 16;
-  const ridge = groove([[inner, -wide], [major, -narrow], [major, narrow], [inner, wide]], pitch, depth);
+  const profile = [[inner, -wide], [major, -narrow], [major, narrow], [inner, wide]], column = major + 0.4 * pitch;
+  const part = threadPiece(shape, { kind: "in", m, pitch, depth, column, reach: column, place, often: several, make: (long) => rc.makeCylinder(column, long + TAIL * pitch, [0, 0, -long - TAIL * pitch]).cut(groove(profile, pitch, long), { simplify: false }).cut(rc.makeCylinder(minor, long + 1, [0, 0, -long]), { simplify: false }) });
+  if (onlyPiece) return part && { ...part, finish: (made) => finish(made, minor) };
+  const quick = part && fitThreads(shape, [part]);
+  if (quick) return finish(quick, minor);
+  const ridge = groove(profile, pitch, depth);
   if (!several) step("thread-ridge");
   // O filete primeiro e o furo depois: na ordem contrária o motor ignorava o filete em alguns tamanhos
   const threaded = shape.cut(place(ridge));
@@ -813,7 +916,11 @@ function cutBolt({ m, pitch: chosen, depth, at, normal, preview }, shape, bounds
   // O vão tem 7/8 do passo por fora (crista plana de P/8) e 1/4 no fundo; passa um pouco da superfície
   const outer = major + 0.05;
   const wide = (7 * pitch) / 16 + 0.05 * Math.tan(Math.PI / 6), narrow = pitch / 8;
-  const threaded = turned.cut(place(groove([[outer, wide], [minor, narrow], [minor, -narrow], [outer, -wide]], pitch, depth)));
+  const profile = [[outer, wide], [minor, narrow], [minor, -narrow], [outer, -wide]];
+  const part = threadPiece(turned, { kind: "out", m, pitch, depth, column: major, reach: pin.radius + 1, place, make: (long) => rc.makeCylinder(major, long + TAIL * pitch, [0, 0, -long - TAIL * pitch]).cut(groove(profile, pitch, long), { simplify: false }) });
+  const quick = part && fitThreads(turned, [part]);
+  if (quick) return quick;
+  const threaded = turned.cut(place(groove(profile, pitch, depth)));
   if (rc.measureVolume(turned) - rc.measureVolume(threaded) < 1e-3) throw new Error("não foi possível gerar a rosca neste pino");
   step("thread-mesh");
   return threaded;
@@ -962,11 +1069,11 @@ async function grouped({ params, children }, meshes) {
   for (const child of children) parts.push({ hole: !!child.hole, shape: await placed(child, meshes) });
   const shapes = parts.map((p) => p.shape);
   if (params.op === "intersect") return shapes.reduce((a, b) => a.intersect(b));
-  if (params.op === "subtract") return shapes.slice(1).reduce((a, b) => a.cut(b), shapes[0]);
+  if (params.op === "subtract") return apart(shapes.slice(1)).reduce((a, b) => a.cut(b), shapes[0]);
   const solids = parts.filter((p) => !p.hole).map((p) => p.shape);
   const holes = parts.filter((p) => p.hole).map((p) => p.shape);
   if (!solids.length) return fuseAll(holes);
-  return holes.reduce((a, b) => a.cut(b), fuseAll(solids));
+  return apart(holes).reduce((a, b) => a.cut(b), fuseAll(solids));
 }
 
 // Forma nas coordenadas da própria peça (centrada na origem)
@@ -1090,6 +1197,133 @@ const withoutSeams = (shape, { lines, edgeGroups }) => {
   }
   return kept;
 };
+
+/* A malha de uma chapa com vários furos sai direto do desenho, sem montar o sólido: as duas tampas são iguais e as paredes, retas.
+   Os pontos de cada círculo são os que o OpenCascade daria. Devolve null se a peça não é esse caso */
+const rounds = new Map(); // raio → pontos do círculo com centro na origem
+function roundPoints(radius) {
+  if (!rounds.has(radius)) {
+    if (rounds.size > 200) rounds.clear();
+    const wall = rc.basicFaceExtrusion(rc.makeFace(roundWire({ r: radius, cx: 0, cy: 0 }, 0)), new rc.Vector([0, 0, 1])), { lines, edgeGroups } = (wall.mesh(SCREEN), wall.meshEdges(SCREEN)), points = [];
+    const ring = edgeGroups.find((g) => g.count > 2 && lines[g.start * 3 + 2] < 0.5);
+    for (let i = ring.start; i < ring.start + ring.count; i += 2) points.push([lines[i * 3], lines[i * 3 + 1]]);
+    wall.delete();
+    rounds.set(radius, points);
+  }
+  return rounds.get(radius);
+}
+function plateMesh({ type, params: p, mirror }) {
+  if (type !== "extrude" || mirror || p.taper || p.to || (p.k && p.k !== 1) || ["sx", "sy", "sz"].some((k) => (p[k] ?? 1) !== 1) || p.loops.length <= DRILLED) return null;
+  const plate = plateOf(p.loops);
+  if (!plate) return null;
+  const [lo, hi] = extrudeSpan(p), z = [(lo - hi) / 2, (hi - lo) / 2], order = [plate.outer, ...[...p.loops.keys()].filter((i) => i !== plate.outer)];
+  // O material fica sempre à esquerda de quem anda pelo contorno
+  const rings = order.map((i, at) => {
+    const l = p.loops[i], round = l.type === "circle", points = round ? roundPoints(l.r).map(([x, y]) => [x + l.cx, y + l.cy]) : sample(l).filter(([x, y], n, all) => { const [u, v] = all[(n + all.length - 1) % all.length]; return Math.hypot(x - u, y - v) > 1e-7; });
+    return { round, l, points: area2(points) > 0 === (at === 0) ? points : [points[0], ...points.slice(1).reverse()] };
+  });
+  const flat = rings.flatMap((x) => x.points), cap = triangulate2(rings[0].points, rings.slice(1).map((x) => x.points)), sizes = rings.map((x) => Math.abs(area2(x.points)));
+  let got = 0;
+  for (let i = 0; i < cap.length; i += 3) got += area2([flat[cap[i]], flat[cap[i + 1]], flat[cap[i + 2]]]);
+  const want = sizes[0] - sizes.slice(1).reduce((a, b) => a + b, 0);
+  if (Math.abs(got - want) > want * 1e-6) return null;
+  const out = { vertices: [], normals: [], triangles: [], faceGroups: [] }, edges = { lines: [], edgeGroups: [] };
+  const face = (points, normals, triangles) => { const base = out.vertices.length / 3, start = out.triangles.length; for (const q of points) out.vertices.push(...q); for (const n of normals) out.normals.push(...n); for (const t of triangles) out.triangles.push(base + t); out.faceGroups.push({ start, count: triangles.length, faceId: out.faceGroups.length + 1 }); };
+  const edge = (points) => { const start = edges.lines.length / 3; for (let i = 0; i + 1 < points.length; i++) edges.lines.push(...points[i], ...points[i + 1]); edges.edgeGroups.push({ start, count: (points.length - 1) * 2, edgeId: edges.edgeGroups.length + 1 }); };
+  for (const { round, l, points } of rings) {
+    const n = points.length, sign = round && area2(points) < 0 ? -1 : 1, next = (i) => points[(i + 1) % n];
+    if (round) {
+      // A emenda tem dois pontos no mesmo lugar, para a parede fechar
+      const closed = [...points, points[0]], out2 = closed.map(([x, y]) => [((x - l.cx) / l.r) * sign, ((y - l.cy) / l.r) * sign, 0]);
+      face(z.flatMap((h) => closed.map(([x, y]) => [x, y, h])), [...out2, ...out2], points.flatMap((_, i) => [i, i + 1, n + 1 + i + 1, i, n + 1 + i + 1, n + 1 + i]));
+      for (const h of z) edge(closed.map(([x, y]) => [x, y, h]));
+    } else points.forEach((a, i) => {
+      const b = next(i), long = Math.hypot(b[0] - a[0], b[1] - a[1]), side = [(b[1] - a[1]) / long, (a[0] - b[0]) / long, 0];
+      face([[...a, z[0]], [...b, z[0]], [...b, z[1]], [...a, z[1]]], [side, side, side, side], [0, 1, 2, 0, 2, 3]);
+      for (const h of z) edge([[...a, h], [...b, h]]);
+      edge([[...a, z[0]], [...a, z[1]]]);
+    });
+  }
+  const turned = cap.map((_, i) => cap[i % 3 === 1 ? i + 1 : i % 3 === 2 ? i - 1 : i]);
+  [[z[0], -1, turned], [z[1], 1, cap]].forEach(([h, way, t]) => face(flat.map(([x, y]) => [x, y, h]), flat.map(() => [0, 0, way]), t));
+  return { mesh: out, edges };
+}
+
+/* Triângulos e arestas para a tela. O OpenCascade é lento em faces planas com muitos furos: uma tampa com 40 levava mais que as
+   40 paredes juntas. Essas faces são feitas aqui, pelos contornos, com os mesmos pontos que as paredes vizinhas usam nas bordas.
+   As outras seguem por ele. Se algum contorno não fechar, ou a área não bater, a peça inteira vai por ele */
+const SCREEN = { tolerance: 0.05, angularTolerance: 0.2 }, DRILLED = 4; // a partir de quantos furos vale a pena
+function screenMesh(shape) {
+  try { const quick = drilledMesh(shape); if (quick) return quick; } catch (_) { /* vai pelo caminho de sempre */ }
+  return { mesh: shape.mesh(SCREEN), edges: shape.meshEdges(SCREEN) };
+}
+function drilledMesh(shape) {
+  const oc = rc.getOC(), faces = shape.faces, count = (face) => { const w = face.wires, n = w.length; w.forEach((x) => x.delete()); return n - 1; };
+  const flat = faces.map((f) => f.geomType === "PLANE" && count(f) >= DRILLED);
+  if (!flat.some(Boolean) || flat.every(Boolean)) return null;
+  // Só as outras faces passam por ele; as bordas que elas dividem com as planas já saem prontas
+  const rest = rc.makeCompound(faces.filter((_, i) => !flat[i]).map((f) => f.clone())), part = rest.mesh(SCREEN), sides = rest.meshEdges(SCREEN), idOf = (x) => oc.ReplicadShapeHasher.HashCode(x.wrapped, rc.HASH_CODE_MAX);
+  rest.delete();
+  const lineOf = new Map(sides.edgeGroups.map((g) => [g.edgeId, sides.lines.slice(g.start * 3, (g.start + g.count) * 3)])), groupOf = new Map(part.faceGroups.map((g) => [g.faceId, g]));
+  const out = { vertices: [], normals: [], triangles: [], faceGroups: [] }, name = (p) => p.map((v) => Math.round(v * 1e4)).join();
+  const add = (list, more) => { for (let i = 0; i < more.length; i++) list.push(more[i]); };
+  // Aresta entre duas faces planas furadas: é reta, e bastam as pontas
+  const pointsOf = (edge) => {
+    const id = idOf(edge);
+    if (!lineOf.has(id)) { if (edge.geomType !== "LINE") throw new Error("borda"); lineOf.set(id, [...edge.startPoint.toTuple(), ...edge.endPoint.toTuple()]); }
+    const l = lineOf.get(id), list = [];
+    // Os segmentos vêm aos pares: fica um ponto de cada
+    for (let i = 0; i < l.length; i += 6) list.push([l[i], l[i + 1], l[i + 2]]);
+    list.push([l[l.length - 3], l[l.length - 2], l[l.length - 1]]);
+    return list;
+  };
+  const ringOf = (wire) => {
+    const pieces = wire.edges.map(pointsOf), ring = pieces.shift();
+    while (pieces.length) {
+      const end = name(ring.at(-1)), i = pieces.findIndex((p) => name(p[0]) === end || name(p.at(-1)) === end);
+      if (i < 0) { if (ring.turned) throw new Error("contorno aberto"); ring.reverse(); ring.turned = true; continue; }
+      const [p] = pieces.splice(i, 1);
+      if (name(p[0]) !== end) p.reverse();
+      add(ring, p.slice(1));
+    }
+    if (name(ring[0]) !== name(ring.at(-1))) throw new Error("contorno aberto");
+    ring.pop();
+    return ring;
+  };
+  faces.forEach((face, i) => {
+    const base = out.vertices.length / 3, start = out.triangles.length;
+    if (!flat[i]) {
+      const g = groupOf.get(idOf(face)), used = new Map();
+      if (!g) throw new Error("face");
+      for (let k = g.start; k < g.start + g.count; k++) {
+        const v = part.triangles[k];
+        if (!used.has(v)) { used.set(v, base + used.size); for (let a = 0; a < 3; a++) { out.vertices.push(part.vertices[v * 3 + a]); out.normals.push(part.normals[v * 3 + a]); } }
+        out.triangles.push(used.get(v));
+      }
+    } else {
+      const n = face.normalAt().normalized().toTuple(), rings = face.wires.map(ringOf), k = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs))), [a, b] = [(k + 1) % 3, (k + 2) % 3], flip = n[k] < 0;
+      // Deitada no plano em que ela aparece maior, sem espelhar
+      const rings2 = rings.map((r) => r.map((p) => (flip ? [p[b], p[a]] : [p[a], p[b]]))), sizes = rings2.map((r) => Math.abs(area2(r))), big = sizes.indexOf(Math.max(...sizes)), order = [big, ...[...rings.keys()].filter((x) => x !== big)];
+      const outer = rings2[big], turned = area2(outer) < 0, t = triangulate2(turned ? [...outer].reverse() : outer, order.slice(1).map((x) => rings2[x])), points = order.flatMap((x, at) => (at === 0 && turned ? [...rings[x]].reverse() : rings[x]));
+      const all = order.flatMap((x, at) => (at === 0 && turned ? [...rings2[x]].reverse() : rings2[x])), want = sizes[big] * 2 - sizes.reduce((sum, v) => sum + v, 0);
+      let got = 0;
+      for (let q = 0; q < t.length; q += 3) got += Math.abs(area2([all[t[q]], all[t[q + 1]], all[t[q + 2]]]));
+      if (Math.abs(got - want) > want * 1e-6) throw new Error("área");
+      for (const p of points) { add(out.vertices, p); add(out.normals, n); }
+      for (const v of t) out.triangles.push(base + v);
+    }
+    out.faceGroups.push({ start, count: out.triangles.length - start, faceId: idOf(face) });
+  });
+  const edges = { lines: [], edgeGroups: [] };
+  for (const edge of shape.edges) {
+    const id = idOf(edge);
+    if (!lineOf.has(id)) pointsOf(edge);
+    const line = lineOf.get(id);
+    edges.edgeGroups.push({ start: edges.lines.length / 3, count: line.length / 3, edgeId: id });
+    add(edges.lines, line);
+  }
+  return { mesh: out, edges };
+}
 
 // Forma refeita em triângulos: o sombreado é suavizado e só as quinas de verdade viram aresta.
 // A ordem dos triângulos não muda, então as faces continuam valendo
@@ -1215,11 +1449,12 @@ const handlers = {
   async mesh({ feature, meshes }) {
     lost = 0;
     if (triangles.isMesh(feature, meshes)) return triangles.display(feature, meshes);
+    const plate = plateMesh(feature);
+    if (plate) return { vertices: Float32Array.from(plate.mesh.vertices), normals: Float32Array.from(plate.mesh.normals), triangles: Uint32Array.from(plate.mesh.triangles), edges: Float32Array.from(plate.edges.lines), faceGroups: plate.mesh.faceGroups, edgeGroups: plate.edges.edgeGroups, imported: false, lost, solid: undefined, faces: undefined };
     const shape = await build(feature, meshes);
     try {
       step("draw");
-      const mesh = shape.mesh({ tolerance: 0.05, angularTolerance: 0.2 });
-      const edges = withoutSeams(shape, shape.meshEdges({ tolerance: 0.05, angularTolerance: 0.2 }));
+      const screen = screenMesh(shape), { mesh } = screen, edges = withoutSeams(shape, screen.edges);
       const lines = edges.lines;
       // Esticada e com faces demais: saiu em triângulos
       const facets = isStretched(feature) && mesh.faceGroups.length > 150 ? creased(mesh) : null;
@@ -1466,6 +1701,7 @@ self.onmessage = async ({ data }) => {
   try {
     await ready;
     report = (stage) => self.postMessage({ id, stage });
+    again = !!payload.again;
     self.postMessage({ id, result: await handlers[op](payload) });
   } catch (e) {
     self.postMessage({ id, error: String(e?.message || e) });
