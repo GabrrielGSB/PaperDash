@@ -19,10 +19,14 @@ function syncTypingRiseGeometry(el, force = false) {
   }
   st._lastGeomKey = geomKey;
   const cs = window.getComputedStyle(el);
-  mirror.style.left = `${l}px`;
-  mirror.style.top = `${t}px`;
-  mirror.style.width = `${w}px`;
-  mirror.style.height = `${h}px`;
+  // Com zoom ou escala de tela, a borda tem fração (1.5px vira 0.8px em 125%), e clientLeft e clientWidth a arredondam
+  const px = (name) => parseFloat(cs[name]) || 0;
+  const boxW = isSingle ? px("width") - px("borderLeftWidth") - px("borderRightWidth") : w;
+  const boxH = isSingle ? px("height") - px("borderTopWidth") - px("borderBottomWidth") : h;
+  mirror.style.left = `${el.offsetLeft + px("borderLeftWidth")}px`;
+  mirror.style.top = `${el.offsetTop + px("borderTopWidth")}px`;
+  mirror.style.width = `${boxW}px`;
+  mirror.style.height = `${boxH}px`;
   mirror.style.paddingTop = cs.paddingTop;
   mirror.style.paddingRight = cs.paddingRight;
   mirror.style.paddingBottom = cs.paddingBottom;
@@ -39,11 +43,11 @@ function syncTypingRiseGeometry(el, force = false) {
   mirror.style.textAlign = cs.textAlign;
   mirror.style.tabSize = cs.tabSize;
   if (isSingle) {
-    const padTop = parseFloat(cs.paddingTop) || 0;
-    const padBot = parseFloat(cs.paddingBottom) || 0;
-    const contentH = Math.max(1, h - padTop - padBot);
+    const contentH = Math.max(1, boxH - px("paddingTop") - px("paddingBottom"));
     mirror.style.display = "block";
     mirror.style.lineHeight = `${contentH}px`;
+    // O campo corta o texto comprido na área do conteúdo, e não na borda
+    mirror.style.clipPath = `inset(0 ${cs.paddingRight} 0 ${cs.paddingLeft})`;
   } else {
     mirror.style.lineHeight = cs.lineHeight;
   }
@@ -851,91 +855,14 @@ function syncTypingRiseMirror(el, skipAnim = false) {
   const { mirror, tailNode } = st;
   const val = el.value || "";
   const prev = st.prevVal || "";
-  if (val === prev && !st._hasEnterNodes && (st._groupedMode || (mirror.childNodes.length - 1) === val.length)) {
+  if (val === prev && !st._hasEnterNodes && st._groupedMode) {
     mirror.scrollTop = el.scrollTop;
     mirror.scrollLeft = el.scrollLeft;
     return;
   }
 
-  if (!st.isSingle) {
-    updateGroupedSyntaxMirror(el, mirror, tailNode, val, prev, st, skipAnim);
-    return;
-  }
-
-  let p = 0;
-  const minLen = Math.min(prev.length, val.length);
-  while (p < minLen && prev[p] === val[p]) p++;
-
-  let s = 0;
-  while (s < (minLen - p) && prev[prev.length - 1 - s] === val[val.length - 1 - s]) s++;
-
-  const removeCount = prev.length - p - s;
-  if (!skipAnim && !st.composing && removeCount > 0) {
-    spawnCharExitGhosts(st.shell, mirror, p, removeCount, tailNode, st._groupedMode ? st.chunks : null);
-  }
-
-  const insertCount = val.length - p - s;
-  const animateChars = !skipAnim && !st.composing && insertCount > 0 && insertCount <= 8;
-
-  if (st._groupedMode) {
-    mirror.replaceChildren(tailNode);
-    st._groupedMode = false;
-    st.chunks = null;
-    st.activeEnters = [];
-    const fragAll = document.createDocumentFragment();
-    for (let i = 0; i < val.length; i++) {
-      const ch = val[i];
-      const sp = document.createElement("span");
-      const isNew = animateChars && i >= p && i < p + insertCount && ch !== "\n";
-      sp.className = isNew ? "typing-rise-char-enter" : "typing-rise-char";
-      sp.textContent = ch;
-      fragAll.appendChild(sp);
-    }
-    mirror.insertBefore(fragAll, tailNode);
-  } else {
-    for (let i = 0; i < removeCount; i++) {
-      const node = mirror.childNodes[p];
-      if (node && node !== tailNode) mirror.removeChild(node);
-    }
-
-    const refNode = mirror.childNodes[p] || tailNode;
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < insertCount; i++) {
-      const ch = val[p + i];
-      const sp = document.createElement("span");
-      sp.className = (animateChars && ch !== "\n") ? "typing-rise-char-enter" : "typing-rise-char";
-      sp.textContent = ch;
-      frag.appendChild(sp);
-    }
-    mirror.insertBefore(frag, refNode);
-  }
-
-  if (st.syntaxHighlight) {
-    const mask = computeBoardSyntaxMask(val, st.markdownHighlight);
-    for (let i = 0; i < val.length; i++) {
-      const node = mirror.childNodes[i];
-      if (!node || node === tailNode) break;
-      const m = mask[i];
-      node.classList.toggle("typing-sym-purple", !!(m & MD_MASK.DOLLAR));
-      node.classList.toggle("typing-sym-math", !!(m & MD_MASK.MATH));
-      node.classList.toggle("typing-md-heading-hash", !!(m & MD_MASK.H_HASH));
-      node.classList.toggle("typing-md-heading-line", !!(m & MD_MASK.H_LINE));
-      node.classList.toggle("typing-md-quote-mark", !!(m & MD_MASK.Q_MARK));
-      node.classList.toggle("typing-md-quote-line", !!(m & MD_MASK.Q_LINE));
-      node.classList.toggle("typing-md-list-mark", !!(m & MD_MASK.LIST));
-      node.classList.toggle("typing-md-code", !!(m & MD_MASK.CODE));
-      node.classList.toggle("typing-md-delim", !!(m & MD_MASK.DELIM));
-      node.classList.toggle("typing-md-bold", !!(m & MD_MASK.BOLD));
-      node.classList.toggle("typing-md-italic", !!(m & MD_MASK.ITALIC));
-      node.classList.toggle("typing-md-strike", !!(m & MD_MASK.STRIKE));
-      node.classList.toggle("typing-md-link-text", !!(m & MD_MASK.LINK_TEXT));
-      node.classList.toggle("typing-md-link-url", !!(m & MD_MASK.LINK_URL));
-    }
-  }
-
-  st.prevVal = val;
-  mirror.scrollTop = el.scrollTop;
-  mirror.scrollLeft = el.scrollLeft;
+  // Também nos campos de uma linha: letra por letra, as larguras arredondadas se somavam e o espelho andava em relação ao texto
+  updateGroupedSyntaxMirror(el, mirror, tailNode, val, prev, st, skipAnim);
 }
 
 const TYPING_WRAP_PAIRS = {
@@ -1044,9 +971,17 @@ function attachTypingRiseMirror(el) {
     if (isSingle) syncScrollDeferred();
   });
   if (isSingle) {
-    ["keyup", "click", "select", "focus"].forEach(evt => {
-      el.addEventListener(evt, syncScrollDeferred);
-    });
+    // Folga no fim, para o espelho alcançar a mesma rolagem do campo, que reserva lugar para o cursor
+    tailNode.style.paddingRight = "2px";
+    // O campo de uma linha rola sem avisar (segurar uma seta, arrastar a seleção): com o foco nele, confere a cada quadro
+    const follow = () => {
+      if (!el.isConnected || document.activeElement !== el) return;
+      if (mirror.scrollLeft !== el.scrollLeft) mirror.scrollLeft = el.scrollLeft;
+      requestAnimationFrame(follow);
+    };
+    el.addEventListener("focus", () => requestAnimationFrame(follow));
+    // Ao perder o foco, o navegador volta o texto para o começo
+    ["blur", "select"].forEach(evt => el.addEventListener(evt, syncScrollDeferred));
   }
   el.addEventListener("scroll", () => {
     mirror.scrollTop = el.scrollTop;

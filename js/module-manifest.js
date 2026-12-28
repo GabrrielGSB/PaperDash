@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.15.13",
+ "version": "1.15.14",
  "tabs": [
   {
    "id": "visao-geral",
@@ -1811,7 +1811,7 @@
   "./js/componentes/radial-editor.js": 67672,
   "./js/componentes/radial-sectors.js": 28055,
   "./js/componentes/seletor-de-cor.js": 10056,
-  "./js/componentes/typing-rise.js": 40053,
+  "./js/componentes/typing-rise.js": 38067,
   "./icons/icon-180.png": 3902,
   "./icons/icon-192.png": 4944,
   "./icons/icon-512-maskable.png": 13088,
