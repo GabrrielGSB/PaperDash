@@ -353,38 +353,5 @@ Object.assign(BoardEditor, {
     };
     window.addEventListener("pointermove", onMove, true);
     window.addEventListener("pointerup", onUp, true);
-  },
-
-
-  startCustomShapePortLabelDrag(e, portId) {
-    const draft = this._customShapeDraft;
-    if (!draft) return;
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    e.preventDefault();
-    e.stopPropagation();
-    const p = draft.ports.find(item => item.portId === portId);
-    if (!p) return;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const origDx = Number.isFinite(Number(p.labelDx)) ? Number(p.labelDx) : 0;
-    const origDy = Number.isFinite(Number(p.labelDy)) ? Number(p.labelDy) : -18;
-    const zoom = this.board?.viewport?.zoom || 1;
-    let moved = false;
-    const onMove = (ev) => {
-      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) >= 4) moved = true;
-      if (!moved) return;
-      p.labelDx = Math.round(origDx + (ev.clientX - startX) / zoom);
-      p.labelDy = Math.round(origDy + (ev.clientY - startY) / zoom);
-      this.renderCustomShapeFrameOverlay();
-    };
-    const onUp = (ev) => {
-      window.removeEventListener("pointermove", onMove, true);
-      window.removeEventListener("pointerup", onUp, true);
-      if (!moved) {
-        this.openCustomShapePortPopover(portId, ev.clientX, ev.clientY);
-      }
-    };
-    window.addEventListener("pointermove", onMove, true);
-    window.addEventListener("pointerup", onUp, true);
   }
 });

@@ -175,6 +175,7 @@
     if (!dock || morphing) return;
     morphing = true;
     const el = dock, home = homeButton();
+    const gone = () => dock !== el; // fecharam a janela no meio do caminho: close() já arrumou tudo
     const collapsing = !ball;
     const box = (r, radius) => ({ left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px", borderRadius: radius });
     const tint = (color) => (home ? {} : { backgroundColor: color }); // só a bolinha é roxa
@@ -196,6 +197,7 @@
       ball = true;
       overlays();
       await morph(from, to);
+      if (gone()) return;
       el.classList.add("ball");
       layout();
       el.style.backgroundImage = "";
@@ -203,6 +205,7 @@
         // Entrega o lugar ao botão de verdade sem piscar
         home.style.visibility = "";
         await play([{ ...to, opacity: 1 }, { ...to, opacity: 0 }], { duration: 140 });
+        if (gone()) return;
         el.classList.add("tucked");
       }
     } else {
@@ -217,6 +220,7 @@
       if (home) home.style.visibility = "hidden";
       requestAnimationFrame(() => el.classList.remove("becoming")); // o ícone se apaga no caminho
       await morph(from, to);
+      if (gone()) return;
       el.style.backgroundImage = "";
       el.classList.remove("morph");
       redraw();

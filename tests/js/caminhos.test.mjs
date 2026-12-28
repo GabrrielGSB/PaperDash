@@ -94,3 +94,21 @@ test("os scripts da página não repetem nomes globais, e os botões do index.ht
   }
   assert.deepEqual([...missing], []);
 });
+
+// Num objeto, a segunda função com o mesmo nome vale no lugar da primeira, sem aviso nenhum
+test("nenhum objeto tem dois membros com o mesmo nome", () => {
+  const found = [];
+  for (const file of scripts) {
+    let names = null, indent = "";
+    read(file).split(/\r?\n/).forEach((line, i) => {
+      const start = /^(\s{0,2})(?:Object\.assign\([^{]*, \{|(?:const|let|var|window\.|root\.)\s*[\w$.]+ = \{)$/.exec(line);
+      if (start) { names = new Map(); indent = start[1]; return; }
+      if (names && line.startsWith(`${indent}}`)) { names = null; return; }
+      const name = names && line.startsWith(`${indent}  `) && /^(?:async )?([A-Za-z_$][\w$]*)(?:\([^()]*\) \{|:)/.exec(line.slice(indent.length + 2))?.[1];
+      if (!name) return;
+      if (names.has(name)) found.push(`${file}:${i + 1} ${name} (já está na linha ${names.get(name)})`);
+      names.set(name, i + 1);
+    });
+  }
+  assert.deepEqual(found, []);
+});

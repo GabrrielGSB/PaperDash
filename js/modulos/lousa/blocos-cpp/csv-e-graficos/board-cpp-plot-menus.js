@@ -509,33 +509,6 @@ Object.assign(BoardEditor, {
   },
 
 
-  saveCppPlotConfig(nodeId) {
-    const node = this.board?.nodes.find(n => n.id === nodeId && n.type === "cpp-plot");
-    if (!node) return;
-    const areaEl = document.getElementById("cpp-plot-cfg-area");
-    const lwEl = document.getElementById("cpp-plot-cfg-lw");
-    const ptEl = document.getElementById("cpp-plot-cfg-pt");
-    const useXEl = document.getElementById("cpp-plot-cfg-usex");
-    this.closeCppPlotConfigModal();
-
-    this.pushHistory();
-    node.cppPlotShowArea = areaEl ? !!areaEl.checked : true;
-    const rawLw = parseFloat(lwEl?.value || "2");
-    node.cppPlotLineWidth = Number.isFinite(rawLw) && rawLw > 0 ? Math.max(0.5, Math.min(10, rawLw)) : 2;
-    const ptStr = String(ptEl?.value ?? "").trim();
-    if (ptStr === "") {
-      delete node.cppPlotPointSize;
-    } else {
-      const rawPt = parseFloat(ptStr);
-      if (Number.isFinite(rawPt)) node.cppPlotPointSize = Math.max(0, Math.min(12, rawPt));
-    }
-    node.cppPlotUseX = useXEl ? !!useXEl.checked : false;
-    this.refreshCppFlowOutputs(true);
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-  },
-
-
   openCppPlotAxisConfigModal(nodeId) {
     this.closeCppLoopPopups();
     const node = this.board?.nodes.find(n => n.id === nodeId && n.type === "cpp-plot");

@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.15.9",
+ "version": "1.15.10",
  "tabs": [
   {
    "id": "visao-geral",
@@ -1833,7 +1833,7 @@
   "./js/modulos/tutoriais/tutorial-data.js": 53487,
   "./js/modulos/tutoriais/tutorial-engine.js": 63823,
   "./js/modulos/tutoriais/tutorial-library.js": 11278,
-  "./js/modulos/tutoriais/tutorial-timeline.js": 68423,
+  "./js/modulos/tutoriais/tutorial-timeline.js": 68605,
   "./vendor/katex/katex.min.css": 23336,
   "./vendor/katex/katex.min.js": 275414,
   "./vendor/katex/fonts/KaTeX_AMS-Regular.woff2": 28076,
@@ -1941,9 +1941,9 @@
   "./js/modulos/lousa/blocos-cpp/board-cpp-value-blocks.js": 26200,
   "./js/modulos/lousa/blocos-cpp/board-cpp-vector.js": 44318,
   "./js/modulos/lousa/blocos-cpp/csv-e-graficos/board-cpp-csv-menus.js": 10725,
-  "./js/modulos/lousa/blocos-cpp/csv-e-graficos/board-cpp-csv.js": 17381,
-  "./js/modulos/lousa/blocos-cpp/csv-e-graficos/board-cpp-plot-menus.js": 35479,
-  "./js/modulos/lousa/blocos-cpp/csv-e-graficos/board-cpp-plot.js": 39420,
+  "./js/modulos/lousa/blocos-cpp/csv-e-graficos/board-cpp-csv.js": 8747,
+  "./js/modulos/lousa/blocos-cpp/csv-e-graficos/board-cpp-plot-menus.js": 34361,
+  "./js/modulos/lousa/blocos-cpp/csv-e-graficos/board-cpp-plot.js": 19764,
   "./js/modulos/lousa/blocos-cpp/grupos/board-cpp-group-view.js": 9986,
   "./js/modulos/lousa/blocos-cpp/grupos/board-cpp-groups.js": 29874,
   "./js/modulos/lousa/board-export.js": 8810,
@@ -1976,7 +1976,7 @@
   "./js/modulos/lousa/edicao/board-text-editor.js": 29096,
   "./js/modulos/lousa/edicao/formas/board-custom-shape-draft.js": 16492,
   "./js/modulos/lousa/edicao/formas/board-custom-shape-node.js": 17990,
-  "./js/modulos/lousa/edicao/formas/board-custom-shape-ports.js": 16791,
+  "./js/modulos/lousa/edicao/formas/board-custom-shape-ports.js": 15457,
   "./js/modulos/lousa/menu-circular/board-radial-editor.js": 2240,
   "./js/modulos/lousa/menu-circular/board-radial-menu.js": 79845,
   "./js/modulos/quadro/kanban-board.js": 14328,
