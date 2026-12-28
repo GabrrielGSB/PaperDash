@@ -82,6 +82,18 @@ const DEPTHS = 1100, LEVELS = 16; // chamadas abertas ao mesmo tempo (uma recurs
 const READY = 16000; // ciclos: 1 ms, para programas que nunca ligam as interrupções
 const TEST = { change: () => false, eq: (a, b) => a === b, ne: (a, b) => a !== b, gt: (a, b) => a > b, lt: (a, b) => a < b };
 
+const sameList = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false; return true; };
+/* Duas cópias de Uno.save() são do mesmo estado? As listas do que já saiu (edges, serial...) não contam: elas são esvaziadas
+   quando o trecho é confirmado */
+export function sameState(a, b) {
+  return a.low === b.low && a.ready === b.ready && a.received === b.received
+    && sameList(a.data, b.data) && sameList(a.pending, b.pending) && sameList(a.eeprom, b.eeprom)
+    && a.events.length === b.events.length && a.events.every(([c, f], i) => { const [d, g] = b.events[i]; return c === d && (f === g || (f.code !== undefined && f.code === g.code)); })
+    && a.parts.every((p, i) => p.length === b.parts[i].length && p.every(([k, v], j) => { const [l, w] = b.parts[i][j]; return k === l && Object.is(v, w); }))
+    && sameList(Object.values(a.request || {}), Object.values(b.request || {})) && sameList(Object.values(a.last), Object.values(b.last))
+    && a.gadgets.length === b.gadgets.length && a.gadgets.every((g, i) => sameList(Object.values(g), Object.values(b.gadgets[i])));
+}
+
 export class Uno {
   // wired: pinos ligados ao circuito; os outros só leem alto com o pull-up. eeprom: conteúdo que sobrevive ao reiniciar
   // heard: pinos que uma peça simulada junto do Arduino acompanha
@@ -197,7 +209,9 @@ export class Uno {
     const { done, at, ch } = this.request;
     this.reads.push({ at, ch, code });
     this.request = null;
-    this.cpu.addClockEvent(() => this.adc.completeADCRead(code), done - this.cpu.cycles);
+    const give = () => this.adc.completeADCRead(code);
+    give.code = code; // para sameState
+    this.cpu.addClockEvent(give, done - this.cpu.cycles);
   }
 
   // O próximo byte digitado, se o chip puder receber

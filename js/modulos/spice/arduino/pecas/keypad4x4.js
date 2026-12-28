@@ -22,6 +22,7 @@ export class Keypad4x4 {
     this.now = 0;
     this.uno = null;
   }
+  get inner() { return [...this.closed.keys()]; } // o que o programa percebe (ArduinoSync.mood)
   attach(uno, trig, out, pins) {
     this.uno = uno;
     this.wires = WIRES.map((w) => pins[w]?.pin || null);

@@ -21,6 +21,7 @@ export class Ssd1306 extends I2cPart {
     this.control = -1; // o próximo byte é de controle
     this.command = [];
   }
+  get inner() { return [...super.inner, this.on]; }
   send() { return this.on ? 0x00 : 0x40; }
 
   byte(v) {

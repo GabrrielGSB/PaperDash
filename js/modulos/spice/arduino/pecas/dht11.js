@@ -25,6 +25,7 @@ export class Dht11 {
   // high: como o sensor deixa o fio; sem energia, nem o pull-up ele tem. step: -1 parado; bytes: o que está sendo enviado
   idle() { return { high: this.power ? true : undefined, low: -1, step: -1, bytes: null, last: null, at: -AGAIN }; }
 
+  get inner() { return [this.power, this.temperature, this.humidity]; } // o que o programa percebe (ArduinoSync.mood)
   // trig: o pino do Arduino que chama · out: onde a resposta aparece (o mesmo pino ou, com outras peças no fio, um a mais no circuito)
   attach(uno, trig, out) {
     if (uno === this.uno && trig === this.trig && out === this.out) return;

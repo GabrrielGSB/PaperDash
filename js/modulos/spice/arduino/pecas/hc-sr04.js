@@ -24,6 +24,7 @@ export class Sonar {
     this.begin = () => { this.echo(true); this.uno.cpu.addClockEvent(this.end, this.width); };
     this.end = () => { this.echo(false); this.state.busy = false; };
   }
+  get inner() { return [this.power, this.distance, this.clear]; } // o que o programa percebe (ArduinoSync.mood)
   get width() { return this.clear || this.distance > FAR ? NOTHING : Math.round((2 * Math.max(NEAR, this.distance) / SOUND) * 1e6 * US); }
 
   // trig: pino do Arduino, ou null · out: onde o ECHO aparece, um pino do Arduino ou, com outras peças no fio, um pino a mais do circuito

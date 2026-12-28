@@ -4,6 +4,8 @@ import "../../../js/modulos/spice/motor/spice-raw-parser.js";
 import "../../../js/modulos/spice/motor/spice-live-core.js";
 import { Uno, F } from "../../../js/modulos/spice/arduino/arduino-core.js";
 import { ArduinoSync } from "../../../js/modulos/spice/arduino/arduino-sync.js";
+import { RemoteRunner } from "../../../js/modulos/spice/motor/spice-live-remote.js";
+import { Worker } from "node:worker_threads";
 export { Uno, F };
 export const hex = (n) => readFileSync(new URL(`${n}.hex`, import.meta.url), "utf8");
 const wasm = readFileSync(new URL("../../../vendor/ngspice-wasm/ngspice.wasm", import.meta.url));
@@ -16,10 +18,17 @@ export const net = (circuit) => `* teste\n${circuit}\n.end`;
 
 /* pins: lista (o nó tem o nome do pino) ou { pino: nó }. b.go(dt) avança e junta: b.text, b.edges ({ t, c, pin, high, mode }),
    b.reads ({ t, ch, code }) e, com keep, b.time e b.curve("nó") */
-export async function board(name, { pins, circuit, netlist, save, maxStep = 1e-4, keep = true, maxStored, maxLost, ...arduino }) {
+export async function board(name, { pins, circuit, netlist, save, maxStep = 1e-4, keep = true, maxStored, maxLost, threads = process.env.ARDUINO_THREADS === "2" ? 2 : 1, ...arduino }) {
   const engine = async () => { b.engines++; const sim = new Simulation(); await sim.start(); return sim; };
   const b = { engines: 0, text: "", edges: [], reads: [], time: [], cols: new Map(), restarts: 0, points: 0 };
-  const sync = b.sync = new ArduinoSync(await engine(), globalThis.SpiceRawParser.parseNgspiceRaw, engine);
+  let sync;
+  if (threads === 2) { // como em spice-worker.js: o ngspice em outra thread
+    const other = new Worker(new URL("motor-worker.mjs", import.meta.url), { workerData: { maxLost, maxStored } }), runner = new RemoteRunner((m) => { other.ref(); other.postMessage(m); }); // só segura o processo enquanto calcula
+    other.on("message", (m) => { if (m.engine) b.engines++; else runner.receive(m); if (!runner.waiting.size) other.unref(); }); other.on("error", (e) => runner.fail(e));
+    b.close = () => other.terminate();
+    sync = ArduinoSync.remote(runner);
+  } else sync = new ArduinoSync(await engine(), globalThis.SpiceRawParser.parseNgspiceRaw, engine);
+  b.sync = sync;
   if (maxLost) sync.ng.maxLost = maxLost;
   if (maxStored) sync.ng.maxStored = maxStored;
   sync.log = (uno, s) => {

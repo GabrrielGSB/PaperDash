@@ -48,6 +48,7 @@ test("controlador: Serial, ordens em sequência, pausa e parada", async () => {
   let text = "", error = null;
   const live = globalThis.SpiceLive.create({ onFrame() {}, onError: (e) => { error = e; }, arduino: { onSerial: (b) => { text += String.fromCharCode(...b); } }, workerUrl: "x" });
   live.start(circuit("eco"));
+  delete globalThis.Worker; // este Worker de mentira não serve para o ngspice: aqui, tudo fica numa thread só
   await until(() => text.startsWith("1\r\n") || error, 15000);
   live.order({ act: "type", text: "HA" });
   live.order({ act: "type", text: "L" });

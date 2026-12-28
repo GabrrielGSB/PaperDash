@@ -6,6 +6,7 @@
      { type: "init" }
      { type: "run", id, netlist, extraFiles?: {nome: texto}, freshInstance?: bool, maxPoints?: n }
      { type: "live", id, op: "start" | "update" | "advance", ... }   // tempo real (js/modulos/spice/motor/spice-live.js)
+     { type: "circuit", id, op, args }   // de outro Worker como este: o ngspice de um circuito com Arduino (spice-live-remote.js)
      { type: "live", id, op: "arduino", act, ... }   // só com start({ arduino }) (js/modulos/spice/arduino)
          act: "type" { text } | "boot" { hex? } | "mode" { fast } | "poke" { addr, value, wide } | "watch" { list } | "write" { where, addr, bytes } | "track" { on } | "look" | "step" | "over" | "free" | "breaks" { list } | "lines" { lines } | "line" { kind } | "part" { part, set }
    Mensagens (worker → página)
@@ -17,6 +18,7 @@
 ========================================================================= */
 import "./spice-raw-parser.js"; // define globalThis.SpiceRawParser (script clássico, só efeitos colaterais)
 import "./spice-live-core.js";  // define globalThis.SpiceLiveCore
+import { RemoteRunner, serve } from "./spice-live-remote.js";
 import { Simulation } from "../../../../vendor/ngspice-wasm/ngspice-engine.mjs";
 
 const post = (msg, transfer) => self.postMessage(msg, transfer || []);
@@ -141,14 +143,44 @@ async function handleRun(msg) {
 
 /* Tempo real: um Worker só para ele, com uma mensagem por vez. Cada "advance" devolve os pontos novos */
 let live = null;
+const newRunner = async () => { console.error = () => {}; return new self.SpiceLiveCore.LiveRunner(await ensureSim(true), (buf) => self.SpiceRawParser.parseNgspiceRaw(buf), () => ensureSim(true)); }; // o ngspice escreve em console.error a cada pausa
+const circuit = serve(newRunner, post);
+
+/* Com um Arduino, o ngspice fica em outro Worker, dentro deste, e o emulador adianta o trecho seguinte enquanto ele calcula. Onde não
+   dá (navegador sem Worker dentro de Worker, ou um processador só), os dois ficam aqui, como antes */
+function openOther(url) {
+  return new Promise((resolve, reject) => {
+    const other = new Worker(url, { type: "module" });
+    other.onmessage = ({ data }) => { if (data.type === "ready") resolve(other); else { other.terminate(); reject(new Error(data.message)); } };
+    other.onerror = (e) => { e.preventDefault?.(); other.terminate(); reject(new Error("Worker")); };
+    other.postMessage({ type: "init" });
+  });
+}
+// Há navegadores embutidos em que um Worker não abre outro pelo endereço do arquivo, mas abre um script em memória que o importa
+function openByImport() {
+  const code = `const early = []; self.onmessage = (e) => early.push(e.data); await import(${JSON.stringify(import.meta.url)}); for (const data of early) self.onmessage({ data });`;
+  const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  return openOther(url).finally(() => URL.revokeObjectURL(url));
+}
+async function newArduino() {
+  const { ArduinoSync } = await import("../arduino/arduino-sync.js");
+  if (typeof Worker === "function" && (self.navigator?.hardwareConcurrency || 1) > 1) {
+    try {
+      const other = await openOther(new URL(import.meta.url)).catch(openByImport);
+      const runner = new RemoteRunner((msg) => other.postMessage(msg));
+      other.onmessage = ({ data }) => { if (data.type === "circuit") runner.receive(data); };
+      other.onerror = (e) => { e.preventDefault?.(); runner.fail(new Error(e.message || "O motor parou.")); };
+      return ArduinoSync.remote(runner);
+    } catch (err) { /* segue numa thread só */ }
+  }
+  console.error = () => {};
+  return new ArduinoSync(await ensureSim(true), (buf) => self.SpiceRawParser.parseNgspiceRaw(buf), () => ensureSim(true));
+}
 async function handleLive(msg) {
   const { id, op } = msg, t0 = performance.now();
   try {
     if (op === "start") {
-      console.error = () => {}; // o ngspice escreve ali a cada pausa
-      // O emulador só é carregado quando há um Arduino no circuito
-      const Runner = msg.arduino ? (await import("../arduino/arduino-sync.js")).ArduinoSync : self.SpiceLiveCore.LiveRunner;
-      live = new Runner(await ensureSim(true), (buf) => self.SpiceRawParser.parseNgspiceRaw(buf), () => ensureSim(true));
+      live = msg.arduino ? await newArduino() : await newRunner(); // o emulador só é carregado quando há um Arduino no circuito
       live.start(msg.netlist, msg);
     } else if (op === "update") {
       await (live.update ? live.update(msg) : live.restart(msg));
@@ -186,6 +218,7 @@ async function handleLive(msg) {
 self.onmessage = async (e) => {
   const msg = e.data || {};
   if (msg.type === "live") return handleLive(msg);
+  if (msg.type === "circuit") return circuit(msg);
   if (msg.type === "init") {
     const t0 = performance.now();
     try {

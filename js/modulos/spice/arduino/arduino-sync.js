@@ -6,11 +6,13 @@
             3. se parou, o Arduino volta à cópia do começo do trecho, refaz até o cruzamento e recebe a mudança ali.
             analogRead: o trecho acaba na amostragem. Se as leituras se repetem, a próxima é prevista, e vale o passo 2.
    Rápido:  as entradas só são vistas entre um trecho e outro.
+   Adiantado: com o ngspice em outra thread, o Arduino já roda o trecho seguinte enquanto espera, guarda o que deu e volta (lookAhead).
+            Só vale se, na hora, tudo estiver como ele supôs; senão, o trecho é feito do jeito normal. O resultado é o mesmo.
    Peças:   o LCD recebe pulsos de 1 us, e o servo mede a largura deles. Os fios que só os ligam ao Arduino não vão ao ngspice: a peça ouve o pino direto do
             emulador (parts), e a curva deles sai das mudanças do pino (light). O ultrassônico e o DHT11 também respondem de
             dentro do emulador; com outra peça no fio da resposta, ele vira um pino a mais no circuito, de nome s_...
 ========================================================================= */
-import { F, Uno } from "./arduino-core.js";
+import { F, Uno, sameState } from "./arduino-core.js";
 import { Lcd1602 } from "./pecas/lcd1602.js";
 import { Servo } from "./pecas/servo.js";
 import { Sonar } from "./pecas/hc-sr04.js";
@@ -28,6 +30,7 @@ const MERGE = 5e-5;
 const GAP = 1e-8;      // instantes mais perto que isto são o mesmo
 const CHUNK = 1e-2, FAST_CHUNK = 4e-3, MIN_CHUNK = 2e-4;
 const AHEAD = 0.2;     // distância do canto que mantém viva a fonte de um pino parado (drive)
+const LISTS = ["edges", "told", "mail", "serial", "sentAt", "reads"]; // o que o Uno anota enquanto roda, e commit() esvazia
 const EDGES = 100;     // mudanças de pino num trecho
 const STEADY = 4;      // leituras iguais até prever a próxima
 const MAX_AMPS = 0.04; // de um pino; acima disso, o chip queima
@@ -36,12 +39,16 @@ const MAX_AMPS = 0.04; // de um pino; acima disso, o chip queima
 const CHIPS = { lcd1602: Lcd1602, servo: Servo, hcsr04: Sonar, dht11: Dht11, keypad4x4: Keypad4x4, lcd_i2c: LcdI2c, oled: Ssd1306 };
 const LIT = 0.02;      // corrente da luz de fundo com brilho cheio
 const TRACE_POINTS = 400; // mudanças de registrador desenhadas num quadro
+const AHEAD_MIN = 2000; // ciclos: adiantar menos que isto não paga as cópias
+const sameList = (a, b) => { const n = Math.max(a.length, b.length); for (let i = 0; i < n; i++) if (!Object.is(a[i], b[i])) return false; return true; };
 const num = (x) => Number(x.toPrecision(13));
 const REST = { mode: "in", high: false };
 
 export class ArduinoSync {
   // Os do LiveRunner
-  constructor(sim, parse, renew) { this.ng = new globalThis.SpiceLiveCore.LiveRunner(sim, parse, renew); }
+  constructor(sim, parse, renew) { this.ng = new globalThis.SpiceLiveCore.LiveRunner(sim, parse, renew); this.parallel = false; this.ahead = null; this.used = this.wasted = 0; }
+  // Com o ngspice em outra thread (RemoteRunner)
+  static remote(runner) { const sync = Object.create(ArduinoSync.prototype); return Object.assign(sync, { ng: runner, parallel: true, ahead: null, used: 0, wasted: 0 }); }
 
   get time() { return this.ng.time; }
   volts(pin) { return this.ng.last?.get(`v(${this.nodes[pin]})`); }
@@ -174,6 +181,7 @@ export class ArduinoSync {
     uno.lines = this.lines || null;
     if (this.breaks?.length) uno.setBreaks(this.breaks);
     this.hex = hex; this.uno = uno;
+    this.ahead = null;
     this.zero = this.time;  // instante do circuito no ciclo 0
     this.was = {};          // pino → como estava antes de uno.edges[0]
     for (const p of this.parts) if (p.extra) this.was[p.extra] = uno.pin(p.extra);
@@ -185,6 +193,7 @@ export class ArduinoSync {
   // Circuito mudou com o Arduino rodando
   async update(circuit) {
     const before = this.nodes;
+    this.ahead = null;
     this.circuit = { ...this.circuit, ...circuit };
     if (circuit.arduino?.pins) { this.nodes = this.lower(circuit.arduino.pins); this.special(circuit.arduino); this.attach(circuit.arduino); }
     if (!this.resetNode && this.held !== this.stuck) { this.commit(); this.held = this.stuck; this.boot(); } // o botão de RESET saiu do circuito, ou foi para o terra
@@ -200,6 +209,7 @@ export class ArduinoSync {
   // Registradores e variáveis que viram curvas: [{ name, addr, wide?, bit? }] ou [{ name, addr, size, kind }]
   watch(list) {
     this.commit();
+    this.ahead = null;
     this.uno.trace.length = 0;
     this.uno.before = null;
     this.uno.traced = list;
@@ -274,6 +284,7 @@ export class ArduinoSync {
      eeprom: o conteúdo dela, só quando mudou · held: o RESET segura o programa · clash: há tensão no AREF e o programa usa outra referência, o que queimaria o chip */
   async advance(dt) {
     const end = this.time + dt, parts = [];
+    this.dt = dt;
     this.sent = []; this.sentAt = [];
     let stopped = false, hitBy = null;
     do {
@@ -356,6 +367,12 @@ export class ArduinoSync {
     uno.received = 0;
   }
 
+  // Canal → o código que a próxima leitura deve dar
+  guesses(prior, steady = STEADY, list = prior.map((r) => (r?.times >= steady ? r.code : undefined))) {
+    for (let ch = 0; ch < this.chip.adc; ch++) if (!this.nodes[`a${ch}`]) list[ch] = 0; // solto
+    return list;
+  }
+
   async step(end) {
     const { uno, ng } = this;
     if (this.goal === null && this.held) { // só o circuito anda
@@ -370,11 +387,11 @@ export class ArduinoSync {
       this.reference();
       const steady = this.arefNode && uno.reference === "aref" ? Infinity : STEADY; // com referência de fora, ela também pode mudar
       uno.guess = this.fast ? Object.keys(this.nodes).filter((p) => p[0] === "a").reduce((g, p) => { const v = this.volts(p); if (v !== undefined) g[+p.slice(1)] = uno.code(v); return g; }, [])
-        : this.prior.map((r) => (r?.times >= steady ? r.code : undefined));
-      for (let ch = 0; ch < this.chip.adc; ch++) if (!this.nodes[`a${ch}`]) uno.guess[ch] = 0; // solto
+        : this.guesses(this.prior, steady);
+      if (this.fast) this.guesses([], 0, uno.guess);
       uno.maxEdges = uno.edges.length + EDGES;
       this.back = uno.save();
-      uno.run(limit);
+      if (!this.take(limit)) uno.run(limit);
       // Um pull-up que acaba de ser ligado leria baixo até o trecho seguinte: esse trecho é preciso também no modo rápido
       this.loose = this.fast && !uno.edges.slice(this.done).some((e, i, all) => e.mode !== (all.slice(0, i).findLast((x) => x.pin === e.pin) || this.at[e.pin] || e).mode);
       const { cycles } = uno.cpu, full = uno.edges.length >= uno.maxEdges || uno.hit || this.single;
@@ -395,7 +412,9 @@ export class ArduinoSync {
       for (const [p, lo, hi] of band) { stop(p, "<", lo); stop(p, ">", hi); }
     }
     if (this.resetNode) commands.push(`stop when v(${this.resetNode}) ${this.held ? ">" : "<"} ${this.held ? HIGH : LOW}`);
-    const from = this.time, before = ng.last, got = await ng.go(commands), n = got.time.length;
+    const from = this.time, before = ng.last, going = ng.go(commands);
+    if (this.parallel && !this.ahead) { going.catch(() => {}); this.lookAhead(end); }
+    const got = await going, n = got.time.length;
     // Se o circuito parou antes, as bordas que viriam depois não aconteceram
     this.chained(got.time);
     for (const [p, was, list] of this.plan) this.at[p].high = list.reduce((high, [t, h]) => (t <= this.time ? h : high), was);
@@ -443,6 +462,54 @@ export class ArduinoSync {
     } else if (reached) { for (const [p, high] of quiet) uno.setLevel(p, high); this.finish(); }
     if (ng.full) await this.restart();
     return got;
+  }
+
+  /* ---------- o trecho seguinte, enquanto o ngspice calcula este ---------- */
+  // O que, em cada peça, muda o que o programa percebe e não está em Uno.save(). Sem `inner`, conta tudo
+  mood() { return this.uno.gadgets.flatMap((g) => g.inner || Object.values(g).filter((v) => v === null || (typeof v !== "object" && typeof v !== "function"))); }
+
+  /* Supõe que o circuito vai chegar ao fim do trecho sem mudar nenhuma entrada, e que uma leitura analógica vai dar o mesmo que a
+     anterior. Deixa o Uno como estava */
+  lookAhead(end) {
+    const { uno } = this;
+    if (this.goal === null || this.held || this.single || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.arefNode || (this.fast && Object.keys(this.nodes).some((p) => p[0] === "a"))) return;
+    const waits = uno.request && uno.request.at <= uno.cpu.cycles, prior = waits ? this.prior[uno.request.ch] : null;
+    if (waits && !prior) return;
+    const chunk = waits ? this.chunk : Math.min(this.fast ? FAST_CHUNK : CHUNK, this.chunk * 2);
+    // Além do fim deste pedido, o próximo pode ser mais curto; um trecho menor que o pedido só precisa ser completado
+    const limit = this.cycle(Math.min(this.goal + chunk, end - this.goal > 2 * GAP ? end : end + this.dt / 2)) - 2;
+    if (limit - uno.cpu.cycles < AHEAD_MIN) return;
+    const now = uno.save(), { guess, maxEdges, pincRead, counted } = uno, mood = this.mood();
+    if (waits) uno.answer(prior.code);
+    const from = uno.save();
+    if (waits) uno.guess = this.guesses(this.prior.with(uno.request?.ch ?? now.request.ch, { code: prior.code, times: prior.times + 1 }));
+    const supposed = [...uno.guess];
+    const kept = LISTS.map((k) => uno[k]);
+    for (const k of LISTS) uno[k] = []; // como vão estar
+    uno.maxEdges = EDGES;
+    uno.run(limit);
+    const full = uno.edges.length >= EDGES, to = uno.save();
+    this.ahead = { from, to, mood, guess: supposed, limit, full, pincRead: uno.pincRead, counted: uno.counted, lists: LISTS.map((k) => uno[k]), trace: uno.trace.slice(now.trace) };
+    LISTS.forEach((k, i) => { uno[k] = kept[i]; });
+    uno.load(now);
+    Object.assign(uno, { guess, maxEdges, pincRead, counted });
+  }
+
+  // Aproveita o que foi adiantado. Falso se não há nada, ou se algo não é como ele supôs
+  take(limit) {
+    const { uno, ahead } = this;
+    this.ahead = null;
+    if (!ahead) return false;
+    if (ahead.limit > limit || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.single
+      || !sameList(ahead.guess, uno.guess) || !sameList(ahead.mood, this.mood()) || !sameState(ahead.from, this.back)) { this.wasted++; return false; }
+    LISTS.forEach((k, i) => { for (const x of ahead.lists[i]) uno[k].push(x); ahead.to[k] = uno[k].length; });
+    uno.trace.push(...ahead.trace); ahead.to.trace = uno.trace.length;
+    uno.load(ahead.to);
+    uno.pincRead = ahead.pincRead;
+    uno.counted = ahead.counted;
+    this.used++;
+    if (!ahead.full) uno.run(limit);
+    return true;
   }
 
   // A tensão do pino AREF, para quem usa analogReference(EXTERNAL). Solto, ele não tem tensão

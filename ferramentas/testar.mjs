@@ -10,7 +10,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PYTHON = process.platform === "win32" ? "py" : "python3";
 const LIMIT = 5 * 60 * 1000; // um teste travado não segura os outros para sempre
 // Os mais demorados começam primeiro, para não sobrar um deles sozinho no fim
-const SLOW = ["arduino-juntas", "test_arduino_bridge", "arduino-pwm", "digital-models", "digital-templates", "collab.test", "arduino-restart", "collab3d", "arduino-sync", "arduino-ultrassom", "arduino-teclado"];
+const SLOW = ["arduino-juntas", "test_arduino_bridge", "arduino-pwm", "arduino-threads", "digital-models", "digital-templates", "collab.test", "arduino-restart", "collab3d", "arduino-sync", "arduino-ultrassom", "arduino-teclado"];
 const rank = (file) => { const i = SLOW.findIndex((name) => file.includes(name)); return i < 0 ? SLOW.length : i; };
 
 const filters = process.argv.slice(2);
