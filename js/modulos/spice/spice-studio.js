@@ -1492,6 +1492,9 @@
     currentCircuitForFile,
     runSimulation,
     stopSimulation,
+    // O botão do menu superior (openModuleRadial, em js/base/cabecalho.js)
+    radialArea: () => schematic?.area || null,
+    openMainRadial: (x, y) => schematic.openMenu(x, y),
     downloadWasmForOffline,
     clearWasmCache,
     refreshWasmStatus,

@@ -143,3 +143,38 @@ html.dark #header-toggle-btn { background: #0a1122; }
 /* Cronômetro: o tempo fica pendurado embaixo do botão, sem ocupar altura; assim o botão se alinha aos outros */
 #header-stopwatch-wrap { position: relative; }
 #header-stopwatch-display { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1px; white-space: nowrap; }
+
+/* Botões do menu superior presos a uma borda da janela (encaixe nas bordas, em js/base/cabecalho.js): o mesmo rebaixo, em
+   semicírculo. O raio em % mantém a meia-volta perfeita enquanto o botão amassa e assenta */
+.header-docked:not(.hidden) { display: flex; }
+.header-docked[data-edge="left"] { left: 0; }
+.header-docked[data-edge="right"] { right: 0; }
+.header-docked[data-edge="bottom"] { bottom: 0; }
+:is(.header-docked, .header-docked > *).nav-icon-3d.header-action-3d { width: 30px; height: 60px; padding: 0; }
+:is(.header-docked[data-edge="left"], .header-docked[data-edge="left"] > *).nav-icon-3d.header-action-3d { border-radius: 0% 100% 100% 0% / 0% 50% 50% 0%; }
+:is(.header-docked[data-edge="right"], .header-docked[data-edge="right"] > *).nav-icon-3d.header-action-3d { border-radius: 100% 0% 0% 100% / 50% 0% 0% 50%; }
+:is(.header-docked[data-edge="bottom"], .header-docked[data-edge="bottom"] > *).nav-icon-3d.header-action-3d { width: 60px; height: 30px; border-radius: 50% 50% 0% 0% / 100% 100% 0% 0%; }
+/* O ícone fica um pouco mais perto da borda da tela: no meio exato, ele encostava na curva */
+:is(.header-docked[data-edge="left"], .header-docked[data-edge="left"] > *).nav-icon-3d.header-action-3d > svg { translate: -3px 0; }
+:is(.header-docked[data-edge="right"], .header-docked[data-edge="right"] > *).nav-icon-3d.header-action-3d > svg { translate: 3px 0; }
+:is(.header-docked[data-edge="bottom"], .header-docked[data-edge="bottom"] > *).nav-icon-3d.header-action-3d > svg { translate: 0 3px; }
+/* O mesmo hover: brilho e o botão afundando, agora na direção da borda */
+:is(.header-docked[data-edge="left"], .header-docked[data-edge="left"] > *).nav-icon-3d.header-action-3d:hover { transform: translateX(-1px); }
+:is(.header-docked[data-edge="right"], .header-docked[data-edge="right"] > *).nav-icon-3d.header-action-3d:hover { transform: translateX(1px); }
+:is(.header-docked[data-edge="left"], .header-docked[data-edge="left"] > *).nav-icon-3d.header-action-3d:active { transform: translateX(-2px); }
+:is(.header-docked[data-edge="right"], .header-docked[data-edge="right"] > *).nav-icon-3d.header-action-3d:active { transform: translateX(2px); }
+/* O tempo do cronômetro não pode sair da janela */
+.header-docked[data-edge="left"] #header-stopwatch-display { left: 3px; transform: none; }
+.header-docked[data-edge="right"] #header-stopwatch-display { left: auto; right: 3px; transform: none; }
+.header-docked[data-edge="bottom"] #header-stopwatch-display { top: auto; bottom: 100%; margin: 0 0 3px; }
+
+/* Arrastado para perto de uma borda, treme: solto ali, ela o atrai */
+.is-magnet { animation: header-magnet-shake 0.16s linear infinite; }
+@keyframes header-magnet-shake {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  20% { translate: var(--shake) calc(var(--shake) * -0.6); rotate: 1.2deg; }
+  40% { translate: calc(var(--shake) * -0.8) var(--shake); rotate: -1deg; }
+  60% { translate: calc(var(--shake) * 0.7) calc(var(--shake) * 0.8); rotate: 0.8deg; }
+  80% { translate: calc(var(--shake) * -1) calc(var(--shake) * -0.7); rotate: -1.2deg; }
+}
+@media (prefers-reduced-motion: reduce) { .is-magnet { animation: none; outline: 2px solid #6366f1; outline-offset: 3px; border-radius: 0.75rem; } }

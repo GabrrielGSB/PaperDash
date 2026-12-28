@@ -10,6 +10,7 @@ function isHeaderActionEnabled(key) {
 
 // Botões do menu superior que só precisam aparecer ou sumir.
 const HEADER_HIDEABLE = [
+  { key: "radial", btnId: "header-radial-btn", label: "Menu circular", icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>' },
   { key: "themebtn", btnId: "header-theme-btn", label: "Botão de tema", icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>' },
   { key: "perf", btnId: "header-perf-btn", label: "Desempenho", icon: '<path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4-6"/>' },
   { key: "tutorial", btnId: "header-tutorial-btn", label: "Tutorial", icon: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/>' },
@@ -24,6 +25,55 @@ function togglePerfMonitor() {
   const open = () => window.PerfMonitor.toggle();
   if (window.PerfMonitor) return open();
   loadScriptOnce("./js/modulos/desempenho/perf-monitor.js").then(open).catch(() => showToast("Não foi possível abrir a janela de desempenho.", "error"));
+}
+
+/* ---------------- menu circular do módulo aberto ---------------- */
+// Cada módulo com menu circular oferece radialArea() e openMainRadial(x, y) (ver js/modulos/_modelo/LEIA-ME.md)
+const OPEN_RADIAL = '[data-open="true"]:not(.radial-ed-ring-box):has(> .pdf-radial-ring)';
+let _lastTouched = null;      // onde a pessoa mexeu por último, para saber de qual lado da tela dividida é o menu
+let _radialWasOpen = false;   // o toque no botão já fecha o menu aberto: o clique não deve abri-lo de novo
+
+window.addEventListener("pointerdown", (e) => {
+  if (e.target.closest?.("#header-radial-btn")) _radialWasOpen = !!document.querySelector(OPEN_RADIAL);
+  else _lastTouched = e.target;
+}, true);
+
+function openModuleRadial() {
+  const wasOpen = _radialWasOpen;
+  _radialWasOpen = false;
+  if (wasOpen) return;
+  const active = moduleOfTab(APP.activeTab);
+  const options = allModules().map((module) => ({ module, studio: studioOf(module), area: studioOf(module)?.radialArea?.() }))
+    .filter(({ area }) => area?.getClientRects().length);
+  const chosen = options.find(({ area }) => area.contains(_lastTouched)) || options.find(({ module }) => module === active) || options[0];
+  if (!chosen) return showToast("Não há menu circular nesta tela.", "info");
+
+  // Ao lado do botão, para dentro da tela: perto da mão que o tocou
+  const button = document.getElementById("header-radial-btn"), r = button.getBoundingClientRect(), away = 142;
+  const edge = button.dataset.edge, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const x = edge === "left" ? cx + away : edge === "right" ? cx - away : cx;
+  const y = edge === "left" || edge === "right" ? cy : edge === "bottom" || cy > innerHeight / 2 ? cy - away : cy + away;
+  chosen.studio.openMainRadial(x, y);
+  keepRadialWhileFar();
+}
+
+// Os menus se fecham quando o mouse se afasta. Este abre longe dele: a regra só vale depois que o mouse chega ao menu
+function keepRadialWhileFar() {
+  const stop = new AbortController(), options = { capture: true, signal: stop.signal };
+  const opened = Date.now();
+  const guard = (e) => {
+    const menu = document.querySelector(OPEN_RADIAL);
+    if (!menu) {
+      if (Date.now() - opened > 500) stop.abort(); // ainda abrindo, ou já fechado
+      return;
+    }
+    const r = menu.getBoundingClientRect();
+    if (Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) > 130) e.stopPropagation();
+    else stop.abort();
+  };
+  window.addEventListener("pointermove", guard, options);
+  window.addEventListener("mousemove", guard, options);
+  window.addEventListener("pointerdown", () => stop.abort(), options);
 }
 
 function applyHeaderActionsVisibility() {
@@ -420,9 +470,82 @@ function saveHeaderFloatPosition(id, pos) {
   } catch (e) { }
 }
 
+/* ---------------- encaixe nas bordas ---------------- */
+// Solto perto da borda esquerda, direita ou de baixo, o botão vira um semicírculo preso a ela. As medidas são as do CSS
+// (css/componentes/relevo.css). Na posição guardada, `edge` diz a borda; versões antigas a ignoram e leem só x e y
+const DOCK = { depth: 30, length: 60, near: 46 };
+const DOCK_RADIUS = { left: "0% 100% 100% 0% / 0% 50% 50% 0%", right: "100% 0% 0% 100% / 50% 0% 0% 50%", bottom: "50% 50% 0% 0% / 100% 100% 0% 0%" };
+const headerIconOf = (item) => (item.matches(".nav-icon-3d") ? item : item.querySelector(".nav-icon-3d"));
+const calmMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// A borda que atrai um botão nesta posição e a força (0 a 1), ou null
+function headerEdgeNear(left, top, width, height) {
+  const gaps = { left, right: window.innerWidth - left - width, bottom: window.innerHeight - top - height };
+  const edge = Object.keys(gaps).reduce((a, b) => (gaps[b] < gaps[a] ? b : a));
+  return gaps[edge] < DOCK.near ? { edge, pull: Math.min(1, 1 - gaps[edge] / DOCK.near) } : null;
+}
+
+const dockTotal = (edge) => (edge === "bottom" ? window.innerWidth : window.innerHeight);
+
+// Onde o botão fica ao longo da borda, em fração. Se outro já está ali, vai para o espaço livre mais próximo
+function freeDockSpot(el, edge, center) {
+  const max = Math.max(4, dockTotal(edge) - DOCK.length - 4), step = DOCK.length + 4;
+  const wanted = Math.min(max, Math.max(4, center - DOCK.length / 2));
+  const taken = [...document.querySelectorAll(`.header-docked[data-edge="${edge}"]`)]
+    .filter((other) => other !== el && other.getClientRects().length)
+    .map((other) => parseFloat(edge === "bottom" ? other.style.left : other.style.top));
+  const free = [wanted, ...taken.flatMap((at) => [at - step, at + step])]
+    .filter((at) => at >= 4 && at <= max && taken.every((other) => Math.abs(other - at) >= step - 0.5))
+    .sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted));
+  return ((free[0] ?? wanted) - 4) / Math.max(1, max - 4);
+}
+
+function undockHeaderAction(el) {
+  el.classList.remove("header-docked");
+  delete el.dataset.edge;
+  el.style.left = el.style.top = "";
+}
+
+// Solto: acelera até a borda virando semicírculo, amassa contra ela e assenta. `from` é o retângulo do botão ao ser solto
+function settleDockedAction(el, from) {
+  const icon = headerIconOf(el), edge = el.dataset.edge, side = edge !== "bottom";
+  if (!icon || calmMotion()) return placeMusicPopover();
+  const { clientWidth: vw, clientHeight: vh } = document.documentElement;
+  const start = parseFloat(side ? el.style.top : el.style.left), middle = start + DOCK.length / 2;
+  const along = (side ? from.top + from.height / 2 : from.left + from.width / 2) - middle;
+  const across = edge === "left" ? from.left : edge === "right" ? from.right - vw : from.bottom - vh;
+  const semi = DOCK_RADIUS[edge], square = getComputedStyle(document.documentElement).fontSize.replace("px", "") * 0.75 + "px";
+  // [momento, profundidade, comprimento, cantos, quanto falta para chegar, ritmo até o próximo]
+  const frames = [
+    [0, side ? from.width : from.height, side ? from.height : from.width, `${square} ${square} ${square} ${square} / ${square} ${square} ${square} ${square}`, 1, "cubic-bezier(0.55, 0, 0.9, 0.45)"],
+    [0.46, 23, 68, semi, 0, "cubic-bezier(0.2, 0.7, 0.4, 1)"],
+    [0.68, 34, 55, semi, 0, "ease-in-out"],
+    [0.86, 28.5, 61.5, semi, 0, "ease-in-out"],
+    [1, DOCK.depth, DOCK.length, semi, 0, "linear"]
+  ];
+  const timing = { duration: 560 };
+  icon.animate(frames.map(([offset, depth, length, borderRadius, , easing]) => ({
+    offset, easing, borderRadius, width: `${side ? depth : length}px`, height: `${side ? length : depth}px`
+  })), timing);
+  el.animate(frames.map(([offset, , length, , left, easing]) => {
+    const a = along * left + (DOCK.length - length) / 2, b = across * left; // a borda segura um lado; o meio não sai do lugar
+    return { offset, easing, translate: side ? `${b}px ${a}px` : `${a}px ${b}px` };
+  }), timing).finished.then(placeMusicPopover, () => {});
+}
+
 function placeFloatingHeaderAction(el, pos) {
   el.classList.add("header-floating");
   if (el.parentElement !== document.body) document.body.appendChild(el);
+  if (DOCK_RADIUS[pos.edge]) {
+    const at = Math.min(1, Math.max(0, Number(pos.edge === "bottom" ? pos.x : pos.y) || 0));
+    const px = `${Math.round(4 + at * Math.max(0, dockTotal(pos.edge) - DOCK.length - 8))}px`;
+    el.classList.add("header-docked");
+    el.dataset.edge = pos.edge;
+    el.style.left = pos.edge === "bottom" ? px : "";
+    el.style.top = pos.edge === "bottom" ? "" : px;
+    return;
+  }
+  undockHeaderAction(el);
   const free = (size, total) => Math.max(0, total - size - 8);
   const clamp = v => Math.min(1, Math.max(0, Number(v) || 0));
   el.style.left = `${Math.round(4 + clamp(pos.x) * free(el.offsetWidth || 40, window.innerWidth))}px`;
@@ -561,11 +684,23 @@ function initHeaderActionsDrag() {
 
       const ghost = state.item.cloneNode(true);
       ghost.removeAttribute("id");
+      const fromEdge = state.item.classList.contains("header-docked") && state.item.dataset.edge;
       ghost.classList.remove("header-floating");
+      undockHeaderAction(ghost);
       ghost.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
       ghost.style.cssText = `position:fixed; left:${e.clientX - state.offsetX}px; top:${e.clientY - state.offsetY}px; width:${state.width}px; height:${state.height}px; z-index:90; pointer-events:none; opacity:0.9; transform:scale(1.06);`;
       document.body.appendChild(ghost);
       state.ghost = ghost;
+      if (fromEdge) {
+        // Desgruda da borda: volta a ser quadrado, com o ponteiro no meio
+        const icon = headerIconOf(ghost), size = icon.offsetWidth;
+        state.width = state.height = size;
+        state.offsetX = state.offsetY = size / 2;
+        ghost.style.width = ghost.style.height = `${size}px`;
+        const [w, h] = fromEdge === "bottom" ? [DOCK.length, DOCK.depth] : [DOCK.depth, DOCK.length];
+        if (!calmMotion()) icon.animate([{ width: `${w}px`, height: `${h}px`, borderRadius: DOCK_RADIUS[fromEdge] }, { width: `${size}px`, height: `${size}px`, borderRadius: getComputedStyle(icon).borderRadius }],
+          { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      }
 
       const ph = document.createElement("div");
       ph.className = "rounded-xl border-2 border-dashed border-brand-400/70 bg-brand-50/40 dark:bg-brand-950/30 shrink-0";
@@ -583,6 +718,11 @@ function initHeaderActionsDrag() {
     const freeTop = e.clientY - state.offsetY;
     state.docking = nearHeader(e.clientX, e.clientY);
     state.ghost?.classList.toggle("is-snapped", state.docking);
+    // Perto de uma borda ele treme, cada vez mais: solto ali, é atraído
+    const magnet = state.docking ? null : headerEdgeNear(freeLeft, freeTop, state.width, state.height);
+    state.edge = magnet?.edge || null;
+    state.ghost?.classList.toggle("is-magnet", !!magnet);
+    if (magnet) state.ghost?.style.setProperty("--shake", `${(0.6 + magnet.pull * 1.4).toFixed(2)}px`);
     if (!state.docking) {
       state.placeholder.remove();
       if (state.ghost) Object.assign(state.ghost.style, { left: `${freeLeft}px`, top: `${freeTop}px` });
@@ -612,13 +752,21 @@ function initHeaderActionsDrag() {
     suppressClickUntil = Date.now() + 300;
     const bar = document.getElementById("header-actions-bar");
     const id = st.item.dataset.headerActionId;
-    const drop = st.ghost?.getBoundingClientRect();
+    st.ghost?.classList.remove("is-magnet");
+    const drop = st.ghost && headerIconOf(st.ghost)?.getBoundingClientRect();
     st.item.style.display = "";
     if (bar && st.docking && st.placeholder?.isConnected) {
       st.item.classList.remove("header-floating");
-      st.item.style.left = st.item.style.top = "";
+      undockHeaderAction(st.item);
       bar.insertBefore(st.item, st.placeholder);
       saveHeaderFloatPosition(id, null);
+    } else if (st.edge && e.type === "pointerup" && drop) {
+      const bottom = st.edge === "bottom";
+      const at = freeDockSpot(st.item, st.edge, bottom ? drop.left + drop.width / 2 : drop.top + drop.height / 2);
+      const pos = { edge: st.edge, x: bottom ? at : st.edge === "right" ? 1 : 0, y: bottom ? 1 : at };
+      saveHeaderFloatPosition(id, pos);
+      placeFloatingHeaderAction(st.item, pos);
+      settleDockedAction(st.item, drop);
     } else if (!st.docking && e.type === "pointerup" && drop) {
       const frac = (value, size, total) => Math.min(1, Math.max(0, (value - 4) / Math.max(1, total - size - 8)));
       const pos = {

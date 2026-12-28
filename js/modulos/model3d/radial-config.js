@@ -225,14 +225,21 @@
       return PAGES.find((p) => p.id === id)?.label || cfg.sections[id]?.label || "Submenu";
     },
 
+    // O botão do menu superior (openModuleRadial, em js/base/cabecalho.js)
+    radialArea() {
+      return APP.activeTab === "model3d" && this.model && this.view?.el || null;
+    },
+
+    openMainRadial(x, y) {
+      if (this.sketch) this.openSketchMenu(x, y);
+      else if (this.selectedList().length) this.openPartMenu(x, y);
+      else this.openShapeMenu(x, y);
+    },
+
     // Atalho do menu circular: faz o que o ícone faria no menu que abriria agora
     runRadialShortcut(id, x, y) {
       const at = window.RadialShortcuts.within(this.view.el, x, y);
-      const open = () => {
-        if (this.sketch) this.openSketchMenu(at.x, at.y);
-        else if (this.selectedList().length) this.openPartMenu(at.x, at.y);
-        else this.openShapeMenu(at.x, at.y);
-      };
+      const open = () => this.openMainRadial(at.x, at.y);
       const unavailable = () => showToast("Esse item do menu circular não se aplica agora.", "info");
       if (id.startsWith("page:")) {
         open();

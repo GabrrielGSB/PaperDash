@@ -57,6 +57,7 @@ Os caminhos são relativos à pasta do módulo, ou à raiz quando começam por `
 | `onNavigationChange()` | A barra lateral foi redesenhada |
 | `renderSettings(caixa)` | Desenha a seção do módulo nas Configurações. Precisa de um `<div data-module-settings="id">` no `index.html`; sem o módulo carregado, a seção some |
 | `applyPlatformConfig(escolhido)` | O sistema operacional ou o perfil de compilação mudou |
+| `radialArea()`, `openMainRadial(x, y)` | O botão Menu circular do topo: a área em que o menu vale agora (ou `null`) e a abertura dele naquele ponto |
 | `arquivos` | `current()`, `all()` e `open(file)` da pasta do computador |
 
 ## Peças prontas

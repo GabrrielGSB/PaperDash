@@ -118,6 +118,15 @@ Object.assign(BoardEditor, {
     } catch (_) { }
   },
 
+  // O botão do menu superior (openModuleRadial, em js/base/cabecalho.js)
+  radialArea() {
+    return APP.activeTab === "lousa" && this.board ? document.getElementById("board-viewport") : null;
+  },
+
+  openMainRadial(x, y) {
+    this.openRadialMenuAt(x, y, this.isCadTool?.(this.activeTool) ? "cad" : "main");
+  },
+
   openRadialMenuAt(clientX, clientY, page = "main") {
     clearTimeout(this.radialCloseTimer);
     const menu = document.getElementById("board-context-menu");

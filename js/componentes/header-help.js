@@ -4,7 +4,7 @@
   "use strict";
 
   const KEY = "paperdash-header-help";
-  const MOVE = "Arraste o botão para mudá-lo de lugar, até para fora do menu";
+  const MOVE = "Arraste o botão para mudá-lo de lugar, até para fora do menu. Perto da borda esquerda, direita ou de baixo ele treme: solte para prendê-lo ali";
   const HELP = {
     pdf: ["Leitor de PDF", "Abre o PDF do documento ao lado do estudo, em tela dividida.", ["Clique para abrir e fechar", "Grife, anote e desenhe sobre as páginas"]],
     library: ["Biblioteca Local", "Os documentos guardados neste aparelho, em pastas.", ["Duplo clique abre um documento", "Botão direito na janela: criar, importar, renomear e excluir"]],
@@ -16,6 +16,7 @@
     theme: ["Tema da página", "Alterna entre o tema claro e o escuro.", ["Vale para todos os módulos"]],
     tutorial: ["Tutoriais", "Assista a tutoriais ou grave os seus.", ["Clique para ver os tutoriais da pasta", "Criando um, <kbd>T</kbd> recolhe e abre a janela"]],
     perf: ["Desempenho", "Mostra se a interface está fluida: FPS, travadas, animações, memória e processador.", ["Clique para abrir e fechar", "<b>Gravar um teste</b> mede qualquer coisa que você fizer até clicar em Parar", "Com a janela fechada, nada é medido"]],
+    radial: ["Menu circular", "Abre o menu circular do módulo que está na tela, sem precisar do botão direito nem de dois dedos.", ["Funciona na Lousa, no PDF, no SPICE e na Modelagem 3D", "Com o PDF ao lado, vale o lado em que você mexeu por último", "No tablet, prenda-o numa borda, perto da mão"]],
     settings: ["Configurações", "Ajusta a aparência e as preferências do PaperDash.", ["Escolha quais botões aparecem no menu superior", "Ligue ou desligue estas janelinhas de ajuda"]],
   };
 

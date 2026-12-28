@@ -140,6 +140,7 @@ O módulo põe **um** objeto no `window`. A base chama estas funções, se exist
 | `onThemeChange(aba)`, `onLayoutResize()`, `onNavigationChange()` | Avisos de tema, tamanho e barra lateral |
 | `renderSettings(caixa)` | Desenha a seção do módulo nas Configurações |
 | `applyPlatformConfig(escolhido)` | O sistema operacional ou o perfil de compilação mudou |
+| `radialArea()`, `openMainRadial(x, y)` | O botão Menu circular do topo: a área em que o menu vale agora (ou `null`) e a abertura dele naquele ponto |
 | `arquivos` | `current()`, `all()` e `open(file)`, para a pasta do computador |
 
 ### 3.4 Projeto e dados
@@ -415,7 +416,7 @@ Toda janela fecha com Esc e pelo botão ✕, cabe em tela pequena e não guarda 
 
 ### 7.9 Um botão no cabeçalho
 
-1. O botão vai no `index.html`, em `#header-actions-bar`, com `id` e `data-header-action-id="<chave>"`. A ordem e o arrastar já funcionam por esse atributo.
+1. O botão vai no `index.html`, em `#header-actions-bar`, com `id` e `data-header-action-id="<chave>"`. A ordem, o arrastar e o encaixe nas bordas já funcionam por esse atributo. O item é o próprio `.nav-icon-3d` ou uma caixa com ele dentro.
 2. Para poder ocultá-lo nas Configurações: `HEADER_HIDEABLE`, em `js/base/cabecalho.js`.
 3. Ajuda do botão direito: `HELP`, em `js/componentes/header-help.js`, com a mesma chave.
 4. O código da janela é pesado? Carregue no primeiro clique, como faz `togglePerfMonitor()`.
@@ -788,7 +789,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | Arquivo | O que faz |
 |---|---|
 | `backup.js` | Exportar, restaurar, mudar de dono e excluir o conteúdo de um projeto (`ProjectContent`) |
-| `cabecalho.js` | Título e subtítulo editáveis, progresso de leitura, botões do topo e recolher |
+| `cabecalho.js` | Título e subtítulo editáveis, progresso de leitura, botões do topo (ordem, soltos, presos às bordas), menu circular do módulo aberto e recolher |
 | `configuracoes.js` | Tema e a janela de Configurações |
 | `conversao.js` | Converte ids e chaves de antes da versão 1.15 |
 | `dados.js` | O banco `PaperDashDB`: tabelas e acesso (`DB`) |

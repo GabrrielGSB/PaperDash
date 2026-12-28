@@ -1,5 +1,17 @@
 /* O menu do botão direito: ferramentas, cores e espessura do traço. */
 Object.assign(window.PDFViewerParts ||= {}, {
+  // O botão do menu superior (openModuleRadial, em js/base/cabecalho.js)
+  radialArea() {
+    return this.pdfDoc && this.isPanelVisible() ? document.getElementById("pdf-viewport") : null;
+  },
+
+  // As ferramentas do menu são as de marcação: abri-lo já liga esse modo
+  openMainRadial(x, y) {
+    if (!APP.pdfMarkMode) this.toggleMarkMode(true);
+    window.getSelection()?.removeAllRanges();
+    this.openPdfContextMenu(x, y);
+  },
+
   openPdfContextMenu(x, y) {
     clearTimeout(this.contextMenuCloseTimer);
     const menu = document.getElementById("pdf-context-menu");

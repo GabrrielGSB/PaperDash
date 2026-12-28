@@ -2251,6 +2251,12 @@
         }
       },
       getSvgString: () => svg.outerHTML,
+      area: svg,
+      // O componente escolhido cai onde o menu abriu; fora do esquema, no meio dele
+      openMenu: (x, y) => {
+        const at = root.RadialShortcuts.within(svg, x, y), w = clientToWorld(at.x, at.y);
+        openRadialMenu(x, y, w.x, w.y);
+      },
       destroy: () => {
         closeKnobs?.();
         for (const type of ["pointerup", "pointercancel", "blur"]) window.removeEventListener(type, liftKey);
