@@ -16,8 +16,7 @@
 | `ferramentas/` | 16 KB | Gerador do manifesto e comando dos testes | ✅ Manter |
 | `Planos/` | 1,4 MB | Planejamento e histórico das decisões | ✅ Manter |
 | `.claude/` | 1 KB | Como o Claude inicia o servidor | ✅ Manter |
-| `Skill/` | 44 KB | Instruções para uma IA gerar o JSON de um artigo | 🟡 Manter e juntar com `Tutorial/` |
-| `Tutorial/` | 20 KB | Prompts prontos e um PDF antigo | 🟡 Juntar com `Skill/` |
+| `Skill/` | 56 KB | Instruções e prompts para uma IA gerar o JSON de um artigo | ✅ Manter |
 | `.vscode/` | 1 KB | Uma preferência do editor | 🟡 Opcional |
 | `prototipos/` | 26 MB | Teste que deu origem à Modelagem 3D | ⚪ Já apagada |
 | `Microsoft/` | 60 KB | Cache do PowerShell, não é do projeto | ⚪ Já apagada |
@@ -60,7 +59,7 @@ O `.gitignore` novo na raiz evita que `__pycache__/` e `Microsoft/` entrem no Gi
 
 **`icons/`**: quatro imagens usadas no atalho do app, na aba do navegador e nas boas-vindas.
 
-**`tutoriais/`**: tutoriais gravados pelo próprio app. O servidor local lê e grava aqui, e refaz o `index.json` a cada mudança. Não confundir com `Tutorial/`.
+**`tutoriais/`**: tutoriais gravados pelo próprio app. O servidor local lê e grava aqui, e refaz o `index.json` a cada mudança.
 
 **`server/`**: o navegador sozinho não compila código nem grava no disco, e estes programas fazem isso.
 
@@ -88,26 +87,22 @@ O `.gitignore` novo na raiz evita que `__pycache__/` e `Microsoft/` entrem no Gi
 
 ### Material de apoio
 
-**`Skill/`**: `paperDashSkill.md`, as regras que uma IA segue para transformar um artigo no JSON que o PaperDash importa. O app não lê o arquivo, mas ele faz parte do fluxo de estudo.
+**`Skill/`**: o app não lê estes arquivos, mas eles fazem parte do fluxo de estudo.
 
-**`Tutorial/`**: tem dois arquivos.
-
-- `tutorial.md`: prompts para usar com a Skill. Vale manter, junto dela.
-- `tutorial-paperdash-teste.pdf`: versão antiga do PDF de teste. A atual está embutida em `js/modulos/tutoriais/tutorial-data.js`. Pode ser apagado.
-
-Sugestão: levar o `tutorial.md` para `Skill/` e apagar `Tutorial/`. Isso também acaba com a confusão de nome com `tutoriais/`. Os dois textos ainda citam `paperDash.html`, que não existe mais, e precisam dessa correção.
+- `paperDashSkill.md`: as regras que uma IA segue para transformar um artigo no JSON que o PaperDash importa.
+- `tutorial.md`: prompts prontos para usar com a Skill. Veio da antiga pasta `Tutorial/`, que saiu em 27/12/2026. O PDF de teste que havia nela era uma versão antiga; o atual está embutido no app (botão **Carregar PDF de teste**).
 
 ## 4. Arquivos soltos na raiz
 
 | Arquivo | Decisão |
 |---|---|
 | `index.html`, `boas-vindas.html`, `sw.js`, `manifest.webmanifest` | ✅ Obrigatórios, e precisam ficar na raiz |
-| `Instrução.md` | 🟡 Resumo do início do projeto. Descreve 7 módulos, um arquivo único e bibliotecas da internet, o que já não vale. Levar para `Planos/Feitos/` ou apagar. |
+| `Instrução.md` | ⚪ Levado para `Planos/Feitos/`, com uma nota: descreve o começo do projeto |
 | `styles.css`, `tutorial-paperdash-teste.pdf` | ⚪ Já apagados do disco, com a exclusão pendente no Git |
 
 ## 5. Ordem sugerida
 
 1. Fazer o commit do que está pendente, para ter um ponto de volta.
 2. ~~Apagar os itens da seção 2 e criar o `.gitignore`.~~ Feito.
-3. Juntar `Tutorial/` com `Skill/` e resolver o `Instrução.md`.
+3. ~~Juntar `Tutorial/` com `Skill/`.~~ Feito. O `Instrução.md` foi para `Planos/Feitos/`.
 4. Seguir com a reorganização do `js/`.

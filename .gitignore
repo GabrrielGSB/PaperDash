@@ -1,0 +1,5 @@
+# O Python recria ao rodar
+__pycache__/
+
+# Cache do PowerShell, criado aqui por engano quando ele abre sem a pasta do usuário
+/Microsoft/

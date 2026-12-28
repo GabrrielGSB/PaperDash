@@ -213,7 +213,7 @@ Como ficou:
 
 **Como ficou:**
 - Um número na linha do parâmetro grava no cursor; `=20 + 5*t` vale para a animação toda; vazio tira a faixa.
-- As formas são calculadas do cursor em diante, em `js/model3d/animation-shapes.js`. A barra verde mostra as prontas. Sem a forma pronta, fica a última; gravar espera cada uma.
+- As formas são calculadas do cursor em diante, em `js/modulos/model3d/animacao/animation-shapes.js`. A barra verde mostra as prontas. Sem a forma pronta, fica a última; gravar espera cada uma.
 - As formas mudam no ritmo dos quadros por segundo da animação; ao gravar, no ritmo do vídeo.
 - O limite é de 256 MB. Cheio, avisa uma vez e calcula só o quadro do cursor.
 - `model.motion` vira a animação "Parâmetros" e continua guardado no modelo. A janela antiga e o `motion.js` saíram.
@@ -227,7 +227,7 @@ Como ficou:
 **Pronto quando:** o arquivo abre em outro programa com o mesmo movimento e o mesmo tamanho.
 
 **Como ficou:**
-- `js/model3d/animation-glb.js`, em Exportar > GLB e no botão da linha do tempo. No modo Animação sai o modelo inteiro; fora dele, só a seleção, se houver.
+- `js/modulos/model3d/animacao/animation-glb.js`, em Exportar > GLB e no botão da linha do tempo. No modo Animação sai o modelo inteiro; fora dele, só a seleção, se houver.
 - Vão todas as animações do modelo, cada uma com o nome dela, e a câmera animada. Peça escondida vira tamanho zero.
 - As texturas do estúdio são aplicadas pelo eixo que cada face mais encara, com o relevo num mapa de normais. Adesivos e componentes eletrônicos vão junto.
 - O aviso cita só o que o modelo perde: forma por parâmetros, transparência aos poucos, troca de cor, zoom da lente e estilo visual.
@@ -275,15 +275,15 @@ Se for preciso cortar, a menor versão completa é **1 + 2 + 3 + gravação simp
 
 | Arquivo | Papel |
 |---|---|
-| `js/model3d/animation-core.js` *(novo)* | Faixas, suavização, `poseAt(t)`. Sem tela. |
-| `js/model3d/animation.js` *(novo)* | Modo Animação, relógio, gravação de poses, desfazer. |
-| `js/model3d/animation-timeline.js` *(novo)* | A faixa embaixo da cena. |
-| `js/model3d/animation-video.js` *(novo, Etapa 4)* | Vídeo quadro a quadro. |
-| `js/model3d/animation-glb.js` *(novo, Etapa 6)* | Exportação `.glb`. |
+| `js/modulos/model3d/animacao/animation-core.js` *(novo)* | Faixas, suavização, `poseAt(t)`. Sem tela. |
+| `js/modulos/model3d/animacao/animation.js` *(novo)* | Modo Animação, relógio, gravação de poses, desfazer. |
+| `js/modulos/model3d/animacao/animation-timeline.js` *(novo)* | A faixa embaixo da cena. |
+| `js/modulos/model3d/animacao/animation-video.js` *(novo, Etapa 4)* | Vídeo quadro a quadro. |
+| `js/modulos/model3d/animacao/animation-glb.js` *(novo, Etapa 6)* | Exportação `.glb`. |
 | `joints-solve.js`, `assembly.js`, `appearance.js` | Fornecem os valores; ganham entrada para faixas. |
 | `motion.js` | Vira conversor e, depois da Etapa 5, sai. |
 | `collab3d.js`, `history.js` | Sincronizar, e não criar passo de peça. |
-| `js/app.js`, `sw.js`, `tests/storage/build_manifest.py` | Registrar os arquivos novos. |
+| `js/modulos/model3d/modulo.json` | Registrar os arquivos novos. Depois, `py ferramentas/gerar_manifesto.py` e subir `CACHE_NAME` no `sw.js`. |
 
 ---
 

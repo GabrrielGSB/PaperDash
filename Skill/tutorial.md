@@ -1,6 +1,6 @@
 # Guia de Prompts — PaperDash
 
-Use os modelos de prompt abaixo ao conversar com qualquer IA (junto com o arquivo [paperDashSkill.md](file:///c:/Users/G.Gonzaga.S.Barreto/Desktop/paperDash/paperDashSkill.md) e o PDF ou texto do artigo) para obter respostas claras, diretas e JSONs compatíveis com o [paperDash.html](file:///c:/Users/G.Gonzaga.S.Barreto/Desktop/paperDash/paperDash.html).
+Use os modelos de prompt abaixo ao conversar com qualquer IA (junto com o arquivo [paperDashSkill.md](paperDashSkill.md), desta mesma pasta, e o PDF ou texto do artigo) para obter respostas claras, diretas e JSONs que o PaperDash consegue importar.
 
 > **Dica de fluxo:**
 > 1. No início do chat, envie o conteúdo de `paperDashSkill.md` (como instrução/sistema ou primeira mensagem) + o PDF do artigo.
@@ -150,10 +150,10 @@ Transforme toda a nossa discussão acima sobre [tema] em um único patch do Pape
 ```
 
 ### 5.3 Atualizar algo que o `patch` não cobre (reconstrução segura)
-Campos como `meta`, `results`, novas seções em `sections[]` ou `overview.tldr` só mudam com um novo `init`. Use este prompt para **não perder suas anotações e progresso** salvos no navegador:
+Os campos `meta`, `results`, `overview.tldr`, `overview.problem` e `overview.core_idea` só mudam com um novo `init`. Para o resto, inclusive criar uma seção que faltou (`sections_upsert`) ou trocar os mapas da Visão Geral (`overview_upsert`), basta um `patch`. Use este prompt para **não perder suas anotações e progresso** salvos no navegador:
 
 ```text
-Preciso atualizar [ex.: adicionar uma nova seção em sections[] / corrigir a tabela em results.comparisons].
+Preciso atualizar [ex.: corrigir o ano em meta / corrigir a tabela em results.comparisons].
 
 Gere um "type": "init" atualizado seguindo o paperDashSkill.md, mas preservando obrigatoriamente o mesmo "paper_id" ("[paper_id]") e todos os mesmos IDs de sections[] e flashcards[] já usados antes para não perder meu progresso e minhas anotações locais.
 ```

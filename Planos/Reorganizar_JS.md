@@ -391,5 +391,5 @@ Nenhuma é urgente. A lista completa, com o que pode ser apagado, está em `Plan
 
 - **`tests/`**: o gerador do manifesto já foi para `ferramentas/`. Faltam `build_arduino_examples.mjs` e `build_avr_instructions.py`.
 - **`server/`**: junta sete arquivos Python e nove iniciadores. Separar os iniciadores em `server/iniciar/` só depois do JS, porque o app cita esses caminhos nas mensagens de ajuda.
-- **`Skill/` e `Tutorial/`**: tratam do mesmo assunto e podem virar uma pasta só.
+- ~~**`Skill/` e `Tutorial/`**: tratam do mesmo assunto e podem virar uma pasta só.~~ Feito em 27/12/2026.
 - **`css/`, `icons/`, `vendor/`**: estrutura boa, não mexer.

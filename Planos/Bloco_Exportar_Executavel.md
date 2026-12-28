@@ -124,9 +124,9 @@ Se algum compilador faltar, `hint` retorna o comando exato de instalação para 
 
 ---
 
-## 4. Alterações no Frontend (`js/board-editor/`)
+## 4. Alterações no Frontend (`js/modulos/lousa/blocos-cpp/`)
 
-### 4.1 Definição do Bloco (`js/board-editor/board-cpp-defs.js`)
+### 4.1 Definição do Bloco (`js/modulos/lousa/blocos-cpp/board-cpp-defs.js`)
 - Adicionar `"cpp-build"` em `CPP_NODE_DEFS` e nas listas de tipos `cpp-*`:
   - **Dimensões iniciais:** `w: 290, h: 175` (compacto, comportando cabeçalho + 2 botões + status).
   - **Portas:** nenhuma obrigatória (funciona por inclusão na seleção).
@@ -143,7 +143,7 @@ Se algum compilador faltar, `hint` retorna o comando exato de instalação para 
     ```
   - **Importante:** jamais salvar os binários no `IndexedDB` da lousa para não inflar o backup JSON nem travar o salvamento automático.
 
-### 4.2 Menus e Adição na Lousa (`board-cpp-menus.js` e `board-radial-menu.js`)
+### 4.2 Menus e Adição na Lousa (`js/modulos/lousa/blocos-cpp/board-cpp-menus.js` e `js/modulos/lousa/menu-circular/board-radial-menu.js`)
 - Inserir **"Exportar Executável"** na categoria **Saída & Visualização** (ao lado de `cpp-output`, `cpp-plot`, `cpp-csv`).
 - Menu de contexto (botão direito no bloco `cpp-build`) com opções rápidas:
   - Renomear executável
@@ -152,7 +152,7 @@ Se algum compilador faltar, `hint` retorna o comando exato de instalação para 
   - Alternar *Empacotar Linux em `.tar.gz` (preserva `+x`)*
   - Ver log de compilação completo
 
-### 4.3 Renderização Visual do Bloco (`js/board-editor/board-cpp-render.js`)
+### 4.3 Renderização Visual do Bloco (`js/modulos/lousa/blocos-cpp/board-cpp-render.js`)
 - **Cabeçalho:** ícone de compilação + campo editável do nome do binário (ex.: `programa`) + badge de status (`Aguardando execução` / `Compilando...` / `Pronto` / `Parcial` / `Erro`).
 - **Corpo com 2 botões principais:**
   1. **Botão Windows (`.exe`)**
@@ -166,8 +166,8 @@ Se algum compilador faltar, `hint` retorna o comando exato de instalação para 
 - **Rodapé / Erro compacto:** se algum alvo falhar, mostra resumo clicável do `stderr` daquele alvo.
 - Usar `onpointerdown="event.stopPropagation()"` nos botões e no input de nome para não disparar arraste do nó ao clicar.
 
-### 4.4 Execução por Seleção (`js/board-editor/board-cpp-runner.js` e `js/board-editor.js`)
-1. **Habilitar o botão "Executar" na barra de contexto (`js/board-editor.js`):**
+### 4.4 Execução por Seleção (`js/modulos/lousa/blocos-cpp/board-cpp-runner.js` e `js/modulos/lousa/board-editor.js`)
+1. **Habilitar o botão "Executar" na barra de contexto (`js/modulos/lousa/board-editor.js`):**
    - Atualizar `canRunCppFlow` para ficar ativo também quando houver `cpp-build` selecionado junto a qualquer bloco de código (`cpp`, `cpp-func`, etc.), mesmo sem um `cpp-output` na seleção.
 2. **Coleta de código em `runSelectedCppFlow()` (`board-cpp-runner.js`):**
    - Detectar `const buildNodes = selectedNodes.filter(n => n.type === "cpp-build");`.
@@ -179,7 +179,7 @@ Se algum compilador faltar, `hint` retorna o comando exato de instalação para 
    - Ao receber resposta, atualiza `node.cppBuildState` e re-renderiza os dois botões.
    - `downloadCppBuildArtifact(nodeId, target)`: faz `fetch` em `${url}/download_binary?id=${buildId}&target=${target}`, cria `Blob` + URL temporária (`URL.createObjectURL`) e dispara o download nativo. Se receber `404` (cache expirado), avisa para executar novamente (ou dispara rebuild automático usando o último código armazenado em memória).
 
-### 4.5 Ajuste no Gerador de Fluxo (`js/board-editor/board-cpp-eval.js`)
+### 4.5 Ajuste no Gerador de Fluxo (`js/modulos/lousa/blocos-cpp/board-cpp-eval.js`)
 - Garantir que `cpp-build` seja ignorado na validação de conexões do grafo de fluxo e confirmar que `built.exportCode` inclui os `std::cout` equivalentes aos blocos `cpp-output` selecionados para que o executável baixado realmente imprima os resultados no terminal ao ser rodado fora do PaperDash.
 
 ---

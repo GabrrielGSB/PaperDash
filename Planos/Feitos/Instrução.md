@@ -1,3 +1,11 @@
+# Instrução inicial do PaperDash
+
+> **Documento histórico.** Descreve o começo do projeto e está guardado pelas decisões que explica (seções 3 e 4).
+> O que mudou: o app não é mais um arquivo único com 7 módulos e bibliotecas da internet. O `paperDash.html` virou `index.html`, `css/` e `js/`, funciona sem internet, e a Skill de IA já existe em `Skill/`. Os links para o `paperDash.html` e para o PDF de teste não funcionam mais.
+> Para o estado atual, veja `Planos/Pastas_do_PaperDash.md` e `Skill/paperDashSkill.md`.
+
+---
+
 ## 1. Objetivo
 
 Criar uma skill de IA para gerar e atualizar incrementalmente, ao longo de uma conversa sobre um artigo científico em PDF, uma dashboard interativa de estudo que permita compreender o documento por completo sem depender de perguntas avulsas no histórico do chat. O objetivo é acelerar o processo de leitura e revisão, oferecendo um formato acessível sem internet (offline), compatível com PC, celular e tablet, e voltado para estudo ativo (não apenas leitura passiva).

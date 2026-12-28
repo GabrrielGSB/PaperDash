@@ -10,7 +10,7 @@
 Progresso Total: [██████░░░░░░░░░░░░░░] 32.4% (60 / 185 funcionalidades mapeadas)
 ```
 
-- **Base atual:** **30 tipos de blocos `cpp-*`** distribuídos em **12 módulos** (`js/board-editor/board-cpp-*.js`, ~14.222 linhas) e **27 headers `#include`** gerados automaticamente em `board-cpp-eval.js`.
+- **Base atual:** **30 tipos de blocos `cpp-*`** distribuídos em **12 módulos** (`js/modulos/lousa/blocos-cpp/board-cpp-*.js`, ~14.222 linhas) e **27 headers `#include`** gerados automaticamente em `board-cpp-eval.js`.
 
 | # | Domínio | Implementadas | Total | Progresso | % |
 |:-:|:---|---:|---:|:---|---:|
@@ -268,7 +268,7 @@ Progresso Total: [██████░░░░░░░░░░░░░░] 
 
 ## 4. Arquitetura Técnica de Implementação (Multi-Core, GPU & GUI)
 
-### 4.1 Novos Módulos na Lousa (`js/board-editor/`)
+### 4.1 Novos Módulos na Lousa (`js/modulos/lousa/blocos-cpp/`)
 1. **`board-cpp-parallel.js`:** blocos `cpp-parallel-for`, `cpp-thread-pool`, `cpp-thread-sync` (`mutex`/`atomic`/`barrier`) e `cpp-par-bench`.
    - Gera `#include <omp.h>` / `#include <thread>` / `#include <atomic>` e solicita o perfil `openmp` ao `cpp_bridge.py`.
 2. **`board-cpp-gpu.js`:** blocos `cpp-gpu-buffer`, `cpp-gpu-kernel`, `cpp-gpu-map`, `cpp-gpu-reduce`, `cpp-gpu-matmul` e `cpp-gpu-bench`.

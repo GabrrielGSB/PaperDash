@@ -1766,9 +1766,6 @@ const PDFViewer = {
               Carregar PDF de teste
             </button>
           </div>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500">
-            Você também pode selecionar manualmente <code class="font-mono">tutorial-paperdash-teste.pdf</code> na pasta do projeto.
-          </p>
         </div>
       </div>
     `;
