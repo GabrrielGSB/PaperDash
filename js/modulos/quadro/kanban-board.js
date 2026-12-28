@@ -8,6 +8,7 @@ const KANBAN_PREFS_KEY = "paperdash-quadro-prefs-v1";
 const KanbanBoard = {
   kanban: null,
   saveTimer: null,
+  _pendingKanban: null, // o quadro que ainda falta gravar no banco
   searchQuery: "",
   searchOpen: false,
   filterLabelId: "all",
@@ -160,8 +161,7 @@ const KanbanBoard = {
   },
 
   getKanbanId() {
-    if (APP.currentPaper?.paper_id) return `paper:${APP.currentPaper.paper_id}`;
-    return "global";
+    return KanbanIndex.read().current; // o arquivo aberto (kanban-file-manager.js)
   },
 
   createDefaultKanban(kanbanId) {
@@ -271,16 +271,29 @@ const KanbanBoard = {
     this.kanban.updated_at = new Date().toISOString();
     APP.kanbanMemory[this.kanban.kanban_id] = this.kanban;
     if (!DB.available) return;
+    // Trocou de quadro antes de o outro ser gravado: grava o outro já
+    if (this._pendingKanban && this._pendingKanban.kanban_id !== this.kanban.kanban_id) this.flushKanbanSave();
     clearTimeout(this.saveTimer);
-    const snapshot = this.kanban;
-    this.saveTimer = setTimeout(async () => {
-      try {
-        await DB.saveKanban(snapshot);
-      } catch (err) {
-        console.warn("Erro ao salvar quadro Kanban no IndexedDB:", err);
-      }
-    }, 250);
+    this._pendingKanban = this.kanban;
+    this.saveTimer = setTimeout(() => this.flushKanbanSave(), 250);
   },
+
+  // Grava já o que estava esperando. Devolve false se não deu
+  async flushKanbanSave() {
+    clearTimeout(this.saveTimer);
+    const pending = this._pendingKanban;
+    this._pendingKanban = null;
+    if (!pending || !DB.available) return DB.available;
+    try {
+      await DB.saveKanban(pending);
+      return true;
+    } catch (err) {
+      console.warn("Erro ao salvar quadro Kanban no IndexedDB:", err);
+      return false;
+    }
+  },
+
+  leaveProject() { return this.flushKanbanSave(); },
 
   getGroupChildren(parentId) {
     if (!this.kanban || !parentId) return [];
@@ -324,6 +337,7 @@ const KanbanBoard = {
   hasActiveFilter() {
     return !!(this.searchQuery.trim() || this.filterLabelId !== "all" || this.filterPriority !== "all");
   },
+
 
   getDueBadgeInfo(dueDateStr) {
     if (!dueDateStr) return null;

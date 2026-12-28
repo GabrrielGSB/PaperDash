@@ -16,6 +16,7 @@
         "destaques": [
           ["Listas", "Crie, renomeie e arraste para reordenar."],
           ["Grupos de listas", "Una listas com nome e cor, ou empilhe filhas atrás de uma lista pai."],
+          ["Arquivos", "Vários quadros por documento, em pastas."],
           ["Cartões", "Descrição, lista de verificação e imagem de capa."],
           ["Etiquetas e prioridade", "Cores, níveis de prioridade e filtros."],
           ["Prazos", "Hoje, amanhã, em 7 dias ou uma data específica."],
@@ -28,6 +29,8 @@
     "kanban-board.js",
     "kanban-render.js",
     "kanban-toolbar.js",
+    "kanban-files.js",
+    "kanban-file-manager.js",
     "kanban-lists.js",
     "kanban-list-filters.js",
     "kanban-list-groups.js",
@@ -45,6 +48,12 @@
   ],
   "inicio": true,
   "abertura": ["projeto.js"],
+  "arquivos": {
+    "um": "quadro",
+    "muitos": "quadros",
+    "marca": "\"type\"\\s*:\\s*\"paperdash-quadro\"",
+    "icone": "<rect x=\"3\" y=\"5\" width=\"58\" height=\"46\" rx=\"6\" fill=\"#f8fafc\" stroke=\"#059669\" stroke-width=\"3\"/><rect x=\"9\" y=\"12\" width=\"13\" height=\"32\" rx=\"2.5\" fill=\"#a7f3d0\"/><rect x=\"25.5\" y=\"12\" width=\"13\" height=\"22\" rx=\"2.5\" fill=\"#6ee7b7\"/><rect x=\"42\" y=\"12\" width=\"13\" height=\"27\" rx=\"2.5\" fill=\"#34d399\"/><path d=\"M12.5 18h6M12.5 25h6M12.5 32h6M29 18h6M29 25h6M45.500 18h6M45.500 25h6M45.500 32h6\" fill=\"none\" stroke=\"#047857\" stroke-width=\"3\" stroke-linecap=\"round\"/>"
+  },
   "leve": true,
   "cor": "#34d399",
   "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["kanbans"] }], "localStorage": ["paperdash-quadro-*"] },

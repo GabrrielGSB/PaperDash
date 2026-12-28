@@ -94,6 +94,7 @@ const DB = {
   getKanban(kanbanId) { return this._tx("kanbans", "readonly", s => s.get(kanbanId)); },
   saveKanban(record) { return this._tx("kanbans", "readwrite", s => s.put(record)); },
   deleteKanban(kanbanId) { return this._tx("kanbans", "readwrite", s => s.delete(kanbanId)); },
+  getKanbanKeys() { return this._tx("kanbans", "readonly", s => s.getAllKeys()); },
   getAllAudioTracks() { return this._tx("audio_tracks", "readonly", s => s.getAll()); },
   getAudioTrack(id) { return this._tx("audio_tracks", "readonly", s => s.get(id)); },
   saveAudioTrack(record) { return this._tx("audio_tracks", "readwrite", s => s.put(record)); },

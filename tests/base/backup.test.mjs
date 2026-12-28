@@ -249,7 +249,7 @@ test("excluir um documento que não está aberto não fecha o que está", async 
 
 test("o aviso diz o que vai junto", async () => {
   const app = await open("p1"), warn = async (id) => [...(await Promise.all((await app.ctx.ProjectContent.all()).map((p) => p.warning?.(id)))).filter(Boolean)];
-  assert.deepEqual(await warn("p1"), ["2 lousas", "1 circuito SPICE"]);
+  assert.deepEqual(await warn("p1"), ["2 lousas", "1 quadro", "1 circuito SPICE"]);
   assert.deepEqual(await warn("nenhum"), []);
   const latex = await openWriting("p1"), part = (await latex.ctx.ProjectContent.all()).find((p) => p.id === "latex");
   assert.equal(await part.warning("p1"), "1 projeto LaTeX", "sem o artigo de exemplo que ninguém mexeu");

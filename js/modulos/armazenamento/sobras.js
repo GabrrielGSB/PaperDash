@@ -64,8 +64,8 @@
     }
     await withLatex((latex) => each(latex, "projects", (value) => add(LATEX, value, ownerOf(value[LATEX[2]]))));
 
-    // Chaves do localStorage: "<chave da ficha>:<documento>" e o índice das lousas
-    const bases = [...projectKeyBases().map((base) => `${base}:`), "paperdash-lousa-files:paper:"];
+    // Chaves do localStorage: "<chave da ficha>:<documento>" e os índices das lousas e dos quadros
+    const bases = [...projectKeyBases().map((base) => `${base}:`), "paperdash-lousa-files:paper:", "paperdash-quadro-files:paper:"];
     for (const key of Object.keys(localStorage)) {
       const base = bases.find((b) => key.startsWith(b)), doc = base && at(key.slice(base.length));
       if (!doc) continue;
@@ -85,7 +85,8 @@
 
   // Um backup comum: importar devolve o conteúdo dentro de um documento em branco
   async function backupOf(id) {
-    await BoardIndex.adoptLost(projectRef(id)); // lousas que saíram da lista do documento
+    await BoardIndex.adoptLost(projectRef(id)); // lousas e quadros que saíram da lista do documento
+    await KanbanIndex.adoptLost(projectRef(id));
     return (await buildPaperBackupPayload(newBlankPaper(id, `Recuperado: ${id}`), { library: false })).payload;
   }
 

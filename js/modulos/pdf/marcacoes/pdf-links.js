@@ -143,8 +143,9 @@ Object.assign(window.PDFViewerParts ||= {}, {
       // Módulo do destino não baixado: a aba dele oferece o download
       if (!ModuleState.canOpen(t.type)) return switchTab(t.type);
       if (t.type === "quadro" || t.type === "lousa") {
-        // O bloco pode estar em outro arquivo da Lousa deste documento
+        // O bloco ou o cartão pode estar em outro arquivo deste documento
         if (t.type === "lousa" && BoardIndex.read().files.some(f => f.id === t.ctx)) await BoardEditor.openBoardFile(t.ctx);
+        if (t.type === "quadro" && KanbanIndex.read().files.some(f => f.id === t.ctx)) await KanbanBoard.openKanbanFile(t.ctx);
         const ctx = t.type === "quadro" ? KanbanBoard.getKanbanId() : BoardEditor.getBoardId();
         if (t.ctx !== ctx) return showToast("Este link aponta para o quadro de outro artigo.", "info");
       }

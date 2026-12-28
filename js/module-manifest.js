@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.15.11",
+ "version": "1.15.12",
  "tabs": [
   {
    "id": "visao-geral",
@@ -248,6 +248,10 @@
      [
       "Grupos de listas",
       "Una listas com nome e cor, ou empilhe filhas atrás de uma lista pai."
+     ],
+     [
+      "Arquivos",
+      "Vários quadros por documento, em pastas."
      ],
      [
       "Cartões",
@@ -1027,10 +1031,19 @@
    "label": "Quadro",
    "boot": true,
    "color": "#34d399",
+   "files": {
+    "one": "quadro",
+    "many": "quadros",
+    "mark": "\"type\"\\s*:\\s*\"paperdash-quadro\"",
+    "icon": "<rect x=\"3\" y=\"5\" width=\"58\" height=\"46\" rx=\"6\" fill=\"#f8fafc\" stroke=\"#059669\" stroke-width=\"3\"/><rect x=\"9\" y=\"12\" width=\"13\" height=\"32\" rx=\"2.5\" fill=\"#a7f3d0\"/><rect x=\"25.5\" y=\"12\" width=\"13\" height=\"22\" rx=\"2.5\" fill=\"#6ee7b7\"/><rect x=\"42\" y=\"12\" width=\"13\" height=\"27\" rx=\"2.5\" fill=\"#34d399\"/><path d=\"M12.5 18h6M12.5 25h6M12.5 32h6M29 18h6M29 25h6M45.500 18h6M45.500 25h6M45.500 32h6\" fill=\"none\" stroke=\"#047857\" stroke-width=\"3\" stroke-linecap=\"round\"/>",
+    "json": true
+   },
    "scripts": [
     "./js/modulos/quadro/kanban-board.js",
     "./js/modulos/quadro/kanban-render.js",
     "./js/modulos/quadro/kanban-toolbar.js",
+    "./js/modulos/quadro/kanban-files.js",
+    "./js/modulos/quadro/kanban-file-manager.js",
     "./js/modulos/quadro/kanban-lists.js",
     "./js/modulos/quadro/kanban-list-filters.js",
     "./js/modulos/quadro/kanban-list-groups.js",
@@ -1061,6 +1074,8 @@
     "./js/modulos/quadro/kanban-archive.js",
     "./js/modulos/quadro/kanban-cards.js",
     "./js/modulos/quadro/kanban-drag.js",
+    "./js/modulos/quadro/kanban-file-manager.js",
+    "./js/modulos/quadro/kanban-files.js",
     "./js/modulos/quadro/kanban-list-family.js",
     "./js/modulos/quadro/kanban-list-filters.js",
     "./js/modulos/quadro/kanban-list-groups.js",
@@ -1767,7 +1782,7 @@
   "./css/modulos/model3d.css": 69885,
   "./css/modulos/musica.css": 14063,
   "./css/modulos/pdf.css": 11190,
-  "./css/modulos/quadro.css": 73291,
+  "./css/modulos/quadro.css": 73840,
   "./css/modulos/spice/arduino.css": 23899,
   "./css/modulos/spice/spice.css": 63232,
   "./css/modulos/visao-geral.css": 9948,
@@ -1775,7 +1790,7 @@
   "./js/base/cabecalho.js": 25284,
   "./js/base/configuracoes.js": 17812,
   "./js/base/conversao.js": 6501,
-  "./js/base/dados.js": 9133,
+  "./js/base/dados.js": 9217,
   "./js/base/estado.js": 2965,
   "./js/base/importacao.js": 16491,
   "./js/base/inicio.js": 3794,
@@ -1828,7 +1843,7 @@
   "./js/modulos/estudo/secoes/marcacoes.js": 16378,
   "./js/modulos/estudo/visao-geral.js": 50992,
   "./js/modulos/lousa/projeto.js": 12051,
-  "./js/modulos/quadro/projeto.js": 2068,
+  "./js/modulos/quadro/projeto.js": 9130,
   "./js/modulos/pdf/projeto.js": 1388,
   "./js/modulos/pdf/divisao.js": 11656,
   "./js/modulos/cpp-studio/projeto.js": 1488,
@@ -1838,7 +1853,7 @@
   "./js/modulos/model3d/projeto.js": 3409,
   "./js/modulos/model3d/collab3d.js": 19814,
   "./js/modulos/graficos/projeto.js": 2359,
-  "./js/modulos/armazenamento/sobras.js": 7532,
+  "./js/modulos/armazenamento/sobras.js": 7640,
   "./js/modulos/armazenamento/storage-manager.js": 50844,
   "./js/modulos/desempenho/perf-monitor.js": 46901,
   "./js/modulos/tutoriais/linha-do-tempo/timeline-drawing.js": 6615,
@@ -1995,7 +2010,7 @@
   "./js/modulos/lousa/edicao/formas/board-custom-shape-ports.js": 15100,
   "./js/modulos/lousa/menu-circular/board-radial-editor.js": 2184,
   "./js/modulos/lousa/menu-circular/board-radial-menu.js": 78378,
-  "./js/modulos/quadro/kanban-board.js": 15032,
+  "./js/modulos/quadro/kanban-board.js": 15625,
   "./js/modulos/quadro/cartao/card-cover.js": 8065,
   "./js/modulos/quadro/cartao/card-description-fullscreen.js": 11377,
   "./js/modulos/quadro/cartao/card-description.js": 15927,
@@ -2004,19 +2019,21 @@
   "./js/modulos/quadro/kanban-archive.js": 7226,
   "./js/modulos/quadro/kanban-cards.js": 13845,
   "./js/modulos/quadro/kanban-drag.js": 18645,
+  "./js/modulos/quadro/kanban-file-manager.js": 24580,
+  "./js/modulos/quadro/kanban-files.js": 14793,
   "./js/modulos/quadro/kanban-list-family.js": 7946,
   "./js/modulos/quadro/kanban-list-filters.js": 6018,
   "./js/modulos/quadro/kanban-list-groups.js": 15272,
   "./js/modulos/quadro/kanban-list-mini.js": 3507,
   "./js/modulos/quadro/kanban-list-radial.js": 17032,
   "./js/modulos/quadro/kanban-lists.js": 4623,
-  "./js/modulos/quadro/kanban-render.js": 27842,
+  "./js/modulos/quadro/kanban-render.js": 29782,
   "./js/modulos/quadro/kanban-toolbar.js": 9550,
   "./js/modulos/pdf/pdf-pages.js": 19676,
   "./js/modulos/pdf/marcacoes/pdf-annotations-sidebar.js": 7779,
   "./js/modulos/pdf/marcacoes/pdf-drawing.js": 14519,
   "./js/modulos/pdf/marcacoes/pdf-highlights.js": 14656,
-  "./js/modulos/pdf/marcacoes/pdf-links.js": 13105,
+  "./js/modulos/pdf/marcacoes/pdf-links.js": 13237,
   "./js/modulos/pdf/marcacoes/pdf-stroke-selection.js": 6660,
   "./js/modulos/pdf/pdf-context-menu.js": 16503,
   "./js/modulos/pdf/pdf-gestures.js": 24009,

@@ -360,7 +360,73 @@ const fullBoard = () => {
 const essence = (k) => ({ lists: k.lists.map((l) => [l.title, !!l.groupCollapsed, !!l.minimized]), cards: k.cards.map((c) => [c.title, k.lists.find((l) => l.id === c.listId)?.title, k.cards.find((p) => p.id === c.parentId)?.title, c.priority || "none", (c.labelIds || []).map((id) => k.labels.find((l) => l.id === id).name).join()]), parents: k.listGroups.map((g) => k.lists.find((l) => l.id === g.parentId)?.title) });
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 
+test("exportar e importar devolve o mesmo quadro", () => {
+  const from = fullBoard(), { board: to } = openBoard(["x"]);
+  to.renderWorkspace = () => {};
+  const read = to.readBoardFiles(JSON.stringify(from.buildBoardFile())).files[0].board;
+  same(read.lists, from.kanban.lists);
+  assert.equal(read.cards[0].description, "**oi**");
+  same(read.cards[0].checklist, from.kanban.cards[0].checklist);
+  assert.equal(read.cards[1].coverImage, "data:image/png;base64,iVBORw0KGgo=");
+  to.applyImportedBoard(read, "replace");
+  assert.equal(to.kanban.kanban_id, "global");
+  assert.deepEqual(to.kanban.cards.map((c) => c.id).join(), "p,f,z", "os ids ficam, para os links do PDF");
+});
+
+test("de um backup geral, só o quadro é aproveitado", () => {
+  const from = fullBoard(), { board: to } = openBoard(["x"]);
+  const backup = { type: "backup", schema_version: "1.0", paper_data: { paper_id: "doc" }, user_state: { a: 1 }, board: { nodes: [] }, kanban: from.kanban };
+  const read = to.readBoardFiles("\uFEFF" + JSON.stringify(backup)).files[0].board;
+  same(read.lists, from.kanban.lists);
+  assert.equal(read.kanban_id, "global", "entra no quadro aberto, não no documento do backup");
+  assert.deepEqual(Object.keys(read).sort().join(), "archived,cards,coverPalette,kanban_id,labels,listGroups,lists,updated_at");
+});
+
+test("juntar mantém o que havia e aproveita as etiquetas iguais", () => {
+  const from = fullBoard(), to = fullBoard();
+  to.renderWorkspace = () => {};
+  const before = essence(to.kanban);
+  to.applyImportedBoard(to.readBoardFiles(JSON.stringify(from.buildBoardFile())).files[0].board, "add");
+  const after = essence(to.kanban);
+  same(after.cards, [...before.cards, ...before.cards]);
+  same(after.lists, [...before.lists, ...before.lists]);
+  same(after.parents, ["a", "a"]);
+  assert.equal(to.kanban.labels.length, 1);
+  assert.equal(new Set(to.kanban.cards.map((c) => c.id)).size, 6);
+});
+
+test("arquivo errado é recusado com explicação, e um malicioso é limpo", () => {
+  const { board } = openBoard(["a"]);
+  assert.throws(() => board.readBoardFiles("{"), /JSON válido/);
+  assert.throws(() => board.readBoardFiles('{"type":"tutorial"}'), /não é um backup/);
+  assert.throws(() => board.readBoardFiles("null"), /não é um backup/);
+  assert.throws(() => board.readBoardFiles('{"type":"backup","paper_data":{}}'), /não tem um quadro/);
+  const evil = "x');alert(1)//";
+  board.kanban = board.readBoardFiles(JSON.stringify({ type: "paperdash-quadro", kanban: {
+    labels: [{ id: evil, name: "<img>", color: '"><script>' }], lists: [{ id: evil, title: "<b>oi</b>", groupId: evil }, { id: "k", groupId: evil }], listGroups: [{ id: evil, color: "red" }],
+    cards: [{ id: evil, listId: evil, title: "<i>", labelIds: [evil], priority: "constructor", coverImage: 'data:image/png,a")x', paperRef: { kind: "section", id: evil } }, { id: "solto", listId: "sumiu" }, null] } })).files[0].board;
+  const html = board.buildColumnsHTML();
+  assert.doesNotMatch(html, /alert|<script|<img>|<b>oi|<i>/);
+  assert.equal(board.kanban.cards.length, 2);
+  assert.equal(board.kanban.cards[0].listId, board.kanban.lists[0].id, "as referências acompanham o id trocado");
+  assert.equal(board.kanban.cards[1].listId, board.kanban.lists[0].id, "cartão sem lista vai para a primeira");
+  assert.equal(board.kanban.cards[0].labelIds[0], board.kanban.labels[0].id);
+});
+
 const withCards = () => openBoard(["a", "b", "c", "d"], { cards: [{ id: "a1", listId: "a", order: 0, title: "a1" }, { id: "b1", listId: "b", order: 0, title: "b1" }, { id: "b2", listId: "b", order: 0, parentId: "b1", title: "b2" }] }).board;
+const order = (board) => board.kanban.lists.map((l) => l.id).join("");
+
+test("arquivar tira do quadro sem excluir, e restaurar devolve no lugar com os cartões", () => {
+  const board = withCards();
+  board.archiveLists(["b"]);
+  assert.deepEqual([order(board), board.kanban.cards.length, board.kanban.archived.length], ["acd", 1, 1]);
+  assert.match(board.buildArchiveHTML(), /<b>b<\/b><span>2 cartões/);
+  assert.match(board.buildArchiveButtonHTML(), /Listas arquivadas \(1\)/);
+  assert.equal(board.isBlankBoard(), false);
+  board.restoreLists(["b"]);
+  assert.deepEqual([order(board), board.kanban.archived.length], ["abcd", 0]);
+  assert.equal(board.getGroupChildren("b1")[0].id, "b2");
+});
 
 test("o grupo é refeito quando as listas dele voltam juntas ou ele ainda existe", () => {
   const board = withCards();
@@ -379,6 +445,23 @@ test("o grupo é refeito quando as listas dele voltam juntas ou ele ainda existe
   board.archiveLists(board.kanban.lists.map((l) => l.id));
   board.restoreLists(["a"]);
   assert.equal(picture(board), "a", "sozinha, volta sem grupo");
+});
+
+test("as arquivadas vão no JSON, na troca de quadro e ao juntar", () => {
+  const board = withCards();
+  board.stackLists("a", "b");
+  board.archiveLists(["a", "b"]);
+  const text = JSON.stringify(board.buildBoardFile()), read = () => board.readBoardFiles(text).files[0].board;
+  const brief = (k) => k.archived.map((x) => [x.archivedAt, x.index, x.list, x.group, x.cards.map((c) => [c.id, c.listId, c.parentId, c.title])]);
+  same(brief(read()), brief(board.kanban));
+  assert.equal(read().cards.length, 0);
+  const { board: other } = openBoard(["z"]);
+  other.renderWorkspace = () => {};
+  other.applyImportedBoard(other.readBoardFiles(text).files[0].board, "add");
+  other.restoreLists(other.kanban.archived.map((x) => x.list.id));
+  assert.deepEqual([other.kanban.lists.map((l) => l.title).join(""), other.kanban.cards.length, other.kanban.listGroups.length], ["zabcd", 3, 1]);
+  assert.ok(other.kanban.cards.every((c) => other.kanban.lists.some((l) => l.id === c.listId)));
+  assert.equal(board.normalizeRecord({ lists: [], archived: [null, { list: {} }, { list: { id: "k", title: "k" } }] }, "x").archived.length, 1);
 });
 
 test("com o cartão perto da borda, a lista rola sozinha e acelera", () => {

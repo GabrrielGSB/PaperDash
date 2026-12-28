@@ -967,6 +967,8 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `kanban-board.js` | O objeto principal: estado, preferências, abrir e gravar |
 | `kanban-render.js` | Desenha a barra, as listas e os cartões |
 | `kanban-toolbar.js` | Busca, filtros, configurações e cartões criados das seções |
+| `kanban-files.js` | Exportar e importar o quadro em JSON |
+| `kanban-file-manager.js` | Os arquivos do Quadro: a janela, o `Ctrl+S` e trocar de quadro |
 | `kanban-lists.js` | Criar, renomear, mover, limpar e excluir listas |
 | `kanban-list-filters.js` | Os filtros de cada lista, por etiqueta e prioridade |
 | `kanban-list-groups.js` | Selecionar, agrupar e recolher listas |
@@ -981,7 +983,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `cartao/card-labels.js` | As etiquetas |
 | `cartao/card-description.js` | A descrição |
 | `cartao/card-description-fullscreen.js` | A descrição em tela cheia |
-| `projeto.js` | Backup |
+| `projeto.js` | Backup e o índice dos quadros do projeto (`KanbanIndex`) |
 
 ### 10.7 `js/modulos/pdf/`
 
@@ -1361,6 +1363,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `js/dependencias.test.mjs` | Nenhum módulo usa outro sem declarar |
 | `storage/test_manifest.py` | O manifesto está em dia |
 | `storage/sobras.test.mjs` | Só é apagado o que é sobra |
+| `quadro/arquivos.test.mjs` | Os arquivos do Quadro, com backup e importação |
 | `quadro/grupos-de-listas.test.mjs` | Listas, grupos, filtros e o JSON do Quadro |
 | `board/animation.test.mjs` | Animações da Lousa |
 | `board/collab.test.mjs` | Duas pessoas na mesma Lousa |

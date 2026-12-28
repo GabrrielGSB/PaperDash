@@ -1853,18 +1853,18 @@ html.dark .kanban-card.is-group-child {
 }
 
 /* Botões flutuantes do Quadro (mesmo acabamento afundado dos botões da Lousa) */
-#kanban-workspace :is(#kanban-fullscreen-btn, #kanban-settings-fab) {
+#kanban-workspace :is(#kanban-fullscreen-btn, #kanban-files-fab, #kanban-settings-fab) {
   border-color: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease, filter 0.15s ease;
 }
-#kanban-workspace #kanban-fullscreen-btn {
+#kanban-workspace :is(#kanban-fullscreen-btn, #kanban-files-fab) {
   background: #e2e8f0;
   color: #334155;
   box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
 }
-html.dark #kanban-workspace #kanban-fullscreen-btn {
+html.dark #kanban-workspace :is(#kanban-fullscreen-btn, #kanban-files-fab) {
   background: #050914;
   color: #e2e8f0;
   box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.25), 0 1px 0 rgba(148, 163, 184, 0.3);
@@ -1875,9 +1875,9 @@ html.dark #kanban-workspace #kanban-settings-fab {
   color: #ffffff;
   box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45);
 }
-#kanban-workspace :is(#kanban-fullscreen-btn, #kanban-settings-fab):hover { transform: translateY(1px); filter: brightness(1.08); }
-html.dark #kanban-workspace #kanban-fullscreen-btn:hover { background: #1a2440; filter: brightness(1.2); }
-#kanban-workspace :is(#kanban-fullscreen-btn, #kanban-settings-fab):active { transform: translateY(2px); }
+#kanban-workspace :is(#kanban-fullscreen-btn, #kanban-files-fab, #kanban-settings-fab):hover { transform: translateY(1px); filter: brightness(1.08); }
+html.dark #kanban-workspace :is(#kanban-fullscreen-btn, #kanban-files-fab):hover { background: #1a2440; filter: brightness(1.2); }
+#kanban-workspace :is(#kanban-fullscreen-btn, #kanban-files-fab, #kanban-settings-fab):active { transform: translateY(2px); }
 
 /* Configurações do Quadro e menus suspensos: vidro e aspecto 3D */
 #kanban-settings-popover {
@@ -2034,18 +2034,18 @@ html.dark #kanban-workspace.kanban-flat .kanban-card:not(.is-dragging):not(:has(
   border-color: #6366f1;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
 }
-#kanban-workspace.kanban-flat :is(#kanban-fullscreen-btn, #kanban-settings-fab) {
+#kanban-workspace.kanban-flat :is(#kanban-fullscreen-btn, #kanban-files-fab, #kanban-settings-fab) {
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
 }
-#kanban-workspace.kanban-flat :is(#kanban-fullscreen-btn, #kanban-settings-fab):is(:hover, :active) {
+#kanban-workspace.kanban-flat :is(#kanban-fullscreen-btn, #kanban-files-fab, #kanban-settings-fab):is(:hover, :active) {
   transform: none;
   filter: none;
 }
-#kanban-workspace.kanban-flat #kanban-fullscreen-btn {
+#kanban-workspace.kanban-flat :is(#kanban-fullscreen-btn, #kanban-files-fab) {
   background: #ffffff;
   border-color: #e2e8f0;
 }
-html.dark #kanban-workspace.kanban-flat #kanban-fullscreen-btn {
+html.dark #kanban-workspace.kanban-flat :is(#kanban-fullscreen-btn, #kanban-files-fab) {
   background: #0f172a;
   border-color: #334155;
 }
@@ -2067,17 +2067,6 @@ html.dark #kanban-workspace.kanban-flat #kanban-settings-popover {
   box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
 }
 #kanban-workspace.kanban-flat #kanban-settings-popover::after { display: none; }
-#kanban-workspace.kanban-flat :is(.kanban-filter-menu, .kanban-list-menu) {
-  border-width: 1px;
-  border-color: #cbd5e1;
-  background: #ffffff;
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
-}
-html.dark #kanban-workspace.kanban-flat :is(.kanban-filter-menu, .kanban-list-menu) {
-  border-color: #334155;
-  background: #0f172a;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
-}
 #kanban-workspace.kanban-flat .kanban-filter-menu {
   border-width: 1px;
   border-color: #cbd5e1;
@@ -2384,6 +2373,16 @@ html.dark .kanban-list-filter:not(.is-active):is(:hover, [aria-expanded="true"])
   animation: kb-filter-menu-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @media (prefers-reduced-motion: reduce) { .kanban-filter-menu.kanban-list-filter-menu { animation: none; } }
+
+/* Com o gerenciador de arquivos aberto, o botão dele fica aceso, como na Lousa */
+#kanban-workspace #kanban-files-fab[aria-expanded="true"],
+html.dark #kanban-workspace #kanban-files-fab[aria-expanded="true"],
+html.dark #kanban-workspace.kanban-flat #kanban-files-fab[aria-expanded="true"] {
+  background: linear-gradient(#4f46e5, #6366f1);
+  color: #ffffff;
+}
+#kanban-workspace #kanban-files-fab { width: 2.75rem; height: 2.75rem; flex-shrink: 0; }
+
 
 /* Quadro sem nenhuma lista */
 .kanban-board-empty { margin: auto; padding: 1rem; font-size: 0.875rem; text-align: center; color: #64748b; }

@@ -135,6 +135,18 @@ Object.assign(KanbanBoard, {
 
           <div class="flex items-center gap-2 shrink-0">
             ${this.buildArchiveButtonHTML()}
+            <button type="button" onclick="KanbanBoard.chooseBoardFile()" title="Importar quadro (.json)" aria-label="Importar quadro (.json)" class="kanban-filter-btn">
+              <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1H4z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+            </button>
+            <button type="button" onclick="KanbanBoard.exportBoard()" title="Exportar quadro (.json)" aria-label="Exportar quadro (.json)" class="kanban-filter-btn">
+              <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1H4z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 15V4m0 0l-4 4m4-4l4 4" />
+              </svg>
+            </button>
             <button type="button" onclick="KanbanBoard.openNewListComposer()"
               title="Nova lista" aria-label="Nova lista"
               class="kanban-new-list-icon-btn inline-flex items-center justify-center rounded-xl bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
@@ -156,8 +168,16 @@ Object.assign(KanbanBoard, {
         </div>
 
         <!-- Pilha flutuante: Tela cheia acima, Engrenagem abaixo (padrão da Lousa) -->
-        <div class="kanban-fab-stack absolute bottom-4 right-4 z-30 flex flex-col items-center gap-2"
+        <div class="kanban-fab-stack absolute bottom-4 right-4 z-30 flex items-end gap-2.5"
           onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()">
+          <button type="button" id="kanban-files-fab" onclick="KanbanFiles.toggle()"
+            title="Quadros (Ctrl+S salva)" aria-label="Quadros" aria-haspopup="dialog" aria-expanded="false"
+            class="w-11 h-11 rounded-full shadow-lg border flex items-center justify-center transition active:scale-95">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            </svg>
+          </button>
+          <div class="flex flex-col items-center gap-2">
           <button type="button" id="kanban-fullscreen-btn" onclick="KanbanBoard.toggleKanbanFullscreen()"
             title="${this.kanbanFullscreen ? 'Sair da tela cheia (Esc)' : 'Tela cheia do quadro'}"
             aria-label="${this.kanbanFullscreen ? 'Sair da tela cheia' : 'Tela cheia do quadro'}"
@@ -177,9 +197,11 @@ Object.assign(KanbanBoard, {
               <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
           </button>
+          </div>
         </div>
       </div>
     `;
+    window.KanbanFiles?.mount(document.getElementById("kanban-workspace"));
     if (this.settingsOpen) this.renderSettingsPopover();
   },
 
