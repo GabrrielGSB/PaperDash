@@ -1,14 +1,14 @@
-"""Tutoriais do PaperDash guardados em disco, na pasta tutoriais/ do projeto.
+"""Tutoriais do PaperDash guardados em disco, na pasta Tutoriais/ do projeto.
 
 Só mexe dentro dessa pasta: caminhos com "..", nomes ocultos ou arquivos que não sejam .json são
-recusados. Depois de cada mudança, tutoriais/index.json é refeito, para o app conseguir listar os
+recusados. Depois de cada mudança, Tutoriais/index.json é refeito, para o app conseguir listar os
 tutoriais mesmo publicado como site estático (sem este servidor).
 """
 import json
 import os
 import shutil
 
-ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tutoriais")
+ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Tutoriais")
 INDEX = "index.json"
 FORBIDDEN = set('\\:*?"<>|')
 

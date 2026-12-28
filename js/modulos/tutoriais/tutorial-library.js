@@ -1,6 +1,6 @@
 /* Gerenciador de tutoriais: a mesma janela de arquivos da Biblioteca Local (herda dela), sobre a
    pasta tutoriais/ do projeto. Quem lê e grava no disco é o servidor local (server/tutorial_store.py);
-   publicado como site estático, a pasta é só para leitura, listada por tutoriais/index.json. */
+   publicado como site estático, a pasta é só para leitura, listada por Tutoriais/index.json. */
 (function (root) {
   "use strict";
   const base = root.LibraryExplorer;
@@ -24,12 +24,12 @@
         return tree;
       } catch (_) {
         readOnly = true;
-        const response = await fetch("tutoriais/index.json", { cache: "no-store" });
+        const response = await fetch("Tutoriais/index.json", { cache: "no-store" });
         return response.ok ? response.json() : { folders: [], files: [] };
       }
     },
     async read(path) {
-      const url = readOnly ? "tutoriais/" + path.split("/").map(encodeURIComponent).join("/") : "api/tutorials/file?path=" + encodeURIComponent(path);
+      const url = readOnly ? "Tutoriais/" + path.split("/").map(encodeURIComponent).join("/") : "api/tutorials/file?path=" + encodeURIComponent(path);
       const response = await fetch(url, { headers, cache: "no-store" });
       if (!response.ok) throw new Error("Não consegui ler o tutorial.");
       return response.json();
@@ -41,7 +41,7 @@
       } catch (_) {}
       if (response?.ok) return;
       const reason = response && (await response.json().catch(() => null))?.error;
-      throw new Error(reason || "Para gravar na pasta tutoriais, abra o PaperDash pelo servidor local.");
+      throw new Error(reason || "Para gravar na pasta Tutoriais, abra o PaperDash pelo servidor local.");
     },
   };
 

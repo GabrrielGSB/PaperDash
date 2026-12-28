@@ -2,7 +2,7 @@
 
 > **O que é:** como o PaperDash está dividido, o que cada arquivo faz e o que é preciso para acrescentar qualquer coisa.
 > **Para quem:** todo agente de IA que for mexer no projeto. Leia as partes 1 a 5 antes da primeira mudança.
-> **Conferido no código em:** 28/12/2026, versão 1.16.0
+> **Conferido no código em:** 28/12/2026, versão 1.16.1
 > **Se o guia e o código discordarem, vale o código.** Corrija o guia na mesma tarefa (parte 11).
 
 ## Como usar
@@ -33,7 +33,7 @@ Um app de estudo e engenharia que roda inteiro no navegador e **funciona sem int
 3. **Não editar arquivo gerado.** São três: `js/module-manifest.js`, `js/modulos/spice/arduino/arduino-programs.js` e `vendor/avr8js/cpu/instruction-table.js`.
 4. **Criou, removeu, renomeou ou moveu um arquivo do app? Rode o gerador** (`py ferramentas/gerar_manifesto.py`).
 5. **`base/` e `componentes/` não conhecem nenhum módulo baixável.** Um módulo só usa outro se isso estiver em `usa`, na ficha.
-6. **Nomes de pastas e arquivos do app em minúsculas e sem acento.** O Windows não diferencia maiúsculas; o GitHub Pages diferencia.
+6. **Nomes de pastas e arquivos do app em minúsculas e sem acento.** Exceções: `Tutoriais/`, `Skill/` e `Planos/`. O Windows não diferencia maiúsculas; o GitHub Pages diferencia.
 7. **Texto de fora só entra no HTML com `escapeHtml()`.** Vale para nome de arquivo, título, JSON importado e tudo que a pessoa digita.
 8. **O que a pessoa vê é em português do Brasil**, com frases curtas. Comentários no código também.
 9. **Tudo funciona no tema claro e no escuro.**
@@ -62,7 +62,7 @@ PaperDash/
 ├── server/                 servidor local, compiladores e salas de colaboração (Python)
 ├── Skill/                  textos para uma IA gerar documentos que o app importa
 ├── tests/                  testes em Node e Python
-├── tutoriais/              tutoriais gravados dentro do app (JSON)
+├── Tutoriais/              tutoriais gravados dentro do app; o conteúdo fica fora do Git
 ├── vendor/                 bibliotecas de terceiros, guardadas no projeto
 └── Planos/                 documentos internos; ficam fora do Git
 ```
@@ -1419,7 +1419,7 @@ Não edite arquivos de `vendor/`. Exceção: `vendor/avr8js/cpu/instruction-tabl
 | `agentes/Criar_um_Plano.md` | Como escrever, executar e encerrar um plano, com o modelo |
 | `Skill/paperDashSkill.md` | As regras para uma IA gerar o JSON de um documento |
 | `Skill/tutorial.md` | Pedidos prontos para usar com essas regras |
-| `tutoriais/` | Os tutoriais e o `index.json`, que o servidor local refaz |
+| `Tutoriais/` | Os tutoriais e o `index.json`, que o servidor local refaz. Só o `.gitkeep` vai para o Git; para publicar um tutorial, tire a regra do `.gitignore` |
 | `icons/` | Ícones do app instalado, em quatro tamanhos |
 
 ---
