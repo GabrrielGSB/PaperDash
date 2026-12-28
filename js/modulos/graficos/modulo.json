@@ -22,7 +22,14 @@
       }
     }
   ],
-  "scripts": ["graficos-studio.js"],
+  "scripts": [
+    "graficos-html.js",
+    "graficos-expressions.js",
+    "graficos-numbers.js",
+    "graficos-drawing.js",
+    "graficos-export-tools.js",
+    "graficos-studio.js"
+  ],
   "abertura": ["projeto.js"],
   "arquivos": {
     "um": "gráfico",

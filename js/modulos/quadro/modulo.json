@@ -23,7 +23,19 @@
       }
     }
   ],
-  "scripts": ["kanban-board.js"],
+  "scripts": [
+    "kanban-board.js",
+    "kanban-render.js",
+    "kanban-toolbar.js",
+    "kanban-lists.js",
+    "kanban-cards.js",
+    "kanban-drag.js",
+    "cartao/card-modal.js",
+    "cartao/card-cover.js",
+    "cartao/card-labels.js",
+    "cartao/card-description.js",
+    "cartao/card-description-fullscreen.js"
+  ],
   "inicio": true,
   "abertura": ["projeto.js"],
   "leve": true,

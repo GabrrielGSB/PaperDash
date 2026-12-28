@@ -23,7 +23,20 @@
       }
     }
   ],
-  "scripts": ["vendor/pdfjs/pdf.min.js", "pdf-viewer.js"],
+  "scripts": [
+    "vendor/pdfjs/pdf.min.js",
+    "pdf-pages.js",
+    "pdf-gestures.js",
+    "pdf-toolbar.js",
+    "pdf-context-menu.js",
+    "pdf-search.js",
+    "marcacoes/pdf-drawing.js",
+    "marcacoes/pdf-stroke-selection.js",
+    "marcacoes/pdf-highlights.js",
+    "marcacoes/pdf-annotations-sidebar.js",
+    "marcacoes/pdf-links.js",
+    "pdf-viewer.js"
+  ],
   "abertura": ["projeto.js"],
   "nucleo": ["divisao.js"],
   "painelProprio": true,

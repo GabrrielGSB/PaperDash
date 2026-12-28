@@ -1,4 +1,5 @@
 // PaperDash BoardEditor - board-arrows.js
+/* As setas: os pontos de encaixe, a ligação com os elementos, o caminho e o desenho. */
 Object.assign(BoardEditor, {
   ANCHOR_POINTS: (() => {
     const box = [
@@ -89,6 +90,7 @@ Object.assign(BoardEditor, {
     };
   })(),
 
+
   getNodeAnchors(node) {
     if (node?.type === "frame") return []; // uma região não recebe setas: elas são do que está dentro
     const anchors = this.getUprightNodeAnchors(node);
@@ -98,6 +100,7 @@ Object.assign(BoardEditor, {
       return { ...a, x: Math.round(x), y: Math.round(y) };
     });
   },
+
 
   // Os pontos de encaixe como se o bloco não estivesse girado
   getUprightNodeAnchors(node) {
@@ -188,6 +191,7 @@ Object.assign(BoardEditor, {
     }));
   },
 
+
   findNearestNodeAnchor(wx, wy) {
     if (!this.board) return null;
     const zoom = this.board.viewport?.zoom || 1;
@@ -206,6 +210,7 @@ Object.assign(BoardEditor, {
     return best;
   },
 
+
   resolveArrowEndpointSnap(wp, shiftHeld) {
     if (!shiftHeld) {
       const anchor = this.findNearestNodeAnchor(wp.x, wp.y);
@@ -222,6 +227,7 @@ Object.assign(BoardEditor, {
     }
     return { x: Math.round(wp.x), y: Math.round(wp.y), bind: null };
   },
+
 
   syncBoundArrows() {
     if (!this.board) return false;
@@ -266,6 +272,7 @@ Object.assign(BoardEditor, {
     return changed;
   },
 
+
   updateAnchorPreview(show, activeBind) {
     if (!show || !this.board) {
       this.anchorPreviewHtml = "";
@@ -286,6 +293,7 @@ Object.assign(BoardEditor, {
     const overlay = document.getElementById("board-anchor-overlay");
     if (overlay) overlay.innerHTML = html;
   },
+
 
   getArrowTailLabelGeometry(a) {
     if (!a || (a.style !== "labeled" && typeof a.tailText !== "string")) return null;
@@ -329,75 +337,6 @@ Object.assign(BoardEditor, {
     };
   },
 
-  // Escreve sobre a própria etiqueta: ela continua desenhada na seta e só o texto passa a ser um campo sem fundo nem borda
-  beginArrowTailEdit(arrowId) {
-    const arr = this.board?.arrows.find(a => a.id === arrowId);
-    const world = document.getElementById("board-world");
-    if (!arr || !world) return;
-    if (this._tailEdit?.id === arrowId && document.getElementById("board-arrow-tail-editor")) return;
-    document.getElementById("board-arrow-tail-editor")?.blur(); // conclui a edição de outra seta
-
-    const before = arr.tailText;
-    if (typeof before !== "string") arr.tailText = "";
-    this._tailEdit = { id: arrowId, draft: arr.tailText };
-
-    const inp = document.createElement("input");
-    inp.id = "board-arrow-tail-editor";
-    inp.type = "text";
-    inp.value = arr.tailText;
-    inp.placeholder = "Texto";
-    inp.setAttribute("aria-label", "Texto da seta");
-    inp.autocomplete = "off";
-    inp.dataset.typingRise = "1"; // letras animadas, como nos outros campos de escrita (js/componentes/typing-rise.js)
-    const host = document.createElement("div");
-    host.className = "board-arrow-tail-host";
-    host.appendChild(inp);
-
-    // Fica nas coordenadas da Lousa, então segue o zoom e o deslocamento
-    const fit = () => {
-      const g = this.getArrowTailLabelGeometry(arr);
-      host.style.cssText = `left:${g.minX}px; top:${g.minY}px; width:${g.boxW}px; height:${g.boxH}px; --tail-ink:${this.resolveStrokeHex(arr.colorId || "ink")};`;
-      this.renderSvgLayer();
-      this.positionContextBar();
-    };
-
-    let done = false;
-    const finish = (save) => {
-      if (done) return;
-      done = true;
-      const text = save ? inp.value.trim() : (before || "");
-      this._tailEdit = null;
-      host.remove();
-      if (typeof before !== "string") delete arr.tailText;
-      if (text !== (before || "")) {
-        this.pushHistory();
-        // Apagar todo o texto tira a etiqueta, menos na "Seta com texto", que sempre tem uma
-        if (text || arr.style === "labeled") arr.tailText = text;
-        else delete arr.tailText;
-        this.scheduleSave();
-      }
-      this.renderNodesAndSvg();
-    };
-
-    ["pointerdown", "click", "dblclick"].forEach(type => inp.addEventListener(type, ev => ev.stopPropagation()));
-    inp.addEventListener("input", () => {
-      this._tailEdit.draft = inp.value;
-      fit();
-    });
-    inp.addEventListener("keydown", (ev) => {
-      ev.stopPropagation();
-      if (ev.key !== "Enter" && ev.key !== "Escape") return;
-      ev.preventDefault();
-      finish(ev.key === "Enter");
-    });
-    inp.addEventListener("blur", () => finish(true));
-
-    world.appendChild(host);
-    fit();
-    if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(host); // depois do "input" acima: mede a etiqueta já ajustada
-    inp.focus({ preventScroll: true });
-    inp.select();
-  },
 
   getElbowPoints(a) {
     const axis0 = a.elbowAxis || (Math.abs(a.y2 - a.y1) > Math.abs(a.x2 - a.x1) ? "v" : "h");
@@ -426,6 +365,7 @@ Object.assign(BoardEditor, {
     return [[a.x1, a.y1], [mx, a.y1], [mx, a.y2], [a.x2, a.y2]];
   },
 
+
   pointToSegmentDist(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -434,6 +374,7 @@ Object.assign(BoardEditor, {
     const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   },
+
 
   getDefaultCurveDelta(x1, y1, x2, y2) {
     const dx = x2 - x1;
@@ -446,6 +387,7 @@ Object.assign(BoardEditor, {
       dy: Math.round((dx / len) * mag)
     };
   },
+
 
   getCurveGeometry(a, sw = 2.5) {
     if (Array.isArray(a.curvePoints) && a.curvePoints.length) {
@@ -522,6 +464,7 @@ Object.assign(BoardEditor, {
     };
   },
 
+
   isPointNearArrow(wp, arr, tolWorld) {
     if (!arr) return false;
     if (arr.style === "elbow" || arr.style === "curved") {
@@ -536,195 +479,6 @@ Object.assign(BoardEditor, {
     return this.pointToSegmentDist(wp.x, wp.y, arr.x1, arr.y1, arr.x2, arr.y2) <= tolWorld;
   },
 
-  insertDelayOnContextArrow() {
-    if (!this.board || !this.contextArrowId) return null;
-    const arrIdx = this.board.arrows.findIndex(a => a.id === this.contextArrowId);
-    if (arrIdx < 0) return null;
-    const arr = this.board.arrows[arrIdx];
-    const def = this.SHAPE_DEFS?.["cpp-delay"] || { defaultW: 118, defaultH: 96, defaultColor: "neutral" };
-    const w = def.defaultW || 118;
-    const h = def.defaultH || 96;
-    const mx = this.contextWorldPos ? this.contextWorldPos.x : (arr.x1 + arr.x2) / 2;
-    const my = this.contextWorldPos ? this.contextWorldPos.y : (arr.y1 + arr.y2) / 2;
-
-    this.pushHistory();
-    const delayNode = {
-      id: this.genId("node"),
-      type: "cpp-delay",
-      x: Math.round(mx - w / 2),
-      y: Math.round(my - h / 2),
-      w,
-      h,
-      color: def.defaultColor || "neutral",
-      text: "",
-      delayValue: 100,
-      delayUnit: "ms"
-    };
-    this.board.nodes.push(delayNode);
-
-    const delayIn = { nodeId: delayNode.id, portId: "in_0", rx: 0, ry: 0.58 };
-    const delayOut = { nodeId: delayNode.id, portId: "out_0", rx: 1, ry: 0.58 };
-    const a1 = {
-      id: this.genId("arr"),
-      x1: arr.x1,
-      y1: arr.y1,
-      x2: delayNode.x,
-      y2: Math.round(delayNode.y + h * 0.58),
-      colorId: arr.colorId || this.drawColorId || "ink",
-      style: "elbow",
-      elbowAxis: "h",
-      elbowPos: 0.5,
-      noHead: true,
-      width: arr.width || 2.5,
-      ...(arr.startBind ? { startBind: { ...arr.startBind } } : {}),
-      endBind: delayIn
-    };
-    const a2 = {
-      id: this.genId("arr"),
-      x1: delayNode.x + w,
-      y1: Math.round(delayNode.y + h * 0.58),
-      x2: arr.x2,
-      y2: arr.y2,
-      colorId: arr.colorId || this.drawColorId || "ink",
-      style: "elbow",
-      elbowAxis: "h",
-      elbowPos: 0.5,
-      noHead: true,
-      width: arr.width || 2.5,
-      startBind: delayOut,
-      ...(arr.endBind ? { endBind: { ...arr.endBind } } : {})
-    };
-    this.board.arrows.splice(arrIdx, 1, a1, a2);
-    this.syncBoundArrows();
-    this.setSingleSelected("node", delayNode.id);
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-    this.refreshCppFlowOutputs?.(true);
-    return delayNode;
-  },
-
-  addWaypointToContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
-    const wp = this.contextWorldPos;
-    if (!arr || !wp) return;
-    this.pushHistory();
-    if (arr.style === "dashed") arr.dashed = true;
-    if (arr.style !== "elbow") {
-      arr.style = "elbow";
-      arr.elbowAxis = Math.abs(arr.y2 - arr.y1) > Math.abs(arr.x2 - arr.x1) ? "v" : "h";
-    }
-    const nx = this.snap(wp.x);
-    const ny = this.snap(wp.y);
-    if (!Array.isArray(arr.waypoints) || !arr.waypoints.length) {
-      arr.waypoints = [{ x: nx, y: ny }];
-    } else {
-      const nodes = [[arr.x1, arr.y1], ...arr.waypoints.map(w => [w.x, w.y]), [arr.x2, arr.y2]];
-      let bestIdx = arr.waypoints.length;
-      let bestDist = Infinity;
-      for (let i = 0; i < nodes.length - 1; i++) {
-        const d = this.pointToSegmentDist(nx, ny, nodes[i][0], nodes[i][1], nodes[i + 1][0], nodes[i + 1][1]);
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
-      }
-      arr.waypoints.splice(bestIdx, 0, { x: nx, y: ny });
-    }
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-  },
-
-  toggleHeadOnContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
-    if (!arr) return;
-    this.pushHistory();
-    const isNoHead = !!(arr.noHead || arr.style === "line");
-    if (arr.style === "line") arr.style = "solid";
-    arr.noHead = !isNoHead;
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-  },
-
-  toggleDashedOnContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
-    if (!arr) return;
-    this.pushHistory();
-    const nextDashed = !(arr.dashed || arr.style === "dashed");
-    arr.dashed = nextDashed;
-    if (!nextDashed && arr.style === "dashed") {
-      arr.style = "solid";
-    }
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-  },
-
-  toggleRoundedOnContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
-    if (!arr) return;
-    this.pushHistory();
-    if (arr.rounded) delete arr.rounded;
-    else arr.rounded = true;
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-  },
-
-  toggleCurvedOnContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
-    if (!arr) return;
-    this.pushHistory();
-    if (arr.style === "dashed") arr.dashed = true;
-    if (arr.style === "curved") {
-      arr.style = "solid";
-      delete arr.curvePoints;
-    } else {
-      arr.style = "curved";
-      delete arr.waypoints;
-      if (typeof arr.curveDx !== "number" || typeof arr.curveDy !== "number") {
-        const def = this.getDefaultCurveDelta(arr.x1, arr.y1, arr.x2, arr.y2);
-        arr.curveDx = def.dx;
-        arr.curveDy = def.dy;
-      }
-    }
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-  },
-
-  addCurvePointToContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
-    const wp = this.contextWorldPos;
-    if (!arr || !wp) return;
-    this.pushHistory();
-    const wasCurved = arr.style === "curved";
-    if (arr.style === "dashed") arr.dashed = true;
-    arr.style = "curved";
-    delete arr.waypoints;
-    const nx = this.snap(wp.x);
-    const ny = this.snap(wp.y);
-    if (!Array.isArray(arr.curvePoints) || !arr.curvePoints.length) {
-      if (wasCurved) {
-        const g = this.getCurveGeometry(arr);
-        arr.curvePoints = [{ x: g.hx, y: g.hy }];
-      } else {
-        arr.curvePoints = [{ x: nx, y: ny }];
-        this.scheduleSave();
-        this.renderNodesAndSvg();
-        return;
-      }
-    }
-    const nodes = [[arr.x1, arr.y1], ...arr.curvePoints.map(p => [p.x, p.y]), [arr.x2, arr.y2]];
-    let bestIdx = arr.curvePoints.length;
-    let bestDist = Infinity;
-    for (let i = 0; i < nodes.length - 1; i++) {
-      const d = this.pointToSegmentDist(nx, ny, nodes[i][0], nodes[i][1], nodes[i + 1][0], nodes[i + 1][1]);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
-    }
-    arr.curvePoints.splice(bestIdx, 0, { x: nx, y: ny });
-    this.scheduleSave();
-    this.renderNodesAndSvg();
-  },
 
   getElbowRenderPointsStr(pts, sw = 2.5) {
     // Remove pontos duplicados no final para que a ponta aponte na direção real do último segmento
@@ -750,6 +504,7 @@ Object.assign(BoardEditor, {
     return clean.map(p => `${p[0]},${p[1]}`).join(" ");
   },
 
+
   // Caminho em cotovelo com os cantos em curva. Num trecho curto, a curva encolhe para caber
   roundedElbowPath(pts, radius = 16) {
     const p = pts.filter((q, i) => !i || Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) >= 0.5);
@@ -765,6 +520,7 @@ Object.assign(BoardEditor, {
     return `${d} L ${at(p[p.length - 1])}`;
   },
 
+
   getArrowRenderEnd(x1, y1, x2, y2, strokeWidth = 2.5) {
     const dx = x2 - x1;
     const dy = y2 - y1;
@@ -778,9 +534,11 @@ Object.assign(BoardEditor, {
     };
   },
 
+
   arrowMarkerId(colorId) {
     return this.isHexColor(colorId) ? `x${colorId.slice(1)}` : colorId || "ink";
   },
+
 
   renderSvgLayer() {
     const svg = document.getElementById("board-svg");
@@ -934,45 +692,6 @@ Object.assign(BoardEditor, {
     window.CadSketch?.pull();
   },
 
-  getCppFuncAnchors(node) {
-    if (!node || node.type !== "cpp-func") return [];
-    const sig = this.parseCppFunctionSignature(node.text || "");
-    const headerRatio = Math.min(0.45, 44 / Math.max(80, node.h || 220));
-    const usable = Math.max(0.2, 0.92 - headerRatio);
-    const anchors = [];
-
-    sig.inputs.forEach((p, idx) => {
-      const ry = Number((headerRatio + ((idx + 1) / (sig.inputs.length + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: p.id,
-        kind: "in",
-        label: p.name,
-        type: p.type,
-        rx: 0,
-        ry,
-        x: Math.round(node.x),
-        y: Math.round(node.y + node.h * ry)
-      });
-    });
-
-    sig.outputs.forEach((p, idx) => {
-      const ry = Number((headerRatio + ((idx + 1) / (sig.outputs.length + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: p.id,
-        kind: "out",
-        label: p.name,
-        type: p.type,
-        rx: 1,
-        ry,
-        x: Math.round(node.x + node.w),
-        y: Math.round(node.y + node.h * ry)
-      });
-    });
-
-    return anchors;
-  },
 
   startArrowFromPort(e, nodeId, portId) {
     if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -1012,484 +731,6 @@ Object.assign(BoardEditor, {
     };
   },
 
-  getCppInputAnchors(node) {
-    if (!node || node.type !== "cpp-input") return [];
-    const vars = this.parseCppInputVariables(node.text || "");
-    const headerRatio = Math.min(0.45, 36 / Math.max(80, node.h || 150));
-    const usable = Math.max(0.25, 0.92 - headerRatio);
-    return vars.map((v, idx) => {
-      const ry = Number((headerRatio + ((idx + 1) / (vars.length + 1)) * usable).toFixed(4));
-      return {
-        nodeId: node.id,
-        portId: v.id,
-        kind: "out",
-        label: v.name,
-        type: v.type,
-        value: v.value,
-        rx: 1,
-        ry,
-        x: Math.round(node.x + node.w),
-        y: Math.round(node.y + node.h * ry)
-      };
-    });
-  },
-
-  getCppOutputAnchors(node) {
-    if (!node || node.type !== "cpp-output") return [];
-    const ry = 0.58;
-    return [{
-      nodeId: node.id,
-      portId: "in_0",
-      kind: "in",
-      label: "valor",
-      type: "any",
-      rx: 0,
-      ry,
-      x: Math.round(node.x),
-      y: Math.round(node.y + node.h * ry)
-    }];
-  },
-
-  getCppOpAnchors(node) {
-    if (!node || node.type !== "cpp-op") return [];
-    const cfg = this.getCppOpConfig(node);
-    const headerFrac = Math.min(0.45, 40 / Math.max(70, node.h || 130));
-    const usable = Math.max(0.2, 0.92 - headerFrac);
-    const anchors = [];
-    for (let i = 0; i < cfg.inputs; i++) {
-      const ry = Number((headerFrac + ((i + 1) / (cfg.inputs + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: `in_${i}`,
-        kind: "in",
-        label: `e${i + 1}`,
-        type: "num",
-        rx: 0,
-        ry,
-        x: Math.round(node.x),
-        y: Math.round(node.y + node.h * ry)
-      });
-    }
-    for (let i = 0; i < cfg.outputs; i++) {
-      const ry = Number((headerFrac + ((i + 1) / (cfg.outputs + 1)) * usable).toFixed(4));
-      const expr = cfg.exprs[i] || "+";
-      anchors.push({
-        nodeId: node.id,
-        portId: `out_${i}`,
-        kind: "out",
-        label: expr,
-        type: "auto",
-        rx: 1,
-        ry,
-        x: Math.round(node.x + node.w),
-        y: Math.round(node.y + node.h * ry)
-      });
-    }
-    return anchors;
-  },
-
-  getCppMatrixAnchors(node) {
-    if (!node || node.type !== "cpp-matrix") return [];
-    const ry = 0.56;
-    return [{
-      nodeId: node.id,
-      portId: "out_0",
-      kind: "out",
-      label: "matriz",
-      type: "matrix",
-      rx: 1,
-      ry,
-      x: Math.round(node.x + node.w),
-      y: Math.round(node.y + node.h * ry)
-    }];
-  },
-
-  getCppIfAnchors(node) {
-    if (!node || node.type !== "cpp-if") return [];
-    const cfg = this.getCppIfConfig(node);
-    const headerFrac = Math.min(0.45, 38 / Math.max(80, node.h || 155));
-    const usable = Math.max(0.25, 0.92 - headerFrac);
-    const anchors = [];
-    cfg.vars.forEach((vName, idx) => {
-      const ry = Number((headerFrac + ((idx + 1) / (cfg.vars.length + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: `in_${idx}`,
-        kind: "in",
-        label: vName,
-        type: "auto",
-        rx: 0,
-        ry,
-        x: Math.round(node.x),
-        y: Math.round(node.y + node.h * ry)
-      });
-    });
-    const outRy = Number((headerFrac + usable * 0.5).toFixed(4));
-    anchors.push({
-      nodeId: node.id,
-      portId: "out_0",
-      kind: "out",
-      label: "bool",
-      type: "bool",
-      rx: 1,
-      ry: outRy,
-      x: Math.round(node.x + node.w),
-      y: Math.round(node.y + node.h * outRy)
-    });
-    return anchors;
-  },
-
-  getCppSwitchAnchors(node) {
-    if (!node || node.type !== "cpp-switch") return [];
-    const cfg = this.getCppSwitchConfig(node);
-    const headerFrac = Math.min(0.45, 38 / Math.max(80, node.h || 240));
-    const usable = Math.max(0.25, 0.92 - headerFrac);
-    const anchors = [];
-    cfg.vars.forEach((vName, idx) => {
-      const ry = Number((headerFrac + ((idx + 1) / (cfg.vars.length + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: `in_${idx}`,
-        kind: "in",
-        label: vName,
-        type: "auto",
-        rx: 0,
-        ry,
-        x: Math.round(node.x),
-        y: Math.round(node.y + node.h * ry)
-      });
-    });
-    const outRy = Number((headerFrac + usable * 0.5).toFixed(4));
-    anchors.push({
-      nodeId: node.id,
-      portId: "out_0",
-      kind: "out",
-      label: "switch",
-      type: "auto",
-      rx: 1,
-      ry: outRy,
-      x: Math.round(node.x + node.w),
-      y: Math.round(node.y + node.h * outRy)
-    });
-    return anchors;
-  },
-
-  getCppLoopAnchors(node) {
-    if (!node || (node.type !== "cpp-for" && node.type !== "cpp-while" && node.type !== "cpp-do-while")) return [];
-    const isFor = node.type === "cpp-for";
-    const isDoWhile = node.type === "cpp-do-while";
-    const cfg = isFor ? this.getCppForConfig(node) : this.getCppWhileConfig(node);
-    const bcfg = this.getCppLoopBlockConfig?.(node);
-    const isBlocks = bcfg?.bodyMode === "blocks";
-    const headerFrac = Math.min(0.45, 38 / Math.max(80, node.h || 185));
-    const usable = Math.max(0.25, 0.92 - headerFrac);
-    const anchors = [];
-    const inDefs = cfg.vars.map((vName, idx) => ({ portId: `in_${idx}`, label: vName, type: "auto" }));
-    if (isBlocks && bcfg.accumType !== "none") {
-      inDefs.push({ portId: "in_acc", label: "acc ini", type: bcfg.accumType });
-      if (node.loopHideNewAcc !== true) {
-        inDefs.push({ portId: "in_body_ret", label: "novo acc", type: bcfg.accumType });
-      }
-    }
-    inDefs.forEach((p, idx) => {
-      const ry = Number((headerFrac + ((idx + 1) / (inDefs.length + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: p.portId,
-        kind: "in",
-        label: p.label,
-        type: p.type,
-        rx: 0,
-        ry,
-        x: Math.round(node.x),
-        y: Math.round(node.y + node.h * ry)
-      });
-    });
-    if (isBlocks) {
-      const outDefs = [{ portId: "out_iter", label: bcfg.iterVar || "i", type: "int" }];
-      if (bcfg.accumType !== "none") {
-        outDefs.push({ portId: "out_body_acc", label: "acc atual", type: bcfg.accumType });
-        outDefs.push({ portId: "out_acc", label: "acc fim", type: bcfg.accumType });
-      }
-      outDefs.forEach((p, idx) => {
-        const ry = Number((headerFrac + ((idx + 1) / (outDefs.length + 1)) * usable).toFixed(4));
-        anchors.push({
-          nodeId: node.id,
-          portId: p.portId,
-          kind: "out",
-          label: p.label,
-          type: p.type,
-          rx: 1,
-          ry,
-          x: Math.round(node.x + node.w),
-          y: Math.round(node.y + node.h * ry)
-        });
-      });
-      return anchors;
-    }
-    const outRy = Number((headerFrac + usable * 0.5).toFixed(4));
-    anchors.push({
-      nodeId: node.id,
-      portId: "out_0",
-      kind: "out",
-      label: isFor ? "for" : (isDoWhile ? "do/while" : "while"),
-      type: "auto",
-      rx: 1,
-      ry: outRy,
-      x: Math.round(node.x + node.w),
-      y: Math.round(node.y + node.h * outRy)
-    });
-    return anchors;
-  },
-
-  getCppRandomAnchors(node) {
-    if (!node || node.type !== "cpp-random") return [];
-    const cfg = this.getCppRandomConfig(node);
-    const ry = 0.56;
-    return [{
-      nodeId: node.id,
-      portId: "out_0",
-      kind: "out",
-      label: "rand",
-      type: cfg.cppType,
-      rx: 1,
-      ry,
-      x: Math.round(node.x + node.w),
-      y: Math.round(node.y + node.h * ry)
-    }];
-  },
-
-  getCppCastAnchors(node) {
-    if (!node || node.type !== "cpp-cast") return [];
-    const cfg = this.getCppCastConfig(node);
-    const ry = 0.62;
-    return [
-      {
-        nodeId: node.id,
-        portId: "in_0",
-        kind: "in",
-        label: "valor",
-        type: "auto",
-        rx: 0,
-        ry,
-        x: Math.round(node.x),
-        y: Math.round(node.y + node.h * ry)
-      },
-      {
-        nodeId: node.id,
-        portId: "out_0",
-        kind: "out",
-        label: cfg.targetType,
-        type: cfg.targetType,
-        rx: 1,
-        ry,
-        x: Math.round(node.x + node.w),
-        y: Math.round(node.y + node.h * ry)
-      }
-    ];
-  },
-
-  getCppDelayAnchors(node) {
-    if (!node || node.type !== "cpp-delay") return [];
-    const ry = 0.62;
-    return [
-      {
-        nodeId: node.id,
-        portId: "in_0",
-        kind: "in",
-        label: "sinal",
-        type: "auto",
-        rx: 0,
-        ry,
-        x: Math.round(node.x),
-        y: Math.round(node.y + node.h * ry)
-      },
-      {
-        nodeId: node.id,
-        portId: "out_0",
-        kind: "out",
-        label: "atraso",
-        type: "auto",
-        rx: 1,
-        ry,
-        x: Math.round(node.x + node.w),
-        y: Math.round(node.y + node.h * ry)
-      }
-    ];
-  },
-
-  getCppGroupAnchors(node) {
-    if (!node || node.type !== "cpp-group") return [];
-    const ins = Array.isArray(node.exposedInputs) ? node.exposedInputs : [];
-    const outs = Array.isArray(node.exposedOutputs) ? node.exposedOutputs : [];
-    const anchors = [];
-    const headerFrac = 0.22;
-    const usable = 0.74;
-    ins.forEach((p, idx) => {
-      const ry = Number((headerFrac + ((idx + 1) / (ins.length + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: p.portId,
-        kind: "in",
-        label: p.label || `in${idx + 1}`,
-        type: p.type || "auto",
-        rx: 0,
-        ry,
-        x: Math.round(node.x),
-        y: Math.round(node.y + node.h * ry)
-      });
-    });
-    outs.forEach((p, idx) => {
-      const ry = Number((headerFrac + ((idx + 1) / (outs.length + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: p.portId,
-        kind: "out",
-        label: p.label || `out${idx + 1}`,
-        type: p.type || "auto",
-        rx: 1,
-        ry,
-        x: Math.round(node.x + node.w),
-        y: Math.round(node.y + node.h * ry)
-      });
-    });
-    return anchors;
-  },
-
-  getCppCsvAnchors(node) {
-    if (!node || node.type !== "cpp-csv") return [];
-    const cfg = this.getCppCsvConfig(node);
-    const csvSource = (cfg.enableExportInputs && node.cppCsvGeneratedText) ? node.cppCsvGeneratedText : node.text;
-    const parsed = this.parseCppCsvData(csvSource || "", cfg);
-    const anchors = [];
-    const headerFrac = 0.24;
-    const usable = 0.72;
-    if (cfg.enableExportInputs) {
-      for (let i = 0; i < cfg.exportInputCount; i++) {
-        const ry = Number((headerFrac + ((i + 1) / (cfg.exportInputCount + 1)) * usable).toFixed(4));
-        anchors.push({
-          nodeId: node.id,
-          portId: `in_${i}`,
-          kind: "in",
-          label: `vec${i + 1}`,
-          type: "vector<double>",
-          rx: 0,
-          ry,
-          x: Math.round(node.x),
-          y: Math.round(node.y + node.h * ry)
-        });
-      }
-    }
-    const outPorts = [
-      ...parsed.columns.map((c, idx) => ({
-        portId: `out_${idx}`,
-        label: c.name,
-        type: c.type
-      })),
-      {
-        portId: "out_matrix",
-        label: "matriz",
-        type: "vector<vector<double>>"
-      }
-    ];
-    outPorts.forEach((p, idx) => {
-      const ry = Number((headerFrac + ((idx + 1) / (outPorts.length + 1)) * usable).toFixed(4));
-      anchors.push({
-        nodeId: node.id,
-        portId: p.portId,
-        kind: "out",
-        label: p.label,
-        type: p.type,
-        rx: 1,
-        ry,
-        x: Math.round(node.x + node.w),
-        y: Math.round(node.y + node.h * ry)
-      });
-    });
-    return anchors;
-  },
-
-  getCppPlotAnchors(node) {
-    if (!node || node.type !== "cpp-plot") return [];
-    const cfg = this.getCppPlotConfig(node);
-    if (cfg.useCustomX) {
-      return [
-        {
-          nodeId: node.id,
-          portId: "in_0",
-          kind: "in",
-          label: "Y",
-          type: "vector<double>",
-          rx: 0,
-          ry: 0.42,
-          x: Math.round(node.x),
-          y: Math.round(node.y + node.h * 0.42)
-        },
-        {
-          nodeId: node.id,
-          portId: "in_1",
-          kind: "in",
-          label: "X",
-          type: "vector<double>",
-          rx: 0,
-          ry: 0.72,
-          x: Math.round(node.x),
-          y: Math.round(node.y + node.h * 0.72)
-        }
-      ];
-    }
-    const ry = 0.56;
-    return [{
-      nodeId: node.id,
-      portId: "in_0",
-      kind: "in",
-      label: "dados",
-      type: "vector<double>",
-      rx: 0,
-      ry,
-      x: Math.round(node.x),
-      y: Math.round(node.y + node.h * ry)
-    }];
-  },
-
-  getCppStringAnchors(node) {
-    if (!node || node.type !== "cpp-string") return [];
-    const cfg = this.getCppStringConfig(node);
-    const outType = (cfg.op === "length" || cfg.op === "find")
-      ? "int"
-      : (cfg.op === "contains" ? "bool" : (cfg.op === "split" ? "vector<string>" : "string"));
-    const ins = cfg.isTwoIn
-      ? [
-          { nodeId: node.id, portId: "in_0", kind: "in", label: "A", type: "string", rx: 0, ry: 0.44, x: Math.round(node.x), y: Math.round(node.y + node.h * 0.44) },
-          { nodeId: node.id, portId: "in_1", kind: "in", label: "B", type: "string", rx: 0, ry: 0.74, x: Math.round(node.x), y: Math.round(node.y + node.h * 0.74) }
-        ]
-      : [
-          { nodeId: node.id, portId: "in_0", kind: "in", label: "texto", type: "string", rx: 0, ry: 0.58, x: Math.round(node.x), y: Math.round(node.y + node.h * 0.58) }
-        ];
-    return [
-      ...ins,
-      { nodeId: node.id, portId: "out_0", kind: "out", label: cfg.op, type: outType, rx: 1, ry: 0.58, x: Math.round(node.x + node.w), y: Math.round(node.y + node.h * 0.58) }
-    ];
-  },
-
-  getCustomShapeAnchors(node) {
-    if (!node || node.type !== "custom-shape") return [];
-    const ports = (Array.isArray(node.customPorts) ? node.customPorts : []).filter(p => p.kind !== "config");
-    return ports.map(p => {
-      const rx = Number.isFinite(Number(p.rx)) ? Number(p.rx) : 0.5;
-      const ry = Number.isFinite(Number(p.ry)) ? Number(p.ry) : 0.5;
-      return {
-        nodeId: node.id,
-        portId: p.portId,
-        kind: p.kind || "in",
-        label: p.label || p.portId,
-        rx,
-        ry,
-        x: Math.round(node.x + node.w * rx),
-        y: Math.round(node.y + node.h * ry)
-      };
-    });
-  },
 
   findIncomingArrowInList(nodes, arrows, nodeId, portId, fallbackIdx = 0) {
     if (!arrows?.length) return null;
@@ -1513,9 +754,11 @@ Object.assign(BoardEditor, {
     return null;
   },
 
+
   findIncomingArrowToNodePort(nodeId, portId, fallbackIdx = 0) {
     return this.findIncomingArrowInList(this.board?.nodes, this.board?.arrows, nodeId, portId, fallbackIdx);
   },
+
 
   normalizeCppArrowDirection(arrow) {
     if (!arrow?.startBind?.nodeId || !arrow?.endBind?.nodeId || !this.board) return false;
@@ -1540,6 +783,7 @@ Object.assign(BoardEditor, {
     }
     return false;
   },
+
 
   normalizeAllCppArrows() {
     if (!this.board?.arrows?.length) return false;

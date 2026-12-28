@@ -333,12 +333,29 @@
     /* ---------- carregar o motor ---------- */
     engine() {
       return (this._engine ||= (async () => {
-        if (!window.Model3DStudio) await loadScriptOnce("./js/modulos/model3d/model3d-studio.js");
-        const M = window.Model3DStudio;
-        if (!M.startSketch) await loadScriptOnce("./js/modulos/model3d/esboco/sketch.js");
-        if (!M.openSketchElementMenu) await loadScriptOnce("./js/modulos/model3d/esboco/dimensions.js");
-        if (!M.openSketchText) await loadScriptOnce("./js/modulos/model3d/esboco/sketch-text.js");
-        this.S = this.studio(M);
+        // Na mesma ordem do modulo.json da Modelagem 3D; o que já veio de lá não é carregado de novo
+        for (const src of [
+          "./js/modulos/model3d/model3d-studio.js",
+          "./js/modulos/model3d/studio-engine.js",
+          "./js/modulos/model3d/studio-models.js",
+          "./js/modulos/model3d/studio-screen.js",
+          "./js/modulos/model3d/studio-radial.js",
+          "./js/modulos/model3d/studio-windows.js",
+          "./js/modulos/model3d/studio-events.js",
+          "./js/modulos/model3d/esboco/sketch-geometry.js",
+          "./js/modulos/model3d/esboco/sketch.js",
+          "./js/modulos/model3d/esboco/sketch-snap.js",
+          "./js/modulos/model3d/esboco/sketch-constraints.js",
+          "./js/modulos/model3d/esboco/sketch-draw.js",
+          "./js/modulos/model3d/esboco/sketch-typed.js",
+          "./js/modulos/model3d/esboco/sketch-trim.js",
+          "./js/modulos/model3d/esboco/sketch-project.js",
+          "./js/modulos/model3d/esboco/sketch-render.js",
+          "./js/modulos/model3d/esboco/sketch-solid.js",
+          "./js/modulos/model3d/esboco/dimensions.js",
+          "./js/modulos/model3d/esboco/sketch-text.js",
+        ]) await loadScriptOnce(src);
+        this.S = this.studio(window.Model3DStudio);
       })().catch((e) => { this._engine = null; throw e; }));
     },
 

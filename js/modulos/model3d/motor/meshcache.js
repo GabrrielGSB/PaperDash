@@ -15,7 +15,7 @@
   }));
 
   // Muda o motor, muda a chave: forma calculada pela versão anterior não é reaproveitada
-  const KERNEL = ["kernel-worker", "kernel-modify", "kernel-surface", "kernel-scale", "kernel-form", "kernel-mesh", "mesh-core", "mesh-edit", "mesh-recognize", "kernel-standard", "kernel-inspect", "standard-data", "subd", "spline"];
+  const KERNEL = ["kernel-worker", "kernel-profile", "kernel-sweep", "kernel-modify", "kernel-surface", "kernel-scale", "kernel-form", "kernel-mesh", "mesh-core", "mesh-edit", "mesh-recognize", "kernel-standard", "kernel-inspect", "standard-data", "subd", "spline"];
   const kernelMark = () => (kernel ||= Promise.all(KERNEL.map((name) => fetch(`./js/modulos/model3d/motor/${name}.js`).then((r) => { if (!r.ok) throw new Error(`Motor 3D: ${name}.js não encontrado.`); return r.text(); }))).then((texts) => {
     const text = texts.join("");
     let hash = 2166136261;

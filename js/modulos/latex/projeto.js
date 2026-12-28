@@ -1,6 +1,6 @@
 /* Os projetos do LaTeX no projeto e no backup (ver ProjectContent, em js/base/backup.js). Carregado na abertura, mesmo com o LaTeX fechado. */
 (() => {
-  // O LaTeX tem um banco próprio (StorageManager, em latex-studio.js). Sem pedir uma versão, vale a que já existe
+  // O LaTeX tem um banco próprio (StorageManager, em documento/latex-storage.js). Sem pedir uma versão, vale a que já existe
   function open() {
     return new Promise((resolve, reject) => {
       const request = indexedDB.open("PaperDashLatexDB");

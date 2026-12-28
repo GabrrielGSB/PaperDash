@@ -2,7 +2,14 @@
 // O miolo (boot) é o protótipo aprovado (Planos, Apêndice B); em volta ficam a persistência
 // no PaperDashDB, o salvamento automático e a lista de gráficos salvos.
 (() => {
-  const HTML = "  <div class=\"graf-main\">\n    <div class=\"topbar\">\n      <input class=\"graph-title\" id=\"graphTitle\" value=\"Meu gráfico\" aria-label=\"Nome do gráfico\" maxlength=\"60\" />\n      <div class=\"graf-files\">\n        <button class=\"icon-btn\" id=\"grafFilesBtn\" aria-haspopup=\"menu\" aria-expanded=\"false\" title=\"Gráficos salvos\" aria-label=\"Gráficos salvos\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/></svg></button>\n        <div class=\"graf-files-menu\" id=\"grafFilesMenu\" role=\"menu\" hidden></div>\n      </div>\n      <div class=\"spacer\"></div>\n      <div class=\"segmented\" role=\"group\" aria-label=\"Dimensão\">\n        <button id=\"mode2d\" aria-pressed=\"true\" title=\"Gráfico 2D\">2D</button>\n        <button id=\"mode3d\" aria-pressed=\"false\" title=\"Superfície 3D\">3D</button>\n      </div>\n      <button class=\"icon-btn\" id=\"gridBtn\" aria-pressed=\"true\" title=\"Grade\" aria-label=\"Mostrar ou ocultar a grade\"></button>\n      <button class=\"icon-btn\" id=\"notableBtn\" aria-pressed=\"true\" title=\"Pontos notáveis (raízes e extremos)\" aria-label=\"Mostrar ou ocultar pontos notáveis\"></button>\n      <button class=\"export-btn\" id=\"exportBtn\" title=\"Exportar gráfico (ajustar e pré-visualizar)\" aria-label=\"Abrir janela de exportação\"></button>\n      <button class=\"icon-btn\" id=\"fsBtn\" title=\"Tela cheia\" aria-label=\"Tela cheia\"></button>\n    </div>\n    <div class=\"workspace\" id=\"workspace\">\n      <section class=\"panel\" id=\"panel\" aria-label=\"Equações\">\n        <button class=\"drawer-handle\" id=\"drawerHandle\" aria-expanded=\"true\">\n          <span>Equações</span>\n          <svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 9.5l6 6 6-6\"/></svg>\n        </button>\n        <div class=\"panel-head\">\n          <h2>Equações</h2>\n          <span class=\"form mono\" id=\"panelForm\">y = f(x)</span>\n        </div>\n        <div id=\"eqList\"></div>\n        <div class=\"add-row\">\n          <button class=\"plus\" id=\"addBtn\" title=\"Adicionar equação\" aria-label=\"Adicionar equação\"></button>\n          <input id=\"addInput\" class=\"mono\" autocomplete=\"off\" spellcheck=\"false\"\n                 aria-label=\"Nova equação\" />\n        </div>\n        <div id=\"paramSec\"></div>\n        <div id=\"meshSec\"></div>\n      </section>\n      <div class=\"panel-resizer\" id=\"panelResizer\" role=\"separator\" aria-orientation=\"vertical\"\n           aria-label=\"Redimensionar painel de equações\" tabindex=\"0\"></div>\n      <div class=\"plot-wrap\" id=\"plotWrap\">\n        <canvas id=\"plot\" aria-label=\"Área de plotagem\"></canvas>\n        <div class=\"coords\" id=\"coords\"></div>\n        <div class=\"zoom-ctl\">\n          <button id=\"zoomIn\" title=\"Aproximar\" aria-label=\"Aproximar\">+</button>\n          <button id=\"zoomOut\" title=\"Afastar\" aria-label=\"Afastar\">−</button>\n          <button id=\"recenter\" title=\"Recentralizar\" aria-label=\"Recentralizar\"></button>\n        </div>\n      </div>\n    </div>\n  </div>\n<div class=\"modal-backdrop\" id=\"exportModal\" hidden>\n  <div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"exportModalTitle\">\n    <div class=\"modal-head\">\n      <h2 id=\"exportModalTitle\">Exportar gráfico</h2>\n      <button class=\"modal-close\" id=\"exportClose\" title=\"Fechar\" aria-label=\"Fechar janela de exportação\"></button>\n    </div>\n    <div class=\"modal-body\">\n      <div class=\"preview-col\">\n        <div class=\"preview-frame\" id=\"previewFrame\">\n          <div class=\"preview-checker\" id=\"previewChecker\">\n            <canvas id=\"previewCanvas\" aria-label=\"Preview da exportação. Arraste para posicionar, role para zoom.\"></canvas>\n          </div>\n        </div>\n        <div class=\"preview-bar\">\n          <button class=\"small-btn\" id=\"expUseView\" title=\"Voltar ao enquadramento da tela principal\">Vista atual</button>\n          <button class=\"small-btn\" id=\"expRecenter\" title=\"Recentralizar o gráfico\"></button>\n        </div>\n      </div>\n      <div class=\"controls-col\" id=\"exportControls\">\n        <details class=\"ctl-sec\" open>\n          <summary>Estilo</summary>\n          <div class=\"ctl-sec-body\">\n            <div class=\"journal-grid\" role=\"group\" aria-label=\"Estilo de periódico\">\n              <button class=\"journal-btn\" data-journal=\"ieee\" aria-pressed=\"false\">IEEE<small>coluna · 600 dpi</small></button>\n              <button class=\"journal-btn\" data-journal=\"nature\" aria-pressed=\"false\">Nature<small>coluna · 300 dpi</small></button>\n              <button class=\"journal-btn\" data-journal=\"abnt\" aria-pressed=\"false\">ABNT<small>largura do texto</small></button>\n              <button class=\"journal-btn\" data-journal=\"artigo\" aria-pressed=\"false\">Artigo<small>sem título e grade</small></button>\n            </div>\n            <div class=\"ctl-row\"><label for=\"expTitle\">Título</label>\n              <input type=\"text\" id=\"expTitle\" aria-label=\"Título do gráfico\" maxlength=\"80\" placeholder=\"Sem título\" /></div>\n            <div class=\"ctl-row\"><label for=\"expPalette\">Paleta</label>\n              <select id=\"expPalette\" aria-label=\"Paleta de cores\">\n                <option value=\"current\">Atual</option>\n                <option value=\"okabe\">Daltonismo (Okabe-Ito)</option>\n                <option value=\"bw\">Preto e branco</option>\n              </select></div>\n            <div class=\"ctl-subhead\">Fonte</div>\n            <div class=\"ctl-row\"><label for=\"expFontFamily\">Família</label>\n              <select id=\"expFontFamily\" aria-label=\"Família da fonte\">\n                <option value=\"sans\">Sans (Inter)</option>\n                <option value=\"serif\">Serifada (Times)</option>\n                <option value=\"mono\">Monoespaçada</option>\n              </select></div>\n            <div class=\"ctl-row\"><label for=\"expFontTitle\">Título</label>\n              <input type=\"range\" id=\"expFontTitle\" aria-label=\"Fonte do título em pontos\" min=\"7\" max=\"24\" step=\"0.5\" />\n              <span class=\"val\" id=\"expFontTitleVal\"></span></div>\n            <div class=\"ctl-row\"><label for=\"expFontAxis\">Eixos</label>\n              <input type=\"range\" id=\"expFontAxis\" aria-label=\"Fonte dos nomes dos eixos em pontos\" min=\"6\" max=\"20\" step=\"0.5\" />\n              <span class=\"val\" id=\"expFontAxisVal\"></span></div>\n            <div class=\"ctl-row\"><label for=\"expFontTick\">Números</label>\n              <input type=\"range\" id=\"expFontTick\" aria-label=\"Fonte dos números dos eixos em pontos\" min=\"6\" max=\"20\" step=\"0.5\" />\n              <span class=\"val\" id=\"expFontTickVal\"></span></div>\n            <div class=\"ctl-row\"><label for=\"expFontLegend\">Legenda</label>\n              <input type=\"range\" id=\"expFontLegend\" aria-label=\"Fonte da legenda em pontos\" min=\"6\" max=\"20\" step=\"0.5\" />\n              <span class=\"val\" id=\"expFontLegendVal\"></span></div>\n            <div class=\"ctl-subhead\">Legenda</div>\n            <div class=\"ctl-toggles\">\n              <button class=\"chip-toggle\" id=\"expLegendToggle\" aria-pressed=\"true\">Legenda</button>\n              <button class=\"chip-toggle\" id=\"expLegendBorderToggle\" aria-pressed=\"true\">Borda</button>\n            </div>\n            <div class=\"ctl-row\" id=\"expLegendPosRow\"><label for=\"expLegendPos\">Posição</label>\n              <select id=\"expLegendPos\" aria-label=\"Posição da legenda\">\n                <option value=\"tr\">Canto sup. direito</option>\n                <option value=\"tl\">Canto sup. esquerdo</option>\n                <option value=\"br\">Canto inf. direito</option>\n                <option value=\"bl\">Canto inf. esquerdo</option>\n                <option value=\"outside\">Fora (abaixo)</option>\n              </select></div>\n            <div class=\"ctl-row\" id=\"expLegendBorderRow\"><label for=\"expLegendBorderW\">Espessura</label>\n              <input type=\"range\" id=\"expLegendBorderW\" aria-label=\"Espessura da borda da legenda\" min=\"0.4\" max=\"3\" step=\"0.2\" />\n              <span class=\"val\" id=\"expLegendBorderWVal\"></span></div>\n            <div class=\"ctl-subhead\">Fundo</div>\n            <div class=\"ctl-row\"><label>Fundo</label>\n              <span class=\"seg-ctl\" id=\"expBgSeg\" role=\"group\" aria-label=\"Cor de fundo\">\n                <button data-bg=\"white\" aria-pressed=\"true\">Branco</button>\n                <button data-bg=\"dark\" aria-pressed=\"false\">Escuro</button>\n                <button data-bg=\"transparent\" aria-pressed=\"false\">Transparente</button>\n              </span></div>\n            <div class=\"ctl-toggles only2d\">\n              <button class=\"chip-toggle\" id=\"expNotableToggle\" aria-pressed=\"true\">Pontos notáveis</button>\n            </div>\n          </div>\n        </details>\n        <details class=\"ctl-sec\" id=\"expAxesSec\">\n          <summary>Eixos</summary>\n          <div class=\"ctl-sec-body\">\n            <div id=\"expQuadrantSec\" class=\"only2d\">\n              <div class=\"ctl-subhead\">Quadrante</div>\n              <div class=\"quad-wrap\">\n                <div class=\"quad-diagram\" role=\"group\" aria-label=\"Quadrante para exportar\">\n                  <button class=\"quad-cell\" data-quad=\"2\" aria-pressed=\"false\"\n                    title=\"2º quadrante (x &lt; 0, y &gt; 0)\"\n                    aria-label=\"Exportar só o 2º quadrante, x negativo e y positivo\"><span>2º<small>x&lt;0, y&gt;0</small></span></button>\n                  <button class=\"quad-cell\" data-quad=\"1\" aria-pressed=\"false\"\n                    title=\"1º quadrante (x &gt; 0, y &gt; 0)\"\n                    aria-label=\"Exportar só o 1º quadrante, x positivo e y positivo\"><span>1º<small>x&gt;0, y&gt;0</small></span></button>\n                  <button class=\"quad-cell\" data-quad=\"3\" aria-pressed=\"false\"\n                    title=\"3º quadrante (x &lt; 0, y &lt; 0)\"\n                    aria-label=\"Exportar só o 3º quadrante, x negativo e y negativo\"><span>3º<small>x&lt;0, y&lt;0</small></span></button>\n                  <button class=\"quad-cell\" data-quad=\"4\" aria-pressed=\"false\"\n                    title=\"4º quadrante (x &gt; 0, y &lt; 0)\"\n                    aria-label=\"Exportar só o 4º quadrante, x positivo e y negativo\"><span>4º<small>x&gt;0, y&lt;0</small></span></button>\n                  <span class=\"quad-axis-label quad-axis-y\" aria-hidden=\"true\">y</span>\n                  <span class=\"quad-axis-label quad-axis-x\" aria-hidden=\"true\">x</span>\n                </div>\n                <div class=\"quad-side\">\n                  <button class=\"quad-all\" id=\"expQuadAll\" aria-pressed=\"true\">Todos os quadrantes</button>\n                </div>\n              </div>\n            </div>\n            <div class=\"ctl-subhead\">Nomes e unidades</div>\n            <div class=\"ctl-row\"><label for=\"expAxisX\">Eixo X</label>\n              <input type=\"text\" id=\"expAxisX\" aria-label=\"Nome do eixo X\" maxlength=\"30\" /></div>\n            <div class=\"ctl-row\"><label for=\"expUnitX\">Unidade X</label>\n              <input type=\"text\" id=\"expUnitX\" aria-label=\"Unidade do eixo X\" maxlength=\"16\" placeholder=\"ex.: s\" /></div>\n            <div class=\"ctl-row\"><label for=\"expAxisY\">Eixo Y</label>\n              <input type=\"text\" id=\"expAxisY\" aria-label=\"Nome do eixo Y\" maxlength=\"30\" /></div>\n            <div class=\"ctl-row\"><label for=\"expUnitY\">Unidade Y</label>\n              <input type=\"text\" id=\"expUnitY\" aria-label=\"Unidade do eixo Y\" maxlength=\"16\" placeholder=\"ex.: V\" /></div>\n            <div class=\"ctl-row\" id=\"expAxisZRow\"><label for=\"expAxisZ\">Eixo Z</label>\n              <input type=\"text\" id=\"expAxisZ\" aria-label=\"Nome do eixo Z\" maxlength=\"30\" /></div>\n            <div class=\"ctl-row\" id=\"expUnitZRow\"><label for=\"expUnitZ\">Unidade Z</label>\n              <input type=\"text\" id=\"expUnitZ\" aria-label=\"Unidade do eixo Z\" maxlength=\"16\" /></div>\n            <div class=\"ctl-toggles\">\n              <button class=\"chip-toggle\" id=\"expAxisItalicToggle\" aria-pressed=\"true\">Variável em itálico</button>\n              <button class=\"chip-toggle\" id=\"expAxesToggle\" aria-pressed=\"true\">Eixos</button>\n            </div>\n            <div class=\"only2d\">\n              <div class=\"ctl-subhead\">Estilo dos eixos</div>\n              <div class=\"ctl-row\"><label for=\"expAxisStyle\">Caixa</label>\n                <select id=\"expAxisStyle\" aria-label=\"Estilo dos eixos\">\n                  <option value=\"cross\">Pela origem</option>\n                  <option value=\"article\">Inferior + esquerdo</option>\n                  <option value=\"box\">Caixa fechada</option>\n                </select></div>\n              <div class=\"ctl-row\"><label for=\"expTickDir\">Ticks</label>\n                <select id=\"expTickDir\" aria-label=\"Direção dos ticks\">\n                  <option value=\"out\">Para fora</option>\n                  <option value=\"in\">Para dentro</option>\n                  <option value=\"both\">Ambos</option>\n                  <option value=\"none\">Sem ticks</option>\n                </select></div>\n              <div class=\"ctl-row\"><label for=\"expTickLen\">Comprimento</label>\n                <input type=\"range\" id=\"expTickLen\" aria-label=\"Comprimento dos ticks\" min=\"2\" max=\"14\" step=\"0.5\" />\n                <span class=\"val\" id=\"expTickLenVal\"></span></div>\n            </div>\n            <div class=\"ctl-subhead\">Grade</div>\n            <div class=\"ctl-row\"><label for=\"expGridMode\">Grade</label>\n              <select id=\"expGridMode\" aria-label=\"Modo da grade\">\n                <option value=\"both\">Completa</option>\n                <option value=\"horizontal\">Só horizontal</option>\n                <option value=\"vertical\">Só vertical</option>\n                <option value=\"off\">Desligada</option>\n              </select></div>\n            <div class=\"ctl-row only2d\" id=\"expGridStyleRow\"><label for=\"expGridStyle\">Traço</label>\n              <select id=\"expGridStyle\" aria-label=\"Traço da grade\">\n                <option value=\"solid\">Sólida</option>\n                <option value=\"dashed\">Tracejada</option>\n                <option value=\"dotted\">Pontilhada</option>\n              </select></div>\n            <div class=\"ctl-row\" id=\"expGridRow\"><label for=\"expGridAlpha\">Intensidade</label>\n              <input type=\"range\" id=\"expGridAlpha\" aria-label=\"Intensidade da grade\" min=\"0\" max=\"100\" step=\"1\" />\n              <span class=\"val\" id=\"expGridAlphaVal\"></span></div>\n            <div class=\"only2d\">\n              <div class=\"ctl-subhead\">Escala</div>\n              <div class=\"ctl-toggles\">\n                <button class=\"chip-toggle\" id=\"expLogXToggle\" aria-pressed=\"false\">Log em x</button>\n                <button class=\"chip-toggle\" id=\"expLogYToggle\" aria-pressed=\"false\">Log em y</button>\n              </div>\n              <div class=\"ctl-subhead\">Intervalos</div>\n              <div class=\"num-grid\">\n                <label>x mínimo<input type=\"text\" inputmode=\"decimal\" id=\"expXmin\" aria-label=\"x mínimo\" placeholder=\"auto\" /></label>\n                <label>x máximo<input type=\"text\" inputmode=\"decimal\" id=\"expXmax\" aria-label=\"x máximo\" placeholder=\"auto\" /></label>\n                <label>y mínimo<input type=\"text\" inputmode=\"decimal\" id=\"expYmin\" aria-label=\"y mínimo\" placeholder=\"auto\" /></label>\n                <label>y máximo<input type=\"text\" inputmode=\"decimal\" id=\"expYmax\" aria-label=\"y máximo\" placeholder=\"auto\" /></label>\n                <label>Passo x<input type=\"text\" inputmode=\"decimal\" id=\"expStepX\" aria-label=\"Passo dos ticks de x\" placeholder=\"auto\" /></label>\n                <label>Passo y<input type=\"text\" inputmode=\"decimal\" id=\"expStepY\" aria-label=\"Passo dos ticks de y\" placeholder=\"auto\" /></label>\n              </div>\n              <div class=\"ctl-subhead\">Números</div>\n              <div class=\"ctl-row\"><label for=\"expNumFormat\">Notação</label>\n                <select id=\"expNumFormat\" aria-label=\"Notação dos números dos eixos\">\n                  <option value=\"auto\">Automática</option>\n                  <option value=\"plain\">Decimal</option>\n                  <option value=\"scientific\">Científica</option>\n                </select></div>\n              <div class=\"ctl-row\"><label>Decimal</label>\n                <span class=\"seg-ctl\" id=\"expDecimalSeg\" role=\"group\" aria-label=\"Separador decimal\">\n                  <button data-sep=\",\" aria-pressed=\"true\">Vírgula</button>\n                  <button data-sep=\".\" aria-pressed=\"false\">Ponto</button>\n                </span></div>\n              <div class=\"ctl-row\"><label for=\"expDecimals\">Casas</label>\n                <select id=\"expDecimals\" aria-label=\"Casas decimais\">\n                  <option value=\"auto\">Automáticas</option>\n                  <option value=\"0\">0</option>\n                  <option value=\"1\">1</option>\n                  <option value=\"2\">2</option>\n                  <option value=\"3\">3</option>\n                  <option value=\"4\">4</option>\n                </select></div>\n            </div>\n          </div>\n        </details>\n        <details class=\"ctl-sec\" open>\n          <summary id=\"curvesSecTitle\">Curvas</summary>\n          <div class=\"ctl-sec-body\">\n            <div id=\"curveControls\"></div>\n            <div id=\"fillBetweenBox\" class=\"only2d\"></div>\n          </div>\n        </details>\n        <details class=\"ctl-sec only2d\" id=\"expAnnSec\">\n          <summary>Anotações</summary>\n          <div class=\"ctl-sec-body\">\n            <div class=\"ann-add\">\n              <button class=\"small-btn\" id=\"annAddText\">+ Texto</button>\n              <button class=\"small-btn\" id=\"annAddArrow\">+ Seta</button>\n              <button class=\"small-btn\" id=\"annAddV\">+ Linha vertical</button>\n              <button class=\"small-btn\" id=\"annAddH\">+ Linha horizontal</button>\n            </div>\n            <div id=\"annList\"></div>\n          </div>\n        </details>\n        <details class=\"ctl-sec\">\n          <summary>Tamanho e formato</summary>\n          <div class=\"ctl-sec-body\">\n            <div class=\"ctl-row\"><label>Formato</label>\n              <span class=\"seg-ctl\" id=\"expFormatSeg\" role=\"group\" aria-label=\"Formato do arquivo\">\n                <button data-format=\"png\" aria-pressed=\"true\">PNG</button>\n                <button data-format=\"svg\" aria-pressed=\"false\">SVG</button>\n                <button data-format=\"pdf\" aria-pressed=\"false\">PDF</button>\n              </span></div>\n            <div class=\"ctl-row only2d\"><label for=\"expSubfig\">Subfiguras</label>\n              <select id=\"expSubfig\" aria-label=\"Subfiguras\">\n                <option value=\"1\">Uma figura</option>\n                <option value=\"2\">2 painéis (a) (b)</option>\n                <option value=\"4\">4 painéis (a)–(d)</option>\n              </select></div>\n            <div class=\"ctl-subhead\">Pixels</div>\n            <div class=\"ctl-row\"><label for=\"expPreset\">Resolução</label>\n              <select id=\"expPreset\" aria-label=\"Tamanho da exportação\">\n                <option value=\"1200x900\">1200 × 900</option>\n                <option value=\"1600x1200\">1600 × 1200</option>\n                <option value=\"1200x1200\">1200 × 1200 (quadrado)</option>\n                <option value=\"1920x1080\">1920 × 1080 (largo)</option>\n                <option value=\"2400x1800\">2400 × 1800 (alta resolução)</option>\n              </select></div>\n            <div class=\"ctl-subhead\">Tamanho físico</div>\n            <div class=\"ctl-toggles\">\n              <button class=\"chip-toggle\" id=\"expColSingle\">Coluna simples · 8,5 cm</button>\n              <button class=\"chip-toggle\" id=\"expColDouble\">Coluna dupla · 17 cm</button>\n            </div>\n            <div class=\"num-grid\">\n              <label>Largura (cm)<input type=\"text\" inputmode=\"decimal\" id=\"expWidthCm\" aria-label=\"Largura em centímetros\" /></label>\n              <label>Altura (cm)<input type=\"text\" inputmode=\"decimal\" id=\"expHeightCm\" aria-label=\"Altura em centímetros\" /></label>\n            </div>\n            <div class=\"ctl-row\"><label>DPI</label>\n              <span class=\"seg-ctl\" id=\"expDpiSeg\" role=\"group\" aria-label=\"DPI\">\n                <button data-dpi=\"150\" aria-pressed=\"true\">150</button>\n                <button data-dpi=\"300\" aria-pressed=\"false\">300</button>\n                <button data-dpi=\"600\" aria-pressed=\"false\">600</button>\n              </span></div>\n            <div class=\"ctl-subhead\">Margens</div>\n            <div class=\"ctl-row\"><label for=\"expMarginTop\">Superior</label>\n              <input type=\"range\" id=\"expMarginTop\" aria-label=\"Margem superior\" min=\"0\" max=\"160\" step=\"2\" />\n              <span class=\"val\" id=\"expMarginTopVal\"></span></div>\n            <div class=\"ctl-row\"><label for=\"expMarginBottom\">Inferior</label>\n              <input type=\"range\" id=\"expMarginBottom\" aria-label=\"Margem inferior\" min=\"0\" max=\"160\" step=\"2\" />\n              <span class=\"val\" id=\"expMarginBottomVal\"></span></div>\n            <div class=\"ctl-row\"><label for=\"expMarginLeft\">Esquerda</label>\n              <input type=\"range\" id=\"expMarginLeft\" aria-label=\"Margem esquerda\" min=\"0\" max=\"160\" step=\"2\" />\n              <span class=\"val\" id=\"expMarginLeftVal\"></span></div>\n            <div class=\"ctl-row\"><label for=\"expMarginRight\">Direita</label>\n              <input type=\"range\" id=\"expMarginRight\" aria-label=\"Margem direita\" min=\"0\" max=\"160\" step=\"2\" />\n              <span class=\"val\" id=\"expMarginRightVal\"></span></div>\n          </div>\n        </details>\n      </div>\n    </div>\n    <div class=\"modal-foot\">\n      <div class=\"preset-menu-wrap\" id=\"expPresetWrap\">\n        <button class=\"btn-presets\" id=\"expPresetsBtn\" aria-haspopup=\"dialog\"\n          aria-expanded=\"false\" aria-controls=\"expPresetMenu\"\n          title=\"Presets de exportação\"></button>\n        <div class=\"preset-menu\" id=\"expPresetMenu\" role=\"dialog\" aria-label=\"Presets\"\n             tabindex=\"-1\" hidden>\n          <div class=\"preset-menu-head\">\n            <h3>Presets</h3>\n            <button class=\"preset-menu-close\" id=\"expPresetMenuClose\"\n              title=\"Fechar\" aria-label=\"Fechar menu de presets\"></button>\n          </div>\n          <div class=\"preset-list\" id=\"expPresetList\"></div>\n          <div class=\"preset-save-row\">\n            <input type=\"text\" id=\"expPresetName\" aria-label=\"Nome do preset\" maxlength=\"60\" autocomplete=\"off\" />\n            <button class=\"preset-save-btn\" id=\"expSavePreset\" title=\"Salvar a configuração atual como preset\"></button>\n          </div>\n        </div>\n      </div>\n      <span class=\"size-info\" id=\"expSizeInfo\"></span>\n      <button class=\"btn-cancel\" id=\"exportCancel\">Cancelar</button>\n      <button class=\"btn-export\" id=\"exportConfirm\"></button>\n    </div>\n  </div>\n</div>";
+  // As peças que não dependem do gráfico aberto vêm dos outros arquivos da pasta, carregados antes deste (ver modulo.json)
+  const {
+    HTML, icon, parseExprText, evalAst, fmt, fmtNumExp, domainFor, ticksFor, cmToPx, parseNumInput, fmtInputNum,
+    domainCenter, numOr, nullableNum, enumOr, dashPattern, drawMarker, fontStack, effectiveStyle, drawAxisName,
+    hexRgb, mixRgb, rgba, truncateText, drawLegendSample, EXPORT_PALETTES, JOURNAL_STYLES, parseColor, colorHex,
+    matMul, parseFont, pathToSvgD, pdfText, pdfFontName, QUAD_SIGNS, QUAD_INFO, ANN_KIND_LABEL, presetMeta,
+    downloadBlob
+  } = window.GraficosBase;
   const LAST = "paperdash-graficos-last", ACTIVE_STYLE = "paperdash-graficos-style";
   const PRESETS_KEY = "paperdash-graficos-export-presets-v1";
   const STYLES_KEY = "paperdash-graficos-export-style-snapshots-v1";
@@ -212,186 +219,7 @@
 
 const esc = (v) => escapeHtml(v);
 
-/* ---------- ícones ---------- */
-var ICONS = {
-  grid:'<path d="M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>',
-  notable:'<path d="M4 19.5h16M4 19.5V4.5"/><path d="M4.5 15c2.6 0 2.6-7 5.2-7s2.6 7 5.2 7 2.4-4.6 4.6-4.6"/><circle cx="9.7" cy="8" r="1.7" fill="currentColor" stroke="none"/><circle cx="14.9" cy="15" r="1.7" fill="currentColor" stroke="none"/>',
-  download:'<path d="M12 4v11M6.5 10.5L12 16l5.5-5.5M4 20h16"/>',
-  expand:'<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>',
-  compress:'<path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/>',
-  eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
-  eyeOff:'<path d="M4 4l16 16M9.9 6.2A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-3.3 3.9M6.1 7.6A16.9 16.9 0 0 0 2.5 12S6 18 12 18c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-  trash:'<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>',
-  play:'<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
-  pause:'<path d="M7.5 5h3.4v14H7.5zM13.1 5h3.4v14h-3.4z" fill="currentColor" stroke="none"/>',
-  crosshair:'<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/>',
-  close:'<path d="M6 6l12 12M18 6L6 18"/>',
-  bookmark:'<path d="M6.5 4.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1V20l-5.5-3.8L6.5 20z"/>',
-  pencil:'<path d="M15.5 5.5l3 3L8 19l-3.8.8L5 16zM13.8 7.2l3 3"/>',
-  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  chevronUp:'<path d="M6 14.5l6-6 6 6"/>'
-};
-function icon(name){
-  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[name]||"")+'</svg>';
-}
-
 function toast(msg){ if (typeof window.showToast==="function") window.showToast(msg,"info"); }
-
-/* =====================================================================
-   Parser de expressões matemáticas
-   Aceita: + - * / ^ ( ) , multiplicação implícita (2x, 2(x+1), xy),
-   funções sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt
-   abs floor ceil round, constantes pi, tau, e. Prefixo opcional
-   "f(x) =", "y =", "z =". Letras livres viram parâmetros (sliders).
-   ===================================================================== */
-var FUNCS = {
-  sin:Math.sin, cos:Math.cos, tan:Math.tan,
-  asin:Math.asin, acos:Math.acos, atan:Math.atan,
-  sinh:Math.sinh, cosh:Math.cosh, tanh:Math.tanh,
-  exp:Math.exp, ln:Math.log, log:Math.log10, sqrt:Math.sqrt,
-  abs:Math.abs, floor:Math.floor, ceil:Math.ceil, round:Math.round
-};
-var FUNC_NAMES = Object.keys(FUNCS).sort(function(a,b){return b.length-a.length;});
-
-function normalizeExpr(s){
-  return String(s)
-    .replace(/×/g,"*").replace(/·/g,"*").replace(/÷/g,"/")
-    .replace(/−/g,"-").replace(/–/g,"-")
-    .replace(/π/g,"pi").replace(/²/g,"^2").replace(/³/g,"^3")
-    .replace(/√/g,"sqrt");
-}
-function stripPrefix(s){
-  var m = s.match(/^\s*[a-zA-Z]\s*\(\s*[xy]\s*(?:,\s*[xy]\s*)?\)\s*=/);
-  if (m) return s.slice(m[0].length);
-  m = s.match(/^\s*[yz]\s*=/);
-  if (m) return s.slice(m[0].length);
-  return s;
-}
-function tokenize(s){
-  var toks = [], i = 0;
-  while (i < s.length){
-    var c = s[i];
-    if (c===" "||c==="\t"){ i++; continue; }
-    if (/[0-9.]/.test(c)){
-      var m = s.slice(i).match(/^(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?/);
-      if (!m) throw new Error("número inválido");
-      toks.push({t:"num", v:parseFloat(m[0].replace(",","."))});
-      i += m[0].length; continue;
-    }
-    if (/[a-zA-Z]/.test(c)){
-      var rest = s.slice(i), matched = null;
-      for (var k=0;k<FUNC_NAMES.length;k++){
-        var fn = FUNC_NAMES[k];
-        if (rest.slice(0,fn.length).toLowerCase()===fn){
-          var after = rest.slice(fn.length).replace(/^\s+/,"");
-          if (after[0]==="("){ matched = fn; break; }
-        }
-      }
-      if (matched){ toks.push({t:"fn", v:matched}); i += matched.length; continue; }
-      if (/^pi(?![a-zA-Z])/.test(rest)){ toks.push({t:"num", v:Math.PI}); i += 2; continue; }
-      if (/^tau(?![a-zA-Z])/.test(rest)){ toks.push({t:"num", v:Math.PI*2}); i += 3; continue; }
-      if (c==="e"){ toks.push({t:"num", v:Math.E}); i++; continue; }
-      toks.push({t:"var", v:c}); i++; continue;
-    }
-    if ("+-*/^(),".indexOf(c) >= 0){ toks.push({t:c}); i++; continue; }
-    throw new Error("símbolo não reconhecido: “"+c+"”");
-  }
-  return toks;
-}
-function parseExprText(text){
-  var s = stripPrefix(normalizeExpr(text)).trim();
-  if (!s) return {empty:true};
-  var toks = tokenize(s), pos = 0;
-  function peek(){ return toks[pos]; }
-  function next(){ return toks[pos++]; }
-  function parseAdd(){
-    var node = parseMul();
-    while (peek() && (peek().t==="+"||peek().t==="-")){
-      var op = next().t;
-      node = {t:"op", op:op, l:node, r:parseMul()};
-    }
-    return node;
-  }
-  function startsAtom(tok){
-    return tok && (tok.t==="num"||tok.t==="var"||tok.t==="fn"||tok.t==="(");
-  }
-  function parseMul(){
-    var node = parseUnary();
-    for (;;){
-      var tok = peek();
-      if (tok && (tok.t==="*"||tok.t==="/")){
-        var op = next().t;
-        node = {t:"op", op:op, l:node, r:parseUnary()};
-      } else if (startsAtom(tok)){
-        node = {t:"op", op:"*", l:node, r:parseUnary()};
-      } else break;
-    }
-    return node;
-  }
-  function parseUnary(){
-    var tok = peek();
-    if (tok && tok.t==="-"){ next(); return {t:"neg", a:parseUnary()}; }
-    if (tok && tok.t==="+"){ next(); return parseUnary(); }
-    return parsePower();
-  }
-  function parsePower(){
-    var base = parseAtom();
-    if (peek() && peek().t==="^"){
-      next();
-      return {t:"op", op:"^", l:base, r:parseUnary()};
-    }
-    return base;
-  }
-  function parseAtom(){
-    var tok = next();
-    if (!tok) throw new Error("expressão incompleta");
-    if (tok.t==="num") return {t:"num", v:tok.v};
-    if (tok.t==="var") return {t:"var", v:tok.v};
-    if (tok.t==="fn"){
-      if (!peek() || peek().t!=="(") throw new Error("falta “(” depois de "+tok.v);
-      next();
-      var arg = parseAdd();
-      if (!peek() || peek().t!==")") throw new Error("parêntese não fechado");
-      next();
-      return {t:"fn", v:tok.v, a:arg};
-    }
-    if (tok.t==="("){
-      var inner = parseAdd();
-      if (!peek() || peek().t!==")") throw new Error("parêntese não fechado");
-      next();
-      return inner;
-    }
-    throw new Error("símbolo inesperado");
-  }
-  var ast = parseAdd();
-  if (pos < toks.length) throw new Error("símbolo inesperado no fim");
-  var vars = {};
-  (function walk(n){
-    if (n.t==="var") vars[n.v]=1;
-    if (n.l) walk(n.l);
-    if (n.r) walk(n.r);
-    if (n.a) walk(n.a);
-  })(ast);
-  return {ast:ast, vars:Object.keys(vars)};
-}
-function evalAst(node, env){
-  switch (node.t){
-    case "num": return node.v;
-    case "var": return env[node.v];
-    case "neg": return -evalAst(node.a, env);
-    case "fn": return FUNCS[node.v](evalAst(node.a, env));
-    case "op": {
-      var l = evalAst(node.l, env), r = evalAst(node.r, env);
-      if (node.op==="+") return l+r;
-      if (node.op==="-") return l-r;
-      if (node.op==="*") return l*r;
-      if (node.op==="/") return l/r;
-      return Math.pow(l,r);
-    }
-  }
-  return NaN;
-}
 
 /* ---------- estado ---------- */
 var PALETTE = ["#818cf8","#f472b6","#34d399","#fbbf24","#38bdf8","#fb7185","#a78bfa","#4ade80"];
@@ -456,12 +284,6 @@ function envFor(x, y){
   var env = {x:x, y:y};
   for (var k in state.params) env[k] = state.params[k].value;
   return env;
-}
-function fmt(n){
-  if (!isFinite(n)) return "∞";
-  if (Math.abs(n) < 1e-9) n = 0;
-  var s = (Math.round(n*1000)/1000).toString();
-  return s.replace(".",",");
 }
 
 /* ---------- painel de equações ---------- */
@@ -707,49 +529,6 @@ function renderScene(c, W, H, interactive){
 }
 
 /* ---------- 2D ---------- */
-function niceStep(target){
-  var pow = Math.pow(10, Math.floor(Math.log10(target)));
-  var n = target/pow;
-  var step = n<1.5 ? 1 : n<3.5 ? 2 : n<7.5 ? 5 : 10;
-  return step*pow;
-}
-function fmtTick(v, step){
-  if (Math.abs(v) < step*1e-6) v = 0;
-  var dec = Math.max(0, -Math.floor(Math.log10(step)));
-  var s = v.toFixed(Math.min(dec,6));
-  if (s.indexOf(".")>=0) s = s.replace(/0+$/,"").replace(/\.$/,"");
-  return s.replace(".",",");
-}
-function dashPattern(dash,u,widthPx){
-  if (dash==="dashed") return [11*u,7*u];
-  if (dash==="dotted") return [0.1,Math.max(5*u,widthPx*2.6)];
-  return [];
-}
-function drawMarker(c,type,x,y,size,color,halo){
-  if (!type || type==="none") return;
-  var r=size;
-  c.save();
-  c.fillStyle=color; c.strokeStyle=color;
-  c.lineWidth=Math.max(1.2,r*0.42); c.lineCap="round"; c.lineJoin="round";
-  c.beginPath();
-  if (type==="circle"){ c.arc(x,y,r,0,Math.PI*2); c.fill(); }
-  else if (type==="square"){ c.rect(x-r*0.9,y-r*0.9,r*1.8,r*1.8); c.fill(); }
-  else if (type==="triangle"){
-    c.moveTo(x,y-r*1.15); c.lineTo(x+r*1.05,y+r*0.85); c.lineTo(x-r*1.05,y+r*0.85);
-    c.closePath(); c.fill();
-  }
-  else if (type==="cross"){
-    c.moveTo(x-r,y); c.lineTo(x+r,y); c.moveTo(x,y-r); c.lineTo(x,y+r); c.stroke();
-  }
-  else if (type==="x"){
-    var d=r*0.82;
-    c.moveTo(x-d,y-d); c.lineTo(x+d,y+d); c.moveTo(x+d,y-d); c.lineTo(x-d,y+d); c.stroke();
-  }
-  if ((type==="circle"||type==="square"||type==="triangle") && halo){
-    c.strokeStyle=halo; c.lineWidth=Math.max(1,r*0.3); c.stroke();
-  }
-  c.restore();
-}
 function mainPalette(){
   var dark=document.documentElement.classList.contains("dark");
   return {
@@ -758,130 +537,6 @@ function mainPalette(){
     halo:theme["plot-bg"], legendBg:theme.card, legendBorder:theme.axis,
     axis3d:dark?["#f87171","#34d399","#60a5fa"]:["#dc2626","#059669","#2563eb"]
   };
-}
-var FONT_STACKS={
-  sans:'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
-  serif:'"Times New Roman", Times, "Liberation Serif", serif',
-  mono:'"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
-};
-function fontStack(family){ return FONT_STACKS[family]||FONT_STACKS.sans; }
-var OKABE_ITO=["#0072B2","#E69F00","#009E73","#D55E00","#56B4E9","#CC79A7","#F0E442","#000000"];
-var BW_DASHES=["solid","dashed","dotted","dashed","solid","dotted","dashed","solid"];
-var BW_MARKERS=["circle","square","triangle","cross","x","circle","square","triangle"];
-/* estilo efetivo da curva na exportação (paleta pode trocar cor/traço/ponto) */
-function effectiveStyle(e,idx,paletteMode){
-  if (paletteMode==="okabe")
-    return {color:OKABE_ITO[idx%OKABE_ITO.length],dash:e.dash,marker:e.marker};
-  if (paletteMode==="bw")
-    return {color:"#111111",dash:BW_DASHES[idx%BW_DASHES.length],
-            marker:(e.marker&&e.marker!=="none")?e.marker:BW_MARKERS[idx%BW_MARKERS.length]};
-  return {color:e.color,dash:e.dash,marker:e.marker};
-}
-var SUPERSCRIPT={"-":"⁻","0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹"};
-function toSuperscript(n){
-  return String(n).split("").map(function(ch){return SUPERSCRIPT[ch]||ch;}).join("");
-}
-function fmtNumExp(v,step,cfg){
-  cfg=cfg||{};
-  var sep=cfg.decimalSep==="."?".":",";
-  var dec=(typeof cfg.decimals==="number")?cfg.decimals:null;
-  if (!isFinite(v)) return "∞";
-  if (v===0) return dec?("0"+sep+new Array(dec+1).join("0")):"0";
-  var av=Math.abs(v);
-  var sci=cfg.numFormat==="scientific"||
-    (cfg.numFormat!=="plain"&&(av>=10000||av<0.001));
-  if (sci){
-    var exp10=Math.floor(Math.log10(av));
-    var mant=v/Math.pow(10,exp10);
-    var ms=mant.toFixed(dec!==null?dec:1);
-    if (dec===null) ms=ms.replace(/\.0$/,"");
-    return ms.replace(".",sep)+"×10"+toSuperscript(exp10);
-  }
-  var d=dec;
-  if (d===null){
-    d=step?Math.max(0,-Math.floor(Math.log10(step))):2;
-    d=Math.min(d,6);
-  }
-  var s=v.toFixed(d);
-  if (dec===null&&s.indexOf(".")>=0) s=s.replace(/0+$/,"").replace(/\.$/,"");
-  return s.replace(".",sep);
-}
-/* domínio do gráfico: vista + intervalos manuais + clamp do log */
-function domainFor(view,pw,ph,cfg){
-  cfg=cfg||{};
-  var s=view.scale;
-  var d={x0:view.cx-pw/2/s,x1:view.cx+pw/2/s,
-         y0:view.cy-ph/2/s,y1:view.cy+ph/2/s};
-  if (typeof cfg.xmin==="number") d.x0=cfg.xmin;
-  if (typeof cfg.xmax==="number") d.x1=cfg.xmax;
-  if (typeof cfg.ymin==="number") d.y0=cfg.ymin;
-  if (typeof cfg.ymax==="number") d.y1=cfg.ymax;
-  if (d.x1<=d.x0) d.x1=d.x0+1;
-  if (d.y1<=d.y0) d.y1=d.y0+1;
-  if (cfg.logX){
-    if (d.x1<=0){ d.x0=0.01; d.x1=100; }
-    else if (d.x0<=0) d.x0=d.x1/1000;
-    if (d.x1<=d.x0) d.x1=d.x0*100;
-  }
-  if (cfg.logY){
-    if (d.y1<=0){ d.y0=0.01; d.y1=100; }
-    else if (d.y0<=0) d.y0=d.y1/1000;
-    if (d.y1<=d.y0) d.y1=d.y0*100;
-  }
-  return d;
-}
-function ticksFor(min,max,isLog,stepManual,targetStep){
-  var major=[],minor=[],step=null;
-  if (isLog){
-    var e0=Math.ceil(Math.log10(min)-1e-9), e1=Math.floor(Math.log10(max)+1e-9);
-    var every=(stepManual&&stepManual>=1)?Math.round(stepManual):1;
-    for (var e=e0;e<=e1;e++){
-      if (every>1&&((e%every)+every)%every!==0) continue;
-      major.push(Math.pow(10,e));
-    }
-    for (var k=Math.floor(Math.log10(min));k<=Math.floor(Math.log10(max));k++)
-      for (var m=2;m<=9;m++){
-        var v=m*Math.pow(10,k);
-        if (v>min&&v<max) minor.push(v);
-      }
-    return {major:major,minor:minor,step:null};
-  }
-  step=(stepManual&&stepManual>0)?stepManual:niceStep(targetStep);
-  var start=Math.ceil(min/step-1e-9)*step;
-  for (var t=start;t<=max+step*1e-9;t+=step){
-    major.push(Math.abs(t)<step*1e-9?0:t);
-    if (major.length>400) break;
-  }
-  return {major:major,minor:minor,step:step};
-}
-/* nome do eixo + unidade: "Tempo (s)", variável em itálico se pedido */
-function drawAxisName(c,name,unit,x,y,align,baseline,opts){
-  if (!name&&!unit) return;
-  var size=opts.fontAxis, stack=fontStack(opts.fontFamily);
-  var nameFont=(opts.axisItalic?"italic ":"")+"600 "+size+"px "+stack;
-  var unitFont="500 "+size+"px "+stack;
-  var unitText=unit?(" ("+unit+")"):"";
-  c.save();
-  c.translate(x,y);
-  if (opts.rotate) c.rotate(opts.rotate);
-  c.font=nameFont;
-  var wName=name?c.measureText(name).width:0;
-  c.font=unitFont;
-  var wUnit=unitText?c.measureText(unitText).width:0;
-  var total=wName+wUnit;
-  var startX=align==="center"?-total/2:align==="right"?-total:0;
-  c.textAlign="left"; c.textBaseline=baseline;
-  c.fillStyle=opts.color;
-  c.lineWidth=Math.max(2,3.5*opts.u); c.strokeStyle=opts.halo; c.lineJoin="round";
-  if (name){
-    c.font=nameFont;
-    c.strokeText(name,startX,0); c.fillText(name,startX,0);
-  }
-  if (unitText){
-    c.font=unitFont;
-    c.strokeText(unitText,startX+wName,0); c.fillText(unitText,startX+wName,0);
-  }
-  c.restore();
 }
 function mainOpts(W,H){
   return {ox:0,oy:0,pw:W,ph:H,view:state.view2,view3:state.view3,pal:mainPalette(),
@@ -1390,15 +1045,6 @@ function findNotables(e, x0, x1){
 }
 
 /* ---------- 3D ---------- */
-function hexRgb(hex){
-  return [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];
-}
-function mixRgb(a,b,t){
-  return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
-}
-function rgba(rgb,alpha){
-  return "rgba("+Math.round(rgb[0])+","+Math.round(rgb[1])+","+Math.round(rgb[2])+","+alpha+")";
-}
 function fitScale3(W,H){ return Math.min(W,H)/(2*state.view3.range*1.5); }
 function render3d(c,W,H,o){
   o=o||mainOpts(W,H);
@@ -1661,41 +1307,6 @@ var exp = {
   view3:{az:-0.65,el:1.02,scale:60,range:5.5},
   _annBoxes:[]
 };
-var EXPORT_PALETTES = {
-  white:{bg:"#ffffff",gridRGB:"100,116,139",axis:"rgba(51,65,85,.85)",
-    label:"#475569",text:"#0f172a",card:"#ffffff",halo:"#ffffff",
-    legendBg:"rgba(255,255,255,.93)",legendBorder:"rgba(100,116,139,.4)",
-    axis3d:["#dc2626","#059669","#2563eb"]},
-  dark:{bg:"#0a1120",gridRGB:"100,116,139",axis:"rgba(148,163,184,.85)",
-    label:"#94a3b8",text:"#f1f5f9",card:"#0f172a",halo:"#0a1120",
-    legendBg:"rgba(15,23,42,.93)",legendBorder:"rgba(100,116,139,.45)",
-    axis3d:["#f87171","#34d399","#60a5fa"]},
-  transparent:{bg:null,gridRGB:"100,116,139",axis:"rgba(51,65,85,.85)",
-    label:"#475569",text:"#0f172a",card:"#ffffff",halo:"rgba(255,255,255,.85)",
-    legendBg:"rgba(255,255,255,.85)",legendBorder:"rgba(100,116,139,.4)",
-    axis3d:["#dc2626","#059669","#2563eb"]}
-};
-/* estilos prontos de periódico / modo artigo */
-var JOURNAL_STYLES={
-  ieee:{label:"IEEE",fontFamily:"serif",fontTitlePt:10,fontAxisPt:9,fontTickPt:8,
-    fontLegendPt:8,widthCm:8.9,heightCm:6.7,dpi:600,gridMode:"off",
-    axisStyle:"article",tickDir:"in",tickLen:4,legendBorder:true,legendBorderW:0.8,
-    decimalSep:".",paletteMode:"current",margins:{top:4,bottom:8,left:8,right:8}},
-  nature:{label:"Nature",fontFamily:"sans",fontTitlePt:10,fontAxisPt:8,fontTickPt:7,
-    fontLegendPt:7,widthCm:8.9,heightCm:7,dpi:300,gridMode:"off",
-    axisStyle:"article",tickDir:"out",tickLen:3.5,legendBorder:false,legendBorderW:0.8,
-    decimalSep:".",paletteMode:"okabe",margins:{top:4,bottom:8,left:8,right:8}},
-  abnt:{label:"ABNT",fontFamily:"serif",fontTitlePt:12,fontAxisPt:11,fontTickPt:10,
-    fontLegendPt:10,widthCm:16,heightCm:11,dpi:300,gridMode:"horizontal",
-    gridStyle:"dashed",gridI:0.35,
-    axisStyle:"box",tickDir:"out",tickLen:5,legendBorder:true,legendBorderW:0.8,
-    decimalSep:",",paletteMode:"current",margins:{top:6,bottom:10,left:10,right:10}},
-  artigo:{label:"Artigo",fontFamily:"serif",fontTitlePt:12,fontAxisPt:11,fontTickPt:10,
-    fontLegendPt:10,widthCm:12,heightCm:9,dpi:300,gridMode:"off",
-    axisStyle:"article",tickDir:"out",tickLen:5,legendBorder:false,legendBorderW:0.8,
-    decimalSep:",",paletteMode:"current",margins:{top:6,bottom:10,left:10,right:10}}
-};
-function cmToPx(cm,dpi){ return Math.round(cm/2.54*dpi); }
 function physWidthCm(){ return exp.widthCm; }
 function physHeightCm(){ return exp.heightCm; }
 function effectiveDpi(){
@@ -1863,22 +1474,6 @@ function exportLayout(W,H){
     padL:padL,padB:padB,legendOutsideH:legendOutsideH,
     fontTick:fontTick,fontAxis:fontAxis,fontTitle:fontTitle,fontLegend:fontLegend};
 }
-function truncateText(c,text,maxW){
-  if (c.measureText(text).width<=maxW) return text;
-  while (text.length>1&&c.measureText(text+"…").width>maxW)
-    text=text.slice(0,-1);
-  return text+"…";
-}
-function drawLegendSample(c,en,x,y,u){
-  var e=en.expr, st=en.style;
-  var wPx=Math.max(0.8,(e.width||2.4)*u);
-  c.strokeStyle=st.color; c.lineWidth=wPx; c.lineCap="round";
-  c.setLineDash(dashPattern(st.dash,u,wPx));
-  c.beginPath(); c.moveTo(x,y); c.lineTo(x+30*u,y); c.stroke();
-  c.setLineDash([]);
-  if (st.marker&&st.marker!=="none")
-    drawMarker(c,st.marker,x+15*u,y,Math.max(1.8,(e.markerSize||5)*u*0.85),st.color,null);
-}
 function drawExportLegend(c,W,H,L,pal){
   var entries=legendEntries(), u=L.u;
   if (!entries.length) return;
@@ -2013,40 +1608,11 @@ function getExpDomain(){
 }
 
 /* ---------- gravador vetorial: mesmo desenho vira SVG e PDF ---------- */
-function parseColor(str){
-  if (!str) return {r:0,g:0,b:0,a:1};
-  str=String(str).trim();
-  var m=str.match(/^#([0-9a-fA-F]{6})$/);
-  if (m) return {r:parseInt(m[1].slice(0,2),16),g:parseInt(m[1].slice(2,4),16),
-                 b:parseInt(m[1].slice(4,6),16),a:1};
-  m=str.match(/^#([0-9a-fA-F]{3})$/);
-  if (m) return {r:parseInt(m[1][0]+m[1][0],16),g:parseInt(m[1][1]+m[1][1],16),
-                 b:parseInt(m[1][2]+m[1][2],16),a:1};
-  m=str.match(/^rgba?\(([^)]+)\)$/);
-  if (m){
-    var p=m[1].split(",").map(function(s){return parseFloat(s);});
-    return {r:p[0]||0,g:p[1]||0,b:p[2]||0,a:(p.length>3?p[3]:1)};
-  }
-  if (str==="white") return {r:255,g:255,b:255,a:1};
-  if (str==="black") return {r:0,g:0,b:0,a:1};
-  if (str==="transparent") return {r:0,g:0,b:0,a:0};
-  return {r:0,g:0,b:0,a:1};
-}
-function colorHex(col){
-  function h(v){ v=Math.max(0,Math.min(255,Math.round(v)));
-    return (v<16?"0":"")+v.toString(16); }
-  return "#"+h(col.r)+h(col.g)+h(col.b);
-}
 var _measureCtx=null;
 function measureWithFont(font,text){
   if (!_measureCtx) _measureCtx=document.createElement("canvas").getContext("2d");
   _measureCtx.font=font;
   return _measureCtx.measureText(text).width;
-}
-function matMul(m,t){
-  return [m[0]*t[0]+m[2]*t[1], m[1]*t[0]+m[3]*t[1],
-          m[0]*t[2]+m[2]*t[3], m[1]*t[2]+m[3]*t[3],
-          m[0]*t[4]+m[2]*t[5]+m[4], m[1]*t[4]+m[3]*t[5]+m[5]];
 }
 function createRecorder(W,H){
   var ops=[];
@@ -2140,18 +1706,6 @@ function createRecorder(W,H){
   rec.strokeText=function(text,x,y){ pushText("stroke",text,x,y); };
   return rec;
 }
-function parseFont(font){
-  var m=String(font).match(/^(italic\s+|oblique\s+)?(?:(\d+|bold|normal)\s+)?([\d.]+)px\s+(.+)$/);
-  if (!m) return {italic:false,weight:400,size:12,family:"sans-serif"};
-  var w=m[2]==="bold"?700:(m[2]&&/^\d+$/.test(m[2])?+m[2]:400);
-  return {italic:!!m[1],weight:w,size:parseFloat(m[3]),family:m[4]};
-}
-function pathToSvgD(path){
-  return path.map(function(cmd){
-    if (cmd[0]==="Z") return "Z";
-    return cmd[0]+cmd[1].toFixed(2)+" "+cmd[2].toFixed(2);
-  }).join("");
-}
 function renderToRecorder(){
   var rec=createRecorder(exp.presetW,exp.presetH);
   renderExport(rec,exp.presetW,exp.presetH);
@@ -2225,41 +1779,6 @@ function buildSVG(){
   return '<?xml version="1.0" encoding="UTF-8"?>\n'+
     '<svg xmlns="http://www.w3.org/2000/svg"'+sizeAttrs+
     ' viewBox="0 0 '+W+" "+H+'">\n'+defs+"\n"+body+"\n</svg>\n";
-}
-/* texto para PDF (WinAnsi): acentos latinos ficam, resto vira equivalente */
-function pdfText(str){
-  var supMap={"⁰":"0","¹":"1","²":"2","³":"3","⁴":"4","⁵":"5","⁶":"6",
-              "⁷":"7","⁸":"8","⁹":"9","⁻":"-"};
-  var out="", i=0;
-  str=String(str);
-  while (i<str.length){
-    var ch=str[i];
-    if (supMap[ch]!==undefined){
-      var sup="";
-      while (i<str.length&&supMap[str[i]]!==undefined){ sup+=supMap[str[i]]; i++; }
-      out+="^"+sup; continue;
-    }
-    if (ch==="−"||ch==="–") out+="-";
-    else if (ch==="—") out+="--";
-    else if (ch==="∞") out+="inf";
-    else if (ch==="π") out+="pi";
-    else if (ch==="θ") out+="theta";
-    else if (ch==="≤") out+="<=";
-    else if (ch==="≥") out+=">=";
-    else if (ch==="→") out+="->";
-    else if (ch==="…") out+="...";
-    else if (ch.charCodeAt(0)<=255) out+=ch;
-    else out+="?";
-    i++;
-  }
-  return out.replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)");
-}
-function pdfFontName(family,italic,bold){
-  var serif=/Times|Liberation Serif|serif/i.test(family)&&!/sans-serif/i.test(family);
-  var mono=/Mono|Courier|monospace/i.test(family);
-  if (mono) return "Courier"+(bold&&italic?"-BoldOblique":bold?"-Bold":italic?"-Oblique":"");
-  if (serif) return "Times"+(bold&&italic?"-BoldItalic":bold?"-Bold":italic?"-Italic":"-Roman");
-  return "Helvetica"+(bold&&italic?"-BoldOblique":bold?"-Bold":italic?"-Oblique":"");
 }
 function buildPDF(){
   var rec=renderToRecorder();
@@ -2438,13 +1957,6 @@ function recenterExp(){
   requestPreview();
 }
 /* ---------- quadrante ---------- */
-var QUAD_SIGNS={1:[1,1],2:[-1,1],3:[-1,-1],4:[1,-1]};
-var QUAD_INFO={
-  1:{name:"1º quadrante",signs:"x &gt; 0 e y &gt; 0"},
-  2:{name:"2º quadrante",signs:"x &lt; 0 e y &gt; 0"},
-  3:{name:"3º quadrante",signs:"x &lt; 0 e y &lt; 0"},
-  4:{name:"4º quadrante",signs:"x &gt; 0 e y &lt; 0"}
-};
 /* origem no canto correspondente, eixos nas bordas, escala atual */
 function frameQuadrant(){
   var L=exportLayout(exp.presetW,exp.presetH);
@@ -2546,17 +2058,6 @@ function zoomExpAt(cssX,cssY,factor){
 }
 
 /* ---------- controles por curva ---------- */
-function parseNumInput(str){
-  if (typeof str!=="string") return null;
-  str=str.trim().replace(",",".");
-  if (!str) return null;
-  var v=parseFloat(str);
-  return isFinite(v)?v:null;
-}
-function fmtInputNum(v){
-  if (typeof v!=="number"||!isFinite(v)) return "";
-  return String(Math.round(v*10000)/10000).replace(".",",");
-}
 function buildCurveControls(){
   var box=byId("curveControls");
   byId("curvesSecTitle").textContent=
@@ -2747,14 +2248,7 @@ function buildFillBetween(){
 }
 
 /* ---------- anotações ---------- */
-var ANN_KIND_LABEL={text:"Texto",arrow:"Seta",vline:"Linha vertical",hline:"Linha horizontal"};
 var nextAnnId=1;
-function domainCenter(d,logX,logY){
-  return {
-    x:logX?Math.sqrt(d.x0*d.x1):(d.x0+d.x1)/2,
-    y:logY?Math.sqrt(d.y0*d.y1):(d.y0+d.y1)/2
-  };
-}
 function addAnnotation(type){
   var info=getExpDomain(), d=info.d;
   var center=domainCenter(d,exp.logX,exp.logY);
@@ -2933,9 +2427,6 @@ function captureExportConfig(){
     })
   };
 }
-function numOr(v,fallback){ return (typeof v==="number"&&isFinite(v))?v:fallback; }
-function nullableNum(v){ return (typeof v==="number"&&isFinite(v))?v:null; }
-function enumOr(v,list,fallback){ return list.indexOf(v)>=0?v:fallback; }
 function applyExportConfig(cfg){
   if (!cfg) return;
   if ((cfg.mode==="2d"||cfg.mode==="3d")&&cfg.mode!==state.mode) setMode(cfg.mode);
@@ -3052,22 +2543,6 @@ function nextPresetName(){
   var n=1;
   while (used["preset "+n]) n++;
   return "Preset "+n;
-}
-function presetMeta(cfg){
-  var parts=[(cfg.mode==="3d"?"3D":"2D"),
-             numOr(cfg.presetW,1600)+"×"+numOr(cfg.presetH,1200),
-             (cfg.format||"png").toUpperCase()];
-  if (cfg.journal&&JOURNAL_STYLES[cfg.journal])
-    parts.push(JOURNAL_STYLES[cfg.journal].label);
-  if (cfg.mode!=="3d"&&cfg.subfig>1) parts.push(cfg.subfig+" painéis");
-  else if (cfg.mode!=="3d"&&[1,2,3,4].indexOf(cfg.quadrant)>=0)
-    parts.push(cfg.quadrant+"º quad.");
-  if (cfg.logX&&cfg.logY) parts.push("log-log");
-  else if (cfg.logX) parts.push("log x");
-  else if (cfg.logY) parts.push("log y");
-  parts.push(cfg.bg==="dark"?"escuro":
-             cfg.bg==="transparent"?"transparente":"branco");
-  return parts.join(" · ");
 }
 function renderPresetList(){
   var box=byId("expPresetList");
@@ -3361,13 +2836,6 @@ function closeExport(){
   exp.open=false;
   byId("exportModal").hidden=true;
   byId("exportBtn").focus();
-}
-function downloadBlob(blob,name){
-  var url=URL.createObjectURL(blob);
-  var a=document.createElement("a");
-  a.download=name; a.href=url;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(function(){ URL.revokeObjectURL(url); },4000);
 }
 function doExport(){
   var title=(exp.title||byId("graphTitle").value||"grafico")

@@ -23,7 +23,15 @@
       }
     }
   ],
-  "scripts": ["markdown-studio.js"],
+  "scripts": [
+    "markdown-storage.js",
+    "markdown-files.js",
+    "markdown-explorer.js",
+    "markdown-editor.js",
+    "markdown-preview.js",
+    "markdown-export.js",
+    "markdown-studio.js"
+  ],
   "abertura": ["projeto.js"],
   "tela": { "classe": "md-studio-lock", "margem": "curta" },
   "arquivos": { "um": "documento", "muitos": "documentos", "extensoes": [".md", ".markdown"] },

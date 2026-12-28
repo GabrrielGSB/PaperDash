@@ -5,10 +5,11 @@
   const core = window.PaperDashTourCore;
   if (!core) return;
   const { node, button, plan, save, describe } = core;
-
-  const SVG = "http://www.w3.org/2000/svg";
+  // Desenhos, tempos e estilo que não dependem do que está aberto: em linha-do-tempo/, carregados antes deste arquivo
+  const { mountStyle } = window.PaperDashTimelineStyle;
+  const { HAND, icon, POP_ICON, TYPE_ICON, shape, outline, symbol, MARK_ICONS, speedControl, hideHint, hint, markAt } = window.PaperDashTimelineDrawing;
+  const { MIN, round, tempo, startOf, riseSpan, typingEnd, balloonValue, scaleStep, rollSegment, rollStep } = window.PaperDashTimelineTimes;
   const KINDS = { seta: "Seta", circulo: "Círculo", retangulo: "Retângulo", destaque: "Destaque" };
-  const MIN = 100; // menor duração que se consegue arrastar (ms)
   const ZOOM_SPEED = 0.003; // quanto menor, mais largo o gesto para o mesmo zoom
   const PLACE = "paperdash-tour-window"; // posição e tamanho da janela, escolhidos pelo usuário
   const store = core.copy?.real || localStorage; // vale também dentro da cópia temporária
@@ -18,22 +19,7 @@
   let moving = null; // elemento sendo levado para outro lugar: { step, name } (name "step" = o passo)
   const HOLD = 250; // segurar este tempo, sem mexer, pega o elemento para mudar a ordem
   let gate = null; // clique exigido selecionado
-  const HAND = '<path d="M9 11V5a1.500 1.500 0 013 0v5m0-1a1.500 1.500 0 013 0v2m0-1a1.500 1.500 0 013 0v4a6 6 0 01-6 6h-1a5 5 0 01-4.200-2.300L3.500 15a1.600 1.600 0 012.600-1.800L9 16"/>';
   let part = null; // o que do passo está selecionado: "step", "delay", "mover", "acao" ou "balao"
-
-  // Símbolo de cada parte do cursor (a ação muda conforme o tipo do passo)
-  const ICONS = {
-    delay: '<path d="M6 3h12M6 21h12M8 3v2c0 3 4 4.5 4 7s-4 4-4 7v2M16 3v2c0 3-4 4.5-4 7s4 4 4 7v2"/>',
-    mover: '<path d="M5 3l14 8-6 1.5-2.5 6z"/>',
-    clicar: '<path d="M10 10l10 4-4.5 1.5L14 20zM9 3v3M4 5l2 2M3 11h3M5 17l2-2"/>',
-    arrastar: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
-    soltar: '<path d="M12 4v10M8 10l4 4 4-4M5 20h14"/>',
-    valor: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
-    rolar: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/>',
-    pairar: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/>',
-  };
-  ICONS.tecla = ICONS.valor;
-  const icon = (name) => `<svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">${ICONS[name]}</svg>`;
   const NARROW = 18; // abaixo desta largura o símbolo não cabe no trecho
   let viewTime = null; // instante do passo sob a agulha; null = mostrar tudo do passo
   let zoom = 100; // pixels por segundo
@@ -125,9 +111,6 @@
   }
   const current = () => selected;
   const px = (ms) => (ms / 1000) * zoom;
-  const round = (ms) => Math.max(0, Math.round(ms / 50) * 50);
-  const tempo = (step) => step.tempo || (step.tempo = {});
-  const startOf = (index) => core.steps.slice(0, index).reduce((sum, s) => sum + plan(s).total, 0);
 
   // Arrasto: avisa o deslocamento em pixels desde o começo
   function track(e, move, end) {
@@ -369,10 +352,6 @@
   // Clicar fora do balão termina a escrita
   window.addEventListener("pointerdown", (e) => { if (e.isTrusted && writing && !bubble.contains(e.target)) stopWriting(); }, true);
 
-  const menuIcon = (path) => `<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">${path}</svg>`;
-  const POP_ICON = menuIcon('<rect x="4" y="3" width="13" height="10" rx="2"/><path d="M8 17h11a1 1 0 001-1V8M12 21h9a1 1 0 001-1v-8"/>');
-  const TYPE_ICON = menuIcon('<path d="M4 7V5h11v2M9.500 5v14M7 19h5M20 9v10"/>');
-
   let lift = null; // animação de surgimento, parada e posicionada pela agulha
   let letters = []; // [visível, escondido, texto inteiro] de cada trecho, para escrever aos poucos
 
@@ -482,10 +461,6 @@
     document.body.appendChild(bubble);
   }
 
-  // Duração do surgimento (igual à do sumiço) e instante, dentro do balão, em que o texto fica completo
-  const riseSpan = (step, dur) => (step.balaoAnim === false ? 0 : Math.min(1000, dur * 0.4));
-  const typingEnd = (step, dur) => Math.min(dur, step.tempo?.balaoEscrita ?? dur - riseSpan(step, dur));
-
   function showBubble(step, visible, editable, rise = 1, typed = 1) {
     if (writing) return; // não redesenhar por cima do que está sendo digitado
     const text = visible ? step.fala : "";
@@ -503,23 +478,6 @@
     }
     typeUpTo(typed);
     raise(rise);
-  }
-
-  // ---------- Setas, círculos e destaques ----------
-  function shape(tag, attrs, parent) {
-    const el = document.createElementNS(SVG, tag);
-    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
-    parent?.appendChild(el);
-    return el;
-  }
-
-  function outline(m) {
-    const x1 = m.x * innerWidth, y1 = m.y * innerHeight, x2 = m.x2 * innerWidth, y2 = m.y2 * innerHeight;
-    const x = Math.min(x1, x2), y = Math.min(y1, y2), w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
-    if (m.tipo === "seta") return { d: `M${x1} ${y1}L${x2} ${y2}`, x1, y1, x2, y2 };
-    if (m.tipo === "circulo") return { d: `M${x} ${y + h / 2}a${w / 2} ${h / 2} 0 1 0 ${w} 0a${w / 2} ${h / 2} 0 1 0 ${-w} 0z`, x1, y1, x2, y2 };
-    const r = Math.min(10, w / 2, h / 2);
-    return { d: `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}z`, x1, y1, x2, y2 };
   }
 
   // Quanto do surgimento de uma marcação já aconteceu no instante `time` (null: toda pronta)
@@ -681,34 +639,6 @@
     showMarks(step, (step.marcas || []).filter((m) => during(m.ini, m.dur)), !rolling(), time);
   }
 
-  // Desenhos dos controles: caracteres como ▶ ou ⏮ não ficam centrados (depende da fonte)
-  const GLYPHS = {
-    "●": '<circle cx="12" cy="12" r="7"/>',
-    "■": '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
-    "▶": '<path d="M7.500 5l12 7-12 7z"/>',
-    "❚❚": '<path d="M6.500 5h3.500v14H6.500zM14 5h3.500v14H14z"/>',
-    "⏮": '<path d="M5 5h3v14H5zM20 5v14L9 12z"/>',
-  };
-
-  // Botão só com o símbolo; o nome fica na dica e para leitores de tela
-  function symbol(glyph, name, onClick, className = "") {
-    const b = button("", onClick, "pdt-symbol " + className);
-    if (GLYPHS[glyph]) b.innerHTML = `<svg width="13" height="13" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">${GLYPHS[glyph]}</svg>`;
-    else b.textContent = glyph;
-    b.title = name;
-    b.setAttribute("aria-label", name);
-    return b;
-  }
-
-  const MARK_ICONS = {
-    seta: '<path d="M5 19L19 5M9 5h10v10"/>',
-    circulo: '<circle cx="12" cy="12" r="8"/>',
-    retangulo: '<rect x="3" y="6" width="18" height="12" rx="2"/>',
-    destaque: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
-  };
-
-  Object.assign(ICONS, MARK_ICONS); // a linha do tempo usa os mesmos símbolos dos botões
-
   // Balão do passo selecionado (sem seleção, o primeiro): cria, ou abre o texto se já existe
   function balloonButton() {
     let dragged = false;
@@ -807,28 +737,6 @@
     });
   }
 
-  // Velocidade de reprodução: roda do mouse ou pinça do notebook sobre ela, de 0,1 em 0,1
-  function speedControl() {
-    const el = node("span", "pdt-speed");
-    const show = () => { el.textContent = core.rate.toFixed(1).replace(".", ",") + "×"; };
-    let gathered = 0;
-    el.title = "Velocidade: role ou use a pinça (clique: 1×)";
-    el.addEventListener("wheel", (e) => {
-      e.preventDefault(); // sem isso a pinça daria zoom na página
-      const delta = e.deltaY * (e.deltaMode ? 16 : 1);
-      // Um clique da roda já vale um passo; a pinça manda muitos pedaços pequenos, que se somam
-      gathered += delta;
-      if (Math.abs(delta) < 50 && Math.abs(gathered) < 15) return;
-      const step = gathered < 0 ? 0.1 : -0.1;
-      gathered = 0;
-      core.rate = Math.round(Math.min(4, Math.max(0.1, core.rate + step)) * 10) / 10;
-      show();
-    }, { passive: false });
-    el.addEventListener("click", () => { core.rate = 1; show(); });
-    show();
-    return el;
-  }
-
   // Recolher as faixas e abri-las de novo: o conteúdo sai, a janela muda de altura e o outro surge
   let folding = false;
   async function fold() {
@@ -905,25 +813,6 @@
     const move = node("span", "pdt-move", "⠿");
     move.title = "Arraste para mover (duplo clique: posição padrão)";
     bar.replaceChildren(move, ...items);
-  }
-
-  // Dica abaixo do trecho sob o mouse: a duração e, se ele for estreito demais para mostrá-lo, o símbolo
-  function hideHint() {
-    document.querySelector(".pdt-hint:not(.pdt-time)")?.remove();
-  }
-
-  function hint(el, name, ms) {
-    el.addEventListener("pointerenter", () => {
-      hideHint();
-      const tip = node("div", "pdt-hint");
-      tip.dataset.tourUi = "";
-      tip.innerHTML = `${name ? icon(name) : ""}<span>${(ms / 1000).toFixed(2)} s</span>`;
-      const r = el.getBoundingClientRect();
-      tip.style.left = r.left + r.width / 2 + "px";
-      tip.style.top = r.bottom + 5 + "px";
-      document.body.appendChild(tip);
-    });
-    el.addEventListener("pointerleave", hideHint);
   }
 
   // Trecho da linha do tempo. O primeiro clique seleciona; só o selecionado ganha a borda que
@@ -1084,11 +973,6 @@
     refresh();
   }
 
-  const balloonValue = (step) => {
-    const { ini, dur } = plan(step).balao;
-    return { kind: "balao", step, ms: dur, set: (ms) => { tempo(step).balaoIni = ini; tempo(step).balaoDur = Math.max(MIN, ms); } };
-  };
-
   function addBalloon(step) {
     closeEditor(true);
     step.fala = "Texto do balão";
@@ -1162,57 +1046,6 @@
     selected = step;
     mark = chosen;
     part = what;
-  }
-
-  // Muda o tamanho do passo inteiro mantendo a proporção entre as partes dele
-  function scaleStep(step) {
-    const before = plan(step);
-    const written = step.tempo?.balaoEscrita;
-    const gatesBefore = (step.exigencias || []).map((g) => [g, g.at]);
-    const marks = (step.marcas || []).map((m) => [m, m.ini, m.dur]);
-    return (delta) => {
-      const factor = Math.max(MIN * 2, before.total + delta) / before.total;
-      const times = tempo(step);
-      ["delay", "mover", "acao"].forEach((name) => { times[name] = Math.round(before[name] * factor); });
-      delete times.antes;
-      delete times.depois;
-      if (before.balao) {
-        times.balaoIni = Math.round(before.balao.ini * factor);
-        times.balaoDur = Math.round(before.balao.dur * factor);
-        if (written !== undefined) times.balaoEscrita = Math.round(written * factor);
-      }
-      gatesBefore.forEach(([g, at]) => { g.at = Math.round(at * factor); });
-      marks.forEach(([m, ini, dur]) => { m.ini = Math.round(ini * factor); m.dur = Math.round(dur * factor); });
-    };
-  }
-
-  // Borda esquerda: o fim fica parado e o vizinho de antes cede ou ganha o mesmo tempo.
-  // No começo da linha não há vizinho: o trecho só muda de tamanho
-  function rollSegment(step, name) {
-    const i = core.steps.indexOf(step);
-    const names = (s) => plan(s).order.filter((n) => n !== "mover" || s.tipo !== "tecla");
-    const k = names(step).indexOf(name);
-    const prev = k > 0 ? [step, names(step)[k - 1]] : i > 0 ? [core.steps[i - 1], names(core.steps[i - 1]).at(-1)] : null;
-    const length = plan(step)[name];
-    const given = prev ? plan(prev[0])[prev[1]] : Infinity;
-    return (delta) => {
-      const moved = Math.min(length, Math.max(-given, Math.round(delta / 50) * 50));
-      tempo(step)[name] = length - moved;
-      if (prev) tempo(prev[0])[prev[1]] = given + moved;
-    };
-  }
-
-  function rollStep(step) {
-    const prev = core.steps[core.steps.indexOf(step) - 1];
-    const mine = scaleStep(step);
-    if (!prev) return (delta) => mine(-delta);
-    const theirs = scaleStep(prev);
-    const total = plan(step).total, before = plan(prev).total;
-    return (delta) => {
-      const moved = Math.min(total - MIN * 2, Math.max(MIN * 2 - before, delta));
-      mine(-moved);
-      theirs(moved);
-    };
   }
 
   // Puxador sobre o balão: até ele o texto está sendo escrito (parte clara), depois fica completo
@@ -1580,17 +1413,6 @@
     if (rolling() && (x < view.scrollLeft || x > view.scrollLeft + view.clientWidth - 40)) view.scrollLeft = Math.max(0, x - 60);
   }
 
-  // ---------- Marcações ----------
-  const fraction = (x1, y1, x2, y2) => ({ x: x1 / innerWidth, y: y1 / innerHeight, x2: x2 / innerWidth, y2: y2 / innerHeight });
-  const SIZES = { circulo: [90, 90], retangulo: [170, 80], destaque: [200, 110] };
-
-  // Marcação solta no ponto (x, y): a seta aponta para ele; as formas ficam centradas nele
-  function markAt(tipo, x, y) {
-    if (tipo === "seta") return fraction(x + (x > innerWidth / 2 ? -120 : 120), y + (y > innerHeight / 2 ? -90 : 90), x, y);
-    const [w, h] = SIZES[tipo];
-    return fraction(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
-  }
-
   // Posição inicial de uma marcação: em volta do alvo do passo, se ele está na tela
   function addMark(step, tipo) {
     let box = null;
@@ -1663,145 +1485,6 @@
     if (!run || !head) return;
     const total = core.steps.reduce((sum, s) => sum + plan(s).total, 0) || 1;
     head.style.left = Math.min(100, (run.T / total) * 100) + "%";
-  }
-
-  function mountStyle() {
-    if (document.getElementById("pdt-timeline-style")) return;
-    const style = node("style");
-    style.id = "pdt-timeline-style";
-    style.textContent = `
-      /* Mesmo desenho do editor do menu circular (.radial-ed-*): vidro, espessura 3D, botões afundados */
-      .pdt-dock{--ink:#0f172a;--soft:#475569;--line:rgba(100,116,139,.35);--sunk:#e2e8f0;--field:#f8fafc;--edge:#cbd5e1;--halo:0 0 4px rgba(255,255,255,.95);
-        --inset:inset 0 3px 6px rgba(15,23,42,.3),inset 0 -1px 0 rgba(255,255,255,.8),0 1px 0 rgba(255,255,255,.7);
-        position:fixed;z-index:2147483000;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;border-radius:26px;color:var(--ink);border:2.5px solid rgba(100,116,139,.45);
-        -webkit-backdrop-filter:blur(2px) saturate(1.3);backdrop-filter:blur(2px) saturate(1.3);
-        background:linear-gradient(155deg,rgba(255,255,255,.06),rgba(226,232,240,.02));
-        /* O contorno claro mantém o texto legível sobre o vidro */
-        text-shadow:var(--halo);
-        box-shadow:1px 1px 0 rgba(100,116,139,.3),2px 2px 0 rgba(100,116,139,.3),3px 3px 0 rgba(100,116,139,.3),4px 4px 0 rgba(100,116,139,.3),12px 20px 40px rgba(15,23,42,.3);
-        font:12px Inter,system-ui,sans-serif;user-select:none}
-      .dark .pdt-dock{--ink:#f8fafc;--soft:#94a3b8;--line:rgba(148,163,184,.2);--sunk:#050914;--field:#020617;--edge:#334155;--halo:0 0 4px rgba(2,6,23,.95);
-        --inset:inset 0 4px 8px rgba(0,0,0,.85),inset 0 -1px 1px rgba(148,163,184,.2),0 1px 0 rgba(148,163,184,.22);
-        border-color:rgba(203,213,225,.16);background:linear-gradient(155deg,rgba(30,42,74,.06),rgba(15,23,42,.02) 55%,rgba(10,15,31,.04));
-        box-shadow:1px 1px 0 rgba(148,163,184,.2),2px 2px 0 rgba(148,163,184,.2),3px 3px 0 rgba(148,163,184,.2),4px 4px 0 rgba(148,163,184,.2),12px 22px 42px rgba(0,0,0,.5)}
-      .pdt-dock::after{content:"";position:absolute;inset:0;z-index:8;pointer-events:none;border-radius:23px;box-shadow:inset 1px 1px 1px rgba(255,255,255,.12),inset -2px -3px 7px rgba(0,0,0,.22)}
-      .pdt-dock button,.pdt-dock select{text-shadow:none;border:2px solid transparent;border-radius:9999px;background:var(--sunk);box-shadow:var(--inset);color:inherit;padding:4px 12px;font:600 12px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap;outline:none;transition:transform .16s ease,filter .16s ease,background-color .16s ease}
-      .dark .pdt-dock select option{background:#0f172a}
-      .pdt-dock button:hover,.pdt-dock select:hover{transform:translateY(1px);filter:brightness(1.08)}
-      .dark .pdt-dock button:hover,.dark .pdt-dock select:hover{background:#1a2440;filter:brightness(1.2)}
-      .pdt-dock button.pdt-symbol{width:32px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
-      .pdt-dock button.record{color:#e11d48}
-      .pdt-dock button[hidden]{display:none}
-      .pdt-dock button.pdt-done{background:#059669;color:#fff;box-shadow:0 0 8px rgba(5,150,105,.5)}
-      .pdt-dock button.pdt-fold{width:40px}
-      .pdt-symbol svg{display:block;flex:none}
-      .pdt-dock button:disabled{opacity:.4;cursor:default;transform:none;filter:none}
-      .pdt-dock button.rec,.dark .pdt-dock button.rec{background:#e11d48;color:#fff;box-shadow:0 0 10px rgba(225,29,72,.7)}
-      .pdt-dock .pdt-close{position:absolute;top:0;right:0;z-index:9;width:52px;height:52px;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px 8px 0 0;border:0;border-radius:0 0 0 100%;box-shadow:none;color:#64748b;opacity:.75;
-        background:radial-gradient(circle 43px at 100% 0,rgba(100,116,139,.35),rgba(100,116,139,.15) 55%,rgba(100,116,139,0) 100%);transition:opacity .2s ease,color .2s ease}
-      .pdt-dock .pdt-close:hover,.dark .pdt-dock .pdt-close:hover{opacity:1;color:#fff;transform:none;background:radial-gradient(circle 43px at 100% 0,rgb(225,29,72),rgba(225,29,72,.75) 55%,rgba(225,29,72,0) 100%);filter:drop-shadow(0 0 6px rgba(225,29,72,.6))}
-      .pdt-bar{display:flex;align-items:center;gap:8px;min-height:50px;box-sizing:border-box;padding:9px 56px 9px 16px;flex-wrap:wrap;cursor:move;touch-action:none}
-      .pdt-move{color:var(--soft);font-size:15px}
-      .pdt-sep{width:1px;height:20px;background:var(--line)}
-      .pdt-speed{min-width:44px;text-align:center;padding:5px 10px;border-radius:9999px;background:var(--sunk);box-shadow:var(--inset);font-weight:600;cursor:ns-resize;text-shadow:none}
-      .pdt-bar label{display:flex;align-items:center;gap:4px;font-weight:600}
-      .pdt-bar input[type=checkbox]{accent-color:#4f46e5}
-      .pdt-status{flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
-      .pdt-note{font:700 11px ui-monospace,monospace;padding:3px 8px;border-radius:9999px;background:rgba(79,70,229,.12);color:#4338ca}
-      .dark .pdt-note{background:rgba(99,102,241,.22);color:#c7d2fe}
-      .pdt-body{display:flex;flex:1;min-height:0;border-top:2px solid var(--line)}
-      .pdt-size{position:absolute;z-index:15;touch-action:none}
-      .pdt-n,.pdt-s{left:20px;right:20px;height:7px;cursor:ns-resize}
-      .pdt-e,.pdt-w{top:52px;bottom:20px;width:7px;cursor:ew-resize}
-      .pdt-n{top:0}.pdt-s{bottom:0}.pdt-e{right:0}.pdt-w{left:0}
-      .pdt-ne,.pdt-nw,.pdt-se,.pdt-sw{width:18px;height:18px}
-      .pdt-ne{top:0;right:0;width:10px;height:10px;cursor:nesw-resize}.pdt-sw{bottom:0;left:0;cursor:nesw-resize}
-      .pdt-nw{top:0;left:0;cursor:nwse-resize}.pdt-se{bottom:0;right:0;cursor:nwse-resize}
-      .pdt-dock.small .pdt-n,.pdt-dock.small .pdt-s,.pdt-dock.small .pdt-ne,.pdt-dock.small .pdt-nw,.pdt-dock.small .pdt-se,.pdt-dock.small .pdt-sw{display:none}
-      .pdt-tracks{flex:1;min-width:0;display:flex;overflow-y:auto;align-items:flex-start;margin:8px 10px 14px;border-radius:14px;background:color-mix(in srgb,var(--sunk) 55%,transparent);box-shadow:var(--inset);text-shadow:none}
-      /* Barras de rolagem no desenho da janela: um filete arredondado e translúcido, sem trilho nem setas */
-      .pdt-dock ::-webkit-scrollbar{width:9px;height:9px;background:transparent}
-      .pdt-dock ::-webkit-scrollbar-track,.pdt-dock ::-webkit-scrollbar-corner{background:transparent}
-      .pdt-dock ::-webkit-scrollbar-button{display:none}
-      .pdt-dock ::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:9999px;background:rgba(100,116,139,.45) padding-box}
-      .pdt-dock ::-webkit-scrollbar-thumb:hover{background:rgba(99,102,241,.8) padding-box}
-      .dark .pdt-dock ::-webkit-scrollbar-thumb{background:rgba(148,163,184,.35) padding-box}
-      .dark .pdt-dock ::-webkit-scrollbar-thumb:hover{background:rgba(167,139,250,.8) padding-box}
-      @supports not selector(::-webkit-scrollbar){.pdt-dock *{scrollbar-width:thin;scrollbar-color:rgba(100,116,139,.45) transparent}}
-      .pdt-names{width:62px;flex:none;color:var(--soft);font-weight:700;font-size:11px;border-right:1px solid var(--line)}
-      .pdt-names .pdt-row-track{padding-left:10px;line-height:22px}
-      .pdt-scroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;align-self:stretch;height:max-content;min-height:100%}
-      .pdt-sheet{position:relative;min-height:100%;margin-left:8px}
-      .pdt-row-track{position:relative;height:26px;border-bottom:1px solid var(--line);box-sizing:border-box}
-      .pdt-row-track.ruler{height:20px;cursor:ew-resize}
-      .pdt-row-track.steps{height:30px}
-      .pdt-tick{position:absolute;top:3px;padding-left:3px;border-left:1px solid var(--line);height:14px;color:var(--soft);font-size:10px;pointer-events:none}
-      .pdt-clip{position:absolute;top:3px;bottom:3px;border-radius:9999px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 8px;box-sizing:border-box;font-size:11px;font-weight:600;line-height:17px;color:#fff;cursor:pointer;border:2px solid transparent}
-      .pdt-clip.step{background:color-mix(in srgb,#fff 55%,transparent);color:#1e293b;border-color:#cbd5e1;line-height:20px}
-      .dark .pdt-clip.step{background:color-mix(in srgb,#1e293b 55%,transparent);color:#e2e8f0;border-color:#475569}
-      .pdt-clip.seg{display:flex;align-items:center;justify-content:center;padding:0}
-      .pdt-clip.seg svg{flex:none;pointer-events:none}
-      .pdt-clip.move,.pdt-clip.act,.pdt-clip.say,.pdt-clip.mark,.pdt-clip.gate{text-shadow:0 0 3px rgba(15,23,42,.85)}
-      .pdt-clip.move svg,.pdt-clip.act svg,.pdt-clip.mark svg,.pdt-clip.gate svg{filter:drop-shadow(0 0 2px rgba(15,23,42,.85))}
-      .pdt-clip.wait{background:rgba(100,116,139,.22);color:var(--ink)}
-      .pdt-clip.move{background:color-mix(in srgb,#6366f1 55%,transparent)}
-      .pdt-clip.act{background:color-mix(in srgb,#059669 55%,transparent)}
-      .pdt-clip.say{background:color-mix(in srgb,#4f46e5 55%,transparent);cursor:grab}
-      .pdt-clip.gate{background:color-mix(in srgb,#ca8a04 55%,transparent);cursor:grab}
-      .pdt-typed{position:absolute;left:0;top:0;bottom:0;background:rgba(255,255,255,.22);pointer-events:none}
-      .pdt-typing{position:absolute;top:0;bottom:0;width:9px;margin-left:-4px;cursor:ew-resize;z-index:1;touch-action:none}
-      .pdt-typing::after{content:"";position:absolute;top:1px;bottom:1px;left:3px;width:3px;border-radius:2px;background:#facc15;box-shadow:0 0 4px rgba(0,0,0,.5)}
-      .pdt-clip.mark{background:color-mix(in srgb,#e11d48 55%,transparent);cursor:grab;bottom:auto;height:16px;line-height:12px}
-      .pdt-clip.step.on,.dark .pdt-clip.step.on{background:color-mix(in srgb,#4f46e5 70%,transparent);border-color:#3730a3;color:#fff}
-      .pdt-clip.step.here{border-color:#6366f1}
-      .pdt-clip.on{border-color:#facc15;box-shadow:0 0 0 1px #a16207,0 0 8px rgba(250,204,21,.8);z-index:2}
-      .pdt-hint{position:fixed;transform:translateX(-50%);z-index:2147483002;display:flex;align-items:center;gap:4px;padding:3px 7px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid #a78bfa;box-shadow:0 6px 16px rgba(0,0,0,.35);font:600 11px Inter,system-ui,sans-serif;pointer-events:none}
-      .pdt-edge{position:absolute;top:0;bottom:0;right:0;width:min(7px,45%);cursor:ew-resize;background:rgba(255,255,255,.35)}
-      .pdt-edge.left{right:auto;left:0}
-      .pdt-clip.moving{opacity:.3}
-      .pdt-time{pointer-events:auto;transform:none;flex-direction:column;align-items:stretch;gap:6px;padding:7px;max-width:min(340px,90vw)}
-      .pdt-time-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px}
-      .pdt-time button{border:1px solid #334155;background:#1e293b;color:inherit;border-radius:9999px;padding:2px 8px;font:inherit;cursor:pointer}
-      .pdt-time button:hover{border-color:#a78bfa}
-      .pdt-time input[type=color]{width:34px;height:22px;padding:0;border:0;background:none;cursor:pointer}
-      .pdt-time input[type=text]{width:52px;background:#020617;color:inherit;border:1px solid #334155;border-radius:5px;padding:2px 5px;font:inherit;text-align:right;outline:none}
-      .pdt-time input:focus{border-color:#a78bfa}
-      .pdt-bubble{overflow:visible;overflow-wrap:anywhere}
-      .pdt-bubble.writing{cursor:text;user-select:text;white-space:pre-wrap;outline:none;border-style:solid;min-width:60px}
-      .pdt-ghost{position:fixed!important;bottom:auto!important;z-index:2147483002;pointer-events:none;opacity:.95;box-shadow:0 8px 20px rgba(0,0,0,.45);transform:scale(1.06)}
-      .pdt-insert{position:absolute;top:20px;bottom:0;width:3px;margin-left:-1px;z-index:4;border-radius:2px;background:#facc15;pointer-events:none}
-      .pdt-clip.step .pdt-edge{background:rgba(250,204,21,.8)}
-      .pdt-boundary{position:absolute;top:0;bottom:0;width:1px;background:var(--soft);pointer-events:none}
-      .pdt-head{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;z-index:3;background:#e11d48;box-shadow:0 0 6px rgba(225,29,72,.8);cursor:ew-resize;touch-action:none}
-      /* Área de pegar mais larga que o traço, com um puxador na régua */
-      .pdt-head::before{content:"";position:absolute;top:0;bottom:0;left:-5px;right:-5px}
-      .pdt-head::after{content:"";position:absolute;top:0;left:-5px;width:12px;height:12px;border-radius:50% 50% 50% 0;background:#e11d48;transform:rotate(-45deg)}
-      .pdt-mini .pdt-head{pointer-events:none}
-      .pdt-mini .pdt-head::after{display:none}
-      .pdt-tracks.locked .pdt-clip{pointer-events:none}
-      .pdt-mini{position:relative;display:flex;gap:2px;height:6px;margin:0 18px 12px}
-      .pdt-part{background:rgba(100,116,139,.5);border-radius:3px;min-width:0}
-      .pdt-dock.small .pdt-body,.pdt-dock:not(.small) .pdt-mini{display:none}
-      .pdt-dock>*{transition:opacity .16s ease}
-      .pdt-dock.morph>:not(.pdt-orb){opacity:0;pointer-events:none}
-      .pdt-orb{display:flex;position:absolute;inset:0;z-index:20;align-items:center;justify-content:center;color:#fff;cursor:pointer;touch-action:none;text-shadow:none;opacity:0;pointer-events:none;transition:opacity .28s ease}
-      .pdt-dock.becoming .pdt-orb{opacity:1}
-      .pdt-dock.tucked{visibility:hidden}
-      .pdt-dock.ball{border-radius:50%;background:linear-gradient(155deg,#6366f1,#4338ca)}
-      .pdt-dock.ball>:not(.pdt-orb){display:none}
-      .pdt-dock.ball .pdt-orb{opacity:1;pointer-events:auto}
-      .pdt-dock.ball::after{border-radius:50%}
-      .pdt-orb{box-sizing:border-box;border-radius:inherit}
-      .pdt-dock.ball.home{border-radius:.75rem;background:none;border-color:transparent}
-      .pdt-dock.ball.home::after{display:none}
-      .pdt-dock.ball.live{background:linear-gradient(155deg,#fb7185,#be123c);animation:pdt-pulse 1.2s ease-in-out infinite}
-      @keyframes pdt-pulse{50%{filter:brightness(1.35)}}
-      /* Os avisos do app ficam por cima da janela do tutorial */
-      #toast-container{z-index:2147483001}
-      .pdt-glow{animation:pdt-glow 1.8s ease-in-out infinite alternate}
-      @keyframes pdt-glow{from{filter:drop-shadow(0 0 1px color-mix(in srgb,var(--glow) 35%,transparent))}to{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--glow) 70%,transparent))}}
-      .pdt-marks{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147482999;pointer-events:none;overflow:visible}`;
-    document.head.appendChild(style);
   }
 
   // Quem só assiste (tutorial rodando na cópia) vê apenas os controles da reprodução

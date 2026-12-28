@@ -23,7 +23,19 @@
       }
     }
   ],
-  "scripts": ["latex-studio.js"],
+  "scripts": [
+    "documento/latex-files.js",
+    "documento/latex-storage.js",
+    "documento/latex-templates.js",
+    "documento/latex-parser.js",
+    "latex-studio.js",
+    "latex-workspace.js",
+    "editor/latex-editor.js",
+    "editor/latex-explorer.js",
+    "editor/latex-images.js",
+    "resultado/latex-preview.js",
+    "resultado/latex-sync.js"
+  ],
   "abertura": ["projeto.js"],
   "tela": { "classe": "latex-studio-lock", "margem": "curta" },
   "arquivos": { "um": "arquivo", "muitos": "arquivos do projeto", "extensoes": [".tex", ".bib", ".sty", ".cls", ".png", ".jpg", ".jpeg"] },
