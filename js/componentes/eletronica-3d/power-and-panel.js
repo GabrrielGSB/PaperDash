@@ -15,7 +15,8 @@ import {
   matMattePlastic,
   matGlossPlastic,
   matHoleInterior,
-  matPcbSubstrate
+  matPcbSubstrate,
+  buildDrilledPcb
 } from "./materials.js";
 import { createTerminalBlockKRE3D } from "./ics-and-boards.js";
 
@@ -359,14 +360,7 @@ export function createBuckLM25963D({ position = 0.5, ledOn = true } = {}) {
     ctx.fillText("OUT+", mx(20.6), my(-4.8));
     ctx.fillText("OUT-", mx(20.6), my(6.2));
   });
-  const topOverlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(pcbW - 0.1, pcbD - 0.1),
-    new THREE.MeshStandardMaterial({ map: pcbTopTex, roughness: 0.40, metalness: 0.14 })
-  );
-  topOverlay.rotation.x = -Math.PI / 2;
-  topOverlay.position.y = topY + 0.015;
-  // Usa alpha/cutout? Não precisa: os furos reais recebem anéis/paredes internas logo abaixo!
-  group.add(topOverlay);
+
 
   // Textura detalhada da face INFERIOR (seta branca IN->OUT, "LM2596HVS DC-DC", grade de vias térmicas)
   // Em PlaneGeometry rotacionado +PI/2 em X, olhando de baixo (-Y -> +Y), +X (OUT) fica à esquerda e -X (IN) à direita.
@@ -428,29 +422,17 @@ export function createBuckLM25963D({ position = 0.5, ledOn = true } = {}) {
     ctx.fillText("IN-", w - 22, h * 0.78);
     ctx.restore();
   });
-  const botOverlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(pcbW - 0.1, pcbD - 0.1),
-    new THREE.MeshStandardMaterial({ map: pcbBotTex, roughness: 0.44, metalness: 0.12 })
-  );
-  botOverlay.rotation.x = Math.PI / 2;
-  botOverlay.position.y = baseY - 0.015;
-  group.add(botOverlay);
-
-  // Anéis metálicos e furos passantes bem definidos nos 2 furos M3 e 4 pads de canto
-  const holeMat = matHoleInterior();
+  // Substitui PCB + overlays por placa com furos passantes reais vazados nos 2×M3 e 4 pads de canto
+  group.remove(pcb);
   const ringMat = matLeadMetal();
-  for (const [hx, hz] of mountHoles) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.55, pcbH + 0.06, 24), ringMat);
-    ring.position.set(hx, baseY + pcbH / 2, hz);
-    const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.62, pcbH + 0.12, 20), holeMat);
-    hole.position.set(hx, baseY + pcbH / 2, hz);
-    group.add(ring, hole);
-  }
-  for (const p of padCoords) {
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, pcbH + 0.12, 16), holeMat);
-    h.position.set(p.x, baseY + pcbH / 2, p.z);
-    group.add(h);
-  }
+  const drilledPcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x0d4f94, topTex: pcbTopTex, bottomTex: pcbBotTex, ringMat,
+    holes: [
+      ...mountHoles.map(([hx, hz]) => [hx, hz, 1.62, 2.55]),
+      ...padCoords.map((p) => [p.x, p.z, 0.88, 1.50])
+    ]
+  });
+  group.add(drilledPcb);
   // 3 pontos de solda THT do trimpot na face inferior
   for (let i = -1; i <= 1; i++) {
     const solder = new THREE.Mesh(new THREE.SphereGeometry(0.72, 12, 8), ringMat);
@@ -789,13 +771,7 @@ export function createBoostMT36083D({ position = 0.5 } = {}) {
     ctx.fillText("VIN+", mx(17.4), my(-6.2));
     ctx.fillText("VIN-", mx(17.4), my(7.6));
   });
-  const topOverlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(pcbW - 0.1, pcbD - 0.1),
-    new THREE.MeshStandardMaterial({ map: pcbTopTex, roughness: 0.40, metalness: 0.14 })
-  );
-  topOverlay.rotation.x = -Math.PI / 2;
-  topOverlay.position.y = topY + 0.015;
-  group.add(topOverlay);
+
 
   // Textura face INFERIOR ("back") espelhada em X para leitura correta olhando por baixo (-Y -> +Y)
   const pcbBotTex = makeCanvasTex(1024, 512, (ctx, w, h) => {
@@ -830,20 +806,13 @@ export function createBoostMT36083D({ position = 0.5 } = {}) {
     ctx.fillText("VOUT-", w - 18, h * 0.92);
     ctx.restore();
   });
-  const botOverlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(pcbW - 0.1, pcbD - 0.1),
-    new THREE.MeshStandardMaterial({ map: pcbBotTex, roughness: 0.44, metalness: 0.12 })
-  );
-  botOverlay.rotation.x = Math.PI / 2;
-  botOverlay.position.y = baseY - 0.015;
-  group.add(botOverlay);
-
-  // Furos passantes escuros dos 4 pads + 3 pontos de solda triangulares do trimpot na face inferior
-  for (const p of padCoords) {
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, pcbH + 0.12, 16), holeMat);
-    h.position.set(p.x, baseY + pcbH / 2, p.z);
-    group.add(h);
-  }
+  // Substitui PCB + overlays por placa com os 4 furos passantes reais vazados nos pads
+  group.remove(pcb);
+  const drilledPcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x0c4b8e, topTex: pcbTopTex, bottomTex: pcbBotTex, ringMat,
+    holes: padCoords.map((p) => [p.x, p.z, 0.92, 1.55])
+  });
+  group.add(drilledPcb);
   for (const [sx, sz] of [[-8.6, 1.4], [-3.8, 1.4], [-6.2, 4.1]]) {
     const solder = new THREE.Mesh(new THREE.SphereGeometry(0.82, 14, 10), ringMat);
     solder.scale.set(1, 0.48, 1);
@@ -1332,26 +1301,15 @@ export function createBuckXL40153D({ position = 0.5, withHeatsink = false } = {}
     ctx.fillText("D2", mx(-14.0), my(6.5));
     ctx.fillText("R3", mx(-9.6), my(6.5));
   });
-  const topOverlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(pcbW - 0.1, pcbD - 0.1),
-    new THREE.MeshStandardMaterial({ map: pcbTopTex, roughness: 0.40, metalness: 0.14 })
-  );
-  topOverlay.rotation.x = -Math.PI / 2;
-  topOverlay.position.y = topY + 0.015;
-  group.add(topOverlay);
-
-  for (const [hx, hz] of mountHoles) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, pcbH + 0.06, 22), ringMat);
-    ring.position.set(hx, baseY + pcbH / 2, hz);
-    const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.62, pcbH + 0.12, 20), holeMat);
-    hole.position.set(hx, baseY + pcbH / 2, hz);
-    group.add(ring, hole);
-  }
-  for (const p of padCoords) {
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, pcbH + 0.12, 16), holeMat);
-    h.position.set(p.x, baseY + pcbH / 2, p.z);
-    group.add(h);
-  }
+  group.remove(pcb);
+  const drilledPcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x0c4e94, topTex: pcbTopTex, ringMat,
+    holes: [
+      ...mountHoles.map(([hx, hz]) => [hx, hz, 1.62, 2.4]),
+      ...padCoords.map((p) => [p.x, p.z, 0.92, 1.55])
+    ]
+  });
+  group.add(drilledPcb);
 
   // 2) 2× Capacitores eletrolíticos SMD 220uF 50V VRT (Ø10 × 10.5 mm)
   const capOut = buildXlSmdCap(10.0, 10.5, "220", "50V", "VRT", ringMat);
@@ -1521,21 +1479,12 @@ export function createBuckXL4015CCCV3D({ position = 0.5, currentPosition = 0.5, 
     ctx.fillText("R3", mx(-3.6), my(-4.8));
     ctx.fillText("R4", mx(0.2), my(-4.8));
   });
-  const topOverlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(pcbW - 0.1, pcbD - 0.1),
-    new THREE.MeshStandardMaterial({ map: pcbTopTex, roughness: 0.40, metalness: 0.14 })
-  );
-  topOverlay.rotation.x = -Math.PI / 2;
-  topOverlay.position.y = topY + 0.015;
-  group.add(topOverlay);
-
-  for (const [hx, hz] of mountHoles) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.35, pcbH + 0.06, 20), ringMat);
-    ring.position.set(hx, baseY + pcbH / 2, hz);
-    const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.62, pcbH + 0.12, 18), holeMat);
-    hole.position.set(hx, baseY + pcbH / 2, hz);
-    group.add(ring, hole);
-  }
+  group.remove(pcb);
+  const drilledPcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x0c4b8e, topTex: pcbTopTex, ringMat,
+    holes: mountHoles.map(([hx, hz]) => [hx, hz, 1.62, 2.35])
+  });
+  group.add(drilledPcb);
 
   // 2) 2× Bornes KRE azuis 2 vias detalhados (IN à esquerda voltado p/ -X, OUT à direita voltado p/ +X)
   const termIn = createTerminalBlockKRE3D({ ways: 2, color: "#0284c7", showPins: false });
@@ -2473,20 +2422,23 @@ export function createPanelFuseHolder3D({ rating = "10A 250V" } = {}) {
   rearBody.castShadow = true;
   group.add(rearBody);
 
-  // 2 terminais de solda com olhal (1 axial no fundo + 1 radial lateral, igual à foto do R3-11!)
-  const botLug = new THREE.Mesh(new THREE.BoxGeometry(4.2, lugH, 0.7), nickelMat);
+  // 2 terminais de solda com olhal vazado real Ø2.2 mm (1 axial no fundo + 1 radial lateral)
+  const makeDrilledLug = (lw, lh, holeX, holeY) => {
+    const s = new THREE.Shape();
+    s.moveTo(-lw / 2, -lh / 2); s.lineTo(lw / 2, -lh / 2);
+    s.lineTo(lw / 2, lh / 2); s.lineTo(-lw / 2, lh / 2); s.closePath();
+    const hp = new THREE.Path();
+    hp.absarc(holeX, holeY, 1.1, 0, Math.PI * 2, true);
+    s.holes.push(hp);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.7, bevelEnabled: false, curveSegments: 16 });
+    g.translate(0, 0, -0.35);
+    return new THREE.Mesh(g, nickelMat);
+  };
+  const botLug = makeDrilledLug(4.2, lugH, 0, 2.2 - lugH / 2);
   botLug.position.set(0, lugH / 2, 0);
-  const botHole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.85, 12), holeMat);
-  botHole.rotation.x = Math.PI / 2;
-  botHole.position.set(0, 2.2, 0);
-  group.add(botLug, botHole);
-
-  const sideLug = new THREE.Mesh(new THREE.BoxGeometry(6.5, 4.0, 0.7), nickelMat);
+  const sideLug = makeDrilledLug(6.5, 4.0, 1.4, 0);
   sideLug.position.set(5.2 + 2.8, lugH + 4.5, 0);
-  const sideHole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.85, 12), holeMat);
-  sideHole.rotation.x = Math.PI / 2;
-  sideHole.position.set(5.2 + 4.2, lugH + 4.5, 0);
-  group.add(sideLug, sideHole);
+  group.add(botLug, sideLug);
 
   // 2) Corpo roscado M12 (Ø12.0 × 12.0 mm) + porca sextavada metálica
   const threadBarrel = new THREE.Mesh(new THREE.CylinderGeometry(6.0, 6.0, threadH, 28), bakeliteMat);
@@ -2578,8 +2530,13 @@ export function createXt60Panel3D({ color = "#f5b800" } = {}) {
   const steelMat = matAluminum();
   const holeMat = matHoleInterior();
 
-  // 1) Aba de fixação em painel (28.0 × 10.2 × 4.2 mm) com 2 furos M3 em x = ±10.0 mm
+  // 1) Aba de fixação em painel (28.0 × 10.2 × 4.2 mm) com 2 furos M3 vazados reais em x = ±10.0 mm
   const earShape = makeRoundedRect(earW, earD, 1.8);
+  for (const sx of [-10.0, 10.0]) {
+    const hp = new THREE.Path();
+    hp.absarc(sx, 0, 1.56, 0, Math.PI * 2, true);
+    earShape.holes.push(hp);
+  }
   const earGeo = new THREE.ExtrudeGeometry(earShape, {
     depth: earH,
     bevelEnabled: true,
@@ -2594,12 +2551,23 @@ export function createXt60Panel3D({ color = "#f5b800" } = {}) {
   ears.receiveShadow = true;
   group.add(ears);
 
+  // Insertos metálicos sextavados vazados ao redor dos 2 furos M3
+  const hexShape = new THREE.Shape();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    if (i === 0) hexShape.moveTo(Math.cos(a) * 2.3, Math.sin(a) * 2.3);
+    else hexShape.lineTo(Math.cos(a) * 2.3, Math.sin(a) * 2.3);
+  }
+  hexShape.closePath();
+  const hexHole = new THREE.Path();
+  hexHole.absarc(0, 0, 1.5, 0, Math.PI * 2, true);
+  hexShape.holes.push(hexHole);
+  const hexGeo = new THREE.ExtrudeGeometry(hexShape, { depth: earH + 0.25, bevelEnabled: false, curveSegments: 16 });
+  hexGeo.rotateX(-Math.PI / 2);
   for (const sx of [-10.0, 10.0]) {
-    const insert = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, earH + 0.25, 6), steelMat);
-    insert.position.set(sx, flangeY + earH / 2, 0);
-    const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, earH + 0.45, 16), holeMat);
-    hole.position.set(sx, flangeY + earH / 2, 0);
-    group.add(insert, hole);
+    const insert = new THREE.Mesh(hexGeo, steelMat);
+    insert.position.set(sx, flangeY - 0.125, 0);
+    group.add(insert);
   }
 
   // Perfil clássico XT60 em "D" (lado +X chanfrado em 45° para polarização)

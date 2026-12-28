@@ -16,7 +16,8 @@ import {
   matMattePlastic,
   matGlossPlastic,
   matHoleInterior,
-  matPcbSubstrate
+  matPcbSubstrate,
+  buildDrilledPcb
 } from "./materials.js";
 
 /* -------------------- Helpers locais de geometria e textura -------------------- */
@@ -272,26 +273,17 @@ export function createRfidRC5223D() {
   });
 
   const sideMat = matPcbSubstrate(0x0b5394);
-  const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.42, metalness: 0.10 });
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
-  );
-  pcb.position.set(0, pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB azul com 4 furos M3 vazados reais do módulo RC522
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, material: sideMat, topTex,
+    holes: [
+      [-11.5, -16.5, 1.55, 2.35],
+      [-11.5,  16.5, 1.55, 2.35],
+      [ 21.0, -11.0, 1.55, 2.35],
+      [ 21.0,  11.0, 1.55, 2.35]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos M3 oficiais do módulo RC522 (2 no divisor da antena + 2 internos ao laço da antena)
-  const holes = [
-    [-11.5, -16.5],
-    [-11.5,  16.5],
-    [ 21.0, -11.0],
-    [ 21.0,  11.0]
-  ];
-  for (const [hx, hz] of holes) {
-    addMountingHole(group, hx, pcbH / 2, hz, pcbH, 1.55, 2.35);
-  }
 
   // CI NXP MFRC522 HVQFN-32 (5.0 × 5.0 × 0.85 mm)
   const mfrc = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.85, 5.0), matEpoxyBlack());
@@ -341,36 +333,39 @@ export function createLoadCell5kgHX7113D() {
   const aluMat = matAluminum();
   const darkMat = matHoleInterior();
 
-  // Perfil lateral (plano XY) com o rasgo vazado em forma de "8" no centro
-  const barShape = new THREE.Shape();
-  barShape.moveTo(-barW / 2, 0);
-  barShape.lineTo(barW / 2, 0);
-  barShape.lineTo(barW / 2, barH);
-  barShape.lineTo(-barW / 2, barH);
-  barShape.closePath();
-
-  // Dois círculos Ø7.8 mm em x = ±5.0 mm conectados por rasgo formando o "8"
+  // Seção central (-13..+13 mm) com rasgo vazado real em forma de "8" no eixo Z
+  const midHalf = 13.0;
+  const midShape = new THREE.Shape();
+  midShape.moveTo(-midHalf, 0);
+  midShape.lineTo(midHalf, 0);
+  midShape.lineTo(midHalf, barH);
+  midShape.lineTo(-midHalf, barH);
+  midShape.closePath();
   const fig8 = new THREE.Path();
   const rHole = 3.9;
   const cx = 4.8;
   fig8.absarc(-cx, barH / 2, rHole, Math.PI * 0.22, Math.PI * 1.78, false);
   fig8.absarc(cx, barH / 2, rHole, -Math.PI * 0.78, Math.PI * 0.78, false);
   fig8.closePath();
-  barShape.holes.push(fig8);
+  midShape.holes.push(fig8);
+  const midGeo = new THREE.ExtrudeGeometry(midShape, { depth: barD, bevelEnabled: false, curveSegments: 20 });
+  midGeo.translate(0, 0, -barD / 2);
+  const midBar = new THREE.Mesh(midGeo, aluMat);
+  midBar.castShadow = true;
+  midBar.receiveShadow = true;
+  group.add(midBar);
 
-  const barGeo = new THREE.ExtrudeGeometry(barShape, { depth: barD, bevelEnabled: false, curveSegments: 20 });
-  barGeo.translate(0, 0, -barD / 2);
-  const bar = new THREE.Mesh(barGeo, aluMat);
-  bar.castShadow = true;
-  bar.receiveShadow = true;
-  group.add(bar);
-
-  // 2 furos roscados M5 (lado fixo -X: x = -35 e -20 mm) e 2 furos M4 (lado carga +X: x = +20 e +35 mm)
-  for (const [hx, r] of [[-35.0, 2.5], [-20.0, 2.5], [20.0, 2.0], [35.0, 2.0]]) {
-    const hMesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, barH + 0.14, 18), darkMat);
-    hMesh.position.set(hx, barH / 2, 0);
-    group.add(hMesh);
-  }
+  // Extremidades (-40..-13 mm com 2×M5 reais, +13..+40 mm com 2×M4 reais) vazadas no eixo Y
+  const endW = barW / 2 - midHalf;
+  const leftEnd = buildDrilledPcb({
+    w: endW, h: barH, d: barD, centerX: -(midHalf + endW / 2), material: aluMat, ringMat: null,
+    holes: [[-35.0 + (midHalf + endW / 2), 0, 2.5, 2.5], [-20.0 + (midHalf + endW / 2), 0, 2.5, 2.5]]
+  });
+  const rightEnd = buildDrilledPcb({
+    w: endW, h: barH, d: barD, centerX: midHalf + endW / 2, material: aluMat, ringMat: null,
+    holes: [[20.0 - (midHalf + endW / 2), 0, 2.0, 2.0], [35.0 - (midHalf + endW / 2), 0, 2.0, 2.0]]
+  });
+  group.add(leftEnd, rightEnd);
 
   // Selante de silicone branco sobre os strain gauges no topo e base centrais
   const silMat = matGlossPlastic(0xf1f5f9);
@@ -383,15 +378,12 @@ export function createLoadCell5kgHX7113D() {
   // Módulo amplificador ADC 24 bits HX711 (PCB verde 34.0 × 20.0 × 1.6 mm) ao lado em +Z
   const hxZ = 22.0;
   const pcbW = 34.0, pcbD = 20.0, pcbH = 1.6;
-  const hxPcb = new THREE.Mesh(new THREE.BoxGeometry(pcbW, pcbH, pcbD), matPcbSubstrate(0x15803d));
-  hxPcb.position.set(0, pcbH / 2, hxZ);
-  hxPcb.castShadow = true;
-  hxPcb.receiveShadow = true;
+  // PCB verde HX711 com 2 furos M3 vazados reais na borda direita
+  const hxPcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, centerZ: hxZ, color: 0x15803d,
+    holes: [[13.5, -7.0, 1.5, 2.3], [13.5, 7.0, 1.5, 2.3]]
+  });
   group.add(hxPcb);
-
-  // 2 furos M3 na borda direita da placa HX711
-  addMountingHole(group, 13.5, pcbH / 2, hxZ - 7.0, pcbH, 1.5, 2.3);
-  addMountingHole(group, 13.5, pcbH / 2, hxZ + 7.0, pcbH, 1.5, 2.3);
 
   // CI HX711 SOP-16 (10.0 × 4.0 × 1.5 mm) + transistor Q2 + SMDs
   const hxIc = new THREE.Mesh(new THREE.BoxGeometry(10.0, 1.5, 4.0), matEpoxyBlack());
@@ -452,15 +444,12 @@ export function createBme2803D() {
   const pcbW = 11.5, pcbD = 15.5, pcbH = 1.6;
   const baseY = 2.5;
 
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(pcbW, pcbH, pcbD), matPcbSubstrate(0x6b21a8));
-  pcb.position.set(0, baseY + pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB roxa com 2 furos M3 vazados reais na borda direita (+X)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x6b21a8,
+    holes: [[3.0, -4.6, 1.5, 2.25], [3.0, 4.6, 1.5, 2.25]]
+  });
   group.add(pcb);
-
-  // 2 furos M3 metalizados na borda direita (+X)
-  addMountingHole(group, 3.0, baseY + pcbH / 2, -4.6, pcbH, 1.5, 2.25);
-  addMountingHole(group, 3.0, baseY + pcbH / 2,  4.6, pcbH, 1.5, 2.25);
 
   // Cápsula metálica Bosch BME280 LGA-8 (2.5 × 2.5 × 0.93 mm) com orifício barométrico
   const cap = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.93, 2.5), matAluminum());
@@ -535,20 +524,12 @@ export function createMpu60503D() {
     });
   });
 
-  const sideMat = matPcbSubstrate(0x0d5296);
-  const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.42, metalness: 0.10 });
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]
-  );
-  pcb.position.set(0, baseY + pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB azul com 2 furos M3 vazados reais na borda inferior (+Z)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x0d5296, topTex,
+    holes: [[-7.75, 5.2, 1.5, 2.25], [7.75, 5.2, 1.5, 2.25]]
+  });
   group.add(pcb);
-
-  // 2 furos M3 na borda inferior (+Z) espaçados em 15.5 mm
-  addMountingHole(group, -7.75, baseY + pcbH / 2, 5.2, pcbH, 1.5, 2.25);
-  addMountingHole(group,  7.75, baseY + pcbH / 2, 5.2, pcbH, 1.5, 2.25);
 
   // CI InvenSense MPU-6050 QFN-24 (4.0 × 4.0 × 0.9 mm) no centro
   const imu = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.9, 4.0), matEpoxyBlack());
@@ -595,19 +576,15 @@ export function createIna2193D() {
   const pcbW = 25.5, pcbD = 22.3, pcbH = 1.6;
   const baseY = 2.5;
 
-  const pcbGeo = makeRoundedPcbGeo(pcbW, pcbD, pcbH, 1.8);
-  const pcb = new THREE.Mesh(pcbGeo, matPcbSubstrate(0x0b5394));
-  pcb.position.y = baseY;
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB azul com cantos arredondados e 4 furos vazados reais nos cantos (20.0 × 17.0 mm, Ø2.8 mm)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x0b5394, cornerR: 1.8,
+    holes: [
+      [-10.0, -8.5, 1.4, 2.2], [10.0, -8.5, 1.4, 2.2],
+      [-10.0,  8.5, 1.4, 2.2], [10.0,  8.5, 1.4, 2.2]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos de montagem nos cantos (20.0 × 17.0 mm, Ø2.8 mm)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addMountingHole(group, sx * 10.0, baseY + pcbH / 2, sz * 8.5, pcbH, 1.4, 2.2);
-    }
-  }
 
   // Borne KRE 2 vias verde (10.16 × 7.6 × 10.0 mm) na borda -Z para Vin- / Vin+
   const kreW = 10.2, kreH = 10.0, kreD = 7.6;
@@ -682,18 +659,15 @@ export function createGasSensorMQ23D({ level = 0 } = {}) {
   const pcbW = 32.0, pcbD = 20.0, pcbH = 1.6;
   const pcbBaseY = 4.5; // espaço inferior para trimpot azul + LM393 (montagem real FC-22)
 
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(pcbW, pcbH, pcbD), matPcbSubstrate(0x0b5394));
-  pcb.position.set(0, pcbBaseY + pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB azul com 4 furos vazados reais (27.0 × 15.0 mm, Ø2.4 mm)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY: pcbBaseY, color: 0x0b5394,
+    holes: [
+      [-13.5, -7.5, 1.2, 1.9], [13.5, -7.5, 1.2, 1.9],
+      [-13.5,  7.5, 1.2, 1.9], [13.5,  7.5, 1.2, 1.9]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos de montagem (27.0 × 15.0 mm, Ø2.4 mm)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addMountingHole(group, sx * 13.5, pcbBaseY + pcbH / 2, sz * 7.5, pcbH, 1.2, 1.9);
-    }
-  }
 
   // Cápsula cilíndrica MQ-2 no topo (+Y), deslocada para -X (x = -4.2)
   const capX = -4.2;

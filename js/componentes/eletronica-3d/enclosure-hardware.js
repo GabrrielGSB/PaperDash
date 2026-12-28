@@ -17,7 +17,8 @@ import {
   matMattePlastic,
   matGlossPlastic,
   matHoleInterior,
-  matPcbSubstrate
+  matPcbSubstrate,
+  buildDrilledPcb
 } from "./materials.js";
 
 /* -------------------- Helpers locais de geometria e textura -------------------- */
@@ -87,31 +88,22 @@ export function createBatteryHolder2x186503D({ withCells = true } = {}) {
   const bodyMat = matMattePlastic(0x161920);
   const metalMat = matAluminum();
 
-  // Base, paredes laterais, paredes de topo e divisória central
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(w, floorH, d), bodyMat);
-  floor.position.set(0, floorH / 2, 0);
-  floor.castShadow = true;
-  floor.receiveShadow = true;
-
-  const sideL = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), bodyMat);
-  sideL.position.set(0, h / 2, -d / 2 + wallT / 2);
-  const sideR = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), bodyMat);
-  sideR.position.set(0, h / 2, d / 2 - wallT / 2);
-  const divider = new THREE.Mesh(new THREE.BoxGeometry(w - 4.0, h - 2.0, 1.2), bodyMat);
-  divider.position.set(0, (h - 2.0) / 2, 0);
-  const endL = new THREE.Mesh(new THREE.BoxGeometry(2.6, h, d), bodyMat);
-  endL.position.set(-w / 2 + 1.3, h / 2, 0);
-  const endR = new THREE.Mesh(new THREE.BoxGeometry(2.6, h, d), bodyMat);
-  endR.position.set(w / 2 - 1.3, h / 2, 0);
+  // Base com 2 furos M3 vazados reais (espaçados 46.0 mm em X = ±23.0), paredes e divisória central
+  const floor = buildDrilledPcb({
+    w, h: floorH, d, material: bodyMat, ringMat: null,
+    holes: [[-23.0, 0, 1.6, 1.6], [23.0, 0, 1.6, 1.6]]
+  });
+  const sideL = new THREE.Mesh(new THREE.BoxGeometry(w, h - floorH, wallT), bodyMat);
+  sideL.position.set(0, floorH + (h - floorH) / 2, -d / 2 + wallT / 2);
+  const sideR = new THREE.Mesh(new THREE.BoxGeometry(w, h - floorH, wallT), bodyMat);
+  sideR.position.set(0, floorH + (h - floorH) / 2, d / 2 - wallT / 2);
+  const divider = new THREE.Mesh(new THREE.BoxGeometry(w - 4.0, h - 2.0 - floorH, 1.2), bodyMat);
+  divider.position.set(0, floorH + (h - 2.0 - floorH) / 2, 0);
+  const endL = new THREE.Mesh(new THREE.BoxGeometry(2.6, h - floorH, d), bodyMat);
+  endL.position.set(-w / 2 + 1.3, floorH + (h - floorH) / 2, 0);
+  const endR = new THREE.Mesh(new THREE.BoxGeometry(2.6, h - floorH, d), bodyMat);
+  endR.position.set(w / 2 - 1.3, floorH + (h - floorH) / 2, 0);
   group.add(floor, sideL, sideR, divider, endL, endR);
-
-  // 2 furos M3 no fundo (espaçados 46.0 mm em X = ±23.0)
-  const holeMat = matHoleInterior();
-  for (const hx of [-23.0, 23.0]) {
-    const hMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, floorH + 0.14, 16), holeMat);
-    hMesh.position.set(hx, floorH / 2, 0);
-    group.add(hMesh);
-  }
 
   // Contatos internos (série: baia -Z com mola em +X, baia +Z com mola em -X)
   const cellCenterY = floorH + 9.2;
@@ -187,32 +179,27 @@ export function createBatteryHolder4xAA3D({ withCells = true } = {}) {
   const bodyMat = matMattePlastic(0x161920);
   const metalMat = matAluminum();
 
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(w, floorH, d), bodyMat);
-  floor.position.set(0, floorH / 2, 0);
-  floor.castShadow = true;
-  floor.receiveShadow = true;
-  const sideL = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), bodyMat);
-  sideL.position.set(0, h / 2, -d / 2 + wallT / 2);
-  const sideR = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), bodyMat);
-  sideR.position.set(0, h / 2, d / 2 - wallT / 2);
-  const endL = new THREE.Mesh(new THREE.BoxGeometry(2.0, h, d), bodyMat);
-  endL.position.set(-w / 2 + 1.0, h / 2, 0);
-  const endR = new THREE.Mesh(new THREE.BoxGeometry(2.0, h, d), bodyMat);
-  endR.position.set(w / 2 - 1.0, h / 2, 0);
+  // Base com 2 furos de fixação M3 vazados reais na linha central (Z = ±15.0 mm)
+  const floor = buildDrilledPcb({
+    w, h: floorH, d, material: bodyMat, ringMat: null,
+    holes: [[0, -15.0, 1.55, 1.55], [0, 15.0, 1.55, 1.55]]
+  });
+  const sideL = new THREE.Mesh(new THREE.BoxGeometry(w, h - floorH, wallT), bodyMat);
+  sideL.position.set(0, floorH + (h - floorH) / 2, -d / 2 + wallT / 2);
+  const sideR = new THREE.Mesh(new THREE.BoxGeometry(w, h - floorH, wallT), bodyMat);
+  sideR.position.set(0, floorH + (h - floorH) / 2, d / 2 - wallT / 2);
+  const endL = new THREE.Mesh(new THREE.BoxGeometry(2.0, h - floorH, d), bodyMat);
+  endL.position.set(-w / 2 + 1.0, floorH + (h - floorH) / 2, 0);
+  const endR = new THREE.Mesh(new THREE.BoxGeometry(2.0, h - floorH, d), bodyMat);
+  endR.position.set(w / 2 - 1.0, floorH + (h - floorH) / 2, 0);
   group.add(floor, sideL, sideR, endL, endR);
 
-  // 3 divisórias internas + 2 furos de fixação na base
+  // 3 divisórias internas
   const bayPitch = 14.5;
   for (const dz of [-bayPitch, 0, bayPitch]) {
-    const div = new THREE.Mesh(new THREE.BoxGeometry(w - 3.6, h - 2.5, 0.45), bodyMat);
-    div.position.set(0, (h - 2.5) / 2, dz);
+    const div = new THREE.Mesh(new THREE.BoxGeometry(w - 3.6, h - 2.5 - floorH, 0.45), bodyMat);
+    div.position.set(0, floorH + (h - 2.5 - floorH) / 2, dz);
     group.add(div);
-  }
-  const holeMat = matHoleInterior();
-  for (const hz of [-15.0, 15.0]) {
-    const hMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, floorH + 0.14, 16), holeMat);
-    hMesh.position.set(0, floorH / 2, hz);
-    group.add(hMesh);
   }
 
   // 4 pilhas AA (Ø14.2 × 50.5 mm) com polaridade alternada + molas negativas
@@ -537,42 +524,19 @@ export function createBms3S20A3D() {
     ctx.restore();
   });
 
-  const pcbGeo = makeRoundedBoxYGeo(pcbW, pcbD, pcbH, cornerR);
-  const pcb = new THREE.Mesh(pcbGeo, matPcbSubstrate(0x0e8a43));
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
-
-  const topSilkGeo = makeRoundedPlaneGeo(pcbW - 0.3, pcbD - 0.3, cornerR - 0.1);
-  const topSilk = new THREE.Mesh(
-    topSilkGeo,
-    new THREE.MeshStandardMaterial({
-      map: topTex,
-      roughness: 0.38,
-      metalness: 0.08,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1
-    })
-  );
-  topSilk.rotation.x = -Math.PI / 2;
-  topSilk.position.y = pcbH + 0.015;
-
-  const botSilkGeo = makeRoundedPlaneGeo(pcbW - 0.3, pcbD - 0.3, cornerR - 0.1);
-  const botSilk = new THREE.Mesh(
-    botSilkGeo,
-    new THREE.MeshStandardMaterial({
-      map: botTex,
-      roughness: 0.42,
-      metalness: 0.08,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1
-    })
-  );
-  botSilk.rotation.x = Math.PI / 2;
-  botSilk.position.y = -0.015;
-
-  group.add(pcb, topSilk, botSilk);
+  const padDefs = [
+    { name: "B-", x: -18.5, z:  8.7, w: 4.4, d: 2.4 }, // 0V
+    { name: "B1", x:   1.6, z:  8.7, w: 4.4, d: 2.4 }, // 4.2V
+    { name: "B2", x:  21.4, z:  8.7, w: 4.4, d: 2.4 }, // 8.4V
+    { name: "B+", x:  21.4, z: -8.7, w: 4.4, d: 2.4 }, // 12.6V
+    { name: "P+", x:  27.2, z: -2.6, w: 4.2, d: 2.8 }, // Saída/Carga +
+    { name: "P-", x:  27.2, z:  2.6, w: 4.2, d: 2.8 }  // Saída/Carga -
+  ];
+  const bmsPcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, color: 0x0e8a43, cornerR, topTex, bottomTex: botTex, ringMat: matLeadMetal(),
+    holes: padDefs.map((p) => [p.x, p.z, 0.82, 1.35])
+  });
+  group.add(bmsPcb);
 
   // Materiais dos componentes SMD
   const epoxMat = matEpoxyBlack();
@@ -752,23 +716,21 @@ export function createBms3S20A3D() {
   addSmdRes(-4.8, 7.6, Math.PI / 2, true);
   addSmdRes(8.4, 7.2, 0, true);
 
-  // 3. Pads estanhados com furos passantes reais (frente e verso)
-  const padDefs = [
-    { name: "B-", x: -18.5, z:  8.7, w: 4.4, d: 2.4 }, // 0V
-    { name: "B1", x:   1.6, z:  8.7, w: 4.4, d: 2.4 }, // 4.2V
-    { name: "B2", x:  21.4, z:  8.7, w: 4.4, d: 2.4 }, // 8.4V
-    { name: "B+", x:  21.4, z: -8.7, w: 4.4, d: 2.4 }, // 12.6V
-    { name: "P+", x:  27.2, z: -2.6, w: 4.2, d: 2.8 }, // Saída/Carga +
-    { name: "P-", x:  27.2, z:  2.6, w: 4.2, d: 2.8 }  // Saída/Carga -
-  ];
+  // 3. Pads retangulares estanhados vazados (frente e verso) alinhados aos 6 furos passantes reais
   for (const p of padDefs) {
-    const padTop = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.12, p.d), leadMat);
-    padTop.position.set(p.x, pcbH + 0.06, p.z);
-    const padBot = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.12, p.d), leadMat);
-    padBot.position.set(p.x, -0.06, p.z);
-    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, pcbH + 0.22, 16), holeMat);
-    bore.position.set(p.x, pcbH / 2, p.z);
-    group.add(padTop, padBot, bore);
+    const ps = new THREE.Shape();
+    ps.moveTo(-p.w / 2, -p.d / 2); ps.lineTo(p.w / 2, -p.d / 2);
+    ps.lineTo(p.w / 2, p.d / 2); ps.lineTo(-p.w / 2, p.d / 2); ps.closePath();
+    const ph = new THREE.Path();
+    ph.absarc(0, 0, 0.86, 0, Math.PI * 2, true);
+    ps.holes.push(ph);
+    const padGeo = new THREE.ExtrudeGeometry(ps, { depth: 0.10, bevelEnabled: false, curveSegments: 16 });
+    padGeo.rotateX(-Math.PI / 2);
+    const padTop = new THREE.Mesh(padGeo, leadMat);
+    padTop.position.set(p.x, pcbH + 0.01, p.z);
+    const padBot = new THREE.Mesh(padGeo, leadMat);
+    padBot.position.set(p.x, -0.11, p.z);
+    group.add(padTop, padBot);
   }
 
   group.userData = {

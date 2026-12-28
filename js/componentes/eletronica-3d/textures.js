@@ -1950,28 +1950,317 @@ export function createJoystickPcbTexture() {
 
 /* -------------------- Blindagem RF Metálica do ESP-WROOM-32 -------------------- */
 export function createEsp32ShieldTexture() {
-  return cachedTex("esp32_wroom_shield_v1", 320, 256, (ctx, w, h) => {
+  return cachedTex("esp32_wroom_shield_v2", 512, 448, (ctx, w, h) => {
+    // Superfície de níquel-prata escovado suave
     const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, "#e2e8f0");
-    grad.addColorStop(0.5, "#cbd5e1");
-    grad.addColorStop(1, "#94a3b8");
+    grad.addColorStop(0, "#e5e7eb");
+    grad.addColorStop(0.45, "#d1d5db");
+    grad.addColorStop(1, "#b8bec8");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = "rgba(30, 41, 59, 0.35)";
-    ctx.lineWidth = 4;
+    // Linhas sutis de acabamento escovado
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = 1;
+    for (let y = 4; y < h; y += 5) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Vinco suave de borda estampada
+    ctx.strokeStyle = "rgba(51, 65, 85, 0.25)";
+    ctx.lineWidth = 5;
     ctx.strokeRect(10, 10, w - 20, h - 20);
 
+    // Gravação a laser cinza-escura
+    ctx.fillStyle = "#3b4351";
+    ctx.strokeStyle = "#3b4351";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+
+    // Título principal
+    ctx.font = "bold 36px sans-serif";
+    ctx.fillText("ESP-WROOM-32", 42, 74);
+
+    // Linha de badges: WiFi, CE, BT, FCC
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(42, 114, 72, 34);
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText("Wi-Fi", 51, 132);
+
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillText("CE", 132, 132);
+
+    // Ícone Bluetooth simplificado
+    ctx.beginPath();
+    ctx.arc(204, 131, 16, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.font = "bold 17px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("BT", 204, 132);
+
+    ctx.textAlign = "left";
+    ctx.font = "bold 34px sans-serif";
+    ctx.fillText("FCC", 386, 134);
+
+    // Códigos regulatórios
+    ctx.font = "600 17px monospace";
+    ctx.fillStyle = "#475569";
+    ctx.fillText("FCC ID: 2AC7Z-ESPWROOM32", 42, 196);
+    ctx.fillText("IC: 21098-ESPWROOM32", 42, 226);
+    ctx.fillText("CMIIT ID: 2016DP2467", 42, 256);
+
+    ctx.font = "bold 20px monospace";
+    ctx.fillStyle = "#3b4351";
+    ctx.fillText("XX0H32", 42, 344);
+
+    // Marcação circular de pino 1 no canto inferior esquerdo
+    ctx.beginPath();
+    ctx.arc(52, 392, 9, 0, Math.PI * 2);
     ctx.fillStyle = "#1e293b";
+    ctx.fill();
+
+    // Código DataMatrix / QR gravado a laser no canto inferior direito
+    const qx = 324, qy = 248, qSize = 144, cells = 12;
+    const cell = qSize / cells;
+    ctx.strokeStyle = "#3b4351";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(qx - 4, qy - 4, qSize + 8, qSize + 8);
+    ctx.fillStyle = "#3b4351";
+    for (let r = 0; r < cells; r++) {
+      for (let c = 0; c < cells; c++) {
+        const isBorder = r === 0 || c === 0 || (r === cells - 1 && c % 2 === 0) || (c === cells - 1 && r % 2 === 0);
+        const hash = ((r * 37 + c * 17 + r * c * 13) % 7);
+        if (isBorder || hash < 3) {
+          ctx.fillRect(qx + c * cell + 0.6, qy + r * cell + 0.6, cell - 1.2, cell - 1.2);
+        }
+      }
+    }
+  });
+}
+
+/* -------------------- Sub-PCB do Módulo ESP-WROOM-32 (Antena Meandro) -------------------- */
+export function createEsp32ModulePcbTexture() {
+  return cachedTex("esp32_wroom_subpcb_v1", 512, 360, (ctx, w, h) => {
+    // Máscara preta fosca do módulo
+    ctx.fillStyle = "#14171f";
+    ctx.fillRect(0, 0, w, h);
+
+    // Zona da antena (-X = esquerda, ~7 mm de 25.5 mm ≈ 27.5% da largura)
+    const antEnd = w * 0.27;
+    ctx.fillStyle = "#181c26";
+    ctx.fillRect(0, 0, antEnd, h);
+
+    // Trilha de antena PCB em meandro sutil sob a máscara preta (cobre escuro)
+    ctx.strokeStyle = "rgba(92, 84, 68, 0.55)";
+    ctx.lineWidth = 10;
+    ctx.lineCap = "square";
+    ctx.lineJoin = "miter";
+    ctx.beginPath();
+    ctx.moveTo(antEnd - 8, h * 0.78);
+    ctx.lineTo(antEnd - 8, h * 0.16);
+    ctx.lineTo(antEnd * 0.72, h * 0.16);
+    ctx.lineTo(antEnd * 0.72, h * 0.66);
+    ctx.lineTo(antEnd * 0.46, h * 0.66);
+    ctx.lineTo(antEnd * 0.46, h * 0.16);
+    ctx.lineTo(antEnd * 0.20, h * 0.16);
+    ctx.lineTo(antEnd * 0.20, h * 0.76);
+    ctx.stroke();
+
+    // Linha divisória sutil entre área da antena e blindagem
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(antEnd + 2, 10);
+    ctx.lineTo(antEnd + 2, h - 10);
+    ctx.stroke();
+  });
+}
+
+/* -------------------- Serigrafia da PCB do DOIT ESP32 DevKit V1 (30 Pinos) -------------------- */
+export function createEsp32DevKitPcbTexture() {
+  return cachedTex("esp32_devkit_v1_pcb_v1", 1024, 560, (ctx, w, h) => {
+    // Mapeamento direto: boardW = 51.8 (-25.9..+25.9), boardD = 28.2 (-14.1..+14.1)
+    const sx = (mmX) => ((mmX + 25.9) / 51.8) * w;
+    const sz = (mmZ) => ((mmZ + 14.1) / 28.2) * h;
+
+    // Máscara de solda preta fosca clássica do DOIT ESP32 DevKit V1
+    ctx.fillStyle = "#12161e";
+    ctx.fillRect(0, 0, w, h);
+
+    // Planos de cobre sutis sob a máscara preta
+    ctx.fillStyle = "rgba(32, 39, 52, 0.45)";
+    ctx.fillRect(sx(-24.8), sz(-10.2), sx(24.5) - sx(-24.8), sz(10.2) - sz(-10.2));
+
+    // Trilhas discretas sob a máscara
+    ctx.strokeStyle = "rgba(44, 54, 72, 0.55)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const lx = -1.5 + i * 1.4;
+      ctx.moveTo(sx(lx), sz(-9.2));
+      ctx.lineTo(sx(lx + 2.2), sz(-5.5));
+      ctx.moveTo(sx(lx), sz(9.2));
+      ctx.lineTo(sx(lx + 2.2), sz(5.5));
+    }
+    ctx.stroke();
+
+    // Molduras finas de serigrafia branca (contornos de módulos e CIs)
+    ctx.strokeStyle = "rgba(241, 245, 249, 0.80)";
+    ctx.lineWidth = 2.2;
+    // Moldura do ESP-WROOM-32
+    ctx.strokeRect(sx(-25.6), sz(-9.3), sx(-0.1) - sx(-25.6), sz(9.3) - sz(-9.3));
+    // Moldura do AMS1117
+    ctx.strokeRect(sx(5.6), sz(-7.0), sx(12.8) - sx(5.6), sz(-2.2) - sz(-7.0));
+    // Moldura do capacitor de tântalo
+    ctx.strokeRect(sx(1.1), sz(-6.7), sx(5.3) - sx(1.1), sz(-3.3) - sz(-6.7));
+    // Moldura do CP2102
+    ctx.strokeRect(sx(8.3), sz(1.7), sx(14.1) - sx(8.3), sz(7.5) - sz(1.7));
+    // Molduras dos botões EN e BOOT
+    ctx.strokeRect(sx(19.6), sz(-9.4), sx(23.8) - sx(19.6), sz(-4.6) - sz(-9.4));
+    ctx.strokeRect(sx(19.6), sz(4.6), sx(23.8) - sx(19.6), sz(9.4) - sz(4.6));
+
+    // Rótulos dos 15 pinos da fileira -Z (esquerda -> direita: EN..VIN)
+    const labelsNegZ = ["EN", "VP", "VN", "D34", "D35", "D32", "D33", "D25", "D26", "D27", "D14", "D12", "D13", "GND", "VIN"];
+    // Rótulos dos 15 pinos da fileira +Z (esquerda -> direita: D23..3V3)
+    const labelsPosZ = ["D23", "D22", "TX0", "RX0", "D21", "D19", "D18", "D5", "TX2", "RX2", "D4", "D2", "D15", "GND", "3V3"];
+
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "bold 17px monospace";
+    ctx.textBaseline = "middle";
+
+    for (let i = 0; i < 15; i++) {
+      const px = (i - 7) * 2.54;
+
+      // Fileira -Z (texto logo abaixo dos pads, apontando para o interior da placa)
+      ctx.save();
+      ctx.translate(sx(px), sz(-11.35));
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = "right";
+      ctx.fillText(labelsNegZ[i], 0, 0);
+      ctx.restore();
+
+      // Fileira +Z (texto logo acima dos pads, apontando para o interior da placa)
+      ctx.save();
+      ctx.translate(sx(px), sz(11.35));
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = "left";
+      ctx.fillText(labelsPosZ[i], 0, 0);
+      ctx.restore();
+    }
+
+    // Rótulos EN, BOOT e U2
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 20px sans-serif";
+    ctx.textAlign = "center";
+
+    // "EN" ao lado do botão -Z
+    ctx.save();
+    ctx.translate(sx(18.0), sz(-7.0));
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText("EN", 0, 0);
+    ctx.restore();
+
+    // "BOOT" ao lado do botão +Z
+    ctx.save();
+    ctx.translate(sx(18.0), sz(7.0));
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText("BOOT", 0, 0);
+    ctx.restore();
+
+    // "U2" ao lado do CP2102
+    ctx.font = "bold 18px monospace";
+    ctx.fillText("U2", sx(6.6), sz(4.6));
+  });
+}
+
+/* -------------------- Serigrafia da PCB do Sensor PIR HC-SR501 (Topo e Base) -------------------- */
+export function createPirHCSR501TopTexture() {
+  return cachedTex("pir_hcsr501_top_v1", 512, 384, (ctx, w, h) => {
+    const sx = (mmX) => ((mmX + 16.0) / 32.0) * w;
+    const sz = (mmZ) => ((mmZ + 12.0) / 24.0) * h;
+
+    ctx.fillStyle = "#168a48";
+    ctx.fillRect(0, 0, w, h);
+
+    // Moldura branca sutil nas bordas livres fora da cúpula Fresnel
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.72)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+
+    // Pads prateados de passagem dos 4 capacitores e header nas pontas
+    ctx.fillStyle = "#cbd5e1";
+    const dots = [
+      [-13.0, -8.6], [13.0, -8.6], [12.6, 8.4], [-12.6, 7.6],
+      [-2.54, -9.2], [0, -9.2], [2.54, -9.2]
+    ];
+    for (const [dx, dz] of dots) {
+      ctx.beginPath();
+      ctx.arc(sx(dx), sz(dz), 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+export function createPirHCSR501BottomTexture() {
+  return cachedTex("pir_hcsr501_bot_v1", 768, 576, (ctx, w, h) => {
+    // Mapeamento bottomTex de buildDrilledPcb: X=-16..+16 -> 0..w, Z=+12..-12 -> 0..h
+    const sx = (mmX) => ((mmX + 16.0) / 32.0) * w;
+    const sz = (mmZ) => ((12.0 - mmZ) / 24.0) * h;
+
+    // Máscara verde clássica HC-SR501
+    ctx.fillStyle = "#158445";
+    ctx.fillRect(0, 0, w, h);
+
+    // Planos de cobre / trilhas mais claras sob a máscara
+    ctx.fillStyle = "rgba(44, 188, 102, 0.28)";
+    ctx.fillRect(sx(-15.0), sz(11.0), sx(15.0) - sx(-15.0), sz(-11.0) - sz(11.0));
+    ctx.strokeStyle = "rgba(64, 214, 124, 0.42)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(sx(-8.5), sz(4.5));
+    ctx.lineTo(sx(-2.2), sz(5.5));
+    ctx.lineTo(sx(5.0), sz(5.5));
+    ctx.moveTo(sx(-8.5), sz(-5.0));
+    ctx.lineTo(sx(0), sz(-8.0));
+    ctx.lineTo(sx(7.5), sz(-5.8));
+    ctx.stroke();
+
+    // Serigrafia branca nítida: contornos de componentes
+    ctx.strokeStyle = "rgba(248, 250, 252, 0.88)";
+    ctx.lineWidth = 3;
+    // Círculos dos 4 capacitores eletrolíticos
+    for (const [cx, cz] of [[-13.0, -8.6], [13.0, -8.6], [12.6, 8.4], [-8.4, 8.4]]) {
+      ctx.beginPath();
+      ctx.arc(sx(cx), sz(cz), (2.5 / 32.0) * w, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // Moldura do CI BISS0001
+    ctx.strokeRect(sx(-10.8), sz(4.8), sx(-6.2) - sx(-10.8), sz(-5.8) - sz(4.8));
+    // Molduras dos 2 trimpots
+    ctx.strokeRect(sx(-5.3), sz(11.4), sx(0.9) - sx(-5.3), sz(5.4) - sz(11.4));
+    ctx.strokeRect(sx(1.9), sz(11.4), sx(8.1) - sx(1.9), sz(5.4) - sz(11.4));
+    // Moldura do regulador 7133-1
+    ctx.strokeRect(sx(5.1), sz(-4.2), sx(9.9) - sx(5.1), sz(-7.4) - sz(-4.2));
+    // Moldura do jumper H/L
+    ctx.strokeRect(sx(-14.2), sz(11.2), sx(-11.0) - sx(-14.2), sz(4.0) - sz(11.2));
+    // Moldura do header 3 pinos
+    ctx.strokeRect(sx(-4.2), sz(-7.8), sx(4.2) - sx(-4.2), sz(-10.6) - sz(-7.8));
+
+    // Rótulos VCC, OUT, GND, H, L e HC-SR501
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 20px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "bold 28px sans-serif";
-    ctx.fillText("ESP-WROOM-32", w * 0.5, h * 0.34);
-    ctx.font = "bold 20px monospace";
-    ctx.fillText("Wi-Fi + BT 4.2", w * 0.5, h * 0.54);
-    ctx.font = "600 16px monospace";
-    ctx.fillStyle = "#334155";
-    ctx.fillText("240MHz DUAL CORE", w * 0.5, h * 0.72);
+    ctx.fillText("VCC", sx(-2.54), sz(-6.6));
+    ctx.fillText("OUT", sx(0), sz(-6.6));
+    ctx.fillText("GND", sx(2.54), sz(-6.6));
+    ctx.fillText("H", sx(-14.8), sz(10.0));
+    ctx.fillText("L", sx(-14.8), sz(5.2));
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText("HC-SR501", sx(1.6), sz(-0.6));
   });
 }
 

@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.15.6",
+ "version": "1.15.7",
  "tabs": [
   {
    "id": "visao-geral",
@@ -1875,18 +1875,18 @@
   "./js/modulos/model3d/pecas/surface.js": 17466,
   "./js/modulos/model3d/pecas/tools.js": 35447,
   "./js/modulos/model3d/radial-config.js": 19271,
-  "./js/componentes/eletronica-3d/displays-and-hmi.js": 56437,
-  "./js/componentes/eletronica-3d/enclosure-hardware.js": 59897,
-  "./js/componentes/eletronica-3d/ics-and-boards.js": 177017,
+  "./js/componentes/eletronica-3d/displays-and-hmi.js": 55395,
+  "./js/componentes/eletronica-3d/enclosure-hardware.js": 59146,
+  "./js/componentes/eletronica-3d/ics-and-boards.js": 188793,
   "./js/componentes/eletronica-3d/index.js": 55656,
-  "./js/componentes/eletronica-3d/materials.js": 5849,
-  "./js/componentes/eletronica-3d/mcus-and-comms.js": 57273,
+  "./js/componentes/eletronica-3d/materials.js": 9984,
+  "./js/componentes/eletronica-3d/mcus-and-comms.js": 91122,
   "./js/componentes/eletronica-3d/passives.js": 110467,
-  "./js/componentes/eletronica-3d/power-and-panel.js": 102109,
-  "./js/componentes/eletronica-3d/robotics-and-drivers.js": 46399,
+  "./js/componentes/eletronica-3d/power-and-panel.js": 100343,
+  "./js/componentes/eletronica-3d/robotics-and-drivers.js": 45465,
   "./js/componentes/eletronica-3d/semiconductors.js": 54798,
-  "./js/componentes/eletronica-3d/sensors-specialized.js": 35744,
-  "./js/componentes/eletronica-3d/textures.js": 75986,
+  "./js/componentes/eletronica-3d/sensors-specialized.js": 34797,
+  "./js/componentes/eletronica-3d/textures.js": 86332,
   "./vendor/three/OrbitControls.js": 41020,
   "./vendor/three/TransformControls.js": 51890,
   "./vendor/three/three.core.js": 1500994,

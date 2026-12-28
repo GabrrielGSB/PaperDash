@@ -17,11 +17,20 @@
     .controls { padding: 10px 12px; border-bottom: 1px solid #1e293b; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
     .controls label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #cbd5e1; }
     .controls input[type="text"] { width: 110px; background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; font-family: monospace; font-size: 12px; }
+    .search-box { padding: 10px 12px; border-bottom: 1px solid #1e293b; display: flex; flex-direction: column; gap: 6px; }
+    .search-wrap { position: relative; display: flex; align-items: center; }
+    .search-wrap input { width: 100%; background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 7px 28px 7px 10px; font-size: 12px; outline: none; transition: border-color 0.15s; }
+    .search-wrap input:focus { border-color: #6366f1; }
+    .search-wrap input::placeholder { color: #64748b; }
+    .search-clear { position: absolute; right: 6px; background: transparent; border: none; color: #94a3b8; font-size: 15px; line-height: 1; cursor: pointer; padding: 2px 5px; border-radius: 4px; display: none; }
+    .search-clear:hover { color: #f8fafc; background: #1e293b; }
+    .search-meta { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
     .list { flex: 1; overflow-y: auto; padding: 8px 10px 16px; }
     .cat { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; margin: 12px 4px 6px; font-weight: 700; }
     .item { width: 100%; text-align: left; background: transparent; border: 1px solid transparent; color: #cbd5e1; padding: 6px 8px; border-radius: 7px; font-size: 12px; cursor: pointer; display: block; }
     .item:hover { background: #1e293b; }
     .item.active { background: rgba(79, 70, 229, 0.25); border-color: #6366f1; color: #fff; }
+    .empty-state { padding: 18px 8px; text-align: center; font-size: 12px; color: #64748b; }
     main { flex: 1; position: relative; }
     #hud { position: absolute; left: 16px; bottom: 14px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 8px 12px; border-radius: 10px; font-size: 12px; color: #cbd5e1; pointer-events: none; }
   </style>
@@ -40,6 +49,16 @@
       <label>Valor R / L: <input id="res-val" type="text" value="4.7k" /></label>
       <label>Brilho LEDs / Display: <input id="live-slider" type="range" min="0" max="1" step="0.05" value="0.9" /></label>
       <button id="btn-toggle-sw">Alternar Chaves &amp; Dígito 7-Seg</button>
+    </div>
+    <div class="search-box">
+      <div class="search-wrap">
+        <input id="model-search" type="search" placeholder="Pesquisar modelo (ex: esp32, pico, led)..." autocomplete="off" />
+        <button id="btn-clear-search" class="search-clear" title="Limpar pesquisa">&times;</button>
+      </div>
+      <div class="search-meta">
+        <span id="search-count"></span>
+        <span>Enter seleciona · / foca</span>
+      </div>
     </div>
     <div class="list" id="catalog"></div>
   </aside>
@@ -230,39 +249,102 @@
       document.getElementById("hud").textContent = info;
     }
 
-    // Popula menu lateral
+    // Popula menu lateral com pesquisa rápida (sem acentos, múltiplas palavras e atalhos de teclado)
     const listEl = document.getElementById("catalog");
+    const searchInput = document.getElementById("model-search");
+    const clearSearchBtn = document.getElementById("btn-clear-search");
+    const searchCountEl = document.getElementById("search-count");
     let currentEntry = SPICE_3D_CATALOG[0];
     let mode = "bench";
-    const byCat = new Map();
-    for (const item of SPICE_3D_CATALOG) {
-      if (!byCat.has(item.category)) byCat.set(item.category, []);
-      byCat.get(item.category).push(item);
+    let filteredItems = [...SPICE_3D_CATALOG];
+
+    const normalizeText = (s) =>
+      String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+    function selectEntry(it) {
+      mode = "single";
+      currentEntry = it;
+      if (it.id.startsWith("ind_axial_")) {
+        document.getElementById("res-val").value = it.id.replace("ind_axial_", "");
+      }
+      document.getElementById("btn-bench").classList.remove("active");
+      document.getElementById("btn-single").classList.add("active");
+      listEl.querySelectorAll(".item").forEach((b) => {
+        b.classList.toggle("active", b.dataset.id === it.id);
+      });
+      showSingle(it);
     }
-    for (const [cat, items] of byCat) {
-      const h = document.createElement("div");
-      h.className = "cat";
-      h.textContent = cat;
-      listEl.appendChild(h);
-      for (const it of items) {
-        const btn = document.createElement("button");
-        btn.className = "item";
-        btn.textContent = it.label;
-        btn.onclick = () => {
-          mode = "single";
-          currentEntry = it;
-          if (it.id.startsWith("ind_axial_")) {
-            document.getElementById("res-val").value = it.id.replace("ind_axial_", "");
-          }
-          document.getElementById("btn-bench").classList.remove("active");
-          document.getElementById("btn-single").classList.add("active");
-          listEl.querySelectorAll(".item").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          showSingle(it);
-        };
-        listEl.appendChild(btn);
+
+    function renderCatalog(query = "") {
+      const terms = normalizeText(query).trim().split(/\s+/).filter(Boolean);
+      filteredItems = terms.length === 0
+        ? [...SPICE_3D_CATALOG]
+        : SPICE_3D_CATALOG.filter((item) => {
+            const hay = normalizeText(`${item.label} ${item.category} ${item.id}`);
+            return terms.every((t) => hay.includes(t));
+          });
+
+      clearSearchBtn.style.display = query ? "block" : "none";
+      searchCountEl.textContent = terms.length
+        ? `${filteredItems.length} de ${SPICE_3D_CATALOG.length} modelos`
+        : `${SPICE_3D_CATALOG.length} modelos`;
+
+      listEl.innerHTML = "";
+      if (filteredItems.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "Nenhum modelo encontrado.";
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const byCat = new Map();
+      for (const item of filteredItems) {
+        if (!byCat.has(item.category)) byCat.set(item.category, []);
+        byCat.get(item.category).push(item);
+      }
+      for (const [cat, items] of byCat) {
+        const h = document.createElement("div");
+        h.className = "cat";
+        h.textContent = cat;
+        listEl.appendChild(h);
+        for (const it of items) {
+          const btn = document.createElement("button");
+          btn.className = "item" + (mode === "single" && currentEntry?.id === it.id ? " active" : "");
+          btn.dataset.id = it.id;
+          btn.textContent = it.label;
+          btn.onclick = () => selectEntry(it);
+          listEl.appendChild(btn);
+        }
       }
     }
+
+    searchInput.addEventListener("input", () => renderCatalog(searchInput.value));
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && filteredItems.length > 0) {
+        e.preventDefault();
+        selectEntry(filteredItems[0]);
+      } else if (e.key === "Escape") {
+        searchInput.value = "";
+        renderCatalog("");
+        searchInput.blur();
+      }
+    });
+    clearSearchBtn.onclick = () => {
+      searchInput.value = "";
+      renderCatalog("");
+      searchInput.focus();
+    };
+    window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      if ((e.key === "/" && tag !== "INPUT" && tag !== "TEXTAREA") || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+      }
+    });
+
+    renderCatalog();
 
     document.getElementById("btn-bench").onclick = () => {
       mode = "bench";

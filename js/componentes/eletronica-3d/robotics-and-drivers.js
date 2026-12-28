@@ -14,8 +14,10 @@ import {
   matMattePlastic,
   matGlossPlastic,
   matHoleInterior,
-  matPcbSubstrate
+  matPcbSubstrate,
+  buildDrilledPcb
 } from "./materials.js";
+import { createTerminalBlockKRE3D } from "./ics-and-boards.js";
 
 /* -------------------- Helpers locais de geometria e textura -------------------- */
 function makeCanvasTex(w, h, drawFn) {
@@ -340,17 +342,11 @@ export function createDriverL298N3D({ ledOn = true } = {}) {
     ctx.fillText("+12V GND +5V", 86, h - 18);
     ctx.fillText("ENA IN1..4 ENB", 268, h - 18);
   });
-  const pcbTopMat = new THREE.MeshStandardMaterial({ map: pcbTex, roughness: 0.40, metalness: 0.08 });
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [pcbSideMat, pcbSideMat, pcbTopMat, pcbSideMat, pcbSideMat, pcbSideMat]
-  );
-  pcb.position.y = baseY + pcbH / 2;
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, material: pcbSideMat, topTex: pcbTex,
+    holes: [[-18.5, -18.5, 1.55, 2.4], [18.5, -18.5, 1.55, 2.4], [-18.5, 18.5, 1.55, 2.4], [18.5, 18.5, 1.55, 2.4]]
+  });
   group.add(pcb);
-
-  addMountingHoles(group, [[-18.5, -18.5], [18.5, -18.5], [-18.5, 18.5], [18.5, 18.5]], pcbH, baseY);
 
   // 1) Dissipador preto aletado grande (23.0 × 25.0 × 15.0 mm) + CI L298N Multiwatt-15
   const hsMat = matMattePlastic(0x181b22);
@@ -474,17 +470,11 @@ export function createDriverULN20033D({ position = 0 } = {}) {
     ctx.fillText("A  B  C  D", 185, 76);
     ctx.fillText("ULN2003", 150, h - 32);
   });
-  const pcbTopMat = new THREE.MeshStandardMaterial({ map: pcbTex, roughness: 0.42, metalness: 0.08 });
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [pcbSideMat, pcbSideMat, pcbTopMat, pcbSideMat, pcbSideMat, pcbSideMat]
-  );
-  pcb.position.y = baseY + pcbH / 2;
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, material: pcbSideMat, topTex: pcbTex,
+    holes: [[-14.5, -13.0, 1.55, 2.4], [14.5, -13.0, 1.55, 2.4], [-14.5, 13.0, 1.55, 2.4], [14.5, 13.0, 1.55, 2.4]]
+  });
   group.add(pcb);
-
-  addMountingHoles(group, [[-14.5, -13.0], [14.5, -13.0], [-14.5, 13.0], [14.5, 13.0]], pcbH, baseY);
 
   // 1) CI ULN2003AN DIP-16 (19.2 × 6.4 × 3.4 mm) no centro
   const ic = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.4, 19.2), matEpoxyBlack());
@@ -733,19 +723,15 @@ export function createServoMG996R3D({ angle = 90 } = {}) {
   label.position.set(8.2, bodyH + 0.05, 0);
   group.add(label);
 
-  // 2) Abas laterais de montagem (54.5 × 19.7 × 2.5 mm) com 4 furos em 49.5 × 10.0 mm
-  const ears = new THREE.Mesh(new THREE.BoxGeometry(earW, earH, bodyD), absMat);
-  ears.position.y = earY + earH / 2;
-  ears.castShadow = true;
+  // 2) Abas laterais de montagem (54.5 × 19.7 × 2.5 mm) com 4 furos vazados reais Ø4.2 mm em 49.5 × 10.0 mm
+  const ears = buildDrilledPcb({
+    w: earW, h: earH, d: bodyD, baseY: earY, material: absMat, ringMat: null,
+    holes: [
+      [-24.75, -5.0, 2.1, 2.1], [24.75, -5.0, 2.1, 2.1],
+      [-24.75,  5.0, 2.1, 2.1], [24.75,  5.0, 2.1, 2.1]
+    ]
+  });
   group.add(ears);
-
-  for (const sx of [-24.75, 24.75]) {
-    for (const sz of [-5.0, 5.0]) {
-      const h = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, earH + 0.2, 16), holeMat);
-      h.position.set(sx, earY + earH / 2, sz);
-      group.add(h);
-    }
-  }
 
   // 3) Boss superior + Engrenagem de saída de latão estriado (Ø6.0 × 4.5 mm → altura total 42.9 mm)
   const boss = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.6, 2.2, 28), absMat);
@@ -759,15 +745,11 @@ export function createServoMG996R3D({ angle = 90 } = {}) {
   hornPivot.position.set(shaftX, bodyH + 4.3, 0);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 3.0, 22), hornMat);
   const screw = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 3.2, 14), matAluminum());
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(26.0, 2.2, 5.4), hornMat);
-  arm.position.set(11.5, 0.2, 0);
-  arm.castShadow = true;
+  const arm = buildDrilledPcb({
+    w: 26.0, h: 2.2, d: 5.4, baseY: -0.9, centerX: 11.5, material: hornMat, ringMat: null, cornerR: 1.4,
+    holes: [0, 1, 2, 3].map((i) => [-1.5 + i * 3.8, 0, 0.75, 0.75])
+  });
   hornPivot.add(hub, screw, arm);
-  for (let i = 0; i < 4; i++) {
-    const ah = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 2.4, 12), holeMat);
-    ah.position.set(10.0 + i * 3.8, 0.2, 0);
-    hornPivot.add(ah);
-  }
   group.add(hornPivot);
 
   // 5) Saída do cabo flat 3 fios (Marrom/Vermelho/Laranja) na lateral -X inferior
@@ -822,20 +804,24 @@ export function createLimitSwitchKW113D({ closed = false } = {}) {
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.20 });
   const holeMat = matHoleInterior();
 
-  // 1) Corpo fenólico preto (20.0 × 6.4 × 10.6 mm)
-  const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH, bodyD), bodyMat);
-  body.position.y = bodyY0 + bodyH / 2;
+  // 1) Corpo fenólico preto (20.0 × 6.4 × 10.6 mm) com 2 furos passantes vazados reais Ø2.3 mm (passo 9.5 mm)
+  const bodyShape = new THREE.Shape();
+  bodyShape.moveTo(-bodyW / 2, 0);
+  bodyShape.lineTo(bodyW / 2, 0);
+  bodyShape.lineTo(bodyW / 2, bodyH);
+  bodyShape.lineTo(-bodyW / 2, bodyH);
+  bodyShape.closePath();
+  for (const hx of [-4.75, 4.75]) {
+    const hp = new THREE.Path();
+    hp.absarc(hx, 3.2, 1.15, 0, Math.PI * 2, true);
+    bodyShape.holes.push(hp);
+  }
+  const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, { depth: bodyD, bevelEnabled: false, curveSegments: 16 });
+  bodyGeo.translate(0, bodyY0, -bodyD / 2);
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
-
-  // 2 furos passantes Ø2.3 mm em x = ±4.75 mm (passo 9.5 mm)
-  for (const hx of [-4.75, 4.75]) {
-    const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, bodyD + 0.2, 16), holeMat);
-    hole.rotation.x = Math.PI / 2;
-    hole.position.set(hx, bodyY0 + 3.2, 0);
-    group.add(hole);
-  }
 
   // 2) 3 terminais metálicos inferiores (NC, NO, COM)
   const termXs = [-7.3, 0.0, 7.3];
@@ -915,17 +901,11 @@ export function createRelayModule1Ch3D({ closed = false } = {}) {
     ctx.fillText("1CH RELAY OPTO", 180, 26);
     ctx.fillText("NO COM NC", w - 115, h - 14);
   });
-  const pcbTopMat = new THREE.MeshStandardMaterial({ map: pcbTex, roughness: 0.40, metalness: 0.08 });
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [pcbSideMat, pcbSideMat, pcbTopMat, pcbSideMat, pcbSideMat, pcbSideMat]
-  );
-  pcb.position.y = baseY + pcbH / 2;
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, material: pcbSideMat, topTex: pcbTex,
+    holes: [[-22.25, -10.25, 1.55, 2.4], [22.25, -10.25, 1.55, 2.4], [-22.25, 10.25, 1.55, 2.4], [22.25, 10.25, 1.55, 2.4]]
+  });
   group.add(pcb);
-
-  addMountingHoles(group, [[-22.25, -10.25], [22.25, -10.25], [-22.25, 10.25], [22.25, 10.25]], pcbH, baseY);
 
   // 1) Relé Songle SRD-05VDC-SL-C (19.0 × 15.5 × 15.8 mm)
   const relay = buildSongleRelay("SRD-05VDC-SL-C");
@@ -1005,17 +985,11 @@ export function createRelayModule2Ch3D({ closed = false } = {}) {
     ctx.fillText("GND IN1 IN2 VCC", w - 165, 34);
     ctx.fillText("JD-VCC VCC GND", w - 160, h - 16);
   });
-  const pcbTopMat = new THREE.MeshStandardMaterial({ map: pcbTex, roughness: 0.40, metalness: 0.08 });
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [pcbSideMat, pcbSideMat, pcbTopMat, pcbSideMat, pcbSideMat, pcbSideMat]
-  );
-  pcb.position.y = baseY + pcbH / 2;
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, material: pcbSideMat, topTex: pcbTex,
+    holes: [[-22.25, -16.5, 1.55, 2.4], [22.25, -16.5, 1.55, 2.4], [-22.25, 16.5, 1.55, 2.4], [22.25, 16.5, 1.55, 2.4]]
+  });
   group.add(pcb);
-
-  addMountingHoles(group, [[-22.25, -16.5], [22.25, -16.5], [-22.25, 16.5], [22.25, 16.5]], pcbH, baseY);
 
   // 1) 2× Relés Songle SRD-05VDC-SL-C lado a lado + 2× Bornes KRE 3 vias (-X)
   for (const sz of [-8.2, 8.2]) {
@@ -1100,17 +1074,11 @@ export function createRelaySSR1Ch3D({ closed = false } = {}) {
     ctx.fillText("DC+ DC- CH1", 12, h - 14);
     ctx.fillText("SW1 AC", w - 92, 26);
   });
-  const pcbTopMat = new THREE.MeshStandardMaterial({ map: pcbTex, roughness: 0.40, metalness: 0.08 });
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [pcbSideMat, pcbSideMat, pcbTopMat, pcbSideMat, pcbSideMat, pcbSideMat]
-  );
-  pcb.position.y = baseY + pcbH / 2;
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, material: pcbSideMat, topTex: pcbTex,
+    holes: [[-14.0, -9.5, 1.55, 2.4], [14.0, -9.5, 1.55, 2.4], [-14.0, 9.5, 1.55, 2.4], [14.0, 9.5, 1.55, 2.4]]
+  });
   group.add(pcb);
-
-  addMountingHoles(group, [[-14.0, -9.5], [14.0, -9.5], [-14.0, 9.5], [14.0, 9.5]], pcbH, baseY);
 
   // 1) Bloco vertical Omron G3MB-202P (5.5 × 20.5 × 24.5 mm) com serigrafia lateral fiel
   const ssrMat = matMattePlastic(0x181b22);
@@ -1136,13 +1104,13 @@ export function createRelaySSR1Ch3D({ closed = false } = {}) {
   ssr.castShadow = true;
   group.add(ssr);
 
-  // 2) Borne KRE 3 vias (DC+ / DC- / CH1) em -X e KRE 2 vias (AC LOAD) em +X
-  const kreIn = buildMiniKRE(3, "#2563eb");
+  // 2) Bornes KRE/KF301 azuis detalhados: 3 vias (DC+ / DC- / CH1) em -X e 2 vias (AC LOAD) em +X
+  const kreIn = createTerminalBlockKRE3D({ ways: 3, color: "#0284c7", showPins: false });
   kreIn.rotation.y = -Math.PI / 2;
-  kreIn.position.set(-9.5, topY, 0);
-  const kreOut = buildMiniKRE(2, "#2563eb");
+  kreIn.position.set(-9.5, topY - 0.05, 0);
+  const kreOut = createTerminalBlockKRE3D({ ways: 2, color: "#0284c7", showPins: false });
   kreOut.rotation.y = Math.PI / 2;
-  kreOut.position.set(11.8, topY, 0);
+  kreOut.position.set(11.8, topY - 0.05, 0);
   group.add(kreIn, kreOut);
 
   // 3) Fusível resistivo axial verde 2A ao lado do SSR + LED indicador vermelho

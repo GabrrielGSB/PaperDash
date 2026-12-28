@@ -15,7 +15,8 @@ import {
   matMattePlastic,
   matGlossPlastic,
   matHoleInterior,
-  matPcbSubstrate
+  matPcbSubstrate,
+  buildDrilledPcb
 } from "./materials.js";
 
 /* -------------------- Helpers locais de geometria e textura -------------------- */
@@ -261,23 +262,15 @@ export function createDisplayTM16373D({ text = "12:34", color = "#ff2a2a" } = {}
     ctx.font = "bold 20px sans-serif";
     ctx.fillText("TM1637", w - 110, 32);
   });
-  const pcbSideMat = matPcbSubstrate(0x0e4d92);
-  const pcbTopMat = new THREE.MeshStandardMaterial({ map: pcbTex, roughness: 0.42, metalness: 0.08 });
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [pcbSideMat, pcbSideMat, pcbTopMat, pcbSideMat, pcbSideMat, pcbSideMat]
-  );
-  pcb.position.set(0, baseY + pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB azul com 4 furos M2 vazados reais (38.0 × 20.0 mm, Ø2.2 mm)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x0e4d92, topTex: pcbTex,
+    holes: [
+      [-19.0, -10.0, 1.1, 1.9], [19.0, -10.0, 1.1, 1.9],
+      [-19.0,  10.0, 1.1, 1.9], [19.0,  10.0, 1.1, 1.9]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos M2 (38.0 × 20.0 mm, Ø2.2 mm)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addMountingHole(group, sx * 19.0, baseY + pcbH / 2, sz * 10.0, pcbH, 1.1, 1.9);
-    }
-  }
 
   // Bloco LED 3642BS (30.0 × 14.0 × 7.2 mm) — paredes brancas e face frontal preta com segmentos
   const dispW = 30.0, dispD = 14.0, dispH = 7.2;
@@ -386,19 +379,15 @@ export function createLcd20x43D({
   const diffuserMat = matMattePlastic(0xf1f5f9);
   const goldMat = matGoldMetal();
 
-  // 1) PCB FR4 verde
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(pcbW, pcbH, pcbD), pcbMat);
-  pcb.position.set(0, baseY + pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // 1) PCB FR4 verde com 4 furos M3 vazados reais nos cantos (93.0 × 55.0 mm)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, material: pcbMat,
+    holes: [
+      [-46.5, -27.5, 1.6, 2.8], [46.5, -27.5, 1.6, 2.8],
+      [-46.5,  27.5, 1.6, 2.8], [46.5,  27.5, 1.6, 2.8]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos M3 nos cantos (93.0 × 55.0 mm)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addMountingHole(group, sx * 46.5, baseY + pcbH / 2, sz * 27.5, pcbH, 1.6, 2.8);
-    }
-  }
 
   // 2) Difusor acrílico branco do backlight + bloco lateral dos LEDs
   const diffH = 2.6;
@@ -549,24 +538,15 @@ export function createOled1303D({ lines = ['OLED 1.3" SH1106', "128x64 I2C 0x3C"
       ctx.fillText(lb, w / 2 - 48 + i * 32, 54);
     });
   });
-  const pcbSideMat = matPcbSubstrate(0x0c4a8c);
-  const pcbTopMat = new THREE.MeshStandardMaterial({ map: pcbTex, roughness: 0.42, metalness: 0.08 });
-
-  const pcb = new THREE.Mesh(
-    new THREE.BoxGeometry(pcbW, pcbH, pcbD),
-    [pcbSideMat, pcbSideMat, pcbTopMat, pcbSideMat, pcbSideMat, pcbSideMat]
-  );
-  pcb.position.set(0, baseY + pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB azul com 4 furos M2 vazados reais nos cantos (30.4 × 28.5 mm, Ø2.2 mm)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0x0c4a8c, topTex: pcbTex,
+    holes: [
+      [-15.2, -14.25, 1.1, 2.0], [15.2, -14.25, 1.1, 2.0],
+      [-15.2,  14.25, 1.1, 2.0], [15.2,  14.25, 1.1, 2.0]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos M2 nos cantos (30.4 × 28.5 mm, Ø2.2 mm)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addMountingHole(group, sx * 15.2, baseY + pcbH / 2, sz * 14.25, pcbH, 1.1, 2.0);
-    }
-  }
 
   // Painel de vidro preto fino (34.5 × 23.0 × 1.5 mm)
   const glassW = 34.5, glassD = 23.0, glassH = 1.5;
@@ -695,19 +675,15 @@ export function createTft18ST77353D({ title = 'TFT 1.8" ST7735', subtitle = "128
   const pcbW = 55.0, pcbD = 34.5, pcbH = 1.6;
   const baseY = 6.2; // espaço para gaiola metálica SD traseira e header SPI 8 pinos
 
-  const pcbMat = matPcbSubstrate(0xb91c1c);
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(pcbW, pcbH, pcbD), pcbMat);
-  pcb.position.set(0, baseY + pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB vermelha com 4 furos M3 vazados reais nos cantos (49.0 × 28.5 mm)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0xb91c1c,
+    holes: [
+      [-24.5, -14.25, 1.5, 2.5], [24.5, -14.25, 1.5, 2.5],
+      [-24.5,  14.25, 1.5, 2.5], [24.5,  14.25, 1.5, 2.5]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos M3 nos cantos (49.0 × 28.5 mm)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addMountingHole(group, sx * 24.5, baseY + pcbH / 2, sz * 14.25, pcbH, 1.5, 2.5);
-    }
-  }
 
   // Moldura do display (44.0 × 32.0 × 2.2 mm) + vidro preto + janela ativa 35.0 × 28.0 mm
   const dispX = -1.5;
@@ -781,19 +757,15 @@ export function createTft24ILI93413D({ title = 'TFT 2.4" ILI9341', subtitle = "2
   const pcbW = 77.0, pcbD = 42.7, pcbH = 1.6;
   const baseY = 6.2; // folga para gaiola SD traseira e header amarelo 14 pinos
 
-  const pcbMat = matPcbSubstrate(0xb91c1c);
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(pcbW, pcbH, pcbD), pcbMat);
-  pcb.position.set(0, baseY + pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // PCB vermelha com 4 furos M3 vazados reais (71.5 × 37.0 mm)
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, baseY, color: 0xb91c1c,
+    holes: [
+      [-35.75, -18.5, 1.5, 2.1], [35.75, -18.5, 1.5, 2.1],
+      [-35.75,  18.5, 1.5, 2.1], [35.75,  18.5, 1.5, 2.1]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos M3 (71.5 × 37.0 mm)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addMountingHole(group, sx * 35.75, baseY + pcbH / 2, sz * 18.5, pcbH, 1.5, 2.1);
-    }
-  }
 
   // Corpo do display 60.0 × 42.7 × 2.6 mm + tela resistiva 49.0 × 36.7 mm
   const dispX = -2.2;
@@ -878,19 +850,15 @@ export function createLedMatrix8x83D({ color = "#ef4444", level = 0.9 } = {}) {
   const socketH = 4.4;
   const blockH = 8.0;
 
-  // 1) PCB verde
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(pcbW, pcbH, pcbD), matPcbSubstrate(0x166534));
-  pcb.position.set(0, pcbH / 2, 0);
-  pcb.castShadow = true;
-  pcb.receiveShadow = true;
+  // 1) PCB verde com 4 furos M3 vazados reais em 27.0 × 27.0 mm
+  const pcb = buildDrilledPcb({
+    w: pcbW, h: pcbH, d: pcbD, color: 0x166534,
+    holes: [
+      [-13.5, -13.5, 1.5, 2.3], [13.5, -13.5, 1.5, 2.3],
+      [-13.5,  13.5, 1.5, 2.3], [13.5,  13.5, 1.5, 2.3]
+    ]
+  });
   group.add(pcb);
-
-  // 4 furos M3 em 27.0 × 27.0 mm (visíveis nos cantos da PCB)
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addMountingHole(group, sx * 13.5, pcbH / 2, sz * 13.5, pcbH, 1.5, 2.3);
-    }
-  }
 
   // CI MAX7219 SOIC-24 sobre a PCB (embaixo do bloco de matriz)
   const ic = new THREE.Mesh(new THREE.BoxGeometry(15.4, 2.2, 7.5), matEpoxyBlack());

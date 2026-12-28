@@ -217,3 +217,128 @@ export function buildStraightPin(x, z, yTop = 2.0, depth = 4.2, radius = 0.28, m
   mesh.castShadow = true;
   return mesh;
 }
+
+/**
+ * Constrói uma placa/PCB retangular (com cantos opcionais arredondados) com furos passantes REAIS
+ * vazados (THREE.Path) + camada opcional de serigrafia superior/inferior (também vazada nos furos)
+ * + anéis metalizados anulares vazados (com folga anti z-fighting na parede interna do furo).
+ */
+export function buildDrilledPcb({
+  w,
+  h,
+  d,
+  holes = [],
+  baseY = 0,
+  centerX = 0,
+  centerZ = 0,
+  color = 0x0b5ea8,
+  material = null,
+  cornerR = 0,
+  topTex = null,
+  bottomTex = null,
+  topMat = null,
+  bottomMat = null,
+  ringMat = undefined,
+  holeClearance = 0.05
+} = {}) {
+  const grp = new THREE.Group();
+  const hw = w / 2;
+  const hd = d / 2;
+  const rC = Math.min(cornerR, hw * 0.45, hd * 0.45);
+
+  const normHoles = holes.map((item) => {
+    if (Array.isArray(item)) {
+      const r = item[2] ?? 1.5;
+      return { x: item[0], z: item[1], r, padR: item[3] ?? r + 0.8, mat: item[4] };
+    }
+    const r = item.r ?? 1.5;
+    return { x: item.x, z: item.z, r, padR: item.padR ?? r + 0.8, mat: item.ringMat };
+  });
+
+  function makeBoardShape(clearance, flipZ = false) {
+    const s = new THREE.Shape();
+    if (rC > 0.01) {
+      s.moveTo(-hw + rC, -hd);
+      s.lineTo(hw - rC, -hd);
+      s.quadraticCurveTo(hw, -hd, hw, -hd + rC);
+      s.lineTo(hw, hd - rC);
+      s.quadraticCurveTo(hw, hd, hw - rC, hd);
+      s.lineTo(-hw + rC, hd);
+      s.quadraticCurveTo(-hw, hd, -hw, hd - rC);
+      s.lineTo(-hw, -hd + rC);
+      s.quadraticCurveTo(-hw, -hd, -hw + rC, -hd);
+    } else {
+      s.moveTo(-hw, -hd);
+      s.lineTo(hw, -hd);
+      s.lineTo(hw, hd);
+      s.lineTo(-hw, hd);
+      s.closePath();
+    }
+    for (const hl of normHoles) {
+      const hp = new THREE.Path();
+      // rotateX(-PI/2): shape +Y -> world -Z, logo world z -> shape y = -z
+      // rotateX(+PI/2): shape +Y -> world +Z, logo world z -> shape y = +z
+      hp.absarc(hl.x, flipZ ? hl.z : -hl.z, hl.r + clearance, 0, Math.PI * 2, true);
+      s.holes.push(hp);
+    }
+    return s;
+  }
+
+  const defaultRingMat = ringMat === undefined ? matGoldMetal() : ringMat;
+  const effectiveClearance = defaultRingMat ? holeClearance : 0;
+
+  const pcbGeo = new THREE.ExtrudeGeometry(makeBoardShape(effectiveClearance, false), {
+    depth: h,
+    bevelEnabled: false,
+    curveSegments: 16
+  });
+  pcbGeo.rotateX(-Math.PI / 2);
+  const pcbMesh = new THREE.Mesh(pcbGeo, material || matPcbSubstrate(color));
+  pcbMesh.position.set(centerX, baseY, centerZ);
+  pcbMesh.castShadow = true;
+  pcbMesh.receiveShadow = true;
+  grp.add(pcbMesh);
+
+  function addSilkLayer(tex, customMat, isTop) {
+    const sg = new THREE.ShapeGeometry(makeBoardShape(effectiveClearance, !isTop), 16);
+    const pos = sg.attributes.position;
+    const uvs = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      uvs[i * 2] = (pos.getX(i) + hw) / w;
+      uvs[i * 2 + 1] = (pos.getY(i) + hd) / d;
+    }
+    sg.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    sg.rotateX(isTop ? -Math.PI / 2 : Math.PI / 2);
+    const mat =
+      customMat ||
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.4,
+        metalness: 0.08
+      });
+    const mesh = new THREE.Mesh(sg, mat);
+    mesh.position.set(centerX, isTop ? baseY + h + 0.015 : baseY - 0.015, centerZ);
+    mesh.receiveShadow = true;
+    grp.add(mesh);
+  }
+
+  if (topTex || topMat) addSilkLayer(topTex, topMat, true);
+  if (bottomTex || bottomMat) addSilkLayer(bottomTex, bottomMat, false);
+
+  for (const hl of normHoles) {
+    const rMat = hl.mat !== undefined ? hl.mat : defaultRingMat;
+    if (!rMat || hl.padR <= hl.r + 0.02) continue;
+    const rShape = new THREE.Shape();
+    rShape.absarc(0, 0, hl.padR, 0, Math.PI * 2, false);
+    const rHole = new THREE.Path();
+    rHole.absarc(0, 0, hl.r, 0, Math.PI * 2, true);
+    rShape.holes.push(rHole);
+    const rGeo = new THREE.ExtrudeGeometry(rShape, { depth: h + 0.10, bevelEnabled: false, curveSegments: 20 });
+    rGeo.rotateX(-Math.PI / 2);
+    const rMesh = new THREE.Mesh(rGeo, rMat);
+    rMesh.position.set(centerX + hl.x, baseY - 0.05, centerZ + hl.z);
+    grp.add(rMesh);
+  }
+
+  return grp;
+}
