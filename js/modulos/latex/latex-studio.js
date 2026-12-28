@@ -7,7 +7,7 @@
 
   const DB_NAME = "PaperDashLatexDB";
   const DB_VERSION = 1;
-  const PREFS_KEY = "paperdash_latex_prefs_v1";
+  const PREFS_KEY = "paperdash-latex-prefs";
   const DEFAULT_BRIDGE_URL = "http://127.0.0.1:8766";
 
   const DEFAULT_PREFS = {

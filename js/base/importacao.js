@@ -2,7 +2,7 @@
 
 async function loadTutorial() {
   const tutorialClone = JSON.parse(JSON.stringify(TUTORIAL_PAPER));
-  APP.activeTab = "overview";
+  APP.activeTab = "visao-geral";
 
   if (DB.available) {
     try {
@@ -307,7 +307,7 @@ async function processImport() {
   try {
     if (parsed.type === "init") {
       if (!parsed.paper_id) throw new Error('Campo "paper_id" é obrigatório em type: "init".');
-      if (APP.activeTab === "pdf") APP.activeTab = "overview";
+      if (APP.activeTab === "pdf") APP.activeTab = "visao-geral";
       const blankId = (APP.currentPaper?._isBlankProject && APP.currentPaper.paper_id !== parsed.paper_id)
         ? APP.currentPaper.paper_id
         : null;

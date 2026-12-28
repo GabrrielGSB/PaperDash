@@ -8,7 +8,7 @@
 (function (root) {
   "use strict";
 
-  const STORAGE_KEY = "paperdash_spice_examples_fs_v1";
+  const STORAGE_KEY = "paperdash-spice-simulacoes";
 
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const genId = (prefix) => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;

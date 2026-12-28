@@ -1,7 +1,7 @@
 // Menus circulares personalizáveis, com o mesmo editor da Lousa (window.RadialMenuEditor).
 // Cada menu é uma seção; sem nada salvo, os menus aparecem como de fábrica.
 (() => {
-  const KEY = "paperdash-m3d-radial-menu";
+  const KEY = "paperdash-model3d-radial-menu";
   // Itens criados depois do editor: num menu já salvo eles entram no fim, até a próxima vez que for salvo
   const LATER = ["joint", "component", "electronics", "polygon", "ellipse", "slot", "spline", "conic", "point", "text", "fillet", "trim", "offset", "mirror", "color", "pattern", "coil", "thicken", "fill", "faceops", "construct", "component3d", "stitch", "surfaceops", "form", "formedit", "formfree"];
   const PAGES = [
@@ -177,7 +177,7 @@
         ["duplicate", "Duplicar", "M9 9h11v11H9zM5 15H4V4h11v1", has, () => this.duplicateSelected()],
         ["delete", "Apagar o selecionado", this.RADIAL_ICONS.remove, () => (this.sketch ? this.selectedSketch().length > 0 : has()), () => (this.sketch ? this.eraseSketchPick() : this.removeSelected())],
         ["save", "Salvar esboço", "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6", inSketch, () => this.saveSketch()],
-        ["toboard", "Enviar para a Lousa", "M3 4h18v13H3zM12 17v4M8 21h8", () => free() && !isNavTabHidden("board"), () => this.sendToBoard()],
+        ["toboard", "Enviar para a Lousa", "M3 4h18v13H3zM12 17v4M8 21h8", () => free() && !isNavTabHidden("lousa"), () => this.sendToBoard()],
       ];
       // As formas, o esboço novo e as ferramentas do esboço também podem ir para outros menus
       for (const [id, label, path] of this.radialPages().main.filter((i) => !["component", "construct", "form"].includes(i[0]))) {

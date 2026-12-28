@@ -29,11 +29,11 @@
   "painelProprio": true,
   "vendor": ["vendor/pdfjs/*.js"],
   "cor": "#f87171",
-  "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["pdfs", "pdf_annotations"] }], "localStorage": ["paperdash-pdf-*", "paperdash-split-*"] },
+  "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["pdfs", "pdf_annotations"] }], "localStorage": ["paperdash-pdf-*"] },
   "apaga": "o PDF aberto e todas as marcações",
   "usa": {
-    "board": "links das marcações",
-    "kanban": "links das marcações",
+    "lousa": "links das marcações",
+    "quadro": "links das marcações",
     "markdown": "links das marcações",
     "latex": "links das marcações"
   }

@@ -364,7 +364,7 @@
         model: { get: () => ({ features: [], variables: (B.board.cadVariables ||= []) }), set() {} },
       });
       return Object.assign(S, {
-        flat: true, hostTab: "board", sketch: null, planePick: null, tool: null, selection: [], childPath: null, elementMarked: false,
+        flat: true, hostTab: "lousa", sketch: null, planePick: null, tool: null, selection: [], childPath: null, elementMarked: false,
         cancelExtrude: null, cancelRevolve: null, cancelOperation: null, paramsWin: null, windows: {}, polygonSides: B.cadPolygonSides || 6,
         root: { isConnected: true, querySelector: (sel) => (sel === ".m3d-stage" ? CadSketch.layer : null) },
         view: {
@@ -435,7 +435,7 @@
     // Chamada sempre que a ferramenta muda ou a Lousa é redesenhada
     sync() {
       const vp = document.getElementById("board-viewport");
-      if (!vp || !B.board || !B.isCadTool(B.activeTool) || APP.activeTab !== "board") return this.leave();
+      if (!vp || !B.board || !B.isCadTool(B.activeTool) || APP.activeTab !== "lousa") return this.leave();
       const tool = B.activeTool.slice(4);
       if (this.S?.sketch && this.layer?.isConnected && this.board === B.board) {
         if (this.S.sketch.tool !== tool) this.S.setSketchTool(tool);
@@ -563,7 +563,7 @@
     bindKeys(signal) {
       window.addEventListener("keydown", (e) => {
         const S = this.S, key = e.key.toLowerCase();
-        if (!(e.ctrlKey || e.metaKey) || APP.activeTab !== "board" || !S.sketch || e.target.closest?.("input, textarea, select")) return;
+        if (!(e.ctrlKey || e.metaKey) || APP.activeTab !== "lousa" || !S.sketch || e.target.closest?.("input, textarea, select")) return;
         if (key === "c" || key === "d" || key === "x") {
           const copied = S.copySketch();
           if (!copied) return;

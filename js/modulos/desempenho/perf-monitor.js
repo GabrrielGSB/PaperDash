@@ -77,7 +77,7 @@
   }
 
   function moduleLabel() {
-    if (APP.activeTab === "storage") return "Armazenamento";
+    if (APP.activeTab === "armazenamento") return "Armazenamento";
     try { return getOrderedModules().find(m => m.id === APP.activeTab)?.label || ""; } catch (_) { return ""; }
   }
 

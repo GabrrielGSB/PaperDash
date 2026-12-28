@@ -206,9 +206,9 @@ function rememberActiveTab() {
 function restoreActiveTab() {
   let saved = null;
   try { saved = sessionStorage.getItem(LAST_TAB_KEY) || localStorage.getItem(LAST_TAB_KEY); } catch (_) { return; }
-  if (!saved || (saved !== "storage" && !getOrderedModules().some(m => m.id === saved)) || !ModuleState.canOpen(saved)) return;
+  if (!saved || (saved !== "armazenamento" && !getOrderedModules().some(m => m.id === saved)) || !ModuleState.canOpen(saved)) return;
   APP.activeTab = saved;
-  if (saved !== "pdf" && saved !== "storage") APP.lastStudyTab = saved;
+  if (saved !== "pdf" && saved !== "armazenamento") APP.lastStudyTab = saved;
 }
 
 function renderNavigation() {
@@ -626,7 +626,7 @@ function switchTab(tabId, evenHidden = false) {
   const prevTab = APP.activeTab;
   if (!APP.tabScrollPositions) APP.tabScrollPositions = {};
   if (prevTab) APP.tabScrollPositions[prevTab] = window.scrollY || window.pageYOffset || 0;
-  if (tabId !== "pdf" && tabId !== "storage") APP.lastStudyTab = tabId;
+  if (tabId !== "pdf" && tabId !== "armazenamento") APP.lastStudyTab = tabId;
   APP.activeTab = tabId;
   hideGlossaryPopover();
   if (typeof clearSectionPendingSelection === "function") clearSectionPendingSelection();

@@ -1,7 +1,7 @@
 importScripts("./js/module-manifest.js");
 const MANIFEST = self.PAPERDASH_MODULE_MANIFEST;
 // Cache do núcleo (suba o número a cada mudança) e um cache por módulo baixável, só de quem foi baixado
-const CACHE_NAME = "paperdash-pwa-v885";
+const CACHE_NAME = "paperdash-pwa-v886";
 const MODULE_PREFIX = "paperdash-module-";
 // Existe depois que o app passou a separar os módulos: sem ele, nada é tratado como "não baixado"
 const MARKER = "paperdash-modules-managed";
@@ -18,7 +18,9 @@ const absolute = (asset) => new URL(asset, self.location).pathname;
 const OWNER = new Map();
 MANIFEST.modules.forEach((module) => module.assets.concat(module.libAssets || []).forEach((asset) => OWNER.set(absolute(asset), module)));
 
-const moduleCacheOf = (keys, id) => keys.find((k) => k.startsWith(`${MODULE_PREFIX}${id}-v`));
+// O cache de um módulo baixado, com o id de hoje ou o de antes (formerId)
+const isCacheOf = (module) => (key) => [module.id, module.formerId].some((id) => id && key.startsWith(`${MODULE_PREFIX}${id}-v`));
+const moduleCacheOf = (keys, module) => keys.find((k) => k.startsWith(`${MODULE_PREFIX}${module.id}-v`)) || keys.find(isCacheOf(module));
 const fresh = (asset) => new Request(asset, { cache: "reload" });
 
 // Guarda um módulo inteiro; `fallback` aproveita a cópia que uma versão anterior já tinha
@@ -47,10 +49,10 @@ self.addEventListener("install", (event) => {
     // Instalação nova: só vêm os módulos marcados nas boas-vindas. Quem não passou por elas (abriu um link) recebe os leves
     if (firstInstall) {
       const choice = keys.includes(CHOICE_CACHE) && await (await caches.open(CHOICE_CACHE)).match("./welcome-choice").then((r) => r?.json()).catch(() => null);
-      for (const module of MANIFEST.modules.filter((m) => (choice ? choice.includes(m.id) : m.light))) await fillModule(module);
+      for (const module of MANIFEST.modules.filter((m) => (choice ? choice.includes(m.id) || choice.includes(m.formerId) : m.light))) await fillModule(module);
     }
     // Não há atualização por módulo: os baixados são atualizados junto com o app
-    for (const module of MANIFEST.modules.filter((m) => moduleCacheOf(keys, m.id))) await fillModule(module, true);
+    for (const module of MANIFEST.modules.filter((m) => moduleCacheOf(keys, m))) await fillModule(module, true);
     await self.skipWaiting();
   })());
 });
@@ -71,7 +73,7 @@ self.addEventListener("activate", (event) => {
     // Versões antigas de módulo já substituídas
     for (const module of MANIFEST.modules) {
       const current = `${MODULE_PREFIX}${module.id}-v${MANIFEST.version}`;
-      if (keys.includes(current)) await Promise.all(keys.filter((k) => k.startsWith(`${MODULE_PREFIX}${module.id}-v`) && k !== current).map((k) => caches.delete(k)));
+      if (keys.includes(current)) await Promise.all(keys.filter((k) => isCacheOf(module)(k) && k !== current).map((k) => caches.delete(k)));
     }
     await Promise.all(keys
       .filter((k) => k !== CACHE_NAME && k !== LIB_CACHE && k !== MARKER && !k.startsWith(MODULE_PREFIX) && !k.startsWith(SPICE_WASM_CACHE_PREFIX))
@@ -84,7 +86,7 @@ self.addEventListener("activate", (event) => {
 // Código do app vem da rede primeiro; bibliotecas, do cache primeiro
 async function moduleResponse(req, url, module) {
   const keys = await caches.keys();
-  const name = moduleCacheOf(keys, module.id);
+  const name = moduleCacheOf(keys, module);
   const lib = module.libAssets?.some((a) => absolute(a) === url.pathname);
   const target = name ? await caches.open(lib ? module.libCache : name) : null;
   const cached = () => (target ? target.match(req, { ignoreSearch: true }) : caches.match(req, { ignoreSearch: true }));

@@ -106,7 +106,7 @@
     amber: { label: "Âmbar", light: "#d97706", dark: "#fbbf24" }
   };
   const MAX_COLORS = 10; // o que cabe na roda
-  const PREFS = "paperdash_spice_prefs_v1";
+  const PREFS = "paperdash-spice-prefs";
   const isHex = (c) => /^#[0-9a-f]{6}$/i.test(c || "");
   const colorHex = (c) => (isHex(c) ? c : COLORS[c] ? COLORS[c][document.documentElement.classList.contains("dark") ? "dark" : "light"] : null);
   const readPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch (_) { return {}; } };

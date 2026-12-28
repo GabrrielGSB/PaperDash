@@ -1392,7 +1392,7 @@
     }
 
     // Menu circular radial (botão direito no vazio, estilo Lousa com submenus por categoria)
-    const SPICE_RADIAL_STORAGE_KEY = "paperdash-spice-radial-menu-config-v2";
+    const SPICE_RADIAL_STORAGE_KEY = "paperdash-spice-menu-circular";
     const SPICE_RADIAL_CATEGORIES = [
       {
         pageId: "passives",
@@ -1734,10 +1734,10 @@
     }
 
     function readSpicePrefs() {
-      try { return JSON.parse(localStorage.getItem("paperdash_spice_prefs_v1")) || {}; } catch (e) { return {}; }
+      try { return JSON.parse(localStorage.getItem("paperdash-spice-prefs")) || {}; } catch (e) { return {}; }
     }
     function writeSpicePrefs(patch) {
-      try { localStorage.setItem("paperdash_spice_prefs_v1", JSON.stringify({ ...readSpicePrefs(), ...patch })); } catch (e) { /* sem storage */ }
+      try { localStorage.setItem("paperdash-spice-prefs", JSON.stringify({ ...readSpicePrefs(), ...patch })); } catch (e) { /* sem storage */ }
     }
 
     function renderSettingsPopover() {

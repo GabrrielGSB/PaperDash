@@ -3,7 +3,7 @@
 const APP = {
   currentPaper: null,
   currentUserState: null,
-  activeTab: "overview",
+  activeTab: "visao-geral",
   overviewEdit: null,
   showMermaidCode: false,
   glossarySearch: "",
@@ -44,7 +44,7 @@ const APP = {
   pdfSplitOpen: false,
   splitOrientation: "horizontal",
   splitRatio: 50,
-  lastStudyTab: "overview",
+  lastStudyTab: "visao-geral",
   currentPdfRecord: null,
   pdfZoom: 1.0,
   pdfFitWidth: true,

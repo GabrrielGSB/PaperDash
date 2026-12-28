@@ -565,11 +565,11 @@
    "Quadro do documento restaurado"
   ],
   "local": {
-   "paperdash-board-files:paper:p1": "{\"files\":[{\"id\":\"paper:p1\",\"name\":\"Lousa 1\",\"folderId\":null},{\"id\":\"paper:p1#b2\",\"name\":\"Rascunho\",\"folderId\":\"pa\"}],\"folders\":[{\"id\":\"pa\",\"name\":\"Pasta\",\"parentId\":null}],\"current\":\"paper:p1\"}",
    "paperdash-last-paper": "p1",
    "paperdash-legacy-owner": "p1",
-   "paperdash-m3d-folders:p1": "[{\"id\":\"fo1\",\"name\":\"Peças\"}]",
-   "paperdash-m3d-images:p1": "[{\"id\":\"img_3d\",\"name\":\"Ref\"}]"
+   "paperdash-lousa-files:paper:p1": "{\"files\":[{\"id\":\"paper:p1\",\"name\":\"Lousa 1\",\"folderId\":null},{\"id\":\"paper:p1#b2\",\"name\":\"Rascunho\",\"folderId\":\"pa\"}],\"folders\":[{\"id\":\"pa\",\"name\":\"Pasta\",\"parentId\":null}],\"current\":\"paper:p1\"}",
+   "paperdash-model3d-folders:p1": "[{\"id\":\"fo1\",\"name\":\"Peças\"}]",
+   "paperdash-model3d-images:p1": "[{\"id\":\"img_3d\",\"name\":\"Ref\"}]"
   },
   "stores": {
    "board_assets": [
@@ -903,14 +903,14 @@
  },
  "movido": {
   "local": {
-   "paperdash-board-files:paper:novo": "{\"files\":[{\"id\":\"paper:novo\",\"name\":\"Lousa 1\",\"folderId\":null},{\"id\":\"paper:novo#b2\",\"name\":\"Rascunho\",\"folderId\":\"pa\"}],\"folders\":[{\"id\":\"pa\",\"name\":\"Pasta\",\"parentId\":null}],\"current\":\"paper:novo\"}",
    "paperdash-graficos-last:novo": "g1",
    "paperdash-legacy-owner": "novo",
-   "paperdash-m3d-folders:novo": "[{\"id\":\"fo1\",\"name\":\"Peças\"}]",
-   "paperdash-m3d-images:novo": "[{\"id\":\"img_3d\",\"name\":\"Ref\"}]",
-   "paperdash-m3d-last:novo": "m1",
-   "paperdash_md_studio_v1:novo": "{\"docs\":[{\"id\":\"x\"}]}",
-   "paperdash_md_studio_v1:p2": "{}"
+   "paperdash-lousa-files:paper:novo": "{\"files\":[{\"id\":\"paper:novo\",\"name\":\"Lousa 1\",\"folderId\":null},{\"id\":\"paper:novo#b2\",\"name\":\"Rascunho\",\"folderId\":\"pa\"}],\"folders\":[{\"id\":\"pa\",\"name\":\"Pasta\",\"parentId\":null}],\"current\":\"paper:novo\"}",
+   "paperdash-markdown-documentos:novo": "{\"docs\":[{\"id\":\"x\"}]}",
+   "paperdash-markdown-documentos:p2": "{}",
+   "paperdash-model3d-folders:novo": "[{\"id\":\"fo1\",\"name\":\"Peças\"}]",
+   "paperdash-model3d-images:novo": "[{\"id\":\"img_3d\",\"name\":\"Ref\"}]",
+   "paperdash-model3d-last:novo": "m1"
   },
   "stores": {
    "board_assets": [
@@ -1377,7 +1377,7 @@
  "apagado": {
   "local": {
    "paperdash-legacy-owner": "p1",
-   "paperdash_md_studio_v1:p2": "{}"
+   "paperdash-markdown-documentos:p2": "{}"
   },
   "stores": {
    "board_assets": [

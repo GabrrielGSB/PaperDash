@@ -2,7 +2,7 @@
    MARKDOWN STUDIO — Editor de Código Markdown Completo (PaperDash)
    ========================================================================= */
 (function () {
-  const STORAGE_KEY = "paperdash_md_studio_v1";
+  const STORAGE_KEY = "paperdash-markdown-documentos";
 
   const DEFAULT_WELCOME_MD = `# Bem-vindo ao Markdown Studio
 

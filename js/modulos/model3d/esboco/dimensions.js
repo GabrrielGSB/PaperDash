@@ -841,7 +841,7 @@
 
     // Liga/desliga das configurações: só o valor que surge ao selecionar; as cotas criadas continuam
     toggleShowCotas() {
-      localStorage.setItem("paperdash-m3d-cotas", this.cotasOn() ? "off" : "on");
+      localStorage.setItem("paperdash-model3d-cotas", this.cotasOn() ? "off" : "on");
       this.root?.querySelector('[data-act="showcotas"]')?.setAttribute("aria-checked", String(this.cotasOn()));
       if (this.sketch) this.drawSketch();
     },
@@ -1136,7 +1136,7 @@
       }
       if (!this.view.el.querySelector(".m3d-float-params")) {
         this.mountFloatButton("params", {
-          name: "Parâmetros", sizeKey: "paperdash-m3d-params-size", press: () => { this.paramsFrom = null; this.toggleParameters(); }, signal: null,
+          name: "Parâmetros", sizeKey: "paperdash-model3d-params-size", press: () => { this.paramsFrom = null; this.toggleParameters(); }, signal: null,
           text: "Medidas com nome, usadas nas cotas do esboço. Mudou o parâmetro, as cotas que o usam mudam junto.",
           tips: [
             "<kbd>Clique</kbd> abre ou fecha a janela",

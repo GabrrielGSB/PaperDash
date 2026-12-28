@@ -102,7 +102,7 @@ async function createBlankProject({ quiet = false } = {}) {
 
   APP.pdfSplitOpen = false;
   if (APP.activeTab === "pdf") {
-    APP.activeTab = APP.lastStudyTab || "overview";
+    APP.activeTab = APP.lastStudyTab || "visao-geral";
   }
   await loadPaperById(paperId);
   if (!quiet) showToast("Novo projeto em branco criado. Dê duplo clique no título para renomear.", "success");
@@ -114,7 +114,7 @@ function openLibraryModal() {
 }
 
 async function selectPaperFromLibrary(paperId) {
-  if (APP.activeTab === "pdf") APP.activeTab = "overview";
+  if (APP.activeTab === "pdf") APP.activeTab = "visao-geral";
   await loadPaperById(paperId);
 }
 

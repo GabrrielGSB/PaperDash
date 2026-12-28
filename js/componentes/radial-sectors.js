@@ -226,9 +226,9 @@
    { active(): o módulo está na tela, run(id, x, y): faz o que o ícone faria, com o mouse em x,y }. */
 (() => {
   const STORES = {
-    board: { key: "paperdash-radial-menu-config", menu: "#board-context-menu" },
-    spice: { key: "paperdash-spice-radial-menu-config-v2", menu: ".spice-radial-menu" },
-    m3d: { key: "paperdash-m3d-radial-menu", menu: "#m3d-context-menu" },
+    board: { key: "paperdash-lousa-menu-circular", menu: "#board-context-menu" },
+    spice: { key: "paperdash-spice-menu-circular", menu: ".spice-radial-menu" },
+    m3d: { key: "paperdash-model3d-radial-menu", menu: "#m3d-context-menu" },
   };
   const read = (name) => {
     try { return JSON.parse(localStorage.getItem(STORES[name].key))?.shortcuts || {}; } catch (_) { return {}; }

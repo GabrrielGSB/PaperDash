@@ -295,7 +295,7 @@
 
     render() {
       this.needsRender = false;
-      if (APP.activeTab !== "board") return;
+      if (APP.activeTab !== "lousa") return;
       // um objeto defeituoso vindo de outra pessoa não pode derrubar a conexão
       try {
         BoardEditor.renderNodesAndSvg();
@@ -401,7 +401,7 @@
     openBoardForGuest(tries = 0) {
       if (document.getElementById("board-viewport") && BoardEditor.board) return this.joinAsGuest();
       if (tries > 40) return showToast("Abra a Lousa para entrar na sala.", "info");
-      if (tries % 5 === 2) switchTab("board", true); // mesmo com o módulo oculto: a pessoa foi convidada
+      if (tries % 5 === 2) switchTab("lousa", true); // mesmo com o módulo oculto: a pessoa foi convidada
       setTimeout(() => this.openBoardForGuest(tries + 1), 250);
     }
   };

@@ -50,7 +50,7 @@ function overviewCardHTML(f, ov) {
 
 // Disposição dos cartões: linhas com um ou mais cartões. Quem fica sozinho na linha ocupa a largura toda.
 // Vale para todos os documentos deste aparelho
-const OVERVIEW_LAYOUT_KEY = "paperdash-overview-layout";
+const OVERVIEW_LAYOUT_KEY = "paperdash-visao-geral-layout";
 const OVERVIEW_ROW_MAX = 3;
 const OVERVIEW_DEFAULT_ROWS = [["tldr", "progress"], ["problem", "core_idea"], ["contributions", "assumptions"], ["limitations"], ["board"], ["argument"], ["prerequisites"]];
 
@@ -245,7 +245,7 @@ const OVERVIEW_SHORTCUTS = [
   { id: "argument", label: "Mapa do Argumento" },
   { id: "prerequisites", label: "Mapa de Pré-Requisitos" }
 ];
-const OVERVIEW_HIDDEN_KEY = "paperdash-overview-hidden"; // como a ordem dos cartões, vale para todos os documentos
+const OVERVIEW_HIDDEN_KEY = "paperdash-visao-geral-hidden"; // como a ordem dos cartões, vale para todos os documentos
 
 function overviewHidden() {
   try {
@@ -437,7 +437,7 @@ async function renderOverviewBoard() {
   const board = await currentBoardRecord();
   await Promise.all([...new Set(board.nodes.filter(n => n.assetId).map(n => n.assetId))].map(id => ImageStore.load(id)));
   // Enquanto lia, a tela pode ter mudado de aba ou de documento
-  if (!thumb.isConnected || APP.activeTab !== "overview" || board.board_id !== BoardEditor.getBoardId()) return;
+  if (!thumb.isConnected || APP.activeTab !== "visao-geral" || board.board_id !== BoardEditor.getBoardId()) return;
 
   const kinds = boardKindCounts(board);
   const total = kinds.reduce((sum, [, n]) => sum + n, 0);

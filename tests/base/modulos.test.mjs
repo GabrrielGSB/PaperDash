@@ -18,7 +18,7 @@ test("o app não tem lista de módulos própria", () => {
   for (const file of ["modulos.js", "backup.js"]) {
     const code = readFileSync(`${root}js/base/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "");
     // Só o convite de uma sala (?room=) ainda aponta para um módulo certo, e o PDF não reabre depois de restaurar
-    const named = ids.filter((id) => code.replace(/"board" : query.*$/m, "").replace(/APP\.activeTab === "pdf"/, "").includes(`"${id}"`));
+    const named = ids.filter((id) => code.replace(/"lousa" : query.*$/m, "").replace(/APP\.activeTab === "pdf"/, "").includes(`"${id}"`));
     assert.deepEqual(named, [], file);
   }
 });

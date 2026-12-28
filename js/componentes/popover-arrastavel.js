@@ -1,6 +1,6 @@
 /* A barrinha que aparece ao selecionar um texto, na Trilha de Seções e no leitor de PDF: arrasta-se, e a posição fica guardada. */
 
-function getSecPopoverOffset(key = "paperdash-sec-popover-offset") {
+function getSecPopoverOffset(key = "paperdash-secoes-balao") {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
@@ -13,7 +13,7 @@ function getSecPopoverOffset(key = "paperdash-sec-popover-offset") {
   return null;
 }
 
-function saveSecPopoverOffset(dx, dy, key = "paperdash-sec-popover-offset") {
+function saveSecPopoverOffset(dx, dy, key = "paperdash-secoes-balao") {
   try {
     localStorage.setItem(key, JSON.stringify({
       dx: Math.round(dx),

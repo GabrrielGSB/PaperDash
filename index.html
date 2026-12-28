@@ -8,6 +8,8 @@
 
   <!-- Cópia temporária dos tutoriais importados: antes de qualquer leitura dos dados -->
   <script src="./js/modulos/tutoriais/tour-copy.js"></script>
+  <!-- Nomes de versões anteriores → atuais -->
+  <script src="./js/base/conversao.js"></script>
 
   <!-- Primeira entrada: tela de boas-vindas. Quem já usava o app (tem algo salvo) ou abre um link com parâmetros segue direto. -->
   <script>
@@ -697,7 +699,7 @@
           <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Menu superior</div>
           <div id="app-theme-options" class="space-y-2.5"></div>
         </div>
-        <button type="button" class="opt-action" onclick="closeModal('app-settings-modal'); switchTab('storage', true)">
+        <button type="button" class="opt-action" onclick="closeModal('app-settings-modal'); switchTab('armazenamento', true)">
           <b>Armazenamento</b>
           <span>Espaço usado e o que está baixado neste aparelho</span>
         </button>
@@ -715,7 +717,7 @@
               aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
             </svg></summary>
-          <div data-module-settings="board" class="space-y-2.5"></div>
+          <div data-module-settings="lousa" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Programação (C/C++ &

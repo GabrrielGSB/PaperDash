@@ -8,7 +8,7 @@
 (function (root) {
   "use strict";
 
-  const PREFS_KEY = "paperdash_spice_prefs_v1";
+  const PREFS_KEY = "paperdash-spice-prefs";
   const DEFAULT_BRIDGE_URL = "http://127.0.0.1:8765";
   // No Auto, uma ponte desligada não pode atrasar a simulação. Quem escolheu a ponte espera a resposta dela
   const PING_TIMEOUT_MS = 400;

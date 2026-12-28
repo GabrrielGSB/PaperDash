@@ -125,7 +125,7 @@
       this._animTimelineKeyBound = true;
       window.addEventListener("keydown", (e) => {
         if (!this._animTimelineOpen || !this.board || this.presenting) return;
-        if (typeof APP !== "undefined" && APP.activeTab !== "board") return;
+        if (typeof APP !== "undefined" && APP.activeTab !== "lousa") return;
         const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
         const tgt = e.target;
         const tag = tgt?.tagName;

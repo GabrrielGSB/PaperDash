@@ -35,6 +35,9 @@ const moduleOfTab = (id) => moduleById(tabById(id)?.module);
 const studioOf = (module) => (module?.global ? window[module.global] : undefined);
 const isModuleLoaded = (module) => module.scripts.every((src) => scriptsReady.has(scriptAddress(src))) && !!studioOf(module);
 
+// O cache com os arquivos de um módulo baixado. Se o id mudou, o de antes vale até a atualização terminar
+const isCacheOf = (module) => (name) => [module.id, module.formerId].some((id) => id && name.startsWith(`paperdash-module-${id}-v`));
+
 // Baixado = existe o cache do módulo. Sem o service worker (ou antes dele separar os módulos),
 // tudo conta como baixado. Módulo já carregado continua utilizável até recarregar a página
 const ModuleState = {
@@ -52,12 +55,11 @@ const ModuleState = {
     }
     this.removed.clear();
     for (const module of this.manifest.modules) {
-      const own = keys.filter((k) => k.startsWith(`paperdash-module-${module.id}-v`));
-      if (!own.length && !choice?.includes(module.id)) this.removed.add(module.id);
+      if (!keys.some(isCacheOf(module)) && !choice?.includes(module.id)) this.removed.add(module.id);
     }
   },
   // Quem chega pelo link de uma sala abre o módulo dela mesmo sem o ter baixado: os arquivos vêm do servidor da sala
-  invited: ((query) => (query.has("room") ? "board" : query.has("room3d") ? "model3d" : null))(new URLSearchParams(location.search)),
+  invited: ((query) => (query.has("room") ? "lousa" : query.has("room3d") ? "model3d" : null))(new URLSearchParams(location.search)),
   // Aceita o id do módulo ou o de uma aba dele
   canOpen(id) {
     const module = moduleById(id) || moduleOfTab(id);
@@ -126,7 +128,7 @@ async function fetchChosenLibraries() {
 
 /* ---------------- abrir a aba ---------------- */
 function loadStorageModule() {
-  return loadModule("storage").catch((e) => {
+  return loadModule("armazenamento").catch((e) => {
     showToast("Não foi possível abrir o Armazenamento.", "error");
     throw e;
   });

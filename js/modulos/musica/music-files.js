@@ -14,7 +14,7 @@
   const readJSON = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } };
   const byName = (a, b) => a.name.localeCompare(b.name, "pt-BR", { numeric: true });
   const short = (name, max = 40) => { const chars = [...name]; return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : name; };
-  const KEY = "paperdash-music-files", WIN = "paperdash-music-files-win", LIST = "list:";
+  const KEY = "paperdash-musica-files", WIN = "paperdash-musica-files-win", LIST = "list:";
 
   const Files = {
     open: false,
@@ -93,7 +93,7 @@
       if (this.geometry.left > window.innerWidth - 80) this.el.style.left = "8px";
       if (this.geometry.top > window.innerHeight - 40) this.el.style.top = "72px";
       this.bind();
-      window.DiskFolders?.attach("music", this.el, this.el.querySelector(".md-studio-ex-shell"));
+      window.DiskFolders?.attach("musica", this.el, this.el.querySelector(".md-studio-ex-shell"));
     },
 
     toggle(force) {

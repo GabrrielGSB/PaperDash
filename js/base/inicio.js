@@ -31,11 +31,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
   APP.pdfAnnotsSidebarOpen = localStorage.getItem("paperdash-pdf-annots-sidebar") === "1";
   APP.pdfAnnotsSidebarCollapsed = localStorage.getItem("paperdash-pdf-annots-collapsed") === "1";
-  const savedSplitOri = localStorage.getItem("paperdash-split-orientation");
+  const savedSplitOri = localStorage.getItem("paperdash-pdf-divisao-orientation");
   if (savedSplitOri === "horizontal" || savedSplitOri === "vertical") {
     APP.splitOrientation = savedSplitOri;
   }
-  const savedSplitRatio = parseFloat(localStorage.getItem("paperdash-split-ratio"));
+  const savedSplitRatio = parseFloat(localStorage.getItem("paperdash-pdf-divisao-ratio"));
   if (Number.isFinite(savedSplitRatio) && savedSplitRatio >= 20 && savedSplitRatio <= 80) {
     APP.splitRatio = savedSplitRatio;
   }

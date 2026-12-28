@@ -41,7 +41,7 @@ Os caminhos são relativos à pasta do módulo, ou à raiz quando começam por `
 | `cor`, `icone` | Cor no gráfico do Armazenamento; ícone, só para `extra` |
 | `vendor`, `inclui` | Bibliotecas e outros arquivos baixados junto |
 | `bibliotecas`, `cacheBibliotecas` | Bibliotecas muito grandes, com um cache próprio que não é refeito a cada versão |
-| `usa` | Módulos de que este depende, com o motivo: `{ "board": "enviar para a Lousa" }`. O teste acusa uma ligação não declarada |
+| `usa` | Módulos de que este depende, com o motivo: `{ "lousa": "enviar para a Lousa" }`. O teste acusa uma ligação não declarada |
 | `subitens`, `nucleo`, `compartilhado`, `painelProprio` | Casos especiais. Exemplos no SPICE, na Modelagem 3D e no PDF |
 
 ## O objeto do módulo

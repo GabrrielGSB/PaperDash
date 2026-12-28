@@ -108,7 +108,7 @@ async function openPdfData(buffer, name) {
 
 function toggleSplitOrientation() {
   APP.splitOrientation = APP.splitOrientation === "vertical" ? "horizontal" : "vertical";
-  localStorage.setItem("paperdash-split-orientation", APP.splitOrientation);
+  localStorage.setItem("paperdash-pdf-divisao-orientation", APP.splitOrientation);
   syncPdfLayout();
   if (typeof PDFViewer !== "undefined" && typeof PDFViewer.renderToolbar === "function") {
     PDFViewer.renderToolbar();
@@ -158,7 +158,7 @@ function initWorkspaceSplitResizer() {
     if (!dragState || e.pointerId !== dragState.pointerId) return;
     dragState = null;
     document.body.classList.remove("select-none");
-    localStorage.setItem("paperdash-split-ratio", String(Math.round(APP.splitRatio)));
+    localStorage.setItem("paperdash-pdf-divisao-ratio", String(Math.round(APP.splitRatio)));
     if (typeof PDFViewer !== "undefined" && PDFViewer.pdfDoc) PDFViewer.onViewportResized();
   };
 
@@ -168,7 +168,7 @@ function initWorkspaceSplitResizer() {
   resizer.addEventListener("dblclick", (e) => {
     if (e.target.closest("#workspace-split-flip-btn")) return;
     APP.splitRatio = 50;
-    localStorage.setItem("paperdash-split-ratio", "50");
+    localStorage.setItem("paperdash-pdf-divisao-ratio", "50");
     syncPdfLayout();
     if (typeof PDFViewer !== "undefined" && PDFViewer.pdfDoc) PDFViewer.onViewportResized();
   });
@@ -242,14 +242,14 @@ function togglePdfFromHeader() {
   if (isDesktopWide) {
     if (APP.activeTab === "pdf") {
       APP.pdfSplitOpen = true;
-      switchTab(APP.lastStudyTab || "overview");
+      switchTab(APP.lastStudyTab || "visao-geral");
     } else {
       APP.pdfSplitOpen = !APP.pdfSplitOpen;
       syncPdfLayout();
     }
   } else {
     if (APP.activeTab === "pdf") {
-      switchTab(APP.lastStudyTab || "overview");
+      switchTab(APP.lastStudyTab || "visao-geral");
     } else {
       switchTab("pdf");
     }
@@ -259,7 +259,7 @@ function togglePdfFromHeader() {
 function togglePdfMode() {
   if (APP.activeTab === "pdf") {
     APP.pdfSplitOpen = true;
-    switchTab(APP.lastStudyTab || "overview");
+    switchTab(APP.lastStudyTab || "visao-geral");
   } else {
     APP.pdfSplitOpen = false;
     switchTab("pdf");

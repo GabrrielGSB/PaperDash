@@ -4,7 +4,7 @@
   "global": "StudyModules",
   "abas": [
     {
-      "id": "overview",
+      "id": "visao-geral",
       "label": "Visão Geral",
       "short": "Visão",
       "ordem": 10,
@@ -29,7 +29,7 @@
       }
     },
     {
-      "id": "sections",
+      "id": "secoes",
       "label": "Trilha de Seções",
       "short": "Seções",
       "ordem": 20,
@@ -49,7 +49,7 @@
       }
     },
     {
-      "id": "glossary",
+      "id": "glossario",
       "label": "Glossário",
       "short": "Glossário",
       "ordem": 30,
@@ -69,7 +69,7 @@
       }
     },
     {
-      "id": "vault",
+      "id": "cofre",
       "label": "Cofre Técnico",
       "short": "Cofre",
       "ordem": 40,
@@ -87,7 +87,7 @@
       }
     },
     {
-      "id": "results",
+      "id": "criticas",
       "label": "Críticas",
       "short": "Críticas",
       "ordem": 50,
@@ -106,7 +106,7 @@
       }
     },
     {
-      "id": "study",
+      "id": "estudo-ativo",
       "label": "Estudo Ativo",
       "short": "Estudo",
       "ordem": 60,
@@ -126,6 +126,6 @@
     }
   ],
   "usa": {
-    "board": "miniatura da Lousa na Visão Geral"
+    "lousa": "miniatura da Lousa na Visão Geral"
   }
 }

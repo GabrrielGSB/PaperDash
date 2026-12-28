@@ -605,7 +605,7 @@ Object.assign(BoardEditor, {
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onEnd);
       if (node.cppOutputWidth && node.cppOutputHeight) {
-        this.saveCppOutputSize("paperdash-cpp-drawer-size", node.cppOutputWidth, node.cppOutputHeight);
+        this.saveCppOutputSize("paperdash-lousa-cpp-drawer-size", node.cppOutputWidth, node.cppOutputHeight);
         this.scheduleSave();
       }
     };
@@ -691,7 +691,7 @@ Object.assign(BoardEditor, {
       const node = this.board.nodes.find(n => n.id === nodeId && n.type === "cpp-output");
       if (!node) return;
       const evalRes = this.evaluateCppOutputNode(nodeId);
-      const floatDef = this.getSavedCppOutputSize("paperdash-cpp-floating-size", 320, 240);
+      const floatDef = this.getSavedCppOutputSize("paperdash-lousa-cpp-floating-size", 320, 240);
       let win = document.getElementById(`board-cpp-floating-${nodeId}`);
       let prevScrollTop = 0;
       if (!win) {
@@ -785,7 +785,7 @@ Object.assign(BoardEditor, {
       window.removeEventListener("pointercancel", onEnd);
       const st = this._cppFloatingOutputs?.[nodeId];
       if (st?.w && st?.h) {
-        this.saveCppOutputSize("paperdash-cpp-floating-size", st.w, st.h);
+        this.saveCppOutputSize("paperdash-lousa-cpp-floating-size", st.w, st.h);
       }
     };
     window.addEventListener("pointermove", onMove);

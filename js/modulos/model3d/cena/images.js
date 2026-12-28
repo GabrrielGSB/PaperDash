@@ -1,6 +1,6 @@
 // Imagens de referência: arquivos no gerenciador (com pastas) e onde cada modelo as coloca.
 (() => {
-  const KEY = "paperdash-m3d-images";
+  const KEY = "paperdash-model3d-images";
   const read = () => { try { return JSON.parse(localStorage.getItem(projectKey(KEY))) || []; } catch (_) { return []; } };
 
   Object.assign(window.Model3DStudio, {

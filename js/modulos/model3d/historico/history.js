@@ -5,7 +5,7 @@
 (() => {
   const LISTS = ["features", "joints"];
   const LOOK = ["visible", "folder", "hideCotas"]; // mostrar e organizar não são passos da peça
-  const BRANCHING = "paperdash-m3d-branching"; // "off" volta a inserir na linha única
+  const BRANCHING = "paperdash-model3d-branching"; // "off" volta a inserir na linha única
   const LIMIT = 400; // passos guardados; os mais antigos viram o ponto de partida
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

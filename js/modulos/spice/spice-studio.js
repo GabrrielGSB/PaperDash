@@ -7,8 +7,8 @@
 (function () {
   "use strict";
 
-  const PREFS_KEY = "paperdash_spice_prefs_v1";
-  const ACTIVE_CIRCUIT_KEY = "paperdash_spice_active_v1";
+  const PREFS_KEY = "paperdash-spice-prefs";
+  const ACTIVE_CIRCUIT_KEY = "paperdash-spice-ativo";
   let _unloadBound = false;
   const DEFAULT_NETLIST = `* Filtro RC — Resposta ao Degrau (.tran)
 V1 in 0 PULSE(0 5 0 1n 1n 5m 10m)
@@ -1519,7 +1519,7 @@ C1 out 0 1u
     document.getElementById("spice-import-json-btn").onclick = () => { closeExportMenu(); openImportJsonModal(); };
     bindImportJsonModal();
     document.getElementById("spice-send-board-btn").onclick = () => {
-      if (window.isNavTabHidden?.("board")) return showToast("A Lousa está oculta. Ative-a em Configurações para enviar.", "info");
+      if (window.isNavTabHidden?.("lousa")) return showToast("A Lousa está oculta. Ative-a em Configurações para enviar.", "info");
       closeExportMenu();
       sendActiveCircuitToBoard();
     };
@@ -1851,7 +1851,7 @@ C1 out 0 1u
   }
 
   function getBoardNavArrow() {
-    const boardBtn = document.querySelector('#desktop-nav [data-nav-tab-id="board"]');
+    const boardBtn = document.querySelector('#desktop-nav [data-nav-tab-id="lousa"]');
     const spiceBtn = document.querySelector('#desktop-nav [data-nav-tab-id="spice"]');
     if (boardBtn && spiceBtn) {
       const bRect = boardBtn.getBoundingClientRect();
@@ -1862,7 +1862,7 @@ C1 out 0 1u
     }
     if (typeof window.getOrderedModules === "function") {
       const ordered = window.getOrderedModules();
-      const bIdx = ordered.findIndex(m => m.id === "board");
+      const bIdx = ordered.findIndex(m => m.id === "lousa");
       const sIdx = ordered.findIndex(m => m.id === "spice");
       if (bIdx >= 0 && sIdx >= 0 && bIdx !== sIdx) {
         return bIdx < sIdx ? "↑" : "↓";
@@ -1875,7 +1875,7 @@ C1 out 0 1u
     const btn = document.getElementById("spice-send-board-btn");
     if (!btn) return;
     // Lousa oculta nas configurações: a opção fica apagada, com um traço no lugar da seta
-    const off = window.isNavTabHidden?.("board");
+    const off = window.isNavTabHidden?.("lousa");
     btn.textContent = `${off ? "—" : getBoardNavArrow()} Lousa`;
     btn.setAttribute("aria-disabled", String(!!off));
     btn.title = off ? "A Lousa está oculta. Ative-a em Configurações para enviar." : "Enviar cópia do esquemático para a Lousa";
@@ -1903,7 +1903,7 @@ C1 out 0 1u
     });
     if (res) {
       if (typeof showToast === "function") showToast("Esquemático copiado e agrupado na Lousa!", "info");
-      if (typeof switchTab === "function") switchTab("board");
+      if (typeof switchTab === "function") switchTab("lousa");
     }
   }
 

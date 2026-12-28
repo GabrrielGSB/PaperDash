@@ -17,7 +17,7 @@
   const PREFS = "paperdash-tour-prefs", BACK = "paperdash-tour-back", AT = "paperdash-tour-at";
   const imported = () => storage.getItem(IMPORTED) === "1";
   // Só aparência e disposição: nada de conteúdo nem de credenciais
-  const PREF_KEYS = /^paperdash[-_](theme|hidden-nav-tabs|nav-tab-order|sidebar-collapsed|header-|show-|radial-menu-config|board-|module-state)/;
+  const PREF_KEYS = /^paperdash[-_](theme|hidden-nav-tabs|nav-tab-order|sidebar-collapsed|header-|show-|lousa-(?!formas|subfluxos)|module-state|radial-menu-config|board-)/; // as duas últimas: tutoriais antigos
 
   const AUTHOR = "paperdash-tour-file"; // tutorial da pasta que está sendo criado ou editado
   let steps = load();
@@ -118,7 +118,7 @@
     const prefs = Object.fromEntries(Object.entries(data.prefs || {}).filter(([k, v]) => PREF_KEYS.test(k) && typeof v === "string"));
     storage.setItem(PREFS, JSON.stringify(prefs));
     storage.setItem(IMPORTED, "1");
-    steps = data.steps;
+    steps = PaperDashNames.steps(data.steps);
     storage.setItem(STORE, JSON.stringify(steps));
     enterCopy(0, 0);
   }
@@ -1333,7 +1333,7 @@
           storage.setItem(IMPORTED, "1");
           toast("Tutorial importado: o play roda numa cópia, sem mexer no seu trabalho.", "success");
         } else forget();
-        steps = list;
+        steps = PaperDashNames.steps(list);
         save();
         ui.refresh();
       } catch (_) { toast("Este arquivo não é um roteiro de tutorial.", "error"); }

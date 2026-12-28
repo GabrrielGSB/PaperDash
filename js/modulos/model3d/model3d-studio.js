@@ -38,7 +38,7 @@ window.Model3DStudio = {
   root: null,
   dockClickUntil: 0,
   saveTimers: {},
-  windows: JSON.parse(localStorage.getItem("paperdash-m3d-windows") || "{}"),
+  windows: JSON.parse(localStorage.getItem("paperdash-model3d-windows") || "{}"),
 
   /* ---------------- kernel ---------------- */
   // Barra de progresso dos arquivos importados. O motor avisa a etapa; dentro dela o avanço é
@@ -209,7 +209,7 @@ window.Model3DStudio = {
 
   async load() {
     this.models = await projectRecords(await DB.getAllModels3d(), (m) => DB.saveModel3d(m));
-    const last = localStorage.getItem(projectKey("paperdash-m3d-last"));
+    const last = localStorage.getItem(projectKey("paperdash-model3d-last"));
     this.model = this.models.find((m) => m.model_id === last) || this.models[0];
     if (!this.model) {
       this.model = this.newModel("Modelo 1");
@@ -220,7 +220,7 @@ window.Model3DStudio = {
 
   save() {
     this.persist(this.model);
-    localStorage.setItem(projectKey("paperdash-m3d-last"), this.model.model_id);
+    localStorage.setItem(projectKey("paperdash-model3d-last"), this.model.model_id);
   },
 
   persist(model) {
@@ -765,7 +765,7 @@ window.Model3DStudio = {
         this.animateRibbon(root.querySelector(".m3d-ribbon"), this.ribbonOpen);
       }
       else if (d.act === "to-board") {
-        if (isNavTabHidden("board")) return showToast("A Lousa está oculta. Ative-a em Configurações para enviar.", "info");
+        if (isNavTabHidden("lousa")) return showToast("A Lousa está oculta. Ative-a em Configurações para enviar.", "info");
         this.toggleExportMenu(false);
         this.sendToBoard();
       }
@@ -1027,7 +1027,7 @@ window.Model3DStudio = {
     };
   },
 
-  cotasOn() { return localStorage.getItem("paperdash-m3d-cotas") !== "off"; },
+  cotasOn() { return localStorage.getItem("paperdash-model3d-cotas") !== "off"; },
 
   // Como na Lousa: o menu se recolhe, o editor cresce a partir da opção e depois volta para ela
   openRadialEditorFromSettings(button) {
@@ -1063,7 +1063,7 @@ window.Model3DStudio = {
     '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><circle cx="128" cy="128" r="84"/><path d="M108 90v76l60-38z" fill="#fbbf24" stroke="#fbbf24"/></g></svg>']],
 
   hiddenTableButtons() {
-    try { return JSON.parse(localStorage.getItem("paperdash-m3d-table-hidden")) || []; } catch (_) { return []; }
+    try { return JSON.parse(localStorage.getItem("paperdash-model3d-table-hidden")) || []; } catch (_) { return []; }
   },
 
   tableButtonOn(id) { return !this.hiddenTableButtons().includes(id); },
@@ -1072,7 +1072,7 @@ window.Model3DStudio = {
     const id = button.dataset.button;
     const on = this.tableButtonOn(id);
     const hidden = this.hiddenTableButtons().filter((i) => i !== id);
-    localStorage.setItem("paperdash-m3d-table-hidden", JSON.stringify(on ? [...hidden, id] : hidden));
+    localStorage.setItem("paperdash-model3d-table-hidden", JSON.stringify(on ? [...hidden, id] : hidden));
     button.setAttribute("aria-checked", String(!on));
     this.refresh();
     if (this.sketch) this.drawSketch();
@@ -1105,8 +1105,8 @@ window.Model3DStudio = {
     const label = menu.querySelector('[data-act="to-board"] b');
     if (label) {
       // Lousa oculta nas configurações: a opção fica apagada, com um traço no lugar da seta
-      const off = isNavTabHidden("board"), option = label.parentElement;
-      label.textContent = `${off ? "—" : ids.indexOf("board") < ids.indexOf("model3d") ? "↑" : "↓"} Lousa`;
+      const off = isNavTabHidden("lousa"), option = label.parentElement;
+      label.textContent = `${off ? "—" : ids.indexOf("lousa") < ids.indexOf("model3d") ? "↑" : "↓"} Lousa`;
       option.setAttribute("aria-disabled", String(off));
       option.title = off ? "A Lousa está oculta. Ative-a em Configurações para enviar." : "Enviar este modelo para a Lousa";
     }
@@ -1122,7 +1122,7 @@ window.Model3DStudio = {
   },
 
   saveWindows() {
-    localStorage.setItem("paperdash-m3d-windows", JSON.stringify(this.windows));
+    localStorage.setItem("paperdash-model3d-windows", JSON.stringify(this.windows));
   },
 
   fillPanel(key, title, body) {

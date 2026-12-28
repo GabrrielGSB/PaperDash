@@ -1,6 +1,6 @@
 // PaperDash BoardEditor - board-radial-menu.js
 Object.assign(BoardEditor, {
-  RADIAL_MENU_STORAGE_KEY: "paperdash-radial-menu-config",
+  RADIAL_MENU_STORAGE_KEY: "paperdash-lousa-menu-circular",
   RADIAL_EDITABLE_PAGES: [
     { id: "main", label: "Menu Principal" },
     { id: "shapes", label: "Formas" },
@@ -40,7 +40,7 @@ Object.assign(BoardEditor, {
   // Uma vez só: num menu já arrumado no editor, a cor do traço também passa para dentro do desenho livre.
   // Depois disso, vale o lugar em que a pessoa a puser
   moveStrokeColorToPens(cfg) {
-    const KEY = "paperdash-board-stroke-color-in-pens";
+    const KEY = "paperdash-lousa-stroke-color-in-pens";
     try {
       if (localStorage.getItem(KEY)) return;
       localStorage.setItem(KEY, "1");
@@ -80,7 +80,7 @@ Object.assign(BoardEditor, {
 
   // Uma vez só: num menu já arrumado no editor, as regiões entram depois do último ícone
   addFramesPage(cfg) {
-    const KEY = "paperdash-board-frames-in-menu", main = cfg.sections.main;
+    const KEY = "paperdash-lousa-frames-in-menu", main = cfg.sections.main;
     try {
       if (localStorage.getItem(KEY)) return;
       localStorage.setItem(KEY, "1");
@@ -121,7 +121,7 @@ Object.assign(BoardEditor, {
   openRadialMenuAt(clientX, clientY, page = "main") {
     clearTimeout(this.radialCloseTimer);
     const menu = document.getElementById("board-context-menu");
-    if (!menu || APP.activeTab !== "board") return;
+    if (!menu || APP.activeTab !== "lousa") return;
     this.contextMenuPage = page;
     this.contextMenuHoverId = null;
     this.radialOpened = true;
@@ -1039,15 +1039,15 @@ Object.assign(BoardEditor, {
   },
 
   canRadialPinchWidth() {
-    return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "main" && this.activeTool === "draw";
+    return APP.activeTab === "lousa" && !!this.radialOpened && this.contextMenuPage === "main" && this.activeTool === "draw";
   },
 
   canRadialPinchNodeSize() {
-    return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "node-text-edit" && !!this.contextNodeId;
+    return APP.activeTab === "lousa" && !!this.radialOpened && this.contextMenuPage === "node-text-edit" && !!this.contextNodeId;
   },
 
   canRadialPinchArrow() {
-    return APP.activeTab === "board" && !!this.radialOpened && this.contextMenuPage === "arrow-edit" && !!this.contextArrowId;
+    return APP.activeTab === "lousa" && !!this.radialOpened && this.contextMenuPage === "arrow-edit" && !!this.contextArrowId;
   },
 
   canRadialPinch() {
@@ -1405,12 +1405,12 @@ Object.assign(BoardEditor, {
 // Com o mouse sobre um espaço do menu aberto, Shift, Ctrl e Alt trocam a opção dele
 window.addEventListener("keydown", (e) => {
   const key = { Shift: "shift", Control: "ctrl", Alt: "alt" }[e.key];
-  if (!key || APP.activeTab !== "board" || !BoardEditor.radialOpened) return;
+  if (!key || APP.activeTab !== "lousa" || !BoardEditor.radialOpened) return;
   if (!e.repeat && !BoardEditor.toggleRadialLayer(key)) return;
   e.preventDefault(); // o Alt sozinho levaria o foco para o menu do navegador
 }, true);
 window.addEventListener("keyup", (e) => {
-  if (e.key === "Alt" && APP.activeTab === "board" && BoardEditor.radialOpened) e.preventDefault();
+  if (e.key === "Alt" && APP.activeTab === "lousa" && BoardEditor.radialOpened) e.preventDefault();
 }, true);
 
 // Sem teclado: segurar o dedo no espaço passa para a opção seguinte
@@ -1430,7 +1430,7 @@ for (const type of ["pointerup", "pointercancel"]) document.addEventListener(typ
 
 // Atalhos do menu circular na Lousa: o mesmo que escolher o ícone, com o elemento caindo onde o mouse está
 (window.RadialShortcutRunners ||= {}).board = {
-  active: () => APP.activeTab === "board" && !!BoardEditor.board && !!document.getElementById("board-viewport")?.offsetParent,
+  active: () => APP.activeTab === "lousa" && !!BoardEditor.board && !!document.getElementById("board-viewport")?.offsetParent,
   describe(id) {
     const label = BoardEditor.getRadialItemCatalogMap().get(id)?.label;
     return label && (id.startsWith("page:") ? `Abrir o submenu "${label}"` : label);

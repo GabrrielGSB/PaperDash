@@ -2,7 +2,7 @@
 // puxe o quadradinho do canto: muda o tamanho. Posição e tamanho ficam guardados.
 import * as THREE from "../../../../vendor/three/three.module.js";
 
-const KEY = "paperdash-m3d-table-buttons";
+const KEY = "paperdash-model3d-table-buttons";
 
 // Janelinha de tutorial de um botão, aberta perto do ponteiro dentro de `room`. Fecha no ×, no Esc ou fora
 let tutorial = null;

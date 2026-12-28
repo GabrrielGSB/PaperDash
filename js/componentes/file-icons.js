@@ -9,7 +9,7 @@
   // Todos em 64 × 56; o do modelo 3D é mais alto
   const ART = {
     // Quadro negro com moldura
-    board: `<rect x="3" y="6" width="58" height="42" rx="4" fill="#8a5c32"/><rect x="7" y="10" width="50" height="34" rx="2" fill="#2a5a45"/>
+    lousa: `<rect x="3" y="6" width="58" height="42" rx="4" fill="#8a5c32"/><rect x="7" y="10" width="50" height="34" rx="2" fill="#2a5a45"/>
       <g fill="none" stroke="#f1f5f9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="13" y="17" width="13" height="10" rx="2"/><path d="M27 22h9M33 19l3 3-3 3"/><circle cx="45" cy="22" r="6"/><path d="M14 36c5-5 8 4 13 0s8 3 12 0"/></g>
       <rect x="40" y="44" width="11" height="4" rx="1.5" fill="#f8fafc"/>`,
     // O símbolo do Markdown: M e a seta para baixo

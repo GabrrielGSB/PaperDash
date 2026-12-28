@@ -8,7 +8,7 @@
 (function (root) {
   "use strict";
 
-  const PREFS_KEY = "paperdash_spice_prefs_v1";
+  const PREFS_KEY = "paperdash-spice-prefs";
   const ALLOWED_EXT = [".lib", ".sub", ".mod", ".cir", ".txt", ".inc", ".lb", ".sp", ".spi"];
   const MAX_FILE_BYTES = 5 * 1024 * 1024;
   const NAME_RE = /^[A-Za-z0-9._-]+$/;

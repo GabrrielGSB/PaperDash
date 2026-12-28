@@ -1346,7 +1346,7 @@
     // dá para arrastar e puxar o canto para mudar o tamanho (o tamanho fica guardado)
     mountCutButton() {
       this.sketch.cutButton = this.mountFloatButton("intersect", {
-        name: "Interseção", sizeKey: "paperdash-m3d-cut-size", press: () => this.intersectSketch(),
+        name: "Interseção", sizeKey: "paperdash-model3d-cut-size", press: () => this.intersectSketch(),
         text: "Traz para o esboço o contorno onde o plano dele atravessa as peças.",
         tips: [
           "<kbd>Clique</kbd> ou <kbd>I</kbd> faz a interseção",
@@ -1358,7 +1358,7 @@
 
     mountImportButton() {
       this.sketch.importButton = this.mountFloatButton("import", {
-        name: "Importar SVG/DXF", sizeKey: "paperdash-m3d-import-size", press: () => this.importSketchFile(),
+        name: "Importar SVG/DXF", sizeKey: "paperdash-model3d-import-size", press: () => this.importSketchFile(),
         text: "Traz o desenho de um arquivo SVG ou DXF para o esboço, centrado na origem.",
         tips: [
           "<kbd>Clique</kbd> escolhe o arquivo",

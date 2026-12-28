@@ -12,9 +12,9 @@
         const models = (await projectRecords(await DB.getAllModels3d(), m => DB.saveModel3d(m), projectRef(paperId)))
           .filter(m => m.features?.length || m.versions?.length || Object.keys(m.images || {}).length
             || m.folder_id || !/^Modelo( \d+)?$/.test(m.name || "")); // guardado numa pasta ou renomeado também conta
-        const folders = readStoredList(keyOf("paperdash-m3d-folders", paperId));
+        const folders = readStoredList(keyOf("paperdash-model3d-folders", paperId));
         const images = [];
-        for (const image of readStoredList(keyOf("paperdash-m3d-images", paperId))) {
+        for (const image of readStoredList(keyOf("paperdash-model3d-images", paperId))) {
           const asset = DB.available ? await DB.getBoardAsset(image.id) : null;
           if (asset?.data_url) images.push({ ...image, data_url: asset.data_url });
         }
@@ -46,14 +46,14 @@
         const added = incoming.filter(i => i?.id && !ids.has(i.id));
         if (added.length) localStorage.setItem(key, JSON.stringify(list.concat(added)));
       };
-      mergeList("paperdash-m3d-folders", data.folders || []);
+      mergeList("paperdash-model3d-folders", data.folders || []);
       for (const image of data.images || []) {
         if (!image?.id || !image.data_url || !DB.available) continue;
         if (!(await DB.getBoardAsset(image.id))) {
           await DB.saveBoardAsset({ asset_id: image.id, data_url: image.data_url, mime: "image/png", created_at: new Date().toISOString() });
         }
       }
-      mergeList("paperdash-m3d-images", (data.images || []).map(({ data_url, ...meta }) => meta));
+      mergeList("paperdash-model3d-images", (data.images || []).map(({ data_url, ...meta }) => meta));
       return count ? `${count} modelo(s) 3D restaurado(s)` : null;
     },
 

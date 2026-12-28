@@ -13,7 +13,7 @@
 (function (root) {
   "use strict";
 
-  const STORAGE_KEY = "paperdash_spice_models_tree_v1";
+  const STORAGE_KEY = "paperdash-spice-modelos";
   const IDB_TREE_ID = "__spice_models_tree_v1__";
   const GRID = 20;
   const CATEGORIES = [

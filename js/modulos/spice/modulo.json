@@ -87,9 +87,9 @@
     }
   ],
   "cor": "#fbbf24",
-  "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["circuits", "spice_models"] }], "localStorage": ["paperdash_spice_*", "paperdash-spice-*"] },
+  "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["circuits", "spice_models"] }], "localStorage": ["paperdash-spice-*"] },
   "apaga": "os circuitos e os modelos .model/.subckt",
   "usa": {
-    "board": "desenho dos componentes com as ferramentas da Lousa e envio do circuito para ela"
+    "lousa": "desenho dos componentes com as ferramentas da Lousa e envio do circuito para ela"
   }
 }

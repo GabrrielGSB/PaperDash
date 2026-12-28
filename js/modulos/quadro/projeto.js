@@ -1,5 +1,5 @@
 /* O Quadro no projeto e no backup (ver ProjectContent, em js/base/backup.js). Carregado na abertura, mesmo com o Quadro fechado. */
-ProjectContent.register("kanban", {
+ProjectContent.register("quadro", {
   keys: ["kanban"],
 
   async collect({ kanbanId }, payload) {

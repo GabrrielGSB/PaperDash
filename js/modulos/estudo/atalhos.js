@@ -5,7 +5,7 @@ function jumpToSection(secId) {
   closeModal("deep-dive-edit-modal");
   closeModal("vault-proof-modal");
   APP.openSections[secId] = true;
-  switchTab("sections");
+  switchTab("secoes");
   setTimeout(() => {
     const el = document.getElementById(`section-card-${secId}`);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -16,21 +16,21 @@ function jumpToVaultBySection(secId) {
   APP.vaultKind = "all";
   APP.vaultSection = secId;
   APP.highlightVaultId = null;
-  switchTab("vault");
+  switchTab("cofre");
 }
 
 function jumpToVaultItem(vaultId) {
   APP.vaultKind = "all";
   APP.vaultSection = "all";
   APP.highlightVaultId = vaultId;
-  switchTab("vault");
+  switchTab("cofre");
 }
 
 function jumpToQaBySection(secId) {
   APP.activeStudySubtab = "qa";
   APP.qaSection = secId;
   APP.qaSearch = "";
-  switchTab("study");
+  switchTab("estudo-ativo");
 }
 
 function showGlossaryPopover(event, glossaryId) {

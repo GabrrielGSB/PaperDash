@@ -1,10 +1,11 @@
 {
-  "id": "kanban",
+  "id": "quadro",
+  "idAntigo": "kanban",
   "tipo": "baixavel",
   "global": "KanbanBoard",
   "abas": [
     {
-      "id": "kanban",
+      "id": "quadro",
       "label": "Quadro",
       "short": "Quadro",
       "ordem": 80,
@@ -27,6 +28,6 @@
   "abertura": ["projeto.js"],
   "leve": true,
   "cor": "#34d399",
-  "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["kanbans"] }], "localStorage": ["paperdash-kanban-*"] },
+  "dados": { "idb": [{ "db": "PaperDashDB", "stores": ["kanbans"] }], "localStorage": ["paperdash-quadro-*"] },
   "apaga": "todos os quadros e cartões"
 }

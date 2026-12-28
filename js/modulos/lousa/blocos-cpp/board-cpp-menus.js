@@ -567,7 +567,7 @@ Object.assign(BoardEditor, {
     if (!node) return;
     this.closeCppPlotFullscreenModal();
 
-    const saved = this._cppPlotFsSize || this.getSavedCppOutputSize?.("paperdash-cpp-plot-floating-size", 680, 440) || { w: 680, h: 440 };
+    const saved = this._cppPlotFsSize || this.getSavedCppOutputSize?.("paperdash-lousa-cpp-plot-floating-size", 680, 440) || { w: 680, h: 440 };
     const w = Math.min(Math.round(window.innerWidth * 0.9), saved.w);
     const h = Math.min(Math.round(window.innerHeight * 0.85), saved.h);
     const sc = typeof this.worldToScreen === "function" ? this.worldToScreen(node.x + node.w + 16, node.y) : { x: 80, y: 80 };
@@ -643,7 +643,7 @@ Object.assign(BoardEditor, {
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onEnd);
       if (this._cppPlotFsSize?.w && this._cppPlotFsSize?.h) {
-        this.saveCppOutputSize?.("paperdash-cpp-plot-floating-size", this._cppPlotFsSize.w, this._cppPlotFsSize.h);
+        this.saveCppOutputSize?.("paperdash-lousa-cpp-plot-floating-size", this._cppPlotFsSize.w, this._cppPlotFsSize.h);
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -722,7 +722,7 @@ Object.assign(BoardEditor, {
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onEnd);
       if (this._cppPlotFsSize?.w && this._cppPlotFsSize?.h) {
-        this.saveCppOutputSize?.("paperdash-cpp-plot-floating-size", this._cppPlotFsSize.w, this._cppPlotFsSize.h);
+        this.saveCppOutputSize?.("paperdash-lousa-cpp-plot-floating-size", this._cppPlotFsSize.w, this._cppPlotFsSize.h);
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -2244,7 +2244,7 @@ Object.assign(BoardEditor, {
     `;
   },
 
-  SAVED_SUBFLOWS_STORAGE_KEY: "paperdash_saved_subflows_v1",
+  SAVED_SUBFLOWS_STORAGE_KEY: "paperdash-lousa-subfluxos",
 
   getSavedSubflows() {
     try {

@@ -29,6 +29,6 @@
   "arquivos": { "um": "documento", "muitos": "documentos", "extensoes": [".md", ".markdown"] },
   "leve": true,
   "cor": "#94a3b8",
-  "dados": { "idb": [], "localStorage": ["paperdash_md_studio_v1"], "porProjeto": ["paperdash_md_studio_v1"] },
+  "dados": { "idb": [], "localStorage": ["paperdash-markdown-*"], "porProjeto": ["paperdash-markdown-documentos"] },
   "apaga": "TODOS os documentos do Markdown"
 }

@@ -1,6 +1,6 @@
 // PaperDash BoardEditor - board-custom-shapes.js
 Object.assign(BoardEditor, {
-  CUSTOM_SHAPES_STORAGE_KEY: "paperdash_custom_shapes_v1",
+  CUSTOM_SHAPES_STORAGE_KEY: "paperdash-lousa-formas",
 
   getCustomShapes() {
     try {

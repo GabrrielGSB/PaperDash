@@ -42,5 +42,5 @@ test("os dois mexem no mesmo bloco no mesmo instante: ficam iguais, com o valor 
 });
 
 test("quem recebe o link entra mesmo com a Lousa oculta", async () => {
-  const guest = person("?room=x", [], false); guest.C.openBoardForGuest(); await wait(1000); assert.deepEqual(plain(guest.opened[0]), ["board", true]);
+  const guest = person("?room=x", [], false); guest.C.openBoardForGuest(); await wait(1000); assert.deepEqual(plain(guest.opened[0]), ["lousa", true]);
 });

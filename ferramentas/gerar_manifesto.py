@@ -8,12 +8,12 @@ Com --tela, mostra o manifesto em vez de gravar; com --modelo também, inclui o 
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VERSION = "1.15.0"  # versão do app; mude a cada release
+VERSION = "1.15.1"  # versão do app; mude a cada release
 TO_SCREEN = "--tela" in sys.argv
 WITH_MODEL = TO_SCREEN and "--modelo" in sys.argv
 
 # Campos aceitos: um nome errado na ficha não pode passar em silêncio
-FIELDS = {"id", "tipo", "global", "rotulo", "abas", "scripts", "inicio", "abertura", "nucleo", "compartilhado", "inclui", "painelProprio", "tela", "vendor",
+FIELDS = {"id", "idAntigo", "tipo", "global", "rotulo", "abas", "scripts", "inicio", "abertura", "nucleo", "compartilhado", "inclui", "painelProprio", "tela", "vendor",
           "cacheBibliotecas", "bibliotecas", "subitens", "arquivos", "leve", "cor", "icone", "dados", "apaga", "usa"}
 TAB_FIELDS = {"id", "label", "short", "ordem", "precisaDocumento", "oculta", "icon", "boasVindas"}
 REQUIRED = {"baixavel": {"global", "abas", "scripts", "cor", "dados", "apaga"}, "extra": {"rotulo", "cor", "icone", "dados"}, "nucleo": set()}
@@ -75,6 +75,8 @@ class Card:
     def common(self):
         d = self.data
         out = {"id": d["id"], "global": d.get("global")}
+        if "idAntigo" in d:
+            out["formerId"] = d["idAntigo"]
         if "abas" in d:
             out["label"] = d["abas"][0]["label"]
         for field, key in (("inicio", "boot"), ("painelProprio", "ownPanel"), ("tela", "screen"), ("cor", "color"), ("icone", "icon")):

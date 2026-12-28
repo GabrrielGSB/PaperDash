@@ -15,16 +15,16 @@
     folderId: null,
     selected: null, // "model:<id>", "image:<id>" ou "folder:<id>"
     renaming: null,
-    folders: readJSON(projectKey("paperdash-m3d-folders"), []),
-    geometry: readJSON("paperdash-m3d-files", {}),
+    folders: readJSON(projectKey("paperdash-model3d-folders"), []),
+    geometry: readJSON("paperdash-model3d-files", {}),
     el: null,
 
-    saveFolders() { localStorage.setItem(projectKey("paperdash-m3d-folders"), JSON.stringify(this.folders)); },
+    saveFolders() { localStorage.setItem(projectKey("paperdash-model3d-folders"), JSON.stringify(this.folders)); },
     reload() {
-      this.folders = readJSON(projectKey("paperdash-m3d-folders"), []);
+      this.folders = readJSON(projectKey("paperdash-model3d-folders"), []);
       this.folderId = this.selected = this.renaming = null;
     },
-    saveGeometry() { localStorage.setItem("paperdash-m3d-files", JSON.stringify(this.geometry)); },
+    saveGeometry() { localStorage.setItem("paperdash-model3d-files", JSON.stringify(this.geometry)); },
 
     // Cria a janela dentro da tela atual do estúdio (chamada a cada renderWorkspace)
     mount(root) {

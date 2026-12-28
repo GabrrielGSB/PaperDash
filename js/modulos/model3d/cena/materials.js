@@ -13,7 +13,7 @@ const MATERIALS = {
 };
 
 // Cores que o usuário juntou na janela de cores das peças
-const COLORS_KEY = "paperdash-m3d-colors";
+const COLORS_KEY = "paperdash-model3d-colors";
 const savedColors = () => {
   try { return JSON.parse(localStorage.getItem(COLORS_KEY)).filter((c) => /^#[0-9a-f]{6}$/i.test(c)); } catch (_) { return []; }
 };

@@ -153,7 +153,7 @@ function renderSectionSelectionPopover() {
   const pending = APP.pendingSecSelection;
   const modal = document.getElementById("sec-highlight-modal");
   const modalOpen = modal && !modal.classList.contains("hidden");
-  if (APP.activeTab !== "sections" || !pending || modalOpen) {
+  if (APP.activeTab !== "secoes" || !pending || modalOpen) {
     pop.classList.add("hidden");
     pop.classList.remove("flex");
     pop.innerHTML = "";
@@ -196,7 +196,7 @@ function renderSectionSelectionPopover() {
 }
 
 function captureSectionSelectionForHighlight() {
-  if (APP.activeTab !== "sections" || !APP.currentPaper || !APP.currentUserState) return;
+  if (APP.activeTab !== "secoes" || !APP.currentPaper || !APP.currentUserState) return;
   const modal = document.getElementById("sec-highlight-modal");
   if (modal && !modal.classList.contains("hidden")) return;
 
@@ -382,13 +382,13 @@ function bindSectionHighlightEvents() {
   const main = document.getElementById("main-content");
   if (main) {
     main.addEventListener("mousedown", () => {
-      if (APP.activeTab === "sections") isPointerDown = true;
+      if (APP.activeTab === "secoes") isPointerDown = true;
     });
     main.addEventListener("touchstart", () => {
-      if (APP.activeTab === "sections") isPointerDown = true;
+      if (APP.activeTab === "secoes") isPointerDown = true;
     }, { passive: true });
     main.addEventListener("click", (e) => {
-      if (APP.activeTab !== "sections") return;
+      if (APP.activeTab !== "secoes") return;
       const mark = e.target.closest("mark.sec-hl-mark[data-sec-hl-id]");
       if (!mark) return;
       const sel = window.getSelection();
@@ -398,7 +398,7 @@ function bindSectionHighlightEvents() {
     });
   }
   const onRelease = (delay) => {
-    if (APP.activeTab !== "sections") return;
+    if (APP.activeTab !== "secoes") return;
     isPointerDown = false;
     setTimeout(captureSectionSelectionForHighlight, delay);
   };
@@ -406,7 +406,7 @@ function bindSectionHighlightEvents() {
   document.addEventListener("touchend", () => onRelease(60), { passive: true });
   document.addEventListener("touchcancel", () => { isPointerDown = false; });
   document.addEventListener("selectionchange", () => {
-    if (APP.activeTab !== "sections") return;
+    if (APP.activeTab !== "secoes") return;
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.toString().trim()) {
       if (APP.pendingSecSelection) clearSectionPendingSelection();
@@ -1376,7 +1376,7 @@ function bindDeepDiveImageShortcuts() {
         openDeepDiveImageModal();
         return;
       }
-      if (APP.activeTab === "sections" && APP.currentPaper) {
+      if (APP.activeTab === "secoes" && APP.currentPaper) {
         const anyModalOpen = Array.from(document.querySelectorAll('[id$="-modal"]')).some(el => !el.classList.contains("hidden"));
         if (anyModalOpen) return;
         e.preventDefault();

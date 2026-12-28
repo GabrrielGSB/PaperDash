@@ -23,7 +23,7 @@
     info: '<circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 11v5M12 8h.01"/>',
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>'
   };
-  const iconOf = (id) => `<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">${OWN_ICONS[id] || cardOf(id)?.icon || MODULES.find((m) => m.id === (id === "core" ? "overview" : id))?.icon || ""}</svg>`;
+  const iconOf = (id) => `<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">${OWN_ICONS[id] || cardOf(id)?.icon || MODULES.find((m) => m.id === (id === "core" ? "visao-geral" : id))?.icon || ""}</svg>`;
   const tile = (id) => `<span class="storage-icon" style="--c:${colorOf(id)}">${iconOf(id)}</span>`;
   const esc = (v) => escapeHtml(String(v));
   const managed = async () => "caches" in window && (await caches.has("paperdash-modules-managed"));
@@ -116,9 +116,10 @@
   const keyBytes = (key) => (key.length + (localStorage.getItem(key) || "").length) * 2;
 
   // Uma "tabela" do localStorage é uma chave; os documentos do Markdown aparecem um a um
+  const isMarkdown = (key) => /^paperdash-markdown-documentos(:|$)/.test(key);
   function localTable(key) {
     const table = { db: "localStorage", store: key, items: null };
-    if (key === "paperdash_md_studio_v1") {
+    if (isMarkdown(key)) {
       try {
         table.items = JSON.parse(localStorage.getItem(key)).docs.map((d) => describe(d, d.id, weigh(d) * 2));
       } catch (e) { /* formato desconhecido: trata como uma chave comum */ }
@@ -155,7 +156,7 @@
     const total = (files) => files.reduce((sum, f) => sum + f.bytes, 0);
 
     for (const module of m.modules) {
-      let files = await cacheFiles((n) => n.startsWith(`paperdash-module-${module.id}-v`) || n === module.libCache);
+      let files = await cacheFiles((n) => isCacheOf(module)(n) || n === module.libCache);
       if (!separated) files = inShell(assetsOf(module));
       const state = ModuleState.removed.has(module.id) ? "missing" : "installed";
       const item = { id: module.id, state, code: total(files), files, download: declared(assetsOf(module)), data: await dataWeight(module.data), at: registry()[module.id]?.installedAt, version: registry()[module.id]?.installedVersion, subitems: [] };
@@ -205,7 +206,7 @@
     const groups = [{ cache: name, assets: module.assets }];
     if (module.libCache) groups.push({ cache: module.libCache, assets: module.libAssets });
     await downloadAssets(groups, onProgress, signal);
-    for (const key of await caches.keys()) if (key.startsWith(`paperdash-module-${id}-v`) && key !== name) await caches.delete(key);
+    for (const key of await caches.keys()) if (isCacheOf(module)(key) && key !== name) await caches.delete(key);
     setRegistry(id, { installedVersion: version, installedAt: Date.now() });
     await ModuleState.refresh();
     if (module.boot) await loadBootModules();
@@ -215,7 +216,7 @@
 
   async function removeModule(id) {
     const module = moduleOf(id);
-    for (const key of await caches.keys()) if (key.startsWith(`paperdash-module-${id}-v`) || key === module.libCache) await caches.delete(key);
+    for (const key of await caches.keys()) if (isCacheOf(module)(key) || key === module.libCache) await caches.delete(key);
     // Cópias que tenham ficado no cache do núcleo
     for (const key of (await caches.keys()).filter((k) => k.startsWith("paperdash-pwa-"))) {
       const cache = await caches.open(key);
@@ -452,7 +453,7 @@
 
   async function memory() {
     const box = document.getElementById("storage-heap");
-    if (!box || APP.activeTab !== "storage") { clearInterval(timer); timer = null; return; }
+    if (!box || APP.activeTab !== "armazenamento") { clearInterval(timer); timer = null; return; }
     if (document.visibilityState !== "visible") return;
     const heap = performance.memory;
     box.innerHTML = `<h4>Memória JavaScript (heap)</h4>${heap
@@ -647,7 +648,7 @@
     if (action === "clear-table") {
       const { module, table } = findTable(id);
       const reload = inMemory(module) ? " A página recarrega para apagar." : "";
-      const documents = table.store === "paperdash_md_studio_v1" ? " São os seus documentos do Markdown." : "";
+      const documents = isMarkdown(table.store) ? " São os seus documentos do Markdown." : "";
       if (!(await ask({ title: `Limpar ${table.store}?`, ok: "Limpar tabela", danger: true, word: table.store,
         text: `Isso apaga ${records(table.items.length)} (${size(table.bytes)}) de ${nameOf(module)} e não tem volta.${documents}${reload}` }))) return;
       return eraseFromList({ db: table.db, store: table.store, key: null }, module);
@@ -733,7 +734,7 @@
     });
     main.querySelector("[data-back]").addEventListener("click", () => {
       if (running?.id === id) return running.abort.abort();
-      switchTab("storage", true);
+      switchTab("armazenamento", true);
     });
     main.querySelector("[data-get]").addEventListener("click", () => download(id));
     paintMissing();

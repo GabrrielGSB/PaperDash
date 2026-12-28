@@ -595,7 +595,7 @@ Object.assign(BoardEditor, {
       const lang = n.cppLang === "c" ? "c" : "cpp";
       const out = n.cppOutput || null;
       const outOpen = !!(out && n.cppOutputOpen);
-      const drawerDef = outOpen ? this.getSavedCppOutputSize("paperdash-cpp-drawer-size", 300, Math.max(180, n.h)) : null;
+      const drawerDef = outOpen ? this.getSavedCppOutputSize("paperdash-lousa-cpp-drawer-size", 300, Math.max(180, n.h)) : null;
       const outW = outOpen ? (n.cppOutputWidth || drawerDef.w) : 300;
       const outH = outOpen ? (n.cppOutputHeight || drawerDef.h) : Math.max(180, n.h);
       const incOpen = !!n.cppIncludesOpen;

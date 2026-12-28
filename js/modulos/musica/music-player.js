@@ -2,7 +2,7 @@
    12. PLAYER DE MÚSICA (ARQUIVOS LOCAIS + YOUTUBE VÍDEO/PLAYLIST)
 ========================================================================= */
 const MusicPlayer = {
-  PREFS_KEY: "paperdash-music-prefs",
+  PREFS_KEY: "paperdash-musica-prefs",
   audio: null,
   ytPlayer: null,
   ytReady: false,
@@ -141,7 +141,7 @@ const MusicPlayer = {
 
   animationsEnabled() {
     try {
-      return localStorage.getItem("paperdash-music-animations") !== "0";
+      return localStorage.getItem("paperdash-musica-animations") !== "0";
     } catch (e) {
       return true;
     }
@@ -157,7 +157,7 @@ const MusicPlayer = {
   toggleAnimations() {
     const next = !this.animationsEnabled();
     try {
-      localStorage.setItem("paperdash-music-animations", next ? "1" : "0");
+      localStorage.setItem("paperdash-musica-animations", next ? "1" : "0");
     } catch (e) { }
     document.getElementById("music-anim-switch")?.setAttribute("aria-checked", String(next));
     this.syncHeaderButton();
@@ -331,7 +331,7 @@ const MusicPlayer = {
   },
 
   // Vídeos e títulos das playlists ficam guardados: a pasta delas abre sem precisar tocar de novo
-  YT_LISTS_KEY: "paperdash-music-yt-lists",
+  YT_LISTS_KEY: "paperdash-musica-yt-lists",
 
   loadYtLists() {
     try {
@@ -832,7 +832,7 @@ const MusicPlayer = {
       </div>`;
   },
 
-  ORDER_KEY: "paperdash-music-order",
+  ORDER_KEY: "paperdash-musica-order",
 
   applySavedOrder() {
     let order = [];

@@ -6,7 +6,7 @@
 const BoardIndex = {
   _cache: {},
   base(paperId = APP.currentPaper?.paper_id) { return paperId ? `paper:${paperId}` : "global-board"; },
-  key(base) { return `paperdash-board-files:${base}`; },
+  key(base) { return `paperdash-lousa-files:${base}`; },
 
   read(base = this.base()) {
     if (this._cache[base]) return this._cache[base];
@@ -107,7 +107,7 @@ const BoardIndex = {
 };
 window.BoardIndex = BoardIndex;
 
-ProjectContent.register("board", {
+ProjectContent.register("lousa", {
   keys: ["board", "board_files"],
 
   async collect({ paper, boardId }, payload) {

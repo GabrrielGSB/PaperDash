@@ -37,8 +37,8 @@ const world = () => ({
     pdf_annotations: [{ pdf_key: "a.pdf::10", updatedAt: at, items: [{ id: "h1" }] }]
   },
   local: {
-    "paperdash-legacy-owner": "p1", "paperdash-m3d-folders:p1": JSON.stringify([{ id: "fo1", name: "Peças" }]), "paperdash-m3d-images:p1": JSON.stringify([{ id: "img_3d", name: "Ref" }]), "paperdash-m3d-last:p1": "m1",
-    "paperdash-graficos-last:p1": "g1", "paperdash_md_studio_v1:p1": JSON.stringify({ docs: [{ id: "x" }] }), "paperdash_md_studio_v1:p2": "{}"
+    "paperdash-legacy-owner": "p1", "paperdash-model3d-folders:p1": JSON.stringify([{ id: "fo1", name: "Peças" }]), "paperdash-model3d-images:p1": JSON.stringify([{ id: "img_3d", name: "Ref" }]), "paperdash-model3d-last:p1": "m1",
+    "paperdash-graficos-last:p1": "g1", "paperdash-markdown-documentos:p1": JSON.stringify({ docs: [{ id: "x" }] }), "paperdash-markdown-documentos:p2": "{}"
   }
 });
 const open = async (id) => {
@@ -128,8 +128,8 @@ const starter = (ref) => tex("inicial", ref, { name: "Artigo_SBC_2026", createdA
 const writing = () => ({
   stores: { papers: [paper("p1"), paper("p2")], user_states: [{ paper_id: "p1", cpp_studio: { code: "int main(){}" } }] },
   local: {
-    "paperdash-legacy-owner": "p1", "paperdash_md_studio_v1:p1": JSON.stringify({ docs: [welcome, doc("a", { parentId: "pasta" }), doc("b")], folders: [{ id: "geral", name: "Geral", parentId: null }, { id: "pasta", name: "Pasta", parentId: null }], foldersV2Applied: true, activeDocId: "a", viewMode: "editor" }),
-    "paperdash_md_studio_v1:p2": JSON.stringify({ docs: [welcome], folders: [], foldersV2Applied: true }), "paperdash-cpp-studio-standalone": JSON.stringify({ code: "// solto" })
+    "paperdash-legacy-owner": "p1", "paperdash-markdown-documentos:p1": JSON.stringify({ docs: [welcome, doc("a", { parentId: "pasta" }), doc("b")], folders: [{ id: "geral", name: "Geral", parentId: null }, { id: "pasta", name: "Pasta", parentId: null }], foldersV2Applied: true, activeDocId: "a", viewMode: "editor" }),
+    "paperdash-markdown-documentos:p2": JSON.stringify({ docs: [welcome], folders: [], foldersV2Applied: true }), "paperdash-cpp-studio-standalone": JSON.stringify({ code: "// solto" })
   },
   latex: [tex("t1", "paper:p1"), tex("t2", "paper:p2"), starter("paper:p1"), tex("antigo", undefined)]
 });
@@ -139,7 +139,7 @@ const openWriting = async (id) => {
   if (id) { app.APP.currentPaper = await app.DB.getPaper(id); app.APP.currentUserState = (await app.DB.getUserState(id)) || { paper_id: id }; }
   return app;
 };
-const md = (app, id) => JSON.parse(app.dump().local[`paperdash_md_studio_v1${id ? ":" + id : ""}`]);
+const md = (app, id) => JSON.parse(app.dump().local[`paperdash-markdown-documentos${id ? ":" + id : ""}`]);
 
 test("Markdown, LaTeX e C/C++ vão e voltam, sem os exemplos que ninguém mexeu", async () => {
   const source = await openWriting("p1"), { payload, extras } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
@@ -149,7 +149,7 @@ test("Markdown, LaTeX e C/C++ vão e voltam, sem os exemplos que ninguém mexeu"
   for (const name of ["documentos do Markdown", "projetos LaTeX"]) assert.ok(extras.includes(name), name);
   assert.deepEqual(source.warnings, []);
 
-  const target = openApp({ local: { "paperdash_md_studio_v1:p1": JSON.stringify({ docs: [welcome], folders: [], viewMode: "preview" }) } });
+  const target = openApp({ local: { "paperdash-markdown-documentos:p1": JSON.stringify({ docs: [welcome], folders: [], viewMode: "preview" }) } });
   const items = await target.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
   assert.ok(items.includes("2 documento(s) do Markdown restaurado(s)") && items.includes("2 projeto(s) LaTeX restaurado(s)"), items.join("; "));
   const saved = md(target, "p1");
@@ -165,7 +165,7 @@ test("Markdown, LaTeX e C/C++ vão e voltam, sem os exemplos que ninguém mexeu"
 
 test("restaurar junta com o que já existe e não troca o mais novo pelo antigo", async () => {
   const source = await openWriting("p1"), { payload } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
-  const target = openApp({ local: { "paperdash_md_studio_v1:p1": JSON.stringify({ docs: [doc("a", { content: "mais novo", updatedAt: 9 }), doc("meu")], folders: [], foldersV2Applied: true, activeDocId: "meu" }) }, latex: [tex("t1", "paper:p1", { name: "mais novo", updatedAt: 9 }), tex("meu", "paper:p1")] });
+  const target = openApp({ local: { "paperdash-markdown-documentos:p1": JSON.stringify({ docs: [doc("a", { content: "mais novo", updatedAt: 9 }), doc("meu")], folders: [], foldersV2Applied: true, activeDocId: "meu" }) }, latex: [tex("t1", "paper:p1", { name: "mais novo", updatedAt: 9 }), tex("meu", "paper:p1")] });
   await target.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
   assert.deepEqual(md(target, "p1").docs.map((d) => [d.id, d.content]), [["a", "mais novo"], ["meu", "texto meu"], ["b", "texto b"]]);
   assert.equal(md(target, "p1").activeDocId, "meu");
@@ -186,13 +186,13 @@ test("importar um documento sobre um projeto em branco leva o texto e o código 
   assert.equal((await DB.getUserState("novo")).cpp_studio.code, "int main(){}");
   const after = dump();
   assert.deepEqual(after.latex.filter((p) => p.paper_ref === "paper:novo").map((p) => p.id), ["t1", "inicial"]);
-  assert.equal(JSON.parse(after.local["paperdash_md_studio_v1:novo"]).docs.length, 3);
+  assert.equal(JSON.parse(after.local["paperdash-markdown-documentos:novo"]).docs.length, 3);
   assert.equal(after.latex.find((p) => p.id === "t2").paper_ref, "paper:p2");
 });
 
 test("documentos do Markdown no formato antigo mantêm a pasta", async () => {
   const old = { docs: [{ id: "v", title: "Velho.md", content: "x", folder: "Aulas", updatedAt: 2 }] };
-  const source = openApp({ stores: { papers: [paper("p1")] }, local: { "paperdash_md_studio_v1:p1": JSON.stringify(old) } });
+  const source = openApp({ stores: { papers: [paper("p1")] }, local: { "paperdash-markdown-documentos:p1": JSON.stringify(old) } });
   source.APP.currentPaper = paper("p1");
   const { payload } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
   const folder = payload.markdown.folders.find((f) => f.id === payload.markdown.docs[0].parentId);
@@ -202,7 +202,7 @@ test("documentos do Markdown no formato antigo mantêm a pasta", async () => {
 test("falta de espaço não interrompe a restauração", async () => {
   const source = await openWriting("p1"), { payload } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
   const target = openApp(), store = target.ctx.localStorage, set = store.setItem;
-  Object.defineProperty(target.ctx, "localStorage", { value: new Proxy(store, { get: (t, k) => (k === "setItem" ? (key, v) => { if (key.startsWith("paperdash_md")) throw new Error("QuotaExceededError"); set(key, v); } : t[k]) }) });
+  Object.defineProperty(target.ctx, "localStorage", { value: new Proxy(store, { get: (t, k) => (k === "setItem" ? (key, v) => { if (key.startsWith("paperdash-markdown")) throw new Error("QuotaExceededError"); set(key, v); } : t[k]) }) });
   const items = await target.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
   assert.ok(items.some((i) => /NÃO restaurados/.test(i)), items.join("; "));
   assert.equal(target.dump().stores.papers.length, 1);

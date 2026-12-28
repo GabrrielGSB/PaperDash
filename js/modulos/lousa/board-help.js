@@ -174,7 +174,7 @@
 
   const plain = (s) => String(s || "").split(/ [•(·]/)[0].trim();
   const MENUS = "#board-context-menu, #m3d-context-menu";
-  const active = () => APP.activeTab === "board" && BoardEditor.rightHelp;
+  const active = () => APP.activeTab === "lousa" && BoardEditor.rightHelp;
 
   // O botão da Lousa sob o mouse; no menu circular, o setor inteiro vale como o ícone
   function target(e) {
@@ -219,7 +219,7 @@
 
   // Com o tutorial ligado, o nome flutuante do navegador não aparece; desligado, ele volta
   document.addEventListener("pointerover", (e) => {
-    if (APP.activeTab !== "board") return;
+    if (APP.activeTab !== "lousa") return;
     const button = e.target.closest?.(`#board-shell button, #board-shell [title], :is(${MENUS}) button`);
     if (!button || button.closest("#board-nodes, #board-files-win")) return;
     if (BoardEditor.rightHelp && button.title) {

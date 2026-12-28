@@ -79,11 +79,11 @@
   "cor": "#2dd4bf",
   "dados": {
     "idb": [{ "db": "PaperDashDB", "stores": ["models3d"] }, { "db": "paperdash-m3d-cache", "stores": ["meshes"] }],
-    "localStorage": ["paperdash-m3d-*"],
-    "porProjeto": ["paperdash-m3d-folders", "paperdash-m3d-images", "paperdash-m3d-last"]
+    "localStorage": ["paperdash-model3d-*"],
+    "porProjeto": ["paperdash-model3d-folders", "paperdash-model3d-images", "paperdash-model3d-last"]
   },
   "apaga": "todos os modelos 3D",
   "usa": {
-    "board": "enviar o modelo para a Lousa"
+    "lousa": "enviar o modelo para a Lousa"
   }
 }

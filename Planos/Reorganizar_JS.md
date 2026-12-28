@@ -1,8 +1,8 @@
 # Reorganizar a pasta `js/`
 
-> **Situação:** Etapas 0 a 4 feitas em 27/12/2026. Um módulo novo entra só com a pasta dele, o `app.js` não existe mais e nenhum módulo conta com outro sem declarar.
+> **Situação:** Etapas 0 a 4 e 2B feitas em 27/12/2026. Um módulo novo entra só com a pasta dele, o `app.js` não existe mais e nenhum módulo conta com outro sem declarar.
 > **Direção:** mesma divisão do `css/` (base, componentes, módulos), sem etapa de build, em passos pequenos que podem ser desfeitos.
-> **Próximo passo:** Etapa 2B (ids e chaves), começando pela lista de nomes. A Etapa 5 (arquivos grandes) é feita aos poucos.
+> **Próximo passo:** a reorganização está completa. Resta a Etapa 5 (arquivos grandes), feita aos poucos, e as pendências marcadas com `[ ]`.
 
 ---
 
@@ -68,7 +68,7 @@ Esquecer um deles não gera erro: o módulo só fica incompleto.
 | **Sem build** | O app abre direto do servidor local e do GitHub Pages. Um bundler traria Node e mais uma etapa a cada mudança. |
 | **Não converter tudo para `import`/`export`** | Há cerca de 1.080 `onclick="..."` no JS e 180 no `index.html` que dependem de nomes globais. Código novo usa `import`; o antigo fica como está. |
 | **Mover primeiro, renomear depois** | Na mudança de pasta os nomes de arquivo ficam iguais. O Git reconhece o histórico e a busca continua funcionando. |
-| **Ids e chaves de dados podem mudar** | Devem combinar com o nome atual do módulo (`board` vira `lousa`). A troca é feita na Etapa 2B, levando junto os dados que já existem. |
+| **Ids e chaves de dados podem mudar** | Devem combinar com o nome atual do módulo (`board` virou `lousa`). A Etapa 2B converte os dados que já existem. |
 | **`js/module-manifest.js` fica onde está** | É lido pelo `sw.js`, inclusive o já instalado nos navegadores. |
 | **Pastas em minúsculas e sem acento** | O Windows ignora maiúsculas, o GitHub Pages não: `Lousa` e `lousa` funcionariam aqui e quebrariam lá. |
 
@@ -297,16 +297,23 @@ Outros pontos:
 
 ### Etapa 2B: ids e chaves com o nome atual
 
-Depois das fichas, porque aí o id de cada módulo passa a ter um lugar só. Os nomes seguem os das pastas: `board` → `lousa` e `kanban` → `quadro` são os casos claros. Os demais serão fechados numa lista antes de começar.
+- [x] **Ids:** `board` → `lousa`, `kanban` → `quadro`, `overview` → `visao-geral`, `sections` → `secoes`, `glossary` → `glossario`, `vault` → `cofre`, `results` → `criticas`, `study` → `estudo-ativo`, `music` → `musica`, `library` → `biblioteca`, `storage` → `armazenamento`.
+- [x] **Chaves** sempre como `paperdash-<módulo>-<nome>`. A lista completa está em `js/base/conversao.js`.
+- [x] **Conversão na primeira abertura**, antes de qualquer leitura: chaves, ordem e abas ocultas, última aba, módulos baixados, limpeza pendente, tutoriais gravados e links do PDF.
+- [x] **Cópia dos valores antigos** no banco `PaperDashNomesAntigos`. Não ficam duplicados no `localStorage`, que tem limite pequeno e poderia parar de salvar.
+- [x] **Ficam como estavam, de propósito:** tabelas do banco, caches das bibliotecas grandes, marcas dos arquivos exportados, campos do JSON dos artigos e do backup, e os links das salas.
+- [x] **Versão 1.15.0**, no gerador e na barra lateral; cache 886.
+- [x] `tests/base/conversao.test.mjs`, e uma atualização de verdade no navegador, da 1.14.0 publicada para esta, com lousa, cartões, Markdown, formas, abas, módulos baixados, link do PDF e backup antigo.
+- [ ] **Numa versão futura**, quando ninguém mais vier de antes da 1.15: apagar `conversao.js`, `idAntigo` nas fichas, `formerId` no `sw.js` e em `modulos.js`, e o banco `PaperDashNomesAntigos`.
 
-O id e as chaves estão gravados no navegador de quem usa e em arquivos já exportados. Trocar só o nome no código faria os dados parecerem apagados. Por isso cada troca vem com:
+**Corrigido no caminho:**
 
-- [ ] **Chaves do `localStorage`:** na abertura, copiar o valor da chave antiga para a nova.
-- [ ] **Tabelas do banco:** subir a versão do `PaperDashDB` e copiar os registros na atualização. As tabelas antigas só saem numa versão seguinte.
-- [ ] **Módulos baixados:** o cache tem o id no nome (`paperdash-module-board-v...`). Sem conversão, o módulo apareceria como não baixado.
-- [ ] **Preferências com ids dentro:** ordem e abas ocultas da barra lateral, última aba aberta.
-- [ ] **Arquivos já exportados:** backups e arquivos antigos continuam abrindo.
-- [ ] **Teste** com dados no formato antigo, conferindo que tudo aparece depois da troca.
+- O Armazenamento não contava nem apagava os documentos do Markdown de cada projeto.
+- Apagar os dados da Lousa apagava também a preferência de sistema operacional, que é do app inteiro.
+
+**Visto no caminho, já era assim antes. Decidir:**
+
+- [ ] As formas próprias e os subfluxos da Lousa, e as simulações salvas no SPICE, não vão no backup.
 
 ### Etapa 3: dividir `app.js` e `study-modules.js`
 
@@ -370,7 +377,7 @@ Sem mutirão: dividir quando for mexer. Ordem sugerida: `board-editor` (5.872), 
 |---|---|
 | Caminho esquecido só aparece ao abrir um recurso raro | Script que confere se todo caminho citado existe, mais os quatro casos manuais da Etapa 1 |
 | App quebrar só no GitHub Pages por causa de maiúsculas | O mesmo script compara o nome exato no disco |
-| Perda de dados na troca de ids e chaves | Conversão descrita na Etapa 2B, sem apagar os dados antigos na mesma versão; backup testado antes e depois |
+| Perda de dados na troca de ids e chaves | Conversão da Etapa 2B, com cópia dos valores antigos; backup testado antes e depois |
 | Sala de colaboração parar | O servidor da sala libera `/js/` inteiro, então as subpastas já funcionam. Testar com um convidado |
 | Trabalho novo no meio da mudança | Fazer a Etapa 1 de uma vez, sem outra tarefa aberta em `js/` |
 

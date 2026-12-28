@@ -1,7 +1,7 @@
 {
-  "id": "storage",
+  "id": "armazenamento",
   "tipo": "nucleo",
   "global": "PaperStorage",
-  "abas": [{ "id": "storage", "label": "Armazenamento", "oculta": true }],
+  "abas": [{ "id": "armazenamento", "label": "Armazenamento", "oculta": true }],
   "scripts": ["storage-manager.js"]
 }

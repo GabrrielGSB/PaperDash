@@ -3538,16 +3538,16 @@ window.PDFViewer = PDFViewer;
 // Links do PDF: um marcador na página que abre um cartão do Quadro, um bloco da Lousa,
 // um documento Markdown ou um arquivo LaTeX. Salvos junto das marcações (kind: "link").
 Object.assign(PDFViewer, {
-  LINK_TYPES: { kanban: "Cartão do Quadro", board: "Bloco da Lousa", markdown: "Markdown", latex: "LaTeX" },
+  LINK_TYPES: { quadro: "Cartão do Quadro", lousa: "Bloco da Lousa", markdown: "Markdown", latex: "LaTeX" },
 
   async listLinkTargets(type) {
-    if ((type === "kanban" && typeof KanbanBoard === "undefined") || (type === "board" && typeof BoardEditor === "undefined") || !ModuleState.canOpen(type)) return [];
-    if (type === "kanban") {
+    if ((type === "quadro" && typeof KanbanBoard === "undefined") || (type === "lousa" && typeof BoardEditor === "undefined") || !ModuleState.canOpen(type)) return [];
+    if (type === "quadro") {
       const ctx = KanbanBoard.getKanbanId();
       const rec = (KanbanBoard.kanban?.kanban_id === ctx ? KanbanBoard.kanban : APP.kanbanMemory[ctx]) || (DB.available ? await DB.getKanban(ctx) : null);
       return (rec?.cards || []).map(c => ({ type, ctx, id: c.id, label: c.title || "Cartão sem título" }));
     }
-    if (type === "board") {
+    if (type === "lousa") {
       const ctx = BoardEditor.getBoardId();
       const rec = (BoardEditor.board?.board_id === ctx ? BoardEditor.board : APP.boardMemory[ctx]) || (DB.available ? await DB.getBoard(ctx) : null);
       // Blocos agrupados (Ctrl+G) viram um destino só
@@ -3624,7 +3624,7 @@ Object.assign(PDFViewer, {
     document.body.appendChild(el);
     const list = el.querySelector(".pdf-link-list");
     const input = el.querySelector("input");
-    let items = [], current = "kanban";
+    let items = [], current = "quadro";
     const draw = () => {
       const q = input.value.trim().toLowerCase();
       const shown = items.map((t, i) => [t, i]).filter(([t]) => t.label.toLowerCase().includes(q));
@@ -3667,26 +3667,32 @@ Object.assign(PDFViewer, {
     input.focus();
   },
 
+  // Links criados antes de os módulos mudarem de id, ou vindos de um backup antigo
+  linkTarget(link) {
+    const target = link.target || {};
+    return { ...target, type: PaperDashNames.tab(target.type) };
+  },
+
   async followLink(link) {
-    const t = link.target || {};
+    const t = this.linkTarget(link);
     const gone = () => showToast("O destino deste link não existe mais.", "info");
     try {
       // Módulo do destino não baixado: a aba dele oferece o download
       if (!ModuleState.canOpen(t.type)) return switchTab(t.type);
-      if (t.type === "kanban" || t.type === "board") {
+      if (t.type === "quadro" || t.type === "lousa") {
         // O bloco pode estar em outro arquivo da Lousa deste documento
-        if (t.type === "board" && BoardIndex.read().files.some(f => f.id === t.ctx)) await BoardEditor.openBoardFile(t.ctx);
-        const ctx = t.type === "kanban" ? KanbanBoard.getKanbanId() : BoardEditor.getBoardId();
+        if (t.type === "lousa" && BoardIndex.read().files.some(f => f.id === t.ctx)) await BoardEditor.openBoardFile(t.ctx);
+        const ctx = t.type === "quadro" ? KanbanBoard.getKanbanId() : BoardEditor.getBoardId();
         if (t.ctx !== ctx) return showToast("Este link aponta para o quadro de outro artigo.", "info");
       }
       // Na Lousa a conferência é feita abaixo, pois o bloco pode ter sido agrupado depois do link
-      if (t.type !== "board" && !(await this.listLinkTargets(t.type)).some(x => x.id === t.id && x.projectId === t.projectId)) return gone();
-      if (t.type === "kanban") {
-        switchTab("kanban");
+      if (t.type !== "lousa" && !(await this.listLinkTargets(t.type)).some(x => x.id === t.id && x.projectId === t.projectId)) return gone();
+      if (t.type === "quadro") {
+        switchTab("quadro");
         await KanbanBoard.renderWorkspace();
         KanbanBoard.openCardModal(t.id);
-      } else if (t.type === "board") {
-        switchTab("board");
+      } else if (t.type === "lousa") {
+        switchTab("lousa");
         const nodes = BoardEditor.board?.nodes || [];
         const hit = nodes.find(n => n.id === t.id || n.groupId === t.id);
         if (!hit) return gone();
@@ -3741,7 +3747,7 @@ Object.assign(PDFViewer, {
       chip.className = "pdf-link-chip";
       chip.style.left = `${link.x * 100}%`;
       chip.style.top = `${link.y * 100}%`;
-      chip.title = `${this.LINK_TYPES[link.target?.type] || "Link"}: ${link.text}`;
+      chip.title = `${this.LINK_TYPES[this.linkTarget(link).type] || "Link"}: ${link.text}`;
       chip.innerHTML = `<button type="button" class="pdf-link-open">🔗 <span>${escapeHtml(link.text)}</span></button><button type="button" class="pdf-link-remove" title="Remover link" aria-label="Remover link">×</button>`;
       const editing = () => APP.pdfMarkMode && (APP.pdfMarkTool === "select" || APP.pdfMarkTool === "link");
       let drag = null, dragged = false;

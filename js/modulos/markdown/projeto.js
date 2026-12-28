@@ -1,7 +1,7 @@
 /* Os documentos do Markdown no backup (ver ProjectContent, em js/base/backup.js). Carregado na abertura, mesmo com o Markdown fechado.
    Mudar de dono e excluir já são feitos pela chave "porProjeto" da ficha. */
 (() => {
-  const BASE = "paperdash_md_studio_v1";
+  const BASE = "paperdash-markdown-documentos";
   const keyOf = (paperId) => (paperId ? projectKey(BASE, paperId) : BASE);
 
   // O documento de boas-vindas com que todo projeto nasce, se ninguém mexeu nele

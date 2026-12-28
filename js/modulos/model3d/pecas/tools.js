@@ -27,7 +27,7 @@
     RADIAL_ICONS: ICON,
     tool: null, // { type: "stick", id }
     repeat: { count: 3, x: 30, y: 0, z: 0, cx: 0, cy: 0 },
-    snap: parseFloat(localStorage.getItem("paperdash-m3d-snap") ?? "1"),
+    snap: parseFloat(localStorage.getItem("paperdash-model3d-snap") ?? "1"),
 
     selectedList() {
       return this.selection.map((id) => this.model.features.find((f) => f.id === id)).filter(Boolean);
@@ -444,7 +444,7 @@
 
     setSnap(value) {
       this.snap = value;
-      localStorage.setItem("paperdash-m3d-snap", String(value));
+      localStorage.setItem("paperdash-model3d-snap", String(value));
       this.view.setSnap(value);
     },
 
@@ -462,11 +462,11 @@
       const features = this.exportScope().list.filter((f) => !f.hole);
       const meshes = this.view.snapshot(features.map((f) => f.id));
       if (!meshes.length) return showToast("Não há peças sólidas visíveis para enviar.", "info");
-      if (isNavTabHidden("board")) return showToast("A Lousa está oculta nas Configurações.", "info");
+      if (isNavTabHidden("lousa")) return showToast("A Lousa está oculta nas Configurações.", "info");
       if (typeof BoardEditor === "undefined") return showToast("Baixe a Lousa em Armazenamento para enviar o modelo.", "info");
       try {
         await BoardEditor.addModel3dNode({ meshes }, this.model.name);
-        switchTab("board");
+        switchTab("lousa");
         showToast("Modelo colocado na Lousa.", "success");
       } catch (e) {
         showToast(`Não foi possível enviar para a Lousa: ${e.message}`, "error");

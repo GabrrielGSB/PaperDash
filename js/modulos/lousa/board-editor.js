@@ -132,11 +132,11 @@ const BoardEditor = {
 
   splitPreviewOnly: false,
 
-  splitOrientation: localStorage.getItem("paperdash-board-split-orientation") || "horizontal",
+  splitOrientation: localStorage.getItem("paperdash-lousa-split-orientation") || "horizontal",
 
-  splitRatio: Math.min(80, Math.max(20, Number(localStorage.getItem("paperdash-board-split-ratio")) || 50)),
+  splitRatio: Math.min(80, Math.max(20, Number(localStorage.getItem("paperdash-lousa-split-ratio")) || 50)),
 
-  splitScrollSync: localStorage.getItem("paperdash-board-split-scroll-sync") === "1",
+  splitScrollSync: localStorage.getItem("paperdash-lousa-split-scroll-sync") === "1",
 
   _isSyncingScroll: false,
 
@@ -272,7 +272,7 @@ const BoardEditor = {
 
   loadPrefs() {
     try {
-      const raw = localStorage.getItem("paperdash-board-prefs");
+      const raw = localStorage.getItem("paperdash-lousa-prefs");
       if (!raw) return;
       const parsed = JSON.parse(raw);
       this.zoomLocked = !!parsed.zoomLocked;
@@ -306,7 +306,7 @@ const BoardEditor = {
 
   savePrefs() {
     try {
-      localStorage.setItem("paperdash-board-prefs", JSON.stringify({
+      localStorage.setItem("paperdash-lousa-prefs", JSON.stringify({
         zoomLocked: this.zoomLocked,
         snapEnabled: this.snapEnabled,
         helpButtonEnabled: this.helpButtonEnabled,
@@ -664,7 +664,7 @@ const BoardEditor = {
 
   // Com a ferramenta de seta, passar o mouse sobre uma seta já mostra as alças dela
   hoverSelectArrow(e) {
-    if (APP.activeTab !== "board" || !this.board || this.activeTool !== "arrow") return;
+    if (APP.activeTab !== "lousa" || !this.board || this.activeTool !== "arrow") return;
     if (e.pointerType !== "mouse" || e.buttons || this.interaction || this.radialOpened) return;
     if (document.getElementById("board-arrow-tail-editor")) return;
     const el = e.target.closest?.("#board-svg [data-arrow-id], #board-svg [data-arrow-curve], #board-svg [data-arrow-elbow]");
@@ -929,7 +929,7 @@ const BoardEditor = {
     this.history = [];
     this.redoStack = [];
     await this.hydrateBoardAssets();
-    if (APP.activeTab === "board") {
+    if (APP.activeTab === "lousa") {
       this.renderNodesAndSvg();
       this.applyViewportTransform();
       this.updateToolbarUI();
@@ -953,7 +953,7 @@ const BoardEditor = {
         console.warn("Aviso ao carregar imagem da lousa:", e);
       }
     }));
-    if (APP.activeTab === "board") {
+    if (APP.activeTab === "lousa") {
       this.renderNodesAndSvg();
     }
   },
@@ -1345,8 +1345,8 @@ const BoardEditor = {
       }
       if (this.paletteDrag) this.onPaletteDragMove(e);
       this.hoverSelectArrow(e);
-      if (this.interaction || this.pinchState || (APP.activeTab === "board" && !this.radialOpened && this.isCadTool?.(this.activeTool))) this.onViewportPointerMove(e);
-      if (APP.activeTab === "board" && e.pointerType === "mouse" && !this.paletteDrag) {
+      if (this.interaction || this.pinchState || (APP.activeTab === "lousa" && !this.radialOpened && this.isCadTool?.(this.activeTool))) this.onViewportPointerMove(e);
+      if (APP.activeTab === "lousa" && e.pointerType === "mouse" && !this.paletteDrag) {
         const radial = document.getElementById("board-context-menu");
         if (radial && !radial.classList.contains("hidden") && radial.getAttribute("data-open") === "true") {
           const rect = radial.getBoundingClientRect();
@@ -1371,7 +1371,7 @@ const BoardEditor = {
           return;
         }
       }
-      if (APP.activeTab === "board" && this.radialOpened && e.pointerType !== "mouse" &&
+      if (APP.activeTab === "lousa" && this.radialOpened && e.pointerType !== "mouse" &&
         this._radialOutsideTapId === e.pointerId &&
         Date.now() > (this._suppressRadialOutsideCloseUntil || 0) &&
         this.radialPinchPointers.size === 0 && !e.target.closest("#board-context-menu") && !e.target.closest("#board-saved-subflow-ctx-menu") && !e.target.closest("#board-custom-shape-ctx-menu")) {
@@ -1408,7 +1408,7 @@ const BoardEditor = {
     }, true);
 
     window.addEventListener("pointerdown", (e) => {
-      if (APP.activeTab === "board") {
+      if (APP.activeTab === "lousa") {
         if (this.radialOpened && !e.target.closest("#board-context-menu, .kb-color-popover") && !e.target.closest("#board-saved-subflow-ctx-menu") && !e.target.closest("#board-custom-shape-ctx-menu")) {
           if (this.canRadialPinch() && e.pointerType !== "mouse") {
             this._radialOutsideTapId = this.radialPinchPointers.size <= 1 ? e.pointerId : null;
@@ -1424,7 +1424,7 @@ const BoardEditor = {
     });
 
     window.addEventListener("keydown", (e) => {
-      if (APP.activeTab !== "board") return;
+      if (APP.activeTab !== "lousa") return;
       if (e.key === "Escape") {
         if (this.tempPanFromDoubleClick) {
           this.tempPanFromDoubleClick = false;
@@ -1552,7 +1552,7 @@ const BoardEditor = {
     });
 
     window.addEventListener("paste", async (e) => {
-      if (APP.activeTab !== "board") return;
+      if (APP.activeTab !== "lousa") return;
       const tag = (document.activeElement?.tagName || "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable) return;
       const items = Array.from(e.clipboardData?.items || []);
@@ -5162,7 +5162,7 @@ const BoardEditor = {
       const { collapsedEditor } = dragState;
       dragState = null;
       document.body.classList.remove("select-none");
-      localStorage.setItem("paperdash-board-split-ratio", String(Math.round(this.splitRatio)));
+      localStorage.setItem("paperdash-lousa-split-ratio", String(Math.round(this.splitRatio)));
       if (collapsedEditor) {
         this.splitPreviewOnly = true;
         this.syncFullscreenEditorUI();
@@ -5217,7 +5217,7 @@ const BoardEditor = {
       if (!resizer || e.target.closest("button")) return;
       e.stopPropagation();
       this.splitRatio = 50;
-      localStorage.setItem("paperdash-board-split-ratio", "50");
+      localStorage.setItem("paperdash-lousa-split-ratio", "50");
       if (this.editingFullscreen) this.syncFullscreenEditorUI();
     });
   },
@@ -5247,7 +5247,7 @@ const BoardEditor = {
       }
     }
     this.splitScrollSync = !this.splitScrollSync;
-    localStorage.setItem("paperdash-board-split-scroll-sync", this.splitScrollSync ? "1" : "0");
+    localStorage.setItem("paperdash-lousa-split-scroll-sync", this.splitScrollSync ? "1" : "0");
     if (this.editingFullscreen) {
       this.syncFullscreenEditorUI();
       if (this.splitScrollSync && this.fullscreenSplitView) {
@@ -5271,7 +5271,7 @@ const BoardEditor = {
   // Só na tela cheia: na Lousa o resultado fica sempre ao lado da caixa
   toggleSplitOrientation() {
     this.splitOrientation = this.splitOrientation === "vertical" ? "horizontal" : "vertical";
-    localStorage.setItem("paperdash-board-split-orientation", this.splitOrientation);
+    localStorage.setItem("paperdash-lousa-split-orientation", this.splitOrientation);
     this.syncFullscreenEditorUI();
     requestAnimationFrame(() => {
       const fsTa = document.getElementById("board-md-fs-textarea");
@@ -5443,7 +5443,7 @@ const BoardEditor = {
     this.splitPreviewOnly = false;
     if (!Number.isFinite(this.splitRatio) || this.splitRatio < 20) {
       this.splitRatio = 50;
-      localStorage.setItem("paperdash-board-split-ratio", "50");
+      localStorage.setItem("paperdash-lousa-split-ratio", "50");
     }
     this.syncFullscreenEditorUI();
     const ta = document.getElementById("board-md-fs-textarea");

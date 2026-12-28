@@ -166,10 +166,10 @@
     selected: null, // "board:<id>" ou "folder:<id>"
     renaming: null,
     scope: null,    // documento a que a pasta aberta pertence
-    geometry: readJSON("paperdash-board-files-win", {}),
+    geometry: readJSON("paperdash-lousa-files-win", {}),
     el: null,
 
-    saveGeometry() { localStorage.setItem("paperdash-board-files-win", JSON.stringify(this.geometry)); },
+    saveGeometry() { localStorage.setItem("paperdash-lousa-files-win", JSON.stringify(this.geometry)); },
     split(key) { const i = key.indexOf(":"); return [key.slice(0, i), key.slice(i + 1)]; },
 
     // Cria a janela dentro da Lousa (chamada a cada renderWorkspace)
@@ -205,7 +205,7 @@
       this.bind();
       this.render();
       this.syncButton();
-      window.DiskFolders?.attach("board", this.el, this.el.querySelector(".md-studio-ex-shell"));
+      window.DiskFolders?.attach("lousa", this.el, this.el.querySelector(".md-studio-ex-shell"));
     },
 
     syncButton() { document.getElementById("board-files-fab")?.setAttribute("aria-expanded", String(this.open)); },
@@ -246,7 +246,7 @@
       grid.innerHTML = items.length ? items.map((it) => {
         const key = `${it.kind}:${it.id}`;
         return `<div class="md-studio-ex-tile${this.selected === key ? " is-selected" : ""}${it.kind === "board" && it.id === index.current ? " is-open" : ""}" data-key="${esc(key)}" draggable="${this.renaming !== key}" title="${esc(it.name)}">
-          <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : FileIcons.svg("board")}</div>
+          <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : FileIcons.svg("lousa")}</div>
           ${this.renaming === key
             ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(it.name)}" aria-label="Novo nome">`
             : `<div class="md-studio-ex-label">${esc(it.name)}</div>`}

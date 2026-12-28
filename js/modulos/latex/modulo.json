@@ -29,6 +29,6 @@
   "arquivos": { "um": "arquivo", "muitos": "arquivos do projeto", "extensoes": [".tex", ".bib", ".sty", ".cls", ".png", ".jpg", ".jpeg"] },
   "leve": true,
   "cor": "#a78bfa",
-  "dados": { "idb": [{ "db": "PaperDashLatexDB", "stores": ["projects", "snapshots"] }], "localStorage": ["paperdash_latex_*"] },
+  "dados": { "idb": [{ "db": "PaperDashLatexDB", "stores": ["projects", "snapshots"] }], "localStorage": ["paperdash-latex-*"] },
   "apaga": "todos os projetos LaTeX e seus instantâneos"
 }

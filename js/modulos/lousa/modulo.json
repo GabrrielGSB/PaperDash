@@ -1,10 +1,11 @@
 {
-  "id": "board",
+  "id": "lousa",
+  "idAntigo": "board",
   "tipo": "baixavel",
   "global": "BoardEditor",
   "abas": [
     {
-      "id": "board",
+      "id": "lousa",
       "label": "Lousa",
       "short": "Lousa",
       "ordem": 70,
@@ -81,7 +82,7 @@
   "cor": "#38bdf8",
   "dados": {
     "idb": [{ "db": "PaperDashDB", "stores": ["boards", "board_assets"] }],
-    "localStorage": ["paperdash-board-*", "paperdash_custom_shapes_v1", "paperdash_saved_subflows_v1", "paperdash-radial-menu-config", "paperdash-programming-os"]
+    "localStorage": ["paperdash-lousa-*"]
   },
   "apaga": "todos os quadros da Lousa e as imagens guardadas (inclusive as usadas na Modelagem 3D e nos estudos)",
   "usa": {

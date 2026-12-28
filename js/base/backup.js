@@ -122,7 +122,7 @@ async function restoreBackupPayload(parsed, options = {}) {
     return restoredItems;
   }
 
-  if (APP.activeTab === "pdf") APP.activeTab = "overview";
+  if (APP.activeTab === "pdf") APP.activeTab = "visao-geral";
   if (DB.available) {
     await DB.savePaper(parsed.paper_data);
     await DB.saveUserState(parsed.user_state || defaultUserState(paperId));

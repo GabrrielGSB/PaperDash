@@ -1,7 +1,7 @@
 /* =========================================================================
    9C. QUADRO KANBAN (ESTILO TRELLO: LISTAS, CARTÕES, CHECKLISTS, DRAG & DROP)
 ========================================================================= */
-const KANBAN_PREFS_KEY = "paperdash-kanban-prefs-v1";
+const KANBAN_PREFS_KEY = "paperdash-quadro-prefs-v1";
 
 const KanbanBoard = {
   kanban: null,
@@ -251,7 +251,7 @@ const KanbanBoard = {
     this.addingListOpen = false;
     this.editingListTitleId = null;
     this.openListMenuId = null;
-    if (APP.activeTab === "kanban") {
+    if (APP.activeTab === "quadro") {
       this.renderWorkspace();
     }
   },
@@ -359,7 +359,7 @@ const KanbanBoard = {
       APP.vaultKind = "all";
       APP.vaultSection = "all";
       APP.highlightVaultId = id;
-      switchTab("vault");
+      switchTab("cofre");
       return;
     }
     if (kind === "glossary") {
@@ -367,7 +367,7 @@ const KanbanBoard = {
       APP.glossaryKind = "all";
       APP.glossaryGroup = "all";
       APP.glossarySearch = g?.term || g?.display || "";
-      switchTab("glossary");
+      switchTab("glossario");
     }
   },
 
@@ -480,7 +480,7 @@ const KanbanBoard = {
     if (!main) return;
     if (!this.kanban || this.kanban.kanban_id !== this.getKanbanId()) {
       await this.loadForCurrentContext();
-      if (APP.activeTab !== "kanban") return;
+      if (APP.activeTab !== "quadro") return;
     }
     this.bindGlobalEvents();
 
@@ -1378,7 +1378,7 @@ const KanbanBoard = {
     }
     const timer = setTimeout(() => {
       this._pendingCardOpen = null;
-      if (APP.activeTab === "kanban") this.openCardModal(cardId);
+      if (APP.activeTab === "quadro") this.openCardModal(cardId);
     }, 280);
     this._pendingCardOpen = { cardId, timer };
   },
@@ -2449,13 +2449,13 @@ const KanbanBoard = {
     if (this._descFsPrefsLoaded) return;
     this._descFsPrefsLoaded = true;
     try {
-      const mode = localStorage.getItem("paperdash-kanban-desc-fs-mode");
+      const mode = localStorage.getItem("paperdash-quadro-desc-fs-mode");
       if (mode === "raw" || mode === "split" || mode === "preview") this.descFsMode = mode;
-      const orient = localStorage.getItem("paperdash-kanban-desc-fs-orient");
+      const orient = localStorage.getItem("paperdash-quadro-desc-fs-orient");
       if (orient === "horizontal" || orient === "vertical") this.descFsOrientation = orient;
-      const ratio = Number(localStorage.getItem("paperdash-kanban-desc-fs-ratio"));
+      const ratio = Number(localStorage.getItem("paperdash-quadro-desc-fs-ratio"));
       if (Number.isFinite(ratio)) this.descFsRatio = Math.min(80, Math.max(20, ratio));
-      const sync = localStorage.getItem("paperdash-kanban-desc-fs-scroll-sync");
+      const sync = localStorage.getItem("paperdash-quadro-desc-fs-scroll-sync");
       if (sync === "1" || sync === "0") this.descFsScrollSync = sync === "1";
     } catch (_) {}
   },
@@ -2517,7 +2517,7 @@ const KanbanBoard = {
   setDescFsMode(mode) {
     if (mode !== "raw" && mode !== "split" && mode !== "preview") return;
     this.descFsMode = mode;
-    try { localStorage.setItem("paperdash-kanban-desc-fs-mode", mode); } catch (_) {}
+    try { localStorage.setItem("paperdash-quadro-desc-fs-mode", mode); } catch (_) {}
     this.syncDescFullscreenUI();
     if (mode !== "preview") {
       requestAnimationFrame(() => {
@@ -2531,7 +2531,7 @@ const KanbanBoard = {
 
   toggleDescFsOrientation() {
     this.descFsOrientation = this.descFsOrientation === "vertical" ? "horizontal" : "vertical";
-    try { localStorage.setItem("paperdash-kanban-desc-fs-orient", this.descFsOrientation); } catch (_) {}
+    try { localStorage.setItem("paperdash-quadro-desc-fs-orient", this.descFsOrientation); } catch (_) {}
     this.syncDescFullscreenUI();
     requestAnimationFrame(() => {
       const fsTa = document.getElementById("kanban-desc-fs-textarea");
@@ -2541,7 +2541,7 @@ const KanbanBoard = {
 
   toggleDescFsScrollSync() {
     this.descFsScrollSync = !this.descFsScrollSync;
-    try { localStorage.setItem("paperdash-kanban-desc-fs-scroll-sync", this.descFsScrollSync ? "1" : "0"); } catch (_) {}
+    try { localStorage.setItem("paperdash-quadro-desc-fs-scroll-sync", this.descFsScrollSync ? "1" : "0"); } catch (_) {}
     this.syncDescFullscreenUI();
   },
 
@@ -2673,13 +2673,13 @@ const KanbanBoard = {
       const stopDrag = () => {
         if (!dragging) return;
         dragging = false;
-        try { localStorage.setItem("paperdash-kanban-desc-fs-ratio", String(this.descFsRatio)); } catch (_) {}
+        try { localStorage.setItem("paperdash-quadro-desc-fs-ratio", String(this.descFsRatio)); } catch (_) {}
       };
       resizer.addEventListener("pointerup", stopDrag);
       resizer.addEventListener("pointercancel", stopDrag);
       resizer.addEventListener("dblclick", () => {
         this.descFsRatio = 50;
-        try { localStorage.setItem("paperdash-kanban-desc-fs-ratio", "50"); } catch (_) {}
+        try { localStorage.setItem("paperdash-quadro-desc-fs-ratio", "50"); } catch (_) {}
         this.syncDescFullscreenUI();
         if (fsTa && typeof syncTypingRiseGeometry === "function") syncTypingRiseGeometry(fsTa, true);
       });
@@ -3034,7 +3034,7 @@ const KanbanBoard = {
     this._eventsBound = true;
 
     document.addEventListener("pointerdown", (e) => {
-      if (APP.activeTab !== "kanban" || !this.kanban) return;
+      if (APP.activeTab !== "quadro" || !this.kanban) return;
       if (e.button === 2) {
         if (e.target.closest("input, textarea, select")) return;
         const scrollEl = e.target.closest("#kanban-board-scroll");
@@ -3127,7 +3127,7 @@ const KanbanBoard = {
         this.disarmCoverDelete();
         return;
       }
-      if (APP.activeTab === "kanban") {
+      if (APP.activeTab === "quadro") {
         if (this.openFilterMenu) {
           this.openFilterMenu = null;
           this.syncFilterMenusUI();
