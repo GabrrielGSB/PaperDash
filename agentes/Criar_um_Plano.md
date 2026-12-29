@@ -32,7 +32,7 @@ Na dúvida, diga em uma frase o que faria e pergunte se a pessoa quer um plano.
 2. **O que dá para aproveitar?** Componentes, motores e telas parecidas. Anote o caminho de cada um.
 3. **Onde vai entrar?** Ache a receita do guia (parte 6).
 4. **Que dados toca?** Tabelas, chaves, backup, colaboração e uso sem internet.
-5. **O que é incerto?** Velocidade, memória, limite do navegador, licença. O que puder ser testado rápido, teste agora. O resto vira a Etapa 0.
+5. **O que é incerto?** Velocidade, memória, limite do navegador, licença. O que puder ser testado rápido sem o navegador, teste agora. O resto vira a Etapa 0.
 6. **O que só a pessoa pode decidir?** Pergunte antes de escrever, se a resposta mudar o plano inteiro. Senão, siga com a opção recomendada e registre a pergunta.
 
 Fonte de fora do projeto (biblioteca, norma, preço, licença) leva o endereço e a data da consulta. **O que não foi verificado é marcado como "não verificado".**
@@ -159,7 +159,7 @@ Projeto, backup, dados antigos, Armazenamento e colaboração.>
 3. **O mais incerto vem primeiro**, na Etapa 0. Se ela falhar, o plano muda antes de custar caro.
 4. **Uma etapa cabe em uma conversa** e em um commit. Maior do que isso, divida.
 5. Mudança de dados vem com a conversão e o teste **na mesma etapa**, nunca depois.
-6. Toda etapa tem a linha **Conferir**, com o teste ou o que olhar.
+6. Toda etapa tem a linha **Conferir**, com o teste ou o que olhar. O que só dá para ver no navegador leva a marca "a pessoa confere, ou autoriza o agente a conferir".
 7. Diga quando uma etapa depende de outra. Sem aviso, elas vão na ordem.
 8. **Não prometa prazo.** O tamanho aparece pela lista de tarefas.
 
@@ -184,12 +184,13 @@ Na resposta, diga em poucas linhas a direção, as etapas e **o que precisa ser 
 
 1. Leia o plano inteiro. **Confira se ele ainda vale:** o código pode ter mudado desde a data em "O que já existe".
 2. Faça **uma etapa por vez**, a que a pessoa pediu. Ao terminar, pare e relate.
-3. Marque `[x]` só no que foi feito **e conferido**. O que falta conferir continua `[ ]`, com uma nota.
-4. Mudou de ideia no meio? Atualize o plano e diga por quê. Uma decisão da pessoa só muda com ela.
-5. Achou outro problema? Anote no plano ou relate. Não aumente a etapa.
-6. Ao fim de cada etapa, atualize Situação e Próximo passo, com a data.
-7. A estrutura do projeto mudou? Atualize também o guia, na mesma tarefa.
-8. Conferir, versão e commit seguem as partes 8 e 9 do guia. **O commit não cita o plano**, que não está no GitHub.
+3. **Não teste nada no navegador sem permissão explícita da pessoa.** Aprovar o plano ou pedir uma etapa não é essa permissão, e a que foi dada vale só para aquele pedido. Sem ela, use os testes do projeto e relate o que falta olhar na tela.
+4. Marque `[x]` só no que foi feito **e conferido**. O que falta conferir continua `[ ]`, com uma nota.
+5. Mudou de ideia no meio? Atualize o plano e diga por quê. Uma decisão da pessoa só muda com ela.
+6. Achou outro problema? Anote no plano ou relate. Não aumente a etapa.
+7. Ao fim de cada etapa, atualize Situação e Próximo passo, com a data.
+8. A estrutura do projeto mudou? Atualize também o guia, na mesma tarefa.
+9. Conferir, versão e commit seguem as partes 8 e 9 do guia. **O commit não cita o plano**, que não está no GitHub.
 
 ---
 

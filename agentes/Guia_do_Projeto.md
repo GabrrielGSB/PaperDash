@@ -742,7 +742,7 @@ O terceiro comando roda só os testes com "lousa" no caminho; o quarto roda todo
 - [ ] Testes passando
 - [ ] Este guia atualizado, se a estrutura mudou
 
-**No navegador:** o projeto tem a configuração `paperdash` em `.claude/launch.json`, na porta 8123. Só abra o app no navegador se a pessoa pedir ou autorizar. Não pare um servidor que você não iniciou.
+**No navegador:** o projeto tem a configuração `paperdash` em `.claude/launch.json`, na porta 8123. **É proibido testar ou conferir no navegador sem permissão explícita da pessoa**, nem em uma aba separada ou em segundo plano. Pedir uma mudança não é dar essa permissão, e a que foi dada vale só para aquele pedido, não para os seguintes. Sem ela, confira pelo código e pelos testes e diga, ao relatar, o que falta olhar na tela. Não pare um servidor que você não iniciou.
 
 **Ao relatar:** diga o que foi feito, o que foi testado e **o que não foi**. Se um teste falhou, mostre.
 

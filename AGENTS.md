@@ -19,4 +19,4 @@ O guia do projeto é [agentes/Guia_do_Projeto.md](agentes/Guia_do_Projeto.md). E
 - Textos do app, comentários e respostas em português do Brasil.
 - Testes: `node ferramentas/testar.mjs`, uma rodada por vez.
 - Não faça commit nem envio sem pedido. O processo está na parte 9.
-- Não abra o app no navegador sem a pessoa pedir ou autorizar.
+- **É proibido testar ou conferir no navegador sem permissão explícita da pessoa.** A permissão vale só para o pedido em que foi dada. Sem ela, rode os testes do projeto e diga o que não foi conferido na tela.
