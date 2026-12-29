@@ -62,6 +62,7 @@
     "blocos-cpp/csv-e-graficos/board-cpp-csv.js",
     "blocos-cpp/csv-e-graficos/board-cpp-plot.js",
     "blocos-cpp/grupos/board-cpp-group-view.js",
+    "blocos-cpp/board-cpp-expr.js",
     "blocos-cpp/board-cpp-eval.js",
     "blocos-cpp/board-cpp-program.js",
     "blocos-cpp/board-cpp-runner.js",

@@ -128,7 +128,7 @@ Object.assign(BoardEditor, {
     if (r) {
       const v = String(r.value ?? "").trim();
       if (!v || v === "?") return null;
-      return { value: v, type: r.type || "auto", label: r.label || "" };
+      return { value: v, type: r.type || "auto", cppType: r.cppType, label: r.label || "" };
     }
     const t = String(inlineText ?? "").trim();
     if (!t) return null;
@@ -171,17 +171,21 @@ Object.assign(BoardEditor, {
       }
     }
 
-    const chosen = cond
-      ? this._resolveCppTernaryOperand(ctx, node, "in_2", cfg.isTruthy ? 1 : 2, cfg.a, visited)
-      : this._resolveCppTernaryOperand(ctx, node, "in_3", cfg.isTruthy ? 2 : 3, cfg.b, visited);
+    const sides = [
+      this._resolveCppTernaryOperand(ctx, node, "in_2", cfg.isTruthy ? 1 : 2, cfg.a, visited),
+      this._resolveCppTernaryOperand(ctx, node, "in_3", cfg.isTruthy ? 2 : 3, cfg.b, visited)
+    ];
+    const chosen = sides[cond ? 0 : 1];
     if (!chosen) return null;
-    return { cond, value: chosen.value, type: chosen.type };
+    // No programa, com um lado inteiro e o outro real, o resultado é real
+    const kinds = sides.map(side => this.cppScalarKind(side?.cppType || side?.type));
+    return { cond, value: chosen.value, type: chosen.type, cppType: kinds[0] === kinds[1] ? kinds[0] : this.joinCppKinds(kinds) };
   },
 
   evaluateCppTernaryPort(ctx, node, visited) {
     const res = this.evaluateCppTernaryNode(node, ctx, visited);
     if (!res) return null;
-    return { label: "?:", type: res.type, value: res.value };
+    return { label: "?:", type: res.type, cppType: res.cppType, value: res.value };
   },
 
   buildCppTernaryPreviewHTML(node) {

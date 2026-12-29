@@ -134,6 +134,7 @@ Object.assign(BoardEditor, {
 
     const lbl = loopNode.type === "cpp-for" ? "FOR" : (loopNode.type === "cpp-do-while" ? "DO/WHILE" : "WHILE");
     this._groupStack = this._groupStack || [];
+    this.leaveLevel();
     this._groupStack.push({
       isLoopBody: true,
       loopNodeId: loopNode.id,
@@ -152,7 +153,7 @@ Object.assign(BoardEditor, {
     this.board.cadShapes = [];
     this.selectedItems = [];
     this.editingNodeId = null;
-    this.history = [];
+    this.resetHistory();
 
     const vpEl = typeof document !== "undefined" ? document.getElementById("board-viewport") : null;
     const rect = vpEl ? vpEl.getBoundingClientRect() : { width: 1000, height: 640 };
@@ -248,11 +249,11 @@ Object.assign(BoardEditor, {
         class="board-node ${isSel ? "is-selected" : ""} bg-white dark:bg-slate-900 border border-cyan-300 dark:border-cyan-700 shadow-md flex flex-col">
         <div style="position:relative; z-index:2; border-radius:13px;" class="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
           <div style="background:rgba(6,182,212,0.12); border-bottom:1px solid rgba(6,182,212,0.28);" class="px-2.5 py-1.5 flex items-center justify-center shrink-0 select-none">
-            <span style="background:rgba(6,182,212,0.22); color:#0e7490;" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">ENTRADA DO LOOP</span>
+            <span style="background:rgba(6,182,212,0.22); color:var(--cpp-cyan);" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">ENTRADA DO LOOP</span>
           </div>
           <div class="flex-1 min-h-0 px-3 py-2 flex flex-col justify-center gap-1 font-mono text-[11px] text-slate-700 dark:text-slate-200">
-            <div><span style="color:#0891b2; font-weight:700;">iter:</span> ${escapeHtml(cfg.iterVar)}</div>
-            ${cfg.accumType !== "none" ? `<div><span style="color:#7c3aed; font-weight:700;">acc:</span> ${escapeHtml(cfg.accumType)}</div>` : ""}
+            <div><span style="color:var(--cpp-cyan-soft); font-weight:700;">iter:</span> ${escapeHtml(cfg.iterVar)}</div>
+            ${cfg.accumType !== "none" ? `<div><span style="color:var(--cpp-violet); font-weight:700;">acc:</span> ${escapeHtml(cfg.accumType)}</div>` : ""}
           </div>
         </div>
         <div data-cpp-ports="${n.id}">${portsHtml}</div>
@@ -279,10 +280,10 @@ Object.assign(BoardEditor, {
         class="board-node ${isSel ? "is-selected" : ""} bg-white dark:bg-slate-900 border border-violet-300 dark:border-violet-700 shadow-md flex flex-col">
         <div style="position:relative; z-index:2; border-radius:13px;" class="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
           <div style="background:rgba(139,92,246,0.12); border-bottom:1px solid rgba(139,92,246,0.28);" class="px-2.5 py-1.5 flex items-center justify-center shrink-0 select-none">
-            <span style="background:rgba(139,92,246,0.22); color:#6d28d9;" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">RETORNO LOOP</span>
+            <span style="background:rgba(139,92,246,0.22); color:var(--cpp-violet-strong);" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">RETORNO LOOP</span>
           </div>
           <div class="flex-1 min-h-0 px-3 py-2 flex items-center justify-center font-mono text-[10.5px] text-slate-600 dark:text-slate-300 text-center">
-            Atualiza <strong style="margin-left:4px; color:#7c3aed;">${escapeHtml(cfg.accumType)}</strong>
+            Atualiza <strong style="margin-left:4px; color:var(--cpp-violet);">${escapeHtml(cfg.accumType)}</strong>
           </div>
         </div>
         <div data-cpp-ports="${n.id}">${portsHtml}</div>
@@ -292,6 +293,8 @@ Object.assign(BoardEditor, {
   },
 
   // ======================== DETECÇÃO DE CADEIA (OPÇÃO A & B) ========================
+
+  CPP_LOOP_PREVIEW_STEPS: 2000, // cada volta leva perto de 0,05 ms; mais que isso, o valor só sai no programa
 
   _VECTOR_MUTATOR_MODES: new Set(["push_back", "pop_back", "insert", "erase", "clear", "resize", "assign"]),
 
@@ -369,18 +372,32 @@ Object.assign(BoardEditor, {
     return 0;
   },
 
+  // O texto de um valor convertido como o pd_cast do programa. null: não dá para saber, ou o programa não aceitaria
+  _castLoopText(raw, elType, isVector = false) {
+    const text = String(raw ?? "?").trim();
+    const depth = text.match(/^[[{\s]*/)[0].replace(/\s/g, "").length; // 0: um valor só; 1: vetor; 2: matriz
+    if (text === "∞" || depth !== (isVector ? 1 : 0)) return null;
+    if (elType === "int" && Math.abs(Number(text)) > 2147483647) return null; // não cabe em um int
+    return this.evaluateCppCastValue(text, elType.replace("std::", ""));
+  },
+
+  _castAccumJsValue(raw, accumType) {
+    const text = this._castLoopText(raw, this._cppAccumElType(accumType), this._isVectorAccumType(accumType));
+    return text === null ? null : this._coerceAccumJsValue(text, accumType);
+  },
+
   _formatAccumJsValue(val, accumType) {
     if (accumType === "none") return "0";
     if (this._isVectorAccumType(accumType)) {
-      const elType = this._cppAccumElType(accumType);
-      return this._formatJsVecArray(Array.isArray(val) ? val : [], elType);
+      const elType = this._cppAccumElType(accumType), list = Array.isArray(val) ? val : [];
+      if (this._cppLoopSteps) this._cppLoopSteps.left -= list.length / 2; // quem recebe este texto relê item por item: custa como meia volta cada
+      return this._formatJsVecArray(list, elType);
     }
     return String(val ?? 0);
   },
 
-  _stepJsVectorMutator(accArr, vecNode, iterCtx, resolveIncomingInCtx) {
+  _stepJsVectorMutator(accArr, vecNode, elType, resolveIncomingInCtx) {
     const vcfg = this.getCppVectorConfig(vecNode);
-    const elType = vcfg.elType;
     const m = vcfg.mode;
     const arr = Array.isArray(accArr) ? [...accArr] : [];
     const rVal = resolveIncomingInCtx(vecNode, "in_val", 0);
@@ -435,107 +452,70 @@ Object.assign(BoardEditor, {
     }
 
     const lcfg = isFor ? this.getCppForConfig(loopNode) : this.getCppWhileConfig(loopNode);
-    const env = {};
-    for (let idx = 0; idx < lcfg.vars.length; idx++) {
-      const resolved = this.resolveCppIncomingValueInCtx(ctx, loopNode, `in_${idx}`, idx, nextVisited);
-      if (!resolved || resolved.value === "?") {
-        return { label: lbl, type: bcfg.accumType === "none" ? "int" : bcfg.accumType, value: "?" };
-      }
-      const parsed = this.parseCppLiteralValue(resolved.value);
-      if (parsed.kind === "number" || parsed.kind === "bool" || parsed.kind === "char") env[lcfg.vars[idx]] = parsed.js;
-      else return { label: lbl, type: bcfg.accumType === "none" ? "int" : bcfg.accumType, value: "?" };
-    }
+    const unknown = { label: lbl, type: bcfg.accumType === "none" ? "int" : bcfg.accumType, value: "?" };
+    const read = this.readCppVars(lcfg.vars, lcfg.vars.map((_, idx) => this.resolveCppIncomingValueInCtx(ctx, loopNode, `in_${idx}`, idx, nextVisited)));
+    if (!read) return unknown;
 
     let accVal = this._defaultAccumJsValue(bcfg.accumType);
     if (bcfg.accumType !== "none") {
       const inAcc = this.resolveCppIncomingValueInCtx(ctx, loopNode, "in_acc", lcfg.vars.length, nextVisited);
-      if (inAcc && inAcc.value && inAcc.value !== "?") {
-        accVal = this._coerceAccumJsValue(inAcc.value, bcfg.accumType);
-      }
+      if (inAcc) accVal = this._castAccumJsValue(inAcc.value, bcfg.accumType);
+      if (inAcc && accVal === null) return unknown;
     }
 
     const innerTarget = this.findInnerLoopBodyTarget(loopNode);
-    const extTarget = innerTarget ? null : this.findExternalLoopBodyTarget(ctx.nodes, ctx.arrows, loopNode);
+    const target = innerTarget || this.findExternalLoopBodyTarget(ctx.nodes, ctx.arrows, loopNode);
+    const targetNode = target && ((innerTarget ? innerTarget.innerNodes : ctx.nodes) || []).find(n => n.id === target.nodeId);
+    const isVecMutator = targetNode?.type === "cpp-vector" && this._isVectorAccumType(bcfg.accumType) && this._VECTOR_MUTATOR_MODES.has(this.getCppVectorConfig(targetNode).mode);
+    const elType = this._cppAccumElType(bcfg.accumType);
 
+    // As voltas dos laços que estão no corpo entram na mesma conta: um laço dentro do outro não trava a tela
+    const outerSteps = this._cppLoopSteps;
+    const steps = this._cppLoopSteps = outerSteps || { left: this.CPP_LOOP_PREVIEW_STEPS };
+
+    // Um erro aqui deixa o resultado em "?": seguir sem o valor mostraria um número que o programa não dá.
+    // `nextVisited` vai junto para que um corpo que lê o resultado deste laço seja um ciclo, e não uma conta sem fim
     const runIterationStep = (iterJs) => {
-      if (bcfg.accumType === "none") return;
-      const iterState = { iter: iterJs, acc: accVal, accumType: bcfg.accumType };
-      if (innerTarget) {
-        const subCtx = {
-          ...ctx,
-          nodes: innerTarget.innerNodes,
-          arrows: innerTarget.innerArrows,
-          activeLoopId: loopNode.id,
-          loopRuntime: { ...(ctx.loopRuntime || {}), [loopNode.id]: iterState }
-        };
-        const targetNode = innerTarget.innerNodes.find(n => n.id === innerTarget.nodeId);
-        if (targetNode?.type === "cpp-vector" && this._VECTOR_MUTATOR_MODES.has(this.getCppVectorConfig(targetNode).mode)) {
-          accVal = this._stepJsVectorMutator(accVal, targetNode, iterState, (nd, pId, idx) =>
-            this.resolveCppIncomingValueInCtx(subCtx, nd, pId, idx, new Set([loopNode.id, targetNode.id]))
-          );
-        } else {
-          const res = this.resolveCppPortSourceValueInCtx(subCtx, innerTarget.nodeId, innerTarget.portId, new Set([loopNode.id]));
-          if (res && res.value !== "?") accVal = this._coerceAccumJsValue(res.value, bcfg.accumType);
-        }
+      if (--steps.left < 0) throw new Error("Voltas demais para a prévia.");
+      if (bcfg.accumType === "none" || !target) return;
+      const subCtx = {
+        ...ctx,
+        ...(innerTarget ? { nodes: innerTarget.innerNodes, arrows: innerTarget.innerArrows, activeLoopId: loopNode.id } : {}),
+        loopRuntime: { ...(ctx.loopRuntime || {}), [loopNode.id]: { iter: iterJs, acc: accVal, accumType: bcfg.accumType } }
+      };
+      if (isVecMutator) {
+        accVal = this._stepJsVectorMutator(accVal, targetNode, elType, (nd, pId, idx) => {
+          const res = this.resolveCppIncomingValueInCtx(subCtx, nd, pId, idx, nextVisited);
+          if (!res) return null; // sem seta, vale o que está escrito no bloco
+          const value = this._castLoopText(res.value, pId === "in_val" ? elType : "int");
+          if (value === null) throw new Error("Valor desconhecido no corpo.");
+          return { ...res, value };
+        });
         return;
       }
-      if (extTarget) {
-        const subCtx = {
-          ...ctx,
-          loopRuntime: { ...(ctx.loopRuntime || {}), [loopNode.id]: iterState }
-        };
-        const targetNode = (ctx.nodes || []).find(n => n.id === extTarget.nodeId);
-        if (targetNode?.type === "cpp-vector" && this._VECTOR_MUTATOR_MODES.has(this.getCppVectorConfig(targetNode).mode)) {
-          accVal = this._stepJsVectorMutator(accVal, targetNode, iterState, (nd, pId, idx) =>
-            this.resolveCppIncomingValueInCtx(subCtx, nd, pId, idx, new Set([loopNode.id, targetNode.id]))
-          );
-        } else {
-          const res = this.resolveCppPortSourceValueInCtx(subCtx, extTarget.nodeId, extTarget.portId, new Set([loopNode.id]));
-          if (res && res.value !== "?") accVal = this._coerceAccumJsValue(res.value, bcfg.accumType);
-        }
-      }
+      const res = this.resolveCppPortSourceValue(target.nodeId, target.portId, nextVisited, subCtx);
+      accVal = this._castAccumJsValue(res?.value, bcfg.accumType);
+      if (accVal === null) throw new Error("Valor desconhecido no corpo.");
     };
 
     try {
-      const names = Object.keys(env);
-      const vals = names.map(k => env[k]);
+      if (!/^[A-Za-z_]\w*$/.test(bcfg.iterVar)) return unknown;
+      const has = (text) => String(text || "").trim();
+      const { vars, types } = read;
+      if (isFor) this.compileCppForInit(has(lcfg.init) || "0", types)(vars);
+      const cond = this.compileCppCond(has(lcfg.cond) || (isFor ? "true" : "false"), types);
+      const step = this.compileCppExpr((isFor && has(lcfg.step)) || "0", types);
       let iters = 0;
-      if (isFor) {
-        const jsInit = String(lcfg.init || "").trim()
-          .replace(/^(?:const\s+)?(?:(?:unsigned|signed|long|short)\s+)*(?:int|long|short|size_t|ptrdiff_t|auto|double|float|char|bool)\s+/, "let ");
-        const jsCond = String(lcfg.cond || "").trim() || "true";
-        const jsStep = String(lcfg.step || "").trim();
-        const safeRe = /^[A-Za-z0-9_+\-*/%().<>=!&|,\s'"]*$/;
-        if (!safeRe.test(jsInit) || !safeRe.test(jsCond) || !safeRe.test(jsStep)) return { label: lbl, type: "auto", value: "?" };
-        const fn = new Function(...names, "__stepFn", `"use strict"; ${jsInit ? `${jsInit};` : ""} let __c = 0; for (; ${jsCond}; ${jsStep}) { if (++__c > 1000) break; __stepFn(typeof ${bcfg.iterVar} !== "undefined" ? ${bcfg.iterVar} : __c - 1); } return __c;`);
-        iters = fn(...vals, runIterationStep);
-      } else {
-        const expr = String(lcfg.cond || "").trim() || "false";
-        const safeRe = /^[A-Za-z0-9_+\-*/%().<>=!&|\s:"']+$/;
-        if (!safeRe.test(expr)) return { label: lbl, type: "auto", value: "?" };
-        const condFn = new Function(...names, `"use strict"; return Boolean(${expr});`);
-        if (isDoWhile) {
-          do {
-            runIterationStep(iters);
-            iters++;
-          } while (iters < 1000 && condFn(...vals));
-        } else {
-          while (iters < 1000 && condFn(...vals)) {
-            runIterationStep(iters);
-            iters++;
-          }
-        }
-      }
-      if (bcfg.accumType === "none") {
-        return { label: lbl, type: "int", value: String(iters) };
-      }
-      return {
-        label: lbl,
-        type: bcfg.accumType,
-        value: this._formatAccumJsValue(accVal, bcfg.accumType)
-      };
+      // A variável da volta é a do próprio laço, se houver; sem ela, o programa conta as voltas a partir de zero
+      const turn = () => { runIterationStep(vars.has(bcfg.iterVar) ? vars.get(bcfg.iterVar) : iters); iters++; };
+      if (isDoWhile) turn();
+      for (; cond(vars); step(vars)) turn();
+      if (bcfg.accumType === "none") return { label: lbl, type: "int", value: String(iters) };
+      return { label: lbl, type: bcfg.accumType, value: this._formatAccumJsValue(accVal, bcfg.accumType) };
     } catch (_) {
-      return { label: lbl, type: bcfg.accumType === "none" ? "int" : bcfg.accumType, value: "?" };
+      return unknown;
+    } finally {
+      if (!outerSteps) this._cppLoopSteps = null;
     }
   },
 
@@ -584,8 +564,7 @@ Object.assign(BoardEditor, {
 
     const compileCtx = {
       ...ctx,
-      ...(innerTarget ? { nodes: innerTarget.innerNodes, arrows: innerTarget.innerArrows } : {}),
-      activeLoopId: loopNode.id,
+      ...(innerTarget ? { nodes: innerTarget.innerNodes, arrows: innerTarget.innerArrows, activeLoopId: loopNode.id } : {}),
       loopCompile: {
         ...(ctx.loopCompile || {}),
         [loopNode.id]: { iterVar: bcfg.iterVar, accVarName, accumType: bcfg.accumType }
@@ -631,7 +610,8 @@ Object.assign(BoardEditor, {
     const streamStmt = (portId === "out_body_acc" && bcfg.accumType !== "none")
       ? `__pd_ret(${accVarName});`
       : (portId === "out_iter" ? `__pd_ret(${bcfg.iterVar});` : "");
-    const innerCode = [bodyStmt, streamStmt, sleepStmt, iterInc].filter(Boolean).join(" ");
+    const countStmt = (bcfg.accumType === "none" && !streamStmt) ? "++__pd_cnt;" : "";
+    const innerCode = [bodyStmt, streamStmt, countStmt, sleepStmt, iterInc].filter(Boolean).join(" ");
 
     const loopHeader = isFor
       ? `for (${lcfg.init}; ${lcfg.cond || "true"}; ${lcfg.step}) { ${innerCode} }`
@@ -658,7 +638,7 @@ Object.assign(BoardEditor, {
 
     if (bcfg.accumType === "none") {
       return {
-        expr: `[&]() -> int { ${varDeclLines} ${iterDecls}int __pd_cnt = 0; ${isFor ? `for (${lcfg.init}; ${lcfg.cond || "true"}; ${lcfg.step}) { ++__pd_cnt; ${sleepStmt} }` : loopHeader} return __pd_cnt; }()`,
+        expr: `[&]() -> int { ${varDeclLines} ${iterDecls}int __pd_cnt = 0; ${loopHeader} return __pd_cnt; }()`,
         label: lbl,
         type: "int"
       };

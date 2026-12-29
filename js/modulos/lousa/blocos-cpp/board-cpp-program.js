@@ -1,6 +1,7 @@
 /* Monta, a partir do fluxo, o programa em C++ que vai para o compilador e o que é exportado. */
 Object.assign(BoardEditor, {
   buildCppFlowProgram(outputNodes) {
+    if (!this._cppPass) return this.withCppPass(() => this.buildCppFlowProgram(outputNodes));
     this.normalizeAllCppArrows?.();
     const inputNodes = new Map();
     const matrixNodes = new Map();
@@ -9,12 +10,26 @@ Object.assign(BoardEditor, {
     const visiting = new Set();
     const funcOrder = [];
 
+    // Os laços montados com blocos cuja variável (a volta ou o acumulador) aparece no que `fn` monta
+    let loopReads = new Set();
+    const loopsReadBy = (fn) => {
+      const outer = loopReads, loops = loopReads = new Set();
+      const value = fn();
+      loopReads = outer;
+      loops.forEach(id => outer.add(id));
+      return { value, loops };
+    };
+
+    // `plain`: fora de um laço. O que se calcula aí vale para o programa inteiro
     const rootCtx = {
       nodes: this.board?.nodes || [],
       arrows: this.board?.arrows || [],
       extInputs: null,
-      scope: ""
+      scope: "",
+      plain: true
     };
+    const LONG_EXPR = 1500, known = new WeakMap(); // contexto → { "bloco:porta": expressão }
+    let longCount = 0;
 
     const scopeKey = (ctx, id) => `${ctx?.scope || ""}${id}`;
 
@@ -66,14 +81,21 @@ Object.assign(BoardEditor, {
           const target = inAnchors.find(a => a.portId === portId) || inAnchors[fallbackIdx];
           if (target) ext = ctx.extInputs.get(`${targetNode.id}:${target.portId}`);
         }
-        if (ext) return ext.resolve();
+        if (ext) {
+          // O valor que entra em um subfluxo é montado uma vez só: quem o usa depois também depende do laço
+          const read = loopsReadBy(() => ext.resolve());
+          ext.loops ||= read.loops;
+          ext.loops.forEach(id => loopReads.add(id));
+          return read.value;
+        }
       }
       return null;
     };
 
     const ensureFunc = (node, ctx) => {
       const key = scopeKey(ctx, node.id);
-      if (funcNodes.has(key)) return funcNodes.get(key);
+      const had = funcNodes.get(key);
+      if (had && !had.inLoop) return had;
       if (visiting.has(key)) {
         throw new Error(`Ciclo detectado na função "${node.id}".`);
       }
@@ -82,23 +104,43 @@ Object.assign(BoardEditor, {
       if (!sig.valid) {
         throw new Error(`Assinatura inválida em um bloco Função C/C++:\n${(node.text || "").split("\n")[0] || "(vazio)"}`);
       }
-      const argExprs = sig.inputs.map((p, idx) => {
+      const { value: argExprs, loops } = loopsReadBy(() => sig.inputs.map((p, idx) => {
         const inc = resolveIncomingExpr(ctx, node, p.id, idx);
         if (!inc) {
           throw new Error(`Parâmetro "${p.name}" da função "${sig.name}" está desconectado.`);
         }
         return inc.resolved;
-      });
+      }));
       visiting.delete(key);
       const idx = funcNodes.size;
-      const entry = { node, sig, argExprs, varName: `__pd_fn_${idx}` };
+      // Se o argumento muda a cada volta de um laço, a chamada fica dentro dele. As outras são feitas uma vez, antes de tudo
+      const inLoop = loops.size > 0;
+      const entry = { node, sig, argExprs, inLoop, varName: inLoop ? `${sig.name}(${argExprs.map(a => a.expr).join(", ")})` : `__pd_fn_${idx}` };
       funcNodes.set(key, entry);
-      funcOrder.push(entry);
+      if (!had) funcOrder.push(entry);
       return entry;
     };
 
+    // Um valor usado em vários lugares é montado uma vez só. Conta longa vira uma variável: repetida no texto, ela dobraria o
+    // programa a cada bloco em corrente. O que sorteia, espera ou emite aos poucos continua no lugar em que é usado
     const resolveSourceExpr = (nodeId, portId, ctx = rootCtx) => {
-      const srcNode = (ctx.nodes || []).find(n => n.id === nodeId);
+      if (!ctx.plain || ctx.loopCompile) return buildSourceExpr(nodeId, portId, ctx);
+      const key = `${nodeId}:${portId || ""}`;
+      if (!known.has(ctx)) known.set(ctx, new Map());
+      const had = known.get(ctx).get(key);
+      if (had) return had;
+      let res = buildSourceExpr(nodeId, portId, ctx);
+      if (res.expr?.length > LONG_EXPR && !res.isStreamCb && !res.isCallbackIf && !res.maybeVoid && !/pd_rand|pd_delay|pd_sleep|__pd_ret/.test(res.expr)) {
+        const varName = `__pd_val_${longCount++}`;
+        funcOrder.push({ varName, expr: res.expr });
+        res = { ...res, expr: varName };
+      }
+      known.get(ctx).set(key, res);
+      return res;
+    };
+
+    const buildSourceExpr = (nodeId, portId, ctx) => {
+      const srcNode = this.cppNodeIn(ctx.nodes, nodeId);
       if (!srcNode) throw new Error("Nó de origem não encontrado.");
       if (srcNode.type === "cpp-group" || (srcNode.type === "custom-shape" && Array.isArray(srcNode.innerNodes) && srcNode.innerNodes.length > 0)) {
         const { exposedInputs, exposedOutputs } = this.computeCppGroupPorts(srcNode);
@@ -165,7 +207,8 @@ Object.assign(BoardEditor, {
           nodes: Array.isArray(srcNode.innerNodes) ? srcNode.innerNodes : [],
           arrows: Array.isArray(srcNode.innerArrows) ? srcNode.innerArrows : [],
           extInputs: subExt,
-          scope: `${ctx.scope || ""}${srcNode.id}_`
+          scope: `${ctx.scope || ""}${srcNode.id}_`,
+          plain: !!ctx.plain && !ctx.loopCompile
         };
         const outRes = resolveSourceExpr(expOut.innerNodeId, expOut.innerPortId, innerCtx);
         return { ...outRes, label: expOut.label || outRes.label };
@@ -343,7 +386,11 @@ Object.assign(BoardEditor, {
       }
       const buildLoopResolved = (loopNode, perIterDelayUs = 0, loopCtx = ctx, loopPortId = portId) => {
         if (loopNode.loopBodyMode === "blocks") {
-          return this.buildCppLoopBlocksExpr(loopCtx, loopNode, loopPortId, perIterDelayUs, resolveSourceExpr, resolveIncomingExpr);
+          const res = this.buildCppLoopBlocksExpr(loopCtx, loopNode, loopPortId, perIterDelayUs, resolveSourceExpr, resolveIncomingExpr);
+          // Lida no corpo, a variável do laço continua em aberto; com o laço inteiro montado, ela ficou dentro dele
+          if (loopCtx.loopCompile?.[loopNode.id] && (loopPortId === "out_iter" || loopPortId === "out_body_acc")) loopReads.add(loopNode.id);
+          else loopReads.delete(loopNode.id);
+          return res;
         }
         const isFor = loopNode.type === "cpp-for";
         const isDoWhile = loopNode.type === "cpp-do-while";
@@ -412,6 +459,7 @@ Object.assign(BoardEditor, {
       if (srcNode.type === "cpp-loop-iter") {
         const activeLc = ctx?.activeLoopId ? ctx.loopCompile?.[ctx.activeLoopId] : Object.values(ctx?.loopCompile || {})[0];
         if (activeLc) {
+          loopReads.add(ctx.activeLoopId || Object.keys(ctx.loopCompile)[0]);
           if (portId === "out_1") return { expr: activeLc.accVarName, label: "acc", type: activeLc.accumType };
           return { expr: activeLc.iterVar, label: activeLc.iterVar, type: "int" };
         }
@@ -1158,7 +1206,7 @@ Object.assign(BoardEditor, {
       "std::vector<std::vector<R>> operator/(S s, const std::vector<std::vector<B>>& b) { size_t rows=b.size(), cols=rows?b[0].size():0; std::vector<std::vector<R>> r(rows, std::vector<R>(cols)); for (size_t i=0;i<rows;++i) for(size_t j=0;j<cols;++j) r[i][j]=pd_div(s, b[i][j]); return r; }"
     ].join("\n");
 
-    const funcDefs = funcOrder.map(f => (f.node.text || "").trim()).join("\n\n");
+    const funcDefs = funcOrder.filter(f => f.node).map(f => (f.node.text || "").trim()).join("\n\n");
 
     const matrixBlocks = Array.from(matrixNodes.values()).map(m => {
       const lit = `{ ${m.mat.values.map(row => `{ ${row.map(v => (String(v).trim() || "0")).join(", ")} }`).join(", ")} }`;
@@ -1196,7 +1244,8 @@ Object.assign(BoardEditor, {
       csvBlocks
     ].filter(Boolean).join("\n\n");
 
-    const funcCalls = funcOrder.map(f => {
+    const funcCalls = funcOrder.filter(f => !f.inLoop).map(f => {
+      if (!f.node) return `  auto ${f.varName} = ${f.expr};`;
       const args = f.argExprs.map(a => a.expr).join(", ");
       return `  auto ${f.varName} = ${f.sig.name}(${args});`;
     }).join("\n");

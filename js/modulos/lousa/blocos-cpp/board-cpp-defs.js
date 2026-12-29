@@ -278,20 +278,14 @@ Object.assign(BoardEditor, {
         return false;
       };
 
-      let inIdx = 0;
+      const lateInputs = [];
       let outIdx = 0;
       const pinnedOutKeys = new Set(Array.isArray(groupNode._pinnedOutKeys) ? groupNode._pinnedOutKeys : []);
       innerNodes.forEach(inNode => {
         const anchors = this.getNodeAnchors(inNode);
         anchors.filter(a => a.kind === "in").forEach((a, idx) => {
           if (!hasIncomingTo(inNode.id, a.portId, anchors, idx)) {
-            exposedInputs.push({
-              portId: `in_${inIdx++}`,
-              innerNodeId: inNode.id,
-              innerPortId: a.portId,
-              label: a.label || `in${inIdx}`,
-              type: a.type || "auto"
-            });
+            (this.isLateCppPort(inNode, a.portId) ? lateInputs : exposedInputs).push({ innerNodeId: inNode.id, innerPortId: a.portId, label: a.label, type: a.type || "auto" });
           }
         });
         anchors.filter(a => a.kind === "out").forEach(a => {
@@ -307,6 +301,8 @@ Object.assign(BoardEditor, {
           }
         });
       });
+      exposedInputs.push(...lateInputs);
+      exposedInputs.forEach((port, i) => { port.portId = `in_${i}`; port.label ||= `in${i + 1}`; });
     } finally {
       this.board = prevBoard;
     }
@@ -756,25 +752,35 @@ Object.assign(BoardEditor, {
     return { rows, cols, elemType, values };
   },
 
-  parseCppIfVariables(conditions) {
+  // Uma variável que lousas mais antigas não mostravam como porta (veja parseCppIfVariables). Em um subfluxo, ela também
+  // vai para o fim: as portas dele são numeradas em sequência
+  isLateCppPort(node, portId) {
+    const texts = {
+      "cpp-if": () => this.getCppIfConfig(node).conditions, "cpp-switch": () => [this.getCppSwitchConfig(node).expr],
+      "cpp-for": () => { const { init, cond, step } = this.getCppForConfig(node); return [init, cond, step]; },
+      "cpp-while": () => [this.getCppWhileConfig(node).cond], "cpp-do-while": () => [this.getCppWhileConfig(node).cond]
+    }[node?.type]?.();
+    const label = texts && /^in_\d+$/.test(portId) && this.getNodeAnchors(node).find(a => a.kind === "in" && a.portId === portId)?.label;
+    return Boolean(label) && !this.parseCppIfVariables(texts, true).includes(label);
+  },
+
+  parseCppIfVariables(conditions, spacedOnly = false) {
     const kw = new Set(["true", "false", "nullptr", "NULL", "and", "or", "not", "xor", "sizeof", "int", "float", "double", "bool", "char", "auto"]);
     const globals = this.getBoardCppGlobalVarNames();
-    const vars = [];
-    const seen = new Set();
-    for (const cond of (conditions || [])) {
-      const clean = String(cond || "")
-        .replace(/"(?:[^"\\]|\\.)*"/g, " ")
-        .replace(/'(?:[^'\\]|\\.)*'/g, " ");
-      const re = /(?<![.\->])\b([A-Za-z_][A-Za-z0-9_]*)\b(?!\s*\()/g;
-      let m;
-      while ((m = re.exec(clean)) !== null) {
-        const id = m[1];
-        if (kw.has(id) || globals.has(id) || seen.has(id)) continue;
-        seen.add(id);
-        vars.push(id);
+    const vars = new Set();
+    // Cada variável é uma porta, e a seta guarda o número da porta. Antes, o nome colado em um "-" ou ">" não era achado:
+    // esses entram depois dos outros, para as setas das lousas salvas não trocarem de variável
+    const spaced = /(?<![.\->])\b([A-Za-z_][A-Za-z0-9_]*)\b(?!\s*\()/g;
+    const all = /(?<!\.|(?<!-)->)\b([A-Za-z_][A-Za-z0-9_]*)\b(?!\s*\()/g; // menos o que é parte de outro: p.x e p->x
+    for (const re of spacedOnly ? [spaced] : [spaced, all]) {
+      for (const cond of (conditions || [])) {
+        const clean = String(cond || "")
+          .replace(/"(?:[^"\\]|\\.)*"/g, " ")
+          .replace(/'(?:[^'\\]|\\.)*'/g, " ");
+        for (const [, id] of clean.matchAll(re)) if (!kw.has(id) && !globals.has(id)) vars.add(id);
       }
     }
-    return vars;
+    return [...vars];
   },
 
   getCppIfConfig(node) {
@@ -1040,7 +1046,7 @@ Object.assign(BoardEditor, {
   },
 
   toggleCppFoldLine(nodeId, lineIdx) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node) return;
     if (!Array.isArray(node.cppFoldedList)) node.cppFoldedList = [];
     const code = String(node.text || "");

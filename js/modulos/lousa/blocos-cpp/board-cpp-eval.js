@@ -3,56 +3,22 @@
 Object.assign(BoardEditor, {
   evaluateCppIfValue(node, varEntries) {
     const cfg = this.getCppIfConfig(node);
-    const env = {};
-    for (let i = 0; i < cfg.vars.length; i++) {
-      const raw = varEntries[i];
-      if (raw === undefined || raw === null || raw === "?") return null;
-      const parsed = this.parseCppLiteralValue(raw);
-      if (parsed.kind === "number" || parsed.kind === "bool" || parsed.kind === "string") {
-        env[cfg.vars[i]] = parsed.js;
-      } else {
-        return null;
-      }
+    const read = this.readCppVars(cfg.vars, varEntries);
+    if (!read) return null;
+    try {
+      return cfg.conditions.some(cond => String(cond || "").trim() && this.compileCppCond(cond, read.types)(read.vars));
+    } catch (_) {
+      return null;
     }
-    const names = Object.keys(env);
-    const vals = names.map(k => env[k]);
-    for (const cond of cfg.conditions) {
-      const expr = String(cond || "").trim();
-      if (!expr) continue;
-      if (/^[A-Za-z0-9_+\-*/%().<>=!&|\s:"']+$/.test(expr) && !/\b(while|for|function|eval|window|document|this)\b/.test(expr)) {
-        try {
-          const fn = new Function(...names, `"use strict"; return Boolean(${expr});`);
-          if (fn(...vals)) return true;
-        } catch (_) {
-          return null;
-        }
-      } else {
-        return null;
-      }
-    }
-    return false;
   },
 
 
   evaluateCppSwitchValue(node, varEntries) {
     const cfg = this.getCppSwitchConfig(node);
-    const env = {};
-    for (let i = 0; i < cfg.vars.length; i++) {
-      const raw = varEntries[i];
-      if (raw === undefined || raw === null || raw === "?") return null;
-      const parsed = this.parseCppLiteralValue(raw);
-      if (parsed.kind === "number" || parsed.kind === "bool" || parsed.kind === "char") {
-        env[cfg.vars[i]] = parsed.js;
-      } else {
-        return null;
-      }
-    }
-    const names = Object.keys(env);
-    const vals = names.map(k => env[k]);
-    const expr = String(cfg.expr || "").trim();
-    if (!expr || !/^[A-Za-z0-9_+\-*/%().\s'"]+$/.test(expr)) return null;
+    const read = this.readCppVars(cfg.vars, varEntries);
+    if (!read) return null;
     try {
-      const swVal = new Function(...names, `"use strict"; return (${expr});`)(...vals);
+      const swVal = this.compileCppExpr(cfg.expr, read.types)(read.vars);
       for (const cs of cfg.cases) {
         const cv = this.parseCppLiteralValue(cs.value);
         if ((cv.kind === "number" || cv.kind === "bool" || cv.kind === "char") && cv.js === swVal) {
@@ -68,29 +34,16 @@ Object.assign(BoardEditor, {
 
   evaluateCppForValue(node, varEntries) {
     const cfg = this.getCppForConfig(node);
-    const env = {};
-    for (let i = 0; i < cfg.vars.length; i++) {
-      const raw = varEntries[i];
-      if (raw === undefined || raw === null || raw === "?") return null;
-      const parsed = this.parseCppLiteralValue(raw);
-      if (parsed.kind === "number" || parsed.kind === "bool" || parsed.kind === "char") {
-        env[cfg.vars[i]] = parsed.js;
-      } else {
-        return null;
-      }
-    }
-    const jsInit = String(cfg.init || "").trim()
-      .replace(/^(?:const\s+)?(?:(?:unsigned|signed|long|short)\s+)*(?:int|long|short|size_t|ptrdiff_t|auto|double|float|char|bool)\s+/, "let ");
-    const jsCond = String(cfg.cond || "").trim() || "true";
-    const jsStep = String(cfg.step || "").trim();
-    const safeRe = /^[A-Za-z0-9_+\-*/%().<>=!&|,\s'"]*$/;
-    if (!safeRe.test(jsInit) || !safeRe.test(jsCond) || !safeRe.test(jsStep)) return null;
-    if (/\b(while|for|function|eval|window|document|this)\b/.test(`${jsInit} ${jsCond} ${jsStep}`)) return null;
+    const read = this.readCppVars(cfg.vars, varEntries);
+    if (!read) return null;
     try {
-      const names = Object.keys(env);
-      const vals = names.map(k => env[k]);
-      const fn = new Function(...names, `"use strict"; ${jsInit ? `${jsInit};` : ""} let __pd_c = 0; for (; ${jsCond}; ${jsStep}) { if (++__pd_c > 10000) return null; } return __pd_c;`);
-      return fn(...vals);
+      const { vars, types } = read;
+      const has = (text) => String(text || "").trim();
+      this.compileCppForInit(has(cfg.init) || "0", types)(vars);
+      const cond = this.compileCppCond(has(cfg.cond) || "true", types), step = this.compileCppExpr(has(cfg.step) || "0", types);
+      let count = 0;
+      for (; cond(vars); step(vars)) if (++count > 10000) return null;
+      return count;
     } catch (_) {
       return null;
     }
@@ -99,22 +52,10 @@ Object.assign(BoardEditor, {
 
   evaluateCppWhileValue(node, varEntries) {
     const cfg = this.getCppWhileConfig(node);
-    const env = {};
-    for (let i = 0; i < cfg.vars.length; i++) {
-      const raw = varEntries[i];
-      if (raw === undefined || raw === null || raw === "?") return null;
-      const parsed = this.parseCppLiteralValue(raw);
-      if (parsed.kind === "number" || parsed.kind === "bool" || parsed.kind === "char") {
-        env[cfg.vars[i]] = parsed.js;
-      } else {
-        return null;
-      }
-    }
-    const expr = String(cfg.cond || "").trim();
-    if (!expr || !/^[A-Za-z0-9_+\-*/%().<>=!&|\s:"']+$/.test(expr) || /\b(while|for|function|eval|window|document|this)\b/.test(expr)) return null;
+    const read = this.readCppVars(cfg.vars, varEntries);
+    if (!read) return null;
     try {
-      const names = Object.keys(env);
-      return new Function(...names, `"use strict"; return Boolean(${expr});`)(...names.map(k => env[k]));
+      return this.compileCppCond(cfg.cond, read.types)(read.vars);
     } catch (_) {
       return null;
     }
@@ -395,7 +336,7 @@ Object.assign(BoardEditor, {
 
 
   evaluateCppFunctionResult(node, sig, argEntries) {
-    // Tenta avaliar expressões simples de retorno com os valores conectados (ex: return a + b;)
+    // Segue o corpo com os valores ligados. O que só o programa sabe fazer fica como a chamada: f(a=3)
     const cleanBody = String(node.text || "")
       .replace(/\/\/[^\n]*/g, " ")
       .replace(/\/\*[\s\S]*?\*\//g, " ");
@@ -405,37 +346,13 @@ Object.assign(BoardEditor, {
       ? cleanBody.slice(braceStart + 1, braceEnd).trim()
       : "";
 
-    const retM = body.match(/return\s+([^;]+);/);
-    const env = {};
-    let allNumericOrBool = true;
-    sig.inputs.forEach((p, idx) => {
-      const val = argEntries[idx]?.value ?? "?";
-      const parsed = this.parseCppLiteralValue(val);
-      if (parsed.kind === "number" || parsed.kind === "bool" || parsed.kind === "string") {
-        env[p.name] = parsed.js;
-      } else {
-        allNumericOrBool = false;
-      }
-    });
-
-    if (retM && allNumericOrBool && Object.keys(env).length === sig.inputs.length) {
-      const expr = retM[1].trim();
-      // Avaliação segura restrita a identificadores, literais e operadores aritméticos/lógicos simples
-      if (/^[A-Za-z0-9_+\-*/%().<>=!&|?\s:"]+$/.test(expr) && !/\b(while|for|function|eval|window|document|this)\b/.test(expr)) {
-        try {
-          const names = Object.keys(env);
-          const vals = names.map(k => env[k]);
-          const fn = new Function(...names, `"use strict"; return (${expr});`);
-          const res = fn(...vals);
-          if (res !== undefined && res !== null && typeof res !== "function" && typeof res !== "object") {
-            return String(res);
-          }
-        } catch (_) { }
-      }
-    }
+    const read = this.readCppVars(sig.inputs.map(p => p.name), sig.inputs.map((p, idx) => ({ value: argEntries[idx]?.value, type: p.type })));
+    try {
+      if (read) return this.runCppFunctionBody(body, read.vars, read.types, sig.outputs[0]?.type);
+    } catch (_) { }
 
     const argsStr = sig.inputs.map((p, idx) => `${p.name}=${argEntries[idx]?.value ?? "?"}`).join(", ");
-    return `${sig.name}(${argsStr})`;
+    return { value: `${sig.name}(${argsStr})` };
   },
 
 
@@ -597,7 +514,7 @@ Object.assign(BoardEditor, {
       const vars = this.parseCppInputVariables(node.text || "");
       const v = (portId ? vars.find(item => item.id === portId) : null) || vars[0];
       if (!v) return null;
-      return { label: v.name, type: v.type, value: v.value };
+      return { label: v.name, type: v.type, ...(/\bauto\b/.test(v.type) && { cppType: this._inferCppTernaryType(v.value) }), value: v.value };
     }
 
     if (node.type === "cpp-matrix") {
@@ -613,8 +530,8 @@ Object.assign(BoardEditor, {
         const resolved = this.resolveCppIncomingValueInCtx(ctx, node, p.id, idx, nextVisited);
         return { name: p.name, value: resolved ? resolved.value : "?" };
       });
-      const outVal = this.evaluateCppFunctionResult(node, sig, argEntries);
-      return { label: `${sig.name}()`, type: sig.returnType, value: outVal };
+      const res = this.evaluateCppFunctionResult(node, sig, argEntries);
+      return { label: `${sig.name}()`, type: sig.returnType, cppType: res.kind, value: String(res.value) };
     }
 
     if (node.type === "cpp-op") {
@@ -622,15 +539,17 @@ Object.assign(BoardEditor, {
       let oIdx = portId ? parseInt(String(portId).replace(/^out_/, ""), 10) : 0;
       if (Number.isNaN(oIdx) || oIdx < 0 || oIdx >= cfg.outputs) oIdx = 0;
       const expr = cfg.exprs[oIdx] || "+";
-      const rawVals = [];
+      const rawVals = [], kinds = [];
       for (let i = 0; i < cfg.inputs; i++) {
         const resolved = this.resolveCppIncomingValueInCtx(ctx, node, `in_${i}`, i, nextVisited);
         rawVals.push(resolved ? resolved.value : "?");
+        kinds.push(this.cppScalarKind(resolved?.cppType || resolved?.type));
       }
       const calc = this.evaluateCppOpValue(expr, rawVals);
       return {
         label: `op(${expr})`,
         type: "calc",
+        cppType: this.getCppOpDivisorIndices(expr, cfg.inputs).length ? "double" : this.joinCppKinds(kinds), // este bloco divide sempre em real
         value: calc ? String(calc.value) : "?",
         warning: calc?.warning || ""
       };
@@ -648,7 +567,7 @@ Object.assign(BoardEditor, {
       }
       const varEntries = cfg.vars.map((vName, idx) => {
         const resolved = this.resolveCppIncomingValueInCtx(ctx, node, `in_${idx}`, idx, nextVisited);
-        return resolved ? resolved.value : "?";
+        return resolved;
       });
       const res = this.evaluateCppIfValue(node, varEntries);
       return {
@@ -666,7 +585,7 @@ Object.assign(BoardEditor, {
       }
       const varEntries = cfg.vars.map((vName, idx) => {
         const resolved = this.resolveCppIncomingValueInCtx(ctx, node, `in_${idx}`, idx, nextVisited);
-        return resolved ? resolved.value : "?";
+        return resolved;
       });
       const res = this.evaluateCppSwitchValue(node, varEntries);
       return { label: "switch", type: "bool", value: res === null ? "?" : String(res) };
@@ -694,7 +613,7 @@ Object.assign(BoardEditor, {
       }
       const varEntries = cfg.vars.map((vName, idx) => {
         const resolved = this.resolveCppIncomingValueInCtx(ctx, node, `in_${idx}`, idx, nextVisited);
-        return resolved ? resolved.value : "?";
+        return resolved;
       });
       const res = isFor ? this.evaluateCppForValue(node, varEntries) : this.evaluateCppWhileValue(node, varEntries);
       return {
@@ -733,6 +652,7 @@ Object.assign(BoardEditor, {
       return {
         label: `${resolved.label} ⏱${cfg.val}${unitLbl}`,
         type: resolved.type,
+        cppType: resolved.cppType,
         value: resolved.value
       };
     }
@@ -852,55 +772,49 @@ Object.assign(BoardEditor, {
   },
 
 
+  // Refaz na tela o que os blocos mostram. Só quem está na página é calculado
   refreshCppFlowOutputs(clearRun = false) {
     if (!this.board?.nodes) return;
-    this.board.nodes.filter(n => n.type === "cpp-vector").forEach(n => {
-      const pv = document.querySelector(`[data-cpp-vec-preview="${n.id}"]`);
-      if (pv) pv.innerHTML = this.buildCppVectorPreviewHTML(n);
-    });
-    this.board.nodes.filter(n => n.type === "cpp-math").forEach(n => {
-      const pv = document.querySelector(`[data-cpp-math-preview="${n.id}"]`);
-      if (pv) pv.innerHTML = this.buildCppMathPreviewHTML(n);
-    });
-    this.board.nodes.filter(n => n.type === "cpp-map").forEach(n => {
-      const pv = document.querySelector(`[data-cpp-map-preview="${n.id}"]`);
-      if (pv) pv.innerHTML = this.buildCppMapPreviewHTML(n);
-    });
-    this.board.nodes.filter(n => n.type === "cpp-set").forEach(n => {
-      const pv = document.querySelector(`[data-cpp-set-preview="${n.id}"]`);
-      if (pv) pv.innerHTML = this.buildCppSetPreviewHTML(n);
-    });
-    this.board.nodes.filter(n => n.type === "cpp-adapter").forEach(n => {
-      const pv = document.querySelector(`[data-cpp-adapter-preview="${n.id}"]`);
-      if (pv) pv.innerHTML = this.buildCppAdapterPreviewHTML(n);
-    });
-    this.board.nodes.filter(n => n.type === "cpp-output").forEach(n => {
-      if (clearRun && n.cppFlowRun) delete n.cppFlowRun;
-      const evalRes = this.evaluateCppOutputNode(n.id);
-      const pv = document.querySelector(`[data-cpp-out-preview="${n.id}"]`);
-      if (pv) {
-        const prevTop = pv.scrollTop;
-        pv.innerHTML = this.buildCppOutputPreviewHTML(evalRes, n.cppOutLineNumbers !== false, n.cppOutTimestamps === true);
-        pv.scrollTop = n.cppOutAutoScroll !== false ? pv.scrollHeight : prevTop;
+    if (!this._cppPass) return this.withCppPass(() => this.refreshCppFlowOutputs(clearRun));
+    const previews = {
+      "cpp-vector": ["vec", "buildCppVectorPreviewHTML"], "cpp-math": ["math", "buildCppMathPreviewHTML"], "cpp-map": ["map", "buildCppMapPreviewHTML"],
+      "cpp-set": ["set", "buildCppSetPreviewHTML"], "cpp-adapter": ["adapter", "buildCppAdapterPreviewHTML"]
+    };
+    const later = [];
+    for (const n of this.board.nodes) {
+      const preview = previews[n.type];
+      if (preview) {
+        const pv = document.querySelector(`[data-cpp-${preview[0]}-preview="${n.id}"]`);
+        if (pv) pv.innerHTML = this[preview[1]](n);
+      } else if (n.type === "cpp-output" || n.type === "cpp-plot") {
+        if (clearRun && n.cppFlowRun) delete n.cppFlowRun;
+        later.push(n);
       }
-      const timingEl = document.querySelector(`[data-cpp-out-timing="${n.id}"]`);
-      if (timingEl) {
-        const tText = evalRes.executed
-          ? this.formatCppTimings(evalRes.compileMs, evalRes.runMs, evalRes.calcMs)
-          : "";
-        timingEl.textContent = tText;
-        timingEl.classList.toggle("hidden", !tText);
+    }
+    for (const n of later) {
+      if (n.type === "cpp-output") this.refreshCppOutputPreview(n);
+      else {
+        const pb = document.querySelector(`[data-cpp-plot-body="${n.id}"]`);
+        if (pb) pb.innerHTML = this.buildCppPlotSVGHTML(n, this.evaluateCppPlotNode(n.id));
+        if (this._cppPlotFsState?.nodeId === n.id) this.renderCppPlotFullscreenSVG?.(n.id);
       }
-    });
-    this.board.nodes.filter(n => n.type === "cpp-plot").forEach(n => {
-      if (clearRun && n.cppFlowRun) delete n.cppFlowRun;
-      const evalRes = this.evaluateCppPlotNode(n.id);
-      const pb = document.querySelector(`[data-cpp-plot-body="${n.id}"]`);
-      if (pb) pb.innerHTML = this.buildCppPlotSVGHTML(n, evalRes);
-      if (this._cppPlotFsState?.nodeId === n.id) {
-        this.renderCppPlotFullscreenSVG?.(n.id);
-      }
-    });
+    }
     this.renderCppFloatingOutputWindows();
+  },
+
+  refreshCppOutputPreview(n) {
+    const pv = document.querySelector(`[data-cpp-out-preview="${n.id}"]`), timingEl = document.querySelector(`[data-cpp-out-timing="${n.id}"]`);
+    if (!pv && !timingEl) return;
+    const evalRes = this.evaluateCppOutputNode(n.id);
+    if (pv) {
+      const prevTop = pv.scrollTop;
+      pv.innerHTML = this.buildCppOutputPreviewHTML(evalRes, n.cppOutLineNumbers !== false, n.cppOutTimestamps === true);
+      pv.scrollTop = n.cppOutAutoScroll !== false ? pv.scrollHeight : prevTop;
+    }
+    if (timingEl) {
+      const tText = evalRes.executed ? this.formatCppTimings(evalRes.compileMs, evalRes.runMs, evalRes.calcMs) : "";
+      timingEl.textContent = tText;
+      timingEl.classList.toggle("hidden", !tText);
+    }
   }
 });

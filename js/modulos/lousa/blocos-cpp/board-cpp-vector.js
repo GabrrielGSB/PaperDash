@@ -407,7 +407,7 @@ Object.assign(BoardEditor, {
       const expr = String(cfg.arg1 || "x").trim() || "x";
       const isFilt = this._isFilterExpr(expr, cfg.filterMapKind);
       try {
-        const fn = new Function("x", `with (Math) { return (${expr}); }`);
+        const calc = this.compileCppExpr(expr, new Map([["x", this.cppScalarKind(elType)], ["PI", "double"], ["E", "double"]])), fn = (x) => calc(new Map([["x", x], ["PI", Math.PI], ["E", Math.E]]));
         if (isFilt) {
           vecArr = vecArr.filter(x => Boolean(fn(x)));
         } else {
