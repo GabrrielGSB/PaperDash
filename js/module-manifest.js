@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.16.11",
+ "version": "1.16.12",
  "tabs": [
   {
    "id": "visao-geral",
@@ -1860,7 +1860,7 @@
   "./js/base/cabecalho.js": 34793,
   "./js/base/configuracoes.js": 18100,
   "./js/base/conversao.js": 6624,
-  "./js/base/dados.js": 20360,
+  "./js/base/dados.js": 20452,
   "./js/base/estado.js": 3076,
   "./js/base/importacao.js": 16900,
   "./js/base/inicio.js": 3877,
@@ -1916,7 +1916,7 @@
   "./js/modulos/estudo/visao-geral.js": 52334,
   "./js/modulos/lousa/projeto.js": 13279,
   "./js/modulos/quadro/projeto.js": 9322,
-  "./js/modulos/pdf/projeto.js": 1419,
+  "./js/modulos/pdf/projeto.js": 2232,
   "./js/modulos/pdf/divisao.js": 11748,
   "./js/modulos/cpp-studio/projeto.js": 1524,
   "./js/modulos/markdown/projeto.js": 3387,

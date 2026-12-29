@@ -453,3 +453,23 @@ test("modelos que só estão no banco também contam, e os de fábrica sozinhos 
 });
 
 test.after(() => { if (record) writeFileSync(FILE, JSON.stringify(expected, null, 1) + "\n"); });
+
+test("as marcações e áreas de todos os PDFs vão e voltam, e as mais novas daqui não são apagadas", async () => {
+  const area = { id: "ar", kind: "area", name: "Circuito", page: 1, x: 0, y: 0, w: 0.5, h: 0.5 };
+  const { ctx, APP, DB } = await open("p1");
+  await DB.savePdfAnnotations({ pdf_key: "b.pdf::20", updatedAt: at, items: [area] });
+  await DB.savePdfAnnotations({ pdf_key: "vazio.pdf::1", updatedAt: at, items: [] });
+  const { payload } = await ctx.buildPaperBackupPayload(APP.currentPaper);
+  assert.deepEqual(plain(payload.pdf_annotations.map((r) => [r.pdf_key, r.items.length])), [["a.pdf::10", 1], ["b.pdf::20", 1]]);
+
+  const saved = JSON.stringify(payload), marks = async (app) => plain((await app.DB.getPdfAnnotations("b.pdf::20")).items);
+  const empty = openApp();
+  await empty.ctx.restoreBackupPayload(JSON.parse(saved));
+  assert.deepEqual(await marks(empty), plain([area]), "em outro aparelho, a área volta inteira");
+  for (const [when, kept] of [["2027-01-01T00:00:00.000Z", "daqui"], ["2025-01-01T00:00:00.000Z", "ar"]]) {
+    const other = openApp();
+    await other.DB.savePdfAnnotations({ pdf_key: "b.pdf::20", updatedAt: when, items: [{ id: "daqui" }] });
+    await other.ctx.restoreBackupPayload(JSON.parse(saved));
+    assert.equal((await marks(other))[0].id, kept);
+  }
+});

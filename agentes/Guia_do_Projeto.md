@@ -1065,7 +1065,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `exportar/pdf-document.js` | Lê a estrutura de um PDF e acrescenta objetos no fim, sem tocar no original |
 | `exportar/pdf-export.js` | As marcações como anotações do PDF, a lista de comentários e o download |
 | `marcacoes/pdf-links.js` | Marcadores que abrem algo de outro módulo |
-| `projeto.js` | Backup das marcações |
+| `projeto.js` | Backup das marcações e áreas de destaque de todos os PDFs |
 
 ### 10.8 `js/modulos/cpp-studio/`, `markdown/` e `graficos/`
 

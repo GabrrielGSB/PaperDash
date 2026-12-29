@@ -146,6 +146,7 @@ const DB = {
   setActivePdf(id) { return this._tx("pdfs", "readwrite", s => s.put({ slot_id: "active", file_id: id })); },
   clearActivePdf() { return this._tx("pdfs", "readwrite", s => s.clear()); },
   getPdfAnnotations(pdfKey) { return this._tx("pdf_annotations", "readonly", s => s.get(pdfKey)); },
+  allPdfAnnotations() { return this._tx("pdf_annotations", "readonly", s => s.getAll()); },
   savePdfAnnotations(record) { return this._tx("pdf_annotations", "readwrite", s => s.put(record)); },
 
   /* ---- Lousas grandes ----

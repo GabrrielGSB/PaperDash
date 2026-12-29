@@ -305,6 +305,7 @@
    "documento",
    "seu progresso",
    "lousa",
+   "marcações do PDF",
    "circuitos SPICE",
    "modelos 3D",
    "gráficos"
@@ -437,6 +438,18 @@
     ],
     "technical_vault": []
    },
+   "pdf_annotations": [
+    {
+     "items": [
+      {
+       "id": "h1"
+      }
+     ],
+     "other": true,
+     "pdf_key": "a.pdf::10",
+     "updatedAt": "2026-01-02T03:04:05.000Z"
+    }
+   ],
    "schema_version": "1.0",
    "type": "backup",
    "user_state": {
@@ -457,6 +470,7 @@
   "extras": [
    "lousa",
    "quadro",
+   "marcações do PDF",
    "circuitos SPICE",
    "gráficos"
   ],
@@ -548,6 +562,18 @@
     ],
     "updated_at": "2026-01-02T03:04:05.000Z"
    },
+   "pdf_annotations": [
+    {
+     "items": [
+      {
+       "id": "h1"
+      }
+     ],
+     "other": true,
+     "pdf_key": "a.pdf::10",
+     "updatedAt": "2026-01-02T03:04:05.000Z"
+    }
+   ],
    "schema_version": "1.0",
    "type": "backup"
   }
@@ -806,6 +832,7 @@
  "restaurado: sem documento": {
   "items": [
    "1 circuito(s) SPICE restaurado(s)",
+   "1 marcação(ões) do PDF restaurada(s)",
    "Backup restaurado",
    "Lousa restaurada",
    "Quadro restaurado"
@@ -897,6 +924,17 @@
       }
      ],
      "updated_at": "2026-01-02T03:04:05.000Z"
+    }
+   ],
+   "pdf_annotations": [
+    {
+     "items": [
+      {
+       "id": "h1"
+      }
+     ],
+     "pdf_key": "a.pdf::10",
+     "updatedAt": "2026-01-02T03:04:05.000Z"
     }
    ]
   }
