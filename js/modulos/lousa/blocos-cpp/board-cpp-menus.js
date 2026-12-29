@@ -418,7 +418,7 @@ Object.assign(BoardEditor, {
 
   _openLoopBlockCtxMenu(id, fitHandler, nodeId, clientX, clientY) {
     this.closeCppLoopPopups();
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node) return;
     const bcfg = this.getCppLoopBlockConfig?.(node) || { bodyMode: "code", accumType: "vector<double>" };
     const menu = document.createElement("div");

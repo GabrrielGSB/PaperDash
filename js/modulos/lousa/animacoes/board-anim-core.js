@@ -231,8 +231,18 @@
     return tokens;
   }
 
+  const tokenLists = new Map(); // fórmula → pedaços dela: a mesma fórmula é calculada a cada quadro
+  function tokensOf(expr) {
+    let tokens = tokenLists.get(expr);
+    if (tokens === undefined) {
+      if (tokenLists.size > 400) tokenLists.clear();
+      tokenLists.set(expr, tokens = tokenizeExpr(expr));
+    }
+    return tokens;
+  }
+
   function evalExpr(expr, vars = {}) {
-    const tokens = tokenizeExpr(expr);
+    const tokens = tokensOf(expr);
     if (!tokens || !tokens.length) return NaN;
     let pos = 0;
     const peek = () => tokens[pos];
@@ -528,6 +538,37 @@
 
   /* ---------- avaliação de uma faixa ---------- */
 
+  // As chaves de uma faixa separadas por propriedade e em ordem. Vale enquanto ninguém mexer nelas: a linha do tempo muda as chaves
+  // no lugar, então as que decidem a ordem (quem, tempo e propriedade) são conferidas
+  const sortedKeys = new WeakMap(); // lista de chaves → { refs, times, props, byProp }
+  function keysByProp(list) {
+    const had = sortedKeys.get(list);
+    if (had && had.refs.length === list.length) {
+      let same = true;
+      for (let i = 0; i < list.length && same; i++) same = had.refs[i] === list[i] && had.times[i] === list[i]?.t && had.props[i] === list[i]?.prop;
+      if (same) return had.byProp;
+    }
+    const byProp = new Map();
+    for (const k of list) {
+      if (!k || typeof k.prop !== "string" || !Number.isFinite(Number(k.t))) continue;
+      if (!byProp.has(k.prop)) byProp.set(k.prop, []);
+      byProp.get(k.prop).push(k);
+    }
+    for (const keys of byProp.values()) keys.sort((a, b) => Number(a.t) - Number(b.t));
+    sortedKeys.set(list, { refs: list.slice(), times: list.map((k) => k?.t), props: list.map((k) => k?.prop), byProp });
+    return byProp;
+  }
+
+  // Uma predefinição vira sempre as mesmas chaves, enquanto ela e o lugar do elemento forem os mesmos
+  const presetKeys = new WeakMap();
+  function compiledPreset(preset, base) {
+    const sign = `${JSON.stringify(preset)}|${base?.x}|${base?.y}|${base?.angle}`, had = presetKeys.get(preset);
+    if (had?.sign === sign) return had.compiled;
+    const compiled = root.BoardAnimPresets.compilePreset(preset, base);
+    presetKeys.set(preset, { sign, compiled });
+    return compiled;
+  }
+
   function evalTrackProps(track, t, duration, problems, targetBase = null) {
     const out = {};
     if (!track || track.muted) return out;
@@ -537,21 +578,14 @@
     let activeKeys = track.keys;
     let activeExpr = track.expr;
     if (track.preset && (!Array.isArray(activeKeys) || !activeKeys.length) && !activeExpr && root.BoardAnimPresets) {
-      const compiled = root.BoardAnimPresets.compilePreset(track.preset, targetBase);
+      const compiled = compiledPreset(track.preset, targetBase);
       activeKeys = compiled.keys;
       activeExpr = compiled.expr;
     }
 
     // 1. Quadros-chave agrupados por propriedade
     if (Array.isArray(activeKeys) && activeKeys.length) {
-      const byProp = new Map();
-      for (const k of activeKeys) {
-        if (!k || typeof k.prop !== "string" || !Number.isFinite(Number(k.t))) continue;
-        if (!byProp.has(k.prop)) byProp.set(k.prop, []);
-        byProp.get(k.prop).push(k);
-      }
-      for (const [prop, keys] of byProp) {
-        keys.sort((a, b) => Number(a.t) - Number(b.t));
+      for (const [prop, keys] of keysByProp(activeKeys)) {
         const isAngle = prop === "angle";
         if (keys.length === 1 || effT <= Number(keys[0].t)) {
           out[prop] = keys[0].v;
@@ -624,12 +658,46 @@
     return { x: item.x || 0, y: item.y || 0 };
   }
 
+  /* ---------- índice da Lousa ---------- */
+
+  // Quem é cada id, quem está em cada grupo e que setas estão presas. Fica pronto de um quadro para o outro: refazê-lo a cada
+  // faixa e a cada quadro é o que pesava na apresentação. Quem muda a Lousa chama forget()
+  const indexes = new WeakMap();
+  let version = 0;
+
+  function forget() { version++; }
+
+  function indexOf(board) {
+    const lists = [board.nodes || [], board.arrows || [], board.strokes || [], board.cadShapes || []], had = indexes.get(board);
+    if (had && had.version === version && lists.every((list, i) => list.length === had.sizes[i] && (list === had.lists[i] || !list.length))) return had;
+    const [nodes, arrows, strokes, cad] = lists.map((list) => new Map(list.map((item) => [item.id, item])));
+    const index = { version, lists, sizes: lists.map((list) => list.length), nodes, arrows, strokes, cad, groups: new Map(), byNode: new Map(), jointed: [] };
+    ["node", "arrow", "stroke", "cad"].forEach((kind, i) => {
+      for (const item of lists[i]) {
+        if (!item.groupId) continue;
+        if (!index.groups.has(item.groupId)) index.groups.set(item.groupId, []);
+        index.groups.get(item.groupId).push({ kind, item });
+      }
+    });
+    for (const arr of lists[1]) {
+      for (const id of new Set([arr.startBind?.nodeId, arr.endBind?.nodeId])) {
+        if (!id) continue;
+        if (!index.byNode.has(id)) index.byNode.set(id, []);
+        index.byNode.get(id).push(arr);
+      }
+      if (arr.startBind?.arrowId || arr.endBind?.arrowId) index.jointed.push(arr);
+    }
+    indexes.set(board, index);
+    return index;
+  }
+
   function mergePose(map, id, patch) {
     const prev = map.get(id) || {};
     map.set(id, { ...prev, ...patch });
   }
 
-  function poseAt(board, anim, elapsed = 0) {
+  // `follow: false` deixa as setas presas para depois: quem junta várias poses chama followArrows() uma vez, no fim
+  function poseAt(board, anim, elapsed = 0, { follow = true } = {}) {
     const duration = Math.max(0, finite(anim?.duration, 0));
     const t = timeAt(anim, elapsed);
     const nodes = new Map();
@@ -643,10 +711,7 @@
       return { t, duration, nodes, arrows, strokes, cadShapes, camera, problems };
     }
 
-    const baseNodes = new Map((board.nodes || []).map(n => [n.id, n]));
-    const baseArrows = new Map((board.arrows || []).map(a => [a.id, a]));
-    const baseStrokes = new Map((board.strokes || []).map(s => [s.id, s]));
-    const baseCad = new Map((board.cadShapes || []).map(c => [c.id, c]));
+    const { nodes: baseNodes, arrows: baseArrows, strokes: baseStrokes, cad: baseCad, groups } = indexOf(board);
 
     const hasSolo = anim.tracks.some(tr => tr && tr.solo && !tr.muted);
     const byKind = { group: [], node: [], arrow: [], stroke: [], cad: [], camera: [] };
@@ -659,12 +724,7 @@
     // 1. Grupos (composição sobre os membros)
     for (const trk of byKind.group) {
       const gid = trk.target.id;
-      const members = [
-        ...(board.nodes || []).filter(n => n.groupId === gid).map(item => ({ kind: "node", item })),
-        ...(board.arrows || []).filter(a => a.groupId === gid).map(item => ({ kind: "arrow", item })),
-        ...(board.strokes || []).filter(s => s.groupId === gid).map(item => ({ kind: "stroke", item })),
-        ...(board.cadShapes || []).filter(c => c.groupId === gid).map(item => ({ kind: "cad", item }))
-      ];
+      const members = groups.get(gid) || [];
       if (!members.length) {
         if (trk.id) problems.set(trk.id, "missing");
         continue;
@@ -770,32 +830,7 @@
       arrows.set(base.id, next);
     }
 
-    for (const arr of board.arrows || []) {
-      const startPose = arr.startBind?.nodeId ? nodes.get(arr.startBind.nodeId) : null;
-      const endPose = arr.endBind?.nodeId ? nodes.get(arr.endBind.nodeId) : null;
-      if (!startPose && !endPose) continue;
-      const patch = { ...(arrows.get(arr.id) || {}) };
-      if (startPose) {
-        const bn = baseNodes.get(arr.startBind.nodeId);
-        if (bn) {
-          const pt = resolveNodePort(bn, startPose, arr.startBind.rx ?? 0.5, arr.startBind.ry ?? 0.5);
-          patch.x1 = pt.x;
-          patch.y1 = pt.y;
-          if (startPose.opacity !== undefined && patch.opacity === undefined && endPose?.opacity !== undefined) {
-            patch.opacity = Math.min(startPose.opacity, endPose.opacity);
-          }
-        }
-      }
-      if (endPose) {
-        const bn = baseNodes.get(arr.endBind.nodeId);
-        if (bn) {
-          const pt = resolveNodePort(bn, endPose, arr.endBind.rx ?? 0.5, arr.endBind.ry ?? 0.5);
-          patch.x2 = pt.x;
-          patch.y2 = pt.y;
-        }
-      }
-      arrows.set(arr.id, patch);
-    }
+    if (follow) followArrows(board, { nodes, arrows });
 
     // 4. Traços livres (strokes)
     for (const trk of byKind.stroke) {
@@ -836,6 +871,38 @@
     }
 
     return { t, duration, nodes, arrows, strokes, cadShapes, camera, problems };
+  }
+
+  // As setas presas a um bloco que se mexe vão junto
+  function followArrows(board, { nodes, arrows }) {
+    const { nodes: baseNodes, byNode } = indexOf(board), seen = new Set();
+    for (const id of nodes.keys()) for (const arr of byNode.get(id) || []) seen.add(arr);
+    for (const arr of seen) {
+      const startPose = arr.startBind?.nodeId ? nodes.get(arr.startBind.nodeId) : null;
+      const endPose = arr.endBind?.nodeId ? nodes.get(arr.endBind.nodeId) : null;
+      if (!startPose && !endPose) continue;
+      const patch = { ...(arrows.get(arr.id) || {}) };
+      if (startPose) {
+        const bn = baseNodes.get(arr.startBind.nodeId);
+        if (bn) {
+          const pt = resolveNodePort(bn, startPose, arr.startBind.rx ?? 0.5, arr.startBind.ry ?? 0.5);
+          patch.x1 = pt.x;
+          patch.y1 = pt.y;
+          if (startPose.opacity !== undefined && patch.opacity === undefined && endPose?.opacity !== undefined) {
+            patch.opacity = Math.min(startPose.opacity, endPose.opacity);
+          }
+        }
+      }
+      if (endPose) {
+        const bn = baseNodes.get(arr.endBind.nodeId);
+        if (bn) {
+          const pt = resolveNodePort(bn, endPose, arr.endBind.rx ?? 0.5, arr.endBind.ry ?? 0.5);
+          patch.x2 = pt.x;
+          patch.y2 = pt.y;
+        }
+      }
+      arrows.set(arr.id, patch);
+    }
   }
 
   function createMotionPath(baseNode, dx = 220, dy = 0) {
@@ -991,6 +1058,9 @@
     createAnimation,
     normalizeAnimations,
     evalTrackProps,
-    poseAt
+    poseAt,
+    followArrows,
+    indexOf,
+    forget
   };
 })(typeof window !== "undefined" ? window : globalThis);

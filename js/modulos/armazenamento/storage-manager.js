@@ -103,8 +103,26 @@
       const request = db.transaction(store, "readonly").objectStore(store).openCursor();
       request.onsuccess = () => {
         const cursor = request.result;
-        if (!cursor) return resolve(items);
+        if (!cursor) return resolve(partsTable(store) ? addParts(db, partsTable(store), items) : items);
         items.push(describe(cursor.value, cursor.primaryKey, weigh(cursor.value)));
+        cursor.continue();
+      };
+      request.onerror = () => resolve(items);
+    });
+  }
+
+  // Alguns registros têm os pedaços em outra tabela (DB.PARTS): aqui, contam como uma coisa só
+  const partsTable = (store) => DB.PARTS[store];
+  const isPartsTable = (store) => Object.values(DB.PARTS).includes(store);
+  function addParts(db, store, items) {
+    return new Promise((resolve) => {
+      if (!db.objectStoreNames.contains(store)) return resolve(items);
+      const byKey = new Map(items.map((item) => [item.key, item])), request = db.transaction(store, "readonly").objectStore(store).openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return resolve(items);
+        const owner = byKey.get(cursor.primaryKey[0]);
+        if (owner) owner.bytes += weigh(cursor.value);
         cursor.continue();
       };
       request.onerror = () => resolve(items);
@@ -133,7 +151,7 @@
     for (const { db: name, stores } of data.idb) {
       const db = await openDb(name).catch(() => null);
       if (!db) continue;
-      for (const store of stores) tables.push({ db: name, store, items: await storeItems(db, store), protected: name === "PaperDashFolder" });
+      for (const store of stores) if (!isPartsTable(store)) tables.push({ db: name, store, items: await storeItems(db, store), protected: name === "PaperDashFolder" });
       if (name !== "PaperDashDB") db.close();
     }
     for (const key of keysFor(data.localStorage)) tables.push({ ...localTable(key), protected: PROTECTED_KEYS.includes(key) });
@@ -262,9 +280,11 @@
     }
     const db = await openDb(ref.db);
     if (!db) return;
-    const tx = db.transaction(ref.store, "readwrite");
+    const parts = ref.db === "PaperDashDB" && partsTable(ref.store), tx = db.transaction(parts ? [ref.store, parts] : ref.store, "readwrite");
     const store = tx.objectStore(ref.store);
     if (ref.key == null) store.clear(); else store.delete(ref.key);
+    if (parts && ref.key == null) tx.objectStore(parts).clear();
+    else if (parts) tx.objectStore(parts).delete(DB.partsRange(ref.key));
     await done(tx);
     if (ref.db !== "PaperDashDB") db.close();
   }
@@ -334,6 +354,7 @@
       request.onerror = () => resolve(found);
     });
     if (table.db !== "PaperDashDB") db.close();
+    if (table.store === "boards") for (const record of records) if (record.valor?.format === 2) record.valor = await DB.getBoard(record.chave);
     return records;
   }
 

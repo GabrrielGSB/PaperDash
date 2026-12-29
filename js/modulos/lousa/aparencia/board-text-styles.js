@@ -199,7 +199,7 @@ Object.assign(BoardEditor, {
 
   // Com a roda aberta, a caixa mostra o texto pronto, para a cor e o tamanho aparecerem na hora
   showStyledResult(first = false) {
-    const sel = this._textSel, node = sel && this.board?.nodes.find(n => n.id === sel.nodeId);
+    const sel = this._textSel, node = sel && this.nodeById(sel.nodeId);
     const box = node && document.getElementById(`board-node-textarea-${node.id}`)?.closest(".board-inline-edit");
     if (!box) return;
     const isMd = node.type === "text";
@@ -236,7 +236,7 @@ Object.assign(BoardEditor, {
   },
 
   selectedTextStyle() {
-    const sel = this._textSel, node = sel && this.board?.nodes.find(n => n.id === sel.nodeId);
+    const sel = this._textSel, node = sel && this.nodeById(sel.nodeId);
     const run = sel && this._editingStyles.find(s => s.end > sel.start && s.start < sel.end && s.start <= sel.start);
     return { color: run?.color || null, size: run?.size || (node ? this.getNodeTextProps(node).fontSize : 13) };
   },

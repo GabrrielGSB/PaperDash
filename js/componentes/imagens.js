@@ -12,6 +12,23 @@ const ImageStore = {
     return this.cache.get(id) || null;
   },
 
+  // Endereço curto (blob:) da imagem, para pôr na página. O texto dela inteiro (data:) tem até alguns MB e se repetiria em cada
+  // cópia. Um por imagem; se a imagem mudar, o endereço também muda. null se ela ainda não foi lida
+  _urls: new Map(), // id → { data, url }
+  url(id) {
+    const data = this.cache.get(id), had = this._urls.get(id);
+    if (had?.data === data) return had?.url || null;
+    if (had) URL.revokeObjectURL(had.url);
+    this._urls.delete(id);
+    const parts = /^data:([^;,]*)(;base64)?,/.exec(data || "");
+    if (!parts?.[2]) return data || null;
+    const text = atob(data.slice(parts[0].length)), bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: parts[1] }));
+    this._urls.set(id, { data, url });
+    return url;
+  },
+
   async save(id, dataUrl, mime = "image/png") {
     this.cache.set(id, dataUrl);
     if (DB.available) await DB.saveBoardAsset({ asset_id: id, data_url: dataUrl, mime, created_at: new Date().toISOString() });

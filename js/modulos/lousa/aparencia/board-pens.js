@@ -39,18 +39,18 @@ Object.assign(BoardEditor, {
   densePenPoints(points) {
     if (points.length < 3) return points;
     const out = [points[0]];
-    let from = points[0];
-    for (let i = 1; i < points.length - 1; i++) {
-      const c = points[i], to = [(c[0] + points[i + 1][0]) / 2, (c[1] + points[i + 1][1]) / 2];
-      const n = Math.max(2, Math.min(12, Math.ceil((Math.hypot(c[0] - from[0], c[1] - from[1]) + Math.hypot(to[0] - c[0], to[1] - c[1])) / 4)));
-      for (let k = 1; k <= n; k++) {
-        const t = k / n, u = 1 - t;
-        out.push([u * u * from[0] + 2 * u * t * c[0] + t * t * to[0], u * u * from[1] + 2 * u * t * c[1] + t * t * to[1]]);
-      }
-      from = to;
-    }
+    for (let i = 1; i < points.length - 1; i++) this.densePiece(out[out.length - 1], points[i], points[i + 1], p => out.push(p));
     out.push(points[points.length - 1]);
     return out;
+  },
+  // O trecho da curva em volta do ponto c, de `from` até o meio do caminho para o próximo
+  densePiece(from, c, next, add) {
+    const to = [(c[0] + next[0]) / 2, (c[1] + next[1]) / 2];
+    const n = Math.max(2, Math.min(12, Math.ceil((Math.hypot(c[0] - from[0], c[1] - from[1]) + Math.hypot(to[0] - c[0], to[1] - c[1])) / 4)));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      add([u * u * from[0] + 2 * u * t * c[0] + t * t * to[0], u * u * from[1] + 2 * u * t * c[1] + t * t * to[1]]);
+    }
   },
 
   // Contorno fechado em volta da curva; `half(i, dx, dy, s, total)` devolve o afastamento [x, y] em cada ponto
@@ -70,6 +70,21 @@ Object.assign(BoardEditor, {
     return `M${left.join("L")}L${right.reverse().join("L")}Z`;
   },
 
+  // Metade da largura do traço em cada ponto: (dx, dy: direção; s: distância do começo; total) → [x, y]
+  penHalf(pen, w) {
+    // Pena chata, sempre no mesmo ângulo: a grossura depende da direção do traço
+    if (pen === "nib") {
+      const half = [Math.cos(-Math.PI / 4) * w * 0.75, Math.sin(-Math.PI / 4) * w * 0.75];
+      return () => half;
+    }
+    // Pincel: afina nas pontas e engrossa um pouco nas descidas, como a pressão da mão
+    return (dx, dy, s, total) => {
+      const tip = Math.min(1, Math.min(s, total - s) / Math.min(total / 2, w * 9));
+      const h = w * (0.08 + 0.92 * Math.sin(tip * Math.PI / 2)) * (0.72 + 0.28 * Math.abs(dy));
+      return [-dy * h, dx * h];
+    };
+  },
+
   // Cópia da curva deslocada para o lado
   penShift(points, by) {
     return this.buildSmoothPath(points.map((p, i) => {
@@ -80,31 +95,20 @@ Object.assign(BoardEditor, {
   },
 
   // Camadas do traço, de baixo para cima: { d, color, width, opacity, dash, cap } ou { d, color, fill: true, width }.
-  // `kind` pinta com o grão do quadro em vez da cor lisa (board-chalk.js)
-  penLayers(stroke, color) {
+  // `kind` pinta com o grão do quadro em vez da cor lisa (board-chalk.js). `path(lado)` dá o caminho, deslocado para o lado ou não
+  penLayers(stroke, color, path = by => (by ? this.penShift(stroke.points, by) : this.buildSmoothPath(stroke.points || []))) {
     const points = stroke.points || [];
     const w = Number(stroke.width) || 3;
     const pen = points.length < 2 ? "pen" : this.penOf(stroke).id;
-    const d = () => this.buildSmoothPath(points);
+    const d = () => path(0);
     if (pen === "marker") return [{ d: d(), color, width: w * 5, opacity: 0.38, cap: "butt" }];
     if (pen === "pencil") return [
       { d: d(), color, width: w * 0.8, opacity: 0.6 },
-      { d: this.penShift(points, w * 0.28), color, width: w * 0.4, opacity: 0.5, dash: [w * 5, w * 0.8, w * 2, w * 0.5] },
-      { d: this.penShift(points, -w * 0.32), color, width: w * 0.3, opacity: 0.4, dash: [w * 2.5, w * 1.1, w * 6, w * 0.7] }
+      { d: path(w * 0.28), color, width: w * 0.4, opacity: 0.5, dash: [w * 5, w * 0.8, w * 2, w * 0.5] },
+      { d: path(-w * 0.32), color, width: w * 0.3, opacity: 0.4, dash: [w * 2.5, w * 1.1, w * 6, w * 0.7] }
     ];
-    if (pen === "brush") return [{
-      // Afina nas pontas e engrossa um pouco nas descidas, como a pressão da mão
-      d: this.penOutline(points, (dx, dy, s, total) => {
-        const tip = Math.min(1, Math.min(s, total - s) / Math.min(total / 2, w * 9));
-        const h = w * (0.08 + 0.92 * Math.sin(tip * Math.PI / 2)) * (0.72 + 0.28 * Math.abs(dy));
-        return [-dy * h, dx * h];
-      }), color, fill: true, width: w * 0.15
-    }];
-    if (pen === "nib") {
-      // Pena chata, sempre no mesmo ângulo: a grossura depende da direção do traço
-      const hx = Math.cos(-Math.PI / 4) * w * 0.75, hy = Math.sin(-Math.PI / 4) * w * 0.75;
-      return [{ d: this.penOutline(points, () => [hx, hy]), color, fill: true, width: w * 0.3 }];
-    }
+    if (pen === "brush") return [{ d: this.penOutline(points, this.penHalf("brush", w)), color, fill: true, width: w * 0.15 }];
+    if (pen === "nib") return [{ d: this.penOutline(points, this.penHalf("nib", w)), color, fill: true, width: w * 0.3 }];
     if (pen === "chalk") return this.chalkLayers(stroke, color);
     if (pen === "neon") return [
       { d: d(), color, width: w * 5, opacity: 0.14 },
@@ -135,22 +139,121 @@ Object.assign(BoardEditor, {
     return layers.map(l => `<path d="${l.d}" fill="${l.fill ? l.color : "none"}" stroke="${l.kind ? `url(#${this.chalkTile(l.kind, l.color).id})` : l.color}" stroke-width="${Number(l.width.toFixed(2))}"${l.opacity < 1 ? ` opacity="${Number(l.opacity.toFixed(3))}"` : ""}${l.dash ? ` stroke-dasharray="${l.dash.map(n => Number(n.toFixed(2))).join(" ")}"` : ""} stroke-linecap="${l.cap || "round"}" stroke-linejoin="round" />`).join("");
   },
 
-  // Desenho ao vivo dos estilos que não dá para ir emendando: refaz o traço inteiro a cada quadro
+  /* ---------- desenho ao vivo ---------- */
+
+  // A tela em que o traço nasce, por cima de tudo. É sempre a mesma: criar uma a cada traço daria um tranco no começo dele.
+  // fast: com caneta, o navegador mostra o traço sem esperar o resto da página
+  inkCanvas(vp, width, height, dpr, fast) {
+    let ink = this._ink;
+    if (!ink || ink.canvas.parentElement !== vp || ink.fast !== fast) {
+      ink?.canvas.remove();
+      const canvas = document.createElement("canvas");
+      canvas.style.cssText = "position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:25;";
+      ink = this._ink = { canvas, ctx: canvas.getContext("2d", { desynchronized: fast }), fast };
+      vp.appendChild(canvas);
+    }
+    this.sizeCanvas(ink, Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
+    ink.canvas.style.display = "";
+    return ink;
+  },
+  // Onde fica guardado o pedaço do traço que não muda mais
+  inkBase(width, height) {
+    if (!this._inkBase) {
+      const canvas = document.createElement("canvas");
+      this._inkBase = { canvas, ctx: canvas.getContext("2d") };
+    }
+    this.sizeCanvas(this._inkBase, width, height);
+    return this._inkBase;
+  },
+  sizeCanvas({ canvas, ctx }, width, height) {
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+    ctx.clearRect(0, 0, width, height);
+  },
+
+  // Só o pedaço novo do traço é calculado a cada quadro
   drawLivePen(it) {
     if (it.pen === "chalk") return this.drawLiveChalk(it);
-    const { ctx, liveCanvas, panX, panY, zoom, dpr } = it;
+    if (it.pen === "brush" || it.pen === "nib") return this.drawLiveOutline(it);
+    const { ctx, liveCanvas, panX, panY, zoom, dpr } = it, shifts = it.shifts ||= new Map();
+    const path = (by) => {
+      if (!shifts.has(by)) shifts.set(by, this.growingPath(it.points, by));
+      return shifts.get(by)();
+    };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);
-    for (const l of this.penLayers(it, this.resolveStrokeHex(it.colorId))) {
-      const path = new Path2D(l.d);
+    for (const l of this.penLayers(it, this.resolveStrokeHex(it.colorId), path)) {
       ctx.globalAlpha = l.opacity ?? 1;
-      ctx.strokeStyle = ctx.fillStyle = l.color;
+      ctx.strokeStyle = l.color;
       ctx.lineWidth = l.width;
       ctx.lineCap = l.cap || "round";
+      ctx.lineJoin = "round";
       ctx.setLineDash(l.dash || []);
-      if (l.fill) ctx.fill(path);
-      ctx.stroke(path);
+      ctx.stroke(l.d);
     }
+  },
+
+  // A mesma curva de buildSmoothPath (deslocada `by` para o lado), que cresce com os pontos. Devolve uma função que dá o Path2D
+  growingPath(points, by) {
+    const steady = new Path2D();
+    const at = (i) => {
+      if (!by) return points[i];
+      const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [points[i][0] - (b[1] - a[1]) / len * by, points[i][1] + (b[0] - a[0]) / len * by];
+    };
+    const bend = (path, i) => { const p = at(i), q = at(i + 1); path.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); };
+    let done = 0; // quantos trechos já estão em `steady`; só entram os que não dependem mais dos próximos pontos
+    steady.moveTo(...at(0));
+    return () => {
+      const last = points.length - 1;
+      for (; done + 1 <= last - 2; done++) bend(steady, done + 1);
+      const path = new Path2D(steady);
+      for (let i = done + 1; i < last; i++) bend(path, i);
+      path.lineTo(...at(last));
+      return path;
+    };
+  },
+
+  // Pincel e tinteiro são uma forma cheia. O começo dela não muda mais: fica pintado em uma tela à parte, e só a ponta é refeita
+  drawLiveOutline(it) {
+    const { ctx, liveCanvas, panX, panY, zoom, dpr, points } = it, w = Number(it.width) || 3, half = this.penHalf(it.pen, w);
+    const live = it.outline ||= { base: this.inkBase(liveCanvas.width, liveCanvas.height), dense: [points[0]], run: [0], raw: 1, done: 0 };
+    const add = (p) => { const q = live.dense.at(-1); live.run.push(live.run.at(-1) + Math.hypot(p[0] - q[0], p[1] - q[1])); live.dense.push(p); };
+    for (; live.raw < points.length - 1; live.raw++) this.densePiece(live.dense.at(-1), points[live.raw], points[live.raw + 1], add);
+    const end = points[points.length - 1], pts = [...live.dense.slice(live.done), end], first = live.done, size = live.dense.length;
+    const tail = live.run.at(-1) + Math.hypot(end[0] - live.dense.at(-1)[0], end[1] - live.dense.at(-1)[1]);
+    const run = [...live.run.slice(first), tail], before = first ? live.dense[first - 1] : pts[0];
+    const color = this.resolveStrokeHex(it.colorId), edge = w * (it.pen === "nib" ? 0.3 : 0.15);
+    const paint = (to, upTo) => {
+      const left = [], right = [];
+      for (let i = 0; i <= upTo; i++) {
+        const a = i ? pts[i - 1] : before, b = pts[Math.min(pts.length - 1, i + 1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const [hx, hy] = half((b[0] - a[0]) / len, (b[1] - a[1]) / len, run[i], tail);
+        left.push([pts[i][0] + hx, pts[i][1] + hy]);
+        right.push([pts[i][0] - hx, pts[i][1] - hy]);
+      }
+      to.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);
+      to.fillStyle = to.strokeStyle = color;
+      to.lineWidth = edge;
+      to.lineJoin = to.lineCap = "round";
+      to.beginPath();
+      [...left, ...right.reverse()].forEach((p, i) => (i ? to.lineTo(p[0], p[1]) : to.moveTo(p[0], p[1])));
+      to.closePath();
+      to.fill();
+      to.stroke();
+    };
+    // Já não muda: o que está longe da ponta (no pincel, além do trecho em que ele afina)
+    let steady = size - 3 - first;
+    if (it.pen === "brush") while (steady > 0 && (tail < w * 18 || run[steady] > tail - w * 9)) steady--;
+    if (steady > 10) { paint(live.base.ctx, steady); live.done = first + steady; }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
+    if (live.done) ctx.drawImage(live.base.canvas, 0, 0);
+    paint(ctx, pts.length - 1);
   }
 });

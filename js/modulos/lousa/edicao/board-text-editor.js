@@ -50,11 +50,13 @@ Object.assign(BoardEditor, {
   beginNodeEdit(nodeId, force = false) {
     if (this.findItem("node", nodeId)?.type === "frame") return this.renameFrame(nodeId);
     if (!force && Date.now() < (this._suppressNextNodeDblClickUntil || 0)) return;
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (node?.type === "cpp-group") {
       this.enterCppGroup(node.id);
       return;
     }
+    // De longe não dá para escrever nem ler: aproxima até o bloco
+    if (node && this.isFar() && this.board.viewport.zoom < 0.5) return this.flyToItem("node", nodeId);
     if (this.refuseLocked(node)) return;
     if (node?.type === "custom-shape") {
       if (Array.isArray(node.innerNodes) && node.innerNodes.length) {
@@ -361,7 +363,7 @@ Object.assign(BoardEditor, {
 
   openNodeFullscreen(nodeId) {
     this.bindBoardSplitResizerOnce();
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node || node.type !== "text") return;
     const inlineTa = document.getElementById(`board-node-textarea-${nodeId}`);
     const draft = inlineTa ? inlineTa.value : (this._editingDraftId === nodeId && typeof this._editingDraftText === "string" ? this._editingDraftText : (node.text || ""));
@@ -661,7 +663,7 @@ Object.assign(BoardEditor, {
     const ta = this.editingFullscreen
       ? document.getElementById("board-md-fs-textarea")
       : document.getElementById(`board-node-textarea-${nodeId}`);
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (node && ta) {
       const next = ta.value;
       this.trackTextEdit(next);

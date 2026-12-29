@@ -2,7 +2,7 @@
 Object.assign(BoardEditor, {
   // Escreve sobre a própria etiqueta: ela continua desenhada na seta e só o texto passa a ser um campo sem fundo nem borda
   beginArrowTailEdit(arrowId) {
-    const arr = this.board?.arrows.find(a => a.id === arrowId);
+    const arr = this.arrowById(arrowId);
     const world = document.getElementById("board-world");
     if (!arr || !world || this.refuseLocked(arr)) return;
     if (this._tailEdit?.id === arrowId && document.getElementById("board-arrow-tail-editor")) return;
@@ -140,7 +140,7 @@ Object.assign(BoardEditor, {
 
 
   addWaypointToContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    const arr = this.arrowById(this.contextArrowId);
     const wp = this.contextWorldPos;
     if (!arr || !wp) return;
     this.pushHistory();
@@ -172,7 +172,7 @@ Object.assign(BoardEditor, {
 
 
   toggleHeadOnContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    const arr = this.arrowById(this.contextArrowId);
     if (!arr) return;
     this.pushHistory();
     const isNoHead = !!(arr.noHead || arr.style === "line");
@@ -184,7 +184,7 @@ Object.assign(BoardEditor, {
 
 
   toggleDashedOnContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    const arr = this.arrowById(this.contextArrowId);
     if (!arr) return;
     this.pushHistory();
     const nextDashed = !(arr.dashed || arr.style === "dashed");
@@ -198,7 +198,7 @@ Object.assign(BoardEditor, {
 
 
   toggleRoundedOnContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    const arr = this.arrowById(this.contextArrowId);
     if (!arr) return;
     this.pushHistory();
     if (arr.rounded) delete arr.rounded;
@@ -209,7 +209,7 @@ Object.assign(BoardEditor, {
 
 
   toggleCurvedOnContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    const arr = this.arrowById(this.contextArrowId);
     if (!arr) return;
     this.pushHistory();
     if (arr.style === "dashed") arr.dashed = true;
@@ -231,7 +231,7 @@ Object.assign(BoardEditor, {
 
 
   addCurvePointToContextArrow() {
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    const arr = this.arrowById(this.contextArrowId);
     const wp = this.contextWorldPos;
     if (!arr || !wp) return;
     this.pushHistory();

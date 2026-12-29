@@ -11,58 +11,37 @@ Object.assign(BoardEditor, {
     return false;
   },
 
-  // Deixa uma cópia do que vai ser apagado sumindo por cima da Lousa. Chamar antes de redesenhar.
+  // Deixa uma cópia do que vai ser apagado sumindo por cima da Lousa. Chamar antes de redesenhar. Só o que está na página
   fadeOutElements(items) {
     const world = document.getElementById("board-world");
     if (!world || !items.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const attrs = { node: "data-node-id", arrow: "data-arrow-id", stroke: "data-stroke-id", cad: "data-cad-id" };
-    const ns = "http://www.w3.org/2000/svg";
-    let svg = null;
     const ghosts = [];
-    const strip = el => [el, ...el.querySelectorAll("*")].forEach(n => {
-      ["id", "data-node-id", "data-arrow-id", "data-stroke-id", "data-cad-id"].forEach(a => n.removeAttribute(a));
-      n.style.pointerEvents = "none";
-    });
-    items.slice(0, 200).forEach(({ kind, id }) => {
-      const sel = `[${attrs[kind]}="${id}"]`;
-      if (kind === "node") {
-        const el = document.querySelector(`#board-nodes .board-node${sel}`);
-        if (el) ghosts.push({ el: el.cloneNode(true), host: world });
-        return;
-      }
-      document.querySelectorAll(`#board-world > .board-slices ${sel}`).forEach(el => {
-        // Alças de edição e áreas invisíveis de clique ficam de fora
-        if (el.parentElement.closest(sel) || el.tagName === "circle" || el.getAttribute("stroke") === "transparent") return;
-        if (!svg) {
-          svg = document.createElementNS(ns, "svg");
-          svg.setAttribute("width", "1");
-          svg.setAttribute("height", "1");
-          svg.setAttribute("overflow", "visible");
-          svg.setAttribute("class", "board-fade-layer");
-          world.appendChild(svg);
-        }
-        ghosts.push({ el: el.cloneNode(true), host: svg });
+    for (const { kind, id } of items) {
+      const el = this.liveEl(kind, id);
+      if (!el) continue;
+      const copy = el.cloneNode(true);
+      // A cópia de um canvas nasce vazia
+      const inks = copy.querySelectorAll("canvas");
+      el.querySelectorAll("canvas").forEach((from, i) => { if (from.width && from.height) inks[i].getContext("2d")?.drawImage(from, 0, 0); });
+      // Áreas invisíveis de clique ficam de fora
+      if (kind !== "node") copy.querySelectorAll('[stroke="transparent"]').forEach(hit => hit.remove());
+      [copy, ...copy.querySelectorAll("*")].forEach(n => {
+        ["id", "data-node-id", "data-arrow-id", "data-stroke-id", "data-cad-id"].forEach(a => n.removeAttribute(a));
+        n.style.pointerEvents = "none";
       });
-    });
-    ghosts.forEach(({ el, host }) => {
-      strip(el);
-      el.classList.remove("is-selected");
-      el.classList.add("board-fade-out");
-      host.appendChild(el);
-    });
-    const added = [...ghosts.map(g => g.el), ...(svg ? [svg] : [])];
-    setTimeout(() => added.forEach(el => el.remove()), 520);
+      if (kind !== "node") copy.classList.add("board-fade-layer");
+      copy.classList.remove("is-selected");
+      copy.classList.add("board-fade-out");
+      ghosts.push(copy);
+      if (ghosts.length >= 60) break;
+    }
+    world.append(...ghosts);
+    setTimeout(() => ghosts.forEach(el => el.remove()), 520);
   },
 
-  // Faz surgir o que acabou de ser colocado (tudo que não existia antes). Chamar depois de redesenhar.
-  popInNewElements(idsBefore) {
-    if (!this.board) return;
-    const added = [
-      ...this.board.nodes.filter(n => !idsBefore.has(n.id)).map(n => `#board-nodes .board-node[data-node-id="${n.id}"]`),
-      ...this.board.arrows.filter(a => !idsBefore.has(a.id)).map(a => `#board-world > .board-slices [data-arrow-id="${a.id}"]`)
-    ];
-    if (!added.length) return;
-    const els = [...document.querySelectorAll(added.join(","))].filter(el => el.tagName !== "circle");
+  // Faz surgir o que acabou de ser colocado: [["node" ou "arrow", elemento], ...]. Chamar depois de redesenhar.
+  popInNewElements(added) {
+    const els = added.slice(0, 60).map(([kind, item]) => this.liveEl(kind, item.id)).filter(Boolean);
     els.forEach(el => el.classList.add("board-pop-in"));
     setTimeout(() => els.forEach(el => el.classList.remove("board-pop-in")), 550);
   },
@@ -109,14 +88,15 @@ Object.assign(BoardEditor, {
     const zoom = this.board.viewport?.zoom || 1;
     const tol = 9 / zoom;
     const free = item => !this.isHidden(item) && !this.isLocked(item);
-    const hitNodes = this.visibleFromTop("node").reverse().filter(n => free(n) && this.isPointInNodeBox(wp, n));
-    const hitArrows = this.board.arrows.filter(a => free(a) && this.isPointNearArrow(wp, a, tol + (a.width || 2.5) / 2));
-    const hitStrokes = this.board.strokes.filter(s => free(s) && this.isPointNearStroke(wp, s, tol));
-    const hitCad = (this.board.cadShapes || []).filter(c => free(c) && this.isPointNearCadShape?.(wp, c, tol));
+    const hitNodes = this.visibleFromTop("node", wp, 40 / Math.min(1, zoom)).reverse().filter(n => free(n) && this.isPointInNodeBox(wp, n));
+    const hitArrows = this.itemsNear("arrow", wp.x, wp.y, tol + 12).filter(a => free(a) && this.isPointNearArrow(wp, a, tol + (a.width || 2.5) / 2));
+    const hitStrokes = this.itemsNear("stroke", wp.x, wp.y, tol + 60).filter(s => free(s) && this.isPointNearStroke(wp, s, tol));
+    const hitCad = this.itemsNear("cad", wp.x, wp.y, tol + 12).filter(c => free(c) && this.isPointNearCadShape?.(wp, c, tol));
     this.wipeChalk(wp, hitStrokes, it);
     if (!hitNodes.length && !hitArrows.length && !hitStrokes.length && !hitCad.length) return;
     if (it && !it.pushed) {
-      this.pushHistory();
+      const hit = [...hitNodes.map(n => ["node", n]), ...hitArrows.map(a => ["arrow", a]), ...hitStrokes.map(s => ["stroke", s]), ...hitCad.map(c => ["cad", c])];
+      this.pushHistory([...hit, ...hit.flatMap(([kind, i]) => (kind === "node" ? this.arrowsOf(i.id) : kind === "arrow" ? this.arrowsOnArrow(i.id) : [])).map(a => ["arrow", a])]);
       it.pushed = true;
     }
     this.fadeOutElements([
@@ -126,26 +106,32 @@ Object.assign(BoardEditor, {
       ...hitCad.map(c => ({ kind: "cad", id: c.id }))
     ]);
     // Em cada passada apaga apenas o elemento mais ao topo sob a borracha: nós têm prioridade sobre traços/setas
-    if (hitNodes.length) {
-      const top = hitNodes[hitNodes.length - 1];
-      this.board.nodes = this.board.nodes.filter(n => n.id !== top.id);
-      if (this.editingNodeId === top.id) this.editingNodeId = null;
+    const top = hitNodes[hitNodes.length - 1], gone = [["arrow", hitArrows], ["stroke", hitStrokes], ["cad", hitCad], ["node", top ? [top] : []]];
+    if (top && this.editingNodeId === top.id) this.editingNodeId = null;
+    for (const [kind, list] of gone) if (list.length) this.takeOut(kind, list.map(i => i.id));
+    if (this.selectedItems.length) {
+      this.clearSelection();
+      this.syncSelectionDOMClasses();
     }
-    if (hitArrows.length) {
-      const ids = new Set(hitArrows.map(a => a.id));
-      this.board.arrows = this.board.arrows.filter(a => !ids.has(a.id));
+    this.showEmptyHint();
+    window.BoardLayers?.refresh();
+    this.scheduleSave(true);
+    if (top?.type.startsWith("cpp") || hitArrows.some(a => a.startBind?.nodeId || a.endBind?.nodeId)) {
+      this.refreshCppFlowOutputs();
+      this.syncCppPortConnectionDots();
     }
-    if (hitStrokes.length) {
-      const ids = new Set(hitStrokes.map(s => s.id));
-      this.board.strokes = this.board.strokes.filter(s => !ids.has(s.id));
-    }
-    if (hitCad.length) {
-      const ids = new Set(hitCad.map(c => c.id));
-      this.board.cadShapes = (this.board.cadShapes || []).filter(c => !ids.has(c.id));
-    }
-    this.clearSelection();
-    this.scheduleSave();
-    this.renderNodesAndSvg();
+  },
+
+  // Tira elementos da Lousa e da página. As setas que estavam presas neles ficam soltas onde estão
+  takeOut(kind, ids) {
+    const live = this.liveView(), loose = kind === "node" ? ids.flatMap(id => this.arrowsOf(id)) : kind === "arrow" ? ids.flatMap(id => this.arrowsOnArrow(id)) : [];
+    this.removeItems(kind, new Set(ids));
+    if (live) for (const id of ids) { const one = live[kind].get(id); if (one) this.dropLive(live, one); }
+    if (kind === "node" && loose.length) {
+      this.syncBoundArrows(ids);
+      this.paintItems(loose.filter(a => this.arrowById(a.id)).map(a => ["arrow", a]), { overlay: false });
+    } else if (loose.length) this.syncArrowJoints();
+    if (this.isFar()) this.farTouched([]);
   },
 
   cleanupLiveDraw(it) {
@@ -155,7 +141,7 @@ Object.assign(BoardEditor, {
       cancelAnimationFrame(it.rafId);
       it.rafId = 0;
     }
-    it.liveCanvas?.remove();
+    if (it.liveCanvas) it.liveCanvas.style.display = "none"; // serve para o próximo traço
     it.livePath?.remove();
   },
 

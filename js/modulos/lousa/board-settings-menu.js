@@ -111,6 +111,8 @@ Object.assign(BoardEditor, {
           <span>Como os novos elementos aparecem</span>
         </button>
 
+        ${this.perfChoiceHTML()}
+
         <button type="button" role="switch" aria-checked="${this.zoomLocked}" onclick="BoardEditor.toggleZoomLock()" class="opt-toggle">
           <b>Trava de zoom</b>
           <span>Impede alterar o zoom da lousa (roda, pinça e botões).</span>

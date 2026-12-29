@@ -40,15 +40,6 @@ Object.assign(BoardEditor, {
     return [[n.x, n.y], [n.x + w, n.y], [n.x + w, n.y + h], [n.x, n.y + h]].map(([x, y]) => this.fromNodeSpace(x, y, n));
   },
 
-  // Em edição o bloco fica reto, para dar para ler e escrever
-  applyNodeAngles() {
-    for (const n of this.board?.nodes || []) {
-      if (!n.angle || this.editingNodeId === n.id) continue;
-      const el = document.querySelector(`#board-nodes > [data-node-id="${n.id}"]`);
-      if (el) el.style.rotate = `${n.angle}deg`;
-    }
-  },
-
   /* ---------- a seleção como uma caixa girada ---------- */
 
   getRotationPoints(kind, item) {
@@ -70,6 +61,11 @@ Object.assign(BoardEditor, {
 
   // { cx, cy, hw, hh, angle }: centro, metades da largura e da altura, e quanto a seleção já está girada
   getRotationFrame() {
+    // Seleção grande: a caixa que a envolve basta, e não é preciso ler os pontos de cada elemento
+    if (this.selectedItems.length > 200) {
+      const box = this.selectionBox();
+      return box && !box.frame ? { cx: (box.minX + box.maxX) / 2, cy: (box.minY + box.maxY) / 2, hw: (box.maxX - box.minX) / 2, hh: (box.maxY - box.minY) / 2, angle: 0 } : null;
+    }
     const picked = this.selectedItems.map(s => ({ kind: s.kind, item: this.findItem(s.kind, s.id) })).filter(p => p.item);
     if (picked.some(p => p.item.type === "frame")) return null; // as regiões ficam sempre retas
     if (!picked.length || (picked.length === 1 && (picked[0].item.cadKind === "circle" || picked[0].item.loop?.type === "circle"))) return null;
@@ -152,7 +148,7 @@ Object.assign(BoardEditor, {
 
   // Embaixo do elemento; se ali não aparece na tela, em cima ou nos lados. A direção acompanha o giro
   rotateHandleSpot(frame, side = null) {
-    const vp = document.getElementById("board-viewport");
+    const [vw, vh] = this.viewSize();
     const c = this.worldToScreen(frame.cx, frame.cy), zoom = this.board.viewport.zoom, edge = 22;
     const at = s => {
       const rad = (frame.angle + s) * Math.PI / 180, ux = Math.sin(rad), uy = -Math.cos(rad);
@@ -160,21 +156,29 @@ Object.assign(BoardEditor, {
       return { side: s, ux, uy, x: c.x + ux * reach, y: c.y + uy * reach };
     };
     if (side !== null) return at(side);
-    const fits = p => p.x >= edge && p.y >= edge && p.x <= vp.clientWidth - edge && p.y <= vp.clientHeight - edge;
+    const fits = p => p.x >= edge && p.y >= edge && p.x <= vw - edge && p.y <= vh - edge;
     const spot = [180, 0, 90, 270].map(at).find(fits);
     if (spot) return spot;
     const below = at(180);
-    below.x = Math.max(edge, Math.min(vp.clientWidth - edge, below.x));
-    below.y = Math.max(edge, Math.min(vp.clientHeight - edge, below.y));
+    below.x = Math.max(edge, Math.min(vw - edge, below.x));
+    below.y = Math.max(edge, Math.min(vh - edge, below.y));
     return below;
   },
 
-  positionRotateHandle() {
+  // dx, dy: quanto a seleção já andou em um arraste que ainda não acertou as posições
+  positionRotateHandle(dx = 0, dy = 0) {
     const btn = document.getElementById("board-rotate-handle");
     if (!btn) return;
     const it = this.interaction?.mode === "rotate-selection" ? this.interaction : null;
-    const show = this.board && this.selectedItems.length && !this.editingNodeId && !this.selectedItems.some(s => this.isLocked(this.findItem(s.kind, s.id)));
-    const frame = !show ? null : it ? { ...it.frame, angle: it.shown } : this.getRotationFrame();
+    let frame = null;
+    if (this.board && this.selectedItems.length && !this.editingNodeId) {
+      const box = this.selectionBox();
+      if (it) frame = { ...it.frame, angle: it.shown };
+      else if (box && !box.locked) {
+        if (box.turn === undefined) box.turn = this.getRotationFrame();
+        frame = box.turn && { ...box.turn, cx: box.turn.cx + dx, cy: box.turn.cy + dy };
+      }
+    }
     const spot = frame && this.rotateHandleSpot(frame, it ? it.side : null);
     this._rotateSpot = spot || null;
     btn.hidden = !spot;
@@ -193,7 +197,7 @@ Object.assign(BoardEditor, {
     if (single?.kind !== "node") return;
     const turn = Math.round((this.findItem("node", single.id)?.angle || 0) / 45);
     const cursors = ["nwse", "ns", "nesw", "ew"];
-    document.querySelectorAll(`#board-nodes > [data-node-id="${single.id}"] > .board-resize-handle`).forEach(h => {
+    (this._live?.node.get(single.id)?.handles || []).forEach(h => {
       const i = this.RESIZE_HANDLES.findIndex(r => r.dir === h.dataset.resizeHandle);
       if (i >= 0) h.style.cursor = `${cursors[(i + turn) % 4]}-resize`;
     });
@@ -333,8 +337,9 @@ Object.assign(BoardEditor, {
     // Várias coisas juntas giram como uma caixa só
     const me = items.length === 1 ? this.elementSides(items[0].kind, this.findItem(items[0].kind, items[0].id)) : { box: [frame.angle, frame.angle + 90], sides: [] };
     const found = [];
-    for (const [kind, list] of [["node", this.board.nodes], ["cad", this.board.cadShapes || []], ["arrow", this.board.arrows]]) for (const item of list) {
-      if (mine.has(item.id) || item.type === "frame" || this.isHidden(item)) continue;
+    const N = this.ROTATE_NEAR;
+    for (const { kind, item } of this.entriesIn(box.minX - N, box.minY - N, box.maxX + N, box.maxY + N, { limit: 300 }) || []) {
+      if (kind === "stroke" || mine.has(item.id) || item.type === "frame" || this.isHidden(item)) continue;
       const b = this.getElementBox(kind, item);
       if (!b || Math.max(gap(b, "X"), gap(b, "Y")) > this.ROTATE_NEAR || !(lined(b, "Y") || lined(b, "X"))) continue;
       const it = this.elementSides(kind, item), far = Math.hypot(gap(b, "X"), gap(b, "Y"));
@@ -385,26 +390,17 @@ Object.assign(BoardEditor, {
   },
 
   applyRotation(it, deg) {
-    const { cx, cy } = it.frame;
-    const turning = new Set(it.items.map(s => s.id));
-    const lists = { node: this.board.nodes, arrow: this.board.arrows, stroke: this.board.strokes, cad: this.board.cadShapes || [] };
+    const { cx, cy } = it.frame, turning = new Set(it.items.map(s => s.id)), touched = [];
     for (const s of it.items) {
-      const i = lists[s.kind].findIndex(x => x.id === s.id);
-      if (i < 0) continue;
       const next = this.rotatedCopy(s.kind, s.orig, cx, cy, deg);
       if (s.kind === "node") {
-        // Mesmo objeto: há partes da Lousa que guardam a referência do bloco
-        const node = lists.node[i];
+        const node = this.nodeById(s.id);
+        if (!node) continue;
         node.x = next.x;
         node.y = next.y;
         if (next.angle) node.angle = next.angle;
         else delete node.angle;
-        const el = document.querySelector(`#board-nodes > [data-node-id="${s.id}"]`);
-        if (el) {
-          el.style.left = `${node.x}px`;
-          el.style.top = `${node.y}px`;
-          el.style.rotate = node.angle ? `${node.angle}deg` : "";
-        }
+        touched.push(["node", node]);
         continue;
       }
       if (s.kind === "arrow" && deg) {
@@ -412,22 +408,24 @@ Object.assign(BoardEditor, {
         if (next.startBind && !turning.has(next.startBind.nodeId || next.startBind.arrowId)) delete next.startBind;
         if (next.endBind && !turning.has(next.endBind.nodeId || next.endBind.arrowId)) delete next.endBind;
       }
-      lists[s.kind][i] = next;
+      const item = this.rewriteItem(s.kind, s.id, next);
+      if (item) touched.push([s.kind, item]);
     }
-    this.syncBoundArrows();
-    this.renderSvgLayer();
+    for (const [kind, item] of touched) this.touchItem(kind, item);
+    const of = kind => it.items.filter(s => s.kind === kind).map(s => s.id);
+    this.paintItems([...touched, ...this.followBlocks(of("node"), of("arrow"))]);
+    this.syncCppPortConnectionDots();
   },
 
   endRotateSelection(it) {
     if (it.moved) {
       if (it.animAutoKey && this.isAnimAutoKeyActive?.()) {
         const poses = [];
-        const lists = { node: this.board.nodes, arrow: this.board.arrows, stroke: this.board.strokes, cad: this.board.cadShapes || [] };
         for (const s of it.items || []) {
-          const i = lists[s.kind].findIndex(x => x.id === s.id);
-          if (i < 0) continue;
+          const item = this.findItem(s.kind, s.id);
+          if (!item) continue;
           if (s.kind === "node") {
-            const node = lists.node[i];
+            const node = item;
             const origAngle = s.orig.angle || 0;
             const dAngle = (node.angle || 0) - origAngle;
             const dx = (node.x || 0) - (s.orig.x || 0);
@@ -447,14 +445,14 @@ Object.assign(BoardEditor, {
             node.y = s.orig.y;
             if (s.orig.angle) node.angle = s.orig.angle;
             else delete node.angle;
-            const el = document.querySelector(`#board-nodes > [data-node-id="${s.id}"]`);
+            const el = this.liveEl("node", s.id);
             if (el) {
               el.style.left = `${node.x}px`;
               el.style.top = `${node.y}px`;
               el.style.rotate = node.angle ? `${node.angle}deg` : "";
             }
           } else {
-            lists[s.kind][i] = s.orig;
+            this.rewriteItem(s.kind, s.id, s.orig);
           }
         }
         this.syncBoundArrows();

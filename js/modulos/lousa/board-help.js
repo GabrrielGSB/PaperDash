@@ -13,7 +13,7 @@
     "board-layers-fab": ["Mostra as camadas da Lousa e o que há em cada uma.", ["O número é quantas camadas existem", "Oculte ou trave uma camada inteira ou um elemento", "Arraste um elemento da lista para mudar a ordem ou a camada"], "Camadas"],
     "board-files-fab": ["Guarda as suas lousas em pastas.", ["Duplo clique abre uma lousa", "Dá para importar e baixar em JSON"], "Gerenciador de arquivos"],
     "board-fullscreen-btn": ["A Lousa ocupa a janela inteira e os outros botões somem.", ["Clique de novo ou aperte " + K("Esc") + " para voltar"], "Tela cheia"],
-    "board-settings-fab": ["Abre as opções da Lousa: fundo, alinhamento, menu circular e ajuda.", ["Um contorno amarelo avisa que a trava de zoom ou o modo snap está ligado"], "Configurações da Lousa"],
+    "board-settings-fab": ["Abre as opções da Lousa: fundo, desempenho, alinhamento, menu circular e ajuda.", ["Lousa pesada no tablet ou no celular? Em Desempenho, escolha Mais fluido", "Um contorno amarelo avisa que a trava de zoom ou o modo snap está ligado"], "Configurações da Lousa"],
     "board-rotate-handle": ["Gira o que está selecionado.", ["Trava nos ângulos retos e quando um lado fica paralelo ao de um elemento bem próximo, na mesma linha", "Com " + K("Shift") + " gira devagar, sem travar"], "Girar"],
     /* barra que aparece com a seleção */
     startPresentation: ["Mostra as regiões escolhidas em tela cheia, uma por vez.", ["As setas do teclado passam de uma para outra", K("Esc") + " encerra", "A ordem é a de leitura: de cima para baixo, da esquerda para a direita"], "Apresentar"],

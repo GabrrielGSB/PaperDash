@@ -6,7 +6,7 @@ const DB = {
   open() {
     return new Promise((resolve, reject) => {
       if (this.db) return resolve(this.db);
-      const req = indexedDB.open("PaperDashDB", 10);
+      const req = indexedDB.open("PaperDashDB", 11);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("papers")) {
@@ -45,12 +45,22 @@ const DB = {
         if (!db.objectStoreNames.contains("models3d")) {
           db.createObjectStore("models3d", { keyPath: "model_id" });
         }
+        // Os elementos das lousas grandes, em grupos (ver "Lousas grandes", abaixo)
+        if (!db.objectStoreNames.contains("board_parts")) {
+          db.createObjectStore("board_parts", { keyPath: ["board_id", "part"] });
+        }
         for (const [store, keyPath] of [["graphs", "graph_id"], ["graph_presets", "preset_id"], ["graph_style_snapshots", "style_id"]]) {
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath });
         }
       };
-      req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
+      req.onsuccess = (e) => {
+        this.db = e.target.result;
+        // Outra aba com uma versão mais nova do app precisa atualizar o banco: sai do caminho dela
+        this.db.onversionchange = () => { this.db?.close(); this.db = null; };
+        resolve(this.db);
+      };
       req.onerror = (e) => reject(e.target.error);
+      req.onblocked = () => window.showToast?.("Feche as outras abas do PaperDash para terminar a atualização.", "info");
     });
   },
   async _tx(storeName, mode, fn) {
@@ -85,9 +95,158 @@ const DB = {
   clearActivePdf() { return this._tx("pdfs", "readwrite", s => s.clear()); },
   getPdfAnnotations(pdfKey) { return this._tx("pdf_annotations", "readonly", s => s.get(pdfKey)); },
   savePdfAnnotations(record) { return this._tx("pdf_annotations", "readwrite", s => s.put(record)); },
-  getBoard(boardId) { return this._tx("boards", "readonly", s => s.get(boardId)); },
-  saveBoard(record) { return this._tx("boards", "readwrite", s => s.put(record)); },
-  deleteBoard(boardId) { return this._tx("boards", "readwrite", s => s.delete(boardId)); },
+
+  /* ---- Lousas grandes ----
+     Uma lousa pequena é um registro só, em `boards`. A partir de BOARD_SPLIT elementos, o registro vira um índice
+     ({ format: 2, parts: { nodes: ["n0", "n1"], ... } }) e os elementos vão para `board_parts`, em grupos de até BOARD_PART:
+     { board_id, part, items }. Assim, uma mudança regrava só o grupo dela. Quem lê com getBoard() recebe sempre a lousa inteira. */
+  BOARD_SPLIT: 2000,
+  BOARD_PART: 500,
+  BOARD_LISTS: { nodes: "n", arrows: "a", strokes: "s", cadShapes: "c" },
+  PARTS: { boards: "board_parts" }, // tabela → a tabela com os pedaços dos registros dela, com a chave [registro, pedaço]
+  boardLayouts: new Map(), // lousa → { nodes: [{ name, ids }], ..., next }: o que está em cada grupo
+
+  // Várias tabelas em uma transação só: ou tudo é gravado, ou nada. fn(tabela, esperar) pode esperar pelos pedidos dela.
+  // urgent: a página está fechando; nada espera, e a transação é encerrada logo
+  async _txAll(stores, mode, fn, urgent = false) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(stores, mode);
+      let result;
+      const wait = (request) => urgent ? null : new Promise((ok, no) => {
+        request.onsuccess = () => ok(request.result);
+        request.onerror = () => no(request.error);
+      });
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error("A gravação foi interrompida."));
+      fn((name) => tx.objectStore(name), wait).then((value) => { result = value; if (urgent) tx.commit?.(); }, (error) => {
+        reject(error);
+        try { tx.abort(); } catch (_) { /* já terminou */ }
+      });
+    });
+  },
+  partsRange: (id) => IDBKeyRange.bound([id], [id, []]),
+
+  // onProgress(lidos, total): só nas lousas em grupos
+  getBoard(boardId, onProgress = null) {
+    return this._txAll(["boards", "board_parts"], "readonly", async (table, wait) => {
+      const head = await wait(table("boards").get(boardId));
+      if (head?.format !== 2) {
+        this.boardLayouts.delete(boardId);
+        return head;
+      }
+      const layout = { next: 0 }, lists = {}, names = Object.keys(this.BOARD_LISTS).flatMap((list) => (head.parts?.[list] || []).map((part) => [list, part]));
+      for (const list in this.BOARD_LISTS) { layout[list] = []; lists[list] = []; }
+      for (let i = 0; i < names.length; i += 8) {
+        const some = names.slice(i, i + 8), read = await Promise.all(some.map(([, part]) => wait(table("board_parts").get([boardId, part]))));
+        read.forEach((record, k) => {
+          const [list, name] = some[k], items = Array.isArray(record?.items) ? record.items : [];
+          if (!record) console.warn(`Lousa ${boardId}: falta o grupo ${name}.`);
+          for (const item of items) lists[list].push(item);
+          layout[list].push({ name, ids: items.map((item) => item.id) });
+          layout.next = Math.max(layout.next, (parseInt(name.slice(1), 10) || 0) + 1);
+        });
+        onProgress?.(Math.min(names.length, i + 8), names.length);
+      }
+      this.boardLayouts.set(boardId, layout);
+      const { format, parts, ...rest } = head;
+      return { ...rest, ...lists };
+    });
+  },
+
+  boardHead(record, layout) {
+    const head = { ...record, format: 2, parts: {} };
+    for (const list in this.BOARD_LISTS) {
+      delete head[list];
+      head.parts[list] = layout[list].map((part) => part.name);
+    }
+    return head;
+  },
+
+  // Grava a lousa inteira
+  saveBoard(record, { urgent = false } = {}) {
+    const id = record.board_id, size = (list) => (Array.isArray(record[list]) ? record[list].length : 0);
+    const total = Object.keys(this.BOARD_LISTS).reduce((sum, list) => sum + size(list), 0);
+    return this._txAll(["boards", "board_parts"], "readwrite", async (table, wait) => {
+      const parts = table("board_parts");
+      if (total < this.BOARD_SPLIT) {
+        const { format, parts: names, ...whole } = record;
+        parts.delete(this.partsRange(id));
+        table("boards").put(whole);
+        this.boardLayouts.delete(id);
+        return;
+      }
+      const layout = { next: 0 }, puts = [];
+      for (const list in this.BOARD_LISTS) {
+        layout[list] = [];
+        for (let i = 0; i < size(list); i += this.BOARD_PART) {
+          const items = record[list].slice(i, i + this.BOARD_PART), name = `${this.BOARD_LISTS[list]}${layout.next++}`;
+          layout[list].push({ name, ids: items.map((item) => item.id) });
+          puts.push({ board_id: id, part: name, items });
+        }
+      }
+      await wait(parts.delete(this.partsRange(id)));
+      table("boards").put(this.boardHead(record, layout));
+      for (const put of puts) await wait(parts.put(put)); // um por vez: a tela respira entre eles
+      this.boardLayouts.set(id, layout);
+    }, urgent);
+  },
+
+  // Grava só o que mudou em uma lousa que já está em grupos. changed: { nodes: Set de ids, ... }; find(lista, id) → elemento
+  saveBoardChanges(record, changed, find, { urgent = false } = {}) {
+    const id = record.board_id, layout = this.boardLayouts.get(id), dirty = new Set(), dropped = [];
+    for (const list in this.BOARD_LISTS) {
+      const ids = changed[list], parts = layout[list];
+      if (!ids?.size) continue;
+      const waiting = new Set(ids), fresh = new Set();
+      for (const part of parts) {
+        if (!waiting.size) break;
+        let gone = false;
+        for (const one of part.ids) {
+          if (!waiting.delete(one)) continue;
+          dirty.add(part);
+          if (!find(list, one)) gone = true;
+        }
+        if (gone) part.ids = part.ids.filter((one) => !ids.has(one) || find(list, one));
+      }
+      for (const one of waiting) if (find(list, one)) fresh.add(one);
+      if (!fresh.size) continue;
+      // Quem é novo entra no grupo de quem vem antes dele na lista (quase sempre, no fim do último)
+      const items = record[list], places = [];
+      for (let i = items.length - 1; i >= 0 && places.length < fresh.size; i--) if (fresh.has(items[i].id)) places.push(i);
+      for (const i of places.reverse()) {
+        const before = i ? items[i - 1].id : null, last = parts[parts.length - 1];
+        let part = before === null ? parts[0] : last && last.ids[last.ids.length - 1] === before ? last : parts.find((p) => p.ids.includes(before));
+        if (!part || (part === last && part.ids.length >= this.BOARD_PART && part.ids[part.ids.length - 1] === before)) parts.push(part = { name: `${this.BOARD_LISTS[list]}${layout.next++}`, ids: [] });
+        part.ids.splice(before === null ? 0 : part.ids.indexOf(before) + 1, 0, items[i].id);
+        dirty.add(part);
+        if (part.ids.length <= this.BOARD_PART * 2) continue;
+        const half = { name: `${this.BOARD_LISTS[list]}${layout.next++}`, ids: part.ids.splice(this.BOARD_PART) }; // cresceu pelo meio: divide
+        parts.splice(parts.indexOf(part) + 1, 0, half);
+        dirty.add(half);
+      }
+    }
+    const puts = [];
+    for (const list in this.BOARD_LISTS) {
+      layout[list] = layout[list].filter((part) => part.ids.length || !dropped.push(part.name));
+      for (const part of layout[list]) if (dirty.has(part)) puts.push({ board_id: id, part: part.name, items: part.ids.map((one) => find(list, one)).filter(Boolean) });
+    }
+    return this._txAll(["boards", "board_parts"], "readwrite", async (table, wait) => {
+      const parts = table("board_parts");
+      table("boards").put(this.boardHead(record, layout));
+      for (const name of dropped) parts.delete([id, name]);
+      for (const put of puts) await wait(parts.put(put));
+      return puts.length;
+    }, urgent);
+  },
+
+  deleteBoard(boardId) {
+    this.boardLayouts.delete(boardId);
+    return this._txAll(["boards", "board_parts"], "readwrite", async (table) => {
+      table("boards").delete(boardId);
+      table("board_parts").delete(this.partsRange(boardId));
+    });
+  },
   getBoardKeys() { return this._tx("boards", "readonly", s => s.getAllKeys()); },
   getBoardAsset(assetId) { return this._tx("board_assets", "readonly", s => s.get(assetId)); },
   saveBoardAsset(record) { return this._tx("board_assets", "readwrite", s => s.put(record)); },

@@ -457,7 +457,7 @@
     },
 
     nextSolidInput(nodeId, key, step) {
-      const node = this.board.nodes.find(n => n.id === nodeId);
+      const node = this.nodeById(nodeId);
       if (!node) return;
       const { edges } = drawing(node), keys = Object.keys(SOLIDS[node.type].keys).filter(k => edges.some(e => e.key === k));
       const next = keys[(keys.indexOf(key) + step + keys.length) % keys.length];
@@ -477,7 +477,7 @@
       try {
         const length = await this.readSolidLength(value);
         if (this._solidInput !== open) return false;
-        const node = this.board?.nodes.find(n => n.id === nodeId);
+        const node = this.nodeById(nodeId);
         if (node) this.setSolidLength(node, key, length);
         done();
         return true;
@@ -532,7 +532,7 @@
   // Só na forma que já está selecionada: o primeiro clique numa outra apenas a seleciona
   const current = () => {
     const single = B.getSingleSelected?.();
-    const node = single?.kind === "node" ? B.board.nodes.find(n => n.id === single.id) : null;
+    const node = single?.kind === "node" ? B.nodeById(single.id) : null;
     return node && B.isSolidNode(node) && !B.isLocked(node) ? node : null;
   };
   const onBoard = target => target?.closest?.("#board-viewport") && !target.closest("button, input, textarea, [data-resize-handle], #board-context-bar, #board-color-arc, #board-context-menu");

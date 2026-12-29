@@ -239,7 +239,7 @@ Object.assign(BoardEditor, {
         ...this.PEN_STYLES.map(p => ({ id: `pen:${p.id}`, label: p.label, active: this.drawPen === p.id, icon: p.icon }))
       ];
     } else if (page === "node-shape-edit") {
-      const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+      const node = this.nodeById(this.contextNodeId);
       const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(node);
       const pctText = noFill ? "100%" : `${Math.round((1 - fillOpacity) * 100)}%`;
       raw = [
@@ -292,7 +292,7 @@ Object.assign(BoardEditor, {
         }
       ].filter(Boolean);
     } else if (page === "node-text-edit") {
-      const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+      const node = this.nodeById(this.contextNodeId);
       const { fontSize } = this.getNodeTextProps(node);
       const fsText = `${fontSize}px`;
       raw = [
@@ -322,7 +322,7 @@ Object.assign(BoardEditor, {
         }
       ];
     } else if (page === "text-align") {
-      const { align, valign } = this.getNodeTextProps(this.board?.nodes.find(n => n.id === this.contextNodeId));
+      const { align, valign } = this.getNodeTextProps(this.nodeById(this.contextNodeId));
       raw = [
         {
           id: "node-align:right",
@@ -368,12 +368,12 @@ Object.assign(BoardEditor, {
         }
       ];
     } else if (page === "arrow-edit") {
-      const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+      const arr = this.arrowById(this.contextArrowId);
       const isDashed = !!(arr && (arr.dashed || arr.style === "dashed"));
       const isCurved = !!(arr && arr.style === "curved");
       const isNoHead = !!(arr && (arr.noHead || arr.style === "line"));
-      const sNode = arr?.startBind?.nodeId ? this.board?.nodes.find(n => n.id === arr.startBind.nodeId) : null;
-      const eNode = arr?.endBind?.nodeId ? this.board?.nodes.find(n => n.id === arr.endBind.nodeId) : null;
+      const sNode = arr?.startBind?.nodeId ? this.nodeById(arr.startBind.nodeId) : null;
+      const eNode = arr?.endBind?.nodeId ? this.nodeById(arr.endBind.nodeId) : null;
       const isCppPair = !!(sNode && eNode && (this.isCppFlowBlockType?.(sNode.type) || (sNode.type === "custom-shape" && sNode.innerNodes?.length)) && (this.isCppFlowBlockType?.(eNode.type) || (eNode.type === "custom-shape" && eNode.innerNodes?.length)));
       const widthText = `${this.formatDrawWidth(this.arrowWidth(arr))}px`;
       raw = [
@@ -764,7 +764,7 @@ Object.assign(BoardEditor, {
       const cfg = this.loadRadialMenuConfig();
       label = cfg.sections?.[nextId]?.label || (nextId === "code-extra" ? "Mais blocos" : "Mais opções");
     } else if (hoverId === "hub") {
-      const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
+      const ctxNode = this.contextMenuPage === "node-text-edit" ? this.nodeById(this.contextNodeId) : null;
       if (this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode)) {
         label = "Estilo da forma (fundo e contorno)";
       } else {
@@ -840,7 +840,7 @@ Object.assign(BoardEditor, {
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
       } else if (this.contextMenuPage === "node-text-edit") {
-        const ctxNode = this.board?.nodes.find(n => n.id === this.contextNodeId);
+        const ctxNode = this.nodeById(this.contextNodeId);
         if (this.isGeometricShapeNode(ctxNode)) {
           this._nodeShapeFromTextEdit = true;
           this.contextMenuPage = "node-shape-edit";
@@ -1121,7 +1121,7 @@ Object.assign(BoardEditor, {
   },
 
   toggleContextNodeShapeProp(prop) {
-    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    const node = this.nodeById(this.contextNodeId);
     if (!this.isGeometricShapeNode(node)) return;
     this.pushHistory();
     const next = !node[prop];
@@ -1181,7 +1181,7 @@ Object.assign(BoardEditor, {
   onNodeFillOpacityWheel(e) {
     e.preventDefault();
     e.stopPropagation();
-    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    const node = this.nodeById(this.contextNodeId);
     if (!this.isGeometricShapeNode(node)) return;
     const cur = node.noFill ? 0 : (typeof node.fillOpacity === "number" ? node.fillOpacity : 1);
     // Com Shift o passo é de 10%. Alguns navegadores trocam deltaY por deltaX quando Shift está apertado
@@ -1202,7 +1202,7 @@ Object.assign(BoardEditor, {
 
   // Alarga o elemento até nenhuma linha ser cortada pela largura dele. As quebras feitas com Enter continuam
   fitNodeToOneLine(nodeId) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     const el = node && document.querySelector(`#board-nodes > [data-node-id="${nodeId}"]`), content = el?.querySelector(":scope > .board-node-content");
     if (!content || !node.text?.trim()) return;
 
@@ -1240,7 +1240,7 @@ Object.assign(BoardEditor, {
   },
 
   setContextNodeTextProp(prop, value) {
-    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    const node = this.nodeById(this.contextNodeId);
     if (!node || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
     if (node[prop] === value) return;
     this.pushHistory();
@@ -1296,7 +1296,7 @@ Object.assign(BoardEditor, {
   onNodeFontSizeWheel(e) {
     e.preventDefault();
     e.stopPropagation();
-    const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+    const node = this.nodeById(this.contextNodeId);
     if (!node || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
     const cur = typeof node.fontSize === "number" ? node.fontSize : 13;
     const next = Math.min(72, Math.max(8, cur + this.fontWheelStep(e)));
@@ -1336,7 +1336,7 @@ Object.assign(BoardEditor, {
   onArrowWidthWheel(e) {
     e.preventDefault();
     e.stopPropagation();
-    const arr = this.board?.arrows.find(a => a.id === this.contextArrowId);
+    const arr = this.arrowById(this.contextArrowId);
     if (!arr) return;
     const cur = this.arrowWidth(arr), next = Math.min(24, Math.max(0.5, cur + this.fontWheelStep(e) * 0.5));
     if (next === cur) return;
@@ -1387,7 +1387,7 @@ Object.assign(BoardEditor, {
     const items = this.getRadialMenuItems();
     const radius = 78;
     const hoverShift = 8;
-    const ctxNode = this.contextMenuPage === "node-text-edit" ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
+    const ctxNode = this.contextMenuPage === "node-text-edit" ? this.nodeById(this.contextNodeId) : null;
     const isTextShapeHub = this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode);
     const isSub = (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit)
       || (this.contextMenuPage !== "main" && this.contextMenuPage !== "text-style" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");

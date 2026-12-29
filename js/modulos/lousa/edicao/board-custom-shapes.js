@@ -120,8 +120,11 @@ Object.assign(BoardEditor, {
       prevStrokes: this.board.strokes,
       prevCadShapes: this.board.cadShapes || [],
       prevViewport: { ...(this.board.viewport || { panX: 0, panY: 0, zoom: 1 }) },
-      prevSelected: [...(this.selectedItems || [])]
+      prevSelected: [...(this.selectedItems || [])],
+      prevHistory: { history: this.history, redoStack: this.redoStack, _journal: this._journal }
     };
+    if (this._journal) this.settleJournal();
+    this.resetHistory(); // a forma tem o próprio Desfazer; o da Lousa volta quando ela terminar
 
     this.board.nodes = [];
     this.board.arrows = [];
@@ -302,6 +305,7 @@ Object.assign(BoardEditor, {
       this.board.strokes = draft.prevStrokes || [];
       this.board.cadShapes = draft.prevCadShapes || [];
       this.board.viewport = draft.prevViewport || { panX: 120, panY: 80, zoom: 1 };
+      Object.assign(this, draft.prevHistory);
     }
     this.selectedItems = [];
     this.editingNodeId = null;

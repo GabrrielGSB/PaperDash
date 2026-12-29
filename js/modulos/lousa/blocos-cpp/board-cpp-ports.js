@@ -4,12 +4,12 @@ Object.assign(BoardEditor, {
     if (!this.board) return;
     const pins = document.querySelectorAll("#board-nodes [data-node-id] [data-cpp-port]");
     if (!pins.length) return;
-    const nodeMap = new Map(this.board.nodes.map(n => [n.id, n]));
     const anchorsCache = new Map();
     const getAnchors = (node) => {
       if (!anchorsCache.has(node.id)) anchorsCache.set(node.id, this.getNodeAnchors(node));
       return anchorsCache.get(node.id);
     };
+    const touching = new Map(); // as setas de cada bloco que está na página
 
     pins.forEach(pin => {
       const nodeEl = pin.closest("[data-node-id]");
@@ -17,8 +17,9 @@ Object.assign(BoardEditor, {
       const portId = pin.getAttribute("data-cpp-port");
       const dot = pin.querySelector(".cpp-port-dot");
       if (!nodeId || !portId || !dot) return;
-      const node = nodeMap.get(nodeId);
+      const node = this.nodeById(nodeId);
       if (!node) return;
+      if (!touching.has(nodeId)) touching.set(nodeId, this.arrowsOf(nodeId));
 
       const anchors = getAnchors(node);
       const anchor = anchors.find(a => a.portId === portId);
@@ -30,7 +31,7 @@ Object.assign(BoardEditor, {
 
       let connectedArrow = null;
       let isStart = false;
-      for (const arr of this.board.arrows) {
+      for (const arr of touching.get(nodeId)) {
         if (matchBind(arr.startBind)) { connectedArrow = arr; isStart = true; break; }
         if (matchBind(arr.endBind)) { connectedArrow = arr; isStart = false; break; }
       }

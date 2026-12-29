@@ -18,6 +18,11 @@ html.dark .board-viewport, html.dark .board-bg-preview { --paper: #090e1a; --ink
   touch-action: manipulation;
 }
 
+/* As folhas do desenho, que deslizam com a tela (motor/board-camera.js). A tela fica só com a cor do papel */
+#board-viewport.has-backdrop { background-image: none; }
+#board-backdrop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; contain: strict; }
+#board-backdrop > div { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
+
 /* Papéis */
 [data-board-bg="solid-contrast"][data-board-bg] { --paper: #fff; }
 html.dark [data-board-bg="solid-contrast"] { --paper: #000; }

@@ -17,9 +17,17 @@ Object.assign(BoardEditor, {
     return Array.isArray(list) && list.length ? [...list].sort((a, b) => (a.pos || 0) - (b.pos || 0)) : [this.BASE_LAYER];
   },
 
-  layerOf(item) {
+  // As camadas pelo id. Refeita a cada desenho e quando a lista muda; `first` é a de baixo, para quem não tem camada
+  layerTable() {
+    const list = this.board?.layers, had = this._layerTable;
+    if (had && had.list === list && had.size === (list?.length || 0)) return had;
     const all = this.layers();
-    return all.find(l => l.id === item?.layer) || all[0];
+    return (this._layerTable = { list, size: list?.length || 0, byId: new Map(all.map(l => [l.id, l])), first: all[0] });
+  },
+
+  layerOf(item) {
+    const table = this.layerTable();
+    return table.byId.get(item?.layer) || table.first;
   },
 
   isHidden(item) { return !!item && (!!item.hidden || !!this.layerOf(item).hidden); },
@@ -37,104 +45,93 @@ Object.assign(BoardEditor, {
 
   // Dá altura a quem ainda não tem. Lousa antiga: a ordem de sempre (blocos, traços, desenhos e setas). Elemento novo: por cima
   ensureDepth() {
-    const all = this.elementLists().flatMap(([, list]) => list);
-    let top = 0, missing = false;
-    for (const item of all) {
-      if (Number.isFinite(item.z)) top = Math.max(top, item.z);
-      else missing = true;
+    const lists = this.elementLists(), layered = this.board.layers?.length;
+    let top = 0, missing = false, stamp = 0, i = 0;
+    for (const [, list] of lists) for (const item of list) {
+      if (!Number.isFinite(item.z)) missing = true;
+      else {
+        if (item.z > top) top = item.z;
+        stamp += item.z * (1 + (++i % 997)); // muda se alguém trocar de altura ou de lugar na lista
+      }
+      if (layered && item.layer) stamp += item.layer.length * i + item.layer.charCodeAt(item.layer.length - 1);
     }
-    const layered = this.board.layers?.length;
+    this._topZ = top;
+    this._depthStamp = `${stamp}:${i}:${layered ? this.layers().map(l => l.id).join() : ""}`;
     if (!missing && !layered) return;
-    let active = null;
-    for (const item of all) {
-      if (!Number.isFinite(item.z)) item.z = ++top;
-      if (layered && !item.layer) item.layer = (active ||= this.activeLayer() || this.pushLayer()).id;
-    }
+    for (const [, list] of lists) for (const item of list) this.giveDepth(item);
+  },
+
+  // Um elemento só; os gestos usam esta, para não olhar todos
+  _topZ: 0, // a maior altura, na última conferência
+  giveDepth(item) {
+    if (!Number.isFinite(item.z)) item.z = ++this._topZ;
+    else if (item.z > this._topZ) this._topZ = item.z;
+    if (this.board.layers?.length && !item.layer) item.layer = (this.activeLayer() || this.pushLayer()).id;
   },
 
   // Função que dá a altura de um elemento na tela (z-index, sempre inteiro)
   depthReader() {
     const all = this.layers(), rank = new Map(all.map((l, i) => [l.id, i]));
     const own = item => 2 * ((rank.get(item.layer) || 0) * this.LAYER_SPAN + (item.z || 0));
-    let nodes = null;
     return (kind, item) => {
-      const z = own(item);
+      let z = own(item);
       if (kind !== "arrow" || !(item.startBind || item.endBind)) return z;
       // A seta de um bloco de C/C++ fica logo abaixo dele, para não cobrir a porta de onde sai a próxima
-      nodes ||= new Map(this.board.nodes.map(n => [n.id, n]));
-      const ends = [item.startBind, item.endBind].map(b => b && nodes.get(b.nodeId)).filter(n => n?.type?.startsWith("cpp"));
-      return Math.min(z, ...ends.map(n => own(n) - 1));
+      for (const bind of [item.startBind, item.endBind]) {
+        const n = bind?.nodeId && this.nodeById(bind.nodeId);
+        if (n?.type?.startsWith("cpp")) z = Math.min(z, own(n) - 1);
+      }
+      return z;
     };
   },
 
-  // Elementos de um tipo, do de cima para o de baixo, sem os ocultos
-  visibleFromTop(kind) {
-    const depth = this.depthReader(), list = this.elementLists().find(([k]) => k === kind)[1];
-    return list.filter(i => !this.isHidden(i)).sort((a, b) => depth(kind, b) - depth(kind, a));
-  },
-
-  /* ---------- desenho ---------- */
-
-  // Depois de os blocos serem refeitos: altura e trava de cada um
-  applyNodeDepth(host) {
-    const depth = this.depthReader(), nodes = new Map(this.board.nodes.map(n => [n.id, n]));
-    for (const el of host.children) {
-      const node = nodes.get(el.dataset.nodeId);
-      if (!node) continue;
-      el.style.zIndex = this.editingNodeId === node.id ? "1999999999" : String(depth("node", node));
-      el.classList.toggle("is-locked", this.isLocked(node));
-    }
-  },
-
-  // Setas, traços e desenhos: os que estão em sequência dividem uma folha SVG; um bloco entre eles separa as folhas.
-  // pieces: [{ kind, item, html }]
-  renderSlices(svg, pieces) {
-    let host = svg.parentElement.querySelector(":scope > .board-slices");
-    if (!host) {
-      host = document.createElement("div");
-      host.className = "board-slices";
-      svg.before(host);
-    }
+  // Elementos de um tipo, do de cima para o de baixo, sem os ocultos. Com `at`, só os que têm a caixa a até `tol` desse ponto
+  visibleFromTop(kind, at = null, tol = 0) {
     const depth = this.depthReader();
-    const stack = [
-      ...this.board.nodes.filter(n => !this.isHidden(n)).map(n => ({ z: depth("node", n) })),
-      ...pieces.filter(p => !this.isHidden(p.item)).map(p => ({ z: depth(p.kind, p.item), html: p.html }))
-    ].sort((a, b) => a.z - b.z);
-    const slices = [];
-    let open = null;
-    for (const { z, html } of stack) {
-      if (html === undefined) { open = null; continue; }
-      if (!open) slices.push(open = { z, html: "" });
-      open.html += html;
-    }
-    host.innerHTML = slices.map(s => `<svg overflow="visible" width="1" height="1" shape-rendering="geometricPrecision" style="z-index:${s.z}">${s.html}</svg>`).join("");
+    return (at ? this.itemsNear(kind, at.x, at.y, tol) : this.listOf(kind)).filter(i => !this.isHidden(i)).sort((a, b) => depth(kind, b) - depth(kind, a));
   },
 
-  // As mesmas folhas dentro da imagem que vai ser exportada. Cada uma leva as pontas de seta e as luzes, que na tela são comuns
-  copySlices(stage, svgHost, x, y, w, h) {
-    const defs = svgHost.querySelector(":scope > defs");
-    svgHost.parentElement.querySelectorAll(":scope > .board-slices > svg").forEach(slice => {
-      const copy = slice.cloneNode(true);
+  /* ---------- fora da tela ---------- */
+
+  // Uma cópia desenhada destes elementos, mesmo dos que não estão na página, para exportar e para as miniaturas.
+  // items: { nodes, arrows, strokes, cadShapes }. Devolve { nodes, slices }: dois <div> ainda soltos
+  drawApart(items) {
+    const nodes = document.createElement("div"), slices = document.createElement("div"), depth = this.depthReader(), kept = this.selectedItems;
+    this.selectedItems = [];
+    this._plainInk = true;
+    try {
+      this.withCppPass(() => {
+        for (const [kind, list] of this.elementLists(items)) {
+          const shown = list.filter(i => !this.isHidden(i) && !(kind === "stroke" && this.isSmudge(i))), els = this.makeElements(shown.map(i => this.itemHTML(kind, i)));
+          els.forEach((el, i) => {
+            el.style.zIndex = String(depth(kind, shown[i]));
+            if (kind === "node" && shown[i].angle) el.style.rotate = `${shown[i].angle}deg`;
+          });
+          (kind === "node" ? nodes : slices).append(...els);
+        }
+      });
+    } finally { this.selectedItems = kept; this._plainInk = false; }
+    return { nodes, slices };
+  },
+
+  // As folhas de setas, traços e desenhos dentro da imagem que vai ser exportada. Cada uma leva as pontas de seta e as luzes,
+  // que na tela são comuns
+  copySlices(stage, slices, x, y, w, h) {
+    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    defs.innerHTML = this.svgDefs();
+    for (const sheet of slices.querySelectorAll(":scope > svg")) {
+      const copy = sheet.cloneNode(true);
       copy.setAttribute("width", String(w));
       copy.setAttribute("height", String(h));
       copy.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
-      copy.style.cssText = `position:absolute; left:0; top:0; width:${w}px; height:${h}px; overflow:visible; pointer-events:none; z-index:${slice.style.zIndex};`;
-      if (defs) copy.prepend(defs.cloneNode(true));
+      copy.style.cssText = `position:absolute; left:0; top:0; width:${w}px; height:${h}px; overflow:visible; pointer-events:none; z-index:${sheet.style.zIndex};`;
+      copy.prepend(defs.cloneNode(true));
       this.embedChalkPaints(copy);
       stage.appendChild(copy);
-    });
+    }
   },
 
   /* ---------- mudar a ordem ---------- */
-
-  // Cópias recém-criadas: por cima de tudo, na mesma ordem entre elas, à vista e soltas
-  raiseCopies(items) {
-    const depth = this.depthReader();
-    const order = items.map(item => ({ item, z: depth("node", item) })).sort((a, b) => a.z - b.z);
-    for (const { item } of order) for (const key of ["z", "layer", "hidden", "locked"]) delete item[key];
-    let top = Math.max(0, ...this.elementLists().flatMap(([, list]) => list.map(i => i.z || 0)));
-    for (const { item } of order) item.z = ++top;
-  },
 
   // Leva elementos para uma camada, logo acima de `above` (um elemento dela), para o fundo ("bottom") ou para o topo (padrão)
   placeInLayer(refs, layerId, above = null) {

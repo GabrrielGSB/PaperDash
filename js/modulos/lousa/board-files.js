@@ -22,19 +22,6 @@
       }
     },
 
-    // Grava já o que estava esperando, antes de trocar de lousa ou de documento
-    async flushBoardSave() {
-      clearTimeout(this.saveTimer);
-      const pending = this._pendingBoard;
-      this._pendingBoard = null;
-      if (!pending || !DB.available) return;
-      try {
-        await DB.saveBoard(pending);
-      } catch (e) {
-        console.warn("Erro ao salvar lousa:", e);
-      }
-    },
-
     // Termina o que estiver no meio (texto, grupo aberto, forma sendo criada) e grava
     async leaveBoardFile() {
       if (this.editingNodeId) this.commitNodeEdit(this.editingNodeId);
@@ -117,6 +104,8 @@
       }
       const record = Object.fromEntries(parts.map(k => [k, Array.isArray(raw[k]) ? raw[k] : []]));
       if (Array.isArray(raw.layers) && raw.layers.length) record.layers = raw.layers;
+      // Arquivos antigos não têm estes dois
+      for (const k of ["animations", "cadVariables"]) if (Array.isArray(raw[k])) record[k] = raw[k];
       if (raw.viewport && typeof raw.viewport === "object") record.viewport = { panX: 120, panY: 80, zoom: 1, ...raw.viewport };
       const name = String(parsed.board_name || file.name.replace(/\.json$/i, "")).trim().slice(0, 120) || "Lousa";
       const id = await this.addBoardFile(name, folderId, record);

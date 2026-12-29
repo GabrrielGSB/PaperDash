@@ -7,9 +7,12 @@ Object.assign(BoardEditor, {
   // Os outros blocos à vista, lidos uma vez por gesto
   resizeNeighbors(it) {
     if (it.neighbors) return it.neighbors;
-    const vp = document.getElementById("board-viewport"), a = this.screenToWorldLocal(0, 0), b = this.screenToWorldLocal(vp?.clientWidth || 0, vp?.clientHeight || 0);
-    it.neighbors = this.board.nodes.filter(n => n.id !== it.nodeId && n.w && n.h && !this.isHidden(n)).map(n => ({ node: n, ...this.getElementBox("node", n) }))
-      .filter(o => o.maxX > a.x && o.minX < b.x && o.maxY > a.y && o.minY < b.y);
+    this.listIndex("node");
+    const near = this.entriesIn(...this.viewBox(), { only: "node" });
+    // Com gente demais à vista, só os mais perto do bloco
+    const me = this.entryOf("node", it.nodeId), far = e => Math.abs(e.x0 - me.x0) + Math.abs(e.y0 - me.y0);
+    if (near.length > this.ALIGN_NEAR && me) near.sort((a, b) => far(a) - far(b)).length = this.ALIGN_NEAR;
+    it.neighbors = near.filter(({ item: n }) => n.id !== it.nodeId && n.w && n.h && !this.isHidden(n)).map(e => ({ node: e.item, minX: e.x0, minY: e.y0, maxX: e.x1, maxY: e.y1 }));
     return it.neighbors;
   },
 

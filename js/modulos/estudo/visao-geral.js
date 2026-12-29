@@ -460,17 +460,14 @@ function drawBoardThumb(thumb, board) {
   thumb.innerHTML = `
     <div class="board-viewport board-export-stage" data-board-bg="${escapeHtml(BE.bgStyle || "dots")}" style="background-size:${BE.backgroundSizeCss()}" inert>
       <div class="board-world">
-        <div id="board-nodes"></div>
-        <svg id="board-svg" overflow="visible" width="1" height="1" class="relative z-10 pointer-events-none"></svg>
       </div>
     </div>`;
-  const nodes = thumb.querySelector("#board-nodes"), svg = thumb.querySelector("#board-svg");
   // A Lousa desenha o que estiver em `board`: troca só durante o desenho e devolve tudo como estava
-  const kept = { board: BE.board, selectedItems: BE.selectedItems, editingNodeId: BE.editingNodeId, _groupStack: BE._groupStack, _cppFloatingOutputs: BE._cppFloatingOutputs, _customShapeDraft: BE._customShapeDraft };
+  const kept = { board: BE.board, selectedItems: BE.selectedItems, editingNodeId: BE.editingNodeId, _groupStack: BE._groupStack, _customShapeDraft: BE._customShapeDraft };
   const area = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   try {
-    Object.assign(BE, { board, selectedItems: [], editingNodeId: null, _groupStack: [], _cppFloatingOutputs: null, _customShapeDraft: null });
-    BE.renderNodesAndSvg();
+    Object.assign(BE, { board, selectedItems: [], editingNodeId: null, _groupStack: [], _customShapeDraft: null });
+    BE.settleBoard();
     const add = (kind, list, extra) => list.forEach(item => {
       const b = BE.getElementBox(kind, item);
       if (!b) return;
@@ -483,13 +480,23 @@ function drawBoardThumb(thumb, board) {
     add("arrow", board.arrows, 16);
     add("stroke", board.strokes, 10);
     add("cad", board.cadShapes, 10);
+    const world = thumb.querySelector(".board-world"), total = board.nodes.length + board.arrows.length + board.strokes.length + board.cadShapes.length;
+    if (total > 600 && Number.isFinite(area.minX)) {
+      // Lousa grande: a pintura da visão de longe, já do tamanho do cartão
+      const w = area.maxX - area.minX, h = area.maxY - area.minY, picture = BE.farSnapshot(area, Math.min(1, 1400 / w, 900 / h), { board });
+      picture.style.cssText = `position:absolute; left:${area.minX}px; top:${area.minY}px; width:${w}px; height:${h}px; max-width:none;`;
+      world.append(picture);
+    } else {
+      const { nodes, slices } = BE.drawApart(board), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("width", "0");
+      svg.setAttribute("height", "0");
+      svg.innerHTML = `<defs>${BE.svgDefs()}</defs>`;
+      slices.className = "board-slices";
+      world.append(nodes, slices, svg);
+    }
   } finally {
     Object.assign(BE, kept);
-    // Estes nomes são da Lousa de verdade
-    nodes.removeAttribute("id");
-    svg.removeAttribute("id");
   }
-  svg.querySelectorAll("#board-anchor-overlay, #board-guides-overlay").forEach(el => el.remove());
   if (!Number.isFinite(area.minX)) return;
   const world = thumb.querySelector(".board-world");
   const fit = () => {

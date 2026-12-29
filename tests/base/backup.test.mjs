@@ -85,6 +85,34 @@ for (const [name, id] of [["documento", "p1"], ["sem documento", null]]) test(`r
   assert.deepEqual(plain(target.dump()), before);
 });
 
+// O que a lousa tem além dos elementos: camadas, animações e variáveis do desenho técnico
+const boardExtras = () => ({
+  layers: [{ id: "base", name: "Camada 1", pos: 0 }, { id: "l2", name: "Cotas", pos: 1, hidden: true }],
+  animations: [{ id: "an1", name: "Entrada", duration: 3, fps: 24, loop: "loop", tracks: [{ id: "fx1", targetId: "n1", keys: [{ prop: "x", t: 0, v: 0 }, { prop: "x", t: 3, v: 50 }] }], marks: [{ t: 1, name: "meio" }] }],
+  cadVariables: [{ name: "largura", expr: "40" }, { name: "furo", expr: "largura / 4" }]
+});
+for (const count of [1, 2]) test(`camadas, animações e variáveis de CAD voltam iguais: ${count === 1 ? "uma lousa" : "várias lousas"}`, async () => {
+  const boards = ["paper:p1", "paper:p1#b2"].slice(0, count).map((id) => ({ ...board(id, "img_a"), ...boardExtras() }));
+  const source = openApp({ stores: { papers: [paper("p1")], boards } });
+  source.APP.currentPaper = paper("p1");
+  if (count > 1) source.ctx.BoardIndex.write({ files: [{ id: "paper:p1", name: "Lousa", folderId: null }, { id: "paper:p1#b2", name: "Rascunho", folderId: null }], folders: [], current: "paper:p1" }, "paper:p1");
+  const { payload } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
+  assert.equal(!!payload.board_files, count > 1);
+  const target = openApp();
+  await target.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
+  assert.deepEqual(plain(target.dump().stores.boards), plain(boards));
+  assert.deepEqual(plain(target.APP.boardMemory["paper:p1"]), plain(boards[0]), "também na memória, que a Lousa lê primeiro");
+});
+
+test("backup antigo ou estragado, sem animações nem variáveis de CAD, continua abrindo", async () => {
+  for (const extra of [{}, { animations: null, cadVariables: "x", layers: {} }]) {
+    const target = openApp(), old = board("paper:p1", "img_a");
+    const items = await target.ctx.restoreBackupPayload({ type: "backup", paper_data: paper("p1"), board: { ...old, ...extra } });
+    assert.ok(items.includes("Lousa do documento restaurada"), items.join("; "));
+    assert.deepEqual(plain(target.dump().stores.boards), [plain(old)]);
+  }
+});
+
 test("restaurar não troca uma versão mais nova pela antiga", async () => {
   const source = await open("p1"), { payload } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
   const newer = { ...world().stores.models3d[0], name: "Mais nova", updated_at: "2026-02-02T00:00:00.000Z" };

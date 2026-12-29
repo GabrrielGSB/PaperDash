@@ -14,26 +14,38 @@ Object.assign(BoardEditor, {
       : Math.round(val);
   },
 
+  // O menor e o maior de uma lista. Com Math.min(...lista), uma lista muito grande dá erro
+  spanOf(list) {
+    let min = Infinity, max = -Infinity;
+    for (const v of list) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    return [min, max];
+  },
+
+  boxOfPoints(points) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of points) {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    return { minX, minY, maxX, maxY };
+  },
+
   getElementBox(kind, item) {
     if (kind === "node") {
-      if (item.angle) {
-        const corners = this.getNodeCorners(item), xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
-        return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
-      }
+      if (item.angle) return this.boxOfPoints(this.getNodeCorners(item));
       return { minX: item.x, minY: item.y, maxX: item.x + item.w, maxY: item.y + item.h };
     }
     if (kind === "arrow") {
       let box;
       if (item.style === "elbow") {
-        const pts = this.getElbowPoints(item);
-        const xs = pts.map(p => p[0]);
-        const ys = pts.map(p => p[1]);
-        box = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+        box = this.boxOfPoints(this.getElbowPoints(item));
       } else if (item.style === "curved") {
-        const pts = this.getCurveGeometry(item).samples;
-        const xs = pts.map(p => p[0]);
-        const ys = pts.map(p => p[1]);
-        box = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+        box = this.boxOfPoints(this.getCurveGeometry(item).samples);
       } else {
         box = {
           minX: Math.min(item.x1, item.x2),
@@ -52,9 +64,7 @@ Object.assign(BoardEditor, {
       return box;
     }
     if (kind === "stroke" && item.points?.length && !this.isSmudge(item)) {
-      const xs = item.points.map(p => p[0]);
-      const ys = item.points.map(p => p[1]);
-      return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+      return this.boxOfPoints(item.points);
     }
     if (kind === "cad") {
       return this.getCadShapeBox?.(item) || null;
@@ -84,32 +94,26 @@ Object.assign(BoardEditor, {
   },
 
   setAlignGuidesHtml(html) {
+    if ((html || "") === this.alignGuidesHtml) return;
     this.alignGuidesHtml = html || "";
     const overlay = document.getElementById("board-guides-overlay");
     if (overlay) overlay.innerHTML = this.alignGuidesHtml;
+    if (this._live) this._live.overlay = null;
   },
 
-  collectBoardAlignBoxes(excludeKeys = null) {
-    const boxes = [];
-    const pushBox = (k, item) => {
-      if (excludeKeys && excludeKeys.has(`${k}:${item.id}`)) return;
-      const b = this.getElementBox(k, item);
-      if (!b) return;
-      boxes.push({
-        isNode: k === "node",
-        minX: b.minX,
-        minY: b.minY,
-        maxX: b.maxX,
-        maxY: b.maxY,
-        midX: (b.minX + b.maxX) / 2,
-        midY: (b.minY + b.maxY) / 2
-      });
-    };
-    (this.board?.nodes || []).forEach(n => pushBox("node", n));
-    (this.board?.arrows || []).forEach(a => pushBox("arrow", a));
-    (this.board?.strokes || []).forEach(s => pushBox("stroke", s));
-    (this.board?.cadShapes || []).forEach(c => pushBox("cad", c));
-    return boxes;
+  ALIGN_NEAR: 400, // quantos vizinhos, no máximo, atraem quem está sendo movido
+
+  // As caixas a que o elemento movido pode se alinhar: as dos elementos à vista, e só os mais perto do meio da tela se forem
+  // muitos. Com milhares à vista, haveria uma linha em todo lugar: nenhuma. exclude: (tipo, elemento) => true para os que não contam
+  collectBoardAlignBoxes(exclude = null) {
+    if (!this.board) return [];
+    for (const kind of ["node", "arrow", "stroke", "cad"]) this.listIndex(kind);
+    const view = this.viewBox(80), near = (this.entriesIn(...view, { limit: this.ALIGN_NEAR * 12 }) || []).filter(e => !this.isHidden(e.item) && !exclude?.(e.kind, e.item));
+    if (near.length > this.ALIGN_NEAR) {
+      const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, far = e => Math.abs((e.x0 + e.x1) / 2 - cx) + Math.abs((e.y0 + e.y1) / 2 - cy);
+      near.sort((a, b) => far(a) - far(b)).length = this.ALIGN_NEAR;
+    }
+    return near.map(e => ({ isNode: e.kind === "node", minX: e.x0, minY: e.y0, maxX: e.x1, maxY: e.y1, midX: (e.x0 + e.x1) / 2, midY: (e.y0 + e.y1) / 2 }));
   },
 
   computeMoveAlignment(it, rawDx, rawDy, zoom, shiftKey) {
@@ -137,7 +141,7 @@ Object.assign(BoardEditor, {
 
         const getOrigBindPos = (bind) => {
           if (!bind?.nodeId) return null;
-          const nd = this.board.nodes.find(n => n.id === bind.nodeId);
+          const nd = this.nodeById(bind.nodeId);
           if (!nd) return null;
           const on = origNodeMap.get(bind.nodeId);
           const nx = on ? on.x : nd.x;
@@ -147,7 +151,8 @@ Object.assign(BoardEditor, {
           return { x, y, isMoving: !!on };
         };
 
-        for (const arr of this.board.arrows) {
+        it.portArrows ||= it.origNodes.length > 200 ? [] : [...new Set(it.origNodes.flatMap(on => this.arrowsOf(on.id)))];
+        for (const arr of it.portArrows) {
           const p1 = getOrigBindPos(arr.startBind);
           const p2 = getOrigBindPos(arr.endBind);
           if (!p1 || !p2 || p1.isMoving === p2.isMoving) continue;

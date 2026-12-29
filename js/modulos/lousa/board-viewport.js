@@ -20,25 +20,13 @@ Object.assign(BoardEditor, {
   renderZoomLabel() {
     const zoomLbl = document.getElementById("board-zoom-label");
     if (!zoomLbl || !this.board) return;
-    const pct = `${Math.round(this.board.viewport.zoom * 100)}%`;
+    const pct = `${Math.round(this.board.viewport.zoom * 100)}%`, shown = `${pct}${this.zoomLocked}`;
+    if (zoomLbl._shown === shown) return;
+    zoomLbl._shown = shown;
     zoomLbl.innerHTML = this.zoomLocked
       ? `<svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg><span>${pct}</span>`
       : pct;
     zoomLbl.title = this.zoomLocked ? "Zoom travado (clique para centralizar posição)" : "Centralizar os elementos";
-  },
-
-  applyViewportTransform() {
-    const vp = document.getElementById("board-viewport");
-    const world = document.getElementById("board-world");
-    if (!vp || !world || !this.board) return;
-    const { panX, panY, zoom } = this.board.viewport;
-    world.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
-    world.style.setProperty("--board-zoom", zoom);
-    vp.style.backgroundSize = this.backgroundSizeCss(this.bgStyle, zoom);
-    vp.style.backgroundPosition = `${panX}px ${panY}px`;
-    this.renderZoomLabel();
-    this.positionContextBar();
-    window.CadSketch?.S?.view.hook?.();
   },
 
   zoomAtPoint(newZoom, clientX, clientY) {
@@ -55,8 +43,8 @@ Object.assign(BoardEditor, {
     old.zoom = clamped;
     old.panX = cx - wx * clamped;
     old.panY = cy - wy * clamped;
-    this.applyViewportTransform();
-    this.scheduleSave();
+    this.queueCamera();
+    this.scheduleViewSave();
   },
 
   zoomStep(delta) {
@@ -84,7 +72,7 @@ Object.assign(BoardEditor, {
       const mean = pick => boxes.reduce((sum, b) => sum + pick(b), 0) / boxes.length;
       const cx = mean(b => (b.minX + b.maxX) / 2), cy = mean(b => (b.minY + b.maxY) / 2);
       // O mais longe que alguém está do centroide, de cada lado
-      const reachX = Math.max(1, ...boxes.map(b => Math.max(cx - b.minX, b.maxX - cx))), reachY = Math.max(1, ...boxes.map(b => Math.max(cy - b.minY, b.maxY - cy)));
+      const reachX = boxes.reduce((far, b) => Math.max(far, cx - b.minX, b.maxX - cx), 1), reachY = boxes.reduce((far, b) => Math.max(far, cy - b.minY, b.maxY - cy), 1);
       const halfW = vp.clientWidth / 2, halfH = vp.clientHeight / 2, room = 48;
       const fit = Math.min(1, (halfW - room) / reachX, (halfH - room) / reachY);
       const zoom = this.zoomLocked ? currentZoom : Math.max(0.2, fit);

@@ -197,6 +197,7 @@ const BoardEditor = {
       if (typeof parsed.alignGuidesEnabled === "boolean") {
         this.alignGuidesEnabled = parsed.alignGuidesEnabled;
       }
+      if (this.PERF_MODES.some(m => m.id === parsed.perfMode)) this.perfMode = parsed.perfMode;
       if (typeof parsed.boardAnimationsEnabled === "boolean") {
         this.boardAnimationsEnabled = parsed.boardAnimationsEnabled;
       }
@@ -232,6 +233,7 @@ const BoardEditor = {
         alignGuidesEnabled: this.alignGuidesEnabled,
         rotateAlignEnabled: this.rotateAlignEnabled,
         boardAnimationsEnabled: this.boardAnimationsEnabled,
+        perfMode: this.perfMode,
         bgStyle: this.bgStyle,
         snapStep: this.SNAP_STEP
       }));
@@ -263,15 +265,20 @@ const BoardEditor = {
 
   async loadForCurrentContext() {
     this.stopAnimation?.();
+    if (this._bulk) await this._bulk.done;
     await this.flushBoardSave();
     const boardId = this.getBoardId();
     let rec = APP.boardMemory[boardId] || null;
+    let bar = null; // só para a lousa grande, que chega em grupos
     if (!rec && DB.available) {
       try {
-        rec = await DB.getBoard(boardId);
+        rec = await DB.getBoard(boardId, (read, total) => {
+          if (APP.activeTab === "lousa") (bar ||= this.bulkBar("Abrindo a Lousa")).set(read / total);
+        });
       } catch (e) {
         console.warn("Aviso ao carregar lousa:", e);
       }
+      bar?.close();
     }
     this.board = rec
       ? {
@@ -292,8 +299,10 @@ const BoardEditor = {
     document.getElementById("board-cpp-group-breadcrumb")?.remove();
     this.clearSelection();
     this.editingNodeId = null;
-    this.history = [];
-    this.redoStack = [];
+    this.resetHistory();
+    this._unsaved = new Set();
+    await this.runSteps(this.countItems(), "Abrindo a Lousa", this.indexSteps());
+    this.journal(); // copia a Lousa aos poucos, para saber o que muda daqui em diante
     await this.hydrateBoardAssets();
     if (APP.activeTab === "lousa") {
       this.renderNodesAndSvg();
@@ -303,32 +312,9 @@ const BoardEditor = {
     window.BoardFiles?.render();
   },
 
-  scheduleSave() {
-    if (!this.board || this._customShapeDraft) return;
-    const nowIso = new Date().toISOString();
-    this.board.updated_at = nowIso;
-    let boardToPersist = this.board;
-    if (this._groupStack?.length) {
-      const rootFrame = this._groupStack[0];
-      boardToPersist = {
-        ...this.board,
-        updated_at: nowIso,
-        viewport: rootFrame.parentViewport || this.board.viewport,
-        nodes: rootFrame.parentNodes || this.board.nodes,
-        arrows: rootFrame.parentArrows || this.board.arrows,
-        strokes: rootFrame.parentStrokes || this.board.strokes,
-        cadShapes: rootFrame.parentCadShapes || this.board.cadShapes || []
-      };
-    }
-    APP.boardMemory[this.board.board_id] = boardToPersist;
-    if (!DB.available) return;
-    clearTimeout(this.saveTimer);
-    this._pendingBoard = boardToPersist;
-    this.saveTimer = setTimeout(() => this.flushBoardSave(), 300);
-  },
-
   genId(prefix) {
-    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    this._idCount = ((this._idCount || 0) + 1) % 46656; // em uma cópia de milhares, só o sorteio repetiria alguns
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}${this._idCount.toString(36)}`;
   },
 
   isDarkMode() {
@@ -394,8 +380,10 @@ const BoardEditor = {
       const id = this.getBoardId();
       this.board = APP.boardMemory[id] || this.createEmptyBoard(id);
       APP.boardMemory[id] = this.board;
+      this.resetHistory();
     }
     this.loadPrefs();
+    this.applyLite();
     this.bindGlobalEventsOnce();
     const zoomPct = Math.round((this.board.viewport?.zoom || 1) * 100);
 
@@ -542,8 +530,8 @@ const BoardEditor = {
         this.interaction = null;
         const pts = Array.from(this.radialPinchPointers.values());
         const isNodeSize = this.canRadialPinchNodeSize();
-        const node = isNodeSize ? this.board?.nodes.find(n => n.id === this.contextNodeId) : null;
-        const arrow = this.contextMenuPage === "arrow-edit" ? this.board?.arrows.find(a => a.id === this.contextArrowId) : null;
+        const node = isNodeSize ? this.nodeById(this.contextNodeId) : null;
+        const arrow = this.contextMenuPage === "arrow-edit" ? this.arrowById(this.contextArrowId) : null;
         this.radialPinchState = {
           mode: isNodeSize ? "node-size" : arrow ? "arrow-width" : "draw-width",
           startDist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
@@ -555,6 +543,7 @@ const BoardEditor = {
     }, true);
 
     window.addEventListener("pointermove", (e) => {
+      if (this.interaction) this.paceOn();
       if (this.radialPinchPointers.has(e.pointerId)) {
         this.radialPinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (this.radialPinchState && this.radialPinchPointers.size >= 2) {
@@ -565,7 +554,7 @@ const BoardEditor = {
             const newDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
             const deltaPx = newDist - this.radialPinchState.startDist;
             if (this.radialPinchState.mode === "node-size") {
-              const node = this.board?.nodes.find(n => n.id === this.contextNodeId);
+              const node = this.nodeById(this.contextNodeId);
               if (node) {
                 const next = Math.min(72, Math.max(8, Math.round(this.radialPinchState.startValue + deltaPx / 8)));
                 if (next !== (node.fontSize || 13)) {
@@ -577,7 +566,7 @@ const BoardEditor = {
                 }
               }
             } else if (this.radialPinchState.mode === "arrow-width") {
-              const arrow = this.board?.arrows.find(a => a.id === this.contextArrowId);
+              const arrow = this.arrowById(this.contextArrowId);
               const next = Math.min(24, Math.max(0.5, Math.round((this.radialPinchState.startValue + deltaPx / 14) * 2) / 2));
               if (arrow && next !== this.arrowWidth(arrow)) {
                 if (!this.radialPinchState.historyPushed) {
@@ -780,7 +769,7 @@ const BoardEditor = {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && this.selectedItems.length > 1) {
         const selNodes = this.selectedItems
           .filter(s => s.kind === "node")
-          .map(s => this.board?.nodes.find(n => n.id === s.id))
+          .map(s => this.nodeById(s.id))
           .filter(Boolean);
         const hasOut = selNodes.some(n => n.type === "cpp-output" || n.type === "cpp-plot" || this.isCppCsvSinkNode?.(n));
         const hasSrc = selNodes.some(n => n.type === "cpp-input" || n.type === "cpp-func" || n.type === "cpp-op" || n.type === "cpp-matrix" || n.type === "cpp-if" || n.type === "cpp-switch" || n.type === "cpp-for" || n.type === "cpp-while" || n.type === "cpp-do-while" || n.type === "cpp-random" || n.type === "cpp-cast" || n.type === "cpp-delay" || n.type === "cpp-string" || n.type === "cpp-math" || n.type === "cpp-ternary" || n.type === "cpp-map" || n.type === "cpp-set" || n.type === "cpp-adapter" || n.type === "cpp-vector" || n.type === "cpp-csv" || n.type === "cpp-group" || (n.type === "custom-shape" && Array.isArray(n.innerNodes) && n.innerNodes.length > 0));
@@ -874,14 +863,7 @@ const BoardEditor = {
 
   updateToolbarUI() {
     window.CadSketch?.sync();
-    const zoomLbl = document.getElementById("board-zoom-label");
-    if (zoomLbl && this.board) {
-      const pct = `${Math.round(this.board.viewport.zoom * 100)}%`;
-      zoomLbl.innerHTML = this.zoomLocked
-        ? `<svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg><span>${pct}</span>`
-        : pct;
-      zoomLbl.title = this.zoomLocked ? "Zoom travado (clique para centralizar posição)" : "Resetar zoom e centralizar";
-    }
+    this.renderZoomLabel();
     const fab = document.getElementById("board-settings-fab");
     if (fab) {
       const hasActiveOption = this.zoomLocked || this.snapEnabled;

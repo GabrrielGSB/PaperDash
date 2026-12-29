@@ -55,8 +55,8 @@ Object.assign(BoardEditor, {
     const family = new Set(id ? [id] : []);
     for (let grew = !!id; grew;) {
       grew = false;
-      for (const a of this.board.arrows) {
-        if (!family.has(a.id) && [a.startBind, a.endBind].some(b => family.has(b?.arrowId))) { family.add(a.id); grew = true; }
+      for (const a of [...family].flatMap(host => this.arrowsOnArrow(host))) {
+        if (!family.has(a.id)) { family.add(a.id); grew = true; }
       }
     }
     return family;
@@ -66,7 +66,7 @@ Object.assign(BoardEditor, {
   findArrowJoint(x, y, selfId = null) {
     const zoom = this.board.viewport?.zoom || 1, skip = this.jointFamily(selfId);
     let best = null;
-    for (const arr of this.board.arrows) {
+    for (const arr of this.itemsNear("arrow", x, y, this.JOINT_RADIUS_PX / zoom + 40)) {
       if (skip.has(arr.id) || this.isHidden(arr)) continue;
       const hit = this.nearestOnArrow(arr, x, y);
       if (hit && hit.dist * zoom <= this.JOINT_RADIUS_PX && (!best || hit.dist < best.dist)) best = { ...hit, arr };
@@ -81,32 +81,47 @@ Object.assign(BoardEditor, {
     return { x: round(p.x), y: round(p.y), bind: { arrowId: best.arr.id, t: Number(t.toFixed(4)) } };
   },
 
-  // Leva cada ponta presa para o lugar dela. Uma seta presa em outra que também está presa espera a de baixo
+  // As setas com alguma ponta presa em outra
+  jointedArrows() {
+    if (!this.board?.arrows?.length) return [];
+    this.listIndex("arrow");
+    const out = new Set();
+    for (const [key, set] of this._ix.links) if (key[0] === ">") for (const e of set) out.add(e.item);
+    return [...out];
+  },
+
+  // Leva cada ponta presa para o lugar dela. Uma seta presa em outra que também está presa espera a de baixo.
+  // Devolve as que mudaram de lugar, ou false
   syncArrowJoints() {
-    const arrows = this.board?.arrows;
-    if (!arrows?.some(a => a.startBind?.arrowId || a.endBind?.arrowId)) return false;
-    const byId = new Map(arrows.map(a => [a.id, a])), seen = new Set();
+    const arrows = this.jointedArrows(), moved = [];
+    if (!arrows.length) return false;
+    const seen = new Set();
     const settle = (arr) => {
       if (seen.has(arr.id)) return;
       seen.add(arr.id);
+      const { x1, y1, x2, y2 } = arr;
       for (const [bind, x, y] of [["startBind", "x1", "y1"], ["endBind", "x2", "y2"]]) {
         const id = arr[bind]?.arrowId;
         if (!id) continue;
-        const host = byId.get(id);
-        if (!host || host === arr) { delete arr[bind]; continue; } // a outra foi apagada: a ponta fica onde está
-        settle(host);
+        const host = this.arrowById(id);
+        if (!host || host === arr) { delete arr[bind]; this.touchItem("arrow", arr); continue; } // a outra foi apagada: a ponta fica onde está
+        if (host.startBind?.arrowId || host.endBind?.arrowId) settle(host);
         const p = this.pointOnArrow(host, arr[bind].t);
         arr[x] = Number(p.x.toFixed(1));
         arr[y] = Number(p.y.toFixed(1));
       }
+      if (arr.x1 === x1 && arr.y1 === y1 && arr.x2 === x2 && arr.y2 === y2) return;
+      moved.push(arr);
+      this.touchItem("arrow", arr);
     };
     arrows.forEach(settle);
-    return true;
+    return moved.length ? moved : false;
   },
 
   // Numa animação, a ponta presa acompanha a seta que está se movendo
   followPoseJoints(pose) {
-    const byId = new Map(this.board.arrows.map(a => [a.id, a])), seen = new Set();
+    const { arrows: byId, jointed } = window.BoardAnimCore.indexOf(this.board), seen = new Set();
+    if (!jointed.length || !pose.arrows.size) return;
     const moved = p => p && ["x1", "y1", "x2", "y2"].some(k => p[k] !== undefined);
     const settle = (arr) => {
       if (seen.has(arr.id)) return;
@@ -121,7 +136,7 @@ Object.assign(BoardEditor, {
         pose.arrows.set(arr.id, { ...pose.arrows.get(arr.id), [x]: p.x, [y]: p.y });
       }
     };
-    this.board.arrows.forEach(settle);
+    jointed.forEach(settle);
   },
 
   // Enquanto se arrasta uma ponta: a seta que a atraiu, realçada, e o ponto do encaixe

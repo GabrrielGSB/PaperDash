@@ -9,7 +9,8 @@ Object.assign(BoardEditor, {
 
   findTopNodeAt(wp) {
     if (!this.board?.nodes?.length || !wp) return null;
-    return this.visibleFromTop("node").find(n => this.isPointInNodeBox(wp, n)) || null;
+    // A borda e o nome de uma região ficam um pouco para fora dela
+    return this.visibleFromTop("node", wp, 40 / Math.min(1, this.board.viewport?.zoom || 1)).find(n => this.isPointInNodeBox(wp, n)) || null;
   },
 
   onViewportClick(e) {
@@ -25,7 +26,7 @@ Object.assign(BoardEditor, {
     // (achado pela posição: o clique prende o ponteiro na Lousa, e o alvo do evento é ela, não o traço)
     if (this.activeTool !== "select" || e.target.closest("[data-node-id], button, input")) return;
     const wp = this.screenToWorld(e.clientX, e.clientY), tol = 9 / (this.board.viewport.zoom || 1);
-    const cad = this.visibleFromTop("cad").find(c => this.isPointNearCadShape(wp, c, tol));
+    const cad = this.visibleFromTop("cad", wp, tol).find(c => this.isPointNearCadShape(wp, c, tol));
     if (cad && this.cadLoop(cad)) {
       if (this.refuseLocked(cad)) return;
       window.CadSketch.pickOnOpen = cad.id;
@@ -66,21 +67,7 @@ Object.assign(BoardEditor, {
       this.lastTouchTap = null;
       if (this.interaction?.mode === "draw") {
         this.cleanupLiveDraw(this.interaction);
-        if (this.interaction.points?.length > 6) {
-          this.pushHistory();
-          const zoom = this.board.viewport?.zoom || 1;
-          const simplified = this.simplifyStrokePoints(this.interaction.points, 0.8 / zoom);
-          this.board.strokes.push({
-            id: this.genId("stk"),
-            colorId: this.interaction.colorId,
-            width: this.interaction.width,
-            ...(this.interaction.pen && { pen: this.interaction.pen }),
-            ...(this.interaction.seed && { seed: this.interaction.seed }),
-            points: simplified.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
-          });
-          this.scheduleSave();
-          this.renderSvgLayer();
-        }
+        if (this.interaction.points?.length > 6) this.commitStroke(this.interaction);
       }
       this.interaction = null;
       this._secondFingerTap = {
@@ -151,10 +138,13 @@ Object.assign(BoardEditor, {
 
     const hasSelection = this.selectedItems.length > 0;
     const hitSelectedHandle = hasSelection && !!e.target.closest("[data-resize-handle], [data-cad-handle], [data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-elbow], [data-arrow-curvepoint], [data-arrow-curve]");
-    const hitArrowEl = e.target.closest("[data-arrow-id]");
-    const hitStrokeEl = e.target.closest("[data-stroke-id]");
-    const hitCadEl = e.target.closest("[data-cad-id]");
-    const hitNodeEl = e.target.closest("[data-node-id]");
+    // Na visão de longe o elemento está em uma pintura: é achado pela posição
+    const spot = this.isFar() && !hitSelectedHandle && !e.target.closest("#board-nodes > :not(.board-ghost)") ? this.farHit(e.clientX, e.clientY) : null;
+    const under = (kind, name) => (spot ? (spot.kind === kind ? { dataset: { [`${kind}Id`]: spot.id } } : null) : e.target.closest(`[data-${name}-id]`));
+    const hitArrowEl = under("arrow", "arrow");
+    const hitStrokeEl = under("stroke", "stroke");
+    const hitCadEl = under("cad", "cad");
+    const hitNodeEl = under("node", "node");
     const hitSelectedItem = hasSelection && (
       (hitArrowEl && this.isItemSelected("arrow", hitArrowEl.dataset.arrowId)) ||
       (hitStrokeEl && this.isItemSelected("stroke", hitStrokeEl.dataset.strokeId)) ||
@@ -192,8 +182,8 @@ Object.assign(BoardEditor, {
         origPanX: this.board.viewport.panX,
         origPanY: this.board.viewport.panY,
         isRightClick: e.button === 2,
-        rightClickArrowId: e.button === 2 ? (e.target.closest("[data-arrow-id]")?.dataset.arrowId || null) : null,
-        rightClickNodeId: e.button === 2 ? (e.target.closest("[data-node-id]")?.dataset.nodeId || null) : null,
+        rightClickArrowId: e.button === 2 ? (hitArrowEl?.dataset.arrowId || null) : null,
+        rightClickNodeId: e.button === 2 ? (hitNodeEl?.dataset.nodeId || null) : null,
         tempPanArmedOnDown,
         moved: false
       };
@@ -227,12 +217,7 @@ Object.assign(BoardEditor, {
       let ctx = null;
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       if (vp && vpRect.width > 0 && vpRect.height > 0) {
-        liveCanvas = document.createElement("canvas");
-        liveCanvas.width = Math.max(1, Math.round(vpRect.width * dpr));
-        liveCanvas.height = Math.max(1, Math.round(vpRect.height * dpr));
-        liveCanvas.style.cssText = "position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:25;";
-        vp.appendChild(liveCanvas);
-        ctx = liveCanvas.getContext("2d");
+        ({ canvas: liveCanvas, ctx } = this.inkCanvas(vp, vpRect.width, vpRect.height, dpr, e.pointerType === "pen"));
         if (ctx) {
           ctx.scale(dpr, dpr);
           ctx.strokeStyle = this.resolveStrokeHex(this.drawColorId);
@@ -273,7 +258,7 @@ Object.assign(BoardEditor, {
     // As alças e o texto dela respondem sempre
     const picked = this.hasPickedSelection();
     this._hoverArrowId = null;
-    const onArrow = e.target.closest("[data-arrow-id], [data-arrow-curve], [data-arrow-elbow]");
+    const onArrow = e.target.closest("[data-arrow-id], [data-arrow-curve], [data-arrow-elbow]") || hitArrowEl;
     const onArrowPart = e.target.closest("[data-arrow-endpoint], [data-arrow-waypoint], [data-arrow-curvepoint], [data-arrow-curve], [data-arrow-elbow], [data-arrow-tail-edit]");
     if (this.activeTool === "arrow" && !onArrowPart && !(picked && (onArrow || hitSelectedItem || hitSelectedHandle))) {
       this.dropSelection();
@@ -332,7 +317,7 @@ Object.assign(BoardEditor, {
     if (resizeHandle) {
       const nodeId = resizeHandle.dataset.nodeId;
       const dir = resizeHandle.dataset.resizeHandle;
-      const node = this.board.nodes.find(n => n.id === nodeId);
+      const node = this.nodeById(nodeId);
       if (!node) return;
       e.stopPropagation();
       this.guardAnimationBeforeEdit?.();
@@ -340,7 +325,7 @@ Object.assign(BoardEditor, {
       const animPoseBefore = animAutoKey && window.BoardAnimCore
         ? window.BoardAnimCore.poseAtTime(this.board, this.getActiveTimelineAnimation(), this._animTime || 0)
         : null;
-      this.pushHistory();
+      this.pushHistory([["node", node], ...this.arrowsOf(nodeId).flatMap(a => [...this.jointFamily(a.id)].map(id => ["arrow", this.arrowById(id)]))]);
       this.interaction = {
         mode: "resize-node",
         pointerId: e.pointerId,
@@ -359,10 +344,10 @@ Object.assign(BoardEditor, {
     if (arrowCurvePoint) {
       const arrId = arrowCurvePoint.dataset.arrowId;
       const idx = parseInt(arrowCurvePoint.dataset.arrowCurvepoint, 10);
-      const arr = this.board.arrows.find(a => a.id === arrId);
+      const arr = this.arrowById(arrId);
       if (!arr || !Array.isArray(arr.curvePoints) || !arr.curvePoints[idx]) return;
       e.stopPropagation();
-      this.pushHistory();
+      this.pushHistory([...this.jointFamily(arr.id)].map(id => ["arrow", this.arrowById(id)]));
       this.interaction = {
         mode: "move-arrow-curvepoint",
         pointerId: e.pointerId,
@@ -375,10 +360,10 @@ Object.assign(BoardEditor, {
     const arrowCurve = e.target.closest("[data-arrow-curve]");
     if (arrowCurve) {
       const arrId = arrowCurve.dataset.arrowCurve;
-      const arr = this.board.arrows.find(a => a.id === arrId);
+      const arr = this.arrowById(arrId);
       if (!arr) return;
       e.stopPropagation();
-      this.pushHistory();
+      this.pushHistory([...this.jointFamily(arr.id)].map(id => ["arrow", this.arrowById(id)]));
       this.interaction = {
         mode: "move-arrow-curve",
         pointerId: e.pointerId,
@@ -391,10 +376,10 @@ Object.assign(BoardEditor, {
     if (arrowWaypoint) {
       const arrId = arrowWaypoint.dataset.arrowId;
       const idx = parseInt(arrowWaypoint.dataset.arrowWaypoint, 10);
-      const arr = this.board.arrows.find(a => a.id === arrId);
+      const arr = this.arrowById(arrId);
       if (!arr || !Array.isArray(arr.waypoints) || !arr.waypoints[idx]) return;
       e.stopPropagation();
-      this.pushHistory();
+      this.pushHistory([...this.jointFamily(arr.id)].map(id => ["arrow", this.arrowById(id)]));
       this.interaction = {
         mode: "move-arrow-waypoint",
         pointerId: e.pointerId,
@@ -407,10 +392,10 @@ Object.assign(BoardEditor, {
     const arrowElbow = e.target.closest("[data-arrow-elbow]");
     if (arrowElbow) {
       const arrId = arrowElbow.dataset.arrowElbow;
-      const arr = this.board.arrows.find(a => a.id === arrId);
+      const arr = this.arrowById(arrId);
       if (!arr) return;
       e.stopPropagation();
-      this.pushHistory();
+      this.pushHistory([...this.jointFamily(arr.id)].map(id => ["arrow", this.arrowById(id)]));
       const axis = arr.elbowAxis || (Math.abs(arr.y2 - arr.y1) > Math.abs(arr.x2 - arr.x1) ? "v" : "h");
       arr.elbowAxis = axis;
       this.interaction = {
@@ -429,10 +414,10 @@ Object.assign(BoardEditor, {
     if (arrowEndpoint) {
       const arrId = arrowEndpoint.dataset.arrowId;
       const which = arrowEndpoint.dataset.arrowEndpoint;
-      const arr = this.board.arrows.find(a => a.id === arrId);
+      const arr = this.arrowById(arrId);
       if (!arr) return;
       e.stopPropagation();
-      this.pushHistory();
+      this.pushHistory([...this.jointFamily(arr.id)].map(id => ["arrow", this.arrowById(id)]));
       this.interaction = {
         mode: "move-arrow-endpoint",
         pointerId: e.pointerId,
@@ -445,25 +430,25 @@ Object.assign(BoardEditor, {
       return;
     }
 
-    const arrowHit = e.target.closest("[data-arrow-id]");
+    const arrowHit = hitArrowEl;
     if (arrowHit) {
       this.beginSelectionDrag(e, "arrow", arrowHit.dataset.arrowId);
       return;
     }
 
-    const strokeHit = e.target.closest("[data-stroke-id]");
+    const strokeHit = hitStrokeEl;
     if (strokeHit) {
       this.beginSelectionDrag(e, "stroke", strokeHit.dataset.strokeId);
       return;
     }
 
-    const cadHit = e.target.closest("[data-cad-id]");
+    const cadHit = hitCadEl;
     if (cadHit) {
       this.beginSelectionDrag(e, "cad", cadHit.dataset.cadId);
       return;
     }
 
-    const nodeEl = e.target.closest("[data-node-id]");
+    const nodeEl = hitNodeEl;
     if (nodeEl) {
       this.beginSelectionDrag(e, "node", nodeEl.dataset.nodeId);
       return;
@@ -523,13 +508,13 @@ Object.assign(BoardEditor, {
     for (const sel of [...this.selectedItems, ...carried]) {
       if (fixed(sel)) continue;
       if (sel.kind === "node") {
-        const n = this.board.nodes.find(item => item.id === sel.id);
+        const n = this.nodeById(sel.id);
         if (n) {
-          origNodes.push({ id: n.id, x: n.x, y: n.y });
+          origNodes.push({ id: n.id, x: n.x, y: n.y, item: n });
           if (!anchor) anchor = { x: n.x, y: n.y };
         }
       } else if (sel.kind === "arrow") {
-        const a = this.board.arrows.find(item => item.id === sel.id);
+        const a = this.arrowById(sel.id);
         if (a) {
           origArrows.push({
             id: a.id,
@@ -543,13 +528,13 @@ Object.assign(BoardEditor, {
           if (!anchor) anchor = { x: a.x1, y: a.y1 };
         }
       } else if (sel.kind === "stroke") {
-        const s = this.board.strokes.find(item => item.id === sel.id);
+        const s = this.findItem("stroke", sel.id);
         if (s && s.points?.length) {
           origStrokes.push({ id: s.id, points: s.points.map(p => [p[0], p[1]]) });
           if (!anchor) anchor = { x: s.points[0][0], y: s.points[0][1] };
         }
       } else if (sel.kind === "cad") {
-        const c = (this.board.cadShapes || []).find(item => item.id === sel.id);
+        const c = this.findItem("cad", sel.id);
         if (c) {
           origCadShapes.push(JSON.parse(JSON.stringify(c)));
           const cb = this.getCadShapeBox?.(c);
@@ -561,7 +546,8 @@ Object.assign(BoardEditor, {
     if (!anchor) return;
 
     // Desenhos presos aos escolhidos (cota, ponto em comum, letras do mesmo texto) vão junto
-    const linkedCad = [...this.linkedCadIds(origCadShapes.map(c => c.id))].filter(id => !origCadShapes.some(c => c.id === id) && !fixed({ kind: "cad", id }));
+    const mineCad = new Set(origCadShapes.map(c => c.id));
+    const linkedCad = !mineCad.size ? [] : [...this.linkedCadIds([...mineCad])].filter(id => !mineCad.has(id) && !fixed({ kind: "cad", id }));
     for (const id of linkedCad) origCadShapes.push(JSON.parse(JSON.stringify(this.findItem("cad", id))));
 
     let oMinX = Infinity, oMinY = Infinity, oMaxX = -Infinity, oMaxY = -Infinity;
@@ -576,32 +562,18 @@ Object.assign(BoardEditor, {
       oMaxY = Math.max(oMaxY, b.maxY);
     }
     const origBox = Number.isFinite(oMinX) ? { minX: oMinX, minY: oMinY, maxX: oMaxX, maxY: oMaxY } : null;
-    const otherBoxes = [];
-    const pushOther = (k, item) => {
-      if (selectedKeys.has(`${k}:${item.id}`) || this.isHidden(item)) return;
-      const b = this.getElementBox(k, item);
-      if (!b) return;
-      otherBoxes.push({
-        isNode: k === "node",
-        minX: b.minX,
-        minY: b.minY,
-        maxX: b.maxX,
-        maxY: b.maxY,
-        midX: (b.minX + b.maxX) / 2,
-        midY: (b.minY + b.maxY) / 2
-      });
-    };
-    (this.board.nodes || []).forEach(n => pushOther("node", n));
-    (this.board.arrows || []).forEach(a => pushOther("arrow", a));
-    (this.board.strokes || []).forEach(s => pushOther("stroke", s));
-    (this.board.cadShapes || []).forEach(c => pushOther("cad", c));
+    const otherBoxes = this.alignGuidesEnabled ? this.collectBoardAlignBoxes((k, item) => selectedKeys.has(`${k}:${item.id}`)) : [];
 
     this.guardAnimationBeforeEdit?.();
     const animAutoKey = !!this.isAnimAutoKeyActive?.();
     const animPoseBefore = animAutoKey && window.BoardAnimCore
       ? window.BoardAnimCore.poseAtTime(this.board, this.getActiveTimelineAnimation(), this._animTime || 0)
       : null;
-    this.pushHistory();
+    const near = [...origNodes, ...origArrows].flatMap(o => (o.item ? this.arrowsOf(o.id) : this.arrowsOnArrow(o.id)));
+    this.pushHistory([
+      ...origNodes.map(o => ["node", o.item]), ...origArrows.map(o => ["arrow", this.arrowById(o.id)]), ...origStrokes.map(o => ["stroke", this.findItem("stroke", o.id)]),
+      ...origCadShapes.map(o => ["cad", this.findItem("cad", o.id)]), ...near.flatMap(a => [...this.jointFamily(a.id)].map(id => ["arrow", this.arrowById(id)]))
+    ]);
     this.interaction = {
       mode: "move-selection",
       pointerId: e.pointerId,
@@ -614,10 +586,111 @@ Object.assign(BoardEditor, {
       origArrows,
       origStrokes,
       origCadShapes,
+      movedIds: new Set([...origNodes, ...origArrows].map(o => o.id)),
+      // Muita coisa de uma vez: durante o arraste só o desenho anda, e as posições são acertadas ao soltar
+      bulk: origNodes.length + origArrows.length + origStrokes.length + origCadShapes.length > this.BULK_DRAG && !animAutoKey,
       moved: false,
       animAutoKey,
       animPoseBefore
     };
+  },
+
+  BULK_DRAG: 400, // acima disto, o arraste move só o desenho até soltar
+
+  // Leva o que está sendo arrastado para (sdx, sdy) do lugar de onde saiu, com as setas presas
+  shiftSelection(it, sdx, sdy) {
+    const touched = [], goesAlong = bind => it.movedIds.has(bind.nodeId || bind.arrowId);
+    for (const on of it.origNodes) {
+      const node = on.item;
+      node.x = Math.round(on.x + sdx);
+      node.y = Math.round(on.y + sdy);
+      const one = !this.isFar() && this._live?.node.get(node.id);
+      this.touchItem("node", node);
+      if (one) {
+        one.el.style.left = `${node.x}px`;
+        one.el.style.top = `${node.y}px`;
+      } else touched.push(["node", node]);
+    }
+    for (const oa of it.origArrows) {
+      const arr = this.arrowById(oa.id);
+      if (!arr) continue;
+      arr.x1 = Math.round(oa.x1 + sdx);
+      arr.y1 = Math.round(oa.y1 + sdy);
+      arr.x2 = Math.round(oa.x2 + sdx);
+      arr.y2 = Math.round(oa.y2 + sdy);
+      if (oa.waypoints && Array.isArray(arr.waypoints)) {
+        arr.waypoints = oa.waypoints.map(w => ({ x: Math.round(w.x + sdx), y: Math.round(w.y + sdy) }));
+      }
+      if (oa.curvePoints && Array.isArray(arr.curvePoints)) {
+        arr.curvePoints = oa.curvePoints.map(p => ({ x: Math.round(p.x + sdx), y: Math.round(p.y + sdy) }));
+      }
+      if (it.moved) {
+        if (arr.startBind && !goesAlong(arr.startBind)) delete arr.startBind;
+        if (arr.endBind && !goesAlong(arr.endBind)) delete arr.endBind;
+      }
+      this.touchItem("arrow", arr);
+      touched.push(["arrow", arr]);
+    }
+    for (const os of it.origStrokes) {
+      const stk = this.findItem("stroke", os.id);
+      if (!stk) continue;
+      stk.points = os.points.map(([px, py]) => [Number((px + sdx).toFixed(1)), Number((py + sdy).toFixed(1))]);
+      touched.push(["stroke", stk]);
+    }
+    for (const oc of it.origCadShapes) {
+      const movedCad = JSON.parse(JSON.stringify(oc));
+      this.translateCadShape?.(movedCad, sdx, sdy);
+      const cad = this.rewriteItem("cad", oc.id, movedCad);
+      if (cad) touched.push(["cad", cad]);
+    }
+    touched.push(...this.followBlocks(it.origNodes.map(on => on.id), it.origArrows.map(oa => oa.id)));
+    this.paintItems(touched);
+    this.syncCppPortConnectionDots();
+  },
+
+  // As setas presas nestes blocos, e as que têm a ponta no corpo de uma dessas setas, vão para o lugar.
+  // Devolve as que podem ter mudado: [["arrow", seta], ...]
+  followBlocks(nodeIds, arrowIds = []) {
+    const ids = new Set(arrowIds);
+    for (const id of nodeIds) for (const a of this.arrowsOf(id)) ids.add(a.id);
+    this.syncBoundArrows(nodeIds);
+    for (const id of [...ids]) for (const kin of this.jointFamily(id)) ids.add(kin);
+    return [...ids].map(id => this.arrowById(id)).filter(Boolean).map(a => ["arrow", a]);
+  },
+
+  // Arraste de muita coisa: o que está à vista desliza na tela, sem mexer nos dados
+  slideSelection(it, sdx, sdy) {
+    const live = this._live, shift = sdx || sdy ? `${sdx}px ${sdy}px` : "";
+    if (!live) return;
+    if (!it.sliding) {
+      it.sliding = [];
+      if (this.isFar() && it.origBox) {
+        // De longe não há elementos na página para deslizar: anda uma moldura do tamanho da seleção
+        const box = document.createElement("div"), { minX, minY, maxX, maxY } = it.origBox;
+        box.className = "board-slide-box";
+        box.style.cssText = `left:${minX}px; top:${minY}px; width:${maxX - minX}px; height:${maxY - minY}px; border-width:${2 / this.board.viewport.zoom}px;`;
+        document.getElementById("board-world")?.appendChild(box);
+        it.sliding.push(it.slideBox = box);
+      }
+      for (const [kind, list] of [["node", it.origNodes], ["arrow", it.origArrows], ["stroke", it.origStrokes], ["cad", it.origCadShapes]]) for (const o of list) {
+        const el = live[kind].get(o.id)?.el;
+        if (el) it.sliding.push(el);
+      }
+    }
+    for (const el of it.sliding) el.style.translate = shift;
+    if (live.overlayEl) live.overlayEl.style.translate = shift;
+  },
+
+  // Fim do arraste de muita coisa: agora sim, as posições
+  settleSlide(it) {
+    if (!it.bulk) return;
+    it.slideBox?.remove();
+    for (const el of it.sliding || []) el.style.translate = "";
+    if (this._live?.overlayEl) this._live.overlayEl.style.translate = "";
+    if (it.moved) {
+      this.shiftSelection(it, it.sdx || 0, it.sdy || 0);
+      this.renderNodesAndSvg();
+    }
   },
 
   onViewportPointerMove(e) {
@@ -662,7 +735,7 @@ Object.assign(BoardEditor, {
       const scaleRatio = newDist / this.pinchState.dist;
       this.pinchState = { dist: newDist, midX, midY };
       if (this.zoomLocked) {
-        this.applyViewportTransform();
+        this.queueCamera();
       } else {
         this.zoomAtPoint(vp.zoom * scaleRatio, midX, midY);
       }
@@ -698,7 +771,7 @@ Object.assign(BoardEditor, {
       if (Math.hypot(dx, dy) > 5) it.moved = true;
       this.board.viewport.panX = it.origPanX + dx;
       this.board.viewport.panY = it.origPanY + dy;
-      this.applyViewportTransform();
+      this.queueCamera();
       return;
     }
 
@@ -778,13 +851,10 @@ Object.assign(BoardEditor, {
       const hits = this.evaluateMarqueeSelection(it.startWx, it.startWy, it.endWx, it.endWy);
       let nextSelection = hits;
       if (it.additive) {
-        nextSelection = [...it.baseSelection];
-        for (const h of hits) {
-          if (!nextSelection.some(m => m.kind === h.kind && m.id === h.id)) nextSelection.push(h);
-        }
+        const base = new Set(it.baseSelection.map(m => `${m.kind}:${m.id}`));
+        nextSelection = [...it.baseSelection, ...hits.filter(h => !base.has(`${h.kind}:${h.id}`))];
       }
-      const changed = nextSelection.length !== this.selectedItems.length
-        || nextSelection.some((s, i) => s.kind !== this.selectedItems[i].kind || s.id !== this.selectedItems[i].id);
+      const changed = nextSelection.length !== this.selectedItems.length || nextSelection.some(s => !this.isItemSelected(s.kind, s.id));
       if (changed) {
         this.selectedItems = nextSelection;
         this.syncSelectionDOMClasses();
@@ -798,55 +868,11 @@ Object.assign(BoardEditor, {
       if (Math.abs(dx) > 1 || Math.abs(dy) > 1) it.moved = true;
       const { sdx, sdy } = this.computeMoveAlignment(it, dx, dy, zoom, e.shiftKey);
 
-      for (const on of it.origNodes) {
-        const node = this.board.nodes.find(n => n.id === on.id);
-        if (!node) continue;
-        node.x = Math.round(on.x + sdx);
-        node.y = Math.round(on.y + sdy);
-        const el = document.querySelector(`[data-node-id="${node.id}"]`);
-        if (el) {
-          el.style.left = `${node.x}px`;
-          el.style.top = `${node.y}px`;
-        }
-      }
-      const movedIds = new Set([...it.origNodes, ...it.origArrows].map(o => o.id));
-      const goesAlong = bind => movedIds.has(bind.nodeId || bind.arrowId);
-      for (const oa of it.origArrows) {
-        const arr = this.board.arrows.find(a => a.id === oa.id);
-        if (!arr) continue;
-        arr.x1 = Math.round(oa.x1 + sdx);
-        arr.y1 = Math.round(oa.y1 + sdy);
-        arr.x2 = Math.round(oa.x2 + sdx);
-        arr.y2 = Math.round(oa.y2 + sdy);
-        if (oa.waypoints && Array.isArray(arr.waypoints)) {
-          arr.waypoints = oa.waypoints.map(w => ({ x: Math.round(w.x + sdx), y: Math.round(w.y + sdy) }));
-        }
-        if (oa.curvePoints && Array.isArray(arr.curvePoints)) {
-          arr.curvePoints = oa.curvePoints.map(p => ({ x: Math.round(p.x + sdx), y: Math.round(p.y + sdy) }));
-        }
-        if (it.moved) {
-          if (arr.startBind && !goesAlong(arr.startBind)) delete arr.startBind;
-          if (arr.endBind && !goesAlong(arr.endBind)) delete arr.endBind;
-        }
-      }
-      for (const os of it.origStrokes) {
-        const stk = this.board.strokes.find(s => s.id === os.id);
-        if (!stk) continue;
-        stk.points = os.points.map(([px, py]) => [Number((px + sdx).toFixed(1)), Number((py + sdy).toFixed(1))]);
-      }
-      for (const oc of (it.origCadShapes || [])) {
-        const idx = (this.board.cadShapes || []).findIndex(c => c.id === oc.id);
-        if (idx >= 0) {
-          const movedCad = JSON.parse(JSON.stringify(oc));
-          this.translateCadShape?.(movedCad, sdx, sdy);
-          this.board.cadShapes[idx] = movedCad;
-        }
-      }
-      const boundChanged = this.syncBoundArrows();
-      if (it.origArrows.length || it.origStrokes.length || (it.origCadShapes?.length) || boundChanged) {
-        this.renderSvgLayer();
-      }
-      this.positionContextBar();
+      it.sdx = sdx;
+      it.sdy = sdy;
+      if (it.bulk) this.slideSelection(it, sdx, sdy);
+      else this.shiftSelection(it, sdx, sdy);
+      this.positionContextBar(it.origBox && { minX: it.origBox.minX + sdx, minY: it.origBox.minY + sdy, maxX: it.origBox.maxX + sdx, maxY: it.origBox.maxY + sdy });
       return;
     }
 
@@ -856,7 +882,7 @@ Object.assign(BoardEditor, {
     }
 
     if (it.mode === "resize-node") {
-      const node = this.board.nodes.find(n => n.id === it.nodeId);
+      const node = this.nodeById(it.nodeId);
       if (!node) return;
       // Num bloco girado, o arraste é lido no sentido dos lados dele
       const [dx, dy] = this.rotatePoint((e.clientX - it.startX) / zoom, (e.clientY - it.startY) / zoom, 0, 0, -(node.angle || 0));
@@ -905,7 +931,7 @@ Object.assign(BoardEditor, {
         node.x = Number((mx - node.w / 2).toFixed(2));
         node.y = Number((my - node.h / 2).toFixed(2));
       }
-      const el = document.querySelector(`[data-node-id="${node.id}"]`);
+      const el = this.liveEl("node", node.id);
       if (el) {
         el.style.left = `${node.x}px`;
         el.style.top = `${node.y}px`;
@@ -915,11 +941,12 @@ Object.assign(BoardEditor, {
           this.updateCppGroupMiniatureLayout?.(node, el);
         }
         if (it.solidDims) this.redrawSolid(node);
+        this.staleLive("node", node.id); // ao soltar, o bloco é refeito com o tamanho novo
       }
+      this.touchItem("node", node);
       this.drawResizeGuides(it, node, zoom);
-      if (this.syncBoundArrows()) {
-        this.renderSvgLayer();
-      }
+      const followers = this.followBlocks([node.id]);
+      if (followers.length) this.paintItems(followers);
       this.positionContextBar();
       return;
     }
@@ -928,7 +955,7 @@ Object.assign(BoardEditor, {
 
     if (it.mode === "move-arrow-endpoint") {
       const wp = this.screenToWorld(e.clientX, e.clientY);
-      const arr = this.board.arrows.find(a => a.id === it.arrowId);
+      const arr = this.arrowById(it.arrowId);
       if (!arr) return;
       const res = this.alignArrowEnd(it, this.resolveArrowEndpointSnap(wp, e.shiftKey, arr.id), this.arrowEndRef(arr, it.which), e.shiftKey);
       if (it.which === "start") {
@@ -943,13 +970,13 @@ Object.assign(BoardEditor, {
         else delete arr.endBind;
       }
       this.updateAnchorPreview(!e.shiftKey, res.bind);
-      this.renderNodesAndSvg();
+      this.repaintArrow(arr);
       return;
     }
 
     if (it.mode === "move-arrow-elbow") {
       const wp = this.screenToWorld(e.clientX, e.clientY);
-      const arr = this.board.arrows.find(a => a.id === it.arrowId);
+      const arr = this.arrowById(it.arrowId);
       if (!arr) return;
       if (it.axis === "v") {
         const span = arr.y2 - arr.y1;
@@ -960,22 +987,22 @@ Object.assign(BoardEditor, {
         const mx = this.snap(wp.x);
         arr.elbowPos = Math.abs(span) >= 1 ? (mx - arr.x1) / span : 0.5;
       }
-      this.renderNodesAndSvg();
+      this.repaintArrow(arr);
       return;
     }
 
     if (it.mode === "move-arrow-waypoint") {
       const wp = this.screenToWorld(e.clientX, e.clientY);
-      const arr = this.board.arrows.find(a => a.id === it.arrowId);
+      const arr = this.arrowById(it.arrowId);
       if (!arr || !Array.isArray(arr.waypoints) || !arr.waypoints[it.idx]) return;
       arr.waypoints[it.idx] = { x: this.snap(wp.x), y: this.snap(wp.y) };
-      this.renderNodesAndSvg();
+      this.repaintArrow(arr);
       return;
     }
 
     if (it.mode === "move-arrow-curve") {
       const wp = this.screenToWorld(e.clientX, e.clientY);
-      const arr = this.board.arrows.find(a => a.id === it.arrowId);
+      const arr = this.arrowById(it.arrowId);
       if (!arr) return;
       const hx = this.snap(wp.x);
       const hy = this.snap(wp.y);
@@ -983,18 +1010,45 @@ Object.assign(BoardEditor, {
       const my = (arr.y1 + arr.y2) / 2;
       arr.curveDx = Math.round(2 * (hx - mx));
       arr.curveDy = Math.round(2 * (hy - my));
-      this.renderNodesAndSvg();
+      this.repaintArrow(arr);
       return;
     }
 
     if (it.mode === "move-arrow-curvepoint") {
       const wp = this.screenToWorld(e.clientX, e.clientY);
-      const arr = this.board.arrows.find(a => a.id === it.arrowId);
+      const arr = this.arrowById(it.arrowId);
       if (!arr || !Array.isArray(arr.curvePoints) || !arr.curvePoints[it.idx]) return;
       arr.curvePoints[it.idx] = { x: this.snap(wp.x), y: this.snap(wp.y) };
-      this.renderNodesAndSvg();
+      this.repaintArrow(arr);
       return;
     }
+  },
+
+  // Uma seta mudou de forma: ela e as que têm a ponta no corpo dela
+  repaintArrow(arr) {
+    this.touchItem("arrow", arr);
+    this.syncArrowJoints();
+    this.paintItems([...this.jointFamily(arr.id)].map(id => this.arrowById(id)).filter(Boolean).map(a => ["arrow", a]));
+    this.syncCppPortConnectionDots();
+    this.positionContextBar();
+  },
+
+  // O traço que acabou de ser feito entra na Lousa. Só ele é desenhado
+  commitStroke(it) {
+    const stroke = {
+      id: this.genId("stk"),
+      colorId: it.colorId,
+      width: it.width,
+      ...(it.pen && { pen: it.pen }),
+      ...(it.seed && { seed: it.seed }),
+      points: this.simplifyStrokePoints(it.points, 0.8 / (it.zoom || this.board.viewport?.zoom || 1)).map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
+    };
+    this.pushHistory([]);
+    this.board.strokes.push(stroke);
+    this.paintItems([["stroke", stroke]], { overlay: false });
+    this.showEmptyHint();
+    window.BoardLayers?.refresh();
+    this.scheduleSave(true);
   },
 
   onViewportPointerUp(e) {
@@ -1015,7 +1069,7 @@ Object.assign(BoardEditor, {
           const single = this.getSingleSelected();
           const wp = this.screenToWorld(secTap.x, secTap.y);
           const zoom = this.board.viewport?.zoom || 1;
-          const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
+          const selArrow = single?.kind === "arrow" ? this.arrowById(single.id) : null;
           if (selArrow && this.isPointNearArrow(wp, selArrow, 24 / zoom)) {
             this.contextArrowId = selArrow.id;
             this.contextWorldPos = wp;
@@ -1077,9 +1131,9 @@ Object.assign(BoardEditor, {
       const single = this.getSingleSelected();
       const wp = this.screenToWorld(e.clientX, e.clientY);
       const zoom = this.board.viewport?.zoom || 1;
-      const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
+      const selArrow = single?.kind === "arrow" ? this.arrowById(single.id) : null;
       const hitNode = this.findTopNodeAt(wp);
-      const hitTailArrow = this.board?.arrows.find(a => {
+      const hitTailArrow = this.itemsNear("arrow", wp.x, wp.y, 4).find(a => {
         const g = this.getArrowTailLabelGeometry(a);
         return g && wp.x >= g.minX - 4 && wp.x <= g.maxX + 4 && wp.y >= g.minY - 4 && wp.y <= g.maxY + 4;
       });
@@ -1102,7 +1156,7 @@ Object.assign(BoardEditor, {
         if (this.lastMouseClick && (now - this.lastMouseClick.time) <= 380 && Math.hypot(e.clientX - this.lastMouseClick.x, e.clientY - this.lastMouseClick.y) <= 10) {
           this.lastMouseClick = null;
           const wp = this.screenToWorld(e.clientX, e.clientY);
-          const hitTailArrow = this.board?.arrows.find(a => {
+          const hitTailArrow = this.itemsNear("arrow", wp.x, wp.y, 4).find(a => {
             const g = this.getArrowTailLabelGeometry(a);
             return g && wp.x >= g.minX - 4 && wp.x <= g.maxX + 4 && wp.y >= g.minY - 4 && wp.y <= g.maxY + 4;
           });
@@ -1150,9 +1204,9 @@ Object.assign(BoardEditor, {
         const single = this.getSingleSelected();
         const wp = this.screenToWorld(e.clientX, e.clientY);
         const zoom = this.board.viewport?.zoom || 1;
-        const selArrow = single?.kind === "arrow" ? this.board.arrows.find(a => a.id === single.id) : null;
-        const selNode = single?.kind === "node" ? this.board.nodes.find(n => n.id === single.id) : null;
-        const rightNode = it.rightClickNodeId ? this.board.nodes.find(n => n.id === it.rightClickNodeId) : null;
+        const selArrow = single?.kind === "arrow" ? this.arrowById(single.id) : null;
+        const selNode = single?.kind === "node" ? this.nodeById(single.id) : null;
+        const rightNode = it.rightClickNodeId ? this.nodeById(it.rightClickNodeId) : null;
         // Num elemento travado, o botão direito não oferece as opções dele
         if (this.isLocked(rightNode || this.findItem("arrow", it.rightClickArrowId)) || (selNode && this.isLocked(selNode) && this.isPointInNodeBox(wp, selNode))) {
           this.openRadialMenuAt(e.clientX, e.clientY, "main");
@@ -1367,7 +1421,7 @@ Object.assign(BoardEditor, {
           this.openRadialMenuAt(e.clientX, e.clientY, "main");
         }
       } else {
-        this.scheduleSave();
+        this.scheduleViewSave();
       }
       return;
     }
@@ -1375,21 +1429,8 @@ Object.assign(BoardEditor, {
     if (it.mode === "erase") return;
 
     if (it.mode === "draw") {
+      if (it.points.length >= 2) this.commitStroke(it);
       this.cleanupLiveDraw(it);
-      if (it.points.length >= 2) {
-        this.pushHistory();
-        const simplified = this.simplifyStrokePoints(it.points, 0.8 / (it.zoom || 1));
-        this.board.strokes.push({
-          id: this.genId("stk"),
-          colorId: it.colorId,
-          width: it.width,
-          ...(it.pen && { pen: it.pen }),
-          ...(it.seed && { seed: it.seed }),
-          points: simplified.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))])
-        });
-        this.scheduleSave();
-        this.syncSelectionDOMClasses();
-      }
       return;
     }
 
@@ -1399,9 +1440,9 @@ Object.assign(BoardEditor, {
       this.setAlignGuidesHtml("");
       const len = Math.hypot(it.x2 - it.x1, it.y2 - it.y1);
       if (len >= 12) {
-        this.pushHistory();
-        const sNd = it.startBind?.nodeId ? this.board.nodes.find(n => n.id === it.startBind.nodeId) : null;
-        const eNd = it.endBind?.nodeId ? this.board.nodes.find(n => n.id === it.endBind.nodeId) : null;
+        this.pushHistory([]);
+        const sNd = it.startBind?.nodeId ? this.nodeById(it.startBind.nodeId) : null;
+        const eNd = it.endBind?.nodeId ? this.nodeById(it.endBind.nodeId) : null;
         const isCppConn = !!(this.isCppFlowBlockType?.(sNd?.type) || this.isCppFlowBlockType?.(eNd?.type));
         let finalStyle = it.arrowStyle === "line" ? "solid" : (it.arrowStyle || "solid");
         if (isCppConn && finalStyle === "solid") {
@@ -1427,10 +1468,13 @@ Object.assign(BoardEditor, {
         if (it.endBind) arrow.endBind = it.endBind;
         this.normalizeCppArrowDirection?.(arrow);
         this.board.arrows.push(arrow);
+        this.giveDepth(arrow);
         this.setSingleSelected("arrow", arrow.id);
-        this.scheduleSave();
+        this.scheduleSave(true);
+        this.paintItems([["arrow", arrow]], { overlay: false });
         this.syncSelectionDOMClasses();
-        this.refreshCppFlowOutputs(true);
+        this.syncCppPortConnectionDots();
+        if (isCppConn) this.refreshCppFlowOutputs(true);
         if (arrow.style === "labeled") {
           setTimeout(() => this.beginArrowTailEdit(arrow.id), 25);
         }
@@ -1460,13 +1504,14 @@ Object.assign(BoardEditor, {
 
     if (it.mode === "move-selection") {
       this.setAlignGuidesHtml("");
+      this.settleSlide(it);
       if (!it.moved && this.history.length) {
         this.history.pop();
       } else if (it.moved && it.animAutoKey && this.isAnimAutoKeyActive?.()) {
         const poses = [];
         let restoredOther = false;
         for (const orig of it.origNodes || []) {
-          const node = (this.board.nodes || []).find(n => n.id === orig.id);
+          const node = this.nodeById(orig.id);
           if (!node) continue;
           const dx = (node.x || 0) - (orig.x || 0);
           const dy = (node.y || 0) - (orig.y || 0);
@@ -1482,28 +1527,30 @@ Object.assign(BoardEditor, {
           });
           node.x = orig.x;
           node.y = orig.y;
-          const el = document.querySelector(`#board-nodes > [data-node-id="${orig.id}"]`);
+          const el = this.liveEl("node", orig.id);
           if (el) {
             el.style.left = `${orig.x}px`;
             el.style.top = `${orig.y}px`;
           }
         }
         for (const orig of it.origArrows || []) {
-          const idx = (this.board.arrows || []).findIndex(a => a.id === orig.id);
-          if (idx >= 0) { this.board.arrows[idx] = orig; restoredOther = true; }
+          const { x1, y1, x2, y2 } = orig, arr = this.arrowById(orig.id);
+          if (!arr) continue;
+          Object.assign(arr, { x1, y1, x2, y2 }, orig.waypoints && { waypoints: orig.waypoints }, orig.curvePoints && { curvePoints: orig.curvePoints });
+          restoredOther = true;
         }
         for (const orig of it.origStrokes || []) {
-          const idx = (this.board.strokes || []).findIndex(s => s.id === orig.id);
-          if (idx >= 0) { this.board.strokes[idx] = orig; restoredOther = true; }
+          const stroke = this.findItem("stroke", orig.id);
+          if (stroke) { stroke.points = orig.points; restoredOther = true; }
         }
         for (const orig of it.origCadShapes || []) {
-          const idx = (this.board.cadShapes || []).findIndex(c => c.id === orig.id);
-          if (idx >= 0) { this.board.cadShapes[idx] = orig; restoredOther = true; }
+          if (this.rewriteItem("cad", orig.id, orig)) restoredOther = true;
         }
         if (restoredOther) this.renderSvgLayer?.();
         if (poses.length) this.recordPoseForItems?.(poses, { pushHistory: false });
+        this.scheduleSave();
       }
-      this.scheduleSave();
+      if (it.moved) this.scheduleSave(true);
       this.updateToolbarUI();
       return;
     }
@@ -1519,7 +1566,7 @@ Object.assign(BoardEditor, {
       this.updateAnchorPreview(false, null);
       if (it.mode === "resize-node" || it.mode === "move-arrow-endpoint") this.setAlignGuidesHtml("");
       if (it.mode === "resize-node" && it.animAutoKey && this.isAnimAutoKeyActive?.()) {
-        const node = (this.board.nodes || []).find(n => n.id === it.nodeId);
+        const node = this.nodeById(it.nodeId);
         if (node && it.orig) {
           const dx = (node.x || 0) - (it.orig.x || 0);
           const dy = (node.y || 0) - (it.orig.y || 0);
@@ -1541,7 +1588,7 @@ Object.assign(BoardEditor, {
               node.dims = it.solidDims; // na animação, o desenho só estica
               this.redrawSolid(node);
             }
-            const el = document.querySelector(`#board-nodes > [data-node-id="${node.id}"]`);
+            const el = this.liveEl("node", node.id);
             if (el) {
               el.style.left = `${it.orig.x}px`;
               el.style.top = `${it.orig.y}px`;
@@ -1552,7 +1599,7 @@ Object.assign(BoardEditor, {
           }
         }
       }
-      this.scheduleSave();
+      this.scheduleSave(!it.animAutoKey);
       if (it.mode === "move-arrow-endpoint") this.refreshCppFlowOutputs(true);
       this.updateToolbarUI();
     }

@@ -71,10 +71,10 @@
 
     _animFindBase(kind, id) {
       if (!this.board) return null;
-      if (kind === "node") return (this.board.nodes || []).find(n => n.id === id) || null;
-      if (kind === "arrow") return (this.board.arrows || []).find(a => a.id === id) || null;
-      if (kind === "stroke") return (this.board.strokes || []).find(s => s.id === id) || null;
-      if (kind === "cad") return (this.board.cadShapes || []).find(c => c.id === id) || null;
+      if (kind === "node") return this.nodeById(id) || null;
+      if (kind === "arrow") return this.arrowById(id) || null;
+      if (kind === "stroke") return this.findItem("stroke", id) || null;
+      if (kind === "cad") return this.findItem("cad", id) || null;
       if (kind === "group") return { id };
       return null;
     },

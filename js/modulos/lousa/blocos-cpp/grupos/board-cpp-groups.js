@@ -122,7 +122,7 @@ Object.assign(BoardEditor, {
     this.normalizeAllCppArrows?.();
     const selNodes = this.selectedItems
       .filter(s => s.kind === "node")
-      .map(s => this.board.nodes.find(n => n.id === s.id))
+      .map(s => this.nodeById(s.id))
       .filter(n => n && this.isCppFlowBlockType?.(n.type));
     if (selNodes.length < 1) {
       if (typeof showToast === "function") showToast("Selecione pelo menos 1 bloco C/C++ para criar um Subfluxo.", "info");
@@ -323,6 +323,7 @@ Object.assign(BoardEditor, {
     if (!Array.isArray(groupNode.innerNodes)) groupNode.innerNodes = [];
     if (!Array.isArray(groupNode.innerArrows)) groupNode.innerArrows = [];
 
+    this.leaveLevel();
     this._groupStack = this._groupStack || [];
     this._groupStack.push({
       groupNodeId: groupNode.id,
@@ -340,7 +341,7 @@ Object.assign(BoardEditor, {
     this.board.cadShapes = [];
     this.selectedItems = [];
     this.editingNodeId = null;
-    this.history = [];
+    this.resetHistory();
 
     // Center viewport over inner nodes when inside a browser DOM viewport
     const vpEl = typeof document !== "undefined" ? document.getElementById("board-viewport") : null;
@@ -382,8 +383,12 @@ Object.assign(BoardEditor, {
     this.editingNodeId = null;
 
     let lastGroupId = null;
+    this.leaveLevel();
     while (this._groupStack.length > targetLen) {
       const frame = this._groupStack.pop();
+      // O bloco do grupo e as setas dele podem mudar abaixo, fora do diário
+      this.noteUnsaved(`node:${frame.groupNodeId}`);
+      for (const arr of frame.parentArrows) if (arr.startBind?.nodeId === frame.groupNodeId || arr.endBind?.nodeId === frame.groupNodeId) this.noteUnsaved(`arrow:${arr.id}`);
       const groupNode = frame.parentNodes.find(n => n.id === frame.groupNodeId && (
         frame.isLoopBody ? (n.type === "cpp-for" || n.type === "cpp-while" || n.type === "cpp-do-while") : (n.type === "cpp-group" || n.type === "custom-shape")
       ));
@@ -421,7 +426,7 @@ Object.assign(BoardEditor, {
       this.board.viewport = frame.parentViewport;
     }
 
-    this.history = [];
+    this.resetHistory();
     if (lastGroupId && this.board.nodes.some(n => n.id === lastGroupId)) {
       this.setSingleSelected("node", lastGroupId);
     } else {

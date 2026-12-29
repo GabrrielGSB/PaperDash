@@ -4,64 +4,190 @@
 (() => {
   if (typeof BoardEditor === "undefined") return;
 
+  // Quanto falta para medir é o que mais pesava: perguntar o comprimento de um traço obriga o navegador a refazer as contas da
+  // página. Cada caminho é medido uma vez, e de novo só se o desenho dele mudar
+  const lengths = new WeakMap(); // elemento → { shape, len }
+  const lineLength = (el) => {
+    if (el.tagName === "line") return Math.hypot(el.getAttribute("x2") - el.getAttribute("x1"), el.getAttribute("y2") - el.getAttribute("y1"));
+    const shape = el.getAttribute("d") || el.getAttribute("points") || "", had = lengths.get(el);
+    if (had && had.shape === shape) return had.len;
+    let len = 0;
+    try { len = el.getTotalLength(); } catch (_) { len = 0; }
+    lengths.set(el, { shape, len });
+    return len;
+  };
+
+  // Anota o que a pose muda em um elemento; flush() leva à página só quem mudou. O valor não vai para o estilo: a cada mudança
+  // nele, o navegador confere todas as regras do app de novo. Vai em uma animação parada no fim, que pula essa parte
+  const changed = new Set();
+  const put = (el, prop, value) => {
+    const had = el._pose ||= {};
+    if (had[prop] === value) return;
+    had[prop] = value;
+    changed.add(el);
+  };
+  // `plain`: no próprio estilo. A exportação copia os elementos, e a cópia não leva a animação
+  const flush = (plain) => {
+    for (const el of changed) {
+      const pose = el._pose || {};
+      if (plain || typeof el.animate !== "function") {
+        dropFlight(el);
+        for (const prop in pose) el.style[prop] = pose[prop];
+        continue;
+      }
+      const frame = {};
+      let some = false;
+      for (const prop in pose) if (pose[prop] !== "") { frame[prop] = pose[prop]; some = true; }
+      if (!some) dropFlight(el);
+      else if (el._flight) el._flight.effect.setKeyframes(frame);
+      else {
+        el._flight = el.animate(frame, { duration: 1000, fill: "both" });
+        el._flight.pause();
+        el._flight.currentTime = 1000;
+      }
+    }
+    changed.clear();
+  };
+  const dropFlight = (el) => {
+    el._flight?.cancel();
+    el._flight = null;
+  };
+  // Medidas e origem ficam no estilo mesmo
+  const setStyle = (el, prop, value) => { if (el.style[prop] !== value) el.style[prop] = value; };
+
   const setDashProgress = (el, drawProgress, flowOffset, { dashArray } = {}) => {
     if (!el || typeof el.getTotalLength !== "function") return;
     if (drawProgress === undefined && flowOffset === undefined) return;
-    let len = 0;
-    try { len = el.getTotalLength(); } catch (_) { return; }
-    if (!Number.isFinite(len) || len <= 0) return;
     const attrDash = el.getAttribute("stroke-dasharray");
     const hasCustomDash = !!(attrDash && attrDash !== "none");
     if (drawProgress !== undefined) {
+      const len = lineLength(el);
+      if (!Number.isFinite(len) || len <= 0) return;
       const clamped = Math.max(0, Math.min(1, drawProgress));
       if (clamped <= 0.001) {
-        el.style.strokeDasharray = `${len}`;
-        el.style.strokeDashoffset = `${len}`;
-        el.style.visibility = "hidden";
+        put(el, "strokeDasharray", `${len}`);
+        put(el, "strokeDashoffset", `${len}`);
+        put(el, "visibility", "hidden");
       } else if (flowOffset !== undefined && clamped >= 0.999) {
-        el.style.visibility = "";
-        if (!hasCustomDash) el.style.strokeDasharray = dashArray || "12 8";
-        else el.style.strokeDasharray = "";
-        el.style.strokeDashoffset = `${flowOffset}`;
+        put(el, "visibility", "");
+        put(el, "strokeDasharray", hasCustomDash ? "" : dashArray || "12 8");
+        put(el, "strokeDashoffset", `${flowOffset}`);
       } else {
-        el.style.visibility = "";
-        el.style.strokeDasharray = `${len}`;
-        el.style.strokeDashoffset = `${len * (1 - clamped)}`;
+        put(el, "visibility", "");
+        put(el, "strokeDasharray", `${len}`);
+        put(el, "strokeDashoffset", `${len * (1 - clamped)}`);
       }
-    } else if (flowOffset !== undefined) {
-      el.style.visibility = "";
-      if (!hasCustomDash) el.style.strokeDasharray = dashArray || "12 8";
-      el.style.strokeDashoffset = `${flowOffset}`;
+    } else {
+      put(el, "visibility", "");
+      if (!hasCustomDash) put(el, "strokeDasharray", dashArray || "12 8");
+      put(el, "strokeDashoffset", `${flowOffset}`);
     }
   };
 
-  const setGroupStrokeProgress = (groupEl, drawProgress, flowOffset, opts = {}, selector = "path, polyline, line") => {
+  // As linhas de um traço ou desenho que a animação pinta aos poucos
+  const parts = new WeakMap(); // elemento → { selector, list }
+  const partsOf = (el, selector) => {
+    const had = parts.get(el);
+    if (had && had.selector === selector) return had.list;
+    const list = [...el.querySelectorAll(selector)];
+    parts.set(el, { selector, list });
+    return list;
+  };
+  const STROKE_PARTS = ":is(path, polyline, line):not([stroke=transparent])";
+  const CAD_PARTS = ":is(path, polyline, line, circle, ellipse, rect):not([stroke=transparent])";
+
+  const setGroupStrokeProgress = (groupEl, drawProgress, flowOffset, selector) => {
     if (!groupEl || (drawProgress === undefined && flowOffset === undefined)) return;
-    const segs = [...groupEl.querySelectorAll(selector)].filter(p => p.getAttribute("stroke") !== "transparent");
-    if (!segs.length) return;
+    const segs = partsOf(groupEl, selector);
     if (drawProgress === undefined) {
-      segs.forEach(p => setDashProgress(p, undefined, flowOffset, opts));
+      for (const p of segs) setDashProgress(p, undefined, flowOffset);
       return;
     }
-    const measured = [];
     let totalLen = 0;
-    for (const el of segs) {
-      if (typeof el.getTotalLength !== "function") continue;
-      let len = 0;
-      try { len = el.getTotalLength(); } catch (_) { len = 0; }
-      if (!Number.isFinite(len) || len <= 0) continue;
-      measured.push({ el, len });
-      totalLen += len;
-    }
-    if (!measured.length || totalLen <= 0) return;
+    for (const el of segs) totalLen += lineLength(el) || 0;
+    if (!(totalLen > 0)) return;
     const targetLen = Math.max(0, Math.min(1, drawProgress)) * totalLen;
     let acc = 0;
-    for (const seg of measured) {
-      const segProg = Math.max(0, Math.min(1, (targetLen - acc) / seg.len));
-      setDashProgress(seg.el, segProg, flowOffset, opts);
-      acc += seg.len;
+    for (const el of segs) {
+      const len = lineLength(el);
+      if (!(len > 0)) continue;
+      setDashProgress(el, Math.max(0, Math.min(1, (targetLen - acc) / len)), flowOffset);
+      acc += len;
     }
   };
+
+  // O bloco como ele está guardado
+  const restNode = (el, base) => {
+    el._pose = null;
+    changed.delete(el);
+    dropFlight(el);
+    for (const prop of ["translate", "scale", "transform", "opacity", "filter"]) el.style[prop] = "";
+    el.style.rotate = base?.angle ? `${base.angle}deg` : "";
+    el.style.width = base?.w !== undefined ? `${base.w}px` : "";
+    el.style.height = base?.h !== undefined ? `${base.h}px` : "";
+  };
+
+  // Ordem CSS Transforms Level 2: translate -> rotate -> scale (bate exatamente com resolveNodePort)
+  const poseNode = (el, base, np) => {
+    const dx = np.x !== undefined ? np.x - (base.x || 0) : 0;
+    const dy = np.y !== undefined ? np.y - (base.y || 0) : 0;
+    const sx = np.scaleX ?? 1;
+    const sy = np.scaleY ?? 1;
+    put(el, "translate", (dx !== 0 || dy !== 0) ? `${dx}px ${dy}px` : "");
+    if (np.angle !== undefined) put(el, "rotate", `${np.angle}deg`);
+    put(el, "scale", (sx !== 1 || sy !== 1) ? `${sx} ${sy}` : "");
+    setStyle(el, "width", np.w !== undefined ? `${np.w}px` : (base.w !== undefined ? `${base.w}px` : ""));
+    setStyle(el, "height", np.h !== undefined ? `${np.h}px` : (base.h !== undefined ? `${base.h}px` : ""));
+    put(el, "opacity", np.opacity !== undefined ? String(np.opacity) : "");
+    put(el, "filter", np.blur ? `blur(${np.blur}px)` : "");
+  };
+
+  // busy: a animação está tocando, e ninguém clica nas setas: a área invisível de clique delas fica parada
+  const poseArrow = (host, ap, busy) => {
+    for (const el of partsOf(host, "[data-arrow-id]")) {
+      if (busy && el.getAttribute("stroke") === "transparent") continue;
+      const isHead = el.tagName === "polygon" || el.hasAttribute("data-arrow-head");
+      if (isHead) {
+        if (ap.drawProgress !== undefined && ap.drawProgress < 0.9) put(el, "opacity", "0");
+        else if (ap.opacity !== undefined) put(el, "opacity", String(ap.opacity));
+        else if (ap.drawProgress !== undefined) put(el, "opacity", "1");
+        continue;
+      }
+      if (ap.opacity !== undefined) put(el, "opacity", String(ap.opacity));
+      if (el.tagName === "line") for (const end of ["x1", "y1", "x2", "y2"]) if (ap[end] !== undefined && Number(el.getAttribute(end)) !== ap[end]) el.setAttribute(end, ap[end]);
+      if ((el.tagName === "line" || el.tagName === "path" || el.tagName === "polyline") && el.getAttribute("stroke") !== "transparent") {
+        if (ap.width !== undefined) el.setAttribute("stroke-width", ap.width);
+        if (ap.color !== undefined) el.setAttribute("stroke", ap.color);
+        if (ap.drawProgress !== undefined) {
+          if (el.hasAttribute("marker-end") && !el.dataset.animMarkerEnd) el.dataset.animMarkerEnd = el.getAttribute("marker-end");
+          if (el.dataset.animMarkerEnd) {
+            const head = ap.drawProgress < 0.9 ? "none" : el.dataset.animMarkerEnd;
+            if (el.getAttribute("marker-end") !== head) el.setAttribute("marker-end", head);
+          }
+        }
+        setDashProgress(el, ap.drawProgress, ap.flowOffset);
+      }
+    }
+  };
+
+  // Traço livre ou desenho técnico
+  const poseDrawing = (g, p, selector) => {
+    if (!g) return;
+    const turns = [];
+    if (p.dx || p.dy) turns.push(`translate(${p.dx || 0}px, ${p.dy || 0}px)`);
+    if (p.angle) turns.push(`rotate(${p.angle}deg)`);
+    if (p.scale && p.scale !== 1) turns.push(`scale(${p.scale})`);
+    if (turns.length) {
+      setStyle(g, "transformBox", "fill-box");
+      setStyle(g, "transformOrigin", "center");
+    }
+    put(g, "transform", turns.join(" "));
+    if (p.opacity !== undefined) put(g, "opacity", String(p.opacity));
+    setGroupStrokeProgress(g, p.drawProgress, p.flowOffset, selector);
+  };
+
+  const POSE_KEYS = { node: "nodes", arrow: "arrows", stroke: "strokes", cad: "cadShapes" };
+  const GUESTS_MAX = 300; // convidados na página ao mesmo tempo
 
   Object.assign(BoardEditor, {
     _animPlaying: false,
@@ -72,22 +198,23 @@
     _animLastTs: 0,
     _animPoseActive: false,
     _animSavedViewport: null,
+    _animPose: null, // a pose na tela agora
     _animTouchedNodes: new Set(),
+    _animGuests: new Map(), // "tipo:id" → [tipo, id] de quem está na página por causa da animação; ver callAnimGuests()
     _animTouchedSvg: false,
+    _animTouchedPieces: new Map(), // setas, traços e desenhos mudados pela animação: serão refeitos no fim
     _animTickMs: 0,
     _animAvgTickMs: 0,
-    _animNodeCache: null,
     _animBoundVis: false,
     _presentAnim: null,
 
+    // Volta a escrever tudo na próxima pose, do jeito que a hora pede
+    restartPose() {
+      for (const kind in POSE_KEYS) for (const { el } of this._live?.[kind].values() || []) for (const one of [el, ...el.querySelectorAll("*")]) if (one._pose) { dropFlight(one); one._pose = null; }
+    },
+
     _getAnimNodeEl(id) {
-      if (!this._animNodeCache) this._animNodeCache = new Map();
-      const cached = this._animNodeCache.get(id);
-      if (cached && cached.isConnected) return cached;
-      const el = document.querySelector(`#board-nodes > [data-node-id="${CSS.escape(id)}"]`);
-      if (el) this._animNodeCache.set(id, el);
-      else this._animNodeCache.delete(id);
-      return el;
+      return this.liveEl("node", id); // null: fora da vista
     },
 
     shouldReduceBoardMotion() {
@@ -139,142 +266,75 @@
       return true;
     },
 
+    // A pose de um elemento que está na página
+    poseLive(kind, id, el, p) {
+      if (kind === "node") {
+        const base = window.BoardAnimCore.indexOf(this.board).nodes.get(id);
+        if (!base) return;
+        poseNode(el, base, p);
+        this._animTouchedNodes.add(id);
+        return;
+      }
+      this._animTouchedSvg = true;
+      if (!this._animTouchedPieces.has(`${kind}:${id}`)) this._animTouchedPieces.set(`${kind}:${id}`, [kind, id]);
+      el.classList.add("is-posed");
+      if (kind === "arrow") poseArrow(el, p, this.isAnimRunning());
+      else if (kind === "stroke") poseDrawing(partsOf(el, "[data-stroke-id]")[0], p, STROKE_PARTS);
+      else poseDrawing(partsOf(el, "[data-cad-id]")[0], p, CAD_PARTS);
+    },
+
+    // Elementos que acabaram de ser postos na página, ou de volta ao lugar guardado, no meio de uma animação: [{ kind, id, el }]
+    poseFresh(list) {
+      const pose = this._animPose;
+      if (!pose || !this._animPoseActive) return;
+      for (const { kind, id, el } of list) {
+        const p = pose[POSE_KEYS[kind]].get(id);
+        if (!p) continue;
+        el._pose = null;
+        this.poseLive(kind, id, el, p);
+      }
+      flush(!!this._hold);
+    },
+
+    // Onde a pose põe um elemento, a partir da ficha dele: [x0, y0, x1, y1]
+    posedBox(e, p) {
+      if (e.kind === "arrow") {
+        const { x1 = e.item.x1, y1 = e.item.y1, x2 = e.item.x2, y2 = e.item.y2 } = p, pad = 20;
+        return [Math.min(x1, x2) - pad, Math.min(y1, y2) - pad, Math.max(x1, x2) + pad, Math.max(y1, y2) + pad];
+      }
+      const node = e.kind === "node", dx = node ? (p.x ?? e.item.x) - e.item.x : p.dx || 0, dy = node ? (p.y ?? e.item.y) - e.item.y : p.dy || 0;
+      const grow = Math.max(1, Math.abs(p.scaleX ?? p.scale ?? 1), Math.abs(p.scaleY ?? p.scale ?? 1), (p.w ?? 0) / (e.item.w || 1), (p.h ?? 0) / (e.item.h || 1)) - 1, gx = (e.x1 - e.x0) * grow, gy = (e.y1 - e.y0) * grow;
+      return [e.x0 + dx - gx, e.y0 + dy - gy, e.x1 + dx + gx, e.y1 + dy + gy];
+    },
+
+    // Quem a animação traz para dentro da vista, com o lugar guardado fora dela, e, na visão de longe, todos os que ela mexe à
+    // vista: entram na página como convidados, até a pose acabar
+    callAnimGuests(pose) {
+      const live = this._live, guests = this._animGuests, far = this.isFar(), h = this._hold?.box;
+      if (!live || guests.size >= GUESTS_MAX) return;
+      const [x0, y0, x1, y1] = h ? [h.minX, h.minY, h.maxX, h.maxY] : this.viewBox(far ? 0 : this.VIEW_PAD), fresh = [];
+      for (const kind in POSE_KEYS) for (const [id, p] of pose[POSE_KEYS[kind]]) {
+        if (guests.size >= GUESTS_MAX) break;
+        if (guests.has(`${kind}:${id}`)) continue;
+        const e = this.entryOf(kind, id);
+        if (!e || (!far && e.x0 <= x1 && e.x1 >= x0 && e.y0 <= y1 && e.y1 >= y0) || this.isHidden(e.item)) continue; // o lugar guardado já está à vista
+        const box = this.posedBox(e, p);
+        if (!(box[0] <= x1 && box[2] >= x0 && box[1] <= y1 && box[3] >= y0)) continue;
+        guests.set(`${kind}:${id}`, [kind, id]);
+        fresh.push(e);
+      }
+      if (!fresh.length) return;
+      this._depth = this.depthReader();
+      this.withCppPass(() => this.paintEntries(live, fresh));
+      this._depth = null;
+      if (far) this.farTouched(fresh.map(e => [e.x0, e.y0, e.x1, e.y1])); // saem da pintura
+    },
+
     applyAnimationPose(pose) {
       if (!pose || !this.board) return;
       this._animPoseActive = true;
 
-      // 1. Nós DOM (sem alterar `board.nodes`)
-      const baseNodes = new Map((this.board.nodes || []).map(n => [n.id, n]));
-      for (const id of this._animTouchedNodes) {
-        if (!pose.nodes.has(id)) {
-          const el = this._getAnimNodeEl(id);
-          const base = baseNodes.get(id);
-          if (el) {
-            el.style.translate = "";
-            el.style.scale = "";
-            el.style.transform = "";
-            el.style.opacity = "";
-            el.style.filter = "";
-            el.style.rotate = base?.angle ? `${base.angle}deg` : "";
-            el.style.width = base?.w !== undefined ? `${base.w}px` : "";
-            el.style.height = base?.h !== undefined ? `${base.h}px` : "";
-          }
-          this._animTouchedNodes.delete(id);
-        }
-      }
-      for (const [id, np] of pose.nodes) {
-        const base = baseNodes.get(id);
-        const el = this._getAnimNodeEl(id);
-        if (!base || !el) continue;
-        const dx = np.x !== undefined ? np.x - (base.x || 0) : 0;
-        const dy = np.y !== undefined ? np.y - (base.y || 0) : 0;
-        const sx = np.scaleX ?? 1;
-        const sy = np.scaleY ?? 1;
-        // Ordem CSS Transforms Level 2: translate -> rotate -> scale (bate exatamente com resolveNodePort)
-        el.style.transform = "";
-        el.style.translate = (dx !== 0 || dy !== 0) ? `${dx}px ${dy}px` : "";
-        if (np.angle !== undefined) el.style.rotate = `${np.angle}deg`;
-        el.style.scale = (sx !== 1 || sy !== 1) ? `${sx} ${sy}` : "";
-        el.style.width = np.w !== undefined ? `${np.w}px` : (base.w !== undefined ? `${base.w}px` : "");
-        el.style.height = np.h !== undefined ? `${np.h}px` : (base.h !== undefined ? `${base.h}px` : "");
-        el.style.opacity = np.opacity !== undefined ? String(np.opacity) : "";
-        el.style.filter = np.blur ? `blur(${np.blur}px)` : "";
-        this._animTouchedNodes.add(id);
-      }
-
-      // 2. Setas SVG
-      this.followPoseJoints(pose);
-      const svg = document.querySelector("#board-world > .board-slices");
-      if (svg && pose.arrows.size) {
-        this._animTouchedSvg = true;
-        for (const [id, ap] of pose.arrows) {
-          const els = svg.querySelectorAll(`[data-arrow-id="${CSS.escape(id)}"]`);
-          els.forEach(el => {
-            const isHead = el.tagName === "polygon" || el.hasAttribute("data-arrow-head");
-            if (isHead) {
-              if (ap.drawProgress !== undefined && ap.drawProgress < 0.9) {
-                el.style.opacity = "0";
-              } else if (ap.opacity !== undefined) {
-                el.style.opacity = String(ap.opacity);
-              } else if (ap.drawProgress !== undefined) {
-                el.style.opacity = "1";
-              }
-              return;
-            }
-            if (ap.opacity !== undefined) el.style.opacity = String(ap.opacity);
-            if (el.tagName === "line" && (ap.x1 !== undefined || ap.y1 !== undefined || ap.x2 !== undefined || ap.y2 !== undefined)) {
-              if (ap.x1 !== undefined) el.setAttribute("x1", ap.x1);
-              if (ap.y1 !== undefined) el.setAttribute("y1", ap.y1);
-              if (ap.x2 !== undefined) el.setAttribute("x2", ap.x2);
-              if (ap.y2 !== undefined) el.setAttribute("y2", ap.y2);
-            }
-            if ((el.tagName === "line" || el.tagName === "path" || el.tagName === "polyline") && el.getAttribute("stroke") !== "transparent") {
-              if (ap.width !== undefined) el.setAttribute("stroke-width", ap.width);
-              if (ap.color !== undefined) el.setAttribute("stroke", ap.color);
-              if (ap.drawProgress !== undefined) {
-                if (el.hasAttribute("marker-end") && !el.dataset.animMarkerEnd) {
-                  el.dataset.animMarkerEnd = el.getAttribute("marker-end");
-                }
-                if (el.dataset.animMarkerEnd) {
-                  if (ap.drawProgress < 0.9) el.setAttribute("marker-end", "none");
-                  else el.setAttribute("marker-end", el.dataset.animMarkerEnd);
-                }
-              }
-              setDashProgress(el, ap.drawProgress, ap.flowOffset);
-            }
-          });
-        }
-      }
-
-      // 3. Traços livres (strokes)
-      if (svg && pose.strokes.size) {
-        this._animTouchedSvg = true;
-        for (const [id, sp] of pose.strokes) {
-          const g = svg.querySelector(`[data-stroke-id="${CSS.escape(id)}"]`);
-          if (!g) continue;
-          const tParts = [];
-          if (sp.dx || sp.dy) tParts.push(`translate(${sp.dx || 0}px, ${sp.dy || 0}px)`);
-          if (sp.angle) tParts.push(`rotate(${sp.angle}deg)`);
-          if (sp.scale && sp.scale !== 1) tParts.push(`scale(${sp.scale})`);
-          if (tParts.length) {
-            g.style.transformBox = "fill-box";
-            g.style.transformOrigin = "center";
-            g.style.transform = tParts.join(" ");
-          } else {
-            g.style.transform = "";
-          }
-          if (sp.opacity !== undefined) g.style.opacity = String(sp.opacity);
-          if (sp.drawProgress !== undefined || sp.flowOffset !== undefined) {
-            setGroupStrokeProgress(g, sp.drawProgress, sp.flowOffset, {}, "path, polyline, line");
-          }
-        }
-      }
-
-      // 4. Formas CAD
-      if (svg && pose.cadShapes.size) {
-        this._animTouchedSvg = true;
-        for (const [id, cp] of pose.cadShapes) {
-          const g = svg.querySelector(`[data-cad-id="${CSS.escape(id)}"]`);
-          if (!g) continue;
-          const tParts = [];
-          if (cp.dx || cp.dy) tParts.push(`translate(${cp.dx || 0}px, ${cp.dy || 0}px)`);
-          if (cp.angle) tParts.push(`rotate(${cp.angle}deg)`);
-          if (cp.scale && cp.scale !== 1) tParts.push(`scale(${cp.scale})`);
-          if (tParts.length) {
-            g.style.transformBox = "fill-box";
-            g.style.transformOrigin = "center";
-            g.style.transform = tParts.join(" ");
-          } else {
-            g.style.transform = "";
-          }
-          if (cp.opacity !== undefined) g.style.opacity = String(cp.opacity);
-          if (cp.drawProgress !== undefined || cp.flowOffset !== undefined) {
-            setGroupStrokeProgress(g, cp.drawProgress, cp.flowOffset, {}, "path, polyline, line, circle, ellipse, rect");
-          }
-        }
-      }
-
-      // 5. Câmera (temporária, restaurada em clearAnimationPose)
+      // Câmera primeiro (temporária, restaurada em clearAnimationPose): é ela que diz quem está à vista
       if (pose.camera && this.board.viewport) {
         if (!this._animSavedViewport) this._animSavedViewport = { ...this.board.viewport };
         if (pose.camera.panX !== undefined) this.board.viewport.panX = pose.camera.panX;
@@ -282,39 +342,66 @@
         if (pose.camera.zoom !== undefined) this.board.viewport.zoom = pose.camera.zoom;
         this.applyViewportTransform?.();
       }
+
+      this.followPoseJoints(pose);
+      this._animPose = pose;
+      // Blocos que a pose anterior mexia e esta não (sem alterar `board.nodes`)
+      const baseNodes = window.BoardAnimCore.indexOf(this.board).nodes;
+      for (const id of this._animTouchedNodes) {
+        if (pose.nodes.has(id)) continue;
+        const el = this._getAnimNodeEl(id);
+        if (el) restNode(el, baseNodes.get(id));
+        this._animTouchedNodes.delete(id);
+      }
+      this.callAnimGuests(pose);
+
+      // Um traço em imagem (motor/board-ink.js) volta a ser desenho para se mexer
+      const inks = this._live ? [...pose.strokes.keys()].filter(id => this._live.stroke.get(id)?.ink).map(id => this.entryOf("stroke", id)).filter(Boolean) : [];
+      if (inks.length) {
+        for (const e of inks) this.staleLive("stroke", e.id);
+        this._depth = this.depthReader();
+        this.paintEntries(this._live, inks);
+        this._depth = null;
+      }
+
+      // Só quem está na página. Primeiro as medidas de todos, depois as mudanças: misturar as duas coisas faz o navegador refazer
+      // as contas da página a cada elemento
+      const live = this._live, todo = [];
+      for (const kind in POSE_KEYS) {
+        const map = pose[POSE_KEYS[kind]], here = live?.[kind];
+        if (!here || !map.size) continue;
+        if (map.size <= here.size) { for (const [id, p] of map) { const one = here.get(id); if (one) todo.push([kind, id, one.el, p]); } }
+        else for (const one of here.values()) { const p = map.get(one.id); if (p) todo.push([kind, one.id, one.el, p]); }
+      }
+      for (const [kind, , el, p] of todo) {
+        if (kind === "node" || p.drawProgress === undefined) continue;
+        for (const line of partsOf(kind === "arrow" ? el : partsOf(el, `[data-${kind}-id]`)[0] || el, kind === "arrow" ? "[data-arrow-id]" : kind === "stroke" ? STROKE_PARTS : CAD_PARTS)) if (typeof line.getTotalLength === "function") lineLength(line);
+      }
+      for (const [kind, id, el, p] of todo) if (!(kind === "node" && live.node.get(id)?.ghost)) this.poseLive(kind, id, el, p);
+      flush(!!this._hold);
       this.renderAnimStageOverlays?.();
     },
 
     clearAnimationPose() {
-      const hadSvg = this._animTouchedSvg;
+      const hadSvg = this._animTouchedSvg, hadGuests = this._animGuests.size > 0;
       const hadViewport = !!this._animSavedViewport;
       if (this._animSavedViewport && this.board) {
         this.board.viewport = this._animSavedViewport;
         this._animSavedViewport = null;
         this.applyViewportTransform?.();
       }
-      if (this._animTouchedNodes.size) {
-        const baseNodes = new Map((this.board?.nodes || []).map(n => [n.id, n]));
-        for (const id of this._animTouchedNodes) {
-          const el = this._getAnimNodeEl(id);
-          const base = baseNodes.get(id);
-          if (el) {
-            el.style.translate = "";
-            el.style.scale = "";
-            el.style.transform = "";
-            el.style.opacity = "";
-            el.style.filter = "";
-            el.style.rotate = base?.angle ? `${base.angle}deg` : "";
-            el.style.width = base?.w !== undefined ? `${base.w}px` : "";
-            el.style.height = base?.h !== undefined ? `${base.h}px` : "";
-          }
-        }
-        this._animTouchedNodes.clear();
+      for (const id of this._animTouchedNodes) {
+        const el = this._getAnimNodeEl(id);
+        if (el) restNode(el, this.nodeById(id));
       }
-      if (this._animNodeCache) this._animNodeCache.clear();
+      this._animTouchedNodes.clear();
+      this._animGuests.clear();
+      for (const [kind, id] of this._animTouchedPieces.values()) this.staleLive(kind, id);
+      this._animTouchedPieces.clear();
       this._animTouchedSvg = false;
       this._animPoseActive = false;
-      if (hadSvg || (hadViewport && this.editingNodeId)) {
+      this._animPose = null;
+      if (hadSvg || hadGuests || (hadViewport && this.editingNodeId)) {
         this.renderNodesAndSvg?.();
       }
       this.clearAnimStageOverlays?.();
@@ -360,6 +447,7 @@
 
     _stepAnimationFrame(ts) {
       if (!this._animPlaying) return;
+      this.paceOn();
       const anim = this.getAnimation(this._animId);
       if (!anim || !window.BoardAnimCore) {
         this.stopAnimation();
@@ -379,6 +467,7 @@
       if (anim.loop !== "loop" && anim.loop !== "pingpong" && this._animElapsed >= total) {
         this._animPlaying = false;
         this._animRaf = 0;
+        this.applyAnimationPose(pose); // parada, a área de clique das setas também vai para o lugar
         this._syncTimelinePlayhead?.();
         return;
       }
@@ -387,7 +476,9 @@
     },
 
     pauseAnimation() {
+      const was = this._animPlaying;
       this._animPlaying = false;
+      if (was && this._animPose) this.applyAnimationPose(this._animPose);
       if (this._animRaf) {
         cancelAnimationFrame(this._animRaf);
         this._animRaf = 0;
@@ -466,9 +557,8 @@
         if (item.track.target?.kind === "node") addLabel(item.track.target.id, "∞", "cont");
       }
 
-      const nodesById = new Map((this.board.nodes || []).map(n => [n.id, n]));
       host.innerHTML = [...labelsByNode.entries()].map(([id, items]) => {
-        const n = nodesById.get(id);
+        const n = this.nodeById(id);
         if (!n) return "";
         const text = items.map(x => x.lbl).join(",");
         const kind = items[0]?.kind || "step";
@@ -543,10 +633,15 @@
       const st = this._presentAnim;
       if (!st || !window.BoardAnimCore) return null;
       const merged = { nodes: new Map(), arrows: new Map(), strokes: new Map(), cadShapes: new Map(), camera: null };
+      // Quem já terminou, ou ainda não começou, dá sempre a mesma pose: a conta é feita uma vez
+      const index = window.BoardAnimCore.indexOf(this.board), done = st.done?.index === index ? st.done : (st.done = { index, byTrack: new Map() });
       const evalOne = (trk, localT, dur, loop = "once") => {
+        const had = done.byTrack.get(trk);
+        if (had && had.t === localT && had.dur === dur && had.loop === loop) return this._mergeAnimPose(merged, had.pose);
         const tmp = { id: "__pres__", duration: Math.max(0.05, dur), loop, speed: 1, tracks: [trk] };
-        const p = window.BoardAnimCore.poseAt(this.board, tmp, localT);
-        this._mergeAnimPose(merged, p);
+        const pose = window.BoardAnimCore.poseAt(this.board, tmp, localT, { follow: false });
+        done.byTrack.set(trk, { t: localT, dur, loop, pose });
+        this._mergeAnimPose(merged, pose);
       };
 
       // 1. Passos futuros de entrada ficam ocultos em t = 0 até o clique
@@ -582,12 +677,14 @@
         evalOne(item.track, contElapsed, item.duration, "loop");
       }
 
+      window.BoardAnimCore.followArrows(this.board, merged); // uma vez só, com a pose de todos os blocos
       return merged;
     },
 
     _stepPresentationAnimFrame(ts) {
       const st = this._presentAnim;
       if (!st || !this.presenting) return;
+      this.paceOn();
       const pose = this._evalPresentationPose(ts);
       if (pose) this.applyAnimationPose(pose);
 

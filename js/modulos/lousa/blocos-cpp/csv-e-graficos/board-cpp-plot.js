@@ -190,10 +190,8 @@ Object.assign(BoardEditor, {
         scatterSeries = [parsed.series[0].map((yv, idx) => ({ x: idx, y: yv }))];
       }
       const allPts = scatterSeries.flat();
-      let dMinX = Math.min(...allPts.map(p => p.x));
-      let dMaxX = Math.max(...allPts.map(p => p.x));
-      let dMinY = Math.min(...allPts.map(p => p.y));
-      let dMaxY = Math.max(...allPts.map(p => p.y));
+      let [dMinX, dMaxX] = this.spanOf(allPts.map(p => p.x));
+      let [dMinY, dMaxY] = this.spanOf(allPts.map(p => p.y));
       if (dMinX === dMaxX) { dMinX -= 1; dMaxX += 1; }
       if (dMinY === dMaxY) { dMinY -= 1; dMaxY += 1; }
       const b = applyZoomBounds(dMinX, dMaxX, dMinY, dMaxY);
@@ -218,8 +216,7 @@ Object.assign(BoardEditor, {
 
     const seriesList = parsed.series;
     const allVals = seriesList.flat();
-    let dMinY = Math.min(...allVals);
-    let dMaxY = Math.max(...allVals);
+    let [dMinY, dMaxY] = this.spanOf(allVals);
     if (plotType === "bar") {
       dMinY = Math.min(0, dMinY);
       dMaxY = Math.max(0, dMaxY);
@@ -231,8 +228,7 @@ Object.assign(BoardEditor, {
     let dMaxX = maxLen > 1 ? maxLen - 1 : 1;
     if (hasXLine) {
       const usedX = xVals.slice(0, maxLen);
-      dMinX = Math.min(...usedX);
-      dMaxX = Math.max(...usedX);
+      [dMinX, dMaxX] = this.spanOf(usedX);
       if (dMinX === dMaxX) { dMinX -= 1; dMaxX += 1; }
     }
     const b = applyZoomBounds(dMinX, dMaxX, dMinY, dMaxY);

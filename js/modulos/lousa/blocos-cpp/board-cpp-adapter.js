@@ -178,6 +178,16 @@ Object.assign(BoardEditor, {
     }).join("");
   },
 
+  // Um item escrito pela pessoa, no tipo do bloco; vazio não conta
+  _parseJsVecElem(raw, elType) {
+    return String(raw ?? "").trim() === "" ? null : this._coerceJsVecElem(raw, elType);
+  },
+
+  _toCppVecElemLit(value, elType) {
+    if (value === null || value === undefined) return `${elType}{}`;
+    return elType === "std::string" ? this.toCppStringLiteral(String(value)) : this._formatJsVecElem(value, elType);
+  },
+
   _parseJsAdapterSeq(rawStr, elType) {
     const s = String(rawStr ?? "").trim();
     if (!s || s === "?" || s === "--") return [];

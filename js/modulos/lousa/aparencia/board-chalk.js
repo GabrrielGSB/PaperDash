@@ -146,26 +146,17 @@ Object.assign(BoardEditor, {
   drawLiveChalk(it) {
     const { ctx, liveCanvas, panX, panY, zoom, dpr, points } = it;
     const live = (it.chalk ||= (() => {
-      const base = document.createElement("canvas");
-      base.width = liveCanvas.width;
-      base.height = liveCanvas.height;
+      const { canvas: base, ctx: brush } = this.inkBase(liveCanvas.width, liveCanvas.height);
       const color = this.resolveStrokeHex(it.colorId), scale = new DOMMatrix().scale(this.CHALK_TILE / this.chalkGrain().N);
       const paints = {};
       const strands = this.chalkStrands(it, 1e5).map(l => {
         if (!paints[l.kind]) { paints[l.kind] = ctx.createPattern(this.chalkTile(l.kind, color).canvas, "repeat"); paints[l.kind].setTransform(scale); }
         return { ...l, paint: paints[l.kind], run: 0 };
       });
-      return { base, brush: base.getContext("2d"), strands, dense: [points[0]], raw: 1, done: 0 };
+      return { base, brush, strands, dense: [points[0]], raw: 1, done: 0 };
     })());
     // Curva: o trecho em volta de um ponto está pronto assim que o seguinte existe
-    for (; live.raw < points.length - 1; live.raw++) {
-      const i = live.raw, from = live.dense[live.dense.length - 1], c = points[i], to = [(c[0] + points[i + 1][0]) / 2, (c[1] + points[i + 1][1]) / 2];
-      const n = Math.max(2, Math.min(12, Math.ceil((Math.hypot(c[0] - from[0], c[1] - from[1]) + Math.hypot(to[0] - c[0], to[1] - c[1])) / 4)));
-      for (let k = 1; k <= n; k++) {
-        const t = k / n, u = 1 - t;
-        live.dense.push([u * u * from[0] + 2 * u * t * c[0] + t * t * to[0], u * u * from[1] + 2 * u * t * c[1] + t * t * to[1]]);
-      }
-    }
+    for (; live.raw < points.length - 1; live.raw++) this.densePiece(live.dense[live.dense.length - 1], points[live.raw], points[live.raw + 1], p => live.dense.push(p));
     const pts = [...live.dense, points[points.length - 1]], safe = live.dense.length - 3;
     const paint = (to, first, last, keep) => {
       const lead = Math.max(0, first - 2), part = pts.slice(lead, last + 3);
@@ -243,13 +234,15 @@ Object.assign(BoardEditor, {
     return out;
   },
 
-  // As manchas ficam num SVG próprio, por baixo de tudo o que está na Lousa
+  // As manchas ficam por baixo de tudo o que está na Lousa: imagens na tela, e um SVG quando ela vai ser exportada
   renderSmudges(svg) {
     const world = svg?.parentElement;
     if (!world) return;
     let host = world.querySelector(".board-smudges");
-    const list = this.isChalkboard() ? this.board.strokes.filter(s => this.isSmudge(s)) : [];
+    const list = this.isChalkboard() && !this._far?.on ? this.board.strokes.filter(s => this.isSmudge(s)) : [];
     if (!list.length) return host?.remove();
+    if (!this._hold) return this.paintSmudges(world, list);
+    if (host?.tagName === "DIV") { host.remove(); host = null; }
     if (!host) {
       host = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       host.setAttribute("class", "board-smudges");
@@ -282,7 +275,7 @@ Object.assign(BoardEditor, {
     const moved = prev ? Math.hypot(at[0] - prev[0], at[1] - prev[1]) : 0;
     if (moved > 1.5) it.wipeDir = [(at[0] - prev[0]) / moved, (at[1] - prev[1]) / moved];
     if (!prev || moved > 1.5) it.wipeAt = at;
-    const history = () => { if (!it.pushed) { this.pushHistory(); it.pushed = true; } };
+    const history = () => { if (!it.pushed) { this.pushHistory([...hitStrokes, ...this.board.strokes.filter(s => this.isSmudge(s))].map(s => ["stroke", s])); it.pushed = true; } };
 
     // Passar de novo sobre uma mancha tira mais um pouco dela
     it.wiped ||= new Set();
@@ -294,9 +287,10 @@ Object.assign(BoardEditor, {
       history();
       it.wiped.add(s.id);
       s.level = Number((s.level * 0.55).toFixed(2));
+      this.noteChange("stroke", s.id);
       thinned = true;
     }
-    if (thinned) this.board.strokes = this.board.strokes.filter(s => !this.isSmudge(s) || s.level > 0.16);
+    if (thinned) this.removeItems("stroke", new Set(this.board.strokes.filter(s => this.isSmudge(s) && !(s.level > 0.16)).map(s => s.id)));
 
     const chalk = hitStrokes.filter(s => s.pen === "chalk" && s.points.length > 1);
     if (chalk.length) {
@@ -305,27 +299,30 @@ Object.assign(BoardEditor, {
       chalk.forEach(s => {
         const stain = { id: this.genId("smg"), pen: "smudge", kind: "ghost", colorId: s.colorId, width: s.width, points: s.points, dir: (it.wipeDir || [0.94, -0.34]).map(v => Number(v.toFixed(2))), reach: it.wipeDir ? 44 : 14, level: 1, seed: seed() };
         this.board.strokes.unshift(stain);
+        this.noteChange("stroke", stain.id);
         it.wiped.add(stain.id);
       });
       // O apagador agora leva pó: a passada em si também marca, e dura mais quanto mais giz ele pegou
       if (!it.wipe) {
         it.wipe = { id: this.genId("smg"), pen: "smudge", kind: "wipe", colorId: chalk[0].colorId, width: 42, points: [it.wipeFrom || at, at], level: 0.6, seed: seed() };
         this.board.strokes.unshift(it.wipe);
+        this.noteChange("stroke", it.wipe.id);
         it.wiped.add(it.wipe.id);
       }
       it.wipe.level = Math.min(1, Number((it.wipe.level + 0.12 * chalk.length).toFixed(2)));
       it.wipeLeft = Math.min(420, (it.wipeLeft || 90) + 130);
       // Um quadro muito usado fica todo esbranquiçado, mas não para sempre: as mais antigas saem
       const stains = this.board.strokes.filter(s => this.isSmudge(s));
-      if (stains.length > 140) { const old = new Set(stains.slice(140).map(s => s.id)); this.board.strokes = this.board.strokes.filter(s => !old.has(s.id)); }
+      if (stains.length > 140) { this.removeItems("stroke", new Set(stains.slice(140).map(s => s.id))); }
     }
     if (it.wipe && it.wipeLeft > 0 && moved > 1.5) {
       it.wipeLeft -= moved;
       it.wipe.points = [...it.wipe.points, at];
+      this.noteChange("stroke", it.wipe.id);
     }
     it.wipeFrom = at;
     if (thinned || it.wipe) {
-      this.scheduleSave();
+      this.scheduleSave(true);
       if (!it.wipeRaf) it.wipeRaf = requestAnimationFrame(() => { it.wipeRaf = 0; this.renderSmudges(document.getElementById("board-svg")); });
     }
   }

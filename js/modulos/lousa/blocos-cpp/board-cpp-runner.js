@@ -298,7 +298,7 @@ Object.assign(BoardEditor, {
     if (!this.board || this._runningCppFlow) return;
     const selectedNodes = this.selectedItems
       .filter(s => s.kind === "node")
-      .map(s => this.board.nodes.find(n => n.id === s.id))
+      .map(s => this.nodeById(s.id))
       .filter(Boolean);
     const outputNodes = selectedNodes.filter(n => n.type === "cpp-output" || n.type === "cpp-plot" || this.isCppCsvSinkNode(n));
     if (!outputNodes.length) return;
@@ -498,7 +498,7 @@ Object.assign(BoardEditor, {
   openCppFlowCodeModal() {
     const selectedNodes = this.selectedItems
       .filter(s => s.kind === "node")
-      .map(s => this.board?.nodes.find(n => n.id === s.id))
+      .map(s => this.nodeById(s.id))
       .filter(Boolean);
     const outNode = selectedNodes.find(n => (n.type === "cpp-output" || n.type === "cpp-plot" || n.type === "cpp-csv") && n.cppFlowRun?.code);
     const code = outNode?.cppFlowRun?.code || this._lastCppFlowCode || "";
@@ -619,7 +619,7 @@ Object.assign(BoardEditor, {
     if (this._cppFloatingOutputs[nodeId]) {
       delete this._cppFloatingOutputs[nodeId];
     } else {
-      const node = this.board?.nodes.find(n => n.id === nodeId);
+      const node = this.nodeById(nodeId);
       const sc = node ? this.worldToScreen(node.x + node.w + 16, node.y) : { x: 120, y: 120 };
       this._cppFloatingOutputs[nodeId] = {
         left: Math.max(16, Math.min(window.innerWidth - 320, Math.round(sc.x))),
@@ -659,7 +659,7 @@ Object.assign(BoardEditor, {
 
   applyCppAutoScrollDOM(nodeId = null) {
     const scrollBottom = () => {
-      const nodes = this.board?.nodes || [];
+      const nodes = nodeId ? [this.nodeById(nodeId)].filter(Boolean) : [...(this._live?.node.values() || [])].map(one => one.item);
       nodes.forEach(n => {
         if (nodeId && n.id !== nodeId) return;
         if (n.cppOutAutoScroll === false) return;
@@ -794,7 +794,7 @@ Object.assign(BoardEditor, {
   },
 
   async runCppNode(nodeId) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node || node.type !== "cpp") return;
     if (!this._runningCppNodes) this._runningCppNodes = {};
     if (this._runningCppNodes[nodeId]) return;

@@ -14,6 +14,10 @@
     node: '<rect x="4" y="6" width="16" height="12" rx="2.500"/>', arrow: '<path d="M5 19L19 5M11 5h8v8"/>',
     stroke: '<path d="M3 16c3-9 6-9 8-4s5 4 10-5"/>', cad: '<path d="M4 20V5l15 15z"/>'
   };
+  const esc = s => escapeHtml(String(s));
+  const button = (act, name, d, extra = "") => `<button type="button" data-act="${act}" title="${name}" aria-label="${name}" ${extra}>${icon(ICONS[d])}</button>`;
+  const flags = (item, what) => button("hidden", item.hidden ? `Mostrar ${what}` : `Ocultar ${what}`, item.hidden ? "eyeOff" : "eye", `class="${item.hidden ? "is-on" : ""}" aria-pressed="${!!item.hidden}"`)
+    + button("locked", item.locked ? `Destravar ${what}` : `Travar ${what}`, item.locked ? "lock" : "unlock", `class="${item.locked ? "is-on" : ""}" aria-pressed="${!!item.locked}"`);
   const readGeometry = () => { try { return JSON.parse(localStorage.getItem("paperdash-lousa-camadas-win") || "{}") || {}; } catch (_) { return {}; } };
 
   const Layers = {
@@ -23,6 +27,9 @@
     renaming: null,
     geometry: readGeometry(),
     signature: "",
+    ROW: 28, // altura de uma linha, em px (css/modulos/lousa/lousa.css)
+    ALL_ROWS: 200, // camada com mais elementos do que isto mostra só as linhas à vista
+    shown: null, // id da camada → elementos dela, de cima para baixo
 
     // Cria a janela dentro da Lousa (chamada a cada renderWorkspace)
     mount(root) {
@@ -102,37 +109,34 @@
         fab.setAttribute("aria-label", `Camadas: ${layers.length}`);
       }
       if (!this.open || !this.el?.isConnected || !B.board || this.dragged || B.interaction || this.el.querySelector(".board-layers-name input")) return;
-      const depth = B.depthReader(), active = B.activeLayer()?.id;
-      const items = B.elementLists().flatMap(([kind, list]) => list.filter(i => kind !== "stroke" || !B.isSmudge(i)).map(item => ({ kind, item, layer: B.layerOf(item).id, z: depth(kind, item) }))).sort((a, b) => b.z - a.z);
-      const signature = JSON.stringify([layers, active, this.renaming, [...this.closed], B.selectedItems, items.map(i => [i.kind, i.item.id, i.layer, i.item.hidden, i.item.locked, this.label(i.kind, i.item)])]);
-      if (signature === this.signature) return;
+      const active = B.activeLayer()?.id, items = this.itemsTopDown(), many = items.length > this.ALL_ROWS;
+      // Com muitos elementos, comparar todos custa mais do que refazer as poucas linhas à vista
+      const signature = many ? "" : JSON.stringify([layers, active, this.renaming, [...this.closed], B.selectedItems, items.map(i => [i.kind, i.item.id, i.item.layer, i.item.hidden, i.item.locked, this.label(i.kind, i.item)])]);
+      if (signature && signature === this.signature) return;
       this.signature = signature;
+      this.shown = new Map(layers.map(layer => [layer.id, []]));
+      for (const it of items) (this.shown.get(it.item.layer) || this.shown.get(layers[0].id)).push(it);
 
-      const esc = s => escapeHtml(String(s));
-      const button = (act, name, d, extra = "") => `<button type="button" data-act="${act}" title="${name}" aria-label="${name}" ${extra}>${icon(ICONS[d])}</button>`;
-      const flags = (item, what) => button("hidden", item.hidden ? `Mostrar ${what}` : `Ocultar ${what}`, item.hidden ? "eyeOff" : "eye", `class="${item.hidden ? "is-on" : ""}" aria-pressed="${!!item.hidden}"`)
-        + button("locked", item.locked ? `Destravar ${what}` : `Travar ${what}`, item.locked ? "lock" : "unlock", `class="${item.locked ? "is-on" : ""}" aria-pressed="${!!item.locked}"`);
-      this.el.querySelector(".board-layers-total").textContent = `${layers.length} ${layers.length === 1 ? "camada" : "camadas"} · ${items.length} ${items.length === 1 ? "elemento" : "elementos"}`;
-      this.el.querySelector(".board-layers-list").innerHTML = [...layers].reverse().map((layer, i) => {
-        const mine = items.filter(it => it.layer === layer.id), folded = this.closed.has(layer.id);
+      this.el.querySelector(".board-layers-total").textContent = `${layers.length} ${layers.length === 1 ? "camada" : "camadas"} · ${items.length.toLocaleString("pt-BR")} ${items.length === 1 ? "elemento" : "elementos"}`;
+      const box = this.el.querySelector(".board-layers-list"), at = box.scrollTop;
+      box.innerHTML = [...layers].reverse().map((layer, i) => {
+        const mine = this.shown.get(layer.id), folded = this.closed.has(layer.id);
         return `<section class="board-layer${layer.hidden ? " is-hidden" : ""}${layer.id === active ? " is-active" : ""}" data-layer="${esc(layer.id)}">
           <header>
             ${button("fold", folded ? "Mostrar os elementos" : "Recolher os elementos", "down", `class="board-layers-fold${folded ? " is-folded" : ""}" aria-expanded="${!folded}"`)}
             <button type="button" class="board-layers-pick" data-act="pick" title="Colocar os elementos novos nesta camada" aria-label="Colocar os elementos novos nesta camada" aria-pressed="${layer.id === active}"></button>
             <span class="board-layers-name" title="Duplo clique para mudar o nome">${this.renaming === layer.id ? `<input type="text" maxlength="60" value="${esc(layer.name)}" aria-label="Nome da camada">` : esc(layer.name)}</span>
-            <small>${mine.length}</small>
+            <small>${mine.length.toLocaleString("pt-BR")}</small>
             ${B.selectedItems.length ? button("into", "Trazer a seleção para esta camada", "into") : ""}
             ${button("up", "Subir a camada", "up", i ? "" : "disabled")}${button("down", "Descer a camada", "down", i < layers.length - 1 ? "" : "disabled")}
             ${flags(layer, "a camada")}
             ${button("remove", "Remover a camada (os elementos passam para a vizinha)", "trash", layers.length > 1 ? "" : "disabled")}
           </header>
-          ${folded ? "" : `<ul>${mine.map(({ kind, item }) => `
-            <li draggable="true" data-kind="${kind}" data-id="${esc(item.id)}" class="${item.hidden ? "is-hidden" : ""}${B.isItemSelected(kind, item.id) ? " is-selected" : ""}">
-              <button type="button" data-act="select" title="Selecionar">${icon(ICONS[kind])}<span>${esc(this.label(kind, item))}</span></button>
-              ${flags(item, "o elemento")}
-            </li>`).join("") || '<li class="is-empty">Camada vazia</li>'}</ul>`}
+          ${folded ? "" : mine.length > this.ALL_ROWS ? `<ul data-many style="height:${mine.length * this.ROW + 6}px"></ul>` : `<ul>${this.rowsHTML(mine) || '<li class="is-empty">Camada vazia</li>'}</ul>`}
         </section>`;
       }).join("");
+      box.scrollTop = at;
+      this.fillRows();
 
       const input = this.el.querySelector(".board-layers-name input");
       if (!input) return;
@@ -150,6 +154,37 @@
       };
       input.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") finish(e.key === "Enter"); });
       input.addEventListener("blur", () => finish(true));
+    },
+
+    // Todos os elementos, do de cima para o de baixo
+    itemsTopDown() {
+      B.ensureDepth();
+      if (B.countItems() > 2000) return B.farOrder().filter(e => e.x0 === e.x0 && !(e.kind === "stroke" && B.isSmudge(e.item))).reverse(); // já em ordem, para a visão de longe
+      const depth = B.depthReader();
+      return B.elementLists().flatMap(([kind, list]) => list.filter(i => kind !== "stroke" || !B.isSmudge(i)).map(item => ({ kind, item, z: depth(kind, item) }))).sort((a, b) => b.z - a.z);
+    },
+
+    rowsHTML(items) {
+      return items.map(({ kind, item }) => `
+            <li draggable="true" data-kind="${kind}" data-id="${esc(item.id)}" class="${item.hidden ? "is-hidden" : ""}${B.isItemSelected(kind, item.id) ? " is-selected" : ""}">
+              <button type="button" data-act="select" title="Selecionar">${icon(ICONS[kind])}<span>${esc(this.label(kind, item))}</span></button>
+              ${flags(item, "o elemento")}
+            </li>`).join("");
+    },
+
+    // Nas camadas com muitos elementos, as linhas que aparecem agora e algumas em volta
+    fillRows() {
+      const list = this.el?.querySelector(".board-layers-list");
+      if (!list || this.dragged) return;
+      const view = list.getBoundingClientRect(), scale = view.height / (list.offsetHeight || 1) || 1; // a janela pode estar crescendo
+      for (const ul of list.querySelectorAll("ul[data-many]")) {
+        const items = this.shown.get(ul.closest("[data-layer]").dataset.layer) || [], top = (view.top - ul.getBoundingClientRect().top) / scale;
+        const from = Math.max(0, Math.min(items.length, Math.floor(top / this.ROW) - 12)), to = Math.min(items.length, Math.max(from, Math.ceil((top + list.clientHeight) / this.ROW) + 12)), key = `${from}-${to}`;
+        if (ul.dataset.rows === key) continue;
+        ul.dataset.rows = key;
+        ul.style.paddingTop = `${from * this.ROW}px`;
+        ul.innerHTML = this.rowsHTML(items.slice(from, to));
+      }
     },
 
     act(name, layerId, ref) {
@@ -192,6 +227,7 @@
       const win = this.el, head = win.querySelector(".md-studio-files-head");
       const refOf = row => row && !row.classList.contains("is-empty") ? { kind: row.dataset.kind, id: row.dataset.id } : null;
       for (const type of ["pointerdown", "wheel", "contextmenu"]) win.addEventListener(type, e => e.stopPropagation());
+      win.querySelector(".board-layers-list").addEventListener("scroll", () => this.fillRows(), { passive: true });
       win.addEventListener("click", (e) => {
         e.stopPropagation();
         const btn = e.target.closest("[data-act]");

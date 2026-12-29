@@ -210,12 +210,13 @@
       }
       const next = Math.max(0, Math.min(show.slides.length - 1, show.at + by));
       if (next === show.at) return this.flashSlideCount();
+      const from = this.findItem("node", show.slides[show.at].id);
       show.at = next;
-      this.showSlide(true);
+      this.showSlide(true, from);
     },
 
     // Leva a Lousa até a região da vez, do maior tamanho que cabe; o resto da tela fica preto
-    showSlide(animate) {
+    showSlide(animate, from = null) {
       const show = this.presenting, vp = document.getElementById("board-viewport"), world = document.getElementById("board-world");
       if (!show || !vp || !world) return;
       const f = this.findItem("node", show.slides[show.at].id) || show.slides[show.at], W = vp.clientWidth, H = vp.clientHeight;
@@ -223,8 +224,19 @@
       const reduced = this.shouldReduceBoardMotion ? this.shouldReduceBoardMotion() : matchMedia("(prefers-reduced-motion: reduce)").matches;
       const move = animate && !reduced ? "0.45s cubic-bezier(0.45, 0, 0.2, 1)" : "";
       world.style.transition = move && `transform ${move}`;
-      vp.style.transition = move && `background-position ${move}, background-size ${move}`;
+      this.placeBackdrop();
+      for (const { el } of this._backdrop?.sheets || []) { void el.offsetWidth; el.style.transition = move && `background-position ${move}, background-size ${move}`; }
       this.board.viewport = { panX: left - f.x * zoom, panY: top - f.y * zoom, zoom };
+      // A região que sai fica na página até a passagem acabar. Depois é a vez da próxima, para ela já estar pronta
+      const box = (r) => r && [r.x, r.y, r.x + r.w, r.y + r.h];
+      this._keepBoxes = [box(f), move && box(from)].filter(Boolean);
+      clearTimeout(show.ahead);
+      show.ahead = setTimeout(() => {
+        const after = this.presenting === show && show.slides[show.at + 1];
+        if (this.presenting !== show) return;
+        this._keepBoxes = [box(f), after && box(this.findItem("node", after.id))].filter(Boolean);
+        this.cameraMoved();
+      }, move ? 600 : 250);
       this.applyViewportTransform();
       Object.assign(show.stage.firstElementChild.style, { left: `${left}px`, top: `${top}px`, width: `${f.w * zoom}px`, height: `${f.h * zoom}px` });
       this.startPresentationSlideAnims?.(f);
@@ -247,11 +259,13 @@
       this.presenting = null;
       this.stopPresentationAnims?.();
       show.stop.abort();
+      clearTimeout(show.ahead);
+      this._keepBoxes = null;
       clearTimeout(this._slideCountTimer);
       show.stage.remove();
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
       document.getElementById("board-shell")?.classList.remove("is-presenting");
-      for (const id of ["board-world", "board-viewport"]) { const el = document.getElementById(id); if (el) el.style.transition = ""; }
+      for (const el of [document.getElementById("board-world"), ...(this._backdrop?.sheets || []).map((sheet) => sheet.el)]) if (el) el.style.transition = "";
       this.board.viewport = show.viewport;
       this.selectedItems = show.selection.filter((s) => this.findItem(s.kind, s.id));
       this.applyViewportTransform();

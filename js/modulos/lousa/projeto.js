@@ -44,11 +44,33 @@ const BoardIndex = {
     this.write(index, base);
   },
 
-  record(id) {
-    let live = typeof BoardEditor !== "undefined" && BoardEditor.board?.board_id === id ? BoardEditor.board : null;
-    const root = live && BoardEditor._groupStack?.[0]; // dentro de um grupo, a lousa inteira está na base da pilha
-    if (root) live = { ...live, viewport: root.parentViewport || live.viewport, nodes: root.parentNodes || live.nodes, arrows: root.parentArrows || live.arrows, strokes: root.parentStrokes || live.strokes, cadShapes: root.parentCadShapes || live.cadShapes };
-    return Promise.resolve(live || APP.boardMemory[id] || (DB.available ? DB.getBoard(id).catch(() => null) : null));
+  // A lousa aberta, inteira. Com um grupo aberto ou uma forma própria sendo criada, a tela só tem aquela parte: o resto está
+  // guardado na pilha dos grupos e no rascunho da forma
+  live(id) {
+    const board = typeof BoardEditor !== "undefined" ? BoardEditor.board : null;
+    if (!board || board.board_id !== id) return null;
+    const draft = BoardEditor._customShapeDraft, stack = BoardEditor._groupStack || [];
+    if (!draft && !stack.length) return board;
+    let { viewport, nodes, arrows, strokes, cadShapes } = board;
+    if (draft) ({ prevViewport: viewport, prevNodes: nodes, prevArrows: arrows, prevStrokes: strokes, prevCadShapes: cadShapes } = draft);
+    // Do grupo aberto para fora. Apagar e desfazer trocam a lista de um grupo por outra, e ele só a recebe ao ser fechado
+    for (const level of [...stack].reverse()) {
+      const inner = { innerNodes: nodes, innerArrows: arrows };
+      nodes = level.parentNodes.map(n => (n.id === level.groupNodeId ? { ...n, ...inner } : n));
+      ({ parentViewport: viewport, parentArrows: arrows, parentStrokes: strokes, parentCadShapes: cadShapes } = level);
+    }
+    return { ...board, viewport, nodes, arrows, strokes, cadShapes };
+  },
+
+  async record(id) {
+    const record = this.live(id) || APP.boardMemory[id];
+    if (record || !DB.available) return record || null;
+    try {
+      return (await DB.getBoard(id)) || null; // criada e nunca usada: não há registro, e o backup segue sem o conteúdo dela
+    } catch (err) {
+      console.warn("Aviso ao ler lousa:", err);
+      return null;
+    }
   },
 
   // Backup: os ids vão sem o documento na frente, para valer em outro
@@ -145,16 +167,7 @@ ProjectContent.register("lousa", {
   keys: ["board", "board_files", ...Object.keys(BOARD_LIBRARY)],
 
   async collect({ paper, boardId, library }, payload) {
-    let record = typeof BoardEditor !== "undefined" && BoardEditor.board?.board_id === boardId
-      ? BoardEditor.board
-      : (APP.boardMemory[boardId] || null);
-    if (!record && DB.available) {
-      try {
-        record = await DB.getBoard(boardId);
-      } catch (err) {
-        console.warn("Aviso ao ler lousa para backup:", err);
-      }
-    }
+    const record = await BoardIndex.record(boardId);
     const hasContent = isBoardUsed(record);
     if (hasContent) payload.board = JSON.parse(JSON.stringify(record));
     // Mais de uma lousa, ou lousa com nome ou pasta: vão todas ("board" continua, para versões antigas do app)
@@ -232,6 +245,8 @@ ProjectContent.register("lousa", {
       cadShapes: list("cadShapes"),
       ...(list("layers").length && { layers: list("layers") })
     };
+    // Backups antigos não têm estes dois
+    for (const name of ["animations", "cadVariables"]) if (Array.isArray(payload.board[name])) record[name] = payload.board[name];
     APP.boardMemory[boardId] = record;
     if (DB.available) await DB.saveBoard(record);
     if (!record.nodes.length && !record.arrows.length && !record.strokes.length && !record.cadShapes.length) return null;
@@ -239,7 +254,7 @@ ProjectContent.register("lousa", {
   },
 
   async move({ from, to }) {
-    const old = APP.boardMemory[from] || await DB.getBoard(from);
+    const old = BoardIndex.live(from) || APP.boardMemory[from] || await DB.getBoard(from); // um erro do banco para a mudança aqui
     if (isBoardUsed(old)) {
       APP.boardMemory[to] = { ...old, board_id: to };
       await DB.saveBoard(APP.boardMemory[to]);

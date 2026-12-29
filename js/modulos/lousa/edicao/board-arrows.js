@@ -1,6 +1,8 @@
 // PaperDash BoardEditor - board-arrows.js
 /* As setas: os pontos de encaixe, a ligação com os elementos, o caminho e o desenho. */
 Object.assign(BoardEditor, {
+  NO_HEAD_BLOCKS: new Set(["cpp", "cpp-input", "cpp-func", "cpp-op", "cpp-output", "cpp-matrix", "cpp-class", "cpp-if", "cpp-switch", "cpp-for", "cpp-while", "cpp-do-while", "cpp-global", "cpp-random", "cpp-cast", "cpp-delay", "cpp-struct", "cpp-string", "cpp-math", "cpp-ternary", "cpp-map", "cpp-set", "cpp-adapter", "cpp-vector", "cpp-stdin", "cpp-plot", "cpp-csv", "cpp-group", "cpp-loop-iter", "cpp-loop-ret", "custom-shape"]),
+
   ANCHOR_POINTS: (() => {
     const box = [
       { rx: 0, ry: 0 },
@@ -199,7 +201,7 @@ Object.assign(BoardEditor, {
     const maxDist = this.ANCHOR_RADIUS_PX / zoom;
     let best = null;
     let bestDist = maxDist;
-    for (const n of this.board.nodes) {
+    for (const n of this.itemsNear("node", wx, wy, maxDist + 60)) {
       if (this.isHidden(n)) continue;
       for (const a of this.getNodeAnchors(n)) {
         const d = Math.hypot(wx - a.x, wy - a.y);
@@ -234,59 +236,56 @@ Object.assign(BoardEditor, {
   },
 
 
-  syncBoundArrows() {
+  // Leva as pontas presas para o lugar delas. only: só as setas destes blocos (ids). Devolve true se alguma mudou
+  // among: só estas setas
+  syncBoundArrows(only = null, among = null) {
     if (!this.board) return false;
     let changed = false;
-    const resolveBind = (bind) => {
-      const n = this.board.nodes.find(item => item.id === bind.nodeId);
-      if (!n) return null;
-      const anchors = this.getNodeAnchors(n);
-      if (bind.portId && anchors.length) {
-        const match = anchors.find(a => a.portId === bind.portId);
+    const list = among || (only ? new Set([...only].flatMap(id => this.arrowsOf(id))) : this.board.arrows);
+    const spots = new Map(); // os encaixes de um bloco servem para todas as setas dele
+    const settle = (arr, key, x, y) => {
+      const bind = arr[key];
+      if (!bind || bind.arrowId) return false;
+      const n = this.nodeById(bind.nodeId);
+      if (!n) { delete arr[key]; return true; }
+      let at = null;
+      if (bind.portId) {
+        if (!spots.has(n)) spots.set(n, this.getNodeAnchors(n));
+        const match = spots.get(n).find(a => a.portId === bind.portId);
         if (match) {
           bind.rx = match.rx;
           bind.ry = match.ry;
-          return { x: match.x, y: match.y };
+          at = [match.x, match.y];
         }
       }
-      const [x, y] = this.fromNodeSpace(n.x + n.w * bind.rx, n.y + n.h * bind.ry, n);
-      return { x: Math.round(x), y: Math.round(y) };
+      at ||= this.fromNodeSpace(n.x + n.w * bind.rx, n.y + n.h * bind.ry, n).map(Math.round);
+      if (arr[x] === at[0] && arr[y] === at[1]) return false;
+      arr[x] = at[0];
+      arr[y] = at[1];
+      return true;
     };
-    for (const arr of this.board.arrows) {
-      if (arr.startBind && !arr.startBind.arrowId) {
-        const pt = resolveBind(arr.startBind);
-        if (pt) {
-          arr.x1 = pt.x;
-          arr.y1 = pt.y;
-          changed = true;
-        } else {
-          delete arr.startBind;
-        }
-      }
-      if (arr.endBind && !arr.endBind.arrowId) {
-        const pt = resolveBind(arr.endBind);
-        if (pt) {
-          arr.x2 = pt.x;
-          arr.y2 = pt.y;
-          changed = true;
-        } else {
-          delete arr.endBind;
-        }
-      }
+    for (const arr of list) {
+      const start = settle(arr, "startBind", "x1", "y1"), end = settle(arr, "endBind", "x2", "y2");
+      if (!start && !end) continue;
+      changed = true;
+      this.touchItem("arrow", arr);
     }
-    return this.syncArrowJoints() || changed; // depois dos blocos: a seta de baixo já está no lugar
+    return !!this.syncArrowJoints() || changed; // depois dos blocos: a seta de baixo já está no lugar
   },
 
 
   updateAnchorPreview(show, activeBind) {
     if (!show || !this.board) {
       this.anchorPreviewHtml = "";
+      if (this._live) this._live.overlay = null;
       const overlay = document.getElementById("board-anchor-overlay");
       if (overlay) overlay.innerHTML = "";
       return;
     }
     let html = this.jointPreviewHtml(activeBind);
-    for (const n of this.board.nodes) {
+    // Só os blocos perto da tela, e nenhum se forem tantos que as bolinhas cobririam tudo
+    this.listIndex("node");
+    for (const { item: n } of this.entriesIn(...this.viewBox(40), { only: "node", limit: 400 }) || []) {
       if (this.isHidden(n)) continue;
       for (const a of this.getNodeAnchors(n)) {
         const isActive = activeBind && activeBind.nodeId === a.nodeId && activeBind.rx === a.rx && activeBind.ry === a.ry;
@@ -295,6 +294,7 @@ Object.assign(BoardEditor, {
           : `<circle cx="${a.x}" cy="${a.y}" r="3.5" fill="#ffffff" stroke="#0284c7" stroke-width="1.5" opacity="0.85" />`;
       }
     }
+    if (this._live) this._live.overlay = null;
     this.anchorPreviewHtml = html;
     const overlay = document.getElementById("board-anchor-overlay");
     if (overlay) overlay.innerHTML = html;
@@ -546,16 +546,31 @@ Object.assign(BoardEditor, {
   },
 
 
+  // Refaz as setas, os traços e os desenhos que mudaram
   renderSvgLayer() {
-    const svg = document.getElementById("board-svg");
-    if (!svg || !this.board) return;
-    if (this._tailEdit && !document.getElementById("board-arrow-tail-editor")) this._tailEdit = null; // a Lousa foi refeita no meio da escrita
-    const single = this.getSingleSelected();
+    if (!this.board || !this.liveView()) return;
+    window.BoardAnimCore?.forget(); // a Lousa pode ter mudado: o índice da animação se refaz quando for preciso
+    this.settleBoard();
+    this.paintView();
+    this.afterSvgPaint();
+  },
 
-    // As pontas das setas nas cores do app e nas escolhidas pela pessoa
-    const custom = [...new Set([...this.board.arrows.map(a => a.colorId), ...this.strokeColors, this.drawColorId])].filter(c => this.isHexColor(c)).map(c => ({ id: this.arrowMarkerId(c), light: c, dark: c }));
-    const defsHtml = `<defs>${[...this.STROKE_COLORS, ...custom].map(c => {
-      const hex = this.isDarkMode() ? c.dark : c.light;
+  afterSvgPaint() {
+    if (this._tailEdit && !document.getElementById("board-arrow-tail-editor")) this._tailEdit = null; // a Lousa foi refeita no meio da escrita
+    this.renderSmudges(this._live.svg);
+    this.syncCppPortConnectionDots();
+    if (this._customShapeDraft) this.checkCustomShapeBounds?.();
+    window.CadSketch?.pull();
+    window.BoardLayers?.refresh();
+  },
+
+  // As pontas das setas nas cores do app e nas escolhidas pela pessoa, e as luzes do efeito 3D
+  svgDefs() {
+    const own = this._markerColors ||= new Set();
+    for (const c of [...this.strokeColors, this.drawColorId]) if (this.isHexColor(c)) own.add(c);
+    const dark = this.isDarkMode();
+    return [...this.STROKE_COLORS, ...[...own].map(c => ({ id: this.arrowMarkerId(c), light: c, dark: c }))].map(c => {
+      const hex = dark ? c.dark : c.light;
       return `
         <marker id="board-arrow-${c.id}" viewBox="0 0 10 10" refX="5.0" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse">
           <path d="M 0.5 1.4 L 9.4 5 L 0.5 8.6 L 2.3 5 Z" fill="${hex}" />
@@ -563,148 +578,149 @@ Object.assign(BoardEditor, {
         <marker id="board-arrow-${c.id}-round" viewBox="0 0 10 10" refX="5.0" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse">
           <path d="M 1.7 2.6 L 8.2 5 L 1.7 7.4 L 3 5 Z" fill="${hex}" stroke="${hex}" stroke-width="2.4" stroke-linejoin="round" />
         </marker>`;
-    }).join("")}${this.LIGHT_3D}${this.SOLID_LIGHT}</defs>`;
+    }).join("") + this.LIGHT_3D + this.SOLID_LIGHT;
+  },
 
-    this.ensureDepth();
-    this.syncArrowJoints(); // a forma de uma seta muda em muitos lugares: aqui as presas nela sempre acompanham
-    this.renderSmudges(svg);
-    const pieces = [];
-    let handlesHtml = ""; // as alças ficam na folha de cima, mesmo com a seta embaixo de um bloco
-    this.board.strokes.filter(s => !this.isSmudge(s) && !this.isHidden(s)).forEach(s => {
-      const hex = this.resolveStrokeHex(s.colorId);
-      const isSel = this.isItemSelected("stroke", s.id);
-      const d = this.buildSmoothPath(s.points);
-      const html = `
+  // `ink`: o desenho do traço, se não for o de sempre (motor/board-ink.js)
+  strokeHTML(s, ink = null) {
+    const hex = this.resolveStrokeHex(s.colorId), isSel = this.isItemSelected("stroke", s.id), d = this.strokePath(s);
+    return `
         <g data-stroke-id="${s.id}" style="cursor:move; pointer-events:stroke;">
           <path d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(14, this.strokeReach(s) + 10)}" stroke-linecap="round" stroke-linejoin="round" />
           ${isSel ? `<path d="${d}" fill="none" stroke="#2563eb" stroke-width="${this.strokeReach(s) + 5}" stroke-opacity="0.35" stroke-linecap="round" stroke-linejoin="round" />` : ""}
-          ${this.penMarkup(s, hex)}
+          ${ink ?? this.penMarkup(s, hex)}
         </g>`;
-      pieces.push({ kind: "stroke", item: s, html });
-    });
+  },
 
-    const lift = html => { handlesHtml += html; return ""; };
-    const arrowHtml = a => {
-      const hex = this.resolveStrokeHex(a.colorId || "ink");
-      const isSel = this.isItemSelected("arrow", a.id);
-      const showEndpoints = single?.kind === "arrow" && single.id === a.id && !this.isLocked(a);
-      const sw = a.width || 2.5, dash = Math.max(1, sw / 2.5); // o pontilhado abre junto com a grossura
-      const isDashed = !!(a.dashed || a.style === "dashed");
-      const isCppCodeId = (nid) => {
-        const nd = nid ? this.board.nodes.find(item => item.id === nid) : null;
-        return !!(nd && (nd.type === "cpp" || nd.type === "cpp-input" || nd.type === "cpp-func" || nd.type === "cpp-op" || nd.type === "cpp-output" || nd.type === "cpp-matrix" || nd.type === "cpp-class" || nd.type === "cpp-if" || nd.type === "cpp-switch" || nd.type === "cpp-for" || nd.type === "cpp-while" || nd.type === "cpp-do-while" || nd.type === "cpp-global" || nd.type === "cpp-random" || nd.type === "cpp-cast" || nd.type === "cpp-delay" || nd.type === "cpp-struct" || nd.type === "cpp-string" || nd.type === "cpp-math" || nd.type === "cpp-ternary" || nd.type === "cpp-map" || nd.type === "cpp-set" || nd.type === "cpp-adapter" || nd.type === "cpp-vector" || nd.type === "cpp-stdin" || nd.type === "cpp-plot" || nd.type === "cpp-csv" || nd.type === "cpp-group" || nd.type === "cpp-loop-iter" || nd.type === "cpp-loop-ret" || (nd.type === "custom-shape" && Array.isArray(nd.innerNodes) && nd.innerNodes.length > 0)));
-      };
-      const noHead = !!(a.noHead || a.style === "line" || isCppCodeId(a.startBind?.nodeId) || isCppCodeId(a.endBind?.nodeId));
-      const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${this.arrowMarkerId(a.colorId)}${a.rounded ? "-round" : ""})"`;
-      const cap = a.rounded ? "round" : "butt";
-      const tailG = this.getArrowTailLabelGeometry(a);
-      const tailBg = this.isDarkMode() ? "#0f172a" : "#ffffff";
-      const tailBorder = tailG?.hasText ? hex : (this.isDarkMode() ? "#475569" : "#94a3b8");
-      const tailTextColor = tailG?.hasText ? hex : (this.isDarkMode() ? "#94a3b8" : "#64748b");
-      const tailHtml = tailG ? `
-        <g data-arrow-tail-edit="${a.id}" data-arrow-id="${a.id}" ondblclick="event.stopPropagation(); BoardEditor.beginArrowTailEdit('${a.id}')" style="cursor:text; pointer-events:all;">
-          <rect x="${tailG.minX}" y="${tailG.minY}" width="${tailG.boxW}" height="${tailG.boxH}" rx="7"
-            fill="${tailBg}" fill-opacity="0.96" stroke="${tailBorder}" stroke-width="${tailG.hasText ? 1.4 : 1.2}"
-            ${tailG.hasText ? "" : 'stroke-dasharray="4 3"'} />
-          <text x="${tailG.tx}" y="${tailG.ty}" text-anchor="middle" dominant-baseline="central"
-            fill="${tailTextColor}" font-size="12" font-weight="${tailG.hasText ? '600' : '500'}"
-            font-style="${tailG.hasText ? 'normal' : 'italic'}"
-            font-family="system-ui, -apple-system, sans-serif">${this._tailEdit?.id === a.id ? "" : escapeHtml(tailG.displayText)}</text>
-        </g>` : "";
-      if (a.style === "elbow") {
-        const pts = this.getElbowPoints(a);
-        const fullPtsStr = pts.map(p => `${p[0]},${p[1]}`).join(" ");
-        const renderPtsStr = noHead ? fullPtsStr : this.getElbowRenderPointsStr(pts, sw);
-        const shape = str => a.rounded ? `path d="${this.roundedElbowPath(str.split(" ").map(p => p.split(",").map(Number)))}"` : `polyline points="${str}"`;
-        const hasWaypoints = Array.isArray(a.waypoints) && a.waypoints.length > 0;
-        const axis = a.elbowAxis || (Math.abs(a.y2 - a.y1) > Math.abs(a.x2 - a.x1) ? "v" : "h");
-        const hx = (pts[1][0] + pts[2][0]) / 2;
-        const hy = (pts[1][1] + pts[2][1]) / 2;
-        const midHandlesHtml = hasWaypoints
-          ? a.waypoints.map((w, idx) => `<circle data-arrow-waypoint="${idx}" data-arrow-id="${a.id}" cx="${w.x}" cy="${w.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`).join("")
-          : `<rect data-arrow-elbow="${a.id}" x="${hx - 5}" y="${hy - 5}" width="10" height="10" rx="2" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:${axis === "v" ? "ns-resize" : "ew-resize"}; pointer-events:all;" />`;
-        return `
-          <g>
-            <${shape(fullPtsStr)} data-arrow-id="${a.id}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" stroke-linejoin="round" style="cursor:move; pointer-events:stroke;" />
-            ${isSel ? `<${shape(renderPtsStr)} fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linejoin="round" stroke-linecap="butt" pointer-events="none" />` : ""}
-            <${shape(renderPtsStr)} data-arrow-id="${a.id}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
-            ${showEndpoints ? lift(`
-              <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
-              ${midHandlesHtml}
-              <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
-            `) : ""}
-            ${tailHtml}
-          </g>`;
-      }
-      if (a.style === "curved") {
-        const g = this.getCurveGeometry(a, sw);
-        const curvePathD = noHead ? g.fullD : g.renderD;
-        const curveHandlesHtml = g.handles.map(h => h.kind === "point"
-          ? `<circle data-arrow-curvepoint="${h.idx}" data-arrow-id="${a.id}" cx="${h.x}" cy="${h.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`
-          : `<circle data-arrow-curve="${a.id}" cx="${h.x}" cy="${h.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`
-        ).join("");
-        return `
-          <g>
-            <path data-arrow-id="${a.id}" d="${g.fullD}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
-            ${isSel ? `<path d="${curvePathD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
-            <path data-arrow-id="${a.id}" d="${curvePathD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
-            ${showEndpoints ? lift(`
-              <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
-              ${curveHandlesHtml}
-              <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
-            `) : ""}
-            ${tailHtml}
-          </g>`;
-      }
-      const rc = noHead ? { x2: a.x2, y2: a.y2 } : this.getArrowRenderEnd(a.x1, a.y1, a.x2, a.y2, sw);
+  // O caminho de um traço, guardado enquanto os pontos forem os mesmos
+  _strokePaths: new WeakMap(), // pontos → caminho
+  strokePath(s) {
+    if (!s.points) return "";
+    const had = this._strokePaths.get(s.points);
+    if (had?.size === s.points.length) return had.d;
+    const d = this.buildSmoothPath(s.points);
+    this._strokePaths.set(s.points, { size: s.points.length, d });
+    return d;
+  },
+
+  // As alças da seta selecionada ficam na folha de cima, mesmo com ela embaixo de um bloco
+  arrowHandlesHTML() {
+    const single = this.getSingleSelected(), a = single?.kind === "arrow" && this.arrowById(single.id);
+    if (!a || this.isHidden(a) || this.isLocked(a)) return "";
+    let handles = "";
+    this.arrowHTML(a, html => { handles = html; return ""; });
+    return handles;
+  },
+
+  // `lift` recebe as alças, se quem chama as quiser
+  arrowHTML(a, lift = null) {
+    if (this.isHexColor(a.colorId)) (this._markerColors ||= new Set()).add(a.colorId);
+    const hex = this.resolveStrokeHex(a.colorId || "ink");
+    const isSel = this.isItemSelected("arrow", a.id);
+    const showEndpoints = !!lift;
+    const sw = a.width || 2.5, dash = Math.max(1, sw / 2.5); // o pontilhado abre junto com a grossura
+    const isDashed = !!(a.dashed || a.style === "dashed");
+    // Ligada a um bloco de código, a seta não tem ponta
+    const isCppCodeId = nid => this.NO_HEAD_BLOCKS.has(nid && this.nodeById(nid)?.type);
+    const noHead = !!(a.noHead || a.style === "line" || isCppCodeId(a.startBind?.nodeId) || isCppCodeId(a.endBind?.nodeId));
+    const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${this.arrowMarkerId(a.colorId)}${a.rounded ? "-round" : ""})"`;
+    const cap = a.rounded ? "round" : "butt";
+    const tailG = this.getArrowTailLabelGeometry(a);
+    const tailBg = this.isDarkMode() ? "#0f172a" : "#ffffff";
+    const tailBorder = tailG?.hasText ? hex : (this.isDarkMode() ? "#475569" : "#94a3b8");
+    const tailTextColor = tailG?.hasText ? hex : (this.isDarkMode() ? "#94a3b8" : "#64748b");
+    const tailHtml = tailG ? `
+      <g data-arrow-tail-edit="${a.id}" data-arrow-id="${a.id}" ondblclick="event.stopPropagation(); BoardEditor.beginArrowTailEdit('${a.id}')" style="cursor:text; pointer-events:all;">
+        <rect x="${tailG.minX}" y="${tailG.minY}" width="${tailG.boxW}" height="${tailG.boxH}" rx="7"
+          fill="${tailBg}" fill-opacity="0.96" stroke="${tailBorder}" stroke-width="${tailG.hasText ? 1.4 : 1.2}"
+          ${tailG.hasText ? "" : 'stroke-dasharray="4 3"'} />
+        <text x="${tailG.tx}" y="${tailG.ty}" text-anchor="middle" dominant-baseline="central"
+          fill="${tailTextColor}" font-size="12" font-weight="${tailG.hasText ? '600' : '500'}"
+          font-style="${tailG.hasText ? 'normal' : 'italic'}"
+          font-family="system-ui, -apple-system, sans-serif">${this._tailEdit?.id === a.id ? "" : escapeHtml(tailG.displayText)}</text>
+      </g>` : "";
+    if (a.style === "elbow") {
+      const pts = this.getElbowPoints(a);
+      const fullPtsStr = pts.map(p => `${p[0]},${p[1]}`).join(" ");
+      const renderPtsStr = noHead ? fullPtsStr : this.getElbowRenderPointsStr(pts, sw);
+      const shape = str => a.rounded ? `path d="${this.roundedElbowPath(str.split(" ").map(p => p.split(",").map(Number)))}"` : `polyline points="${str}"`;
+      const hasWaypoints = Array.isArray(a.waypoints) && a.waypoints.length > 0;
+      const axis = a.elbowAxis || (Math.abs(a.y2 - a.y1) > Math.abs(a.x2 - a.x1) ? "v" : "h");
+      const hx = (pts[1][0] + pts[2][0]) / 2;
+      const hy = (pts[1][1] + pts[2][1]) / 2;
+      const midHandlesHtml = hasWaypoints
+        ? a.waypoints.map((w, idx) => `<circle data-arrow-waypoint="${idx}" data-arrow-id="${a.id}" cx="${w.x}" cy="${w.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`).join("")
+        : `<rect data-arrow-elbow="${a.id}" x="${hx - 5}" y="${hy - 5}" width="10" height="10" rx="2" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:${axis === "v" ? "ns-resize" : "ew-resize"}; pointer-events:all;" />`;
       return `
         <g>
-          <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${a.x2}" y2="${a.y2}" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
-          ${isSel ? `<line x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
-          <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
+          <${shape(fullPtsStr)} data-arrow-id="${a.id}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" stroke-linejoin="round" style="cursor:move; pointer-events:stroke;" />
+          ${isSel ? `<${shape(renderPtsStr)} fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linejoin="round" stroke-linecap="butt" pointer-events="none" />` : ""}
+          <${shape(renderPtsStr)} data-arrow-id="${a.id}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
           ${showEndpoints ? lift(`
             <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
+            ${midHandlesHtml}
             <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
           `) : ""}
           ${tailHtml}
         </g>`;
-    };
-    this.board.arrows.filter(a => !this.isHidden(a)).forEach(a => pieces.push({ kind: "arrow", item: a, html: arrowHtml(a) }));
+    }
+    if (a.style === "curved") {
+      const g = this.getCurveGeometry(a, sw);
+      const curvePathD = noHead ? g.fullD : g.renderD;
+      const curveHandlesHtml = g.handles.map(h => h.kind === "point"
+        ? `<circle data-arrow-curvepoint="${h.idx}" data-arrow-id="${a.id}" cx="${h.x}" cy="${h.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`
+        : `<circle data-arrow-curve="${a.id}" cx="${h.x}" cy="${h.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`
+      ).join("");
+      return `
+        <g>
+          <path data-arrow-id="${a.id}" d="${g.fullD}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
+          ${isSel ? `<path d="${curvePathD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
+          <path data-arrow-id="${a.id}" d="${curvePathD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
+          ${showEndpoints ? lift(`
+            <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
+            ${curveHandlesHtml}
+            <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
+          `) : ""}
+          ${tailHtml}
+        </g>`;
+    }
+    const rc = noHead ? { x2: a.x2, y2: a.y2 } : this.getArrowRenderEnd(a.x1, a.y1, a.x2, a.y2, sw);
+    return `
+      <g>
+        <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${a.x2}" y2="${a.y2}" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
+        ${isSel ? `<line x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
+        <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
+        ${showEndpoints ? lift(`
+          <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
+          <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
+        `) : ""}
+        ${tailHtml}
+      </g>`;
+  },
 
-    let groupOutlinesHtml = "";
-    const renderedGroupIds = new Set();
+  groupOutlinesHTML() {
+    let html = "";
+    const done = new Set();
     for (const sel of this.selectedItems) {
       const item = this.findItem(sel.kind, sel.id);
-      if (!item?.groupId || renderedGroupIds.has(item.groupId)) continue;
-      renderedGroupIds.add(item.groupId);
+      if (!item?.groupId || done.has(item.groupId)) continue;
+      done.add(item.groupId);
       const members = this.getGroupMembers(item.groupId);
       if (members.length < 2) continue;
       let gMinX = Infinity, gMinY = Infinity, gMaxX = -Infinity, gMaxY = -Infinity;
       for (const m of members) {
-        const mi = this.findItem(m.kind, m.id);
-        const b = mi ? this.getElementBox(m.kind, mi) : null;
-        if (!b) continue;
-        gMinX = Math.min(gMinX, b.minX);
-        gMinY = Math.min(gMinY, b.minY);
-        gMaxX = Math.max(gMaxX, b.maxX);
-        gMaxY = Math.max(gMaxY, b.maxY);
+        const e = this.entryOf(m.kind, m.id);
+        if (!e || e.x0 !== e.x0) continue;
+        gMinX = Math.min(gMinX, e.x0);
+        gMinY = Math.min(gMinY, e.y0);
+        gMaxX = Math.max(gMaxX, e.x1);
+        gMaxY = Math.max(gMaxY, e.y1);
       }
       if (Number.isFinite(gMinX)) {
-        groupOutlinesHtml += `<rect x="${gMinX - 8}" y="${gMinY - 8}" width="${(gMaxX - gMinX) + 16}" height="${(gMaxY - gMinY) + 16}" rx="10" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none" />`;
+        html += `<rect x="${gMinX - 8}" y="${gMinY - 8}" width="${(gMaxX - gMinX) + 16}" height="${(gMaxY - gMinY) + 16}" rx="10" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none" />`;
       }
     }
-
-    (this.board.cadShapes || []).filter(c => !this.isHidden(c)).forEach(c => pieces.push({
-      kind: "cad", item: c, html: this.buildCadShapeSvgMarkup?.(c, { forBoard: true, isSelected: this.isItemSelected("cad", c.id) }) || ""
-    }));
-    this.renderSlices(svg, pieces);
-    const cadOverlayHtml = this.cadHandlesMarkup?.() || "";
-
-    svg.innerHTML = defsHtml + groupOutlinesHtml + handlesHtml + cadOverlayHtml + `<g id="board-anchor-overlay" pointer-events="none">${this.anchorPreviewHtml || ""}</g><g id="board-guides-overlay" pointer-events="none">${this.alignGuidesHtml || ""}</g>`;
-    this.syncCppPortConnectionDots();
-    if (this._customShapeDraft) this.checkCustomShapeBounds?.();
-    window.CadSketch?.pull();
-    window.BoardLayers?.refresh();
+    return html;
   },
 
 
@@ -712,7 +728,7 @@ Object.assign(BoardEditor, {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.preventDefault();
     e.stopPropagation();
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node) return;
     const anchor = this.getNodeAnchors(node).find(a => a.portId === portId);
     if (!anchor) return;
@@ -749,24 +765,18 @@ Object.assign(BoardEditor, {
 
   findIncomingArrowInList(nodes, arrows, nodeId, portId, fallbackIdx = 0) {
     if (!arrows?.length) return null;
-    const direct = arrows.find(a => a.endBind?.nodeId === nodeId && a.endBind?.portId === portId && a.startBind?.nodeId);
-    if (direct) return direct;
+    const coming = this.cppArrowsInto(arrows, nodeId).filter(a => a.startBind?.nodeId);
+    const direct = coming.find(a => a.endBind.portId === portId);
+    if (direct || !coming.length) return direct || null;
     // Se a seta foi conectada pela ferramenta Seta sem portId exato, casa pela âncora mais próxima
-    const node = (nodes || []).find(n => n.id === nodeId);
+    const node = this.cppNodeIn(nodes, nodeId);
     if (!node) return null;
-    const anchors = this.getNodeAnchors(node).filter(a => a.kind === "in" || a.kind === "inout");
+    const anchors = this.cppAnchorsOf(node).filter(a => a.kind === "in" || a.kind === "inout");
     const target = anchors.find(a => a.portId === portId) || anchors[fallbackIdx];
     if (!target) return null;
-    const match = arrows.find(a =>
-      a.endBind?.nodeId === nodeId &&
-      a.startBind?.nodeId &&
-      Math.hypot(a.endBind.rx - target.rx, a.endBind.ry - target.ry) < 0.08
-    );
+    const match = coming.find(a => Math.hypot(a.endBind.rx - target.rx, a.endBind.ry - target.ry) < 0.08);
     if (match) return match;
-    if (anchors.length === 1) {
-      return arrows.find(a => a.endBind?.nodeId === nodeId && a.startBind?.nodeId) || null;
-    }
-    return null;
+    return anchors.length === 1 ? coming[0] : null;
   },
 
 
@@ -777,11 +787,13 @@ Object.assign(BoardEditor, {
 
   normalizeCppArrowDirection(arrow) {
     if (!arrow?.startBind?.nodeId || !arrow?.endBind?.nodeId || !this.board) return false;
-    const sNode = this.board.nodes.find(n => n.id === arrow.startBind.nodeId);
-    const eNode = this.board.nodes.find(n => n.id === arrow.endBind.nodeId);
+    const sNode = this.cppNodeIn(this.board.nodes, arrow.startBind.nodeId);
+    const eNode = this.cppNodeIn(this.board.nodes, arrow.endBind.nodeId);
     if (!sNode || !eNode) return false;
-    const sAnchors = this.getNodeAnchors(sNode);
-    const eAnchors = this.getNodeAnchors(eNode);
+    const hasPorts = n => n.type.startsWith("cpp") || n.type === "custom-shape"; // só eles têm entrada e saída
+    if (!hasPorts(sNode) || !hasPorts(eNode)) return false;
+    const sAnchors = this.cppAnchorsOf(sNode);
+    const eAnchors = this.cppAnchorsOf(eNode);
     const sAnchor = sAnchors.find(a => a.portId === arrow.startBind.portId)
       || sAnchors.find(a => Math.hypot((a.rx ?? -1) - (arrow.startBind.rx ?? -2), (a.ry ?? -1) - (arrow.startBind.ry ?? -2)) < 0.08);
     const eAnchor = eAnchors.find(a => a.portId === arrow.endBind.portId)
@@ -800,12 +812,21 @@ Object.assign(BoardEditor, {
   },
 
 
+  // Uma vez por cálculo basta (withCppPass, em board-cpp-eval.js)
   normalizeAllCppArrows() {
     if (!this.board?.arrows?.length) return false;
+    const pass = this._cppPass;
+    if (!pass) return this.withCppPass(() => this.normalizeAllCppArrows());
+    if (pass.checked.has(this.board.arrows)) return false;
+    pass.checked.add(this.board.arrows);
     let changed = false;
     this.board.arrows.forEach(a => {
       if (this.normalizeCppArrowDirection(a)) changed = true;
     });
+    if (changed) {
+      pass.into.clear();
+      pass.values = new WeakMap();
+    }
     return changed;
   }
 });

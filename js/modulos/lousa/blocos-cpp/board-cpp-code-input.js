@@ -1,7 +1,7 @@
 /* A digitação dentro dos blocos de C/C++: teclas, comentários, linguagem e includes. */
 Object.assign(BoardEditor, {
   onCppNodeInput(nodeId, val) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node) return;
     node.text = val;
     const gutter = document.querySelector(`[data-cpp-fold-gutter="${nodeId}"]`);
@@ -154,7 +154,7 @@ Object.assign(BoardEditor, {
 
 
   toggleCppNodeLang(nodeId) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node || (node.type !== "cpp" && node.type !== "cpp-func")) return;
     this.pushHistory();
     node.cppLang = node.cppLang === "c" ? "cpp" : "c";
@@ -164,7 +164,7 @@ Object.assign(BoardEditor, {
 
 
   toggleCppNodeIncludes(nodeId) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node || node.type !== "cpp") return;
     node.cppIncludesOpen = !node.cppIncludesOpen;
     this.scheduleSave();
@@ -173,7 +173,7 @@ Object.assign(BoardEditor, {
 
 
   onCppIncludesInput(nodeId, val) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node || node.type !== "cpp") return;
     node.cppIncludes = val;
     this.scheduleSave();
@@ -181,7 +181,7 @@ Object.assign(BoardEditor, {
 
 
   resetCppNodeIncludes(nodeId) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node || node.type !== "cpp") return;
     delete node.cppIncludes;
     this.scheduleSave();

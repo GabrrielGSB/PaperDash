@@ -5,6 +5,7 @@
   "use strict";
 
   const COLS = ["nodes", "arrows", "strokes", "cadShapes", "animations", "layers"];
+  const COL_OF = { node: "nodes", arrow: "arrows", stroke: "strokes", cad: "cadShapes" }, KIND_OF = Object.fromEntries(Object.entries(COL_OF).map(([kind, col]) => [col, kind]));
   const TICK_MS = 200;
   const ROOM_PORT = 8124;
   const guestCode = new URLSearchParams(location.search).get("room");
@@ -94,7 +95,7 @@
         this.people = joined.people;
         await this.saveAssets(clean(joined.assets));
         COLS.forEach(c => { BoardEditor.board[c] = clean(joined.state[c] || []).filter(o => valid(c, o)); });
-        BoardEditor.history = [];
+        BoardEditor.resetHistory();
         this.remember();
         BoardEditor.scheduleSave();
         this.render();
@@ -109,6 +110,8 @@
     remember() {
       this.shadow = {};
       COLS.forEach(c => { this.shadow[c] = new Map((BoardEditor.board[c] || []).map(o => [o.id, JSON.stringify(o)])); });
+      BoardEditor.settleJournal();
+      BoardEditor._outbox = new Set(); // daqui em diante, a Lousa anota o que precisa ir para a sala
       this.sentAssets = new Set(BoardEditor.board.nodes.filter(n => n.assetId).map(n => n.assetId));
     },
 
@@ -152,6 +155,7 @@
 
     stop(message) {
       clearInterval(this.timer);
+      BoardEditor._outbox = null;
       this.session = null;
       this.people = [];
       this.paintLocks();
@@ -165,24 +169,33 @@
     },
 
     /* ---------- envio ---------- */
+    // O que mudou desde o último envio. O diário da Lousa diz em que elementos olhar; animações e camadas são poucas
     collectOps() {
-      const ops = [];
-      COLS.forEach(col => {
+      const ops = [], B = BoardEditor;
+      B.settleJournal();
+      const outbox = B._outbox ||= new Set();
+      for (const key of outbox) {
+        const at = key.indexOf(":"), kind = key.slice(0, at), id = key.slice(at + 1), col = COL_OF[kind], item = B.findItem(kind, id), json = item && JSON.stringify(item);
+        if (!item) {
+          if (this.shadow[col].delete(id)) ops.push({ col, id, value: null });
+        } else if (this.shadow[col].get(id) !== json) {
+          this.shadow[col].set(id, json);
+          ops.push({ col, id, value: JSON.parse(json) });
+        }
+      }
+      outbox.clear();
+      for (const col of ["animations", "layers"]) {
         const seen = new Set();
-        (BoardEditor.board[col] || []).forEach(obj => {
-          if (!obj?.id) return;
+        for (const obj of B.board[col] || []) {
+          if (!obj?.id) continue;
           seen.add(obj.id);
           const json = JSON.stringify(obj);
-          if (this.shadow[col].get(obj.id) !== json) {
-            this.shadow[col].set(obj.id, json);
-            ops.push({ col, id: obj.id, value: JSON.parse(json) });
-          }
-        });
-        [...this.shadow[col].keys()].filter(id => !seen.has(id)).forEach(id => {
-          this.shadow[col].delete(id);
-          ops.push({ col, id, value: null });
-        });
-      });
+          if (this.shadow[col].get(obj.id) === json) continue;
+          this.shadow[col].set(obj.id, json);
+          ops.push({ col, id: obj.id, value: JSON.parse(json) });
+        }
+        for (const id of [...this.shadow[col].keys()]) if (!seen.has(id)) { this.shadow[col].delete(id); ops.push({ col, id, value: null }); }
+      }
       return ops;
     },
 
@@ -238,7 +251,8 @@
           if (res.rejected.length) await this.receive(res.rejected);
         }
       } catch (_) {
-        ops.forEach(o => this.shadow[o.col].set(o.id, "")); // tenta de novo no próximo ciclo
+        // Tenta de novo no próximo ciclo
+        ops.forEach(o => { this.shadow[o.col].set(o.id, ""); if (KIND_OF[o.col]) BoardEditor._outbox?.add(`${KIND_OF[o.col]}:${o.id}`); });
       }
       this.pushing = false;
     },
@@ -271,18 +285,14 @@
         .map(o => ({ col: o.col, id: clean(o.id, "id"), value: o.value ? clean(o.value) : null }))
         .filter(o => valid(o.col, o.value));
       if (!ops.length) { if (assets.length) this.render(); return; }
-      ops.forEach(op => {
-        this.applyTo(BoardEditor.board, op);
+      for (const op of ops) {
         if (op.value) this.shadow[op.col].set(op.id, JSON.stringify(op.value));
         else this.shadow[op.col].delete(op.id);
-      });
-      // o Ctrl+Z desfaz só o que é meu: o que veio dos outros entra também no histórico
-      BoardEditor.history = BoardEditor.history.map(snapshot => {
-        const past = JSON.parse(snapshot);
-        ops.forEach(op => this.applyTo(past, op));
-        return JSON.stringify(past);
-      });
-      BoardEditor.scheduleSave();
+      }
+      BoardEditor.applyRemote(ops.filter(op => KIND_OF[op.col]).map(op => ({ kind: KIND_OF[op.col], id: op.id, value: op.value })));
+      const rest = ops.filter(op => !KIND_OF[op.col]);
+      if (rest.length) BoardEditor.applyRemoteExtra(board => rest.forEach(op => this.applyTo(board, op)));
+      BoardEditor.scheduleSave(true);
       this.needsRender = true;
       if (!this.busy()) this.render();
     },
@@ -310,7 +320,7 @@
     },
 
     paintLocks() {
-      document.querySelectorAll("#board-nodes [data-node-id].board-node").forEach(el => {
+      for (const { el } of BoardEditor._live?.node.values() || []) {
         const owner = this.lockedBy(el.dataset.nodeId);
         el.classList.toggle("collab-locked", !!owner);
         if (owner) {
@@ -319,7 +329,7 @@
         } else {
           delete el.dataset.collabName;
         }
-      });
+      }
     },
 
     guard(ev) {

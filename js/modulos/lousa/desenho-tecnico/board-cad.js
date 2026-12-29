@@ -752,7 +752,7 @@ Object.assign(BoardEditor, {
   setSelectedCadColor(colorId) {
     const single = this.getSingleSelected();
     if (single?.kind !== "cad") return;
-    const item = (this.board?.cadShapes || []).find(c => c.id === single.id);
+    const item = this.findItem("cad", single.id);
     if (!item || item.colorId === colorId) return;
     this.pushHistory();
     item.colorId = colorId;
@@ -764,7 +764,7 @@ Object.assign(BoardEditor, {
   toggleSelectedCadDashed() {
     const single = this.getSingleSelected();
     if (single?.kind !== "cad") return;
-    const item = (this.board?.cadShapes || []).find(c => c.id === single.id);
+    const item = this.findItem("cad", single.id);
     if (!item) return;
     this.pushHistory();
     item.dashed = !item.dashed;

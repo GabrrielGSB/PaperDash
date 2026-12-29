@@ -7,6 +7,12 @@
   -webkit-user-select: none;
 }
 
+/* A pintura da visão de longe (motor/board-far.js) e a moldura de quem está selecionado nela */
+.board-far { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; will-change: transform; max-width: none; }
+.board-slide-box { position: absolute; border: 2px dashed #2563eb; border-radius: 8px; background: rgba(37, 99, 235, 0.12); pointer-events: none; }
+.board-node.board-ghost { background: none; border: 0; cursor: move; }
+/* Em movimento, vira uma imagem na placa de vídeo; parado, volta a ser desenhado nítido (motor/board-camera.js) */
+.board-world.is-moving { will-change: transform; }
 .board-world {
   position: absolute;
   left: 0;
@@ -17,7 +23,11 @@
   isolation: isolate;
 }
 /* A altura de cada bloco e de cada folha de setas e traços vem de edicao/board-layers.js. Por cima: as alças, e o que não é elemento */
-.board-slices > svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.board-slices > svg, .board-ink, .board-ink > * { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* Giz e manchas do apagador, pintados uma vez em um canvas (motor/board-ink.js) */
+.board-ink > canvas, .board-smudges > canvas { position: absolute; max-width: none; pointer-events: none; }
+.board-ink.is-done .board-ink-plain { display: none; }
+div.board-smudges { position: absolute; left: 0; top: 0; pointer-events: none; }
 .board-world > svg.z-10 { position: absolute; left: 0; top: 0; z-index: 2000000000; }
 .board-world > :not(#board-nodes, .board-slices, .board-smudges, svg.z-10) { z-index: 2000000001 !important; }
 
@@ -618,6 +628,35 @@ button.opt-action {
 button.opt-action span { font-size: 11px; opacity: 0.65; }
 button.opt-action:hover, button.opt-action:focus-visible { background: #4f46e5; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); }
 button.opt-action:hover span { opacity: 0.85; }
+/* Desempenho: três opções lado a lado */
+.board-perf { display: flex; flex-direction: column; gap: 3px; padding: 9px 12px 11px; border-radius: 14px; border: 1px solid rgba(100, 116, 139, 0.35); }
+.board-perf b { font-size: 12px; }
+.board-perf > span { font-size: 11px; line-height: 1.35; opacity: 0.85; }
+.board-perf > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+.board-perf button { min-height: 34px; padding: 4px 3px; border-radius: 10px; font-size: 11px; font-weight: 600; line-height: 1.15; background: rgba(148, 163, 184, 0.22); box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.22); transition: background 0.15s; }
+.board-perf button:hover, .board-perf button:focus-visible { background: rgba(99, 102, 241, 0.3); }
+.board-perf button[aria-checked="true"] { background: #4f46e5; color: #fff; box-shadow: inset 0 2px 4px #3730a3; }
+
+/* Operação com milhares de elementos (motor/board-bulk.js). Só aparece se demorar */
+#board-bulk { position: absolute; inset: 0; z-index: 90; display: grid; place-items: center; cursor: progress; touch-action: none; }
+#board-bulk > div { display: grid; gap: 10px; justify-items: center; width: min(320px, calc(100% - 32px)); padding: 16px 18px; border-radius: 18px; background: #f1f5f9; color: #0f172a; border: 1px solid rgba(100, 116, 139, 0.4); box-shadow: 0 16px 36px rgba(15, 23, 42, 0.3); animation: board-bulk-in 0.15s ease-out 0.2s backwards; }
+html.dark #board-bulk > div { background: #0f172a; color: #f1f5f9; }
+#board-bulk b { font-size: 13px; text-align: center; }
+#board-bulk progress { appearance: none; -webkit-appearance: none; width: 100%; height: 8px; border: 0; border-radius: 99px; overflow: hidden; background: rgba(148, 163, 184, 0.35); }
+#board-bulk progress::-webkit-progress-bar { background: transparent; }
+#board-bulk progress::-webkit-progress-value { background: #6366f1; border-radius: 99px; }
+#board-bulk progress::-moz-progress-bar { background: #6366f1; border-radius: 99px; }
+#board-bulk button { min-height: 34px; padding: 4px 16px; border-radius: 10px; font-size: 12px; font-weight: 600; background: rgba(148, 163, 184, 0.28); }
+#board-bulk button[hidden] { display: none; }
+@keyframes board-bulk-in { from { opacity: 0; } }
+
+/* Menos efeitos quando o aparelho não acompanha (motor/board-quality.js). Sem o desfoque, o vidro ganha um fundo mais cheio */
+body.board-lite-blur :is(#board-context-bar, #board-color-arc > .glass, #board-settings-popover, .board-anim-win, .board-anim-timeline) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.board-lite-blur :is(#board-settings-popover, .radial-ed-win.board-anim-win, .radial-ed-win.board-anim-timeline) { background-color: rgba(226, 232, 240, 0.9); }
+html.dark body.board-lite-blur :is(#board-settings-popover, .radial-ed-win.board-anim-win, .radial-ed-win.board-anim-timeline) { background-color: rgba(15, 23, 42, 0.92); }
+body.board-lite-shadow #board-nodes > .board-node:not(.is-3d) { box-shadow: none !important; }
+body.board-lite-shadow #board-nodes [data-shape-3d] { filter: none !important; }
+body.board-lite-lines .board-slices > .is-posed { shape-rendering: optimizeSpeed; }
 
 /* Redondos, todos com o mesmo jeito. As medidas ficam aqui porque o Tailwind do projeto não tem h-11 */
 #board-viewport :is(#board-collab-fab, #board-layers-fab, #board-files-fab, #board-zoom-label) {
@@ -739,7 +778,7 @@ html.dark .board-frame-input { background: #0f172a; color: #f8fafc; }
 
 /* Apresentação: a Lousa vai até a região e o resto da tela fica preto */
 #board-shell.is-presenting { position: fixed !important; inset: 0 !important; z-index: 1500 !important; width: 100vw !important; height: 100dvh !important; }
-#board-shell.is-presenting > :not(#board-viewport, #board-presentation), #board-shell.is-presenting #board-viewport > :not(#board-world) { display: none !important; }
+#board-shell.is-presenting > :not(#board-viewport, #board-presentation), #board-shell.is-presenting #board-viewport > :not(#board-world, #board-backdrop, .board-far) { display: none !important; }
 #board-shell.is-presenting #board-viewport { border: 0 !important; border-image: none !important; box-shadow: none !important; padding: 0 !important; }
 #board-shell.is-presenting #board-viewport::before, #board-shell.is-presenting #board-viewport::after { box-shadow: none !important; }
 #board-shell.is-presenting .board-frame { visibility: hidden; }
@@ -783,7 +822,8 @@ html.dark .board-frame-input { background: #0f172a; color: #f8fafc; }
 .board-layers-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; cursor: text; }
 .board-layers-name input { width: 100%; padding: 2px 6px; border-radius: 6px; border: 1px solid #6366f1; background: transparent; color: inherit; font: inherit; outline: none; user-select: text; }
 .board-layer small { padding: 0 6px; font-size: 11px; opacity: 0.6; font-variant-numeric: tabular-nums; }
-.board-layer ul { padding: 0 6px 6px 30px; }
+.board-layer ul { padding: 0 6px 6px 30px; box-sizing: border-box; }
+.board-layer ul[data-many] > li { height: 28px; } /* ROW, em board-layers-win.js */
 .board-layer li { display: flex; align-items: center; border-radius: 8px; border-top: 2px solid transparent; font-size: 12px; }
 .board-layer li > button[data-act="select"] { flex: 1; min-width: 0; justify-content: flex-start; gap: 8px; padding: 0 6px; text-align: left; }
 .board-layer li > button[data-act="select"] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

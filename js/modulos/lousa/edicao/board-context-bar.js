@@ -44,7 +44,7 @@ Object.assign(BoardEditor, {
       const { groupIds, isSingleGroup } = this.getSelectionGroupInfo();
       const selectedCppFlowNodes = this.selectedItems
         .filter(s => s.kind === "node")
-        .map(s => this.board.nodes.find(n => n.id === s.id))
+        .map(s => this.nodeById(s.id))
         .filter(Boolean);
       const hasCppOut = selectedCppFlowNodes.some(n => n.type === "cpp-output" || n.type === "cpp-plot" || this.isCppCsvSinkNode?.(n));
       const hasCppSrc = selectedCppFlowNodes.some(n => n.type === "cpp-input" || n.type === "cpp-func" || n.type === "cpp-op" || n.type === "cpp-matrix" || n.type === "cpp-if" || n.type === "cpp-switch" || n.type === "cpp-for" || n.type === "cpp-while" || n.type === "cpp-do-while" || n.type === "cpp-random" || n.type === "cpp-cast" || n.type === "cpp-delay" || n.type === "cpp-string" || n.type === "cpp-math" || n.type === "cpp-ternary" || n.type === "cpp-map" || n.type === "cpp-set" || n.type === "cpp-adapter" || n.type === "cpp-vector" || n.type === "cpp-csv" || n.type === "cpp-group" || (n.type === "custom-shape" && Array.isArray(n.innerNodes) && n.innerNodes.length > 0));
@@ -65,7 +65,7 @@ Object.assign(BoardEditor, {
     } else if (!locked) {
       const single = this.selectedItems[0];
       if (single.kind === "node") {
-        const node = this.board.nodes.find(n => n.id === single.id);
+        const node = this.nodeById(single.id);
         if (!node) { bar.classList.add("hidden"); return; }
         if (node.type === "image") {
           html = this.contextButton("aspect", "Restaurar proporção original", `resetImageAspect('${node.id}')`);
@@ -79,7 +79,7 @@ Object.assign(BoardEditor, {
           html = this.contextButton("subflow", "Criar Subfluxo a partir deste bloco", "groupSelectionIntoCppGroup()");
         }
       } else if (single.kind === "cad") {
-        const cad = (this.board.cadShapes || []).find(c => c.id === single.id);
+        const cad = this.findItem("cad", single.id);
         if (!cad) { bar.classList.add("hidden"); return; }
         if (cad.cadKind !== "dimension") html = this.contextButton("dashed", "Tracejado", "toggleSelectedCadDashed()", { active: !!cad.dashed });
       }
@@ -97,52 +97,58 @@ Object.assign(BoardEditor, {
     if (!locked) html += this.contextButton("delete", `Apagar${many}`, "deleteSelected()", { tone: "is-danger" });
 
     bar.innerHTML = html;
+    this._barSize = null;
     bar.classList.remove("hidden");
     bar.classList.add("flex");
     this.renderColorArc();
     this.positionContextBar();
   },
 
-  positionContextBar() {
-    this.positionRotateHandle();
-    const bar = document.getElementById("board-context-bar");
-    const vp = document.getElementById("board-viewport");
+  // A caixa de toda a seleção, com { locked, frame } (há algo travado; há uma região). Guardada até algo mudar
+  selectionBox() {
+    const had = this._selectionBox;
+    if (had?.list === this.selectedItems) return had;
+    const box = { list: this.selectedItems, minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity, locked: false, frame: false, turn: undefined };
+    const lift = 34 * Math.max(1, 1 / this.board.viewport.zoom); // o nome da região fica em cima dela
+    for (const sel of this.selectedItems) {
+      const e = this.entryOf(sel.kind, sel.id);
+      if (!e) continue;
+      if (this.isLocked(e.item)) box.locked = true;
+      if (e.item.type === "frame") box.frame = true;
+      if (e.x0 !== e.x0) continue;
+      box.minX = Math.min(box.minX, e.x0);
+      box.minY = Math.min(box.minY, e.item.type === "frame" ? e.y0 - lift : e.y0);
+      box.maxX = Math.max(box.maxX, e.x1);
+      box.maxY = Math.max(box.maxY, e.y1);
+    }
+    return (this._selectionBox = box);
+  },
+
+  // moved: onde a seleção está, em um arraste que ainda não acertou as posições
+  positionContextBar(moved = null) {
+    const from = moved && this.interaction?.bulk ? this.interaction.origBox : null;
+    this.positionRotateHandle(from ? moved.minX - from.minX : 0, from ? moved.minY - from.minY : 0);
+    const bar = document.getElementById("board-context-bar"), [vw, vh] = this.viewSize();
     const arc = document.getElementById("board-color-arc");
-    if (!bar || !vp || !this.selectedItems.length || this.editingNodeId) return;
+    if (!bar || !vw || !this.selectedItems.length || this.editingNodeId) return;
     const showBar = !bar.classList.contains("hidden"), showArc = !!arc && !arc.hidden;
     if (!showBar && !showArc) return;
-
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const sel of this.selectedItems) {
-      let item = null;
-      if (sel.kind === "node") item = this.board.nodes.find(n => n.id === sel.id);
-      else if (sel.kind === "arrow") item = this.board.arrows.find(a => a.id === sel.id);
-      else if (sel.kind === "stroke") item = this.board.strokes.find(s => s.id === sel.id);
-      else if (sel.kind === "cad") item = (this.board.cadShapes || []).find(c => c.id === sel.id);
-      const b = item ? this.getElementBox(sel.kind, item) : null;
-      if (!b) continue;
-      minX = Math.min(minX, b.minX);
-      minY = Math.min(minY, item.type === "frame" ? b.minY - 34 * Math.max(1, 1 / this.board.viewport.zoom) : b.minY); // o nome da região fica em cima dela
-      maxX = Math.max(maxX, b.maxX);
-      maxY = Math.max(maxY, b.maxY);
-    }
+    const { minX, minY, maxX, maxY } = from ? moved : this.selectionBox();
     if (!Number.isFinite(minX)) return;
 
     const pt = this.worldToScreen((minX + maxX) / 2, minY);
     if (this._rotateSpot) pt.y = Math.min(pt.y, this._rotateSpot.y - 14); // o botão de girar pode estar em cima
-    const bw = bar.offsetWidth || 200;
-    const bh = bar.offsetHeight || 34;
+    // Medida uma vez por seleção: medir a cada quadro obrigaria o navegador a refazer o layout
+    if (showBar) this._barSize ||= [bar.offsetWidth || 200, bar.offsetHeight || 34];
+    const [bw, bh] = this._barSize || [200, 34];
     let stacked = null;
     if (showArc) {
       const bottom = Math.max(this.worldToScreen(0, maxY).y, this._rotateSpot ? this._rotateSpot.y + 15 : -Infinity);
-      stacked = this.placeColorArc(arc, { x: pt.x, top: pt.y, bottom, barHeight: showBar ? bh : 0, width: vp.clientWidth, height: vp.clientHeight });
+      stacked = this.placeColorArc(arc, { x: pt.x, top: pt.y, bottom, barHeight: showBar ? bh : 0, width: vw, height: vh });
     }
     if (!showBar) return;
-    const left = Math.max(8, Math.min(vp.clientWidth - bw - 8, pt.x - bw / 2));
-    const top = stacked ? stacked.barTop : pt.y - bh - 12 < 8 ? Math.min(vp.clientHeight - bh - 8, pt.y + 18) : pt.y - bh - 12;
+    const left = Math.max(8, Math.min(vw - bw - 8, pt.x - bw / 2));
+    const top = stacked ? stacked.barTop : pt.y - bh - 12 < 8 ? Math.min(vh - bh - 8, pt.y + 18) : pt.y - bh - 12;
     bar.style.left = `${Math.round(left)}px`;
     bar.style.top = `${Math.round(top)}px`;
   }

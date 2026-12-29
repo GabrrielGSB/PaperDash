@@ -1,21 +1,12 @@
 // Pontas de setas e retas presas no corpo de outra seta
-import fs from "node:fs";
-import vm from "node:vm";
-import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
+import { abrirLousa } from "./carga.mjs";
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "js", "modulos", "lousa", "edicao");
 function setup(arrows, nodes = []) {
-  let n = 0;
-  const B = {
-    board: { nodes, arrows, strokes: [], cadShapes: [], viewport: { zoom: 1 } }, ANCHOR_RADIUS_PX: 22, selectedItems: [], history: [], redoStack: [], genId: (p) => `${p}_${++n}`, snap: Math.round,
-    isSolidNode: () => false, fromNodeSpace: (x, y) => [x, y], isHidden: (i) => !!i?.hidden, renderNodesAndSvg() {}, scheduleSave() {}, updateToolbarUI() {}, raiseCopies() {}
-  };
-  const ctx = vm.createContext({ BoardEditor: B, window: {}, document: { getElementById: () => null, querySelectorAll: () => [] }, showToast() {} });
-  for (const f of ["board-arrows.js", "board-arrow-joints.js", "board-clipboard.js"]) vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), ctx);
-  Object.assign(B, { renderNodesAndSvg() {}, renderSvgLayer() {} });
+  const { B } = abrirLousa();
+  B.board = { board_id: "b", nodes, arrows, strokes: [], cadShapes: [], animations: [], viewport: { panX: 0, panY: 0, zoom: 1 } };
+  B.snapEnabled = false;
   return B;
 }
 const line = (id, x1, y1, x2, y2, extra) => ({ id, x1, y1, x2, y2, style: "solid", ...extra });

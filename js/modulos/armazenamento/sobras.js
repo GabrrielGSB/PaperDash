@@ -59,6 +59,8 @@
       if (when > doc.updated) doc.updated = when;
     };
     const db = await DB.open();
+    // Os pedaços das lousas grandes contam no tamanho, mas não são outras lousas
+    await each(db, "board_parts", (value, key) => { const doc = at(ownerOf(key[0])); if (doc) doc.bytes += PaperStorage.weigh(value); });
     for (const [store, label] of Object.entries(TABLES)) {
       await each(db, store, (value, key) => add(label, value, store === "user_states" ? String(key) : ownerOf(label[2] ? value[label[2]] : key)));
     }

@@ -129,12 +129,15 @@ Object.assign(BoardEditor, {
     const vp = document.getElementById("board-viewport"), def = this.getPaletteShapeDef(shapeType);
     if (!vp || !def) return;
     const rect = vp.getBoundingClientRect(), at = this.screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    const middles = [
-      ...this.board.nodes.filter(n => n.type !== "frame" || def.frame).map(n => [n.x + n.w / 2, n.y + n.h / 2]),
-      ...this.board.arrows.map(a => [(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2])
-    ];
     const near = Math.max(14, this.snapEnabled ? this.SNAP_STEP : 0);
-    while (middles.some(([x, y]) => Math.abs(x - at.x) < near && Math.abs(y - at.y) < near)) {
+    this.listIndex("node");
+    this.listIndex("arrow");
+    const taken = () => this.entriesIn(at.x, at.y, at.x, at.y).some(({ kind, item }) => {
+      if (kind === "stroke" || kind === "cad" || (item.type === "frame" && !def.frame)) return false;
+      const [x, y] = kind === "node" ? [item.x + item.w / 2, item.y + item.h / 2] : [(item.x1 + item.x2) / 2, (item.y1 + item.y2) / 2];
+      return Math.abs(x - at.x) < near && Math.abs(y - at.y) < near;
+    });
+    while (taken()) {
       at.x += near * 2;
       at.y += near * 2;
     }
@@ -147,7 +150,7 @@ Object.assign(BoardEditor, {
     const def = this.getPaletteShapeDef(shapeType);
     if (!def) return;
     this.pushHistory();
-    const idsBefore = new Set([...this.board.nodes, ...this.board.arrows].map(item => item.id));
+    const nodesBefore = this.board.nodes.length, arrowsBefore = this.board.arrows.length;
 
     this.addPaletteElement(shapeType, def, worldPos);
 
@@ -155,7 +158,7 @@ Object.assign(BoardEditor, {
     this.scheduleSave();
     this.renderNodesAndSvg();
     this.updateToolbarUI();
-    this.popInNewElements(idsBefore);
+    this.popInNewElements([...this.board.nodes.slice(nodesBefore).map(n => ["node", n]), ...this.board.arrows.slice(arrowsBefore).map(a => ["arrow", a])]);
     if (def.frame) this.offerFrameZoom(this.board.nodes.at(-1)); // não cabe na tela: oferece ajustar o zoom
   },
 
@@ -199,29 +202,24 @@ Object.assign(BoardEditor, {
     }
   },
 
-  // Prévia do próprio elemento, desenhado como ficará na Lousa. Ele entra na Lousa só o tempo de ser copiado.
+  // Prévia do próprio elemento, desenhado como ficará na Lousa. Ele é criado em uma Lousa vazia, só para ser copiado
   buildPaletteGhost(shapeType, def) {
-    const board = this.board;
-    const { nodes, arrows } = board;
-    const selected = this.selectedItems, editing = this.editingNodeId;
+    const board = this.board, selected = this.selectedItems, editing = this.editingNodeId, tools = this.activeTool;
     const zoom = board.viewport?.zoom || 1;
     const ghost = document.createElement("div");
     ghost.className = "board-drag-preview";
-    board.nodes = nodes.slice();
-    board.arrows = arrows.slice();
     try {
+      this.board = { ...board, nodes: [], arrows: [], strokes: [], cadShapes: [], animations: [] };
       this.addPaletteElement(shapeType, def, { x: 0, y: 0 });
-      const node = board.nodes[nodes.length];
-      const arrow = board.arrows[arrows.length];
+      const [node] = this.board.nodes, [arrow] = this.board.arrows;
       this.selectedItems = [];
-      this.renderNodesAndSvg();
+      this.editingNodeId = null;
       const inner = document.createElement("div");
       inner.style.cssText = `position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${zoom})`;
       let w = 0, h = 0;
       if (node) {
-        const el = document.querySelector(`#board-nodes .board-node[data-node-id="${node.id}"]`);
-        if (!el) return null;
-        const copy = el.cloneNode(true);
+        const [copy] = this.withCppPass(() => this.makeElements([this.itemHTML("node", node)]));
+        if (!copy) return null;
         copy.style.left = "0px";
         copy.style.top = "0px";
         inner.appendChild(copy);
@@ -234,15 +232,11 @@ Object.assign(BoardEditor, {
       } else if (arrow) {
         w = Math.abs(arrow.x2 - arrow.x1) || def.defaultW;
         h = 24;
-        const ns = "http://www.w3.org/2000/svg";
-        const svg = document.createElementNS(ns, "svg");
+        const [svg] = this.makeElements([this.itemHTML("arrow", arrow)]);
         svg.setAttribute("width", w);
         svg.setAttribute("height", h);
-        svg.setAttribute("overflow", "visible");
         svg.setAttribute("viewBox", `${Math.min(arrow.x1, arrow.x2)} ${arrow.y1 - h / 2} ${w} ${h}`);
-        document.querySelectorAll(`#board-world > .board-slices [data-arrow-id="${arrow.id}"]`).forEach(el => {
-          if (el.tagName !== "circle" && el.getAttribute("stroke") !== "transparent") svg.appendChild(el.cloneNode(true));
-        });
+        svg.querySelectorAll('[stroke="transparent"]').forEach(el => el.remove());
         inner.appendChild(svg);
         ghost._alignGeom = {
           origBox: { minX: -w / 2, minY: 0, maxX: w / 2, maxY: 0 },
@@ -257,11 +251,10 @@ Object.assign(BoardEditor, {
       ghost.appendChild(inner);
       return ghost;
     } finally {
-      board.nodes = nodes;
-      board.arrows = arrows;
+      this.board = board;
       this.selectedItems = selected;
       this.editingNodeId = editing;
-      this.renderNodesAndSvg();
+      this.activeTool = tools;
     }
   },
 

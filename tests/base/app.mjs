@@ -5,8 +5,10 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const root = (process.env.PAPERDASH_RAIZ || fileURLToPath(new URL("../../", import.meta.url))).replace(/[\\/]?$/, "/");
-const KEYS = { papers: "paper_id", user_states: "paper_id", pdfs: "slot_id", pdf_annotations: "pdf_key", boards: "board_id", board_assets: "asset_id", kanbans: "kanban_id",
+const KEYS = { papers: "paper_id", user_states: "paper_id", pdfs: "slot_id", pdf_annotations: "pdf_key", boards: "board_id", board_parts: (r) => `${r.board_id} ${r.part}`, board_assets: "asset_id", kanbans: "kanban_id",
   audio_tracks: "track_id", circuits: "circuit_id", spice_models: "model_id", models3d: "model_id", graphs: "graph_id", graph_presets: "preset_id", graph_style_snapshots: "style_id" };
+
+const keyOf = (name, record) => (typeof KEYS[name] === "function" ? KEYS[name](record) : record[KEYS[name]]);
 
 // Aceita qualquer leitura, chamada ou atribuição: a página não interessa aqui
 const nothing = () => new Proxy(function () {}, {
@@ -67,13 +69,19 @@ export function openApp({ stores = {}, local = {}, latex, manifest } = {}) {
   for (const file of scripts.slice(scripts.indexOf("js/module-manifest.js") + 1, scripts.indexOf("js/base/inicio.js") + 1)) run(file);
   for (const module of ctx.PAPERDASH_MODULE_MANIFEST.modules) for (const file of module.startup || []) if (existsSync(root + file)) run(file);
 
-  const data = Object.fromEntries(Object.keys(KEYS).map((name) => [name, new Map((stores[name] || []).map((r) => [r[KEYS[name]], structuredClone(r)]))]));
+  const data = Object.fromEntries(Object.keys(KEYS).map((name) => [name, new Map((stores[name] || []).map((r) => [keyOf(name, r), structuredClone(r)]))]));
   const { DB } = ctx;
   // O banco devolve cópias, como o IndexedDB
   DB._tx = async (name, _mode, fn) => fn({
     getAll: () => structuredClone([...data[name].values()]), getAllKeys: () => [...data[name].keys()], get: (id) => structuredClone(data[name].get(id)),
-    put: (r) => void data[name].set(r[KEYS[name]], structuredClone(r)), delete: (id) => void data[name].delete(id), clear: () => data[name].clear()
+    put: (r) => void data[name].set(keyOf(name, r), structuredClone(r)), delete: (id) => void data[name].delete(id), clear: () => data[name].clear()
   });
+  // Várias tabelas de uma vez (as lousas): cada pedido já responde na hora
+  DB.partsRange = (id) => ({ prefix: `${id} ` });
+  DB._txAll = async (_names, _mode, fn) => fn((name) => ({
+    get: (key) => structuredClone(data[name].get([key].flat().join(" "))), put: (r) => void data[name].set(keyOf(name, r), structuredClone(r)),
+    delete: (key) => { for (const k of [...data[name].keys()]) if (key.prefix ? k.startsWith(key.prefix) : k === [key].flat().join(" ")) data[name].delete(k); }
+  }), async (value) => value);
   const names = Object.keys(KEYS);
   DB.open = async () => ({
     objectStoreNames: { contains: (name) => names.includes(name), [Symbol.iterator]: () => names[Symbol.iterator]() },
@@ -81,7 +89,7 @@ export function openApp({ stores = {}, local = {}, latex, manifest } = {}) {
   });
   for (const name of ["renderHeader", "renderNavigation", "renderActiveModule", "showToast", "closeModal", "loadStopwatchFromCurrentContext", "syncStopwatchToUserState"]) ctx[name] = () => {};
   const dump = () => ({
-    stores: Object.fromEntries(Object.entries(data).filter(([, m]) => m.size).map(([name, m]) => [name, [...m.values()].sort((a, b) => (a[KEYS[name]] < b[KEYS[name]] ? -1 : 1))])),
+    stores: Object.fromEntries(Object.entries(data).filter(([, m]) => m.size).map(([name, m]) => [name, [...m.values()].sort((a, b) => (keyOf(name, a) < keyOf(name, b) ? -1 : 1))])),
     local: Object.fromEntries([...memory].sort()),
     ...(ctx.indexedDB.stores.get("projects")?.size ? { latex: [...ctx.indexedDB.stores.get("projects").values()] } : {})
   });

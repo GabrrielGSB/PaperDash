@@ -449,7 +449,7 @@ Object.assign(BoardEditor, {
       if (ctx.extInputs.has(`${node.id}:${portId}`)) {
         return ctx.extInputs.get(`${node.id}:${portId}`);
       }
-      const inAnchors = this.getNodeAnchors(node).filter(a => a.kind === "in");
+      const inAnchors = this.cppAnchorsOf(node).filter(a => a.kind === "in");
       const target = inAnchors.find(a => a.portId === portId) || inAnchors[fallbackIdx];
       if (target && ctx.extInputs.has(`${node.id}:${target.portId}`)) {
         return ctx.extInputs.get(`${node.id}:${target.portId}`);
@@ -459,22 +459,95 @@ Object.assign(BoardEditor, {
   },
 
 
+  /* ---------- um cálculo só para todos os blocos ---------- */
+
+  // Durante `fn`, o que já foi calculado é aproveitado: o valor de cada porta, os encaixes de cada bloco e as setas que
+  // chegam nele. Sem isso, um valor usado duas vezes seria refeito por todos os caminhos, e o tempo dobraria a cada bloco
+  // em corrente. Nada pode mudar na Lousa enquanto `fn` roda
+  withCppPass(fn) {
+    if (this._cppPass) return fn();
+    this._cppPass = { roots: new Map(), nodes: new Map(), into: new Map(), anchors: new Map(), values: new WeakMap(), checked: new Set(), cycles: 0, steps: 0 };
+    try { return fn(); } finally { this._cppPass = null; }
+  },
+
+  // Quem está em `nodes` com este id
+  cppNodeIn(nodes, id) {
+    const pass = this._cppPass;
+    if (!pass) return (nodes || []).find(n => n.id === id);
+    let map = pass.nodes.get(nodes);
+    if (!map) {
+      map = new Map();
+      for (const n of nodes || []) if (!map.has(n.id)) map.set(n.id, n);
+      pass.nodes.set(nodes, map);
+    }
+    return map.get(id);
+  },
+
+  // As setas de `arrows` que terminam em um bloco, na ordem da lista
+  cppArrowsInto(arrows, nodeId) {
+    const pass = this._cppPass;
+    if (!pass) return (arrows || []).filter(a => a.endBind?.nodeId === nodeId);
+    let map = pass.into.get(arrows);
+    if (!map) {
+      map = new Map();
+      for (const a of arrows || []) {
+        const id = a.endBind?.nodeId;
+        if (!id) continue;
+        const list = map.get(id);
+        if (list) list.push(a);
+        else map.set(id, [a]);
+      }
+      pass.into.set(arrows, map);
+    }
+    return map.get(nodeId) || [];
+  },
+
+  cppAnchorsOf(node) {
+    const pass = this._cppPass;
+    if (!pass) return this.getNodeAnchors(node);
+    let list = pass.anchors.get(node);
+    if (!list) pass.anchors.set(node, list = this.getNodeAnchors(node));
+    return list;
+  },
+
+  // O que há na Lousa agora (a miniatura de um grupo troca as listas por um momento)
+  getCppEvalRootCtx() {
+    const nodes = this.board?.nodes || [], arrows = this.board?.arrows || [], pass = this._cppPass;
+    const had = pass?.roots.get(nodes);
+    if (had?.arrows === arrows) return had;
+    const ctx = { nodes, arrows, extInputs: null };
+    pass?.roots.set(nodes, ctx);
+    return ctx;
+  },
+
   resolveCppPortSourceValue(nodeId, portId, visited = new Set(), evalCtx = null) {
-    const ctx = evalCtx || {
-      nodes: this.board?.nodes || [],
-      arrows: this.board?.arrows || [],
-      extInputs: null
-    };
+    if (!this._cppPass) return this.withCppPass(() => this.resolveCppPortSourceValue(nodeId, portId, visited, evalCtx));
+    const pass = this._cppPass, ctx = evalCtx || this.getCppEvalRootCtx(), key = `${nodeId}:${portId || ""}`;
+    let known = pass.values.get(ctx);
+    if (!known) pass.values.set(ctx, known = new Map());
+    if (known.has(key) && !visited.has(key)) return known.get(key);
+    const cycles = pass.cycles;
+    pass.steps++;
+    const value = this.computeCppPortSourceValue(nodeId, portId, visited, ctx);
+    // Quem passa por um ciclo depende de por onde se entrou nele: não serve para os outros, a menos que a conta já esteja enorme
+    if (pass.cycles === cycles || pass.steps > 5000) known.set(key, value);
+    return value;
+  },
+
+  computeCppPortSourceValue(nodeId, portId, visited, ctx) {
     const visitKey = `${nodeId}:${portId || ""}`;
-    const targetLoopNode = (ctx.nodes || []).find(n => n.id === nodeId);
+    const targetLoopNode = this.cppNodeIn(ctx.nodes, nodeId);
     if (targetLoopNode && (targetLoopNode.type === "cpp-for" || targetLoopNode.type === "cpp-while" || targetLoopNode.type === "cpp-do-while") && targetLoopNode.loopBodyMode === "blocks" && (portId === "out_iter" || portId === "out_body_acc") && ctx.loopRuntime?.[nodeId]) {
       return this.evaluateCppLoopBlocksValue(ctx, targetLoopNode, portId, visited);
     }
-    if (visited.has(visitKey)) return { label: "ciclo", type: "", value: "∞" };
+    if (visited.has(visitKey)) {
+      this._cppPass.cycles++;
+      return { label: "ciclo", type: "", value: "∞" };
+    }
     const nextVisited = new Set(visited);
     nextVisited.add(visitKey);
 
-    const node = (ctx.nodes || []).find(n => n.id === nodeId);
+    const node = targetLoopNode;
     if (!node) return null;
 
     if (node.type === "cpp-group" || (node.type === "custom-shape" && Array.isArray(node.innerNodes) && node.innerNodes.length > 0)) {
@@ -732,7 +805,9 @@ Object.assign(BoardEditor, {
 
   evaluateCppPlotNode(nodeId) {
     if (!this.board) return { items: [] };
-    const node = this.board.nodes.find(n => n.id === nodeId && n.type === "cpp-plot");
+    if (!this._cppPass) return this.withCppPass(() => this.evaluateCppPlotNode(nodeId));
+    let node = this.cppNodeIn(this.board.nodes, nodeId);
+    if (node?.type !== "cpp-plot") node = undefined;
     if (node?.cppFlowRun) {
       return { ...node.cppFlowRun, executed: true };
     }
@@ -746,7 +821,7 @@ Object.assign(BoardEditor, {
       const warnings = [...new Set(items.map(i => i.warning).filter(Boolean))];
       return { items, yVal, xVal, warnings };
     }
-    const incomingArrows = this.board.arrows.filter(a => a.endBind?.nodeId === nodeId && a.startBind?.nodeId);
+    const incomingArrows = this.cppArrowsInto(this.board.arrows, nodeId).filter(a => a.startBind?.nodeId);
     const items = [];
     for (const arr of incomingArrows) {
       const val = this.resolveCppPortSourceValue(arr.startBind.nodeId, arr.startBind.portId);
@@ -759,12 +834,14 @@ Object.assign(BoardEditor, {
 
   evaluateCppOutputNode(nodeId) {
     if (!this.board) return { items: [] };
+    if (!this._cppPass) return this.withCppPass(() => this.evaluateCppOutputNode(nodeId));
     this.normalizeAllCppArrows?.();
-    const node = this.board.nodes.find(n => n.id === nodeId && n.type === "cpp-output");
+    let node = this.cppNodeIn(this.board.nodes, nodeId);
+    if (node?.type !== "cpp-output") node = undefined;
     if (node?.cppFlowRun) {
       return { ...node.cppFlowRun, executed: true };
     }
-    const incomingArrows = this.board.arrows.filter(a => a.endBind?.nodeId === nodeId && a.startBind?.nodeId);
+    const incomingArrows = this.cppArrowsInto(this.board.arrows, nodeId).filter(a => a.startBind?.nodeId);
     const items = [];
     for (const arr of incomingArrows) {
       const val = this.resolveCppPortSourceValue(arr.startBind.nodeId, arr.startBind.portId);
