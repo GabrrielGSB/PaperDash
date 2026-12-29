@@ -190,7 +190,7 @@ const TUTORIAL_PAPER = {
       "order": 6,
       "page": 6,
       "title": "6. Estudo Ativo, Patches e Backup Completo",
-      "summary": "Na aba Estudo Ativo, treine sua memória nos Flashcards e consulte o histórico de dúvidas. Para acrescentar conteúdo a um documento, use o botão + no topo e importe um arquivo de patch.",
+      "summary": "Na aba Estudo Ativo, treine sua memória nos Flashcards e consulte o histórico de dúvidas. Para acrescentar conteúdo a um documento, use o botão + no topo (ligue-o nas Configurações) e importe um arquivo de patch.",
       "key_points": [
         "Nos Flashcards, tente lembrar a resposta antes de clicar em Revelar Resposta e marque Errei, Quase ou Dominei para atualizar sua barra de domínio.",
         "Um Patch adiciona novidades (termos, aprofundamentos, fórmulas, provas, dúvidas e cartões) sem apagar suas anotações pessoais e mostra cada novidade em notificações em cascata.",

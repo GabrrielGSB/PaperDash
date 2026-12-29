@@ -419,7 +419,7 @@ Toda janela fecha com Esc e pelo botão ✕, cabe em tela pequena e não guarda 
 ### 7.9 Um botão no cabeçalho
 
 1. O botão vai no `index.html`, em `#header-actions-bar`, com `id` e `data-header-action-id="<chave>"`. A ordem, o arrastar e o encaixe nas bordas já funcionam por esse atributo. O item é o próprio `.nav-icon-3d` ou uma caixa com ele dentro.
-2. Para poder ocultá-lo nas Configurações: `HEADER_HIDEABLE`, em `js/base/cabecalho.js`.
+2. Ele vem **oculto**: ponha `style="display: none"` no item e acrescente-o a `HEADER_HIDEABLE`, em `js/base/cabecalho.js`. A pessoa o liga nas Configurações. Só o botão de Configurações vem à vista.
 3. Ajuda do botão direito: `HELP`, em `js/componentes/header-help.js`, com a mesma chave.
 4. O código da janela é pesado? Carregue no primeiro clique, como faz `togglePerfMonitor()`.
 

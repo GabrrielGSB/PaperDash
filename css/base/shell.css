@@ -474,9 +474,6 @@ html.dark .mobile-more-item.is-disabled { color: #475569; }
 #app-sidebar-visibility-options .pd-tog { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 #app-sidebar-visibility-options .pd-tog { width: 60px; height: 60px; border-radius: 17px; }
 #app-sidebar-visibility-options .pd-tog svg { width: 32px; height: 32px; }
-/* Desligados no tema claro: contorno e traço escuros, que o cinza-claro sumia no vidro da janela */
-html:not(.dark) #app-sidebar-visibility-options .pd-tog[data-on="false"] { border: 2px solid #64748b; background: rgba(255, 255, 255, 0.6); color: #334155; }
-html:not(.dark) #app-sidebar-visibility-options .pd-tog[data-on="false"] > svg:not(.pd-tog-slash) { opacity: 0.8; }
 
 /* Barra lateral oculta: o conteúdo ocupa o lugar dela. O botão fica invisível no lugar de sempre e só aparece com o mouse em cima */
 #desktop-sidebar[data-hidden="true"] { width: 0; min-width: 0; padding-left: 0; padding-right: 0; border-right-width: 0; background: transparent; overflow: visible; }

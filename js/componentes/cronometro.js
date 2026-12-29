@@ -130,11 +130,7 @@ function toggleTimerMode() {
 }
 
 function isStopwatchEnabled() {
-  try {
-    return localStorage.getItem("paperdash-show-stopwatch") !== "0";
-  } catch (e) {
-    return true;
-  }
+  return isHeaderButtonShown("paperdash-show-stopwatch");
 }
 
 function applyStopwatchVisibility() {

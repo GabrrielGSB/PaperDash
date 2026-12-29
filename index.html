@@ -90,13 +90,9 @@
     class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
     <div id="header-collapsible"
       class="w-full px-3 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
-      <!-- Esquerda: Logo + Título + Barra de Progresso -->
+      <!-- Esquerda: Título + Barra de Progresso -->
       <div class="flex-1 min-w-0 flex flex-col gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div
-            class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0 shadow-sm font-bold text-sm tracking-tight">
-            PD
-          </div>
           <div class="min-w-0 flex-1">
             <h1 id="header-paper-title" ondblclick="beginHeaderTitleEdit()"
               class="text-sm sm:text-base font-bold truncate text-slate-900 dark:text-white">
@@ -116,13 +112,14 @@
         </div>
       </div>
 
-      <!-- Direita (centralizada verticalmente): Ações Rápidas -->
+      <!-- Direita (centralizada verticalmente): Ações Rápidas. Vêm ocultas, para não piscar na abertura; quem mostra é
+           applyHeaderActionsVisibility(), em js/base/cabecalho.js -->
       <div id="header-actions-bar"
         class="flex items-center justify-end gap-2.5 sm:gap-3 shrink-0 self-end sm:self-center">
         <input type="file" id="pdf-file-input" accept="application/pdf,.pdf" class="hidden"
           onchange="handlePdfFileSelect(event)" />
 
-        <button id="header-pdf-btn" data-header-action-id="pdf" onclick="togglePdfFromHeader()"
+        <button id="header-pdf-btn" data-header-action-id="pdf" style="display: none" onclick="togglePdfFromHeader()"
           title="Abrir Leitor de PDF (Split View)" aria-label="Abrir Leitor de PDF" data-active="false"
           class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
@@ -137,7 +134,7 @@
             class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"></span>
         </button>
 
-        <button id="header-library-btn" data-header-action-id="library" onclick="LibraryExplorer.toggle()"
+        <button id="header-library-btn" data-header-action-id="library" style="display: none" onclick="LibraryExplorer.toggle()"
           title="Biblioteca Local" aria-label="Biblioteca Local" data-active="false"
           class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
@@ -150,7 +147,7 @@
           </svg>
         </button>
 
-        <button id="header-import-btn" data-header-action-id="import" onclick="openImportModal()"
+        <button id="header-import-btn" data-header-action-id="import" style="display: none" onclick="openImportModal()"
           title="Importar ou Mesclar JSON" aria-label="Importar ou Mesclar JSON" data-active="false"
           class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -158,7 +155,7 @@
           </svg>
         </button>
 
-        <button id="backup-btn" data-header-action-id="backup" onclick="exportCurrentBackup()"
+        <button id="backup-btn" data-header-action-id="backup" style="display: none" onclick="exportCurrentBackup()"
           title="Exportar Backup (.json)" aria-label="Exportar Backup (.json)" data-active="false"
           class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
@@ -168,7 +165,7 @@
           </svg>
         </button>
 
-        <div id="header-stopwatch-wrap" data-header-action-id="stopwatch" class="flex flex-col items-center shrink-0">
+        <div id="header-stopwatch-wrap" data-header-action-id="stopwatch" class="hidden flex flex-col items-center shrink-0">
           <button id="header-stopwatch-btn" onclick="toggleStopwatch()"
             oncontextmenu="event.preventDefault(); rightClickStopwatch();"
             title="Cronômetro (clique para iniciar/pausar • dois cliques com o botão direito para zerar)"
@@ -183,7 +180,7 @@
             class="text-[10px] font-mono font-semibold tabular-nums leading-none mt-0.5 text-slate-500 dark:text-slate-400 select-none">00:00</span>
         </div>
 
-        <div id="header-music-wrap" data-header-action-id="music" class="relative">
+        <div id="header-music-wrap" data-header-action-id="music" style="display: none" class="relative">
           <button id="header-music-btn" onclick="MusicPlayer.togglePopover()" title="Player de Música"
             aria-label="Player de Música" data-active="false" data-playing="false" class="nav-icon-3d header-action-3d">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
@@ -201,7 +198,7 @@
           </div>
         </div>
 
-        <button id="header-gdrive-btn" data-header-action-id="gdrive" onclick="GDriveSync.openModal()"
+        <button id="header-gdrive-btn" data-header-action-id="gdrive" style="display: none" onclick="GDriveSync.openModal()"
           title="Backup em pasta" aria-label="Backup em pasta" data-active="false" data-connected="false"
           class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -216,7 +213,7 @@
           </svg>
         </button>
 
-        <button id="header-theme-btn" data-header-action-id="theme" onclick="toggleTheme()"
+        <button id="header-theme-btn" data-header-action-id="theme" style="display: none" onclick="toggleTheme()"
           title="Alternar tema claro/escuro" aria-label="Alternar tema" data-active="false" class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4 pd-theme-sun" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.18" />
@@ -228,7 +225,7 @@
         </button>
 
         <!-- data-tour-ui: o botão do próprio tutorial não entra nas gravações -->
-        <button id="header-tutorial-btn" data-header-action-id="tutorial" data-tour-ui onclick="PaperDashTour.toggle()"
+        <button id="header-tutorial-btn" data-header-action-id="tutorial" style="display: none" data-tour-ui onclick="PaperDashTour.toggle()"
           title="Tutorial (T recolhe e abre)" aria-label="Tutorial" data-active="false" class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
             <rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor" fill-opacity="0.16" />
@@ -236,7 +233,7 @@
           </svg>
         </button>
 
-        <button id="header-perf-btn" data-header-action-id="perf" data-tour-ui onclick="togglePerfMonitor()"
+        <button id="header-perf-btn" data-header-action-id="perf" style="display: none" data-tour-ui onclick="togglePerfMonitor()"
           title="Desempenho" aria-label="Desempenho" data-active="false" class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
             <path stroke="none" fill="currentColor" fill-opacity="0.16" d="M3.5 17a8.5 8.5 0 1 1 17 0z" />
@@ -245,7 +242,7 @@
           </svg>
         </button>
 
-        <button id="header-radial-btn" data-header-action-id="radial" onclick="openModuleRadial()"
+        <button id="header-radial-btn" data-header-action-id="radial" style="display: none" onclick="openModuleRadial()"
           title="Menu circular" aria-label="Menu circular" data-active="false" class="nav-icon-3d header-action-3d">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
             <path stroke="none" fill="currentColor" fill-opacity="0.18" fill-rule="evenodd" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6z" />

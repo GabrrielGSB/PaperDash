@@ -122,6 +122,19 @@ html.dark #app-settings-modal > div::before { background: linear-gradient(155deg
 #app-settings-modal .pd-sec > summary:is(:hover, :focus-visible) { background: #4f46e5; color: #fff; transform: translateY(-1px); box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); outline: none; }
 #app-settings-modal .pd-sec > div > .rounded-xl { background: rgba(15, 23, 42, 0.05); border-color: rgba(100, 116, 139, 0.28); }
 html.dark #app-settings-modal .pd-sec > div > .rounded-xl { background: rgba(2, 6, 23, 0.26); border-color: rgba(148, 163, 184, 0.16); }
+/* Botões desligados: fundo próprio, afundado, em vez de transparente. Assim o ícone aparece sobre qualquer coisa que passe atrás do
+   vidro, até uma página branca. O que diz que está desligado é o risco e o fundo; o ligado é roxo */
+#app-settings-modal .pd-tog[data-on="false"] {
+  border-color: transparent; background: #e2e8f0; color: #334155;
+  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+html.dark #app-settings-modal .pd-tog[data-on="false"] {
+  background: #050914; color: #e2e8f0;
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+}
+#app-settings-modal .pd-tog[data-on="false"]:hover { background: #cbd5e1; }
+html.dark #app-settings-modal .pd-tog[data-on="false"]:hover { background: #1a2440; }
+#app-settings-modal .pd-tog[data-on="false"] > svg:not(.pd-tog-slash) { opacity: 0.85; transform: scale(0.9); }
 /* Sobre o vidro, os textos apagados precisam de mais contraste */
 html:not(.dark) #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slate-500) { color: #334155; }
 html.dark #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slate-500) { color: #cbd5e1; }

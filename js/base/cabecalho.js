@@ -1,11 +1,17 @@
 /* Cabeçalho: título e subtítulo editáveis, progresso de leitura, botões do topo (ordem, soltos, ocultos) e recolher. */
 
-function isHeaderActionEnabled(key) {
+// Os botões do topo vêm ocultos, menos o de Configurações, onde a pessoa liga os que quer ("1" visível, "0" oculto).
+// Na cópia de um tutorial, sem escolha guardada eles aparecem: os gravados antes contam com os botões à vista
+function isHeaderButtonShown(storageKey) {
+  let saved = null;
   try {
-    return localStorage.getItem(`paperdash-show-header-${key}`) !== "0";
-  } catch (e) {
-    return true;
-  }
+    saved = localStorage.getItem(storageKey);
+  } catch (e) { }
+  return saved === null ? !!window.PaperDashCopy?.active : saved !== "0";
+}
+
+function isHeaderActionEnabled(key) {
+  return isHeaderButtonShown(`paperdash-show-header-${key}`);
 }
 
 // Botões do menu superior que só precisam aparecer ou sumir.
