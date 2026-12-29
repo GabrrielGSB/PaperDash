@@ -96,8 +96,8 @@
       _cadRound(v) { return Math.round((Number(v) || 0) * 100) / 100; },
       _parseCadNumeric(str) {
         if (typeof str !== "string") return null;
-        const trimmed = str.trim();
-        if (!trimmed || trimmed === "-" || trimmed === "." || trimmed === "-.") return null;
+        const trimmed = str.trim().replace(",", ".");
+        if (!trimmed || trimmed === "-" || trimmed === "+" || trimmed === "." || trimmed === "-." || trimmed === "+.") return null;
         const num = Number(trimmed);
         return Number.isFinite(num) ? num : null;
       },
@@ -734,6 +734,7 @@
           d.points.push({ x: tgt.x, y: tgt.y });
           d.inputBuf0 = "";
           d.inputBuf1 = "";
+          d.inputField = 0;
           updateHud();
           renderCanvas();
           return;
@@ -956,13 +957,42 @@
         }
         return;
       }
-      if ((e.key === "Delete" || e.key === "Backspace") && (selectedShapeId || selectedPortId)) {
+      if ((e.key === "Delete" || e.key === "Backspace") && (selectedShapeId || selectedPortId) && !(cadHost.cadDraft && (cadHost.cadDraft.inputBuf0 || cadHost.cadDraft.inputBuf1))) {
         e.preventDefault();
         e.stopPropagation();
         deleteSelected();
         return;
       }
       if (cadHost.cadDraft) {
+        // Medida digitada: números vão para o campo atual (Tab troca comprimento/ângulo, largura/altura);
+        // o traço segue o valor digitado e o clique seguinte confirma a forma
+        const d = cadHost.cadDraft;
+        const campo = d.inputField === 1 ? "inputBuf1" : "inputBuf0";
+        if (/^[0-9.,+\-]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === "+" || e.key === "-") d[campo] = e.key + d[campo].replace(/^[+\-]/, "");
+          else if (e.key === "." || e.key === ",") { if (!/[.,]/.test(d[campo])) d[campo] += e.key; }
+          else d[campo] += e.key;
+          updateHud();
+          renderCanvas();
+          return;
+        }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          e.stopPropagation();
+          d.inputField = d.inputField === 1 ? 0 : 1;
+          updateHud();
+          return;
+        }
+        if (e.key === "Backspace" && d[campo]) {
+          e.preventDefault();
+          e.stopPropagation();
+          d[campo] = d[campo].slice(0, -1);
+          updateHud();
+          renderCanvas();
+          return;
+        }
         if (e.key === "Enter") {
           e.preventDefault();
           e.stopPropagation();

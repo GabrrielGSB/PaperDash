@@ -458,6 +458,15 @@ Object.assign(BoardEditor, {
     };
   },
 
+  // Número digitado durante o desenho (comprimento, ângulo, largura, raio); vírgula vale como ponto
+  _parseCadNumeric(str) {
+    if (typeof str !== "string") return null;
+    const trimmed = str.trim().replace(",", ".");
+    if (!trimmed || trimmed === "-" || trimmed === "+" || trimmed === "." || trimmed === "-." || trimmed === "+.") return null;
+    const num = Number(trimmed);
+    return Number.isFinite(num) ? num : null;
+  },
+
   computeCadDraftGeometry() {
     const d = this.cadDraft;
     if (!d || !d.points?.length) return null;
@@ -468,12 +477,12 @@ Object.assign(BoardEditor, {
     const val1 = this._parseCadNumeric(d.inputBuf1);
 
     if (tool === "cad:line" || tool === "cad:polyline" || tool === "cad:dimension") {
-      let dx = cursor.x - p0.x;
-      let dy = cursor.y - p0.y;
-      let liveLen = Math.hypot(dx, dy);
+      // Medida digitada manda no comprimento e/ou no ângulo; sem digitar, segue o cursor
+      const dx = cursor.x - p0.x;
+      const dy = cursor.y - p0.y;
+      const liveLen = Math.hypot(dx, dy);
       let liveAngleDeg = -Math.atan2(dy, dx) * (180 / Math.PI);
       if (liveAngleDeg < 0) liveAngleDeg += 360;
-
       const useLen = val0 !== null ? Math.max(0.1, Math.abs(val0)) : liveLen;
       const useDeg = val1 !== null ? val1 : liveAngleDeg;
       const rad = -useDeg * (Math.PI / 180);
@@ -502,11 +511,11 @@ Object.assign(BoardEditor, {
       let dx = cursor.x - origin.x;
       let dy = cursor.y - origin.y;
       if (val0 !== null) {
-        const signX = val0 < 0 ? -1 : (dx < 0 && !d.inputBuf0.startsWith("+") ? -1 : 1);
+        const signX = val0 < 0 ? -1 : (dx < 0 && !String(d.inputBuf0).startsWith("+") ? -1 : 1);
         dx = signX * Math.abs(val0);
       }
       if (val1 !== null) {
-        const signY = val1 < 0 ? -1 : (dy < 0 && !d.inputBuf1.startsWith("+") ? -1 : 1);
+        const signY = val1 < 0 ? -1 : (dy < 0 && !String(d.inputBuf1).startsWith("+") ? -1 : 1);
         dy = signY * Math.abs(val1);
       }
       const x = Math.min(origin.x, origin.x + dx);

@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.16.5",
+ "version": "1.16.6",
  "tabs": [
   {
    "id": "visao-geral",
@@ -2027,7 +2027,7 @@
   "./js/modulos/lousa/board-viewport.js": 7167,
   "./js/modulos/lousa/collab.js": 19062,
   "./js/modulos/lousa/desenho-tecnico/board-cad-sketch.js": 40889,
-  "./js/modulos/lousa/desenho-tecnico/board-cad.js": 34304,
+  "./js/modulos/lousa/desenho-tecnico/board-cad.js": 34855,
   "./js/modulos/lousa/edicao/board-alignment.js": 18076,
   "./js/modulos/lousa/edicao/board-arrow-block-anchors.js": 15394,
   "./js/modulos/lousa/edicao/board-arrow-edit.js": 9163,
@@ -2143,7 +2143,7 @@
   "./js/modulos/spice/arduino/pecas/servo-view.js": 2108,
   "./js/modulos/spice/arduino/pecas/servo.js": 2124,
   "./js/modulos/spice/arduino/pecas/ssd1306.js": 5537,
-  "./js/modulos/spice/esquematico/spice-design-editor.js": 46444,
+  "./js/modulos/spice/esquematico/spice-design-editor.js": 47791,
   "./js/modulos/spice/esquematico/spice-probe.js": 14846,
   "./js/modulos/spice/esquematico/spice-radial.js": 12154,
   "./js/modulos/spice/esquematico/spice-schematic-helpers.js": 5532,
