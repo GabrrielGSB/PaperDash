@@ -225,14 +225,45 @@
       return PAGES.find((p) => p.id === id)?.label || cfg.sections[id]?.label || "Submenu";
     },
 
+    // As peças para os comandos de voz (o contrato está em js/modulos/_modelo/LEIA-ME.md)
+    elementos: {
+      ui: ".m3d-props, .m3d-colors",
+      list: () => (window.Model3DStudio.model?.features || []).map((f) => ({ id: f.id, label: f.name || "Peça" })),
+      at: (node, x, y) => {
+        const { view } = window.Model3DStudio;
+        return node?.tagName === "CANVAS" && view?.el.contains(node) && !window.Model3DStudio.sketch ? view.itemAt(x, y) : null;
+      },
+      // As setas de mover e girar são da peça escolhida, e ficam para fora dela
+      tool: () => !!window.Model3DStudio.view?.onGizmo(),
+      box(id) {
+        const { view } = window.Model3DStudio, b = view?.bounds(id);
+        if (!b) return null;
+        const points = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => view.worldScreen([n & 1 ? b.max[0] : b.min[0], n & 2 ? b.max[1] : b.min[1], n & 4 ? b.max[2] : b.min[2]]));
+        const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]), left = Math.min(...xs), top = Math.min(...ys);
+        return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+      },
+      selected: () => { const list = window.Model3DStudio.selectedList(); return list.length === 1 ? list[0].id : null; },
+      select: (id) => {
+        if (!window.Model3DStudio.model?.features.some((f) => f.id === id)) return false;
+        window.Model3DStudio.select(id);
+        return true;
+      }
+    },
+
+    // Nada neste ponto: o botão direito abriria o menu de criar formas
+    isEmptyAt(x, y) {
+      return !!this.view && !this.sketch && !this.tool && !this.selectedId && !this.view.itemAt(x, y);
+    },
+
     // O botão do menu superior (openModuleRadial, em js/base/cabecalho.js)
     radialArea() {
       return APP.activeTab === "model3d" && this.model && this.view?.el || null;
     },
 
-    openMainRadial(x, y) {
+    // empty: o menu do vazio, mesmo com uma peça escolhida ou naquele ponto (comandos de voz)
+    openMainRadial(x, y, empty = false) {
       if (this.sketch) this.openSketchMenu(x, y);
-      else if (this.selectedList().length) this.openPartMenu(x, y);
+      else if (!empty && this.selectedList().length) this.openPartMenu(x, y);
       else this.openShapeMenu(x, y);
     },
 

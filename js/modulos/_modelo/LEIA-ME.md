@@ -57,7 +57,9 @@ Os caminhos são relativos à pasta do módulo, ou à raiz quando começam por `
 | `onNavigationChange()` | A barra lateral foi redesenhada |
 | `renderSettings(caixa)` | Desenha a seção do módulo nas Configurações. Precisa de um `<div data-module-settings="id">` no `index.html`; sem o módulo carregado, a seção some |
 | `applyPlatformConfig(escolhido)` | O sistema operacional ou o perfil de compilação mudou |
-| `radialArea()`, `openMainRadial(x, y)` | O botão Menu circular do topo: a área em que o menu vale agora (ou `null`) e a abertura dele naquele ponto |
+| `radialArea()`, `openMainRadial(x, y)` | O botão Menu circular do topo: a área em que o menu vale agora (ou `null`) e a abertura dele naquele ponto. Com um terceiro argumento `true`, o menu do vazio, mesmo com algo escolhido |
+| `elementos` | O que a pessoa cria no módulo, para os comandos de voz darem um ID a cada um: `list()` devolve `[{ id, label }]`; `at(nó, x, y)`, o código do que está no ponto; `node(id)`, o elemento da página, ou `box(id)`, o retângulo na tela, se ele for desenhado em canvas; `selected()` e `select(id)`; `ui`, o seletor dos botões que agem sobre a seleção. Sem isso, vale qualquer `data-…-id` da página |
+| `isEmptyAt(x, y)` | Se não há nada desenhado naquele ponto. Só para quem desenha em canvas ou acha os elementos pela posição; nos outros, os comandos de voz olham a página |
 | `arquivos` | `current()`, `all()` e `open(file)` da pasta do computador |
 
 ## Peças prontas
@@ -69,6 +71,7 @@ Antes de copiar algo de outro módulo, veja `js/componentes/` e `js/base/`:
 | Escolher uma cor | `ColorPicker.open({ title, initialHex, anchorEl, onApply })` e `ColorPicker.palette()` |
 | Guardar, ler e reduzir imagens | `ImageStore.save`, `.load`, `.normalize` e, para mostrar na página, `.url` |
 | Escapar texto em HTML | `escapeHtml(texto)` |
+| Microfone para ditar em um campo | um botão com `data-voice-btn` e `data-voice-target="<id do campo>"` |
 | Aviso e janela | `showToast`, `openModal` e `closeModal` |
 | Editor de menu circular | `RadialMenuEditor.open({ ... })` |
 | Mostrar um traço enquanto é feito, em um canvas | `LiveInk.stroke`, `.draw` e `.ahead` |

@@ -338,6 +338,11 @@ Object.assign(BoardEditor, {
 
   /* ---------- tocar ---------- */
 
+  // Para os comandos de voz: de longe, os elementos são uma pintura, e a página não diz onde eles estão
+  isEmptyAt(clientX, clientY) {
+    return !this.isFar() || !this.farHit(clientX, clientY);
+  },
+
   // O elemento de cima sob um ponto da tela: { kind, id }, ou null
   farHit(clientX, clientY) {
     const at = this.screenToWorld(clientX, clientY), zoom = this.board.viewport.zoom, tol = 7 / zoom;

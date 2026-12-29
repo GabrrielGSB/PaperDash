@@ -62,6 +62,7 @@
   <link rel="stylesheet" href="./css/componentes/vidro.css" />
   <link rel="stylesheet" href="./css/componentes/tela-cheia.css" />
   <link rel="stylesheet" href="./css/componentes/relevo.css" />
+  <link rel="stylesheet" href="./css/componentes/voz.css" />
   <link rel="stylesheet" href="./css/modulos/visao-geral.css" />
   <link rel="stylesheet" href="./css/modulos/pdf.css" />
   <link rel="stylesheet" href="./css/modulos/quadro.css" />
@@ -239,6 +240,15 @@
             <path stroke="none" fill="currentColor" fill-opacity="0.16" d="M3.5 17a8.5 8.5 0 1 1 17 0z" />
             <path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4-6M6.8 13.5l.8.5M12 8.5v1.5" />
             <circle cx="12" cy="17" r="1.3" fill="currentColor" />
+          </svg>
+        </button>
+
+        <!-- Sem onclick: js/componentes/voz.js ouve o apertar e o soltar -->
+        <button id="header-voice-btn" type="button" data-header-action-id="voz" data-voice-btn style="display: none"
+          aria-label="Ditar por voz" aria-pressed="false" data-active="false" class="nav-icon-3d header-action-3d">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+            <rect stroke="none" fill="currentColor" fill-opacity="0.18" x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" />
           </svg>
         </button>
 
@@ -697,6 +707,14 @@
               <path d="M9 6l6 6-6 6" />
             </svg></summary>
           <div id="app-stopwatch-options" class="space-y-2.5"></div>
+        </details>
+        <details class="pd-sec">
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Ditado por
+              voz</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
+          <div id="app-voice-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Lousa</span><svg fill="none"
@@ -1923,6 +1941,9 @@
   <script defer src="./js/base/navegacao.js"></script>
   <script defer src="./js/base/cabecalho.js"></script>
   <script defer src="./js/modulos/estudo/atalhos.js"></script>
+  <!-- Antes das Configurações: o Esc de quem está escolhendo a tecla de falar não pode fechar a janela -->
+  <script defer src="./js/componentes/gestos.js"></script>
+  <script defer src="./js/componentes/voz.js"></script>
   <script defer src="./js/base/configuracoes.js"></script>
   <script defer src="./js/componentes/cronometro.js"></script>
   <script defer src="./js/componentes/janelas.js"></script>

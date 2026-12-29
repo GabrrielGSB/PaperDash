@@ -114,6 +114,7 @@
     "aparencia/board-sounds.js",
     "edicao/board-clipboard.js",
     "edicao/board-model3d.js",
+    "board-ids.js",
     "board-help.js",
     "collab.js"
   ],

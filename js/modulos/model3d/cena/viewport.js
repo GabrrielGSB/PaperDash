@@ -892,6 +892,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     },
 
     hasGizmo: !!gizmo,
+    onGizmo: () => !!(gizmo?.enabled && gizmo.axis), // o mouse está sobre uma seta ou um anel dele
     setGizmoMode(mode) { gizmo?.setMode(mode); render(); },
     setSnap(value) { snapStep = value; gizmo?.setTranslationSnap(value || null); },
 

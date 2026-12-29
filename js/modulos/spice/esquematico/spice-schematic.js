@@ -2252,6 +2252,30 @@
       },
       getSvgString: () => svg.outerHTML,
       area: svg,
+      // Peças e fios para os comandos de voz (o contrato está em js/modulos/_modelo/LEIA-ME.md)
+      elementos: {
+        list: () => [...state.components.map((c) => ({ id: c.id, label: S().getSymbol(c.kind)?.name || c.id })), ...state.wires.map((w) => ({ id: w.id, label: "Fio" }))],
+        at: (node) => (svg.contains(node) ? node.closest(".spice-sch-comp")?.dataset.id || node.dataset?.wire || null : null),
+        node: (id) => svg.querySelector(`.spice-sch-comp[data-id="${CSS.escape(id)}"], [data-wire="${CSS.escape(id)}"]`),
+        selected: () => (state.selectedCompIds.size + state.selectedWireIds.size === 1 ? [...state.selectedCompIds, ...state.selectedWireIds][0] : null),
+        select: (id) => {
+          const list = state.components.some((c) => c.id === id) ? state.selectedCompIds : state.wires.some((w) => w.id === id) ? state.selectedWireIds : null;
+          if (!list) return false;
+          state.selectedCompIds.clear();
+          state.selectedWireIds.clear();
+          list.add(id);
+          syncPrimarySelection();
+          renderAll();
+          svg.focus({ preventScroll: true }); // as teclas R, H e Delete são do esquema
+          return true;
+        }
+      },
+      // Nem peça nem fio neste ponto, pela mesma regra do botão direito
+      isEmptyAt: (x, y) => {
+        const under = document.elementFromPoint(x, y), w = clientToWorld(x, y);
+        if (under?.dataset?.wire || under?.closest?.(".spice-sch-comp")) return false;
+        return !state.components.some((c) => { const b = getComponentBounds(c); return w.x >= b.minX && w.x <= b.maxX && w.y >= b.minY && w.y <= b.maxY; });
+      },
       // O componente escolhido cai onde o menu abriu; fora do esquema, no meio dele
       openMenu: (x, y) => {
         const at = root.RadialShortcuts.within(svg, x, y), w = clientToWorld(at.x, at.y);

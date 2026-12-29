@@ -1,0 +1,185 @@
+/* Voz (js/componentes/voz.js): botão que ouve, faixa do texto provisório, menu de modos e janela de comandos */
+
+[data-voice-btn] { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+/* O :not(#_) vence o estilo que cada barra dá aos botões dela */
+[data-voice-btn].is-listening:not(#_), html.dark [data-voice-btn].is-listening:not(#_) {
+  color: #fff; background: #dc2626; border-color: #dc2626; animation: pd-voice-pulse 1.2s ease-in-out infinite;
+}
+[data-voice-btn].is-running:not(#_), html.dark [data-voice-btn].is-running:not(#_) { color: #fff; background: #7c3aed; border-color: #7c3aed; }
+[data-voice-btn].is-unsupported { opacity: 0.45; }
+@keyframes pd-voice-pulse { 50% { box-shadow: 0 0 0 7px rgba(220, 38, 38, 0.28); } }
+
+/* ---------- texto provisório fora do documento ---------- */
+.pd-voice-bubble {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px) + var(--pd-voice-lift, 0px)); z-index: 1250;
+  display: flex; align-items: center; gap: 9px; max-width: min(92vw, 560px); padding: 9px 15px; border-radius: 18px;
+  background: rgba(15, 23, 42, 0.94); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.35); font-size: 13px; font-style: italic;
+  opacity: 0; transform: translate(-50%, 8px); pointer-events: none; transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.pd-voice-bubble.show { opacity: 1; transform: translate(-50%, 0); }
+.pd-voice-dot { width: 9px; height: 9px; flex-shrink: 0; border-radius: 50%; background: #ef4444; animation: pd-voice-pulse 1.2s ease-in-out infinite; }
+@media (max-width: 767px) { .pd-voice-bubble { bottom: calc(76px + env(safe-area-inset-bottom, 0px) + var(--pd-voice-lift, 0px)); } }
+
+/* ---------- menu de modos e janela de comandos: vidro, espessura e botões afundados, como as outras janelas ----------
+   As medidas são as de css/componentes/vidro.css. O vidro fica no ::before, para não prender dentro dele o que abre por cima */
+.pd-voice-menu, .pd-voice-win {
+  --voice-line: rgba(100, 116, 139, 0.28); --voice-veil: rgba(15, 23, 42, 0.06); --voice-dim: #475569; --voice-ink: #4f46e5; --voice-well: #e2e8f0; --voice-text: #1e293b;
+  --voice-sunk: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+  position: fixed; isolation: isolate; color: #0f172a; border: 2.5px solid rgba(100, 116, 139, 0.45); border-radius: 22px;
+  box-shadow: 1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3);
+}
+html.dark :is(.pd-voice-menu, .pd-voice-win) {
+  --voice-line: rgba(148, 163, 184, 0.16); --voice-veil: rgba(2, 6, 23, 0.26); --voice-dim: #a9b6c9; --voice-ink: #c7d2fe; --voice-well: #050914; --voice-text: #f1f5f9;
+  --voice-sunk: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+  color: #f8fafc; border-color: rgba(203, 213, 225, 0.16);
+  box-shadow: 1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5);
+}
+:is(.pd-voice-menu, .pd-voice-win)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.1); backdrop-filter: blur(10px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.7), rgba(226, 232, 240, 0.55));
+}
+html.dark :is(.pd-voice-menu, .pd-voice-win)::before { background: linear-gradient(155deg, rgba(30, 42, 74, 0.56), rgba(15, 23, 42, 0.46) 55%, rgba(10, 15, 31, 0.54)); }
+:is(.pd-voice-menu, .pd-voice-win)::after {
+  content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; border-radius: 19px;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.18);
+}
+
+.pd-voice-menu { z-index: 1250; display: flex; flex-direction: column; min-width: 214px; padding: 7px; border-radius: 16px; }
+.pd-voice-menu::after { border-radius: 13px; }
+.pd-voice-menu button { min-height: 34px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; text-align: left; transition: background 0.15s, box-shadow 0.15s, transform 0.15s; }
+.pd-voice-menu button[aria-checked="true"] { background: var(--voice-well); color: var(--voice-ink); box-shadow: var(--voice-sunk); }
+.pd-voice-menu button:is(:hover, :focus-visible) { background: #4f46e5; color: #fff; box-shadow: 0 0 12px rgba(139, 92, 246, 0.6); transform: translateY(-1px); outline: none; }
+.pd-voice-menu hr { margin: 6px 8px; border: 0; border-top: 1px solid var(--voice-line); }
+
+/* Acima das janelas do app e da tela cheia, abaixo da confirmação de exclusão */
+.pd-voice-win { z-index: 58; display: flex; flex-direction: column; overflow: hidden; }
+.pd-voice-win[hidden], .pd-voice-win [hidden] { display: none; }
+/* Gravando: some a janela e fica só o cantinho com o sinal, parar e cancelar */
+.pd-voice-win:not(.is-recording) .pd-voice-mini, .pd-voice-win.is-recording > :not(.pd-voice-mini) { display: none; }
+.pd-voice-win.is-recording { border-radius: 18px; }
+.pd-voice-win.is-recording::after { border-radius: 15px; }
+.pd-voice-mini { display: flex; align-items: center; gap: 7px; padding: 7px 8px 7px 10px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pd-voice-mini:active { cursor: grabbing; }
+.pd-voice-live { display: flex; margin-right: 3px; color: #ef4444; animation: pd-voice-blink 1.1s ease-in-out infinite; }
+.pd-voice-live svg { width: 26px; height: 26px; }
+@keyframes pd-voice-blink { 50% { opacity: 0.2; } }
+
+/* O X sai da linha do título: a barra guarda o espaço dele (.files-win-close, em vidro.css) */
+.pd-voice-head { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 6px 58px 6px 14px; border-bottom: 1px solid var(--voice-line); background: var(--voice-veil); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pd-voice-head:active { cursor: grabbing; }
+.pd-voice-head > svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--voice-ink); }
+.pd-voice-head b { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+
+/* Botões afundados, como os da Visão Geral */
+.pd-voice-icon, .pd-voice-act {
+  display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; background: var(--voice-well); color: var(--voice-text);
+  box-shadow: var(--voice-sunk); transition: background 0.15s, color 0.15s, filter 0.15s, transform 0.12s;
+}
+.pd-voice-icon { width: 30px; height: 30px; flex-shrink: 0; border-radius: 9px; }
+.pd-voice-icon svg { width: 16px; height: 16px; }
+.pd-voice-act { min-height: 34px; padding: 6px 13px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+:is(.pd-voice-icon, .pd-voice-act):is(:hover, :focus-visible):not(:disabled) { color: var(--voice-ink); transform: translateY(1px); filter: brightness(1.08); }
+html.dark :is(.pd-voice-icon, .pd-voice-act):is(:hover, :focus-visible):not(:disabled) { background: #1a2440; filter: brightness(1.2); }
+:is(.pd-voice-icon, .pd-voice-act):active:not(:disabled) { transform: translateY(2px); }
+:is(.pd-voice-icon, .pd-voice-act):focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.pd-voice-icon.is-record:not(#_) { color: #dc2626; }
+html.dark .pd-voice-icon.is-record:not(#_) { color: #f87171; }
+.pd-voice-icon.is-record svg { width: 19px; height: 19px; }
+.pd-voice-win.is-editing .is-record { display: none; } /* ali quem grava é o Gravar mais, na borda de baixo */
+.pd-voice-icon:disabled { opacity: 0.4; cursor: default; }
+.pd-voice-act.is-main:not(#_) { color: #fff; background: linear-gradient(#4f46e5, #6366f1); box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc; }
+:is(.pd-voice-act.is-stop, .pd-voice-icon.is-sure):not(#_) { color: #fff; background: linear-gradient(#be123c, #e11d48); box-shadow: inset 0 3px 4px -1px #881337, inset 0 -1px 0 #fda4af; }
+.pd-voice-act.is-stop { min-height: 28px; }
+
+.pd-voice-runbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 12px; font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--voice-line); background: rgba(79, 70, 229, 0.16); }
+.pd-voice-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 11px; padding: 12px 13px 18px; overflow-y: auto; overscroll-behavior: contain; font-size: 12.5px; }
+/* Só as listas rolam: as frases e os botões ficam sempre à vista */
+.pd-voice-body > * { flex-shrink: 0; }
+.pd-voice-body > :is(.pd-voice-steps, .pd-voice-list) { flex: 0 1 auto; min-height: 54px; overflow-y: auto; overscroll-behavior: contain; }
+.pd-voice-body > * > li { flex-shrink: 0; }
+.pd-voice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pd-voice-empty, .pd-voice-note { font-size: 12px; line-height: 1.45; color: var(--voice-dim); }
+.pd-voice-note { padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(217, 119, 6, 0.5); background: rgba(217, 119, 6, 0.14); color: inherit; }
+.pd-voice-label { display: block; font-size: 11.5px; font-weight: 700; color: var(--voice-dim); }
+.pd-voice-label textarea { display: block; width: 100%; margin-top: 6px; padding: 7px 11px; border-radius: 11px; border: 1px solid transparent; background: var(--voice-well); color: var(--voice-text); box-shadow: var(--voice-sunk); font-size: 13px; line-height: 1.4; font-weight: 500; resize: none; overflow-y: auto; max-height: 122px; outline: none; }
+.pd-voice-label textarea::placeholder { color: var(--voice-dim); opacity: 0.75; }
+.pd-voice-label textarea:focus { border-color: #6366f1; }
+
+.pd-voice-list { display: flex; flex-direction: column; gap: 8px; }
+.pd-voice-cmd, .pd-voice-steps li { border: 1px solid var(--voice-line); background: var(--voice-veil); }
+.pd-voice-cmd { padding: 8px 9px 10px; border-radius: 13px; }
+.pd-voice-cmd-top { display: flex; align-items: center; gap: 6px; }
+.pd-voice-cmd-top b { flex: 1; min-width: 0; margin: 0 4px; overflow-wrap: anywhere; font-size: 12.5px; }
+.pd-voice-cmd.is-off :is(b, ol) { opacity: 0.5; }
+/* Liga e desliga: a canaleta é afundada e o botão, em relevo */
+.pd-voice-switch { position: relative; width: 38px; height: 22px; flex-shrink: 0; border-radius: 999px; background: var(--voice-well); box-shadow: var(--voice-sunk); transition: background 0.2s ease; }
+.pd-voice-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(#fff, #cbd5e1); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); transition: transform 0.2s ease; }
+.pd-voice-switch[aria-checked="true"] { background: linear-gradient(#4f46e5, #6366f1); box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc; }
+.pd-voice-switch[aria-checked="true"]::after { transform: translateX(16px); }
+.pd-voice-switch:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+
+.pd-voice-steps { display: flex; flex-direction: column; gap: 6px; counter-reset: passo; }
+.pd-voice-steps li { display: flex; align-items: center; gap: 7px; padding: 6px 7px 6px 10px; border-radius: 11px; counter-increment: passo; }
+.pd-voice-steps li::before { content: counter(passo) "."; font-weight: 700; color: var(--voice-dim); }
+.pd-voice-steps li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.pd-voice-steps li > div { display: flex; flex-shrink: 0; gap: 4px; }
+.pd-voice-steps li > div .pd-voice-icon { width: 26px; height: 26px; border-radius: 8px; }
+.pd-voice-steps li > div .pd-voice-icon svg { width: 14px; height: 14px; }
+.pd-voice-steps small { display: block; font-size: 10.5px; color: var(--voice-dim); }
+/* O ID de um elemento: o que o passo cria e aquele em que ele age */
+.pd-voice-ids { display: flex; flex-wrap: wrap; gap: 6px; }
+.pd-voice-ids:not(:empty) { margin-top: 5px; }
+.pd-voice-id { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--voice-dim); }
+.pd-voice-id b, .pd-voice-id input, .pd-voice-id select, .pd-voice-id .pd-select-trigger:not(#_) { padding: 3px 8px; min-height: 26px; border-radius: 8px; border: 1px solid transparent; background: var(--voice-well); color: var(--voice-text); box-shadow: var(--voice-sunk); font-size: 11.5px; font-weight: 700; }
+.pd-voice-id b { min-height: 0; }
+.pd-voice-id input { width: auto; max-width: 150px; outline: none; }
+.pd-voice-id.is-new :is(b, input) { color: var(--voice-ink); }
+.pd-voice-id input:focus { border-color: #6366f1; }
+.pd-voice-steps.is-inline { flex-direction: row; flex-wrap: wrap; gap: 5px; margin: 8px 0 0 2px; font-size: 11px; }
+.pd-voice-steps.is-inline li { gap: 4px; padding: 3px 9px; border-radius: 999px; }
+.pd-voice-steps li.is-now { border-color: #6366f1; background: rgba(79, 70, 229, 0.24); }
+.pd-voice-steps li.is-done { border-color: rgba(22, 163, 74, 0.6); background: rgba(22, 163, 74, 0.16); }
+.pd-voice-steps li.is-done::before { content: "✓"; color: #15803d; }
+html.dark .pd-voice-steps li.is-done::before { color: #4ade80; }
+
+/* As duas quinas de baixo redimensionam, sem desenho: quem mostra é o cursor */
+.pd-voice-grip { position: absolute; right: 0; bottom: 0; z-index: 10; width: 13px; height: 13px; cursor: nwse-resize; touch-action: none; }
+.pd-voice-grip.is-left { right: auto; left: 0; cursor: nesw-resize; }
+
+/* Depois de gravar: os botões ficam presos à borda de baixo, no desenho do Salvar. Cancelar no canto esquerdo; Testar e Gravar mais
+   são meias-luas ao lado do Salvar */
+.pd-voice-foot { flex-shrink: 0; height: 44px; }
+.pd-voice-win:not(.is-editing) .pd-voice-foot { display: none; }
+.pd-voice-win.is-editing .pd-voice-body { padding-bottom: 4px; }
+.pd-voice-edge {
+  --edge: 79, 70, 229; position: absolute; bottom: 0; z-index: 9; display: flex; align-items: flex-end; justify-content: center; width: 56px; height: 44px; padding: 0 0 8px; border: 0;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0; color: rgb(var(--edge)); opacity: 0.8; cursor: pointer; transition: opacity 0.2s ease, color 0.2s ease;
+  background: radial-gradient(ellipse 28px 44px at 50% 100%, rgba(var(--edge), 0.5), rgba(var(--edge), 0.24) 55%, rgba(var(--edge), 0) 100%);
+}
+:is(.pd-voice-edge, .pd-voice-foot .radial-ed-save-btn) svg { width: 20px; height: 20px; }
+.pd-voice-edge:is(:hover, :focus-visible) {
+  opacity: 1; color: #fff; outline: none; filter: drop-shadow(0 0 8px rgba(var(--edge), 0.7));
+  background: radial-gradient(ellipse 28px 44px at 50% 100%, rgb(var(--edge)), rgba(var(--edge), 0.75) 55%, rgba(var(--edge), 0) 100%);
+}
+.pd-voice-edge.is-test { right: 54px; }
+.pd-voice-edge.is-more { --edge: 220, 38, 38; right: 112px; }
+.pd-voice-edge.is-more svg { width: 22px; height: 22px; }
+.pd-voice-edge.is-clear { --edge: 100, 116, 139; right: 170px; }
+.pd-voice-edge.is-clear:is(:hover, :focus-visible, .is-sure):not(:disabled) { --edge: 220, 38, 38; }
+/* Esperando o segundo clique: aceso, mesmo sem o mouse em cima */
+.pd-voice-edge.is-sure:not(#_) { opacity: 1; color: #fff; background: radial-gradient(ellipse 28px 44px at 50% 100%, rgb(var(--edge)), rgba(var(--edge), 0.75) 55%, rgba(var(--edge), 0) 100%); filter: drop-shadow(0 0 8px rgba(var(--edge), 0.7)); }
+.pd-voice-edge:disabled { opacity: 0.3; pointer-events: none; }
+.pd-voice-edge.is-cancel {
+  --edge: 100, 116, 139; left: 0; width: 52px; height: 52px; justify-content: flex-start; padding: 0 0 8px 8px; border-radius: 0 100% 0 0;
+  background: radial-gradient(circle 52px at 0 100%, rgba(var(--edge), 0.5), rgba(var(--edge), 0.22) 55%, rgba(var(--edge), 0) 100%);
+}
+.pd-voice-edge.is-cancel:is(:hover, :focus-visible) { --edge: 225, 29, 72; background: radial-gradient(circle 52px at 0 100%, rgb(var(--edge)), rgba(var(--edge), 0.75) 55%, rgba(var(--edge), 0) 100%); }
+html.dark .pd-voice-edge:not(:hover, :focus-visible) { color: #a5b4fc; }
+html.dark .pd-voice-edge.is-more:not(:hover, :focus-visible) { color: #f87171; }
+html.dark :is(.pd-voice-edge.is-cancel, .pd-voice-edge.is-clear):not(:hover, :focus-visible) { color: #cbd5e1; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-voice-btn].is-listening:not(#_), html.dark [data-voice-btn].is-listening:not(#_), .pd-voice-dot, .pd-voice-live { animation: none; }
+  .pd-voice-bubble, .pd-voice-switch, .pd-voice-switch::after, .pd-voice-icon, .pd-voice-act, .pd-voice-menu button { transition: none; }
+}

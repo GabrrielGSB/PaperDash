@@ -16,6 +16,7 @@
     theme: ["Tema da página", "Alterna entre o tema claro e o escuro.", ["Vale para todos os módulos"]],
     tutorial: ["Tutoriais", "Assista a tutoriais ou grave os seus.", ["Clique para ver os tutoriais da pasta", "Criando um, <kbd>T</kbd> recolhe e abre a janela"]],
     perf: ["Desempenho", "Mostra se a interface está fluida: FPS, travadas, animações, memória e processador.", ["Clique para abrir e fechar", "<b>Gravar um teste</b> mede qualquer coisa que você fizer até clicar em Parar", "Com a janela fechada, nada é medido"]],
+    voz: ["Ditado por voz", "Escreve o que você fala no campo de texto em que você clicou por último.", ["Clique para começar e para parar; <kbd>Esc</kbd> também para", "Botão direito ou toque longo troca o modo", "Clique duplo abre os comandos de voz: uma frase que repete o que você gravou"]],
     radial: ["Menu circular", "Abre o menu circular do módulo que está na tela, sem precisar do botão direito nem de dois dedos.", ["Funciona na Lousa, no PDF, no SPICE e na Modelagem 3D", "Com o PDF ao lado, vale o lado em que você mexeu por último", "No tablet, prenda-o numa borda, perto da mão"]],
     settings: ["Configurações", "Ajusta a aparência e as preferências do PaperDash.", ["Escolha quais botões aparecem no menu superior", "Ligue ou desligue estas janelinhas de ajuda"]],
   };
@@ -77,13 +78,19 @@
   document.addEventListener("contextmenu", (e) => {
     const action = actionOf(e);
     if (!action || !HELP[action.dataset.headerActionId] || e.target.closest("#music-player-popover") || !enabled()) return;
+    if (action.matches("[data-voice-btn]")) return; // abre o menu dele, que traz esta ajuda como item
     e.preventDefault();
-    const [title, text, tips] = HELP[action.dataset.headerActionId];
-    show([title, text, [...tips, MOVE]], e.clientX, e.clientY);
+    open(action.dataset.headerActionId, e.clientX, e.clientY);
   }, true);
+
+  function open(id, x, y) {
+    const [title, text, tips] = HELP[id];
+    show([title, text, [...tips, MOVE]], x, y);
+  }
 
   window.HeaderHelp = {
     enabled,
+    open, // a ajuda de um botão do topo, pela chave dele
     show, // também usada pela Lousa (js/modulos/lousa/board-help.js)
     toggle() {
       localStorage.setItem(KEY, enabled() ? "0" : "1");

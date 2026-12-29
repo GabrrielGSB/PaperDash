@@ -1495,6 +1495,8 @@
     // O botão do menu superior (openModuleRadial, em js/base/cabecalho.js)
     radialArea: () => schematic?.area || null,
     openMainRadial: (x, y) => schematic.openMenu(x, y),
+    isEmptyAt: (x, y) => !!schematic?.isEmptyAt(x, y),
+    get elementos() { return schematic?.elementos; },
     downloadWasmForOffline,
     clearWasmCache,
     refreshWasmStatus,

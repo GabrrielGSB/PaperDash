@@ -16,6 +16,7 @@ function isHeaderActionEnabled(key) {
 
 // Botões do menu superior que só precisam aparecer ou sumir.
 const HEADER_HIDEABLE = [
+  { key: "voz", btnId: "header-voice-btn", label: "Ditado por voz", icon: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M8.500 21h7"/>' },
   { key: "radial", btnId: "header-radial-btn", label: "Menu circular", icon: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>' },
   { key: "themebtn", btnId: "header-theme-btn", label: "Botão de tema", icon: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>' },
   { key: "perf", btnId: "header-perf-btn", label: "Desempenho", icon: '<path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4-6"/>' },

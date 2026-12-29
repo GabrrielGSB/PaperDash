@@ -195,6 +195,9 @@ function renderAppSettingsOptions() {
     </div>
   `;
 
+  const voiceContainer = document.getElementById("app-voice-options");
+  if (voiceContainer && window.PaperVoice) PaperVoice.renderSettings(voiceContainer);
+
   // Seções que são de um módulo: ele as desenha (renderSettings). Sem o módulo carregado, a seção some
   document.querySelectorAll("#app-settings-modal [data-module-settings]").forEach(box => {
     const studio = studioOf(moduleById(box.dataset.moduleSettings));

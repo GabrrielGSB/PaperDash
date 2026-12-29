@@ -140,7 +140,9 @@ O módulo põe **um** objeto no `window`. A base chama estas funções, se exist
 | `onThemeChange(aba)`, `onLayoutResize()`, `onNavigationChange()` | Avisos de tema, tamanho e barra lateral |
 | `renderSettings(caixa)` | Desenha a seção do módulo nas Configurações |
 | `applyPlatformConfig(escolhido)` | O sistema operacional ou o perfil de compilação mudou |
-| `radialArea()`, `openMainRadial(x, y)` | O botão Menu circular do topo: a área em que o menu vale agora (ou `null`) e a abertura dele naquele ponto |
+| `radialArea()`, `openMainRadial(x, y)` | O botão Menu circular do topo: a área em que o menu vale agora (ou `null`) e a abertura dele naquele ponto. Um terceiro argumento `true` pede o menu do vazio, mesmo com algo escolhido |
+| `elementos` | O que a pessoa cria no módulo, para os comandos de voz darem um ID a cada um (E1, E2…): listar, achar num ponto, selecionar. Exemplo: `js/modulos/lousa/board-ids.js` |
+| `isEmptyAt(x, y)` | Se não há nada desenhado naquele ponto. Só para quem usa canvas ou acha os elementos pela posição (3D, SPICE, Lousa de longe); os comandos de voz a usam |
 | `arquivos` | `current()`, `all()` e `open(file)`, para a pasta do computador |
 
 ### 3.4 Projeto e dados
@@ -242,6 +244,8 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 | Lista de opções no visual do app | `initCustomSelects(raiz)` | `js/componentes/pd-select.js` |
 | Editor de menu circular | `RadialMenuEditor.open({ ... })` | `js/componentes/radial-editor.js` |
 | Mostrar um traço enquanto é feito, em um canvas | `LiveInk.stroke`, `.draw` e `.ahead` | `js/componentes/traco-ao-vivo.js` |
+| Microfone para ditar em um campo | Um botão com `data-voice-btn` e `data-voice-target="<id do campo>"`, sem `onclick` (`PaperVoice`) | `js/componentes/voz.js` |
+| Gravar e repetir o que a pessoa faz na tela | `PaperGestures.record`, `.begin`, `.find`, `.perform` e `.end` | `js/componentes/gestos.js` |
 | Carregar script uma vez só | `loadScriptOnce(src)` | `js/base/modulos.js` |
 | Usar outro módulo | `ModuleState.canOpen("id")` e depois `loadModule("id")` | `js/base/modulos.js` |
 | Biblioteca sob demanda | `ensureVendor("mermaid")` | `js/base/estado.js` |
@@ -426,8 +430,9 @@ Toda janela fecha com Esc e pelo botão ✕, cabe em tela pequena e não guarda 
 
 1. O botão vai no `index.html`, em `#header-actions-bar`, com `id` e `data-header-action-id="<chave>"`. A ordem, o arrastar e o encaixe nas bordas já funcionam por esse atributo. O item é o próprio `.nav-icon-3d` ou uma caixa com ele dentro.
 2. Ele vem **oculto**: ponha `style="display: none"` no item e acrescente-o a `HEADER_HIDEABLE`, em `js/base/cabecalho.js`. A pessoa o liga nas Configurações. Só o botão de Configurações vem à vista.
-3. Ajuda do botão direito: `HELP`, em `js/componentes/header-help.js`, com a mesma chave.
+3. Ajuda do botão direito: `HELP`, em `js/componentes/header-help.js`, com a mesma chave. Se o botão direito já abre um menu próprio, como no ditado, a ajuda vira um item dele, com `HeaderHelp.open(chave, x, y)`.
 4. O código da janela é pesado? Carregue no primeiro clique, como faz `togglePerfMonitor()`.
+5. **Para os comandos de voz acharem os botões** (vale para qualquer botão do app): dê a eles `aria-label` ou um `data-` que diga o que fazem. Um atributo que mostra só o estado do momento entra em `STATE_DATA`, em `js/componentes/gestos.js`.
 
 ### 7.10 Um atalho de teclado
 
@@ -699,6 +704,7 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 5. Não acesse a internet nem dependa da ordem dos testes.
 6. Demora mais de 20 segundos? Ponha o nome em `SLOW`, em `ferramentas/testar.mjs`.
 7. Da Lousa? `abrirLousa()` e `montar(tipo, n)`, em `tests/board/carga.mjs`.
+8. De um componente que mexe na página? `openPage()`, em `tests/componentes/pagina.mjs`: elementos, eventos, campos e relógio de mentira.
 
 Corrigiu um erro? Escreva antes o teste que falha por causa dele.
 
@@ -848,6 +854,8 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `radial-sectors.js` | O visual dos menus circulares, os atalhos e a reordenação |
 | `traco-ao-vivo.js` | O traço enquanto é feito, na Lousa e no PDF (`LiveInk`): refaz só a ponta a cada quadro e prevê aonde a caneta vai |
 | `seletor-de-cor.js` | A janelinha de escolher cor (`ColorPicker`) |
+| `gestos.js` | Grava e repete gestos (`PaperGestures`): cliques com qualquer botão, clique duplo, arrastos, teclas, texto, controles e a roda. Guarda qual item foi usado, com várias pistas para achá-lo de novo, e em que ponto dele; no vazio de um desenho, o ponto da área |
+| `voz.js` | Ditado por voz e comandos de voz (`PaperVoice`): o reconhecimento do navegador, os modos, o texto provisório, a tecla de falar e a janela que grava ações e as repete por uma frase. Preferências em `paperdash-voz-*` |
 | `typing-rise.js` | O efeito das letras ao digitar e o destaque de sintaxe nos campos |
 
 **`js/componentes/arquivos/`**
@@ -907,6 +915,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `board-export.js` | Exportar como PNG |
 | `board-files.js` | O gerenciador de lousas, com pastas |
 | `board-layers-win.js` | A janela de camadas e o número no botão dela |
+| `board-ids.js` | Os elementos da Lousa para os comandos de voz: listar, achar num ponto e selecionar (`BoardEditor.elementos`) |
 | `board-help.js` | A explicação de cada botão e ícone |
 | `collab.js` | Colaboração em tempo real |
 | `projeto.js` | Backup e o índice das lousas do projeto (`BoardIndex`) |
@@ -1436,6 +1445,9 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `componentes/toque-com-caneta.test.mjs` | O gesto do menu circular com o dedo e a caneta |
 | `componentes/roda-de-ajuste.test.mjs` | A espessura pela roda do mouse e pelo touchpad |
 | `componentes/traco-ao-vivo.test.mjs` | A previsão da ponta, o que é refeito a cada quadro e a proibição do modo `desynchronized` |
+| `componentes/voz.test.mjs` | O ditado não repete nem perde texto, os modos param quando devem, e os comandos de voz fazem as ações gravadas |
+| `componentes/gestos.test.mjs` | Cada gesto vira o passo certo, e repetir provoca os mesmos eventos na mesma ordem |
+| `componentes/pagina.mjs` | Apoio: uma página de mentira, com elementos, eventos, campos de texto e relógio |
 | `componentes/papel.mjs` | Apoio: um canvas de mentira que pinta ponto a ponto, para comparar desenhos |
 | `pdf/exportar.test.mjs` | O PDF exportado com as marcações, lido de volta pelo PDF.js |
 | `pdf/borracha-e-areas.test.mjs` | O que a borracha apaga e devolve, e as áreas de destaque |
