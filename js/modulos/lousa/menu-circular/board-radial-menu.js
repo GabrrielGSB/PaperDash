@@ -728,6 +728,32 @@ Object.assign(BoardEditor, {
     return true;
   },
 
+  // O item sob o dedo: o ícone ou o setor dele
+  radialItemAt(e) {
+    const menu = e.target.closest?.("#board-context-menu");
+    if (!menu) return null;
+    const items = this.getRadialMenuItems(), id = e.target.closest("[data-item-id]")?.dataset.itemId;
+    if (id || !e.target.closest(".pdf-radial-ring")) return items.find(it => it.id === id) || null;
+    const box = menu.getBoundingClientRect(), angle = Math.atan2(e.clientY - box.top - box.height / 2, e.clientX - box.left - box.width / 2);
+    const away = it => Math.abs(Math.atan2(Math.sin(it.angle - angle), Math.cos(it.angle - angle)));
+    return items.reduce((best, it) => (!best || away(it) < away(best) ? it : best), null);
+  },
+
+  // No toque: a opção seguinte do espaço; depois da última, volta para a principal
+  nextRadialLayer(id) {
+    this.endSlotSwipe();
+    const slot = this.getRadialMenuItems().find(it => it.id === id)?.slot;
+    if (!slot) return;
+    const keys = Object.keys(slot.variants), next = keys[keys.indexOf(slot.layer) + 1];
+    this._radialHoldUntil = Infinity; // o clique de quando o dedo solta não conta (board-colors.js)
+    this.toggleRadialLayer(next || slot.layer, id);
+  },
+
+  endSlotSwipe() {
+    clearTimeout(this._radialSlotTimer);
+    this._slotSwipe = null;
+  },
+
   // "Selecionar · Shift: Mover tela"
   slotLabel(it) {
     if (!it.slot) return it.label;
@@ -1482,20 +1508,24 @@ window.addEventListener("keyup", (e) => {
   if (e.key === "Alt" && APP.activeTab === "lousa" && BoardEditor.radialOpened) e.preventDefault();
 }, true);
 
-// Sem teclado: segurar o dedo no espaço passa para a opção seguinte
+// Sem teclado: arrastar o espaço para cima, ou segurar o dedo nele, passa para a opção seguinte
 document.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse") return;
-  const id = e.target.closest?.("#board-context-menu [data-item-id]")?.dataset.itemId;
-  const slot = id && BoardEditor.getRadialMenuItems().find(it => it.id === id)?.slot;
-  if (!slot) return;
-  clearTimeout(BoardEditor._radialSlotTimer);
-  BoardEditor._radialSlotTimer = setTimeout(() => {
-    const keys = Object.keys(slot.variants), next = keys[keys.indexOf(slot.layer) + 1];
-    BoardEditor._radialHoldUntil = Infinity; // o clique de quando o dedo solta não conta (board-colors.js)
-    BoardEditor.toggleRadialLayer(next || slot.layer, id);
-  }, 500);
+  BoardEditor.endSlotSwipe(); // um segundo dedo é a pinça
+  const item = e.isPrimary && BoardEditor.radialItemAt(e);
+  if (!item?.slot) return;
+  // Uma forma arrastada vai para a Lousa: nela, só segurar troca
+  if (!item.dragShape) BoardEditor._slotSwipe = { pointerId: e.pointerId, id: item.id, x: e.clientX, y: e.clientY };
+  BoardEditor._radialSlotTimer = setTimeout(() => BoardEditor.nextRadialLayer(item.id), 500);
 }, true);
-for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => clearTimeout(BoardEditor._radialSlotTimer), true);
+document.addEventListener("pointermove", (e) => {
+  const swipe = BoardEditor._slotSwipe;
+  if (swipe?.pointerId !== e.pointerId) return;
+  const dx = e.clientX - swipe.x, up = swipe.y - e.clientY;
+  if (Math.hypot(dx, up) > 12) clearTimeout(BoardEditor._radialSlotTimer); // andou: não está segurando
+  if (up >= 24 && up > Math.abs(dx)) BoardEditor.nextRadialLayer(swipe.id);
+}, true);
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => BoardEditor.endSlotSwipe(), true);
 
 // Atalhos do menu circular na Lousa: o mesmo que escolher o ícone, com o elemento caindo onde o mouse está
 (window.RadialShortcutRunners ||= {}).board = {

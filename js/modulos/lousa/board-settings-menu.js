@@ -113,6 +113,11 @@ Object.assign(BoardEditor, {
 
         ${this.perfChoiceHTML()}
 
+        ${this.touchSeen || this.fingerDraws ? `<button type="button" role="switch" aria-checked="${this.fingerDraws}" onclick="BoardEditor.toggleFingerDraws()" class="opt-toggle">
+          <b>Desenhar com o dedo</b>
+          <span>Desligado, o dedo move a lousa e só a caneta desenha e apaga.</span>
+        </button>` : ""}
+
         <button type="button" role="switch" aria-checked="${this.zoomLocked}" onclick="BoardEditor.toggleZoomLock()" class="opt-toggle">
           <b>Trava de zoom</b>
           <span>Impede alterar o zoom da lousa (roda, pinça e botões).</span>

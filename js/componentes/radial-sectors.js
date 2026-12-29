@@ -352,8 +352,10 @@
         ["P", "Desenho livre"],
         ["Shift (segurar)", "Selecionar, até soltar a tecla"],
         ["Shift · Ctrl · Alt no menu circular", "Trocar a opção do ícone sob o mouse; de novo, volta (ex.: Selecionar e Mover tela)"],
+        ["Arrastar o ícone para cima (toque)", "O mesmo no tablet: passa para a opção seguinte daquele ícone"],
       ]],
       ["Navegação", [
+        ["Dedo, com Desenho livre ou Borracha", "Mover a lousa; dois dedos dão zoom (a caneta desenha)"],
         ["Espaço+arrastar", "Mover a lousa"],
         ["Botão do meio ou direito + arrastar", "Mover a lousa"],
         ["Clique duplo, segurar e arrastar", "Mover a lousa"],

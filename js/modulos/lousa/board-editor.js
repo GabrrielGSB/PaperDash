@@ -188,6 +188,9 @@ const BoardEditor = {
       this.helpButtonEnabled = parsed.helpButtonEnabled !== false;
       this.rightHelp = parsed.rightHelp !== false;
       this.writingSounds = parsed.writingSounds !== false;
+      this.fingerDraws = !!parsed.fingerDraws;
+      this.fingerHintShown = !!parsed.fingerHintShown;
+      this.touchSeen = !!parsed.touchSeen;
       this.elementBorder = parsed.elementBorder !== false;
       this.elementEffect3d = !!parsed.elementEffect3d;
       this.loadElementColors(parsed.elementColors);
@@ -222,6 +225,9 @@ const BoardEditor = {
         helpButtonEnabled: this.helpButtonEnabled,
         rightHelp: this.rightHelp,
         writingSounds: this.writingSounds,
+        fingerDraws: this.fingerDraws,
+        fingerHintShown: this.fingerHintShown,
+        touchSeen: this.touchSeen,
         elementBorder: this.elementBorder,
         elementEffect3d: this.elementEffect3d,
         elementColors: this.elementColors,
@@ -239,6 +245,12 @@ const BoardEditor = {
       }));
     } catch (e) { }
   },
+
+  // o dedo também desenha e apaga; desligado, ele move a Lousa e só a caneta risca (edicao/board-pointer.js)
+  fingerDraws: false,
+  fingerHintShown: false,
+  touchSeen: false, // já houve toque de dedo ou caneta neste aparelho: só então a opção aparece nas configurações
+  PALM_AFTER_PEN_MS: 400, // toque logo depois da caneta: é a palma da mão
 
   // botão "?" de atalhos no canto da Lousa (pode ser desligado nas configurações)
   helpButtonEnabled: true,
@@ -516,6 +528,7 @@ const BoardEditor = {
     if (this.eventsBound) return;
     this.eventsBound = true;
     this.bindBoardSplitResizerOnce();
+    window.addEventListener("pointerdown", (e) => this.noteTouch(e), true);
 
     window.addEventListener("pointerdown", (e) => {
       if (!this.canRadialPinch() || e.pointerType === "mouse") return;
@@ -543,6 +556,7 @@ const BoardEditor = {
     }, true);
 
     window.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "pen") this._penSeenAt = Date.now(); // também com a ponta só perto da tela
       if (this.interaction) this.paceOn();
       if (this.radialPinchPointers.has(e.pointerId)) {
         this.radialPinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });

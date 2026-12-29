@@ -929,7 +929,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 
 | Arquivo | O que faz |
 |---|---|
-| `board-pointer.js` | Mouse, caneta e toque: selecionar, mover, redimensionar e ligar |
+| `board-pointer.js` | Mouse, caneta e toque: selecionar, mover, redimensionar e ligar. Com o desenho livre ou a borracha, o dedo só move a Lousa (`fingerMoves`) |
 | `board-drawing.js` | Desenho livre e borracha |
 | `board-alignment.js` | Encaixe na grade e linhas de alinhamento ao mover |
 | `board-resize-guides.js` | Linhas de alinhamento ao redimensionar |
@@ -1419,6 +1419,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `board/desempenho.test.mjs` | O que a Lousa aproveita dá o mesmo que refazer tudo, e o tempo não cresce com o tamanho dela |
 | `board/gravacao.test.mjs` | A gravação em grupos: formatos antigos, falhas no meio e o que mudou |
 | `board/arquivos.test.mjs` | O JSON e o backup de uma lousa vão e voltam iguais, e nada se perde com um grupo aberto ou uma forma sendo criada |
+| `board/toque.test.mjs` | O dedo move e a caneta desenha, a palma da mão não atrapalha, e arrastar um ícone do menu circular para cima troca a opção |
 | `board/massa.test.mjs` | Colar, apagar e desfazer milhares, em fatias e com Cancelar |
 | `board/*.test.mjs` (os outros) | Camadas, setas presas em setas e formas tridimensionais |
 | `board/carga.mjs` | Apoio: lousas de teste de qualquer tamanho e a Lousa no Node, sem página |

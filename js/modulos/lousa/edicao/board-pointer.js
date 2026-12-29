@@ -34,6 +34,32 @@ Object.assign(BoardEditor, {
     }
   },
 
+  // Com o desenho livre ou a borracha, só a caneta e o mouse riscam: o dedo move a Lousa (a menos que a opção esteja ligada)
+  fingerMoves(e) {
+    return e.pointerType === "touch" && !this.fingerDraws && (this.activeTool === "draw" || this.activeTool === "erase");
+  },
+
+  // Antes do clique que abre as configurações: no primeiro toque da pessoa, a opção já está lá
+  noteTouch(e) {
+    if (this.touchSeen || (e.pointerType !== "touch" && e.pointerType !== "pen")) return;
+    this.touchSeen = true;
+    this.savePrefs();
+  },
+
+  toggleFingerDraws() {
+    this.fingerDraws = !this.fingerDraws;
+    this.savePrefs();
+    if (this.settingsOpen) this.renderSettingsPopover();
+  },
+
+  // Uma vez só: quem desenhava com o dedo precisa saber onde ligar de novo
+  hintFingerDraws() {
+    if (this.fingerHintShown) return;
+    this.fingerHintShown = true;
+    this.savePrefs();
+    showToast("O dedo move a lousa e a caneta desenha. Para desenhar com o dedo, ligue a opção nas configurações da lousa.", "info");
+  },
+
   onViewportPointerDown(e) {
     if (!this.board) return;
     if (this.canRadialPinch() && e.pointerType !== "mouse") return;
@@ -50,6 +76,18 @@ Object.assign(BoardEditor, {
     if ((this.interaction?.mode === "draw" || this.interaction?.mode === "erase") &&
       this.interaction.pointerType === "pen" && e.pointerType === "touch") {
       return;
+    }
+    if (e.pointerType === "pen") {
+      this._penSeenAt = Date.now();
+      // A palma encostou antes da caneta: ela deixa de mover a Lousa e de contar como outro dedo
+      if (!this.fingerDraws && (this.activeTool === "draw" || this.activeTool === "erase")) {
+        this.activePointers.clear();
+        this.pinchState = null;
+        this._secondFingerTap = null;
+        if (this.interaction?.mode === "pan") this.interaction = null;
+      }
+    } else if (this.fingerMoves(e) && Date.now() - (this._penSeenAt || 0) < this.PALM_AFTER_PEN_MS) {
+      return; // com a caneta em uso ou logo acima da tela, é a mão que encostou
     }
 
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -164,8 +202,10 @@ Object.assign(BoardEditor, {
       tempPanArmedOnDown = true;
     }
 
+    const fingerMoves = this.fingerMoves(e);
+    if (fingerMoves && this.activeTool === "draw") this.hintFingerDraws();
     const isPanTrigger =
-      !bypassPanForSelection && (
+      fingerMoves || !bypassPanForSelection && (
         this.activeTool === "pan" ||
         this.spaceHeld ||
         this.tempPanFromDoubleClick ||
@@ -1052,6 +1092,7 @@ Object.assign(BoardEditor, {
   },
 
   onViewportPointerUp(e) {
+    if (e.pointerType === "pen") this._penSeenAt = Date.now();
     if (this._toolHold && this._toolHold.pointerId === e.pointerId) this.cancelToolHold();
     this.activePointers.delete(e.pointerId);
     if (this.activePointers.size < 2) this.pinchState = null;
