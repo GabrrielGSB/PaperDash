@@ -60,6 +60,44 @@ Object.assign(BoardEditor, {
     showToast("O dedo move a lousa e a caneta desenha. Para desenhar com o dedo, ligue a opção nas configurações da lousa.", "info");
   },
 
+  /* ---------- dois dedos na tela ---------- */
+  // Os dois andando é a pinça: zoom e mover. Um parado e o outro passando para a esquerda desfaz; para a direita, refaz.
+  TWO_FINGER_START: 14, // px que o dedo que menos andou precisa andar para ser pinça
+  TWO_FINGER_SWIPE: 50, // px que o outro anda para desfazer ou refazer
+  TWO_FINGER_SHARE: 0.35, // andou menos que esta parte do outro: está parado, só tremeu
+  PALM_WIDTH: 60, // um contato mais largo que isto é a mão apoiada
+
+  startTwoFingers(points, swipes = true) {
+    return { from: points.map(p => ({ x: p.x, y: p.y })), swipes, mode: null };
+  },
+
+  // Devolve "undo" ou "redo" uma vez, quando o gesto se completa. `state.mode` diz o que ele é: null enquanto não dá para saber,
+  // "zoom" ou "done", que espera um dos dedos sair
+  readTwoFingers(state, points) {
+    if (state.mode) return null;
+    const [a, b] = state.from.map((from, i) => {
+      const dx = points[i].x - from.x;
+      return { dx, size: Math.hypot(dx, points[i].y - from.y) };
+    });
+    const [less, more] = a.size < b.size ? [a, b] : [b, a];
+    if (less.size >= more.size * this.TWO_FINGER_SHARE) {
+      if (less.size > this.TWO_FINGER_START) state.mode = "zoom";
+    } else if (state.swipes && more.size >= this.TWO_FINGER_SWIPE && Math.abs(more.dx) >= this.TWO_FINGER_SWIPE * 0.4) {
+      state.mode = "done";
+      return more.dx < 0 ? "undo" : "redo";
+    }
+    return null;
+  },
+
+  isFinger(e) {
+    return e.pointerType === "touch" && Math.max(e.width || 0, e.height || 0) <= this.PALM_WIDTH;
+  },
+
+  runTwoFingers(action) {
+    try { navigator.vibrate?.(15); } catch (_) { }
+    this[action]();
+  },
+
   onViewportPointerDown(e) {
     if (!this.board) return;
     if (this.canRadialPinch() && e.pointerType !== "mouse") return;
@@ -93,13 +131,13 @@ Object.assign(BoardEditor, {
     this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.activePointers.size === 1) {
       if (e.pointerType !== "mouse") {
-        this._finger1Anchor = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+        this._finger1Anchor = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, moved: false, finger: this.isFinger(e) };
         this._secondFingerTap = null;
       }
       try { document.getElementById("board-viewport")?.setPointerCapture(e.pointerId); } catch (_) { }
     }
 
-    // Multi-toque (2 dedos): pan + pinch zoom OU 1 dedo parado + 2 cliques com o outro dedo para abrir o menu circular
+    // Multi-toque (2 dedos): pinça, desfazer e refazer (readTwoFingers) OU 1 dedo parado + 2 cliques com o outro dedo para abrir o menu circular
     if (e.pointerType === "touch" && this.activePointers.size === 2) {
       this._pendingTapCandidate = null;
       this.lastTouchTap = null;
@@ -115,12 +153,9 @@ Object.assign(BoardEditor, {
         time: performance.now(),
         moved: false
       };
-      const pts = Array.from(this.activePointers.values());
-      this.pinchState = {
-        dist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
-        midX: (pts[0].x + pts[1].x) / 2,
-        midY: (pts[0].y + pts[1].y) / 2
-      };
+      const first = this._finger1Anchor;
+      const fingers = this.isFinger(e) && (!this.activePointers.has(first?.pointerId) || first.finger);
+      this.pinchState = this.startTwoFingers([...this.activePointers.values()], fingers);
       return;
     }
     if (e.pointerType === "touch" && this.activePointers.size > 2) {
@@ -758,15 +793,19 @@ Object.assign(BoardEditor, {
 
     if (this.pinchState && this.activePointers.size >= 2) {
       this._pendingTapCandidate = null;
-      const pts = Array.from(this.activePointers.values());
+      const pts = Array.from(this.activePointers.values()), pinch = this.pinchState;
+      const action = this.readTwoFingers(pinch, pts);
+      if (action) this.runTwoFingers(action);
+      if (pinch.mode !== "zoom") return;
       const newDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
       const midX = (pts[0].x + pts[1].x) / 2;
       const midY = (pts[0].y + pts[1].y) / 2;
       const vp = this.board.viewport;
-      vp.panX += midX - this.pinchState.midX;
-      vp.panY += midY - this.pinchState.midY;
-      const scaleRatio = newDist / this.pinchState.dist;
-      this.pinchState = { dist: newDist, midX, midY };
+      const last = pinch.last || { dist: newDist, midX, midY }; // o zoom começa daqui, sem o salto do que já andou
+      vp.panX += midX - last.midX;
+      vp.panY += midY - last.midY;
+      const scaleRatio = newDist / last.dist;
+      pinch.last = { dist: newDist, midX, midY };
       if (this.zoomLocked) {
         this.queueCamera();
       } else {
@@ -1097,6 +1136,12 @@ Object.assign(BoardEditor, {
     }
   },
 
+  // Dois toques rápidos com um dedo só. O navegador ainda manda o clique do segundo toque, que cairia no centro do menu e o fecharia
+  openRadialByFinger(e) {
+    this.openRadialByTaps(e.clientX, e.clientY);
+    this._radialHoldUntil = Date.now() + 350;
+  },
+
   // Um dedo parado e dois toques com a caneta, ou o contrário (js/componentes/toque-com-caneta.js). Com o desenho livre, o primeiro
   // toque da caneta já fez um ponto, e com a borracha pode ter apagado algo: ao abrir o menu, isso volta atrás
   bindPenTaps() {
@@ -1163,14 +1208,15 @@ Object.assign(BoardEditor, {
       this._pendingTapCandidate = null;
       const now = Date.now();
       const movedDist = Math.hypot(e.clientX - tapCand.x, e.clientY - tapCand.y);
-      if (e.pointerType !== "mouse" && this.activeTool !== "draw" && this.activeTool !== "erase" &&
+      const writes = (this.activeTool === "draw" || this.activeTool === "erase") && !this.fingerMoves(e); // dois toques são dois pontos
+      if (e.pointerType !== "mouse" && !writes &&
         movedDist <= 14 && (!this.interaction || !this.interaction.moved)) {
-        if (this.lastTouchTap && (now - this.lastTouchTap.time) <= 320 && Math.hypot(e.clientX - this.lastTouchTap.x, e.clientY - this.lastTouchTap.y) <= 32) {
+        if (this.lastTouchTap?.type === e.pointerType && (now - this.lastTouchTap.time) <= 320 && Math.hypot(e.clientX - this.lastTouchTap.x, e.clientY - this.lastTouchTap.y) <= 32) {
           doubleTapTriggered = true;
           this.lastTouchTap = null;
           this._suppressNextNodeDblClickUntil = now + 450;
         } else {
-          this.lastTouchTap = { time: now, x: e.clientX, y: e.clientY };
+          this.lastTouchTap = { time: now, x: e.clientX, y: e.clientY, type: e.pointerType };
         }
       } else {
         this.lastTouchTap = null;
@@ -1194,10 +1240,11 @@ Object.assign(BoardEditor, {
         this.interaction = null;
         this.updateViewportCursor();
       }
-      const single = this.getSingleSelected();
+      if (this.fingerMoves(e)) { // escrevendo com a caneta, o dedo não edita nada: abre o menu em qualquer lugar
+        this.openRadialByFinger(e);
+        return;
+      }
       const wp = this.screenToWorld(e.clientX, e.clientY);
-      const zoom = this.board.viewport?.zoom || 1;
-      const selArrow = single?.kind === "arrow" ? this.arrowById(single.id) : null;
       const hitNode = this.findTopNodeAt(wp);
       const hitTailArrow = this.itemsNear("arrow", wp.x, wp.y, 4).find(a => {
         const g = this.getArrowTailLabelGeometry(a);
@@ -1209,6 +1256,11 @@ Object.assign(BoardEditor, {
       } else if (hitNode && hitNode.type !== "image") {
         this.closeRadialMenu();
         this.beginNodeEdit(hitNode.id, true);
+      } else if (e.pointerType === "touch" && !this.isCadTool?.(this.activeTool)) {
+        // Num desenho técnico, com Selecionar, os dois toques abrem as ferramentas dele (onViewportDoubleClick)
+        const tol = 9 / (this.board.viewport.zoom || 1);
+        const cad = this.activeTool === "select" && this.visibleFromTop("cad", wp, tol).find(c => this.isPointNearCadShape(wp, c, tol));
+        if (!cad) this.openRadialByFinger(e);
       }
       return;
     }

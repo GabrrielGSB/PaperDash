@@ -353,10 +353,12 @@
         ["P", "Desenho livre"],
         ["Shift (segurar)", "Selecionar, até soltar a tecla"],
         ["Shift · Ctrl · Alt no menu circular", "Trocar a opção do ícone sob o mouse; de novo, volta (ex.: Selecionar e Mover tela)"],
-        ["Arrastar o ícone para cima (toque)", "O mesmo no tablet: passa para a opção seguinte daquele ícone"],
+        ["Arrastar o ícone para fora do círculo (toque)", "O mesmo no tablet, já escolhendo a outra opção; se houver mais, arraste mais longe"],
       ]],
       ["Navegação", [
-        ["Dedo, com Desenho livre ou Borracha", "Mover a lousa; dois dedos dão zoom (a caneta desenha)"],
+        ["Dois toques rápidos com o dedo", "Menu circular; sobre um elemento, escrever nele (com Desenho livre ou Borracha, sempre o menu)"],
+        ["Dedo, com Desenho livre ou Borracha", "Mover a lousa (a caneta desenha)"],
+        ["Pinça com dois dedos", "Zoom e mover; os dois dedos precisam andar"],
         ["Espaço+arrastar", "Mover a lousa"],
         ["Botão do meio ou direito + arrastar", "Mover a lousa"],
         ["Clique duplo, segurar e arrastar", "Mover a lousa"],
@@ -365,6 +367,7 @@
       ["Edição", [
         ["Ctrl+Z", "Desfazer"],
         ["Ctrl+Y · Ctrl+Shift+Z", "Refazer"],
+        ["Um dedo parado + outro para a esquerda", "Desfazer uma vez; para a direita, refazer"],
         ["Ctrl+C · Ctrl+V", "Copiar e colar (Ctrl+V também cola imagens)"],
         ["Segurar 2 s no vazio (Selecionar)", "Colocar a imagem copiada ou uma da galeria"],
         ["Ctrl+G · Ctrl+Shift+G", "Agrupar e desagrupar"],

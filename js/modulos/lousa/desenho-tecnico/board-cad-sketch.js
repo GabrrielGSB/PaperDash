@@ -538,7 +538,7 @@
           touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
           if (touches.size === 2) {
             e.stopImmediatePropagation();
-            pinch = spread();
+            pinch = B.startTwoFingers([...touches.values()]); // pinça, desfazer e refazer, como no resto da Lousa
             Object.assign(this.S.sketch, { drag: null, stroke: null });
             return;
           }
@@ -553,10 +553,13 @@
         if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (pinch && touches.size === 2) {
           e.stopImmediatePropagation();
-          const now = spread();
-          pan(now.x - pinch.x, now.y - pinch.y);
-          B.zoomAtPoint(B.board.viewport.zoom * now.size / pinch.size, now.x, now.y);
-          pinch = now;
+          const action = B.readTwoFingers(pinch, [...touches.values()]);
+          if (action) B.runTwoFingers(action);
+          if (pinch.mode !== "zoom") return;
+          const now = spread(), last = pinch.last || now;
+          pan(now.x - last.x, now.y - last.y);
+          B.zoomAtPoint(B.board.viewport.zoom * now.size / last.size, now.x, now.y);
+          pinch.last = now;
         } else if (right && e.buttons & 2) {
           if (!right.moved && Math.hypot(e.clientX - right.x, e.clientY - right.y) <= 5) return;
           pan(e.clientX - right.x, e.clientY - right.y);

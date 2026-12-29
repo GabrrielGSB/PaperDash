@@ -1,4 +1,4 @@
-// O dedo e a caneta na Lousa: com o desenho livre ou a borracha, o dedo move e só a caneta risca. E o arrasto para cima no menu circular.
+// O dedo e a caneta na Lousa: com o desenho livre ou a borracha, o dedo move e só a caneta risca. E o arrasto dos ícones do menu circular.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { abrirLousa, elemento } from "./carga.mjs";
@@ -12,6 +12,7 @@ function preparar(tool, opcoes = {}) {
   B.board = { nodes: [], arrows: [], strokes: [], cadShapes: [], viewport: { panX: 0, panY: 0, zoom: 1 } };
   B.activeTool = tool;
   B.inkCanvas = () => ({ canvas: null, ctx: null }); // a página de mentira não tem onde pintar
+  B.startImageHold = () => {}; // quem cancela a espera de 2 s é a janela, que aqui não existe
   Object.assign(B, opcoes);
   return { B, ouvintes, salvo, document };
 }
@@ -94,30 +95,156 @@ test("dois dedos dão zoom com o desenho livre", () => {
   B.zoomAtPoint = (z) => { zoom = z; };
   B.onViewportPointerDown(evento("touch", 1, 100, 100));
   B.onViewportPointerDown(evento("touch", 2, 200, 100));
-  B.onViewportPointerMove(evento("touch", 2, 300, 100));
-  assert.equal(zoom, 2);
+  // Os dois se afastam, um evento de cada vez, como no navegador
+  for (let d = 10; d <= 60; d += 10) {
+    B.onViewportPointerMove(evento("touch", 1, 100 - d, 100));
+    B.onViewportPointerMove(evento("touch", 2, 200 + d, 100));
+  }
+  assert.ok(zoom > 1);
   assert.equal(B.board.strokes.length, 0);
 });
 
-test("arrastar um espaço do menu para cima troca a opção, e de novo volta", () => {
-  const { B, ouvintes } = preparar("select", { contextMenuPage: "main", radialOpened: true });
+test("um dedo parado e outro passando desfaz para a esquerda e refaz para a direita, uma vez só e sem zoom", () => {
+  const gesto = (tool, passos, { parado = [0, 0], largura = 0, trocado = false } = {}) => {
+    const { B } = preparar(tool), feito = [];
+    B.undo = () => feito.push("desfazer");
+    B.redo = () => feito.push("refazer");
+    B.zoomAtPoint = () => feito.push("zoom");
+    const [fixo, outro] = trocado ? [2, 1] : [1, 2], x = { [fixo]: 200, [outro]: 600 };
+    for (const id of [1, 2]) B.onViewportPointerDown({ ...evento("touch", id, x[id], 300), width: largura });
+    for (let i = 1; i <= 10; i++) {
+      B.onViewportPointerMove(evento("touch", outro, 600 + passos[0] * i, 300 + passos[1] * i));
+      B.onViewportPointerMove(evento("touch", fixo, 200 + parado[0] * i, 300 + parado[1] * i));
+    }
+    assert.deepEqual([B.board.viewport.panX, B.board.viewport.panY], [0, 0]);
+    for (const id of [1, 2]) B.onViewportPointerUp(evento("touch", id, 0, 0));
+    return feito.join();
+  };
+  for (const tool of ["select", "draw", "erase", "pan"]) {
+    assert.equal(gesto(tool, [-20, 0]), "desfazer", tool);
+    assert.equal(gesto(tool, [20, 0]), "refazer", tool);
+  }
+  assert.equal(gesto("draw", [-12, 14]), "desfazer", "inclinado para baixo");
+  assert.equal(gesto("draw", [12, -14]), "refazer", "inclinado para cima");
+  assert.equal(gesto("draw", [-20, 0], { parado: [1, 1] }), "desfazer", "o dedo parado treme um pouco");
+  assert.equal(gesto("draw", [-20, 0], { trocado: true }), "desfazer", "quem anda pode ser o primeiro dedo");
+  assert.equal(gesto("draw", [-3, 0]), "", "um movimento curto não faz nada");
+  assert.equal(gesto("draw", [-20, 0], { largura: 90 }), "", "a mão apoiada não desfaz");
+});
+
+test("o gesto desfaz e refaz de verdade, e repete tirando o dedo que anda", () => {
+  const { B } = preparar("draw");
+  riscar(B, "pen");
+  riscar(B, "pen");
+  B._penSeenAt = 0;
+  assert.equal(B.board.strokes.length, 2);
+  B.onViewportPointerDown(evento("touch", 1, 200, 300));
+  const passar = (id, dx) => {
+    B.onViewportPointerDown(evento("touch", id, 600, 300));
+    for (let i = 1; i <= 5; i++) B.onViewportPointerMove(evento("touch", id, 600 + dx * i, 300));
+    B.onViewportPointerUp(evento("touch", id, 600 + dx * 5, 300));
+    return B.board.strokes.length;
+  };
+  assert.deepEqual([passar(2, -20), passar(3, -20), passar(4, 20), passar(5, 20)], [1, 0, 1, 2]);
+});
+
+// O menu aberto, e um dedo que arrasta um ícone pelos pontos dados, contados de onde tocou
+function menuAberto(tool, opcoes = {}) {
+  const { B, ouvintes } = preparar(tool, { contextMenuPage: "main", radialOpened: true, ...opcoes });
   const icone = (id) => Object.assign(elemento(), { closest: (s) => (s.includes("data-item-id") ? { dataset: { itemId: id } } : s.includes("board-context-menu") ? elemento() : null) });
   const mandar = (tipo, e) => ouvintes[tipo].forEach((fn) => fn(e));
-  const arrastar = (id, dx, dy, tipo = "touch") => {
+  const arrastar = (id, pontos, { tipo = "touch", fim = "pointerup" } = {}) => {
     mandar("pointerdown", evento(tipo, 1, 500, 500, icone(id)));
-    mandar("pointermove", evento(tipo, 1, 500 + dx, 500 + dy, icone(id)));
-    mandar("pointerup", evento(tipo, 1, 500 + dx, 500 + dy, icone(id)));
+    for (const [dx, dy] of pontos) mandar("pointermove", evento(tipo, 1, 500 + dx, 500 + dy, icone(id)));
+    mandar(fim, evento(tipo, 1, 500, 500, icone(id)));
   };
-  const tem = (id) => B.getRadialMenuItems().some((it) => it.id === id);
-  arrastar("tool:select", 40, -10);
-  arrastar("tool:select", 0, 40);
-  arrastar("tool:select", 0, -40, "mouse");
+  const item = (id) => B.getRadialMenuItems().find((it) => it.id === id);
+  const fora = (id, d) => [Math.cos(item(id).angle) * d, Math.sin(item(id).angle) * d];
+  return { B, arrastar, fora, tem: (id) => !!item(id) };
+}
+
+test("arrastar um ícone do menu para fora troca a opção e já a escolhe; de novo, volta", () => {
+  const { B, arrastar, fora, tem } = menuAberto("select");
+  arrastar("tool:select", [[40, -10]]);
+  arrastar("tool:select", [[0, 40]]);
+  arrastar("tool:select", [[0, -40]], { tipo: "mouse" });
   assert.ok(tem("tool:select") && !tem("tool:pan"));
-  arrastar("tool:select", 5, -40);
+  arrastar("tool:select", [[5, -40]]);
   assert.ok(tem("tool:pan") && !tem("tool:select"));
-  assert.ok(Date.now() < B._radialHoldUntil); // soltar o dedo não escolhe a ferramenta
-  arrastar("tool:pan", 0, -40);
+  assert.equal(B.activeTool, "pan");
+  assert.ok(Date.now() < B._radialHoldUntil); // o clique que o navegador manda depois não conta
+  arrastar("tool:pan", [fora("tool:pan", 40)]);
   assert.ok(tem("tool:select") && !tem("tool:pan"));
+  assert.equal(B.activeTool, "select");
+});
+
+test("o arrasto segue a direção do ícone no círculo", () => {
+  const { B, arrastar, fora, tem } = menuAberto("select");
+  const [x, y] = fora("tool:draw", 40);
+  assert.ok(Math.abs(x) > 10 && Math.abs(y) > 5, "o desenho livre fica numa diagonal");
+  arrastar("tool:draw", [[-y, x]]); // de lado
+  arrastar("tool:draw", [[-x, -y]]); // para dentro
+  assert.ok(tem("tool:draw") && B.activeTool === "select");
+  arrastar("tool:draw", [[x, y]]);
+  assert.ok(tem("tool:erase") && !tem("tool:draw"));
+  assert.equal(B.activeTool, "erase");
+  arrastar("tool:erase", [[x, y]]);
+  assert.equal(B.activeTool, "draw");
+  assert.equal(B.contextMenuPage, "main", "não vale como o segundo clique, que abre os estilos");
+});
+
+test("voltar o dedo ou ser interrompido não troca nada", () => {
+  const { B, arrastar, tem } = menuAberto("select");
+  arrastar("tool:select", [[0, -40], [0, -5]]);
+  assert.ok(tem("tool:select") && B.activeTool === "select");
+  arrastar("tool:select", [[0, -40]], { fim: "pointercancel" });
+  assert.ok(tem("tool:select") && B.activeTool === "select");
+});
+
+test("num ícone com três opções, arrastar mais longe chega à seguinte", () => {
+  for (const [longe, esperado] of [[30, "tool:pan"], [50, "tool:erase"], [200, "tool:erase"]]) {
+    const { B, arrastar } = menuAberto("select");
+    B._radialMenuConfigCache = { sections: { main: { items: ["tool:select", "undo"], variants: { "tool:select": { shift: "tool:pan", ctrl: "tool:erase" } } } } };
+    arrastar("tool:select", [[0, -longe / 2], [0, -longe]]);
+    assert.equal(`tool:${B.activeTool}`, esperado, `${longe} px`);
+  }
+});
+
+test("dois toques rápidos com o dedo abrem o menu circular, e com a caneta não", () => {
+  const tocar = (B, tipo, x = 300, vezes = 2) => {
+    const abertos = [];
+    B.openRadialMenuAt = (px, py, pagina) => abertos.push(pagina);
+    for (let i = 0; i < vezes; i++) { B.onViewportPointerDown(evento(tipo, 1, x, 200)); B.onViewportPointerUp(evento(tipo, 1, x, 200)); }
+    return abertos.join();
+  };
+  for (const tool of ["select", "pan", "draw", "erase", "arrow"]) {
+    const { B } = preparar(tool);
+    assert.equal(tocar(B, "touch", 300, 1), "", `${tool}: um toque só`);
+    assert.equal(tocar(preparar(tool).B, "touch"), "main", tool);
+    assert.equal(tocar(preparar(tool).B, "pen"), "", `${tool} com a caneta`);
+    assert.equal(tocar(preparar(tool).B, "mouse"), "", `${tool} com o mouse`);
+  }
+  const { B } = preparar("draw");
+  tocar(B, "touch");
+  assert.equal(B.board.strokes.length, 0);
+  assert.equal(B.interaction, null);
+  assert.ok(Date.now() < B._radialHoldUntil); // o clique do segundo toque não fecha o menu
+  assert.equal(tocar(preparar("draw", { fingerDraws: true }).B, "touch"), "", "o dedo que desenha faz pontos");
+  // Dois toques em lugares distantes não são um toque duplo
+  const longe = preparar("draw").B;
+  tocar(longe, "touch", 100, 1);
+  assert.equal(tocar(longe, "touch", 400, 1), "");
+});
+
+test("sobre um elemento, dois toques com o dedo escrevem nele com Selecionar e abrem o menu com o desenho livre", () => {
+  for (const [tool, esperado] of [["select", "escrever n1"], ["draw", "menu"]]) {
+    const { B } = preparar(tool), feito = [];
+    B.board.nodes.push({ id: "n1", type: "rect", x: 200, y: 100, w: 200, h: 200, text: "" });
+    B.openRadialMenuAt = () => feito.push("menu");
+    B.beginNodeEdit = (id) => feito.push(`escrever ${id}`);
+    for (let i = 0; i < 2; i++) { B.onViewportPointerDown(evento("touch", 1, 300, 200)); B.onViewportPointerUp(evento("touch", 1, 300, 200)); }
+    assert.deepEqual(feito, [esperado]);
+  }
 });
 
 test("dedo parado e dois toques com a caneta abrem o menu, sem deixar pontos nem desfazer o que havia", () => {

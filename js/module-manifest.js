@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.16.15",
+ "version": "1.16.16",
  "tabs": [
   {
    "id": "visao-geral",
@@ -1890,7 +1890,7 @@
   "./js/componentes/pd-select.js": 9468,
   "./js/componentes/popover-arrastavel.js": 3104,
   "./js/componentes/radial-editor.js": 69128,
-  "./js/componentes/radial-sectors.js": 31000,
+  "./js/componentes/radial-sectors.js": 31333,
   "./js/componentes/roda-de-ajuste.js": 1376,
   "./js/componentes/seletor-de-cor.js": 10317,
   "./js/componentes/toque-com-caneta.js": 2911,
@@ -2067,14 +2067,14 @@
   "./js/modulos/lousa/blocos-cpp/grupos/board-cpp-groups.js": 30333,
   "./js/modulos/lousa/board-export.js": 13392,
   "./js/modulos/lousa/board-files.js": 25707,
-  "./js/modulos/lousa/board-help.js": 22234,
+  "./js/modulos/lousa/board-help.js": 22544,
   "./js/modulos/lousa/board-layers-win.js": 17569,
   "./js/modulos/lousa/board-render.js": 21326,
   "./js/modulos/lousa/board-settings-menu.js": 9443,
   "./js/modulos/lousa/board-settings.js": 3149,
   "./js/modulos/lousa/board-viewport.js": 7311,
   "./js/modulos/lousa/collab.js": 19485,
-  "./js/modulos/lousa/desenho-tecnico/board-cad-sketch.js": 40889,
+  "./js/modulos/lousa/desenho-tecnico/board-cad-sketch.js": 41923,
   "./js/modulos/lousa/desenho-tecnico/board-cad.js": 35661,
   "./js/modulos/lousa/edicao/board-alignment.js": 18484,
   "./js/modulos/lousa/edicao/board-arrow-block-anchors.js": 15930,
@@ -2093,7 +2093,7 @@
   "./js/modulos/lousa/edicao/board-layers.js": 12246,
   "./js/modulos/lousa/edicao/board-model3d.js": 10386,
   "./js/modulos/lousa/edicao/board-palette.js": 10935,
-  "./js/modulos/lousa/edicao/board-pointer.js": 73307,
+  "./js/modulos/lousa/edicao/board-pointer.js": 77800,
   "./js/modulos/lousa/edicao/board-resize-guides.js": 8796,
   "./js/modulos/lousa/edicao/board-rotate.js": 24260,
   "./js/modulos/lousa/edicao/board-solids.js": 32830,
@@ -2103,7 +2103,7 @@
   "./js/modulos/lousa/edicao/formas/board-custom-shape-node.js": 17990,
   "./js/modulos/lousa/edicao/formas/board-custom-shape-ports.js": 15641,
   "./js/modulos/lousa/menu-circular/board-radial-editor.js": 2305,
-  "./js/modulos/lousa/menu-circular/board-radial-menu.js": 83095,
+  "./js/modulos/lousa/menu-circular/board-radial-menu.js": 86546,
   "./js/modulos/lousa/motor/board-bulk.js": 12007,
   "./js/modulos/lousa/motor/board-camera.js": 7122,
   "./js/modulos/lousa/motor/board-far-paint.js": 20516,
