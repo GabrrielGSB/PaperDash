@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.16.8",
+ "version": "1.16.9",
  "tabs": [
   {
    "id": "visao-geral",
@@ -759,6 +759,7 @@
    "label": "Biblioteca e backup",
    "assets": [
     "./js/componentes/arquivos/disk-folders.js",
+    "./js/componentes/arquivos/fechar-com-esc.js",
     "./js/componentes/arquivos/folder-sync.js",
     "./js/componentes/arquivos/gdrive-sync.js",
     "./js/componentes/arquivos/library-explorer.js"
@@ -1792,8 +1793,8 @@
   }
  ],
  "sizes": {
-  "./": 138323,
-  "./index.html": 138323,
+  "./": 138399,
+  "./index.html": 138399,
   "./boas-vindas.html": 44242,
   "./manifest.webmanifest": 880,
   "./css/acabamento/configuracoes.css": 4933,
@@ -1968,6 +1969,7 @@
   "./js/modulos/model3d/esboco/constraints.js": 23047,
   "./js/modulos/model3d/esboco/marquee.js": 2965,
   "./js/componentes/arquivos/disk-folders.js": 27759,
+  "./js/componentes/arquivos/fechar-com-esc.js": 1923,
   "./js/componentes/arquivos/folder-sync.js": 21165,
   "./js/componentes/arquivos/gdrive-sync.js": 42893,
   "./js/componentes/arquivos/library-explorer.js": 23192,

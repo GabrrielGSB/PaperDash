@@ -833,6 +833,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `janelas.js` | Abrir e fechar janelas, avisos e animações dos gerenciadores de arquivos |
 | `pd-select.js` | Listas de opções no visual do app |
 | `popover-arrastavel.js` | A barrinha que aparece ao selecionar um texto |
+| `arquivos/fechar-com-esc.js` | Esc fecha o gerenciador de arquivos aberto, antes de qualquer outra função da tecla |
 | `radial-editor.js` | Editor dos menus circulares |
 | `radial-sectors.js` | O visual dos menus circulares, os atalhos e a reordenação |
 | `seletor-de-cor.js` | A janelinha de escolher cor (`ColorPicker`) |
