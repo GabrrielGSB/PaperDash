@@ -128,12 +128,17 @@ Object.assign(window.PDFViewerParts ||= {}, {
     });
   },
 
+  // Como a camada de desenho recebe o ponteiro: "false" deixa o texto selecionável
+  drawLayerMode() {
+    if (!APP.pdfMarkMode || APP.pdfMarkTool === "text") return "false";
+    return ["select", "erase"].includes(APP.pdfMarkTool) ? APP.pdfMarkTool : "true";
+  },
+
   syncDrawLayersInteractive() {
     const vp = document.getElementById("pdf-viewport");
     if (!vp) return;
-    const isDraw = !!(APP.pdfMarkMode && (APP.pdfMarkTool === "draw" || APP.pdfMarkTool === "laser" || APP.pdfMarkTool === "link"));
     vp.querySelectorAll(".pdf-draw-layer").forEach(svg => {
-      svg.setAttribute("data-drawing", APP.pdfMarkMode && APP.pdfMarkTool === "select" ? "select" : isDraw ? "true" : "false");
+      svg.setAttribute("data-drawing", this.drawLayerMode());
     });
     this.selectStroke(APP.pdfMarkMode && APP.pdfMarkTool === "select" ? this.selectedStrokeId : null);
   }

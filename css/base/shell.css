@@ -364,6 +364,11 @@ html.dark .section-card-floating:hover {
   cursor: row-resize;
 }
 
+/* Com o PDF em aba própria, a área do módulo some. Alguns módulos dão display a ela com um seletor mais forte que .hidden */
+#main-content.hidden {
+  display: none !important;
+}
+
 #workspace-split-resizer {
   background-color: rgba(203, 213, 225, 0.85);
   transition: background-color 0.15s ease;

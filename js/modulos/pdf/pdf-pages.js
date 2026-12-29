@@ -14,14 +14,14 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
     if (!window.pdfjsLib) {
       vp.innerHTML = `
-        <div class="max-w-md mx-auto my-10 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3">
-          <div class="text-sm font-bold text-slate-900 dark:text-white">Leitor PDF.js indisponível offline</div>
-          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            O arquivo <strong>${escapeHtml(APP.currentPdfRecord.fileName)}</strong> está salvo no seu <code class="font-mono">IndexedDB</code>, mas a biblioteca PDF.js precisa de conexão para carregar nesta versão de arquivo único.
-          </p>
-          <div class="flex items-center justify-center gap-2">
-            <button onclick="PDFViewer.ensureRendered(true)" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 text-white">Tentar novamente</button>
-            <button onclick="triggerPdfUpload()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">Trocar PDF</button>
+        <div class="pdf-empty-wrap">
+          <div class="pdf-empty">
+            <h3>Leitor PDF.js indisponível</h3>
+            <p>O arquivo <b>${escapeHtml(APP.currentPdfRecord.fileName)}</b> está guardado neste aparelho, mas a parte do app que mostra o PDF não carregou.</p>
+            <div class="pdf-empty-actions">
+              <button type="button" onclick="PDFViewer.ensureRendered(true)" class="pdf-btn is-text is-on">Tentar novamente</button>
+              <button type="button" onclick="triggerPdfUpload()" class="pdf-btn is-text">Abrir outro PDF</button>
+            </div>
           </div>
         </div>
       `;
@@ -31,6 +31,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const key = `${APP.currentPdfRecord.updatedAt}_${APP.currentPdfRecord.size}`;
     if (!forceReload && this.pdfDoc && this.renderedKey === key && vp.querySelector(".pdf-page-wrap")) {
       if (APP.pdfFitWidth) this.onViewportResized();
+      this.restoreAreaViews();
       return;
     }
 
@@ -51,13 +52,18 @@ Object.assign(window.PDFViewerParts ||= {}, {
       this.renderedKey = key;
       if (this.currentPage > this.numPages) this.currentPage = 1;
       await this.buildPageContainers();
+      this.restoreAreaViews();
     } catch (err) {
       console.error("Erro ao abrir PDF com PDF.js:", err);
       vp.innerHTML = `
-        <div class="max-w-md mx-auto my-10 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 text-center space-y-3">
-          <div class="text-sm font-bold text-rose-600 dark:text-rose-400">Erro ao renderizar PDF</div>
-          <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(err.message || "Arquivo inválido ou corrompido.")}</p>
-          <button onclick="triggerPdfUpload()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 text-white">Carregar outro PDF</button>
+        <div class="pdf-empty-wrap">
+          <div class="pdf-empty">
+            <h3 class="is-error">Não foi possível mostrar o PDF</h3>
+            <p>${escapeHtml(err.message || "Arquivo inválido ou corrompido.")}</p>
+            <div class="pdf-empty-actions">
+              <button type="button" onclick="triggerPdfUpload()" class="pdf-btn is-text is-on">Carregar outro PDF</button>
+            </div>
+          </div>
         </div>
       `;
     }
@@ -135,6 +141,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
       stage.appendChild(wrap);
     }
     vp.appendChild(stage);
+    this.scrubSizes?.observe(stage);
+    this.syncScrub();
 
     if (APP.pdfViewMode === "scroll") {
       this.observer = new IntersectionObserver((entries) => {
@@ -167,6 +175,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
       if (!preserveScroll) vp.scrollTop = 0;
       await Promise.all(pagesToBuild.map(p => this.renderPage(p)));
     }
+    this.syncScrub();
   },
 
   async renderPageIntoWrap(pageNum, wrap) {
@@ -207,7 +216,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     drawSvg.setAttribute("class", "pdf-draw-layer");
     drawSvg.setAttribute("viewBox", "0 0 1 1");
     drawSvg.setAttribute("preserveAspectRatio", "none");
-    drawSvg.setAttribute("data-drawing", !APP.pdfMarkMode || APP.pdfMarkTool === "text" ? "false" : APP.pdfMarkTool === "select" ? "select" : "true");
+    drawSvg.setAttribute("data-drawing", this.drawLayerMode());
 
     const textLayerDiv = document.createElement("div");
     textLayerDiv.className = "textLayer";
@@ -235,6 +244,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
   async renderPage(pageNum, force = false) {
     if (!this.pdfDoc || pageNum < 1 || pageNum > this.numPages) return;
+    if (this.scrubbing && !force) return; // a bolinha está só passando; ao parar, settleScrub() desenha as que ficaram à vista
     if ((!force && this.renderedPages.has(pageNum)) || this.renderingPages.has(pageNum)) return;
 
     const vp = document.getElementById("pdf-viewport");
@@ -270,10 +280,17 @@ Object.assign(window.PDFViewerParts ||= {}, {
       }
     });
 
+    // No fim do documento, a última página pode não chegar à altura de referência
+    const room = vp.scrollHeight - vp.clientHeight;
+    if (room > 4 && vp.scrollTop >= room - 2) bestPage = this.numPages;
+
     if (bestPage !== this.currentPage) {
       this.currentPage = bestPage;
       const inp = document.getElementById("pdf-page-input");
-      if (inp && document.activeElement !== inp) inp.value = String(bestPage);
+      if (inp && document.activeElement !== inp) {
+        inp.value = String(bestPage);
+        fitPageInput(inp);
+      }
     }
   },
 
@@ -354,7 +371,10 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
     if (APP.pdfViewMode === "scroll") {
       const inp = document.getElementById("pdf-page-input");
-      if (inp) inp.value = String(clamped);
+      if (inp) {
+        inp.value = String(clamped);
+        fitPageInput(inp);
+      }
       await this.renderPage(clamped);
       this.scrollToPage(clamped, pulse);
     } else if (APP.pdfViewMode === "single") {
@@ -419,7 +439,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const zoomBtn = document.getElementById("pdf-zoom-btn");
     if (zoomBtn) {
       zoomBtn.textContent = `${Math.round(nextZoom * 100)}%`;
-      zoomBtn.className = "px-1.5 py-1 rounded-lg text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition";
+      zoomBtn.classList.remove("is-on");
     }
 
     const textScale = this.renderedZoom > 0 ? nextZoom / this.renderedZoom : 1;

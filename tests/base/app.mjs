@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const root = (process.env.PAPERDASH_RAIZ || fileURLToPath(new URL("../../", import.meta.url))).replace(/[\\/]?$/, "/");
-const KEYS = { papers: "paper_id", user_states: "paper_id", pdfs: "slot_id", pdf_annotations: "pdf_key", boards: "board_id", board_parts: (r) => `${r.board_id} ${r.part}`, board_assets: "asset_id", kanbans: "kanban_id",
+const KEYS = { papers: "paper_id", user_states: "paper_id", pdfs: "slot_id", pdf_annotations: "pdf_key", pdf_files: "file_id", pdf_files_data: (r) => `${r.file_id} ${r.part}`, boards: "board_id", board_parts: (r) => `${r.board_id} ${r.part}`, board_assets: "asset_id", kanbans: "kanban_id",
   audio_tracks: "track_id", circuits: "circuit_id", spice_models: "model_id", models3d: "model_id", graphs: "graph_id", graph_presets: "preset_id", graph_style_snapshots: "style_id" };
 
 const keyOf = (name, record) => (typeof KEYS[name] === "function" ? KEYS[name](record) : record[KEYS[name]]);

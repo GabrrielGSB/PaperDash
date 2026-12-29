@@ -129,42 +129,28 @@ const PDFViewer = {
     }
   },
 
+  // Guarda o PDF na lista (js/modulos/pdf/pdf-files.js) e abre
   async saveAndOpen(arrayBuffer, fileName) {
-    const bytes = new Uint8Array(arrayBuffer);
-    const header = String.fromCharCode(...bytes.slice(0, 5));
-    if (header !== "%PDF-") {
+    const record = await PdfFiles.add(arrayBuffer, fileName || "documento.pdf", PdfFiles.open ? PdfFiles.folderId : null);
+    if (!record) {
       showToast("O arquivo selecionado não é um PDF válido.", "error");
       return;
     }
+    await this.showRecord(record);
+    PdfFiles.render();
+    showToast(`PDF guardado no navegador: ${record.fileName}`, "success");
+  },
 
-    const storedCopy = arrayBuffer.slice(0);
-    const record = {
-      slot_id: "active",
-      fileName: fileName || "documento.pdf",
-      size: storedCopy.byteLength,
-      updatedAt: new Date().toISOString(),
-      data: storedCopy
-    };
-
+  // Põe no leitor um PDF da lista
+  async showRecord(record) {
+    this.closeAreaViews();
     APP.currentPdfRecord = record;
     APP.pdfMarkMode = false;
     APP.pendingPdfSelection = null;
-    if (DB.available) {
-      try {
-        await DB.saveActivePdf(record);
-      } catch (err) {
-        console.warn("Erro ao salvar PDF no IndexedDB:", err);
-        showToast("PDF aberto em memória (não foi possível gravar no IndexedDB).", "info");
-      }
-    }
+    if (DB.available && record.file_id) await DB.setActivePdf(record.file_id).catch((err) => console.warn("PDF aberto:", err));
     await this.loadAnnotationsForCurrentPdf();
-
     this.currentPage = 1;
-    this.searchMatches = [];
-    this.searchOccurrences = [];
-    this.searchOptionsOpen = false;
-    this.searchMatchIdx = -1;
-    APP.pdfSearchQuery = "";
+    this.resetSearch();
     this.renderedKey = null;
     this.page1Size = null;
     this.renderHeaderIndicator();
@@ -178,15 +164,43 @@ const PDFViewer = {
         renderNavigation();
       }
     }
-
     syncPdfLayout(true);
-    showToast(`PDF ativo salvo: ${record.fileName}`, "success");
   },
 
-  async removeActivePdf() {
+  resetSearch() {
+    this.searchMatches = [];
+    this.searchOccurrences = [];
+    this.searchOptionsOpen = false;
+    this.searchMatchIdx = -1;
+    APP.pdfSearchQuery = "";
+  },
+
+  stripPdfExt(name) {
+    return String(name || "").replace(/\.pdf$/i, "");
+  },
+
+  async renameActivePdf(value) {
+    const id = APP.currentPdfRecord?.file_id;
+    if (id) await PdfFiles.rename(id, value);
+    this.syncTitle();
+    PdfFiles.render();
+  },
+
+  // Só o campo muda: redesenhar a barra aqui engoliria o clique num botão dela, que é o que tira o foco do campo
+  syncTitle() {
+    const input = document.getElementById("pdf-title-input"), rec = APP.currentPdfRecord;
+    if (!input || !rec) return;
+    input.value = input.defaultValue = this.stripPdfExt(rec.fileName);
+    input.parentElement.title = `${rec.fileName} (${this.formatBytes(rec.size)})`;
+  },
+
+  // Tira o PDF do leitor. Quem o exclui do navegador é PdfFiles.erase()
+  async closePdf() {
+    this.closeAreaViews();
     if (DB.available) {
       try { await DB.clearActivePdf(); } catch (err) { console.warn(err); }
     }
+    APP.currentPdfRecord = null;
     if (this.pdfDoc) {
       try { await this.pdfDoc.destroy(); } catch (_) { }
     }
@@ -195,12 +209,7 @@ const PDFViewer = {
     this.currentPage = 1;
     this.renderedKey = null;
     this.page1Size = null;
-    this.searchMatches = [];
-    this.searchOccurrences = [];
-    this.searchOptionsOpen = false;
-    this.searchMatchIdx = -1;
-    APP.currentPdfRecord = null;
-    APP.pdfSearchQuery = "";
+    this.resetSearch();
     APP.pdfMarkMode = false;
     APP.pendingPdfSelection = null;
     APP.currentPdfAnnotations = [];
@@ -208,7 +217,6 @@ const PDFViewer = {
     this.renderToolbar();
     this.renderSelectionPopover();
     this.renderEmptyUpload();
-    showToast("PDF removido do armazenamento local.", "info");
   },
 
   loadTutorialTestPdf() {
@@ -274,6 +282,11 @@ function openPdfSettingsModal() {
 }
 
 function renderPdfSettingsOptions() {
+  PDFViewer.renderCornerOptions();
+  PDFViewer.renderScrubOption();
+  const exportBtn = document.getElementById("pdf-export-btn");
+  if (exportBtn) exportBtn.disabled = !APP.currentPdfRecord;
+  renderPdfSideOptions();
   const container = document.getElementById("pdf-view-mode-options");
   if (!container) return;
 
@@ -287,7 +300,7 @@ function renderPdfSettingsOptions() {
     {
       id: "single",
       title: "Uma página",
-      desc: "Exibe apenas uma página centralizada por vez.",
+      desc: "Uma página por vez. Deslize para os lados ou toque nas laterais para passar.",
       icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M7 3h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z"/>`
     },
     {
@@ -301,12 +314,9 @@ function renderPdfSettingsOptions() {
   container.innerHTML = options.map(opt => {
     const active = APP.pdfViewMode === opt.id;
     return `
-      <button type="button" onclick="setPdfViewMode('${opt.id}')" title="${opt.desc}"
-        class="p-2.5 rounded-xl border flex flex-col items-center justify-center text-center gap-2 transition ${active ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/30 shadow-sm' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
-        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${active ? 'bg-brand-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${opt.icon}</svg>
-        </div>
-        <div class="text-xs font-semibold leading-tight text-slate-900 dark:text-white">${opt.title}</div>
+      <button type="button" onclick="setPdfViewMode('${opt.id}')" title="${opt.desc}" aria-pressed="${active}" class="pdf-btn pdf-mode ${active ? "is-on" : ""}">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">${opt.icon}</svg>
+        <span>${opt.title}</span>
       </button>
     `;
   }).join("");
@@ -315,18 +325,46 @@ function renderPdfSettingsOptions() {
   if (toggleHost) {
     const enabled = !!APP.pdfAnnotsSidebarOpen;
     toggleHost.innerHTML = `
-      <button type="button" onclick="PDFViewer.toggleAnnotationsSidebar()"
-        class="w-full p-3 rounded-xl border flex items-center justify-between gap-3 text-left transition ${enabled ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/30 shadow-sm' : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
-        <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Painel lateral de marcações</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400">Exibe uma tira à direita com atalhos para destaques e traços.</div>
-        </div>
-        <span class="relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors ${enabled ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-700'}">
-          <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${enabled ? 'translate-x-4' : 'translate-x-0'}"></span>
-        </span>
+      <button type="button" role="switch" aria-checked="${enabled}" onclick="PDFViewer.toggleAnnotationsSidebar()" class="opt-toggle">
+        <b>Painel lateral de marcações</b>
+        <span>Uma tira à direita com atalhos para destaques e traços.</span>
       </button>
     `;
   }
+}
+
+// Os módulos à vista na barra lateral: escolhido um, ele abre à esquerda do PDF
+function renderPdfSideOptions() {
+  const host = document.getElementById("pdf-side-options");
+  if (!host) return;
+  const tabs = getOrderedModules().filter((tab) => tab.id !== "pdf" && !isNavTabHidden(tab.id) && ModuleState.canOpen(tab.id));
+  const wide = window.innerWidth >= 1024;
+  host.innerHTML = `
+    ${tabs.length ? `<div class="pdf-side-tabs">${tabs.map((tab) => {
+      const on = APP.pdfSplitOpen && APP.activeTab === tab.id;
+      return `<button type="button" ${wide ? "" : "disabled"} onclick="openBesidePdf('${tab.id}')" title="${escapeHtml(tab.label)}" aria-pressed="${on}" class="pdf-btn pdf-mode ${on ? "is-on" : ""}">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">${tab.icon}</svg>
+        <span>${escapeHtml(tab.label.replace(/ Studio$/, ""))}</span>
+      </button>`;
+    }).join("")}</div>` : ""}
+    <p class="pdf-win-hint">${!wide ? "Precisa de uma janela mais larga para mostrar os dois lado a lado."
+      : tabs.length ? "Aparecem os módulos ligados na barra lateral. O escolhido abre à esquerda do PDF."
+      : "Nenhum outro módulo está ligado na barra lateral. Ligue nas Configurações do app."}</p>
+  `;
+}
+
+function openBesidePdf(tabId) {
+  closeModal("pdf-settings-modal");
+  if (PDFViewer.pdfFullscreen) PDFViewer.togglePdfFullscreen(false);
+  const beside = APP.pdfSplitOpen && APP.activeTab !== "pdf";
+  // Vindo do PDF em aba própria, abre lado a lado; quem já dividiu a tela mantém a posição que escolheu
+  if (!beside && APP.splitOrientation !== "horizontal") {
+    APP.splitOrientation = "horizontal";
+    localStorage.setItem("paperdash-pdf-divisao-orientation", "horizontal");
+  }
+  APP.pdfSplitOpen = true;
+  if (APP.activeTab === tabId) syncPdfLayout();
+  else switchTab(tabId);
 }
 
 async function setPdfViewMode(mode) {
@@ -356,3 +394,5 @@ Object.assign(PDFViewer, window.PDFViewerParts);
 
 // "const" não cria window.PDFViewer, e o carregador sob demanda (js/base/modulos.js) procura por ele
 window.PDFViewer = PDFViewer;
+PDFViewer.initCorner();
+PDFViewer.initScrub();

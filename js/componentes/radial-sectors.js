@@ -244,6 +244,7 @@
     board: { key: "paperdash-lousa-menu-circular", menu: "#board-context-menu" },
     spice: { key: "paperdash-spice-menu-circular", menu: ".spice-radial-menu" },
     m3d: { key: "paperdash-model3d-radial-menu", menu: "#m3d-context-menu" },
+    pdf: { key: "paperdash-pdf-menu-circular", menu: "#pdf-context-menu" },
   };
   const read = (name) => {
     try { return JSON.parse(localStorage.getItem(STORES[name].key))?.shortcuts || {}; } catch (_) { return {}; }
@@ -341,7 +342,7 @@
   window.RadialShortcuts = { combo, label, within, read };
 })();
 
-/* Janela do botão "?" da Lousa e do SPICE: os atalhos criados no menu circular e os fixos do módulo */
+/* Janela do botão "?" da Lousa, do SPICE e do PDF: os atalhos criados no menu circular e os fixos do módulo */
 (() => {
   // Atalhos fixos: ao criar ou mudar um no código, atualize aqui
   const MODULES = {
@@ -420,6 +421,28 @@
         ["Shift+roda", "Mover o esquemático"],
       ]],
       ["Netlist", [["Ctrl+Enter", "Simular (no editor de netlist)"]]],
+    ] },
+    pdf: { title: "Atalhos do leitor de PDF", sections: [
+      ["Leitura", [
+        ["← · →", "Página anterior e seguinte"],
+        ["Ctrl+roda · pinça", "Zoom"],
+        ["Botão direito + arrastar", "Mover a página"],
+        ["Deslizar para os lados", "Passar a página, no modo Uma página"],
+        ["Clique duplo no meio da página", "Ligar e desligar a marcação"],
+        ["Clique duplo no botão de marcação", "Mostrar e ocultar o painel de marcações"],
+      ]],
+      ["Marcação", [
+        ["Botão direito", "Menu circular"],
+        ["Dedo parado + dois toques", "Menu circular, com outro dedo ou com a caneta"],
+        ["Shift · Ctrl · Alt no menu circular", "Trocar a opção do ícone sob o mouse; de novo, volta"],
+        ["Arrastar o ícone para cima (toque)", "O mesmo no tablet: passa para a opção seguinte daquele ícone"],
+        ["Roda · pinça no menu circular", "Espessura da caneta, do marca-texto ou do laser"],
+        ["Segurar uma cor · arrastar", "Em Cor do traço: apagar · trocar de lugar"],
+        ["Shift ao desenhar uma forma", "Proporção igual, ou a seta em ângulos de 45°"],
+        ["Ctrl+Z", "Desfazer (com a mão livre ou a borracha)"],
+        ["Ctrl+Y · Ctrl+Shift+Z", "Refazer o traço"],
+        ["Esc", "Fechar o menu, a área escolhida ou o recorte aberto"],
+      ]],
     ] },
   };
 

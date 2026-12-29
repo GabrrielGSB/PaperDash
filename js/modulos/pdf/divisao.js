@@ -211,6 +211,10 @@ function syncPdfLayout(forceRender = false) {
     panel.className = "hidden flex-col min-w-0 bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800";
   }
 
+  if (!showPdf) {
+    window.PdfFiles?.close();
+    window.PDFViewer?.closeAreaViews();
+  }
   if (showPdf) {
     if (typeof PDFViewer !== "undefined") {
       PDFViewer.ensureRendered(forceRender);

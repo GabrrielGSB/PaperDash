@@ -78,10 +78,10 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const el = document.createElement("div");
     el.id = "pdf-link-picker";
     el.innerHTML = `
-      <div class="pdf-link-dialog" role="dialog" aria-label="Criar link">
-        <div class="pdf-link-head"><strong>Criar link para…</strong><button type="button" data-close aria-label="Fechar">×</button></div>
-        <div class="pdf-link-tabs">${Object.entries(this.LINK_TYPES).map(([k, v]) => `<button type="button" data-type="${k}">${v}</button>`).join("")}</div>
-        <input type="search" placeholder="Filtrar…" aria-label="Filtrar">
+      <div class="pdf-win pdf-link-dialog" role="dialog" aria-label="Criar link">
+        <div class="pdf-link-head"><strong>Criar link para…</strong><button type="button" class="files-win-close" data-close aria-label="Fechar">×</button></div>
+        <div class="pdf-link-tabs">${Object.entries(this.LINK_TYPES).map(([k, v]) => `<button type="button" class="pdf-btn is-small is-text" data-type="${k}">${v}</button>`).join("")}</div>
+        <input type="search" class="pdf-field" placeholder="Filtrar…" aria-label="Filtrar">
         <div class="pdf-link-list"></div>
       </div>`;
     document.body.appendChild(el);
@@ -97,7 +97,10 @@ Object.assign(window.PDFViewerParts ||= {}, {
     };
     const show = async (type) => {
       current = type;
-      el.querySelectorAll("[data-type]").forEach(b => b.setAttribute("aria-selected", b.dataset.type === type));
+      el.querySelectorAll("[data-type]").forEach(b => {
+        b.setAttribute("aria-pressed", b.dataset.type === type);
+        b.classList.toggle("is-on", b.dataset.type === type);
+      });
       list.innerHTML = `<p>Carregando…</p>`;
       let found = [];
       try { found = await this.listLinkTargets(type); }

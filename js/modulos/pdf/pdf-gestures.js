@@ -18,10 +18,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     if (!vp) return;
     this.gesturesBound = true;
 
-    bindDraggableSelectionPopover(document.getElementById("pdf-selection-popover"), (left, top) => {
-      const rect = APP.pendingPdfSelection?.anchorRect;
-      if (rect) saveSecPopoverOffset(left - rect.right, top - rect.top, "paperdash-pdf-popover-offset");
-    });
+    this.bindColorArc();
 
     vp.addEventListener("scroll", () => {
       this.closePdfContextMenu();
@@ -47,17 +44,29 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
     document.addEventListener("mousedown", (e) => {
       const menu = document.getElementById("pdf-context-menu");
-      if (menu && !menu.classList.contains("hidden") && !menu.contains(e.target)) {
+      if (menu && !menu.classList.contains("hidden") && !menu.contains(e.target) && !ColorPicker.isOpen) {
         this.closePdfContextMenu();
       }
     });
 
-    document.addEventListener("touchstart", (e) => {
-      const menu = document.getElementById("pdf-context-menu");
-      if (menu && !menu.classList.contains("hidden") && !menu.contains(e.target)) {
-        this.closePdfContextMenu();
+    // Um dedo parado e dois toques com a caneta, ou o contrário. O de dois dedos está em endTouch, mais abaixo
+    const forgetTouch = () => { this.tapCandidate = this.finger1Anchor = this.secondFingerTap = this.lastSecondFingerTap = this.lastCentralTap = this.pageSwipe = null; };
+    bindPenFingerDoubleTap({
+      area: () => vp,
+      ready: (target) => APP.pdfMarkMode && !!this.pdfDoc && this.isPanelVisible() && !this.isContextMenuOpen() && !!target.closest?.(".pdf-page-wrap"),
+      tap: forgetTouch, // o toque não passa a página nem conta como toque duplo no centro
+      open: (x, y) => {
+        this.cancelActiveStroke();
+        forgetTouch();
+        window.getSelection()?.removeAllRanges();
+        this.openPdfContextMenu(x, y);
       }
-    }, { passive: true });
+    });
+
+    this.bindMenuSlots();
+    this.bindMenuColors();
+    this.bindMenuShortcuts();
+    this.bindWidthPinch(); // também fecha a roda no toque fora dela
 
     document.addEventListener("mousemove", (e) => {
       if (this.contextMenuCenter) {
@@ -321,7 +330,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
       const x = +Math.min(1, Math.max(0, (e.clientX - wr.left) / wr.width)).toFixed(4);
       const y = +Math.min(1, Math.max(0, (e.clientY - wr.top) / wr.height)).toFixed(4);
 
-      const cfg = this.HIGHLIGHT_COLORS[APP.pdfHighlightColor] || this.HIGHLIGHT_COLORS.yellow;
+      const cfg = this.colorCfg(APP.pdfHighlightColor);
       const isPen = APP.pdfDrawStyle === "pen";
       const strokeWidthPx = (isLaser ? this.getDrawStrokeWidth("laser") : this.getDrawStrokeWidth(APP.pdfDrawStyle)) * (APP.pdfZoom || 1);
 
@@ -350,7 +359,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
       const shape = !isLaser && this.activeShape ? this.activeShape : null;
       if (shape && ctx) {
-        const cfg = this.HIGHLIGHT_COLORS[APP.pdfHighlightColor] || this.HIGHLIGHT_COLORS.yellow;
+        const cfg = this.colorCfg(APP.pdfHighlightColor);
         ctx.strokeStyle = cfg.strokePen;
         ctx.lineWidth = this.getDrawStrokeWidth("pen") * (APP.pdfZoom || 1);
       }
@@ -516,7 +525,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
         return;
       }
       // Na ferramenta Seleção o clique só seleciona; não abre o comentário
-      if (APP.pdfMarkMode && APP.pdfMarkTool === "select") return;
+      if (APP.pdfMarkMode && ["select", "erase", "area"].includes(APP.pdfMarkTool)) return;
       if (performance.now() - (this.lastStrokeFinishTime || 0) < 350) return;
       const selText = window.getSelection ? window.getSelection().toString().trim() : "";
       if (selText) return;
@@ -563,6 +572,10 @@ Object.assign(window.PDFViewerParts ||= {}, {
     });
 
     this.bindStrokeSelection(vp);
+    this.bindEraser(vp);
+    this.bindAreas(vp);
+    this.bindPageSwipe(vp);
+    this.bindRightButtonPan(vp);
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -571,7 +584,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
       const key = e.key.toLowerCase();
       const isRedo = (e.ctrlKey || e.metaKey) && !e.altKey && (key === "y" || (e.shiftKey && key === "z"));
       if (isRedo || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === "z")) {
-        if (APP.pdfMarkMode && APP.pdfMarkTool === "draw" && this.pdfDoc && this.isPanelVisible()) {
+        if (APP.pdfMarkMode && ["draw", "erase"].includes(APP.pdfMarkTool) && this.pdfDoc && this.isPanelVisible()) {
           const activeTag = document.activeElement?.tagName;
           if (activeTag !== "INPUT" && activeTag !== "TEXTAREA") {
             e.preventDefault();

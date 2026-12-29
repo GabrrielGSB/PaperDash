@@ -168,7 +168,7 @@ const TUTORIAL_PAPER = {
       "key_points": [
         "Na engrenagem do leitor, alterne entre Tira longa, Uma página (com virada animada) ou Duas páginas lado a lado; use a lupa para buscar palavras com destaque na página.",
         "Ative o Modo Marcação pelo botão de lápis (ou duplo clique no centro da página) para selecionar texto, grifar em 4 cores e adicionar comentários clicando sobre qualquer grifo.",
-        "Com o Modo Marcação ativo, abra o Menu Circular (botão direito no PC) para alternar entre Marcação de Texto, Caneta laser temporária e Mão livre (Marca-texto e Caneta, cada um com espessura própria ajustável rolando o mouse)."
+        "Com o Modo Marcação ativo, abra o Menu Circular (botão direito no PC) para alternar entre Marcação de Texto e Mão livre (Marca-texto, Caneta e Caneta laser temporária, cada um com espessura própria ajustável rolando o mouse), e para escolher a Cor do traço."
       ],
       "deep_dive": []
     },

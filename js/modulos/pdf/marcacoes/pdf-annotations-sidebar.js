@@ -48,7 +48,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     sidebar.classList.remove("hidden");
     sidebar.classList.add("flex");
 
-    const rawItems = Array.isArray(APP.currentPdfAnnotations) ? [...APP.currentPdfAnnotations] : [];
+    const rawItems = this.getMarks();
     rawItems.sort((a, b) => {
       const pageDiff = (a.page || 1) - (b.page || 1);
       if (pageDiff !== 0) return pageDiff;
@@ -59,19 +59,13 @@ Object.assign(window.PDFViewerParts ||= {}, {
       sidebar.classList.remove("is-expanded");
       sidebar.classList.add("is-collapsed");
       sidebar.innerHTML = `
-        <div class="h-full min-h-0 flex flex-col items-center py-2.5 gap-3">
+        <div class="pdf-side-strip">
           <button type="button" onclick="PDFViewer.toggleAnnotationsSidebarCollapsed(false)"
-            title="Expandir painel de marcações" aria-label="Expandir painel de marcações"
-            class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
+            title="Expandir painel de marcações" aria-label="Expandir painel de marcações" class="pdf-btn is-small">${pdfIcon("prev")}</button>
           <button type="button" onclick="PDFViewer.toggleAnnotationsSidebarCollapsed(false)"
-            title="Expandir marcações (${rawItems.length})"
-            class="flex-1 min-h-0 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 transition">
-            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300">${rawItems.length}</span>
-            <span style="writing-mode: vertical-rl; transform: rotate(180deg);" class="text-[11px] font-semibold tracking-wide select-none">Marcações</span>
+            title="Expandir marcações (${rawItems.length})" class="pdf-side-label">
+            <span class="pdf-side-count">${rawItems.length}</span>
+            <span class="pdf-side-name">Marcações</span>
           </button>
         </div>
       `;
@@ -83,49 +77,33 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
     const listHtml = rawItems.length
       ? rawItems.map(ann => {
-        const cfg = this.HIGHLIGHT_COLORS[ann.color] || this.HIGHLIGHT_COLORS.yellow;
+        const cfg = this.colorCfg(ann.color);
         const isStroke = ann.kind === "stroke";
         const typeLabel = ann.kind === "link" ? "Link" : ann.shape ? ({ rect: "Retângulo", circle: "Elipse", arrow: "Seta" }[ann.shape] || "Forma") : isStroke ? "À mão livre" : "Destaque";
         const comment = (ann.comment || "").trim();
         const commentHtml = comment
-          ? `<div class="text-[11px] text-slate-700 dark:text-slate-200 leading-snug pdf-annot-comment-clamp">${escapeHtml(comment)}</div>`
-          : `<div class="text-[11px] italic text-slate-400 dark:text-slate-500 leading-snug">Sem comentários...</div>`;
+          ? `<div class="pdf-mark-note pdf-annot-comment-clamp">${escapeHtml(comment)}</div>`
+          : `<div class="pdf-mark-note is-empty">Sem comentários</div>`;
 
         return `
-          <button type="button" onclick="PDFViewer.jumpToAnnotation('${escapeHtml(ann.id)}')"
-            class="w-full text-left p-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-brand-400 dark:hover:border-brand-500 hover:bg-brand-50/40 dark:hover:bg-brand-950/30 transition space-y-1 shrink-0">
-            <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
-                <span class="w-2 h-2 rounded-full shrink-0 border border-black/10" style="background:${cfg.swatch};"></span>
-                ${typeLabel}
-              </span>
-              <span class="text-[10px] font-semibold tabular-nums text-slate-400 dark:text-slate-500 shrink-0">Pág. ${ann.page}</span>
-            </div>
+          <button type="button" onclick="PDFViewer.jumpToAnnotation('${escapeHtml(ann.id)}')" class="pdf-mark" style="--c:${cfg.swatch}">
+            <span class="pdf-mark-head"><b>${typeLabel}</b><span>Pág. ${ann.page}</span></span>
             ${isStroke ? this.strokePreviewSvg(ann) : ""}
-            ${ann.kind === "link" ? `<div class="text-[11px] font-semibold text-slate-700 dark:text-slate-200">🔗 ${escapeHtml(ann.text)}</div>` : ""}
+            ${ann.kind === "link" ? `<div class="pdf-mark-link">🔗 ${escapeHtml(ann.text)}</div>` : ""}
             ${commentHtml}
           </button>
         `;
       }).join("")
-      : `<div class="py-8 px-3 text-center text-xs text-slate-400 dark:text-slate-500">Nenhuma marcação neste documento.</div>`;
+      : `<div class="pdf-side-empty">Nenhuma marcação neste documento.</div>`;
 
     sidebar.innerHTML = `
-      <div class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">Marcações</span>
-          <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${rawItems.length}</span>
-        </div>
+      <div class="pdf-side-head">
+        <b>Marcações</b>
+        <span class="pdf-side-count">${rawItems.length}</span>
         <button type="button" onclick="PDFViewer.toggleAnnotationsSidebarCollapsed(true)"
-          title="Recolher para a direita" aria-label="Recolher para a direita"
-          class="p-1 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
+          title="Recolher para a direita" aria-label="Recolher para a direita" class="pdf-btn is-small">${pdfIcon("next")}</button>
       </div>
-      <div class="flex-1 min-h-0 overflow-y-auto p-2 space-y-2">
-        ${listHtml}
-      </div>
+      <div class="pdf-side-list">${listHtml}</div>
     `;
   },
 

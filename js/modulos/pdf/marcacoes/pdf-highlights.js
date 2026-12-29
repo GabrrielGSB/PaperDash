@@ -1,91 +1,7 @@
 /* Grifos do texto e os comentários deles. */
 Object.assign(window.PDFViewerParts ||= {}, {
-  renderSelectionPopover() {
-    const pop = document.getElementById("pdf-selection-popover");
-    if (!pop) return;
-    const pending = APP.pendingPdfSelection;
-    const hlModal = document.getElementById("pdf-highlight-modal");
-    const hlModalOpen = hlModal && !hlModal.classList.contains("hidden");
-    if (!APP.pdfMarkMode || !pending || !this.isPanelVisible() || hlModalOpen) {
-      pop.classList.add("hidden");
-      pop.classList.remove("flex");
-      pop.innerHTML = "";
-      return;
-    }
-
-    const swatches = Object.entries(this.HIGHLIGHT_COLORS).map(([k, cfg]) => {
-      const active = APP.pdfHighlightColor === k;
-      return `<button type="button" onclick="PDFViewer.commitPendingHighlight(false, '${k}')" title="Grifar em ${cfg.label}" aria-label="Grifar em ${cfg.label}" class="w-6 h-6 rounded-full border-2 transition hover:scale-110 ${active ? 'border-slate-900 dark:border-white ring-2 ring-brand-500/30' : 'border-white dark:border-slate-800 shadow-sm'}" style="background:${cfg.swatch}"></button>`;
-    }).join("");
-
-    pop.innerHTML = `
-      <div class="flex items-center gap-1.5">${swatches}</div>
-      <span class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5"></span>
-      <button type="button" onclick="PDFViewer.commitPendingHighlight(true)" title="Grifar e adicionar comentário" aria-label="Grifar e adicionar comentário"
-        class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-600 hover:bg-brand-700 text-white transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-      </button>
-      <button type="button" onclick="PDFViewer.clearPendingSelection()" title="Cancelar seleção" aria-label="Cancelar seleção"
-        class="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-      </button>
-    `;
-
-    pop.classList.remove("hidden");
-    pop.classList.add("flex");
-    this.positionSelectionPopover();
-  },
-
-  positionSelectionPopover() {
-    const pop = document.getElementById("pdf-selection-popover");
-    const vp = document.getElementById("pdf-viewport");
-    if (!pop || pop.classList.contains("hidden") || !APP.pendingPdfSelection) return;
-
-    let rect = APP.pendingPdfSelection.anchorRect;
-    const sel = window.getSelection();
-    if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
-      const r = sel.getRangeAt(0).getBoundingClientRect();
-      if (r && (r.width > 0 || r.height > 0)) {
-        rect = r;
-        APP.pendingPdfSelection.anchorRect = {
-          left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height
-        };
-      }
-    }
-    if (!rect) return;
-
-    if (vp) {
-      const vpr = vp.getBoundingClientRect();
-      const outOfView = rect.bottom < vpr.top || rect.top > vpr.bottom;
-      pop.style.opacity = outOfView ? "0" : "1";
-      pop.style.pointerEvents = outOfView ? "none" : "auto";
-    }
-
-    const popW = pop.offsetWidth || 220;
-    const popH = pop.offsetHeight || 38;
-    let left = rect.right + 10;
-    if (left + popW > window.innerWidth - 12) {
-      left = Math.max(12, window.innerWidth - popW - 12);
-    }
-
-    let top = rect.top - popH - 44;
-    if (top < 12) {
-      top = Math.min(window.innerHeight - popH - 12, rect.bottom + 44);
-    }
-
-    // posição escolhida arrastando a barra (relativa à seleção, como na Trilha de Seções)
-    const savedOff = getSecPopoverOffset("paperdash-pdf-popover-offset");
-    if (savedOff) {
-      left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.right + savedOff.dx));
-      top = Math.max(12, Math.min(window.innerHeight - popH - 12, rect.top + savedOff.dy));
-    }
-
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(top)}px`;
-  },
-
   setHighlightColor(colorKey) {
-    if (!this.HIGHLIGHT_COLORS[colorKey]) return;
+    if (!this.isMarkColor(colorKey)) return;
     APP.pdfHighlightColor = colorKey;
     this.renderSelectionPopover();
     this.renderPdfContextMenu();
@@ -98,6 +14,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
 
   captureSelectionForHighlight() {
+    if (this.pickingColor) return;
     if (!APP.pdfMarkMode || APP.pdfMarkTool !== "text" || !this.pdfDoc) return;
     const hlModal = document.getElementById("pdf-highlight-modal");
     if (hlModal && !hlModal.classList.contains("hidden")) return;
@@ -171,7 +88,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const pending = APP.pendingPdfSelection;
     if (!pending) return;
 
-    if (colorOverride && this.HIGHLIGHT_COLORS[colorOverride]) {
+    if (colorOverride && this.isMarkColor(colorOverride)) {
       APP.pdfHighlightColor = colorOverride;
     }
 
@@ -220,7 +137,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
     const frag = document.createDocumentFragment();
     list.forEach(hl => {
-      const cfg = this.HIGHLIGHT_COLORS[hl.color] || this.HIGHLIGHT_COLORS.yellow;
+      const cfg = this.colorCfg(hl.color);
       if (hl.kind === "stroke") {
         if (hl.comment && Array.isArray(hl.points) && hl.points.length) {
           const lastPt = hl.points[hl.points.length - 1];
@@ -290,13 +207,60 @@ Object.assign(window.PDFViewerParts ||= {}, {
     setTimeout(() => document.getElementById("pdf-hl-comment")?.focus(), 20);
   },
 
+  // Como a cor da capa, no Quadro: amostras, o + com a borda colorida, e segurar uma cor mostra o × de apagar
   renderHighlightModalColors() {
     const el = document.getElementById("pdf-hl-color-picker");
     if (!el) return;
-    el.innerHTML = Object.entries(this.HIGHLIGHT_COLORS).map(([k, cfg]) => {
-      const active = APP.editingHighlightColor === k;
-      return `<button type="button" onclick="APP.editingHighlightColor='${k}'; PDFViewer.renderHighlightModalColors();" title="${cfg.label}" class="px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition ${active ? 'border-brand-500 bg-brand-50/60 dark:bg-brand-950/30 text-slate-900 dark:text-white' : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}"><span class="w-3 h-3 rounded-full" style="background:${cfg.swatch}"></span><span>${cfg.label}</span></button>`;
-    }).join("");
+    this.bindHighlightModalColors(el);
+    const plus = '<svg fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M12 4v16m8-8H4"/></svg>';
+    // A cor da marcação aparece mesmo que já tenha saído da paleta
+    el.innerHTML = [...new Set([...this.markColors, APP.editingHighlightColor])].map((color) => {
+      const cfg = this.colorCfg(color), on = APP.editingHighlightColor === color, fixed = !this.markColors.includes(color) || this.markColors.length < 2;
+      return `<div class="pdf-cover" data-color="${color}"${fixed ? " data-fixed" : ""}>
+        <button type="button" class="pdf-cover-btn${on ? " is-active" : ""}" data-do="pick" style="background:${cfg.swatch}; border-color:${cfg.swatch}" title="${cfg.label}${fixed ? "" : " · segure para apagar"}" aria-label="${cfg.label}" aria-pressed="${on}"></button>
+        <button type="button" class="pdf-arc-delete" data-do="delete" title="Apagar cor" aria-label="Apagar cor ${cfg.label}" tabindex="-1"><svg fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+      </div>`;
+    }).join("") + `<button type="button" class="pdf-cover-btn is-custom" data-do="add" title="Adicionar uma cor" aria-label="Adicionar uma cor">${plus}</button>`;
+  },
+
+  bindHighlightModalColors(el) {
+    if (el.dataset.bound) return;
+    el.dataset.bound = "1";
+    let timer = 0, held = false;
+    const stop = () => clearTimeout(timer);
+    el.addEventListener("pointerdown", (e) => {
+      const item = e.target.closest(".pdf-cover");
+      held = false;
+      stop();
+      if (e.target.closest('[data-do="delete"]')) return;
+      el.querySelectorAll(".is-armed").forEach((other) => other.classList.remove("is-armed"));
+      if (e.button === 0 && item && !("fixed" in item.dataset)) timer = setTimeout(() => { held = true; item.classList.add("is-armed"); }, 500);
+    });
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(type, stop);
+    el.addEventListener("contextmenu", (e) => e.preventDefault()); // segurar o dedo não pode abrir o menu do sistema
+    el.addEventListener("click", (e) => {
+      const action = e.target.closest("[data-do]")?.dataset.do, color = e.target.closest(".pdf-cover")?.dataset.color;
+      if (held) { held = false; return; } // soltou depois de segurar: só o × aparece
+      if (action === "pick") APP.editingHighlightColor = color;
+      else if (action === "delete") {
+        this.markColors = this.markColors.filter((c) => c !== color);
+        if (APP.pdfHighlightColor === color) APP.pdfHighlightColor = this.markColors[0];
+        this.saveMarkColors();
+        this.renderPdfContextMenu();
+      } else if (action === "add") {
+        return ColorPicker.open({
+          title: "Nova cor", initialHex: this.colorCfg(APP.editingHighlightColor).swatch, anchorEl: e.target.closest("button"),
+          onApply: (hex) => {
+            if (!this.markColors.includes(hex)) this.markColors.push(hex);
+            this.saveMarkColors();
+            APP.editingHighlightColor = hex;
+            this.renderHighlightModalColors();
+            this.renderPdfContextMenu();
+          }
+        });
+      } else return;
+      this.renderHighlightModalColors();
+    });
   },
 
   async saveHighlightModal() {

@@ -4,6 +4,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     if (!this.pdfDoc && forceState !== false) return;
     const next = typeof forceState === "boolean" ? forceState : !APP.pdfMarkMode;
     APP.pdfMarkMode = next;
+    this.clearAreaDraft();
     if (!next) {
       APP.pendingPdfSelection = null;
       this.activeStroke = null;
@@ -13,24 +14,12 @@ Object.assign(window.PDFViewerParts ||= {}, {
     this.renderSelectionPopover();
     if (!next) this.closePdfContextMenu();
     this.syncDrawLayersInteractive();
-    showToast(
-      next
-        ? (APP.pdfMarkTool === "laser"
-          ? "Caneta laser ativada — o traço some gradualmente após desenhar."
-          : APP.pdfMarkTool === "select"
-            ? "Modo de seleção — clique num desenho para mover ou redimensionar."
-          : APP.pdfMarkTool === "link"
-            ? "Modo de link — clique num ponto da página para criar um link."
-          : APP.pdfMarkTool === "draw"
-            ? "Modo mão livre ativado — desenhe sobre o PDF (duplo clique no centro para sair)."
-            : "Modo de marcação ativado — selecione um trecho para grifar (duplo clique no centro para sair).")
-        : "Modo de leitura normal.",
-      next ? "success" : "info"
-    );
+    showToast(next ? "Modo de marcação ativado." : "Modo de leitura normal.", next ? "success" : "info");
   },
 
   setMarkTool(tool) {
-    if (tool !== "text" && tool !== "draw" && tool !== "laser" && tool !== "select" && tool !== "link") return;
+    if (!["text", "draw", "laser", "select", "link", "erase", "area"].includes(tool)) return;
+    this.clearAreaDraft();
     APP.pdfMarkTool = tool;
     APP.pendingPdfSelection = null;
     this.activeStroke = null;
@@ -220,7 +209,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const ns = "http://www.w3.org/2000/svg";
 
     strokes.forEach(st => {
-      const cfg = this.HIGHLIGHT_COLORS[st.color] || this.HIGHLIGHT_COLORS.yellow;
+      const cfg = this.colorCfg(st.color);
       const isPen = st.style === "pen";
       const baseWidth = typeof st.width === "number" && st.width > 0 ? st.width : (isPen ? 2.4 : 14);
       const path = document.createElementNS(ns, "path");
@@ -273,7 +262,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const x = (box[0] + box[2]) / 2 - w / 2;
     const y = (box[1] + box[3]) / 2 - h / 2;
     const paths = group.map(st => {
-      const cfg = this.HIGHLIGHT_COLORS[st.color] || this.HIGHLIGHT_COLORS.yellow;
+      const cfg = this.colorCfg(st.color);
       const isPen = st.style === "pen";
       return `<path d="${escapeHtml(this.buildSmoothSvgPath(st.points))}" transform="scale(${W} ${H})" fill="none" stroke="${isPen ? cfg.strokePen : cfg.strokeHi}" stroke-width="${isPen ? 2 : 6}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity="${st === ann ? 1 : 0.45}"/>`;
     }).join("");
@@ -310,6 +299,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
 
   cancelActiveStroke() {
+    this.finishErase(true);
+    if (this.areaDrag) this.clearAreaDraft();
     const st = this.activeStroke;
     if (!st) return;
     this.activeStroke = null;
@@ -342,6 +333,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
 
   async undoLastStroke() {
+    if (this.canUndoErase()) return this.undoErase();
     const list = APP.currentPdfAnnotations || [];
     let lastIdx = -1;
     for (let i = list.length - 1; i >= 0; i--) {

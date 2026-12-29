@@ -21,7 +21,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
 
   cycleSearchHighlightColor() {
-    const order = ["yellow", "green", "blue", "pink"];
+    const order = this.markColors;
     const idx = order.indexOf(this.searchHighlightColor);
     this.searchHighlightColor = order[(idx + 1) % order.length];
     this.renderToolbar();
@@ -63,7 +63,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
   async autoHighlightCurrentSearchResult() {
     const occ = this.searchOccurrences[this.searchMatchIdx];
     if (!this.pdfDoc || !occ) return;
-    const color = this.HIGHLIGHT_COLORS[this.searchHighlightColor] ? this.searchHighlightColor : "yellow";
+    const color = this.isMarkColor(this.searchHighlightColor) ? this.searchHighlightColor : "yellow";
     if (this.addSearchOccurrenceHighlight(occ, color)) {
       await this.persistCurrentPdfAnnotations();
       this.refreshAllAnnotations();
@@ -76,7 +76,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
   async autoHighlightSearchResults() {
     if (!this.pdfDoc || !this.searchOccurrences.length) return;
-    const color = this.HIGHLIGHT_COLORS[this.searchHighlightColor] ? this.searchHighlightColor : "yellow";
+    const color = this.isMarkColor(this.searchHighlightColor) ? this.searchHighlightColor : "yellow";
     let added = 0;
 
     for (const occ of this.searchOccurrences) {

@@ -320,8 +320,7 @@
 
       <section id="pdf-panel"
         class="hidden flex-col min-w-0 bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800">
-        <div id="pdf-toolbar"
-          class="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex flex-col shrink-0">
+        <div id="pdf-toolbar" class="flex flex-col shrink-0">
         </div>
         <div class="relative flex-1 min-h-0 flex flex-row overflow-hidden">
           <div class="relative flex-1 min-w-0 min-h-0 flex flex-col">
@@ -341,16 +340,28 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
               </svg>
             </div>
-            <button type="button" id="pdf-fullscreen-btn" onclick="PDFViewer.togglePdfFullscreen()"
-              title="Tela cheia do leitor PDF" aria-label="Tela cheia do leitor PDF" aria-pressed="false"
-              class="board-fullscreen-btn absolute bottom-4 right-4 z-30">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-              </svg>
-            </button>
+            <div id="pdf-scrub" class="pdf-scrub is-off">
+              <button type="button" role="slider" aria-label="Página" aria-orientation="vertical" aria-valuemin="1" title="Arraste para percorrer o PDF"><b></b><span></span></button>
+            </div>
+            <div id="pdf-corner" class="pdf-corner">
+              <button type="button" id="pdf-fullscreen-btn" onclick="PDFViewer.togglePdfFullscreen()"
+                title="Tela cheia do leitor PDF" aria-label="Tela cheia do leitor PDF" aria-pressed="false"
+                class="board-fullscreen-btn">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                </svg>
+              </button>
+              <button type="button" id="pdf-settings-fab" onclick="loadPdfViewerModule().then(() => openPdfSettingsModal())"
+                title="Configurações do leitor de PDF" aria-label="Configurações do leitor de PDF">
+                <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                  <path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+              </button>
+            </div>
           </div>
           <aside id="pdf-annotations-sidebar"
-            class="hidden shrink-0 h-full min-h-0 border-l border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex-col transition-all duration-200 overflow-hidden">
+            class="hidden shrink-0 min-h-0 flex-col transition-all duration-200 overflow-hidden">
           </aside>
         </div>
       </section>
@@ -359,7 +370,7 @@
 
   <!-- ==================== POPOVER FLUTUANTE DE SELEÇÃO NO PDF ==================== -->
   <div id="pdf-selection-popover" onmousedown="event.preventDefault()"
-    class="fixed z-40 hidden items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-xl touch-none cursor-grab select-none">
+    class="fixed z-40 hidden touch-none cursor-grab select-none" role="group" aria-label="Cor do grifo">
   </div>
 
   <!-- ==================== POPOVER FLUTUANTE DE SELEÇÃO NA TRILHA DE SEÇÕES ==================== -->
@@ -509,89 +520,57 @@
 
   <!-- ==================== MODAL: CONFIGURAÇÕES DO LEITOR DE PDF ==================== -->
   <div id="pdf-settings-modal" onclick="if(event.target===this) closeModal('pdf-settings-modal')"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-        <div>
-          <h2 class="text-base font-bold text-slate-900 dark:text-white">Configurações do PDF</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Escolha como as páginas são exibidas no leitor.</p>
-        </div>
-        <button onclick="closeModal('pdf-settings-modal')"
-          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="pdf-win w-full max-w-md overflow-hidden" role="dialog" aria-label="Configurações do PDF">
+      <div class="pdf-win-head">
+        <h2>Configurações do PDF</h2>
+        <button type="button" class="files-win-help" onclick="ShortcutsHelp.toggle('pdf', this)" title="Atalhos do PDF" aria-label="Atalhos do PDF" aria-haspopup="dialog" aria-expanded="false">
+          <svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01"/></svg>
         </button>
+        <button type="button" class="files-win-close" onclick="closeModal('pdf-settings-modal')" aria-label="Fechar">×</button>
       </div>
-
-      <div class="p-5 space-y-4">
-        <div class="space-y-2.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Modo de visualização</div>
-          <div id="pdf-view-mode-options" class="grid grid-cols-3 gap-2"></div>
-        </div>
-        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Painel lateral</div>
-          <div id="pdf-annots-sidebar-toggle"></div>
-        </div>
-      </div>
-
-      <div
-        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex justify-end">
-        <button onclick="closeModal('pdf-settings-modal')"
-          class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Concluir</button>
+      <div class="pdf-win-body">
+        <button type="button" class="opt-action" onclick="PDFViewer.openMenuEditorFromSettings(this)">
+          <b>Editar o menu circular</b>
+          <span>Escolher e ordenar os ícones</span>
+        </button>
+        <div class="pdf-win-label">Modo de visualização</div>
+        <div id="pdf-view-mode-options"></div>
+        <div id="pdf-scrub-option"></div>
+        <div class="pdf-win-label">Abrir ao lado</div>
+        <div id="pdf-side-options"></div>
+        <div class="pdf-win-label">Painel lateral</div>
+        <div id="pdf-annots-sidebar-toggle"></div>
+        <div class="pdf-win-label">Ocultar botões inferiores</div>
+        <div id="pdf-corner-options"></div>
+        <div class="pdf-win-label">Exportar</div>
+        <button type="button" onclick="PDFViewer.exportWithMarks()" id="pdf-export-btn" class="pdf-btn is-text">Baixar o PDF com as marcações</button>
+        <p class="pdf-win-hint">Grifos, desenhos e comentários vão no arquivo. Links para outros módulos ficam de fora.</p>
       </div>
     </div>
   </div>
 
   <!-- ==================== MODAL: MARCAÇÃO E COMENTÁRIO NO PDF ==================== -->
   <div id="pdf-highlight-modal" onclick="if(event.target===this) closeModal('pdf-highlight-modal')"
-    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-    <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-        <div>
-          <h2 id="pdf-hl-modal-title" class="text-base font-bold text-slate-900 dark:text-white">Marcação no PDF</h2>
-          <p id="pdf-hl-modal-meta" class="text-xs text-slate-500 dark:text-slate-400"></p>
-        </div>
-        <button onclick="closeModal('pdf-highlight-modal')" aria-label="Fechar marcação"
-          class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+    <div class="pdf-win w-full max-w-md overflow-hidden" role="dialog" aria-labelledby="pdf-hl-modal-title">
+      <div class="pdf-win-head">
+        <h2 id="pdf-hl-modal-title">Marcação no PDF</h2>
+        <p id="pdf-hl-modal-meta"></p>
+        <button type="button" class="files-win-close" onclick="closeModal('pdf-highlight-modal')" aria-label="Fechar marcação">×</button>
       </div>
-
-      <div class="p-5 space-y-4">
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Trecho marcado</div>
-          <p id="pdf-hl-quote"
-            class="text-xs text-slate-700 dark:text-slate-300 italic leading-relaxed max-h-24 overflow-y-auto"></p>
-        </div>
-
-        <div class="space-y-1.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Cor do grifo</div>
-          <div id="pdf-hl-color-picker" class="flex items-center gap-2"></div>
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="pdf-hl-comment" class="text-xs font-bold uppercase tracking-wider text-slate-400">Comentário
-            (opcional)</label>
-          <textarea id="pdf-hl-comment" rows="3"
-            placeholder="Escreva sua observação, dúvida ou resumo sobre este trecho..."
-            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs sm:text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500"></textarea>
-        </div>
-      </div>
-
-      <div
-        class="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 flex items-center justify-between gap-2">
-        <button id="pdf-hl-delete-btn" onclick="PDFViewer.deleteEditingHighlight()"
-          class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">Excluir</button>
-        <div class="flex items-center gap-2 ml-auto">
-          <button onclick="closeModal('pdf-highlight-modal')"
-            class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
-          <button onclick="PDFViewer.saveHighlightModal()"
-            class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">Salvar</button>
+      <div class="pdf-win-body">
+        <div class="pdf-win-label">Trecho marcado</div>
+        <p id="pdf-hl-quote" class="pdf-field"></p>
+        <div class="pdf-win-label">Cor do grifo</div>
+        <div id="pdf-hl-color-picker"></div>
+        <label for="pdf-hl-comment" class="pdf-win-label">Comentário (opcional)</label>
+        <textarea id="pdf-hl-comment" rows="3" class="pdf-field"
+          placeholder="Escreva sua observação, dúvida ou resumo sobre este trecho..."></textarea>
+        <div class="pdf-win-actions">
+          <button type="button" id="pdf-hl-delete-btn" onclick="PDFViewer.deleteEditingHighlight()" class="hidden pdf-btn is-text is-danger">Excluir</button>
+          <button type="button" onclick="closeModal('pdf-highlight-modal')" class="pdf-btn is-text">Cancelar</button>
+          <button type="button" onclick="PDFViewer.saveHighlightModal()" class="pdf-btn is-text is-on">Salvar</button>
         </div>
       </div>
     </div>

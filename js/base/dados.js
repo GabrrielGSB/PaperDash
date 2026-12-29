@@ -6,7 +6,7 @@ const DB = {
   open() {
     return new Promise((resolve, reject) => {
       if (this.db) return resolve(this.db);
-      const req = indexedDB.open("PaperDashDB", 11);
+      const req = indexedDB.open("PaperDashDB", 12);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("papers")) {
@@ -49,6 +49,13 @@ const DB = {
         if (!db.objectStoreNames.contains("board_parts")) {
           db.createObjectStore("board_parts", { keyPath: ["board_id", "part"] });
         }
+        // Os PDFs guardados: a lista e, à parte, o conteúdo de cada um
+        if (!db.objectStoreNames.contains("pdf_files")) {
+          db.createObjectStore("pdf_files", { keyPath: "file_id" });
+        }
+        if (!db.objectStoreNames.contains("pdf_files_data")) {
+          db.createObjectStore("pdf_files_data", { keyPath: ["file_id", "part"] });
+        }
         for (const [store, keyPath] of [["graphs", "graph_id"], ["graph_presets", "preset_id"], ["graph_style_snapshots", "style_id"]]) {
           if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath });
         }
@@ -80,18 +87,63 @@ const DB = {
   getUserState(id) { return this._tx("user_states", "readonly", s => s.get(id)); },
   saveUserState(state) { return this._tx("user_states", "readwrite", s => s.put(state)); },
   deleteUserState(id) { return this._tx("user_states", "readwrite", s => s.delete(id)); },
-  getActivePdf() { return this._tx("pdfs", "readonly", s => s.get("active")); },
-  async saveActivePdf(record) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction("pdfs", "readwrite");
-      const store = tx.objectStore("pdfs");
-      store.clear();
-      store.put({ ...record, slot_id: "active" });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+
+  /* ---- PDFs ----
+     A lista fica em `pdf_files` ({ file_id, fileName, size, folder_id, updatedAt }) e o conteúdo em `pdf_files_data`, para mostrar a
+     lista sem ler tudo. `pdfs` guarda só qual está aberto: { slot_id: "active", file_id }. Até a 1.16.7 havia um PDF só, inteiro ali. */
+  pdfFiles() { return this._tx("pdf_files", "readonly", s => s.getAll()); },
+  getPdfFile(id) {
+    return this._txAll(["pdf_files", "pdf_files_data"], "readonly", async (table, wait) => {
+      const meta = await wait(table("pdf_files").get(id)), content = await wait(table("pdf_files_data").get([id, "all"]));
+      return meta && content ? { ...meta, data: content.data } : null;
     });
   },
+  savePdfFile({ data, slot_id, ...meta }) {
+    return this._txAll(["pdf_files", "pdf_files_data"], "readwrite", async (table) => {
+      table("pdf_files").put(meta);
+      table("pdf_files_data").put({ file_id: meta.file_id, part: "all", data });
+    });
+  },
+  savePdfMeta(meta) { return this._tx("pdf_files", "readwrite", s => s.put(meta)); },
+  // As marcações são achadas pelo nome: mudam de chave junto, ou nada muda
+  renamePdfFile(meta, oldKey, newKey) {
+    return this._txAll(["pdf_files", "pdf_annotations"], "readwrite", async (table, wait) => {
+      const marks = await wait(table("pdf_annotations").get(oldKey));
+      table("pdf_files").put(meta);
+      if (!marks || oldKey === newKey) return;
+      table("pdf_annotations").put({ ...marks, pdf_key: newKey });
+      table("pdf_annotations").delete(oldKey);
+    });
+  },
+  deletePdfFile(id, pdfKey) {
+    return this._txAll(["pdf_files", "pdf_files_data", "pdf_annotations", "pdfs"], "readwrite", async (table, wait) => {
+      const active = await wait(table("pdfs").get("active"));
+      table("pdf_files").delete(id);
+      table("pdf_files_data").delete(this.partsRange(id));
+      if (pdfKey) table("pdf_annotations").delete(pdfKey);
+      if (active?.file_id === id) table("pdfs").delete("active");
+    });
+  },
+  async getActivePdf() {
+    const slot = await this._tx("pdfs", "readonly", s => s.get("active"));
+    if (!slot) return null;
+    if (!slot.data) return slot.file_id ? this.getPdfFile(slot.file_id) : null;
+    // Guardado pela versão antiga: entra na lista e deixa aqui só a indicação
+    const { slot_id, data, ...old } = slot;
+    const meta = { folder_id: null, ...old, file_id: `pdf_${Date.now().toString(36)}` };
+    try {
+      await this._txAll(["pdfs", "pdf_files", "pdf_files_data"], "readwrite", async (table) => {
+        table("pdf_files").put(meta);
+        table("pdf_files_data").put({ file_id: meta.file_id, part: "all", data });
+        table("pdfs").put({ slot_id: "active", file_id: meta.file_id });
+      });
+      return { ...meta, data };
+    } catch (err) {
+      console.warn("O PDF aberto ainda não entrou na lista:", err);
+      return slot;
+    }
+  },
+  setActivePdf(id) { return this._tx("pdfs", "readwrite", s => s.put({ slot_id: "active", file_id: id })); },
   clearActivePdf() { return this._tx("pdfs", "readwrite", s => s.clear()); },
   getPdfAnnotations(pdfKey) { return this._tx("pdf_annotations", "readonly", s => s.get(pdfKey)); },
   savePdfAnnotations(record) { return this._tx("pdf_annotations", "readwrite", s => s.put(record)); },
@@ -103,7 +155,7 @@ const DB = {
   BOARD_SPLIT: 2000,
   BOARD_PART: 500,
   BOARD_LISTS: { nodes: "n", arrows: "a", strokes: "s", cadShapes: "c" },
-  PARTS: { boards: "board_parts" }, // tabela → a tabela com os pedaços dos registros dela, com a chave [registro, pedaço]
+  PARTS: { boards: "board_parts", pdf_files: "pdf_files_data" }, // tabela → a tabela com os pedaços dos registros dela, com a chave [registro, pedaço]
   boardLayouts: new Map(), // lousa → { nodes: [{ name, ids }], ..., next }: o que está em cada grupo
 
   // Várias tabelas em uma transação só: ou tudo é gravado, ou nada. fn(tabela, esperar) pode esperar pelos pedidos dela.

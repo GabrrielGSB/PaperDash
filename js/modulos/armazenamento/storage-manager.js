@@ -84,7 +84,7 @@
     });
   }
 
-  const NAME_FIELDS = ["title", "name", "nome", "filename", "file_name", "paper_title"];
+  const NAME_FIELDS = ["title", "name", "nome", "filename", "fileName", "file_name", "paper_title"];
   const DATE_FIELDS = ["updatedAt", "updated_at", "lastModified", "last_modified", "savedAt", "saved_at", "createdAt", "created_at", "added_at", "timestamp"];
 
   function describe(value, key, bytes) {

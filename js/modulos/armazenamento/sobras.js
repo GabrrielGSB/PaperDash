@@ -121,7 +121,7 @@
       for (const [key, item] of Object.entries(value)) { images.delete(key); scan(item); }
     };
     const fresh = (value) => { seen.clear(); scan(value); };
-    const skip = new Set(["board_assets", "pdfs", "audio_tracks"]);
+    const skip = new Set(["board_assets", "pdfs", "pdf_files_data", "audio_tracks"]);
     for (const store of db.objectStoreNames) if (!skip.has(store)) await each(db, store, fresh);
     await withLatex((latex) => each(latex, "projects", fresh));
     for (const key of Object.keys(localStorage)) scan(localStorage.getItem(key));

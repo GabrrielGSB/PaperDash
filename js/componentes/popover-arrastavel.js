@@ -23,7 +23,8 @@ function saveSecPopoverOffset(dx, dy, key = "paperdash-secoes-balao") {
 }
 
 // Barra de cores arrastável (Trilha de Seções e Leitor de PDF): solta e ela passa a abrir ali.
-function bindDraggableSelectionPopover(popEl, onDrop) {
+// onMove(left, top), se houver, é chamada a cada passo do arrasto
+function bindDraggableSelectionPopover(popEl, onDrop, onMove) {
   if (!popEl) return;
   let popDrag = null;
   let suppressClickUntil = 0;
@@ -68,6 +69,7 @@ function bindDraggableSelectionPopover(popEl, onDrop) {
     const nextTop = Math.max(12, Math.min(window.innerHeight - popH - 12, popDrag.origTop + dy));
     popEl.style.left = `${Math.round(nextLeft)}px`;
     popEl.style.top = `${Math.round(nextTop)}px`;
+    onMove?.(nextLeft, nextTop);
   }, true);
 
   const endPopDrag = (e) => {

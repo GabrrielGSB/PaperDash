@@ -159,6 +159,8 @@ Bancos que existem: `PaperDashDB` (o principal), `PaperDashLatexDB` (projetos La
 
 **A Lousa grande é gravada em grupos:** com 2.000 elementos ou mais, o registro em `boards` vira um índice, e os elementos ficam em `board_parts`. Leia e grave sempre por `DB.getBoard()`, `DB.saveBoard()` e `DB.deleteBoard()`, que cuidam dos dois formatos.
 
+**Os PDFs** ficam em três tabelas: `pdf_files` (a lista), `pdf_files_data` (o conteúdo) e `pdfs` (só qual está aberto). Use `DB.getActivePdf()`, `DB.getPdfFile()` e `DB.savePdfFile()`, que também leem o formato antigo, de um PDF só.
+
 **Armadilha das imagens:** o Armazenamento oferece apagar imagens que ninguém usa. Ele procura o id no `PaperDashDB`, nos projetos LaTeX e no `localStorage`. Um módulo que guarde o id em outro lugar teria a imagem listada como sobra.
 
 ### 3.5 Backup
@@ -374,7 +376,7 @@ Um modo muda o que o mouse, o teclado e a tela fazem até a pessoa sair dele. Ex
    | Modelagem 3D | `this.change((lista) => { ... })` faz tudo | — |
    | Outros | Veja como a função vizinha faz | — |
 
-5. Item novo em menu circular que a pessoa pode personalizar: quem já salvou o menu dela não o verá sozinho. No 3D, ponha o id em `LATER`, em `js/modulos/model3d/radial-config.js`. Na Lousa, veja `addFramesPage` e `renewCadPages`, em `board-radial-menu.js`.
+5. Item novo em menu circular que a pessoa pode personalizar: quem já salvou o menu dela não o verá sozinho. No 3D, ponha o id em `LATER`, em `js/modulos/model3d/radial-config.js`. No PDF, ele entra sozinho no fim do menu. Na Lousa, veja `addFramesPage` e `renewCadPages`, em `board-radial-menu.js`.
 6. Acrescente a ajuda, onde houver: `js/modulos/lousa/board-help.js` ou `js/componentes/header-help.js`.
 
 ### 7.5 Um arquivo novo em um módulo
@@ -668,7 +670,9 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 
 | O quê | Onde |
 |---|---|
-| Ferramenta de marcação no PDF | `js/modulos/pdf/pdf-context-menu.js` (menu), `marcacoes/pdf-drawing.js` (desenho) e `pdf-gestures.js` (gestos) |
+| Ferramenta de marcação no PDF | `getDefaultMenuItems()` e `handleContextMenuItemClick()`, em `js/modulos/pdf/pdf-context-menu.js` (menu), `marcacoes/pdf-drawing.js` (desenho) e `pdf-gestures.js` (gestos) |
+| Botão na barra do PDF | `pdfButton()`, em `js/modulos/pdf/pdf-toolbar.js`; as classes `.pdf-btn`, `.pdf-well`, `.pdf-field` e `.pdf-win` estão em `css/modulos/pdf.css` |
+| Marcação nova no PDF exportado | `shapeOf()`, em `js/modulos/pdf/exportar/pdf-export.js`, com teste em `tests/pdf/exportar.test.mjs` |
 | Tipo de link do PDF | `js/modulos/pdf/marcacoes/pdf-links.js`, com `usa` na ficha |
 | Modelo de projeto LaTeX | `TEMPLATES`, em `js/modulos/latex/documento/latex-templates.js` |
 | Símbolo ou comando sugerido no LaTeX | `SYMBOL_GROUPS` e `LATEX_COMMANDS`, no mesmo arquivo |
@@ -1040,13 +1044,26 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `divisao.js` | O leitor em aba própria ou ao lado. Vem sempre, mesmo sem o módulo |
 | `pdf-pages.js` | Páginas, ir de uma a outra e zoom |
 | `pdf-gestures.js` | Mouse, caneta, toque, rolagem e teclado |
-| `pdf-toolbar.js` | A barra e a tela sem PDF aberto |
+| `pdf-swipe.js` | Deslizar para passar a página, no modo "Uma página" |
+| `pdf-pan.js` | Mover o PDF com o botão direito do mouse pressionado |
+| `pdf-toolbar.js` | A barra, os ícones e botões do leitor (`pdfIcon`, `pdfButton`) e a tela sem PDF aberto |
+| `pdf-width-pinch.js` | A pinça que muda a espessura com a roda aberta |
+| `pdf-menu-config.js` | O menu circular arrumado pela pessoa: editor, submenus, opções no Shift, Ctrl e Alt e atalhos |
+| `pdf-corner.js` | Os botões do canto de baixo e a opção que os oculta |
+| `pdf-scrub.js` | A bolinha de rolagem do modo "Tira longa" |
+| `pdf-files.js` | Os PDFs guardados no navegador e a janela que os organiza (`PdfFiles`) |
 | `pdf-context-menu.js` | O menu do botão direito |
 | `pdf-search.js` | Busca no texto |
 | `marcacoes/pdf-drawing.js` | Desenho sobre a página e caneta laser |
 | `marcacoes/pdf-stroke-selection.js` | Mover e redimensionar um desenho |
+| `marcacoes/pdf-eraser.js` | A borracha e o desfazer dela |
+| `marcacoes/pdf-areas.js` | Áreas de destaque: escolher, salvar, o submenu e a janela do recorte, que se minimiza numa etiqueta com o nome e volta com o documento |
 | `marcacoes/pdf-highlights.js` | Grifos e comentários |
+| `marcacoes/pdf-color-arc.js` | A barra curva de cores que aparece ao selecionar um texto, e a paleta dos grifos |
+| `marcacoes/pdf-menu-colors.js` | O submenu Cor do traço do menu circular: escolher, reordenar, apagar e adicionar |
 | `marcacoes/pdf-annotations-sidebar.js` | A lista das marcações |
+| `exportar/pdf-document.js` | Lê a estrutura de um PDF e acrescenta objetos no fim, sem tocar no original |
+| `exportar/pdf-export.js` | As marcações como anotações do PDF, a lista de comentários e o download |
 | `marcacoes/pdf-links.js` | Marcadores que abrem algo de outro módulo |
 | `projeto.js` | Backup das marcações |
 
@@ -1407,6 +1424,12 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `base/backup-referencia.json` | A referência desse teste |
 | `componentes/toque-com-caneta.test.mjs` | O gesto do menu circular com o dedo e a caneta |
 | `componentes/roda-de-ajuste.test.mjs` | A espessura pela roda do mouse e pelo touchpad |
+| `pdf/exportar.test.mjs` | O PDF exportado com as marcações, lido de volta pelo PDF.js |
+| `pdf/borracha-e-areas.test.mjs` | O que a borracha apaga e devolve, e as áreas de destaque |
+| `pdf/menu-circular.test.mjs` | O menu arrumado no editor: ordem, submenus, opções por tecla, itens novos e atalhos |
+| `pdf/pinca.test.mjs` | A pinça da espessura e o que ela não pode atrapalhar |
+| `pdf/barra-de-cores.test.mjs` | A curva da barra de cores conforme a posição |
+| `base/pdfs.test.mjs` | Os PDFs guardados: o formato antigo, renomear e excluir |
 | `base/conversao.test.mjs` | Quem vem de antes da 1.15 não perde nada |
 | `base/modulos.test.mjs` | O contrato entre a ficha, o gerador e o app |
 | `js/caminhos.test.mjs` | Sintaxe, caminhos e nomes repetidos |

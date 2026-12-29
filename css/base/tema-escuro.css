@@ -92,7 +92,6 @@
 .dark\:border-violet-700:is(.dark *) { border-color: #6d28d9; }
 .dark\:border-violet-700\/80:is(.dark *) { border-color: rgba(109, 40, 217, 0.8); }
 .dark\:border-violet-800\/70:is(.dark *) { border-color: rgba(91, 33, 182, 0.7); }
-.dark\:border-white\/30:is(.dark *) { border-color: rgba(255, 255, 255, 0.3); }
 
 /* Texto */
 .dark\:text-amber-200:is(.dark *) { color: #fde68a; }
@@ -121,14 +120,11 @@
 /* Ao passar o mouse */
 .group:hover .dark\:group-hover\:text-brand-400:is(.dark *) { color: #818cf8; }
 .dark\:hover\:bg-brand-900\/70:hover:is(.dark *) { background-color: rgba(49, 46, 129, 0.7); }
-.dark\:hover\:bg-brand-950\/30:hover:is(.dark *) { background-color: rgba(30, 27, 75, 0.3); }
 .dark\:hover\:bg-brand-950\/50:hover:is(.dark *) { background-color: rgba(30, 27, 75, 0.5); }
 .dark\:hover\:bg-brand-950\/60:hover:is(.dark *) { background-color: rgba(30, 27, 75, 0.6); }
 .dark\:hover\:bg-fuchsia-900\/60:hover:is(.dark *) { background-color: rgba(112, 26, 117, 0.6); }
 .dark\:hover\:bg-rose-900\/50:hover:is(.dark *) { background-color: rgba(136, 19, 55, 0.5); }
 .dark\:hover\:bg-slate-700\/70:hover:is(.dark *) { background-color: rgba(51, 65, 85, 0.7); }
-.dark\:hover\:border-brand-500:hover:is(.dark *) { border-color: #6366f1; }
 .dark\:hover\:border-slate-700:hover:is(.dark *) { border-color: #334155; }
 .dark\:hover\:text-brand-300:hover:is(.dark *) { color: #a5b4fc; }
 .dark\:hover\:text-rose-400:hover:is(.dark *) { color: #fb7185; }
-.dark\:hover\:text-white:hover:is(.dark *) { color: #ffffff; }
