@@ -454,7 +454,7 @@ Object.assign(BoardEditor, {
       const txt = (!forIcon && n.text && String(n.text).trim())
         ? `<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central" fill="${pal.text}" font-size="${n.fontSize || 13}" font-weight="600" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(String(n.text).trim().split("\n")[0])}</text>`
         : "";
-      if (n.effect3d && !forIcon) geom = `<g style="filter:${this.filter3d(n)}">${geom}</g>`;
+      if (n.effect3d && !forIcon) geom = `<g style="filter:${this.FILTER_3D}">${this.sideShapes3d(n, geom)}${geom}</g>`;
       return n.angle ? `<g transform="rotate(${n.angle} ${x + w / 2} ${y + h / 2})">${geom}${txt}</g>` : geom + txt;
     }).join("");
 

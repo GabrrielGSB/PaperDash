@@ -595,11 +595,7 @@ Object.assign(BoardEditor, {
     if (n.type === "cpp") {
       const lang = n.cppLang === "c" ? "c" : "cpp";
       const out = n.cppOutput || null;
-      const outOpen = !!(out && n.cppOutputOpen);
-      const drawerDef = outOpen ? this.getSavedCppOutputSize("paperdash-lousa-cpp-drawer-size", 300, Math.max(180, n.h)) : null;
-      const outW = outOpen ? (n.cppOutputWidth || drawerDef.w) : 300;
-      const outH = outOpen ? (n.cppOutputHeight || drawerDef.h) : Math.max(180, n.h);
-      const incOpen = !!n.cppIncludesOpen;
+      const { inc: incPanel, out: outPanel } = this.cppSidePanels(n);
       const includesVal = this.getEffectiveCppIncludes(n, lang);
       const isRunning = !!(this._runningCppNodes && this._runningCppNodes[n.id]);
       const timing = out ? this.formatCppTimings(out.compileMs, out.runMs, out.calcMs) : "";
@@ -641,7 +637,7 @@ Object.assign(BoardEditor, {
               </div>
             </div>
 
-            ${!incOpen ? `
+            ${!incPanel ? `
               <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); BoardEditor.toggleCppNodeIncludes('${n.id}')"
                 title="Editar includes automáticos"
                 style="right:100%; top:7px; margin-right:-4px; z-index:1; border-radius:9999px 0 0 9999px; padding:6px 14px 6px 10px; background:linear-gradient(135deg,#6366f1,#4f46e5); color:#ffffff; border:1px solid rgba(255,255,255,0.22); border-right:0; box-shadow:0 4px 12px rgba(15,23,42,0.16);"
@@ -651,7 +647,7 @@ Object.assign(BoardEditor, {
               </button>
             ` : `
               <div onpointerdown="event.stopPropagation()" onwheel="event.stopPropagation()"
-                style="right:100%; top:0; margin-right:8px; width:290px; height:${Math.max(190, n.h)}px; background:#0f172a; color:#f8fafc;"
+                style="right:100%; top:0; margin-right:8px; width:${incPanel.w}px; height:${incPanel.h}px; background:#0f172a; color:#f8fafc;"
                 class="cpp-side-pop-left absolute z-30 rounded-2xl border border-slate-700 shadow-2xl flex flex-col overflow-hidden">
                 <div style="background:#020617;" class="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 select-none">
                   <span style="color:#a5b4fc;" class="text-[10px] font-bold uppercase tracking-wider truncate">Includes (${lang === "c" ? "C" : "C++"})</span>
@@ -679,7 +675,7 @@ Object.assign(BoardEditor, {
             `}
 
             ${out ? `
-              ${!outOpen ? `
+              ${!outPanel ? `
                 <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); BoardEditor.toggleCppNodeOutput('${n.id}')"
                   title="Expandir saída do código"
                   style="left:100%; top:7px; margin-left:-4px; z-index:1; border-radius:0 9999px 9999px 0; padding:6px 10px 6px 14px; background:${out.ok ? "linear-gradient(135deg,#10b981,#059669)" : "linear-gradient(135deg,#f43f5e,#e11d48)"}; color:#ffffff; border:1px solid rgba(255,255,255,0.22); border-left:0; box-shadow:0 4px 12px rgba(15,23,42,0.16);"
@@ -690,7 +686,7 @@ Object.assign(BoardEditor, {
               ` : `
                 <div data-cpp-drawer="${n.id}" onpointerdown="event.stopPropagation()" onwheel="event.stopPropagation()"
                   oncontextmenu="event.preventDefault(); event.stopPropagation(); BoardEditor.openCppCodePopup('${n.id}', event.clientX, event.clientY)"
-                  style="left:100%; top:0; margin-left:8px; width:${outW}px; height:${outH}px; min-width:200px; min-height:110px; background:#0f172a; color:#f8fafc;"
+                  style="left:100%; top:0; margin-left:8px; width:${outPanel.w}px; height:${outPanel.h}px; min-width:200px; min-height:110px; background:#0f172a; color:#f8fafc;"
                   class="cpp-side-pop absolute z-30 rounded-2xl border border-slate-700 shadow-2xl flex flex-col overflow-hidden">
                   <div style="background:#020617;" class="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 select-none">
                     <span style="color:${out.ok ? "#34d399" : "#fb7185"};" class="text-[10px] font-bold uppercase tracking-wider truncate">

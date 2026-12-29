@@ -582,8 +582,8 @@ html:not(.dark) .board-elements-win button.opt-toggle { color: #475569; }
 
 /* Visualizador 3D na Lousa */
 .board-m3d { display: flex; flex-direction: column; overflow: visible; border-radius: 14px; border: 1.5px solid #6366f1; background: #0f172a; color: #e2e8f0; }
-.board-node.board-m3d.is-tinted { border: 2px solid var(--m3d-color); box-shadow: 0 0 18px 2px var(--m3d-color), 0 0 48px 10px color-mix(in srgb, var(--m3d-color) 45%, transparent); }
-.board-m3d.is-tinted .board-m3d-title { border-bottom-color: color-mix(in srgb, var(--m3d-color) 55%, transparent); }
+.board-node.board-m3d.is-tinted { border: 2px solid var(--m3d-color); box-shadow: 0 0 18px 2px var(--m3d-color), 0 0 48px 10px var(--m3d-glow); }
+.board-m3d.is-tinted .board-m3d-title { border-bottom-color: var(--m3d-line); }
 .board-m3d-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; border-bottom: 1px solid rgba(99, 102, 241, 0.35); }
 .board-m3d-title span { overflow: hidden; text-overflow: ellipsis; }
 .board-m3d-title small { font-size: 10px; font-weight: 400; opacity: 0.6; }

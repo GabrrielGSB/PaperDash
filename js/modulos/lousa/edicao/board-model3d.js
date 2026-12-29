@@ -7,10 +7,11 @@ Object.assign(BoardEditor, {
   _model3dKit: null,
 
   renderModel3dNodeHTML(n, isSel, handles, showHandles) {
-    // Com cor escolhida: borda e luz de fundo nela. Neutro fica sem luz.
+    // Com cor escolhida: borda e luz de fundo nela. Neutro fica sem luz. As versões translúcidas (73 = 45%, 8c = 55%) saem prontas
+    // daqui: com color-mix, no CSS, o html2canvas não entende a cor e a exportação inteira falha
     const color = n.color && n.color !== "neutral" && (this.isHexColor(n.color) ? n.color : this.COLORS[n.color]?.swatch);
     return `
-      <div data-node-id="${n.id}" style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px;${color ? ` --m3d-color:${color};` : ""}"
+      <div data-node-id="${n.id}" style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px;${color ? ` --m3d-color:${color}; --m3d-glow:${color}73; --m3d-line:${color}8c;` : ""}"
         class="board-node board-m3d ${color ? "is-tinted" : ""} ${isSel ? "is-selected" : ""}">
         <div class="board-m3d-title"><span>${escapeHtml(n.name || "Modelo 3D")}</span><small>3D · arraste aqui para mover</small></div>
         <div class="board-m3d-stage" data-m3d-stage="${n.id}"></div>
@@ -22,7 +23,7 @@ Object.assign(BoardEditor, {
   // Recoloca os canvas depois que o HTML dos nós é refeito
   mountModel3dViewers(host) {
     host.querySelectorAll("[data-m3d-stage]").forEach(stage => {
-      const node = this.board.nodes.find(n => n.id === stage.dataset.m3dStage);
+      const node = this.nodeById(stage.dataset.m3dStage);
       if (!node) return;
       let viewer = this.model3dViewers.get(node.id);
       if (!viewer) {
@@ -39,7 +40,7 @@ Object.assign(BoardEditor, {
     canvas.className = "board-m3d-canvas";
     canvas.title = "Arraste para girar · botão direito para deslocar · roda para zoom · duplo clique para recentralizar";
     const viewer = { canvas, assetId: null, scene: null, queued: false };
-    const node = () => this.board?.nodes.find(n => n.id === nodeId);
+    const node = () => this.nodeById(nodeId);
 
     viewer.draw = () => {
       if (viewer.queued) return;
@@ -74,7 +75,8 @@ Object.assign(BoardEditor, {
       fn(view);
       n.view = view;
       viewer.draw();
-      this.scheduleSave();
+      this.noteChange("node", n.id);
+      this.scheduleSave(true);
     };
 
     const pointers = new Map();

@@ -520,11 +520,11 @@
         : (anim.tracks || []).filter(t => t?.target && t.target.kind !== "camera" && t.target.kind !== "group").map(t => t.target);
       for (const s of targets) {
         const item = this.findItem?.(s.kind, s.id);
-        if (item) expand(this.getElementBox?.(s.kind, item), 32);
+        if (item) expand(s.kind === "node" ? this.exportBox(item) : this.getElementBox?.(s.kind, item), 32);
       }
       this._expandExportBoxOverTime(anim, targets, expand);
       if (!Number.isFinite(minX)) {
-        (this.board.nodes || []).forEach(n => expand(this.getElementBox?.("node", n), 24));
+        (this.board.nodes || []).forEach(n => expand(this.exportBox(n), 24));
         (this.board.arrows || []).forEach(a => expand(this.getElementBox?.("arrow", a), 24));
         (this.board.strokes || []).forEach(s => expand(this.getElementBox?.("stroke", s), 24));
       }
@@ -555,9 +555,7 @@
         for (const n of this.board.nodes || []) {
           const p = pose.nodes.get(n.id);
           if (!p || (wanted && !wanted.has(n.id))) continue;
-          const w = p.w ?? n.w ?? 0, h = p.h ?? n.h ?? 0;
-          expand(around((p.x ?? n.x ?? 0) + w / 2, (p.y ?? n.y ?? 0) + h / 2,
-            (w / 2) * Math.abs(p.scaleX ?? 1), (h / 2) * Math.abs(p.scaleY ?? 1), p.angle ?? n.angle), 32);
+          expand(this.exportBox(n, p), 32);
         }
         for (const [kind, map] of [["stroke", pose.strokes], ["cad", pose.cadShapes]]) {
           for (const [id, p] of map) {
@@ -595,8 +593,9 @@
       if (nodesHost) {
         const nodesClone = nodesHost.cloneNode(true);
         nodesClone.removeAttribute("id");
+        for (const el of nodesClone.children) el.style.removeProperty("--board-zoom"); // a imagem não depende do zoom da tela
         nodesClone.style.cssText = "position:absolute; left:0; top:0; width:0; height:0;";
-        const baseNodes = new Map((this.board.nodes || []).map(n => [n.id, n]));
+        const baseNodes = window.BoardAnimCore.indexOf(this.board).nodes;
         nodesClone.querySelectorAll("[data-node-id]").forEach(el => {
           const id = el.getAttribute("data-node-id");
           const n = baseNodes.get(id);
@@ -640,7 +639,7 @@
       }
 
       if (svgHost) {
-        this.copySlices(stage, svgHost, originX, originY, exportW, exportH);
+        this.copySlices(stage, this._live.slices, originX, originY, exportW, exportH);
         const smudges = svgHost.parentElement?.querySelector(".board-smudges")?.cloneNode(true);
         if (smudges) {
           smudges.setAttribute("width", String(exportW));
@@ -654,6 +653,8 @@
 
       document.body.appendChild(stage);
       try {
+        this.embedShadows(stage);
+        this.embedFields(stage);
         const look = getComputedStyle(stage);
         const backdrop = {
           color: look.backgroundColor,
@@ -739,6 +740,7 @@
       this.syncSelectionDOMClasses?.();
       this.clearAnimStepBadges?.();
       this.clearAnimStageOverlays?.();
+      this.holdView({ minX: box.originX, minY: box.originY, maxX: box.originX + box.exportW, maxY: box.originY + box.exportH }, (anim.tracks || []).filter(t => t?.target?.kind === "node").map(t => t.target.id));
 
       const safeName = String(anim.name || "animacao").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9-_]+/gi, "-").replace(/^-|-$/g, "") || "animacao";
 
@@ -842,6 +844,7 @@
         this._animExportState = null;
         this.stopAnimation?.();
         this.clearAnimationPose?.();
+        this.releaseView();
         this.selectedItems = prevSel.filter(s => this.findItem?.(s.kind, s.id));
         this.syncSelectionDOMClasses?.();
         this.renderAnimStepBadges?.();

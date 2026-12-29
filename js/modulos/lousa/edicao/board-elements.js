@@ -1,6 +1,7 @@
 /**
  * Efeito 3D das formas geométricas (`effect3d` no bloco) e a janela "Elementos" das configurações da Lousa: como os elementos nascem.
  * O que se escolhe na janela vale só para os que forem colocados daqui em diante; os que já estão na Lousa ficam como estão.
+ * Também leva o efeito 3D e as sombras para a imagem e o vídeo exportados, onde o html2canvas os perderia.
  */
 Object.assign(BoardEditor, {
   elementBorder: true, // contorno nos elementos novos
@@ -39,9 +40,13 @@ Object.assign(BoardEditor, {
     return [...shine, ...layers, "14px 18px 20px rgba(15, 23, 42, 0.32)"].join(", ");
   },
 
-  // Formas em SVG: cada sombra soma 1px à anterior e segue a silhueta
-  filter3d(node) {
-    return `drop-shadow(1px 1px 0 ${this.sideColor3d(node)}) `.repeat(this.DEPTH_3D) + "drop-shadow(6px 9px 8px rgba(15, 23, 42, 0.32))";
+  // Formas em SVG: a espessura são cópias da silhueta, cada uma 1px mais para baixo e para a direita. sx e sy: px da Lousa em
+  // unidades do desenho. A sombra macia, por fora, é o único filtro
+  FILTER_3D: "drop-shadow(6px 9px 8px rgba(15, 23, 42, 0.32))",
+  sideShapes3d(node, shapes, sx = 1, sy = 1) {
+    const side = this.sideColor3d(node), n = value => Number(value.toFixed(3));
+    const flat = shapes.replace(/ (fill|stroke)="(?!none")[^"]*"/g, ` $1="${side}"`).replace(/ data-shape-svg-el="1"/g, "");
+    return Array.from({ length: this.DEPTH_3D }, (_, i) => this.DEPTH_3D - i).map(d => `<g transform="translate(${n(d * sx)} ${n(d * sy)})">${flat}</g>`).join("");
   },
 
   // A face com a luz vindo de cima, à esquerda
@@ -59,23 +64,72 @@ Object.assign(BoardEditor, {
       .replace(/ fill-opacity="[^"]*"/, "")
       .replace(/ fill="[^"]*"/, ' fill="url(#board-3d-light)"')
       .replace(/ stroke="[^"]*"/, ' stroke="none"'));
-    return lit.replace("<svg ", `<svg data-shape-3d="1" style="overflow:visible; filter:${this.filter3d(node)};" `);
+    const from = svg.indexOf(">", svg.indexOf("<svg")) + 1, sides = this.sideShapes3d(node, svg.slice(from, svg.lastIndexOf("</svg>")), 100 / node.w, 100 / node.h);
+    return lit.replace(/<svg [^>]*>/, open => open.replace("<svg ", `<svg data-shape-3d="1" style="overflow:visible; filter:${this.FILTER_3D};" `) + sides);
   },
 
-  // No PNG o html2canvas ignora filtros e corta o SVG na borda: põe a forma num SVG maior, com o filtro dentro
+  /* ---------- na exportação ---------- */
+
+  // Uma imagem de `w` por `h`, com margem `m`, no centro do bloco. `draw(x, y)` devolve o miolo do SVG, com o bloco em x, y
+  exportImage(w, h, m, draw) {
+    const W = Math.ceil(w) + m * 2, H = Math.ceil(h) + m * 2, image = new Image();
+    image.alt = "";
+    image.style.cssText = `position:absolute; left:50%; top:50%; margin:${-H / 2}px 0 0 ${-W / 2}px; width:${W}px; height:${H}px; max-width:none;`;
+    image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${draw((W - w) / 2, (H - h) / 2)}</svg>`);
+    return image;
+  },
+
+  // Um bloco vazio com o estilo dado, desenhado pelo navegador
+  exportFace(w, h, m, style) {
+    return this.exportImage(w, h, m, (x, y) => {
+      const face = document.createElement("div");
+      face.style.cssText = `position:absolute; left:${x}px; top:${y}px; box-sizing:border-box; width:${w}px; height:${h}px;`;
+      Object.assign(face.style, style);
+      return `<foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(face)}</foreignObject>`;
+    });
+  },
+
+  // A forma 3D vira uma imagem pronta, com margem para a espessura e a sombra. O html2canvas ignora filtros, perde as sombras
+  // quando a escala não é 1 e tira do lugar um SVG dentro de outro
   embedEffect3d(el, node) {
-    const shape = el.querySelector("svg[data-shape-3d]");
-    if (!shape) return;
-    const ns = "http://www.w3.org/2000/svg", m = 40, outer = document.createElementNS(ns, "svg");
-    outer.setAttribute("width", node.w + m * 2);
-    outer.setAttribute("height", node.h + m * 2);
-    outer.style.cssText = `position:absolute; left:${-m}px; top:${-m}px; width:${node.w + m * 2}px; height:${node.h + m * 2}px; max-width:none;`;
-    outer.innerHTML = `<defs>${this.LIGHT_3D}</defs><g style="filter:${this.filter3d(node)}"></g>`;
-    shape.replaceWith(outer);
-    shape.removeAttribute("class");
-    shape.style.cssText = "overflow:visible;";
-    Object.entries({ x: m, y: m, width: node.w, height: node.h }).forEach(([k, v]) => shape.setAttribute(k, v));
-    outer.lastElementChild.appendChild(shape);
+    const shape = el.querySelector("svg[data-shape-3d]"), css = el.style;
+    if (!shape && !css.boxShadow) return;
+    const w = parseFloat(css.width) || node.w, h = parseFloat(css.height) || node.h; // numa animação, o tamanho é o do quadro
+    if (shape) {
+      shape.removeAttribute("class");
+      shape.style.cssText = "overflow:visible;";
+      shape.replaceWith(this.exportImage(w, h, 40, (x, y) => {
+        Object.entries({ x, y, width: w, height: h }).forEach(([k, v]) => shape.setAttribute(k, v));
+        return `<defs>${this.LIGHT_3D}</defs><g style="filter:${this.FILTER_3D}">${new XMLSerializer().serializeToString(shape)}</g>`;
+      }));
+    } else {
+      const { background, border, borderRadius, boxShadow } = css;
+      el.prepend(this.exportFace(w, h, 40, { background, border, borderRadius, boxShadow }));
+      css.background = css.boxShadow = "none";
+      css.borderColor = "transparent"; // o contorno continua contando no lugar do texto
+    }
+  },
+
+  // Quem tem sombra além das formas 3D: os blocos (post-it, C++...) e, nos de C++, os conectores, as abas e os painéis do lado
+  SHADOWED: ".board-node, .cpp-port-dot, .cpp-includes-tab, .cpp-output-tab, .cpp-side-pop, .cpp-side-pop-left",
+
+  // As outras sombras, com a exportação já na página: elas podem vir de uma classe. Primeiro lê todas, depois muda: misturar as
+  // duas coisas faz o navegador refazer as contas a cada bloco
+  embedShadows(stage) {
+    const found = [...stage.querySelectorAll(this.SHADOWED)].map(el => {
+      const { boxShadow, borderRadius, width, height, overflow, zIndex } = getComputedStyle(el);
+      return { el, boxShadow, borderRadius, w: parseFloat(width), h: parseFloat(height), beside: overflow !== "visible" && { x: el.offsetLeft, y: el.offsetTop, zIndex } };
+    }).filter(one => one.boxShadow !== "none");
+    for (const { el, boxShadow, borderRadius, w, h, beside } of found) {
+      // Até onde a sombra chega: no máximo a soma das medidas de uma delas (deslocamento, desfoque e tamanho)
+      const reach = Math.max(...boxShadow.split(/,(?![^(]*\))/).map(one => (one.match(/-?[\d.]+px/g) || []).reduce((sum, v) => sum + Math.abs(parseFloat(v)), 0)));
+      const image = this.exportFace(w, h, Math.ceil(reach), { borderRadius, boxShadow });
+      if (beside) { // um painel que corta o que passa da borda: a sombra fica antes dele, no mesmo lugar
+        Object.assign(image.style, { left: `${beside.x + w / 2}px`, top: `${beside.y + h / 2}px`, zIndex: beside.zIndex });
+        el.before(image);
+      } else el.prepend(image);
+      el.style.boxShadow = "none";
+    }
   },
 
   openElementSettings({ origin, onClosed } = {}) {

@@ -120,3 +120,11 @@
   transform: translateY(calc(100% + 1.6rem)) scale(0.96);
   margin-bottom: 0px;
 }
+
+/* Imagens e PDFs exportados (Lousa e Markdown): o html2canvas mede a linha do texto com esta imagem de 1px, solta na página. Como
+   bloco (o padrão do Tailwind), ela cai para a linha de baixo e o texto desce. O top desconta 1px que ele soma a mais na conta */
+body > div > img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] {
+  display: inline;
+  position: relative;
+  top: -1px;
+}

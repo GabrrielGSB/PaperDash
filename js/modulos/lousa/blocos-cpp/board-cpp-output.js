@@ -122,11 +122,21 @@ Object.assign(BoardEditor, {
 
 
   toggleCppNodeOutput(nodeId) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     if (!node || node.type !== "cpp" || !node.cppOutput) return;
     node.cppOutputOpen = !node.cppOutputOpen;
     this.scheduleSave();
     this.renderNodesAndSvg();
+  },
+
+  // O tamanho dos painéis abertos ao lado do bloco de código: os Includes, à esquerda, e a saída, à direita. null: fechado
+  cppSidePanels(n) {
+    if (n.type !== "cpp") return { inc: null, out: null };
+    const saved = n.cppOutput && n.cppOutputOpen ? this.getSavedCppOutputSize("paperdash-lousa-cpp-drawer-size", 300, Math.max(180, n.h)) : null;
+    return {
+      inc: n.cppIncludesOpen ? { w: 290, h: Math.max(190, n.h) } : null,
+      out: saved && { w: Math.max(200, n.cppOutputWidth || saved.w), h: Math.max(110, n.cppOutputHeight || saved.h) }
+    };
   },
 
 
@@ -180,7 +190,7 @@ Object.assign(BoardEditor, {
 
 
   async copyCppNodeError(nodeId, btnEl) {
-    const node = this.board?.nodes.find(n => n.id === nodeId);
+    const node = this.nodeById(nodeId);
     const errText = node?.cppOutput?.stderr || "";
     if (!errText) return;
     await this.copyTextToClipboard(errText);

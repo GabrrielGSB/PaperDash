@@ -35,6 +35,58 @@ Object.assign(BoardEditor, {
     ctx.restore();
   },
 
+  // A caixa de um bloco na imagem, com os painéis abertos ao lado dos blocos de código (a 8px deles). `pose`: onde uma animação o pôs
+  exportBox(n, pose = {}) {
+    const { x = n.x, y = n.y, w = n.w, h = n.h, angle = n.angle || 0, scaleX = 1, scaleY = 1 } = pose, { inc, out } = this.cppSidePanels(n);
+    const cx = x + w / 2, cy = y + h / 2, low = Math.max(h, inc?.h || 0, out?.h || 0) - h / 2;
+    const sides = [-w / 2 - (inc ? inc.w + 8 : 0), w / 2 + (out ? out.w + 8 : 0)];
+    return this.boxOfPoints(sides.flatMap(dx => [-h / 2, low].map(dy => this.rotatePoint(cx + dx * scaleX, cy + dy * scaleY, cx, cy, angle))));
+  },
+
+  // O html2canvas desenha mal os campos: põe o texto baixo demais, junta as linhas de um <textarea>, não faz a seta de um <select> e
+  // ignora a cor do texto de exemplo. Troca cada um por um bloco comum, do mesmo tamanho, no mesmo lugar e com o mesmo estilo. Os
+  // campos com o texto desenhado por trás (componentes/typing-rise.js) já saem certos, menos quando só mostram o exemplo
+  FIELDS: 'input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select',
+  embedFields(stage) {
+    const KEEP = ["width", "height", "padding", "border", "borderRadius", "backgroundColor", "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "textAlign", "tabSize", "opacity"];
+    // Primeiro lê todos, depois troca: misturar as duas coisas faz o navegador refazer as contas a cada campo
+    const found = [...stage.querySelectorAll(this.FIELDS)].map(field => {
+      const list = field.tagName === "SELECT", typed = list ? field.selectedOptions[0]?.text || "" : field.value, shown = typed || field.placeholder || "";
+      if (!shown || (typed && field.classList.contains("typing-rise-input"))) return null;
+      const css = getComputedStyle(field), hint = typed ? null : getComputedStyle(field, "::placeholder"), style = {}, px = key => parseFloat(css[key]) || 0;
+      for (const key of KEEP) style[key] = css[key];
+      style.color = (hint || css).color;
+      if (hint && hint.opacity !== "1") style.opacity = String(px("opacity") * hint.opacity);
+      style.display = css.display === "inline-block" ? "inline-block" : "block";
+      if (field.tagName !== "TEXTAREA") style.lineHeight = `${field.clientHeight - px("paddingTop") - px("paddingBottom")}px`; // uma linha só, no meio
+      const arrow = list && css.appearance !== "none";
+      if (arrow) style.paddingLeft = `${px("paddingLeft") + 4}px`; // a folga que o navegador põe antes do texto da lista
+      return { field, shown, style, arrow, x: field.offsetLeft, y: field.offsetTop };
+    }).filter(Boolean);
+    for (const one of found) {
+      const { field, shown, style, arrow } = one, box = one.box = document.createElement("div");
+      box.className = field.className;
+      box.classList.remove("typing-rise-input"); // nela o texto é transparente
+      box.style.cssText = field.style.cssText;
+      Object.assign(box.style, style, { flex: "none", boxSizing: "border-box", overflow: "hidden", whiteSpace: field.tagName === "TEXTAREA" ? "pre-wrap" : "pre", overflowWrap: "break-word", verticalAlign: "top" });
+      box.textContent = shown;
+      if (arrow) {
+        if (getComputedStyle(field).position === "static") box.style.position = "relative";
+        // Como imagem: um SVG solto aqui dentro não sai
+        const sign = this.exportImage(10, 6, 0, () => `<path d="M1 0.8L5 4.8L9 0.8" fill="none" stroke="${style.color}" stroke-width="1.8"/>`);
+        Object.assign(sign.style, { left: "auto", right: "5px", margin: "-3px 0 0" });
+        box.appendChild(sign);
+      }
+      field.replaceWith(box);
+    }
+    // Um bloco comum pode assentar na linha de outro jeito: volta para o lugar do campo
+    for (const move of found.map(({ box, x, y }) => ({ box, dx: x - box.offsetLeft, dy: y - box.offsetTop }))) {
+      if (Math.abs(move.dx) > 0.5 || Math.abs(move.dy) > 0.5) move.box.style.transform = `translate(${move.dx}px, ${move.dy}px)`;
+    }
+  },
+
+  EXPORT_HTML_MAX: 2500, // elementos na imagem que ainda saem com todos os detalhes
+
   async exportAsPng(scope = null) {
     if (!this.board) return;
     const nodes = (scope?.nodes || this.board.nodes).filter(i => !this.isHidden(i));
@@ -71,7 +123,7 @@ Object.assign(BoardEditor, {
         maxY = Math.max(maxY, b.maxY + extra);
       };
 
-      nodes.forEach(n => expand(this.getElementBox("node", n), 8));
+      nodes.forEach(n => expand(this.exportBox(n), 8));
       arrows.forEach(a => expand(this.getElementBox("arrow", a), 16));
       strokes.forEach(s => expand(this.getElementBox("stroke", s), Math.max(8, this.strokeReach(s) + 6)));
 
@@ -83,21 +135,26 @@ Object.assign(BoardEditor, {
       const exportW = Math.max(scope ? 120 : 320, Math.ceil(maxX - minX + pad * 2));
       const exportH = Math.max(scope ? 120 : 240, Math.ceil(maxY - minY + pad * 2));
 
+      // Gente demais para o html2canvas: sai a pintura da visão de longe, no tamanho da imagem
+      this.listIndex("node");
+      const crowded = !this.entriesIn(originX, originY, originX + exportW, originY + exportH, { limit: this.EXPORT_HTML_MAX });
       stage = document.createElement("div");
       stage.className = "board-viewport board-export-stage";
       stage.setAttribute("data-board-bg", this.bgStyle || "dots");
       stage.style.cssText = `position:fixed; left:-99999px; top:0; width:${exportW}px; height:${exportH}px; overflow:hidden; pointer-events:none; background-size:${this.backgroundSizeCss()}; background-position:${-originX}px ${-originY}px;`;
 
+      if (!crowded) this.holdView({ minX: originX, minY: originY, maxX: originX + exportW, maxY: originY + exportH });
       const nodesHost = document.getElementById("board-nodes");
       const svgHost = document.getElementById("board-svg");
 
-      if (nodesHost) {
+      if (nodesHost && !crowded) {
         const nodesClone = nodesHost.cloneNode(true);
         nodesClone.removeAttribute("id");
+        for (const el of nodesClone.children) el.style.removeProperty("--board-zoom"); // a imagem não depende do zoom da tela
         nodesClone.style.cssText = "position:absolute; left:0; top:0; width:0; height:0;";
         nodesClone.querySelectorAll("[data-node-id]").forEach(el => {
           const id = el.getAttribute("data-node-id");
-          const n = this.board.nodes.find(item => item.id === id);
+          const n = this.nodeById(id);
           if (n) {
             el.style.left = `${n.x - originX}px`;
             el.style.top = `${n.y - originY}px`;
@@ -122,8 +179,8 @@ Object.assign(BoardEditor, {
         stage.appendChild(nodesClone);
       }
 
-      if (svgHost) {
-        this.copySlices(stage, svgHost, originX, originY, exportW, exportH);
+      if (svgHost && !crowded) {
+        this.copySlices(stage, this._live.slices, originX, originY, exportW, exportH);
         const smudges = svgHost.parentElement.querySelector(".board-smudges")?.cloneNode(true);
         if (smudges) {
           smudges.setAttribute("width", String(exportW));
@@ -136,6 +193,8 @@ Object.assign(BoardEditor, {
       }
 
       document.body.appendChild(stage);
+      this.embedShadows(stage);
+      this.embedFields(stage);
 
       const maxDim = 4096;
       const scale = Math.max(0.5, Math.min(2, maxDim / exportW, maxDim / exportH));
@@ -143,7 +202,7 @@ Object.assign(BoardEditor, {
       const look = getComputedStyle(stage);
       const backdrop = { color: look.backgroundColor, css: `background-color:${look.backgroundColor};background-image:${look.backgroundImage};background-size:${look.backgroundSize};background-position:${look.backgroundPosition}` };
       stage.style.background = "none";
-      const canvas = await window.html2canvas(stage, {
+      const canvas = crowded ? this.farSnapshot({ minX: originX, minY: originY, maxX: originX + exportW, maxY: originY + exportH }, Math.min(scale, 4096 / exportW, 4096 / exportH)) : await window.html2canvas(stage, {
         backgroundColor: null,
         scale,
         useCORS: true,
@@ -181,6 +240,7 @@ Object.assign(BoardEditor, {
       showToast("Não foi possível exportar a imagem da lousa.", "error");
     } finally {
       if (stage) stage.remove();
+      this.releaseView();
       if (prevSelected.length) {
         this.selectedItems = prevSelected;
         this.syncSelectionDOMClasses();
