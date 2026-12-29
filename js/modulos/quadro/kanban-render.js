@@ -202,6 +202,8 @@ Object.assign(KanbanBoard, {
       </div>
     `;
     window.KanbanFiles?.mount(document.getElementById("kanban-workspace"));
+    // No próprio quadro, e não na página: um ouvinte que segura a roda atrasaria a rolagem do app inteiro
+    document.getElementById("kanban-board-scroll")?.addEventListener("wheel", (e) => this.onBoardWheel(e), { passive: false });
     if (this.settingsOpen) this.renderSettingsPopover();
   },
 
@@ -397,7 +399,7 @@ Object.assign(KanbanBoard, {
     const coverCls = !hasCoverImage && card.coverColor && !coverHex ? `kb-bg-${escapeHtml(card.coverColor)}` : "";
 
     return `
-      <article class="kanban-card${hasCoverImage ? " has-cover-image" : ""}${isParent ? " is-group-parent" : ""}${isChild ? " is-group-child" : ""}"
+      <article class="kanban-card${hasCoverImage ? " has-cover-image" : ""}${isParent ? " is-group-parent" : ""}${isChild ? " is-group-child" : ""}${this.selectedCardIds.has(card.id) ? " is-selected" : ""}"
         data-kanban-card-id="${escapeHtml(card.id)}"
         ${hasCoverImage ? `style="--kb-cover-image:url(&quot;${safeCoverUrl}&quot;)"` : ""}
         onclick="KanbanBoard.onCardClick(event, '${escapeHtml(card.id)}')">

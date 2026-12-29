@@ -102,14 +102,14 @@ test("quadros antigos abrem, e dados estragados são consertados", () => {
 test("as opções do menu acompanham a situação das listas", () => {
   const { board } = openBoard(["a", "b", "c"]);
   const ids = (...lists) => board.listMenuActions(lists, lists[0], () => {}).map((x) => x.id).join(" ");
-  assert.equal(ids("a"), "agrupar renomear cartao minimizar direita arquivar excluir-lista");
-  assert.equal(ids("a", "c"), "agrupar arquivar");
+  assert.equal(ids("a"), "renomear cartao minimizar direita arquivar excluir-lista");
+  assert.equal(ids("a", "c"), "agrupar arquivar excluir-listas");
   board.groupLists(["a", "c"]);
   assert.equal(ids("a"), "nome page:cor excluir renomear cartao minimizar direita arquivar excluir-lista", "separadas não podem recolher");
   board.moveListsBefore(["c"], "b");
   assert.equal(ids("a"), "recolher nome page:cor excluir renomear cartao minimizar direita arquivar excluir-lista");
   board.toggleListSet("a", true);
-  assert.equal(ids("a", "c"), "expandir nome page:cor arquivar");
+  assert.equal(ids("a", "c"), "expandir nome page:cor arquivar excluir-listas");
 });
 
 test("a cor criada fica guardada na roda", () => {
@@ -163,6 +163,91 @@ test("clicar fora fecha a caixa de novo cartão e guarda o que estava escrito", 
   assert.deepEqual([board.addingCardListId, board._newCardDraft.text, drawn], [null, "Meio escrito", 1]);
   board.cancelAddCard();
   assert.equal(board._newCardDraft, null, "Cancelar descarta");
+});
+
+test("os cartões novos entram embaixo, ou em cima se a pessoa escolher, e a escolha fica guardada", () => {
+  const { board, memory } = openBoard(["a", "b"]);
+  let title = "";
+  board._document.getElementById = (id) => (id === "kanban-new-card-title-a" ? { value: title } : null);
+  const add = (text) => {
+    title = text;
+    board.submitNewCard("a");
+    return board.getListCards("a", false).map((c) => c.title).join(" ");
+  };
+  add("um");
+  assert.equal(add("dois"), "um dois", "o padrão é embaixo");
+  board.toggleNewCardsPlace();
+  assert.equal(add("três"), "três um dois");
+  assert.equal(add("quatro"), "quatro três um dois");
+  board.newCardsOnTop = false;
+  board.loadPrefs();
+  assert.equal(board.newCardsOnTop, true);
+
+  board._window.APP.currentPaper = { sections: [{ id: "s1", title: "S1", order: 0 }, { id: "s2", title: "S2", order: 1 }] };
+  board.generateCardsFromSections();
+  assert.equal(board.getListCards("a", false).map((c) => c.title).join(" "), "S1 S2 quatro três um dois", "as seções entram juntas, na ordem delas");
+  board.toggleNewCardsPlace();
+  assert.equal(add("cinco"), "S1 S2 quatro três um dois cinco");
+  assert.equal(JSON.parse([...memory.values()][0]).newCardsOnTop, false);
+});
+
+test("toda confirmação de exclusão abre com o foco no Excluir, para o Enter confirmar", () => {
+  const { board } = openBoard(["a", "b"], { cards: ["x", "y"].map((id, order) => ({ id, listId: "a", order, title: id })) });
+  let focused = 0;
+  const btn = { focus: () => { focused++; } };
+  board._document.getElementById = (id) => (id === "confirm-modal-btn" ? btn : id === "confirm-modal-text" ? {} : null);
+  Object.assign(board._window, { openModal() {}, closeModal() {} });
+  Object.assign(board, { closeCardWindow() {}, renderWorkspace() {}, syncArchiveButton() {} });
+  const enter = (ask) => { const before = focused; ask(); assert.equal(focused, before + 1); btn.onclick(); };
+  enter(() => { board.editingCardId = "x"; board.promptDeleteEditingCard(); });
+  assert.equal(board.kanban.cards.map((c) => c.id).join(), "y");
+  enter(() => board.promptClearList("a"));
+  assert.equal(board.kanban.cards.length, 0);
+  enter(() => board.promptDeleteLists(["b"]));
+  assert.equal(board.kanban.lists.length, 1);
+  board.kanban.archived = [{ list: { id: "z", title: "z" }, cards: [] }];
+  enter(() => board.promptDeleteArchived("z"));
+  assert.equal(board.kanban.archived.length, 0);
+  let held = false;
+  btn.onkeydown({ key: "Enter", repeat: true, preventDefault: () => { held = true; } });
+  assert.ok(held, "segurar o Enter não confirma sozinho");
+});
+
+test("a cópia de um cartão fica logo abaixo dele, também dentro de um grupo de cartões", () => {
+  const cards = ["x", "y"].map((id, order) => ({ id, listId: "a", order, title: id })).concat(["f", "g"].map((id, order) => ({ id, listId: "a", order, parentId: "y", title: id })));
+  const { board } = openBoard(["a"], { cards });
+  board.closeCardWindow = () => {};
+  board.newCardsOnTop = true;
+  const copy = (id) => { board.editingCardId = id; board.duplicateEditingCard(); };
+  const titles = (list) => list.map((c) => c.title).join(", ");
+  copy("x");
+  assert.equal(titles(board.getListCards("a", false)), "x, x (cópia), y");
+  copy("f");
+  assert.equal(titles(board.getGroupChildren("y")), "f, f (cópia), g");
+  copy("y");
+  assert.equal(titles(board.getListCards("a", false)), "x, x (cópia), y, y (cópia)");
+  assert.equal(board.getGroupChildren("y").length, 3, "os agrupados continuam com o original");
+});
+
+test("Delete exclui as listas selecionadas, uma ou várias, e respeita quem está digitando ou por cima", () => {
+  const { board } = openBoard(["a", "b", "c"], { cards: ["a", "c"].map((id) => ({ id: `${id}1`, listId: id, order: 0, title: id })) });
+  const text = {}, btn = { focus() {} };
+  board._document.getElementById = (id) => (id === "confirm-modal-btn" ? btn : id === "confirm-modal-text" ? text : null);
+  Object.assign(board._window, { openModal() {}, closeModal() {} });
+  board.renderWorkspace = () => {};
+  board._window.APP.activeTab = "quadro";
+  const press = (field = null) => { text.textContent = ""; board.onDeleteKey({ key: "Delete", target: { closest: () => field }, preventDefault() {} }); return text.textContent; };
+  assert.equal(press(), "", "sem seleção, nada");
+  board.selectedListIds = new Set(["a", "c"]);
+  assert.equal(press({}), "", "digitando, nada");
+  board._document.querySelectorAll = (q) => (q.includes("-modal") ? [{ getClientRects: () => [1] }] : []);
+  assert.equal(press(), "", "com uma janela aberta, nada");
+  board._document.querySelectorAll = () => [];
+  assert.equal(press(), 'Excluir 2 listas: "a", "c" e os 2 cartões delas?');
+  btn.onclick();
+  assert.deepEqual([picture(board), board.kanban.cards.length, board.selectedListIds.size], ["b", 0, 0]);
+  board.selectedListIds = new Set(["b"]);
+  assert.equal(press(), 'Excluir a lista "b"?');
 });
 
 const parentOf = (board) => board.kanban.listGroups[0]?.parentId;
@@ -247,7 +332,7 @@ test("o menu da família", () => {
   const { board } = openBoard(["a", "b"]);
   const ids = (...lists) => board.listMenuActions(lists, lists[0], () => {}).map((x) => x.id).join(" ");
   board.stackLists("a", "b");
-  assert.equal(ids("a", "b"), "expandir page:cor renomear cartao minimizar arquivar excluir-lista");
+  assert.equal(ids("a", "b"), "expandir page:cor renomear cartao minimizar arquivar excluir-lista excluir-listas");
   board.toggleListSet("a", false);
   assert.equal(ids("b"), "recolher page:cor pai excluir renomear cartao minimizar esquerda arquivar excluir-lista");
 });
@@ -255,7 +340,7 @@ test("o menu da família", () => {
 test("as opções que ficavam nos três pontinhos estão no menu da lista", () => {
   const { board } = openBoard(["a", "b", "c"], { cards: [{ id: "k", listId: "b", title: "k" }] });
   const actions = board.listMenuActions(["b"], "b", () => {});
-  assert.equal(actions.map((x) => x.id).join(" "), "agrupar renomear cartao minimizar esquerda direita limpar arquivar excluir-lista");
+  assert.equal(actions.map((x) => x.id).join(" "), "renomear cartao minimizar esquerda direita limpar arquivar excluir-lista");
   actions.find((x) => x.id === "esquerda").run();
   assert.equal(picture(board), "b a c");
   assert.doesNotMatch(board.buildColumnsHTML(), /Opções da lista/);
@@ -263,7 +348,7 @@ test("as opções que ficavam nos três pontinhos estão no menu da lista", () =
 
 test("a lista minimizada esconde os cartões e recebe os novos sempre no topo", () => {
   const { board } = openBoard(["a", "b"], { cards: ["a1", "a2"].map((id, order) => ({ id, listId: "a", order, title: id })).concat(["x", "y"].map((id, order) => ({ id, listId: "b", order, title: id }))) });
-  const menu = () => board.listMenuActions(["a"], "a", () => {}).find((x) => /minimizar|restaurar/.test(x.id));
+  const menu = () => board.listMenuActions(["a"], "a", () => {}).find((x) => /minimizar|expandir-lista/.test(x.id));
   assert.equal(menu().id, "minimizar");
   menu().run();
   assert.match(board.buildColumnsHTML(), /is-minimized[^>]*data-kanban-list-id="a"/s);
@@ -286,7 +371,7 @@ test("a lista minimizada esconde os cartões e recebe os novos sempre no topo", 
   board.searchQuery = "";
   assert.equal(board.normalizeRecord(JSON.parse(JSON.stringify(board.kanban)), "global").lists[0].minimized, true, "continua minimizada ao reabrir");
   board._suppressClickUntil = 0;
-  assert.equal(menu().id, "restaurar");
+  assert.equal(menu().id, "expandir-lista");
   menu().run();
   assert.doesNotMatch(board.buildColumnsHTML(), /is-minimized/);
 });

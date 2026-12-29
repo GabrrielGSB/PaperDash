@@ -1030,8 +1030,12 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `kanban-list-family.js` | Lista pai e filhas: soltar uma lista sobre outra e a pilha |
 | `kanban-list-mini.js` | A lista minimizada |
 | `kanban-archive.js` | Arquivar listas, e o painel para restaurar |
-| `kanban-list-radial.js` | O menu circular das listas, com o nome e as cores do grupo |
-| `kanban-cards.js` | Criar, renomear, agrupar e excluir cartões |
+| `kanban-undo.js` | O `Ctrl+Z`: devolve as últimas 10 exclusões de listas e cartões |
+| `kanban-list-radial.js` | O menu circular (`openRadial`) e as opções das listas, com o nome e as cores do grupo |
+| `kanban-cards.js` | Criar, renomear, mover e agrupar cartões |
+| `kanban-card-select.js` | Cartões selecionados: `Ctrl` e clique, o menu circular deles, mover e excluir vários |
+| `kanban-list-keys.js` | As setas do teclado: mover as listas selecionadas, com o deslize e a batida no limite |
+| `kanban-motion.js` | O movimento dos cartões ao arrastar: os empurrados deslizam, o solto pousa ou cai na lista minimizada |
 | `kanban-drag.js` | Eventos e arrastar |
 | `cartao/card-modal.js` | A janela do cartão: prazo, prioridade, lista de verificação |
 | `cartao/card-morph.js` | A animação de abrir e fechar: o cartão vira a janela |
@@ -1450,6 +1454,10 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `storage/sobras.test.mjs` | Só é apagado o que é sobra |
 | `quadro/arquivos.test.mjs` | Os arquivos do Quadro, com backup e importação |
 | `quadro/grupos-de-listas.test.mjs` | Listas, grupos, filtros e o JSON do Quadro |
+| `quadro/desfazer.test.mjs` | O `Ctrl+Z` das exclusões do Quadro |
+| `quadro/cartoes-selecionados.test.mjs` | Selecionar, mover e excluir vários cartões, e o menu deles |
+| `quadro/setas.test.mjs` | Mover listas selecionadas com as setas do teclado |
+| `quadro/movimento.test.mjs` | A fresta de soltar, o deslize dos cartões e a queda na lista minimizada |
 | `board/animation.test.mjs` | Animações da Lousa |
 | `board/contas-cpp.test.mjs` | As contas dos blocos de C/C++: o valor da tela é o do programa (compila, se houver `g++`), e nenhum texto da lousa roda como código |
 | `board/desenho-tecnico.test.mjs` | A medida digitada na Lousa e as contas que o SPICE usa dela |

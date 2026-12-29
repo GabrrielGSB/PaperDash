@@ -106,36 +106,49 @@ Object.assign(KanbanBoard, {
       textEl.textContent = `Remover todos os cartões da lista "${list.title}"?`;
       btn.onclick = () => {
         closeModal("confirm-modal");
+        const cardIds = this.kanban.cards.filter(c => c.listId === listId).map(c => c.id);
+        if (cardIds.length) this.rememberDeletion({ cardIds });
         this.kanban.cards = this.kanban.cards.filter(c => c.listId !== listId);
         this.scheduleSave();
         this.renderWorkspace();
         showToast("Cartões da lista removidos.", "info");
       };
-      openModal("confirm-modal");
+      this.openDeleteConfirm();
     }
   },
 
-  promptDeleteList(listId) {
-    const list = this.kanban.lists.find(l => l.id === listId);
-    if (!list) return;
-    const count = this.getListCards(listId, false).length;
+  promptDeleteLists(ids) {
+    const lists = this.kanban.lists.filter(l => ids.includes(l.id));
     const textEl = document.getElementById("confirm-modal-text");
     const btn = document.getElementById("confirm-modal-btn");
-    if (textEl && btn) {
-      textEl.textContent = count
-        ? `Excluir a lista "${list.title}" e seus ${count} cartão(ões)?`
-        : `Excluir a lista "${list.title}"?`;
-      btn.onclick = () => {
-        closeModal("confirm-modal");
-        this.kanban.lists = this.kanban.lists.filter(l => l.id !== listId);
-        this.kanban.cards = this.kanban.cards.filter(c => c.listId !== listId);
-        this.selectedListIds.delete(listId);
-        this.tidyListGroups();
-        this.scheduleSave();
-        this.renderWorkspace();
-        showToast("Lista excluída.", "info");
-      };
-      openModal("confirm-modal");
-    }
+    if (!lists.length || !textEl || !btn) return;
+    const gone = new Set(lists.map(l => l.id)), one = lists.length === 1;
+    const count = this.kanban.cards.filter(c => gone.has(c.listId)).length;
+    const names = lists.map(l => `"${l.title}"`).join(", ");
+    const cards = count ? ` e ${one ? "seus" : "os"} ${count} ${count === 1 ? "cartão" : "cartões"}${one ? "" : " delas"}` : "";
+    textEl.textContent = `Excluir ${one ? "a lista" : `${lists.length} listas:`} ${names}${cards}?`;
+    btn.onclick = () => {
+      closeModal("confirm-modal");
+      this.rememberDeletion({ listIds: [...gone] });
+      this.kanban.lists = this.kanban.lists.filter(l => !gone.has(l.id));
+      this.kanban.cards = this.kanban.cards.filter(c => !gone.has(c.listId));
+      this.selectedListIds = new Set([...this.selectedListIds].filter(id => !gone.has(id)));
+      if (gone.has(this.addingCardListId)) this.addingCardListId = null;
+      this.tidyListGroups();
+      this.scheduleSave();
+      this.renderWorkspace();
+      showToast(one ? "Lista excluída." : `${lists.length} listas excluídas.`, "info");
+    };
+    this.openDeleteConfirm();
+  },
+
+  // Delete pede para excluir o que está selecionado: cartões ou listas
+  onDeleteKey(e) {
+    if (e.key !== "Delete" || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (!(this.selectedCardIds.size || this.selectedListIds.size) || !this.boardKeyIsOurs(e)) return;
+    e.preventDefault();
+    this.closeListRadial();
+    if (this.selectedCardIds.size) this.promptDeleteCards([...this.selectedCardIds]);
+    else this.promptDeleteLists([...this.selectedListIds]);
   }
 });

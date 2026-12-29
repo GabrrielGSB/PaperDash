@@ -128,12 +128,11 @@ Object.assign(KanbanBoard, {
     document.getElementById("kanban-desc-fullscreen-overlay")?.classList.add("hidden");
 
     openModal("kanban-card-modal");
+    // Antes da animação: preparar os campos depois de ela começar a faria engasgar nos primeiros quadros
+    const modal = document.getElementById("kanban-card-modal");
+    initTypingRiseMirrors(modal);
+    if (typeof syncAllTypingRiseMirrors === "function") syncAllTypingRiseMirrors(modal);
     this.animateCardOpening(card.id);
-    requestAnimationFrame(() => {
-      const modal = document.getElementById("kanban-card-modal");
-      initTypingRiseMirrors(modal);
-      if (typeof syncAllTypingRiseMirrors === "function") syncAllTypingRiseMirrors(modal);
-    });
   },
 
   formatShortDate(ymd) {
@@ -413,26 +412,26 @@ Object.assign(KanbanBoard, {
     showToast("Cartão atualizado.", "success");
   },
 
-  duplicateEditingCard() {
-    const src = this.kanban?.cards.find(c => c.id === this.editingCardId);
+  // A cópia fica logo abaixo do original; se ele está dentro de um grupo de cartões, ela também fica
+  duplicateEditingCard(cardId = this.editingCardId) {
+    const src = this.kanban?.cards.find(c => c.id === cardId);
     if (!src) return;
-    const siblings = this.getListCards(src.listId, false);
+    const siblings = src.parentId ? this.getGroupChildren(src.parentId) : this.getListCards(src.listId, false);
     const copy = JSON.parse(JSON.stringify(src));
     copy.id = this.genId("card");
-    copy.parentId = null;
     copy.groupCollapsed = false;
     copy.title = `${src.title} (cópia)`;
-    copy.order = siblings.length;
     copy.createdAt = new Date().toISOString();
     copy.updatedAt = copy.createdAt;
     if (Array.isArray(copy.checklist)) {
       copy.checklist = copy.checklist.map(i => ({ ...i, id: this.genId("chk") }));
     }
+    siblings.splice(siblings.indexOf(src) + 1, 0, copy);
+    siblings.forEach((c, idx) => { c.order = idx; });
     this.kanban.cards.push(copy);
-    this.scheduleSave();
     this.closeCardWindow();
     this.editingCardId = null;
-    this.renderBoardColumns();
+    this.commitCardChange();
     showToast("Cartão duplicado.", "success");
   }
 });

@@ -24,9 +24,9 @@ Object.assign(KanbanBoard, {
     const id = escapeHtml(list.id);
     return `
       <section ${attrs}>
-        <button type="button" class="kanban-set-open kanban-list-mini" aria-expanded="false" title="Restaurar a lista"
+        <button type="button" class="kanban-set-open kanban-list-mini" aria-expanded="false" title="Expandir lista"
           onclick="KanbanBoard.toggleListMinimized('${id}', false)">
-          <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${this.LIST_MENU_ICONS.expand}</svg>
+          <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${this.LIST_MENU_ICONS.unminimize}</svg>
           <span class="kanban-set-title">${escapeHtml(list.title)}</span>
           <span class="kanban-set-count">${total} ${total === 1 ? "cartão" : "cartões"}</span>
         </button>

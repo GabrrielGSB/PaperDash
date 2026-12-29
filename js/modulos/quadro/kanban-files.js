@@ -152,10 +152,13 @@ Object.assign(KanbanBoard, {
   },
 
   applyImportedBoard(board, mode) {
-    if (mode === "replace") this.kanban = { ...board, kanban_id: this.kanban.kanban_id };
-    else this.addImportedBoard(board);
+    if (mode === "replace") {
+      this.kanban = { ...board, kanban_id: this.kanban.kanban_id };
+      this.forgetDeletions();
+    } else this.addImportedBoard(board);
     this.addingCardListId = this.editingListTitleId = this._newCardDraft = null;
     this.selectedListIds = new Set();
+    this.selectedCardIds = new Set();
     this.listFilters = {};
     this.scheduleSave();
     this.renderWorkspace();

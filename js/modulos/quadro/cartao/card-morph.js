@@ -1,6 +1,6 @@
-/* O cartão que vira a janela, e a janela que volta a ser cartão. O fechamento é a abertura ao contrário, com a mesma duração. */
+/* O cartão que vira a janela, e a janela que volta a ser cartão. O fechamento faz o caminho de volta, com a mesma duração. */
 Object.assign(KanbanBoard, {
-  CARD_MORPH_MS: 560,
+  CARD_MORPH_MS: 250,
 
   // O cartão na lista, se estiver à vista; escondido em um grupo recolhido ou rolado para fora, não há de onde crescer
   visibleCardEl(cardId) {
@@ -11,22 +11,25 @@ Object.assign(KanbanBoard, {
     return seen && !el.closest(".kanban-group.is-collapsed .kanban-group-children") ? el : null;
   },
 
-  // cardClone e win fazem o mesmo caminho, um dando lugar ao outro. Devolve a promessa do fim
+  // A janela sai do lugar do cartão, recortada no tamanho dele, e o recorte se abre no caminho. Nada muda de escala: as letras não esticam.
+  // O cartão só acompanha enquanto some. Devolve a promessa do fim
   playCardMorph({ cardEl, cardClone, win, backdrop, winRect, closing }) {
     const cardRect = cardEl.getBoundingClientRect();
     const direction = closing ? "reverse" : "normal";
     const base = { duration: this.CARD_MORPH_MS, direction, fill: "both" };
-    const move = { ...base, easing: "cubic-bezier(0.4, 0, 0.2, 1)" };
-    const place = (a, b) => `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})`;
+    // Sai rápido e pousa devagar nos dois sentidos: tocada ao contrário, a curva precisa ser a espelhada
+    const move = { ...base, easing: closing ? "cubic-bezier(0.8, 0, 0.75, 0.3)" : "cubic-bezier(0.25, 0.7, 0.2, 1)" };
+    const place = (a, b) => `translate(${b.left - a.left}px, ${b.top - a.top}px)`;
+    const cut = `inset(0px ${Math.max(0, winRect.width - cardRect.width)}px ${Math.max(0, winRect.height - cardRect.height)}px 0px round 15px)`;
+    const open = "inset(-70px -70px -70px -70px round 26px)"; // com folga, para a sombra da janela aparecer
     this.makeCloneInert(cardClone);
     cardClone.classList.add("kanban-card-morph");
     Object.assign(cardClone.style, { left: `${cardRect.left}px`, top: `${cardRect.top}px`, width: `${cardRect.width}px`, height: `${cardRect.height}px` });
-    win.style.transformOrigin = "0 0";
     const animations = [
       cardClone.animate([{ transform: "none" }, { transform: place(cardRect, winRect) }], move),
-      cardClone.animate([{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], base),
-      win.animate([{ transform: place(winRect, cardRect) }, { transform: "none" }], move),
-      win.animate([{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 1 }], base),
+      cardClone.animate([{ opacity: 1 }, { opacity: 0, offset: 0.3 }, { opacity: 0 }], base),
+      win.animate([{ transform: place(winRect, cardRect), clipPath: cut }, { transform: "none", clipPath: open }], move),
+      win.animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1 }], base),
       backdrop.animate([{ backgroundColor: "rgba(15, 23, 42, 0)" }, { backgroundColor: "rgba(15, 23, 42, 0.3)" }], base),
       // O cartão de verdade fica escondido: quem se vê é a cópia
       cardEl.animate([{ opacity: 0 }, { opacity: 0 }], base)
@@ -36,7 +39,6 @@ Object.assign(KanbanBoard, {
       this._finishCardMorph = null;
       animations.forEach(a => a.cancel());
       cardClone.remove();
-      win.style.transformOrigin = "";
       return true;
     };
     this._finishCardMorph = finish;
@@ -56,10 +58,7 @@ Object.assign(KanbanBoard, {
     if (!cardEl) return;
     const cardClone = cardEl.cloneNode(true);
     modal.appendChild(cardClone);
-    this.playCardMorph({ cardEl, cardClone, win, backdrop: modal, winRect: win.getBoundingClientRect(), closing: false }).then(() => {
-      // Os espelhos dos campos foram medidos com a janela ainda pequena
-      if (typeof syncAllTypingRiseMirrors === "function") syncAllTypingRiseMirrors(modal);
-    });
+    this.playCardMorph({ cardEl, cardClone, win, backdrop: modal, winRect: win.getBoundingClientRect(), closing: false });
   },
 
   // A janela fecha na hora; quem encolhe é uma cópia dela, que não atrapalha os cliques

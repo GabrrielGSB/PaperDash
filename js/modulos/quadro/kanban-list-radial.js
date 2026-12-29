@@ -10,6 +10,7 @@ Object.assign(KanbanBoard, {
     expand: '<path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/>',
     parent: '<path d="M4 18h16M4 15l-1-9 5.5 4L12 4l3.5 6L21 6l-1 9H4z"/>',
     minimize: '<path d="M3 12h6M6 9l3 3-3 3M21 12h-6M18 9l-3 3 3 3M12 4v16"/>',
+    unminimize: '<path d="M9 12H3M6 9l-3 3 3 3M15 12h6M18 9l3 3-3 3M12 4v16"/>', // o minimize com as setas para fora
     left: '<path d="M20 12H5M11 6l-6 6 6 6"/>',
     right: '<path d="M4 12h15M13 6l6 6-6 6"/>',
     clear: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9l6 6M15 9l-6 6"/>',
@@ -45,10 +46,6 @@ Object.assign(KanbanBoard, {
         this.selectedListIds = new Set();
         this.commitListChange();
       } });
-    } else if (!group) {
-      actions.push({ id: "agrupar", label: "Agrupar", icon: icons.group, run: () => {
-        showToast("Segure Ctrl e clique em mais listas. Depois, botão direito e Agrupar.", "info");
-      } });
     }
 
     if (group) {
@@ -80,16 +77,17 @@ Object.assign(KanbanBoard, {
       actions.push({ id: "renomear", label: "Renomear lista", icon: icons.rename, run: () => this.beginEditListTitle(shownId) });
       actions.push({ id: "cartao", label: "Adicionar cartão", icon: icons.card, run: () => this.openAddCard(shownId) });
       const small = !!this.kanban.lists.find(l => l.id === shownId).minimized;
-      actions.push({ id: small ? "restaurar" : "minimizar", label: small ? "Restaurar lista" : "Minimizar lista", icon: small ? icons.expand : icons.minimize,
+      actions.push({ id: small ? "expandir-lista" : "minimizar", label: small ? "Expandir lista" : "Minimizar lista", icon: small ? icons.unminimize : icons.minimize,
         run: () => this.toggleListMinimized(shownId, !small) });
       if (this.canMoveList(shownId, -1)) actions.push({ id: "esquerda", label: "Mover para a esquerda", icon: icons.left, run: () => this.moveList(shownId, -1) });
       if (this.canMoveList(shownId, 1)) actions.push({ id: "direita", label: "Mover para a direita", icon: icons.right, run: () => this.moveList(shownId, 1) });
       const count = this.kanban.cards.filter(c => c.listId === shownId).length;
       if (count) actions.push({ id: "limpar", label: `Limpar cartões (${count})`, icon: icons.clear, run: () => this.promptClearList(shownId) });
       actions.push(archive);
-      actions.push({ id: "excluir-lista", label: "Excluir lista", icon: icons.trash, run: () => this.promptDeleteList(shownId) });
+      actions.push({ id: "excluir-lista", label: "Excluir lista", icon: icons.trash, run: () => this.promptDeleteLists([shownId]) });
     }
     if (!actions.includes(archive)) actions.push(archive);
+    if (lists.length > 1) actions.push({ id: "excluir-listas", label: `Excluir ${lists.length} listas`, icon: icons.trash, run: () => this.promptDeleteLists(ids) });
     return actions;
   },
 
@@ -159,12 +157,16 @@ Object.assign(KanbanBoard, {
   },
 
   openListRadial(listId, clientX, clientY) {
-    this.closeListRadial();
     const block = this.listBlockOf(listId);
     if (!block) return;
     if (!this.selectedListIds.has(listId)) this.selectLists(block.collapsed ? block.lists.map(l => l.id) : [listId]);
     const ids = this.kanban.lists.filter(l => this.selectedListIds.has(l.id)).map(l => l.id);
+    this.openRadial(clientX, clientY, (show) => this.listMenuActions(ids, listId, show));
+  },
 
+  // actionsOf(show) devolve os itens da primeira página. Serve às listas e aos cartões
+  openRadial(clientX, clientY, actionsOf) {
+    this.closeListRadial();
     const menu = document.createElement("div");
     menu.id = "kanban-list-radial";
     menu.setAttribute("role", "menu");
@@ -236,7 +238,7 @@ Object.assign(KanbanBoard, {
           e.stopPropagation();
           if (Date.now() < ignoreUntil) return;
           if (!action) {
-            if (isPage) show(this.listMenuActions(ids, listId, show));
+            if (isPage) show(actionsOf(show));
             else close();
             return;
           }
@@ -265,7 +267,7 @@ Object.assign(KanbanBoard, {
     }, true);
     menu.addEventListener("contextmenu", (e) => e.preventDefault());
     document.body.appendChild(menu);
-    show(this.listMenuActions(ids, listId, show));
+    show(actionsOf(show));
     requestAnimationFrame(() => requestAnimationFrame(() => menu.setAttribute("data-open", "true")));
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", onKey, true);

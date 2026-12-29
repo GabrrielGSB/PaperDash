@@ -1282,20 +1282,13 @@
   <!-- ==================== MODAL: DETALHES DO CARTÃO (QUADRO KANBAN) ==================== -->
   <div id="kanban-card-modal"
     class="fixed inset-0 z-50 hidden items-center justify-center p-4">
-    <div class="radial-ed-win kanban-card-win w-full max-w-3xl max-h-[90vh]">
-      <div class="kanban-card-win-head px-5 py-4 flex items-start justify-between gap-3 shrink-0">
-        <div class="min-w-0 space-y-1">
-          <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Cartão do Quadro</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Edite título, etiquetas, checklist, descrição
-            (Markdown + LaTeX) e vínculo com o artigo.</p>
-        </div>
-        <button type="button" onclick="KanbanBoard.closeCardWindow()" title="Fechar sem salvar" aria-label="Fechar cartão sem salvar"
-          class="radial-ed-close-btn">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
+    <div role="dialog" aria-label="Cartão do quadro" class="radial-ed-win kanban-card-win w-full max-w-3xl max-h-[90vh]">
+      <button type="button" onclick="KanbanBoard.closeCardWindow()" title="Fechar sem salvar" aria-label="Fechar cartão sem salvar"
+        class="radial-ed-close-btn">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
 
       <div class="kanban-card-win-body p-5 overflow-y-auto space-y-4 flex-1">
         <div class="space-y-1.5">
@@ -1387,7 +1380,7 @@
                 class="nav-icon-3d header-action-3d kanban-desc-import-btn">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1H4z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 15V4m0 0l-4 4m4-4l4 4" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
               </button>
               <button id="kanban-card-desc-fs-btn" type="button" onclick="KanbanBoard.openDescFullscreen()"
@@ -1439,19 +1432,17 @@
         </div>
       </div>
 
-      <div class="kanban-card-win-foot px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="KanbanBoard.promptDeleteEditingCard()"
-            class="nav-icon-3d header-action-3d kb-win-btn is-danger">
-            Excluir
-          </button>
-          <button type="button" onclick="KanbanBoard.duplicateEditingCard()"
-            class="nav-icon-3d header-action-3d kb-win-btn">
-            Duplicar
-          </button>
-        </div>
+      <div class="kanban-card-win-foot shrink-0">
         <p id="kanban-card-created" class="kanban-card-created hidden"></p>
       </div>
+      <button type="button" onclick="KanbanBoard.promptDeleteEditingCard()" title="Excluir cartão" aria-label="Excluir cartão"
+        class="kb-win-edge-btn is-delete">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
+      </button>
+      <button type="button" onclick="KanbanBoard.duplicateEditingCard()" title="Duplicar cartão" aria-label="Duplicar cartão"
+        class="kb-win-edge-btn is-duplicate">
+        <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2.5" /><path d="M16 8V5.5a2.5 2.5 0 0 0-2.5-2.5h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8" /></svg>
+      </button>
       <button type="button" onclick="KanbanBoard.saveCardModal()" title="Salvar cartão (Ctrl+Enter ou Shift+Enter)" aria-label="Salvar cartão"
         class="radial-ed-save-btn">
         <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8M7 3v5h8" /></svg>

@@ -60,15 +60,16 @@ Object.assign(KanbanBoard, {
     const entry = this.kanban.archived.find(a => a.list.id === listId);
     const text = document.getElementById("confirm-modal-text"), btn = document.getElementById("confirm-modal-btn");
     if (!entry || !text || !btn) return;
-    text.textContent = `Excluir de vez a lista arquivada "${entry.list.title}"${entry.cards.length ? ` e seus ${entry.cards.length} cartão(ões)` : ""}? Isso não pode ser desfeito.`;
+    text.textContent = `Excluir de vez a lista arquivada "${entry.list.title}"${entry.cards.length ? ` e seus ${entry.cards.length} cartão(ões)` : ""}?`;
     btn.onclick = () => {
       closeModal("confirm-modal");
+      this.rememberDeletion({ archivedId: listId });
       this.kanban.archived = this.kanban.archived.filter(a => a !== entry);
       this.scheduleSave();
       this.syncArchiveButton();
       showToast("Lista arquivada excluída.", "info");
     };
-    openModal("confirm-modal");
+    this.openDeleteConfirm();
   },
 
   /* -------------------- BOTÃO E PAINEL -------------------- */

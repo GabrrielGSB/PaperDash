@@ -1,4 +1,4 @@
-/* Os cartões no próprio quadro: criar, abrir ou renomear com o clique, o menu do botão direito, excluir, mudar de lugar e agrupar. */
+/* Os cartões no próprio quadro: criar, abrir ou renomear com o clique, mudar de lugar e agrupar. */
 Object.assign(KanbanBoard, {
   /* -------------------- CARTÕES: CRIAR INLINE -------------------- */
   openAddCard(listId) {
@@ -26,6 +26,15 @@ Object.assign(KanbanBoard, {
     }
   },
 
+  // Põe os cartões novos no lugar escolhido nas configurações. Na lista minimizada, que a busca pode abrir, é sempre o topo
+  insertNewCards(listId, cards) {
+    const rest = this.getListCards(listId, false);
+    const onTop = this.newCardsOnTop || !!this.kanban.lists.find(l => l.id === listId)?.minimized;
+    (onTop ? [...cards, ...rest] : [...rest, ...cards]).forEach((c, idx) => { c.order = idx; });
+    this.kanban.cards.push(...cards);
+    return onTop;
+  },
+
   submitNewCard(listId, keepOpen = false) {
     const ta = document.getElementById(`kanban-new-card-title-${listId}`);
     const title = (ta?.value || "").trim();
@@ -34,12 +43,11 @@ Object.assign(KanbanBoard, {
       ta?.focus();
       return;
     }
-    const order = this.getListCards(listId, false).length;
     const now = new Date().toISOString();
-    this.kanban.cards.push({
+    const onTop = this.insertNewCards(listId, [{
       id: this.genId("card"),
       listId,
-      order,
+      order: 0,
       parentId: null,
       groupCollapsed: false,
       title,
@@ -53,11 +61,18 @@ Object.assign(KanbanBoard, {
       checklist: [],
       createdAt: now,
       updatedAt: now
-    });
+    }]);
     this.addingCardListId = keepOpen ? listId : null;
     this._newCardDraft = null;
     this.scheduleSave();
+    const before = onTop && this.canMoveCards() ? this.snapshotCards(this.cardHosts()) : null;
     this.renderBoardColumns();
+    if (onTop) {
+      // Com a lista rolada, o cartão novo entraria fora da vista
+      const hosts = this.cardHosts(), host = hosts.find(el => el.dataset.kanbanCardsHost === listId);
+      if (host) host.scrollTop = 0;
+      if (before) this.slideCardsFrom(before, hosts);
+    }
     this.warnIfListFilterHides(this.kanban.cards[this.kanban.cards.length - 1].id);
     if (keepOpen) {
       requestAnimationFrame(() => {
@@ -159,70 +174,19 @@ Object.assign(KanbanBoard, {
     ta.setSelectionRange(ta.value.length, ta.value.length);
   },
 
-  /* -------------------- MENU DE BOTÃO DIREITO DO CARTÃO -------------------- */
-  closeCardMenu() {
-    document.getElementById("kanban-card-context-menu")?.remove();
-  },
-
-  openCardMenu(cardId, x, y) {
-    this.closeCardMenu();
-    const menu = document.createElement("div");
-    menu.id = "kanban-card-context-menu";
-    menu.setAttribute("role", "menu");
-    menu.className = "kanban-title-edit fixed p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl";
-    menu.style.zIndex = "60";
-    menu.style.minWidth = "150px";
-    menu.innerHTML = `<button type="button" role="menuitem" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">Excluir cartão</button>`;
-    menu.firstElementChild.addEventListener("click", () => {
-      this.closeCardMenu();
-      this.promptDeleteEditingCard(cardId);
-    });
-    menu.addEventListener("contextmenu", (e) => e.preventDefault());
-    document.body.appendChild(menu);
-    menu.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, x)))}px`;
-    menu.style.top = `${Math.round(Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, y)))}px`;
-  },
-
-  promptDeleteEditingCard(cardId = this.editingCardId) {
-    const card = this.kanban?.cards.find(c => c.id === cardId);
-    if (!card) return;
-    const children = this.getGroupChildren(card.id);
-    const textEl = document.getElementById("confirm-modal-text");
+  // Já com o foco no Excluir: Enter confirma, Tab leva ao Cancelar. O texto e o onclick são de quem chama
+  openDeleteConfirm() {
+    openModal("confirm-modal");
     const btn = document.getElementById("confirm-modal-btn");
-    if (textEl && btn) {
-      textEl.textContent = children.length
-        ? `Excluir o cartão "${card.title}"? Os ${children.length} cartão(ões) agrupado(s) virarão cartões normais.`
-        : `Tem certeza que deseja excluir o cartão "${card.title}"?`;
-      btn.onclick = () => {
-        closeModal("confirm-modal");
-        const listId = card.listId;
-        const oldParentId = card.parentId;
-        if (children.length) {
-          const topCards = this.getListCards(listId, false);
-          const idx = topCards.findIndex(c => c.id === card.id);
-          children.forEach(ch => {
-            ch.parentId = null;
-            ch.groupCollapsed = false;
-            ch.listId = listId;
-          });
-          const remaining = topCards.filter(c => c.id !== card.id);
-          remaining.splice(Math.max(0, idx), 0, ...children);
-          remaining.forEach((c, i) => { c.order = i; });
-        }
-        this.kanban.cards = this.kanban.cards.filter(c => c.id !== card.id);
-        if (oldParentId) {
-          this.reindexChildren(oldParentId);
-        } else if (!children.length) {
-          this.reindexList(listId);
-        }
-        this.scheduleSave();
-        this.closeCardWindow();
-        this.editingCardId = null;
-        this.renderBoardColumns();
-        showToast("Cartão excluído.", "info");
-      };
-      openModal("confirm-modal");
-    }
+    // Segurar o Enter que abriu a confirmação não pode já confirmá-la
+    btn.onkeydown = (e) => {
+      if (e.key === "Enter" && e.repeat) e.preventDefault();
+    };
+    btn.focus();
+  },
+
+  promptDeleteEditingCard() {
+    this.promptDeleteCards([this.editingCardId]);
   },
 
   reindexList(listId) {

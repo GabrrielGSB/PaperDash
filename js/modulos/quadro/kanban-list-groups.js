@@ -126,12 +126,13 @@ Object.assign(KanbanBoard, {
 
   selectLists(ids) {
     this.selectedListIds = new Set(ids);
+    if (this.selectedCardIds.size && this.selectedListIds.size) this.selectCards([]);
     document.querySelectorAll("#kanban-board-scroll :is([data-kanban-list-id], .kanban-set.is-collapsed)").forEach(el => {
       el.classList.toggle("is-selected", this.selectedListIds.has(el.dataset.kanbanListId || el.dataset.kanbanSetFirst));
     });
   },
 
-  // Roda antes dos cliques dos botões e cartões: com o Ctrl, a lista inteira serve para selecionar
+  // Roda antes dos cliques dos botões e cartões: com o Ctrl, o cartão inteiro serve para selecionar, e a lista em volta dele também
   onBoardClickCapture(e) {
     if (APP.activeTab !== "quadro" || !this.kanban || Date.now() < this._suppressClickUntil) return;
     if (!e.target.closest?.("#kanban-board-scroll")) return;
@@ -139,6 +140,13 @@ Object.assign(KanbanBoard, {
     const ids = this.listIdsAt(e.target);
     if (e.ctrlKey || e.metaKey) {
       if (!ids.length) return;
+      const cardEl = e.target.closest("[data-kanban-card-id]");
+      if (cardEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.toggleCardSelected(cardEl.dataset.kanbanCardId);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       const next = new Set(this.selectedListIds);
@@ -147,6 +155,7 @@ Object.assign(KanbanBoard, {
       this.selectLists(next);
       return;
     }
+    if (this.selectedCardIds.size) this.selectCards([]);
     if (!ids.length) {
       if (this.selectedListIds.size) this.selectLists([]);
       return;

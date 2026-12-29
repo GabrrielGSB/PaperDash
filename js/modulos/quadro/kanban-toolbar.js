@@ -160,6 +160,9 @@ Object.assign(KanbanBoard, {
           <span>Ativa ou desativa o relevo 3D nos quadros, cartões e botões.</span>
         </button>
 
+        <button type="button" id="kanban-new-cards-choice" class="kb-choice" onclick="KanbanBoard.toggleNewCardsPlace()">
+        </button>
+
         <button type="button" ${canGenerate ? "" : "disabled"}
           onclick="KanbanBoard.triggerGenerateFromSettings()"
           class="opt-action${canGenerate ? "" : " opacity-50 cursor-not-allowed"}">
@@ -169,6 +172,7 @@ Object.assign(KanbanBoard, {
       </div>
     `;
 
+    this.syncNewCardsChoice();
     pop.querySelector(".board-settings-list").scrollTop = scrolled;
     for (const b of pop.querySelectorAll(".opt-toggle")) {
       const now = b.getAttribute("aria-checked"), old = before.get(b.getAttribute("onclick"));
@@ -202,6 +206,28 @@ Object.assign(KanbanBoard, {
     this.renderSettingsPopover();
   },
 
+  toggleNewCardsPlace() {
+    this.newCardsOnTop = !this.newCardsOnTop;
+    this.savePrefs();
+    this.syncNewCardsChoice();
+  },
+
+  // As duas escolhas ficam à vista. O botão não é refeito ao trocar, para a marca deslizar de uma para a outra
+  syncNewCardsChoice() {
+    const btn = document.getElementById("kanban-new-cards-choice");
+    if (!btn) return;
+    if (!btn.querySelector(".kb-choice-track")) {
+      btn.innerHTML = `
+          <b>Novos cartões</b>
+          <span class="kb-choice-hint"></span>
+          <span class="kb-choice-track" aria-hidden="true"><i>Embaixo</i><i>Em cima</i></span>`;
+    }
+    const top = this.newCardsOnTop;
+    btn.classList.toggle("is-second", top);
+    btn.querySelector(".kb-choice-hint").textContent = top ? "Entram na primeira posição da lista." : "Entram no fim da lista.";
+    btn.setAttribute("aria-label", `Novos cartões: ${top ? "em cima" : "embaixo"}. Trocar para ${top ? "embaixo" : "em cima"}`);
+  },
+
   triggerGenerateFromSettings() {
     if (!APP.currentPaper || !(APP.currentPaper.sections || []).length) return;
     this.closeSettingsPopover();
@@ -220,16 +246,15 @@ Object.assign(KanbanBoard, {
         .map(c => c.paperRef.id)
     );
     const sections = [...APP.currentPaper.sections].sort((a, b) => (a.order || 0) - (b.order || 0));
-    let nextOrder = this.getListCards(targetListId, false).length;
-    let added = 0;
+    const added = [];
 
     for (const sec of sections) {
       if (existingRefs.has(sec.id)) continue;
       const now = new Date().toISOString();
-      this.kanban.cards.push({
+      added.push({
         id: this.genId("card"),
         listId: targetListId,
-        order: nextOrder++,
+        order: 0,
         parentId: null,
         groupCollapsed: false,
         title: sec.title || sec.id,
@@ -244,15 +269,15 @@ Object.assign(KanbanBoard, {
         createdAt: now,
         updatedAt: now
       });
-      added++;
     }
 
-    if (!added) {
+    if (!added.length) {
       showToast("Todas as seções já possuem cartões vinculados.", "info");
       return;
     }
+    this.insertNewCards(targetListId, added);
     this.scheduleSave();
     this.renderBoardColumns();
-    showToast(`${added} cartão(ões) criado(s) a partir das seções.`, "success");
+    showToast(`${added.length} cartão(ões) criado(s) a partir das seções.`, "success");
   }
 });

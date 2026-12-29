@@ -112,20 +112,14 @@ Object.assign(KanbanBoard, {
         clearTimeout(this._pendingCardOpen.timer);
         this._pendingCardOpen = null;
       }
-      this.openCardMenu(cardEl.dataset.kanbanCardId, e.clientX, e.clientY);
+      this.openCardRadial(cardEl.dataset.kanbanCardId, e.clientX, e.clientY);
     });
-    document.addEventListener("pointerdown", (e) => {
-      if (!e.target.closest?.("#kanban-card-context-menu")) this.closeCardMenu();
-    }, true);
-    window.addEventListener("wheel", () => this.closeCardMenu(), { passive: true });
-    window.addEventListener("blur", () => this.closeCardMenu());
 
+    document.addEventListener("keydown", (e) => this.onListArrowKey(e), true);
     document.addEventListener("keydown", (e) => {
+      this.onDeleteKey(e);
+      this.onUndoKey(e);
       if (e.key !== "Escape") return;
-      if (document.getElementById("kanban-card-context-menu")) {
-        this.closeCardMenu();
-        return;
-      }
       if (ColorPicker.isOpen) {
         e.stopPropagation();
         ColorPicker.close();
@@ -157,8 +151,53 @@ Object.assign(KanbanBoard, {
           return;
         }
         if (this.selectedListIds.size) this.selectLists([]);
+        if (this.selectedCardIds.size) this.selectCards([]);
       }
     });
+  },
+
+  // A roda leva o quadro para os lados: para cima vai para a direita, para baixo para a esquerda.
+  // Sobre uma lista com cartões além da altura, ela continua rolando os cartões
+  onBoardWheel(e) {
+    const scroll = e.currentTarget;
+    if (e.ctrlKey || e.metaKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    const max = scroll.scrollWidth - scroll.clientWidth;
+    if (max <= 1) return;
+    const inner = e.target.closest(".kanban-cards-list, textarea");
+    if (inner && inner.scrollHeight > inner.clientHeight + 1) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? scroll.clientWidth : 1;
+    const running = this._boardGlide?.scroll === scroll;
+    const from = running ? this._boardGlide.to : scroll.scrollLeft;
+    const to = Math.min(max, Math.max(0, from - e.deltaY * unit));
+    if (!this.canMoveCards()) scroll.scrollLeft = to;
+    else if (running) this._boardGlide.to = to;
+    else this.glideBoard(scroll, to);
+  },
+
+  // Desliza até o destino, que pode mudar no caminho a cada giro da roda
+  glideBoard(scroll, to) {
+    const glide = this._boardGlide = { scroll, to };
+    let at = scroll.scrollLeft, before = null;
+    const step = (now) => {
+      if (this._boardGlide !== glide) return;
+      // Outra coisa moveu o quadro, como a barra de rolagem ou o botão direito: ela manda
+      if (!scroll.isConnected || Math.abs(scroll.scrollLeft - at) > 2) {
+        this._boardGlide = null;
+        return;
+      }
+      const seconds = before === null ? 1 / 60 : Math.min(0.05, (now - before) / 1000);
+      before = now;
+      at += (glide.to - at) * (1 - Math.exp(-seconds * 16));
+      const arrived = Math.abs(glide.to - at) < 0.5;
+      if (arrived) at = glide.to;
+      scroll.scrollLeft = at;
+      const st = this._dragState;
+      if (st?.active && st.kind === "card" && st.lastX !== undefined) this.updateCardDropTarget(st, st.lastX, st.lastY);
+      if (arrived) this._boardGlide = null;
+      else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   },
 
   prepareDrag(e, kind, id, sourceEl) {
@@ -218,13 +257,14 @@ Object.assign(KanbanBoard, {
 
     const placeholder = document.createElement("div");
     placeholder.className = st.kind === "card" ? "kanban-drop-placeholder" : "kanban-list-drop-placeholder";
-    placeholder.style.height = `${Math.max(44, st.height)}px`;
+    // O do cartão é uma fresta de um terço, que só entra na lista quando ele for mesmo mudar de lugar
+    placeholder.style.height = `${st.kind === "card" ? Math.max(18, st.height / 3) : Math.max(44, st.height)}px`;
     if (st.kind === "list") placeholder.style.width = placeholder.style.flexBasis = `${st.width}px`;
     st.placeholderEl = placeholder;
 
     const visualEl = st.dragEl || st.sourceEl;
     visualEl.classList.add("is-dragging");
-    visualEl.parentNode.insertBefore(placeholder, visualEl.nextSibling);
+    if (st.kind === "list") visualEl.parentNode.insertBefore(placeholder, visualEl.nextSibling);
     document.body.classList.add("kanban-dragging-active");
     if (st.kind === "card") this.startCardAutoScroll(st);
   },
@@ -319,7 +359,7 @@ Object.assign(KanbanBoard, {
       this.updateMiniDropTarget(st, null);
       st.ghostEl?.classList.add("is-over-set");
       clearGroupTarget();
-      st.placeholderEl?.classList.add("is-drop-hidden");
+      this.moveCardPlaceholder(st, null);
       return;
     }
 
@@ -339,7 +379,7 @@ Object.assign(KanbanBoard, {
     }
     if (this.updateMiniDropTarget(st, targetCol)) {
       clearGroupTarget();
-      st.placeholderEl?.classList.add("is-drop-hidden");
+      this.moveCardPlaceholder(st, null);
       return;
     }
     if (!targetCol) {
@@ -364,7 +404,7 @@ Object.assign(KanbanBoard, {
       // Ignora filhos dentro de grupos recolhidos
       const collapsedAncestor = el.closest(".kanban-group.is-collapsed");
       if (collapsedAncestor && !el.classList.contains("is-group-parent")) continue;
-      const r = el.getBoundingClientRect();
+      const r = this.cardRestRect(el);
       if (r.height <= 0 || r.width <= 0) continue;
       if (clientX >= r.left && clientX <= r.right && clientY >= r.top + r.height * 0.25 && clientY <= r.top + r.height * 0.75) {
         const candId = el.dataset.kanbanCardId;
@@ -401,7 +441,7 @@ Object.assign(KanbanBoard, {
 
     let insertBeforeEl = null;
     for (let i = 0; i < topItems.length; i++) {
-      const r = topItems[i].getBoundingClientRect();
+      const r = this.cardRestRect(topItems[i]);
       if (clientY < r.top + r.height / 2) {
         insertBeforeEl = topItems[i];
         break;
@@ -411,10 +451,11 @@ Object.assign(KanbanBoard, {
     const all = this.getListCards(targetCol.dataset.kanbanListId, false).filter(c => c.id !== st.id);
     const indexOf = (el) => all.findIndex(c => c.id === (el.dataset.kanbanGroupId || el.dataset.kanbanCardId));
     const lastEl = topItems[topItems.length - 1];
-    const index = insertBeforeEl ? indexOf(insertBeforeEl) : lastEl ? indexOf(lastEl) + 1 : all.length;
+    const ownPlace = this.isCardOwnPlace(st, host, insertBeforeEl);
+    const index = ownPlace ? this.getListCards(targetCol.dataset.kanbanListId, false).findIndex(c => c.id === st.id)
+      : insertBeforeEl ? indexOf(insertBeforeEl) : lastEl ? indexOf(lastEl) + 1 : all.length;
 
-    if (insertBeforeEl) host.insertBefore(st.placeholderEl, insertBeforeEl);
-    else host.appendChild(st.placeholderEl);
+    this.moveCardPlaceholder(st, ownPlace ? null : host, insertBeforeEl);
 
     st.targetListId = targetCol.dataset.kanbanListId;
     st.targetIndex = index;
@@ -459,10 +500,12 @@ Object.assign(KanbanBoard, {
     document.body.classList.remove("kanban-dragging-active");
     st.groupTargetEl?.classList.remove("is-group-target");
     const droppedInSet = !!(st.setEl || st.miniEl);
+    const drop = this.captureCardDrop(st);
     this.clearSetDropTarget(st);
-    st.ghostEl?.remove();
+    if (!drop?.ghost) st.ghostEl?.remove();
     st.placeholderEl?.remove();
     st.dragEl?.classList.remove("is-dragging");
+    if (st.kind === "card" && st.dragEl) st.dragEl.style.marginBottom = "";
     st.sourceEl?.classList.remove("is-dragging");
 
     if (st.kind === "list" && st.groupTargetId) {
@@ -481,5 +524,6 @@ Object.assign(KanbanBoard, {
       else this.moveListsBefore(this.draggedListIds(st.id), st.beforeListId);
       this.commitListChange();
     }
+    this.playCardDrop(drop);
   }
 });

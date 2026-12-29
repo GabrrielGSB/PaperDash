@@ -17,6 +17,7 @@ const KanbanBoard = {
   compactMode: false,
   showPaperRef: true,
   effect3d: true,
+  newCardsOnTop: false, // onde entram os cartões novos: no fim da lista ou na primeira posição
   settingsOpen: false,
   addingCardListId: null,
   _newCardDraft: null, // { listId, text }: o que estava escrito quando um clique fora fechou a caixa
@@ -70,6 +71,7 @@ const KanbanBoard = {
           this.compactMode = !!parsed.compactMode;
           this.showPaperRef = parsed.showPaperRef !== undefined ? !!parsed.showPaperRef : true;
           this.effect3d = parsed.effect3d !== undefined ? !!parsed.effect3d : true;
+          this.newCardsOnTop = !!parsed.newCardsOnTop;
           this.groupColors = Array.isArray(parsed.groupColors) ? parsed.groupColors.filter(c => this.isHexColor(c)) : null;
         }
       }
@@ -84,6 +86,7 @@ const KanbanBoard = {
         compactMode: !!this.compactMode,
         showPaperRef: !!this.showPaperRef,
         effect3d: !!this.effect3d,
+        newCardsOnTop: !!this.newCardsOnTop,
         ...(this.groupColors ? { groupColors: this.groupColors } : {})
       }));
     } catch (_) {
@@ -253,11 +256,13 @@ const KanbanBoard = {
     }
     this.kanban = this.normalizeRecord(rec, kanbanId);
     APP.kanbanMemory[kanbanId] = this.kanban;
+    this.forgetDeletions();
     this.addingCardListId = null;
     this._newCardDraft = null;
     this.addingListOpen = false;
     this.editingListTitleId = null;
     this.selectedListIds = new Set();
+    this.selectedCardIds = new Set();
     this.listFilters = {};
     this.closeListFilterMenu();
     if (APP.activeTab === "quadro") {
