@@ -51,3 +51,15 @@ test("excluir apaga a entrada, o conteúdo, as marcações e a indicação de ab
   assert.deepEqual(stores.pdf_annotations.map((a) => a.pdf_key), ["b.pdf::6"]);
   assert.equal(stores.pdfs, undefined);
 });
+
+test("os pontos dos desenhos vão compactados para o banco e voltam iguais; os registros antigos, em listas, continuam abrindo", async () => {
+  const points = [[0.1, 0.2], [0.30001, 0.4]], items = [{ id: "t", kind: "stroke", points }, { id: "g", rects: [{ x: 0, y: 0, w: 1, h: 1 }] }];
+  const { DB, dump } = openApp({ stores: { pdf_annotations: [{ pdf_key: "velho.pdf::1", items }] } });
+  assert.deepEqual(plain((await DB.getPdfAnnotations("velho.pdf::1")).items), items);
+  await DB.savePdfAnnotations({ pdf_key: "novo.pdf::1", updatedAt: "2026-01-01", items });
+  assert.equal(typeof dump().stores.pdf_annotations.find((r) => r.pdf_key === "novo.pdf::1").items[0].points, "string");
+  assert.equal(items[0].points, points, "quem está na tela não muda");
+  assert.deepEqual(plain((await DB.getPdfAnnotations("novo.pdf::1")).items), items);
+  assert.deepEqual(plain((await DB.allPdfAnnotations()).map((r) => r.items)), [items, items]);
+  assert.equal(await DB.getPdfAnnotations("nenhum.pdf::1") ?? null, null);
+});

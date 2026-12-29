@@ -37,7 +37,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const clientRects = Array.from(range.getClientRects()).filter(r => r.width >= 2 && r.height >= 4);
     if (!clientRects.length) return;
 
-    const wraps = Array.from(vp.querySelectorAll(".pdf-page-wrap"));
+    const wraps = this.pageWraps().filter((wrap) => wrap._pixels); // só as desenhadas têm texto
     let bestPage = null;
     let bestRects = [];
 
@@ -118,16 +118,14 @@ Object.assign(window.PDFViewerParts ||= {}, {
     APP.currentPdfAnnotations.push(item);
     APP.pendingPdfSelection = null;
     window.getSelection()?.removeAllRanges();
-    await this.persistCurrentPdfAnnotations();
     this.renderPageHighlights(item.page);
-    this.renderToolbar();
     this.renderSelectionPopover();
+    await this.persistCurrentPdfAnnotations();
     showToast("Trecho grifado no PDF.", "success");
   },
 
   renderPageHighlights(pageNum, layerOverride = null) {
-    const vp = document.getElementById("pdf-viewport");
-    const layer = layerOverride || vp?.querySelector(`.pdf-page-wrap[data-page="${pageNum}"] .pdf-highlight-layer`);
+    const layer = layerOverride || this.pageWrap(pageNum)?.querySelector(":scope > .pdf-highlight-layer");
     if (!layer) return;
 
     const list = (APP.currentPdfAnnotations || []).filter(h => h.page === pageNum);
@@ -300,10 +298,9 @@ Object.assign(window.PDFViewerParts ||= {}, {
     APP.pdfHighlightColor = colorVal;
     APP.pendingPdfSelection = null;
     window.getSelection()?.removeAllRanges();
-    await this.persistCurrentPdfAnnotations();
     this.renderPageHighlights(item.page);
-    this.renderToolbar();
     this.renderSelectionPopover();
+    await this.persistCurrentPdfAnnotations();
     closeModal("pdf-highlight-modal");
     showToast("Marcação e comentário salvos.", "success");
   },
@@ -319,7 +316,6 @@ Object.assign(window.PDFViewerParts ||= {}, {
     await this.persistCurrentPdfAnnotations();
     this.renderPageHighlights(page);
     if (removed.kind === "stroke") this.renderPageDraws(page);
-    this.renderToolbar();
     closeModal("pdf-highlight-modal");
     showToast("Marcação removida.", "info");
   }

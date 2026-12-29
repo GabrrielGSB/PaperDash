@@ -145,9 +145,30 @@ const DB = {
   },
   setActivePdf(id) { return this._tx("pdfs", "readwrite", s => s.put({ slot_id: "active", file_id: id })); },
   clearActivePdf() { return this._tx("pdfs", "readwrite", s => s.clear()); },
-  getPdfAnnotations(pdfKey) { return this._tx("pdf_annotations", "readonly", s => s.get(pdfKey)); },
-  allPdfAnnotations() { return this._tx("pdf_annotations", "readonly", s => s.getAll()); },
-  savePdfAnnotations(record) { return this._tx("pdf_annotations", "readwrite", s => s.put(record)); },
+  // Os pontos de cada desenho são guardados como texto. Em listas, o navegador copiaria número por número a cada gravação, e um PDF com
+  // milhares de traços travaria a tela. Quem lê recebe sempre as listas; os registros antigos, que as têm, continuam valendo
+  async getPdfAnnotations(pdfKey) { return this.unpackMarks(await this._tx("pdf_annotations", "readonly", s => s.get(pdfKey))); },
+  async allPdfAnnotations() { return (await this._tx("pdf_annotations", "readonly", s => s.getAll())).map((record) => this.unpackMarks(record)); },
+  savePdfAnnotations(record) {
+    const items = Array.isArray(record.items) ? record.items.map((mark) => (Array.isArray(mark?.points) ? { ...mark, points: this.packPoints(mark.points) } : mark)) : record.items;
+    return this._tx("pdf_annotations", "readwrite", s => s.put({ ...record, items }));
+  },
+  packedPoints: new WeakMap(), // lista de pontos → o texto dela. O leitor troca a lista ao mudar um traço, nunca a altera
+  packPoints(points) {
+    let text = this.packedPoints.get(points);
+    if (text === undefined) this.packedPoints.set(points, text = JSON.stringify(points));
+    return text;
+  },
+  unpackMarks(record) {
+    if (!Array.isArray(record?.items) || !record.items.some((mark) => typeof mark?.points === "string")) return record;
+    const items = record.items.map((mark) => {
+      if (typeof mark?.points !== "string") return mark;
+      let points = [];
+      try { points = JSON.parse(mark.points); } catch (err) { console.warn("Desenho com pontos ilegíveis:", mark.id); }
+      return { ...mark, points };
+    });
+    return { ...record, items };
+  },
 
   /* ---- Lousas grandes ----
      Uma lousa pequena é um registro só, em `boards`. A partir de BOARD_SPLIT elementos, o registro vira um índice

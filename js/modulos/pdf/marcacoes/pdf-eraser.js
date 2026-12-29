@@ -9,7 +9,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const px = x * w, py = y * h;
     if (mark.kind === "link") return Math.abs(px - mark.x * w) <= r + 14 && Math.abs(py - mark.y * h) <= r + 10;
     if (mark.kind === "stroke") {
-      const reach = r + (mark.width || (mark.style === "pen" ? 2.4 : 14)) * (APP.pdfZoom || 1) / 2, points = mark.points || [];
+      const reach = r + this.strokeWidth(mark) * (APP.pdfZoom || 1) / 2, points = mark.points || [];
       return points.some((p, i) => {
         const q = points[i + 1] || p, ax = p[0] * w, ay = p[1] * h, dx = q[0] * w - ax, dy = q[1] * h - ay;
         const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
@@ -23,24 +23,37 @@ Object.assign(window.PDFViewerParts ||= {}, {
   // Apaga ao longo de um movimento; os pontos vão de 4 em 4 px para um gesto rápido não pular nada
   eraseAlong(from, to, wrap) {
     const page = parseInt(wrap.dataset.page, 10), box = wrap.getBoundingClientRect(), list = APP.currentPdfAnnotations || [];
-    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 4)), hit = new Set();
+    const at = (p) => [(p.x - box.left) / box.width, (p.y - box.top) / box.height], [ax, ay] = at(from), [bx, by] = at(to);
+    // Um traço longe do caminho nem é olhado ponto a ponto: é o que mantém a borracha leve em uma página cheia
+    const inWay = (mark) => {
+      if (mark.page !== page) return false;
+      if (mark.kind !== "stroke") return true;
+      if (!mark.points?.length) return false;
+      const [x0, y0, x1, y1] = this.strokeBox(mark.points), r = this.ERASER_PX + this.strokeWidth(mark) * (APP.pdfZoom || 1) / 2 + 1, rx = r / box.width, ry = r / box.height;
+      return Math.min(ax, bx) <= x1 + rx && Math.max(ax, bx) >= x0 - rx && Math.min(ay, by) <= y1 + ry && Math.max(ay, by) >= y0 - ry;
+    };
+    const near = list.filter(inWay), hit = new Set();
+    if (!near.length) return;
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 4));
     for (let i = 0; i <= steps; i++) {
-      const x = (from.x + (to.x - from.x) * i / steps - box.left) / box.width, y = (from.y + (to.y - from.y) * i / steps - box.top) / box.height;
-      for (const mark of list) if (mark.page === page && !hit.has(mark) && this.isMarkUnder(mark, x, y, box.width, box.height, this.ERASER_PX)) hit.add(mark);
+      const x = ax + (bx - ax) * i / steps, y = ay + (by - ay) * i / steps;
+      for (const mark of near) if (!hit.has(mark) && this.isMarkUnder(mark, x, y, box.width, box.height, this.ERASER_PX)) hit.add(mark);
     }
     if (!hit.size) return;
     for (let i = list.length - 1; i >= 0; i--) if (hit.has(list[i])) this.erasing.removed.push({ item: list.splice(i, 1)[0], index: i });
-    this.renderPageDraws(page);
-    this.renderPageHighlights(page);
+    this.renderErased(page, [...hit]);
+  },
+
+  // Só as camadas que as marcações usam: um traço sem comentário não mexe nos grifos
+  renderErased(page, marks) {
+    if (marks.some((m) => m.kind === "stroke")) this.renderPageDraws(page);
+    if (marks.some((m) => m.kind !== "stroke" || m.comment)) this.renderPageHighlights(page);
   },
 
   restoreErased(removed) {
     // Na ordem inversa, cada índice volta a valer
     for (const { item, index } of [...removed].reverse()) APP.currentPdfAnnotations.splice(index, 0, item);
-    for (const page of new Set(removed.map((r) => r.item.page))) {
-      this.renderPageDraws(page);
-      this.renderPageHighlights(page);
-    }
+    for (const page of new Set(removed.map((r) => r.item.page))) this.renderErased(page, removed.map((r) => r.item).filter((m) => m.page === page));
   },
 
   // cancelled: o gesto virou pinça, e o que saiu volta
@@ -55,15 +68,13 @@ Object.assign(window.PDFViewerParts ||= {}, {
     this.eraseUndo.push({ removed: gesture.removed, expected: this.getAnnotationsSignature() });
     if (this.eraseUndo.length > 30) this.eraseUndo.shift();
     await this.persistCurrentPdfAnnotations();
-    this.renderToolbar();
   },
 
   // O que a borracha tirou por último pode voltar? Só enquanto nada mais mudou nas marcações
-  canUndoErase() { return this.eraseUndo.at(-1)?.expected === this.getAnnotationsSignature(); },
+  canUndoErase() { return !!this.eraseUndo.length && this.eraseUndo.at(-1).expected === this.getAnnotationsSignature(); },
   async undoErase() {
     this.restoreErased(this.eraseUndo.pop().removed);
     await this.persistCurrentPdfAnnotations();
-    this.renderToolbar();
     this.renderPdfContextMenu();
     showToast("Marcações apagadas de volta.", "info");
   },

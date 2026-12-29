@@ -26,6 +26,7 @@
   "scripts": [
     "vendor/pdfjs/pdf.min.js",
     "pdf-pages.js",
+    "pdf-render.js",
     "pdf-gestures.js",
     "pdf-swipe.js",
     "pdf-pan.js",
@@ -38,6 +39,7 @@
     "pdf-menu-config.js",
     "pdf-search.js",
     "marcacoes/pdf-drawing.js",
+    "marcacoes/pdf-ink.js",
     "marcacoes/pdf-stroke-selection.js",
     "marcacoes/pdf-eraser.js",
     "marcacoes/pdf-areas.js",

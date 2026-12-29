@@ -161,6 +161,8 @@ Bancos que existem: `PaperDashDB` (o principal), `PaperDashLatexDB` (projetos La
 
 **Os PDFs** ficam em três tabelas: `pdf_files` (a lista), `pdf_files_data` (o conteúdo) e `pdfs` (só qual está aberto). Use `DB.getActivePdf()`, `DB.getPdfFile()` e `DB.savePdfFile()`, que também leem o formato antigo, de um PDF só.
 
+**As marcações dos PDFs** ficam em `pdf_annotations`, com os pontos dos desenhos em texto, para a gravação não travar com milhares de traços. Leia e grave sempre por `DB.getPdfAnnotations()`, `DB.allPdfAnnotations()` e `DB.savePdfAnnotations()`, que devolvem as listas e leem o formato antigo. **Nunca mude a lista `points` de um traço no lugar:** troque-a por outra. O texto, a caixa, o desenho na página e a miniatura são guardados por lista.
+
 **Armadilha das imagens:** o Armazenamento oferece apagar imagens que ninguém usa. Ele procura o id no `PaperDashDB`, nos projetos LaTeX e no `localStorage`. Um módulo que guarde o id em outro lugar teria a imagem listada como sobra.
 
 ### 3.5 Backup
@@ -670,7 +672,7 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 
 | O quê | Onde |
 |---|---|
-| Ferramenta de marcação no PDF | `getDefaultMenuItems()` e `handleContextMenuItemClick()`, em `js/modulos/pdf/pdf-context-menu.js` (menu), `marcacoes/pdf-drawing.js` (desenho) e `pdf-gestures.js` (gestos) |
+| Ferramenta de marcação no PDF | `getDefaultMenuItems()` e `handleContextMenuItemClick()`, em `js/modulos/pdf/pdf-context-menu.js` (menu), `marcacoes/pdf-ink.js` (o traço ao vivo e os gestos dele), `marcacoes/pdf-drawing.js` (o traço pronto) e `pdf-gestures.js` (os outros gestos) |
 | Botão na barra do PDF | `pdfButton()`, em `js/modulos/pdf/pdf-toolbar.js`; as classes `.pdf-btn`, `.pdf-well`, `.pdf-field` e `.pdf-win` estão em `css/modulos/pdf.css` |
 | Marcação nova no PDF exportado | `shapeOf()`, em `js/modulos/pdf/exportar/pdf-export.js`, com teste em `tests/pdf/exportar.test.mjs` |
 | Tipo de link do PDF | `js/modulos/pdf/marcacoes/pdf-links.js`, com `usa` na ficha |
@@ -1042,7 +1044,8 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 |---|---|
 | `pdf-viewer.js` | O objeto principal: abrir e guardar o PDF, configurações |
 | `divisao.js` | O leitor em aba própria ou ao lado. Vem sempre, mesmo sem o módulo |
-| `pdf-pages.js` | Páginas, ir de uma a outra e zoom |
+| `pdf-pages.js` | Montar as páginas, ir de uma a outra e zoom |
+| `pdf-render.js` | A fila que desenha as páginas, uma por vez, a memória das que ficaram longe e a próxima página pronta de antemão |
 | `pdf-gestures.js` | Mouse, caneta, toque, rolagem e teclado |
 | `pdf-swipe.js` | Deslizar para passar a página, no modo "Uma página" |
 | `pdf-pan.js` | Mover o PDF com o botão direito do mouse pressionado |
@@ -1054,7 +1057,8 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `pdf-files.js` | Os PDFs guardados no navegador e a janela que os organiza (`PdfFiles`) |
 | `pdf-context-menu.js` | O menu do botão direito |
 | `pdf-search.js` | Busca no texto |
-| `marcacoes/pdf-drawing.js` | Desenho sobre a página e caneta laser |
+| `marcacoes/pdf-drawing.js` | Ferramentas, os traços prontos na página, formas, desfazer e refazer |
+| `marcacoes/pdf-ink.js` | O traço enquanto é feito e a caneta laser: uma tela só, em que apenas a ponta é redesenhada a cada quadro |
 | `marcacoes/pdf-stroke-selection.js` | Mover e redimensionar um desenho |
 | `marcacoes/pdf-eraser.js` | A borracha e o desfazer dela |
 | `marcacoes/pdf-areas.js` | Áreas de destaque: escolher, salvar, o submenu e a janela do recorte, que se minimiza numa etiqueta com o nome e volta com o documento |
@@ -1426,6 +1430,8 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `componentes/roda-de-ajuste.test.mjs` | A espessura pela roda do mouse e pelo touchpad |
 | `pdf/exportar.test.mjs` | O PDF exportado com as marcações, lido de volta pelo PDF.js |
 | `pdf/borracha-e-areas.test.mjs` | O que a borracha apaga e devolve, e as áreas de destaque |
+| `pdf/escrita.test.mjs` | O traço ao vivo em um canvas simulado, os traços prontos, a borracha e o painel com muitas marcações, e a gravação que espera |
+| `pdf/paginas.test.mjs` | A fila que desenha as páginas e a memória das distantes |
 | `pdf/menu-circular.test.mjs` | O menu arrumado no editor: ordem, submenus, opções por tecla, itens novos e atalhos |
 | `pdf/pinca.test.mjs` | A pinça da espessura e o que ela não pode atrapalhar |
 | `pdf/barra-de-cores.test.mjs` | A curva da barra de cores conforme a posição |

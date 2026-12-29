@@ -75,6 +75,7 @@
       const next = { ...meta, fileName: this.freeName(base, meta.size, id) };
       if (this.memory.has(id)) this.memory.get(id).fileName = next.fileName;
       else {
+        if (APP.currentPdfRecord?.file_id === id) await PDFViewer.flushMarks();
         try { await DB.renamePdfFile(next, getPdfRecordKey(meta), getPdfRecordKey(next)); } catch (err) {
           console.warn("Erro ao renomear o PDF:", err);
           showToast("Não foi possível gravar o nome novo.", "error");

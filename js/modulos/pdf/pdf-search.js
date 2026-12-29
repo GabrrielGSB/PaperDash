@@ -6,6 +6,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     if (this.searchOpen) {
       setTimeout(() => document.getElementById("pdf-search-input")?.focus(), 20);
     } else {
+      this.searchRun++;
       APP.pdfSearchQuery = "";
       this.searchMatches = [];
       this.searchOccurrences = [];
@@ -158,7 +159,11 @@ Object.assign(window.PDFViewerParts ||= {}, {
     this._searchDebounce = setTimeout(() => this.runSearch(q, 1), 220);
   },
 
+  searchRun: 0, // a busca em andamento: uma nova interrompe a anterior
+  searchTexts: new Map(), // página → { doc, low, raw }: o texto dela, para nem abrir as que não têm o que se procura
+
   async runSearch(query, dir = 1) {
+    const run = ++this.searchRun, doc = this.pdfDoc, slot = this.searchCaseSensitive ? "raw" : "low";
     APP.pdfSearchQuery = query || "";
     const rawTerm = APP.pdfSearchQuery.trim();
     const term = this.searchCaseSensitive ? rawTerm : rawTerm.toLowerCase();
@@ -177,9 +182,13 @@ Object.assign(window.PDFViewerParts ||= {}, {
     let occCounter = 0;
 
     for (let p = 1; p <= this.numPages; p++) {
-      const page = await this.pdfDoc.getPage(p);
+      const known = this.searchTexts.get(p);
+      if (known?.doc === doc && known[slot] !== undefined && !known[slot].includes(term)) continue;
+      const page = await doc.getPage(p);
       const tc = await page.getTextContent();
+      if (run !== this.searchRun || this.pdfDoc !== doc) return;
       const { fullStr, rawStr, chunks, styles } = this.buildSearchTextData(tc, this.searchCaseSensitive);
+      this.searchTexts.set(p, { ...(known?.doc === doc ? known : {}), doc, [slot]: fullStr });
       if (!fullStr.includes(term)) continue;
 
       const viewport = page.getViewport({ scale: 1 });
@@ -378,7 +387,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const vp = document.getElementById("pdf-viewport");
     if (!vp) return;
     const tasks = [];
-    vp.querySelectorAll(".pdf-page-wrap").forEach(wrap => {
+    this.pageWraps().filter((wrap) => wrap._pixels).forEach(wrap => {
       const pageNum = parseInt(wrap.dataset.page, 10);
       const tl = wrap.querySelector(".textLayer");
       if (tl && Number.isFinite(pageNum)) tasks.push(this.highlightPageText(tl, pageNum));

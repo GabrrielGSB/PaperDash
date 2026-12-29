@@ -9,7 +9,6 @@ const PDFViewer = {
   numPages: 0,
   currentPage: 1,
   renderedPages: new Set(),
-  renderingPages: new Set(),
   observer: null,
   searchOpen: false,
   searchOptionsOpen: false,
@@ -74,6 +73,8 @@ const PDFViewer = {
   },
 
   async loadAnnotationsForCurrentPdf() {
+    this.eraseUndo = [];
+    this.strokeRedoStack = [];
     const key = this.getPdfKey();
     if (!key) {
       APP.currentPdfAnnotations = [];
@@ -94,8 +95,29 @@ const PDFViewer = {
     this.renderAnnotationsSidebar();
   },
 
-  async persistCurrentPdfAnnotations() {
+  // Escrevendo, cada traço grava o seu, mas só quando a mão descansa: no meio de uma palavra, a gravação atrasaria a letra seguinte
+  marksTimer: 0,
+  marksWaiting: 0, // desde quando há algo por gravar
+  persistSoon() {
+    this.marksChanged();
+    this.marksWaiting ||= performance.now();
+    const left = () => this.marksWaiting + 8000 - performance.now(); // escrevendo sem parar, grava mesmo assim a cada 8 s
+    clearTimeout(this.marksTimer);
+    this.marksTimer = setTimeout(() => (this.activeStroke && left() > 0 ? this.persistSoon() : this.persistCurrentPdfAnnotations()), Math.max(0, Math.min(500, left())));
+  },
+  // O que ainda espera é gravado já: a página vai fechar, ou outro PDF vai abrir
+  flushMarks() { return this.marksWaiting ? this.persistCurrentPdfAnnotations() : Promise.resolve(); },
+
+  // O número no botão e o painel. A barra inteira não precisa ser refeita por causa de uma marcação
+  marksChanged() {
+    this.syncMarkCount();
     this.renderAnnotationsSidebar();
+  },
+
+  async persistCurrentPdfAnnotations() {
+    clearTimeout(this.marksTimer);
+    this.marksWaiting = 0;
+    this.marksChanged();
     const key = this.getPdfKey();
     if (!key || !DB.available) return;
     try {
@@ -143,7 +165,9 @@ const PDFViewer = {
 
   // Põe no leitor um PDF da lista
   async showRecord(record) {
+    await this.flushMarks();
     this.closeAreaViews();
+    this.freeInk("ink");
     APP.currentPdfRecord = record;
     APP.pdfMarkMode = false;
     APP.pendingPdfSelection = null;
@@ -168,6 +192,8 @@ const PDFViewer = {
   },
 
   resetSearch() {
+    this.searchRun++;
+    this.searchTexts = new Map();
     this.searchMatches = [];
     this.searchOccurrences = [];
     this.searchOptionsOpen = false;
@@ -181,6 +207,7 @@ const PDFViewer = {
 
   async renameActivePdf(value) {
     const id = APP.currentPdfRecord?.file_id;
+    await this.flushMarks(); // as marcações mudam de nome junto, no banco
     if (id) await PdfFiles.rename(id, value);
     this.syncTitle();
     PdfFiles.render();
@@ -196,7 +223,12 @@ const PDFViewer = {
 
   // Tira o PDF do leitor. Quem o exclui do navegador é PdfFiles.erase()
   async closePdf() {
+    await this.flushMarks();
     this.closeAreaViews();
+    this.observer?.disconnect();
+    this.observer = null;
+    this.resetRenders();
+    this.freeInk("ink");
     if (DB.available) {
       try { await DB.clearActivePdf(); } catch (err) { console.warn(err); }
     }
@@ -263,16 +295,11 @@ const PDFViewer = {
   },
 
   refreshAllAnnotations() {
-    const vp = document.getElementById("pdf-viewport");
-    if (vp) {
-      vp.querySelectorAll(".pdf-page-wrap").forEach(wrap => {
-        const pageNum = parseInt(wrap.dataset.page, 10);
-        if (!Number.isFinite(pageNum)) return;
-        this.renderPageHighlights(pageNum);
-        this.renderPageDraws(pageNum);
-      });
+    for (const pageNum of this.livePages) {
+      this.renderPageHighlights(pageNum);
+      this.renderPageDraws(pageNum);
     }
-    this.renderToolbar();
+    this.marksChanged();
   }
 };
 
@@ -396,3 +423,5 @@ Object.assign(PDFViewer, window.PDFViewerParts);
 window.PDFViewer = PDFViewer;
 PDFViewer.initCorner();
 PDFViewer.initScrub();
+document.addEventListener("visibilitychange", () => { if (document.hidden) PDFViewer.flushMarks(); });
+window.addEventListener("pagehide", () => PDFViewer.flushMarks());

@@ -39,6 +39,16 @@ Object.assign(window.PDFViewerParts ||= {}, {
     }, 260);
   },
 
+  // Só o número de marcações, no botão delas
+  syncMarkCount() {
+    const button = document.querySelector("#pdf-toolbar .pdf-btn.is-mark");
+    if (!button) return;
+    const marks = this.getMarks().length, old = button.querySelector(".pdf-btn-count");
+    if (!marks) return void old?.remove();
+    if (old) old.textContent = marks;
+    else button.insertAdjacentHTML("beforeend", `<span class="pdf-btn-count">${marks}</span>`);
+  },
+
   renderToolbar() {
     const tb = document.getElementById("pdf-toolbar");
     if (!tb) return;
@@ -114,7 +124,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
           </div>
           <div class="pdf-bar-group">
             ${pdfButton("mark", `${APP.pdfMarkMode ? "Desativar" : "Ativar"} modo de marcação (ou duplo clique no centro) · dois cliques aqui: painel de marcações`, "PDFViewer.onMarkButton(event)",
-              { on: APP.pdfMarkMode, label: "Modo de marcação", extra: marks ? `<span class="pdf-btn-count">${marks}</span>` : "" })}
+              { on: APP.pdfMarkMode, cls: "is-mark", label: "Modo de marcação", extra: marks ? `<span class="pdf-btn-count">${marks}</span>` : "" })}
             ${isDesktopWide && !isDedicatedTab ? pdfButton("expand", "Abrir em Aba Dedicada", "togglePdfMode()") : ""}
             ${isDesktopWide && !isDedicatedTab ? pdfButton(vertical ? "sideBySide" : "stacked", vertical ? "Split View: Lado a lado" : "Split View: Cima e baixo", "toggleSplitOrientation()", { label: "Alternar orientação do Split View" }) : ""}
             ${!isDedicatedTab ? pdfButton("close", "Fechar Split View", "closePdfSplit()", { cls: "is-danger" }) : ""}

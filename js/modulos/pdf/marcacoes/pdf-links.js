@@ -126,7 +126,6 @@ Object.assign(window.PDFViewerParts ||= {}, {
       });
       await this.persistCurrentPdfAnnotations();
       this.renderPageHighlights(page);
-      this.renderToolbar();
       showToast("Link criado.", "success");
     });
     show(current);
@@ -203,7 +202,6 @@ Object.assign(window.PDFViewerParts ||= {}, {
     APP.currentPdfAnnotations.splice(APP.currentPdfAnnotations.indexOf(link), 1);
     await this.persistCurrentPdfAnnotations();
     this.renderPageHighlights(link.page);
-    this.renderToolbar();
   },
 
   renderPageLinks(wrap, pageNum) {

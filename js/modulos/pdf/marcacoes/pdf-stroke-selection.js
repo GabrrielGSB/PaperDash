@@ -6,15 +6,15 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
 
   getStrokeBounds(points) {
-    const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
-    const x = Math.min(...xs), y = Math.min(...ys);
-    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+    const [x, y, x1, y1] = this.strokeBox(points);
+    return { x, y, w: x1 - x, h: y1 - y };
   },
 
   hitTestStroke(pageNum, px, py, wr) {
     const strokes = (APP.currentPdfAnnotations || []).filter(a => a.kind === "stroke" && a.page === pageNum).reverse();
     const near = strokes.find(st => {
-      const tol = Math.max(10, (st.width || 14) * (APP.pdfZoom || 1) / 2 + 6);
+      const tol = Math.max(10, (st.width || 14) * (APP.pdfZoom || 1) / 2 + 6), b = this.getStrokeBounds(st.points);
+      if (px < b.x * wr.width - tol || px > (b.x + b.w) * wr.width + tol || py < b.y * wr.height - tol || py > (b.y + b.h) * wr.height + tol) return false;
       return st.points.some((p, i) => {
         const q = st.points[i + 1] || p;
         const ax = p[0] * wr.width, ay = p[1] * wr.height;
@@ -49,7 +49,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
   selectStroke(id) {
     this.selectedStrokeId = id;
-    document.querySelectorAll("#pdf-viewport .pdf-page-wrap").forEach(w => this.renderSelectionBox(w));
+    for (const wrap of this.pageWraps()) if (wrap._pixels) this.renderSelectionBox(wrap);
   },
 
   async deleteSelectedStroke() {
@@ -57,9 +57,9 @@ Object.assign(window.PDFViewerParts ||= {}, {
     if (!st) return;
     APP.currentPdfAnnotations.splice(APP.currentPdfAnnotations.indexOf(st), 1);
     this.selectStroke(null);
-    await this.persistCurrentPdfAnnotations();
     this.renderPageDraws(st.page);
-    this.renderToolbar();
+    if (st.comment) this.renderPageHighlights(st.page);
+    await this.persistCurrentPdfAnnotations();
   },
 
   bindStrokeSelection(vp) {
@@ -104,18 +104,18 @@ Object.assign(window.PDFViewerParts ||= {}, {
         dy = Math.min(1 - box.y - box.h, Math.max(-box.y, dy));
         map = ([x, y]) => [x + dx, y + dy];
       }
-      drag.st.points = drag.orig.map(p => map(p).map(v => +v.toFixed(4)));
+      drag.st.points = drag.orig.map(p => map(p).map(v => +v.toFixed(5)));
       this.renderPageDraws(drag.st.page);
     });
 
     const end = async (e) => {
       if (!drag || e.pointerId !== drag.pointerId) return;
-      const { moved } = drag;
+      const { moved, st } = drag;
       drag = null;
       if (!moved) return;
       this.lastStrokeFinishTime = performance.now();
+      if (st.comment) this.renderPageHighlights(st.page); // o balão do comentário vai junto
       await this.persistCurrentPdfAnnotations();
-      this.renderToolbar();
     };
     vp.addEventListener("pointerup", end);
     vp.addEventListener("pointercancel", end);
@@ -137,9 +137,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
   syncDrawLayersInteractive() {
     const vp = document.getElementById("pdf-viewport");
     if (!vp) return;
-    vp.querySelectorAll(".pdf-draw-layer").forEach(svg => {
-      svg.setAttribute("data-drawing", this.drawLayerMode());
-    });
+    for (const svg of vp.querySelectorAll("#pdf-pages-stage > * > .pdf-draw-layer")) svg.setAttribute("data-drawing", this.drawLayerMode());
+    if (!APP.pdfMarkMode || APP.pdfMarkTool !== "draw") this.freeInk("ink");
     this.selectStroke(APP.pdfMarkMode && APP.pdfMarkTool === "select" ? this.selectedStrokeId : null);
   }
 });

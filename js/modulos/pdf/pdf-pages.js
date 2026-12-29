@@ -1,4 +1,4 @@
-/* As páginas: montar, desenhar, ir de uma a outra e o zoom. */
+/* As páginas: montar, ir de uma a outra e o zoom. Quem as desenha é pdf-render.js. */
 Object.assign(window.PDFViewerParts ||= {}, {
   async ensureRendered(forceReload = false) {
     this.renderHeaderIndicator();
@@ -35,6 +35,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
       return;
     }
 
+    this.resetRenders();
     vp.innerHTML = `<div class="py-12 text-center text-xs text-slate-500 dark:text-slate-400">Carregando páginas do PDF...</div>`;
 
     try {
@@ -109,8 +110,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
     }
 
     if (this.observer) this.observer.disconnect();
-    this.renderedPages.clear();
-    this.renderingPages.clear();
+    this.observer = null;
+    this.resetRenders();
 
     const scale = this.computeBaseScaleSync();
     this.renderedZoom = scale;
@@ -146,15 +147,19 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
     if (APP.pdfViewMode === "scroll") {
       this.observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            const p = parseInt(entry.target.dataset.page, 10);
+        for (const { target, isIntersecting } of entries) {
+          const p = parseInt(target.dataset.page, 10);
+          if (isIntersecting) {
+            this.nearPages.add(p);
             this.renderPage(p);
+          } else {
+            this.nearPages.delete(p);
+            if (this.renderWaits.has(p) && !this.renderWaits.get(p).wanted) this.stopRender(p);
           }
-        });
-      }, { root: vp, rootMargin: "250px 0px" });
+        }
+      }, { root: vp, rootMargin: `${this.PAGE_MARGIN}px 0px` });
 
-      vp.querySelectorAll(".pdf-page-wrap").forEach(el => this.observer.observe(el));
+      for (const wrap of stage.children) this.observer.observe(wrap);
 
       vp.onscroll = () => {
         if (this.scrollTimer) return;
@@ -165,7 +170,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
       };
 
       if (!preserveScroll) {
-        await this.renderPage(this.currentPage);
+        await this.renderPage(this.currentPage, false, true);
         if (this.currentPage > 1) {
           this.scrollToPage(this.currentPage, false);
         }
@@ -174,92 +179,9 @@ Object.assign(window.PDFViewerParts ||= {}, {
       vp.onscroll = null;
       if (!preserveScroll) vp.scrollTop = 0;
       await Promise.all(pagesToBuild.map(p => this.renderPage(p)));
+      this.prepareAhead();
     }
     this.syncScrub();
-  },
-
-  async renderPageIntoWrap(pageNum, wrap) {
-    const page = await this.pdfDoc.getPage(pageNum);
-    const unscaled = page.getViewport({ scale: 1 });
-    wrap.dataset.unscaledW = String(unscaled.width);
-    wrap.dataset.unscaledH = String(unscaled.height);
-
-    const scale = APP.pdfZoom;
-    const viewport = page.getViewport({ scale });
-    const rawDpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    const maxDim = 8192;
-    const maxArea = 12000000;
-    const dimLimit = Math.min(maxDim / Math.max(1, viewport.width), maxDim / Math.max(1, viewport.height));
-    const areaLimit = Math.sqrt(maxArea / Math.max(1, viewport.width * viewport.height));
-    const dpr = Math.max(0.5, Math.min(rawDpr, dimLimit, areaLimit));
-
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    canvas.width = Math.floor(viewport.width * dpr);
-    canvas.height = Math.floor(viewport.height * dpr);
-
-    await page.render({
-      canvasContext: ctx,
-      viewport,
-      transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
-    }).promise;
-
-    if (Math.abs(scale - APP.pdfZoom) > 0.02) return false;
-
-    wrap.style.width = `${Math.floor(viewport.width)}px`;
-    wrap.style.height = `${Math.floor(viewport.height)}px`;
-
-    const highlightLayerDiv = document.createElement("div");
-    highlightLayerDiv.className = "pdf-highlight-layer";
-
-    const drawSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    drawSvg.setAttribute("class", "pdf-draw-layer");
-    drawSvg.setAttribute("viewBox", "0 0 1 1");
-    drawSvg.setAttribute("preserveAspectRatio", "none");
-    drawSvg.setAttribute("data-drawing", this.drawLayerMode());
-
-    const textLayerDiv = document.createElement("div");
-    textLayerDiv.className = "textLayer";
-    textLayerDiv.style.setProperty("--scale-factor", String(viewport.scale));
-
-    wrap.replaceChildren(canvas, highlightLayerDiv, drawSvg, textLayerDiv);
-    this.renderPageHighlights(pageNum, highlightLayerDiv);
-    this.renderPageDraws(pageNum, drawSvg);
-
-    try {
-      const textDivs = [];
-      const task = window.pdfjsLib.renderTextLayer({
-        textContentSource: page.streamTextContent(),
-        container: textLayerDiv,
-        viewport,
-        textDivs
-      });
-      if (task && task.promise) await task.promise;
-      if (APP.pdfSearchQuery) this.highlightPageText(textLayerDiv, pageNum);
-    } catch (txtErr) {
-      console.warn("TextLayer aviso:", txtErr);
-    }
-    return true;
-  },
-
-  async renderPage(pageNum, force = false) {
-    if (!this.pdfDoc || pageNum < 1 || pageNum > this.numPages) return;
-    if (this.scrubbing && !force) return; // a bolinha está só passando; ao parar, settleScrub() desenha as que ficaram à vista
-    if ((!force && this.renderedPages.has(pageNum)) || this.renderingPages.has(pageNum)) return;
-
-    const vp = document.getElementById("pdf-viewport");
-    const wrap = vp?.querySelector(`.pdf-page-wrap[data-page="${pageNum}"]`);
-    if (!wrap) return;
-
-    this.renderingPages.add(pageNum);
-    try {
-      const ok = await this.renderPageIntoWrap(pageNum, wrap);
-      if (ok) this.renderedPages.add(pageNum);
-    } catch (err) {
-      console.warn(`Erro na página ${pageNum}:`, err);
-    } finally {
-      this.renderingPages.delete(pageNum);
-    }
   },
 
   syncCurrentPageFromScroll() {
@@ -271,7 +193,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     let bestPage = this.currentPage;
     let bestDist = Infinity;
 
-    vp.querySelectorAll(".pdf-page-wrap").forEach(el => {
+    this.wrapsNear(vpRect.height).forEach(el => {
       const r = el.getBoundingClientRect();
       const dist = Math.abs((r.top + r.bottom) / 2 - centerY);
       if (dist < bestDist) {
@@ -295,8 +217,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
 
   scrollToPage(pageNum, pulse = true) {
-    const vp = document.getElementById("pdf-viewport");
-    const wrap = vp?.querySelector(`.pdf-page-wrap[data-page="${pageNum}"]`);
+    const wrap = this.pageWrap(pageNum);
     if (!wrap) return;
     wrap.scrollIntoView({ behavior: "smooth", block: "start" });
     if (pulse) {
@@ -328,14 +249,20 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const dir = targetPage > prevPage ? 1 : -1;
     this.renderToolbar();
 
-    const newWrap = document.createElement("div");
-    newWrap.className = "pdf-page-wrap border border-slate-200 dark:border-slate-800 shrink-0 relative z-10";
-    newWrap.dataset.page = String(targetPage);
+    this.turnWrap?._render?.cancel(); // passando depressa: as do caminho não interessam mais
+    let newWrap = await this.takeAhead(targetPage), ok = !!newWrap;
+    if (!ok && this.currentPage === targetPage) {
+      newWrap = this.turnWrap = this.newTurnWrap(targetPage);
+      ok = await this.renderPageIntoWrap(targetPage, newWrap);
+    }
+    if (this.turnWrap === newWrap) this.turnWrap = null;
+    if (!ok || this.currentPage !== targetPage || !stage.isConnected) {
+      this.freeCanvases(newWrap);
+      return;
+    }
 
-    const ok = await this.renderPageIntoWrap(targetPage, newWrap);
-    if (!ok || this.currentPage !== targetPage) return;
-
-    stage.querySelectorAll(".pdf-turn-ghost").forEach(el => el.remove());
+    const leave = (wrap) => { this.freeCanvases(wrap); wrap.remove(); };
+    stage.querySelectorAll(".pdf-turn-ghost").forEach(leave);
 
     const prevLeft = prevWrap.offsetLeft;
     prevWrap.classList.remove("pdf-turn-next", "pdf-turn-prev");
@@ -348,13 +275,16 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
     this.renderedPages.clear();
     this.renderedPages.add(targetPage);
+    this.livePages.clear();
+    this.livePages.add(targetPage);
+    this.prepareAhead(dir);
 
     requestAnimationFrame(() => {
       prevWrap.classList.add(dir > 0 ? "out-next" : "out-prev");
     });
 
     setTimeout(() => {
-      if (prevWrap.parentNode) prevWrap.remove();
+      if (prevWrap.parentNode) leave(prevWrap);
     }, 310);
 
     if (pulse) {
@@ -375,8 +305,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
         inp.value = String(clamped);
         fitPageInput(inp);
       }
-      await this.renderPage(clamped);
-      this.scrollToPage(clamped, pulse);
+      this.scrollToPage(clamped, pulse); // a rolagem não espera o desenho
+      await this.renderPage(clamped, false, true);
     } else if (APP.pdfViewMode === "single") {
       if (clamped !== prevPage) {
         await this.turnSinglePage(clamped, prevPage, pulse);
@@ -384,8 +314,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     } else {
       await this.buildPageContainers();
       if (pulse) {
-        const vp = document.getElementById("pdf-viewport");
-        const wrap = vp?.querySelector(`.pdf-page-wrap[data-page="${clamped}"]`);
+        const wrap = this.pageWrap(clamped);
         if (wrap) {
           wrap.classList.add("ring-2", "ring-brand-500");
           setTimeout(() => wrap.classList.remove("ring-2", "ring-brand-500"), 1200);
@@ -401,7 +330,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const fx = typeof clientX === "number" ? clientX : vpRect.left + vpRect.width / 2;
     const fy = typeof clientY === "number" ? clientY : vpRect.top + vpRect.height / 2;
 
-    const wraps = Array.from(vp.querySelectorAll(".pdf-page-wrap"));
+    let wraps = this.wrapsNear(50);
+    if (!wraps.length) wraps = this.pageWraps();
     if (!wraps.length) return null;
 
     let bestWrap = wraps[0];
@@ -442,21 +372,23 @@ Object.assign(window.PDFViewerParts ||= {}, {
       zoomBtn.classList.remove("is-on");
     }
 
-    const textScale = this.renderedZoom > 0 ? nextZoom / this.renderedZoom : 1;
-    vp.querySelectorAll(".pdf-page-wrap").forEach(wrap => {
-      const uw = parseFloat(wrap.dataset.unscaledW) || this.page1Size.width;
-      const uh = parseFloat(wrap.dataset.unscaledH) || this.page1Size.height;
+    const wraps = this.pageWraps(), edge = 2 * (wraps[0]?.clientLeft || 0); // a borda da página, que as camadas não ocupam
+    for (const wrap of wraps) {
+      const [uw, uh] = wrap._size || [this.page1Size.width, this.page1Size.height];
       wrap.style.width = `${Math.floor(uw * nextZoom)}px`;
       wrap.style.height = `${Math.floor(uh * nextZoom)}px`;
-      const tl = wrap.querySelector(".textLayer");
-      if (tl) {
-        tl.style.transformOrigin = "0 0";
-        tl.style.transform = `scale(${textScale})`;
+      if (!wrap._pixels) continue;
+      // O texto e os traços ficam do tamanho em que foram feitos e são só esticados durante o gesto: mudando de tamanho com a página,
+      // cada palavra e cada traço seria recalculado a cada quadro
+      const inside = (zoom) => [Math.floor(uw * zoom) - edge, Math.floor(uh * zoom) - edge], [w0, h0] = inside(wrap._zoom), [w1, h1] = inside(nextZoom);
+      for (const layer of wrap.children) {
+        if (!layer.classList.contains("pdf-draw-layer") && !layer.classList.contains("textLayer")) continue;
+        Object.assign(layer.style, { inset: "0 auto auto 0", width: `${w0}px`, height: `${h0}px`, transformOrigin: "0 0", transform: `scale(${w1 / w0}, ${h1 / h0})` });
       }
-    });
+    }
 
     if (anchor) {
-      const newWrap = vp.querySelector(`.pdf-page-wrap[data-page="${anchor.page}"]`);
+      const newWrap = this.pageWrap(anchor.page);
       if (newWrap) {
         const vpRect2 = vp.getBoundingClientRect();
         const wrapRect2 = newWrap.getBoundingClientRect();
@@ -466,6 +398,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
         vp.scrollTop = Math.max(0, targetScrollY);
       }
     }
+    this.realignInk();
   },
 
   previewZoom(nextZoom, clientX, clientY, fixedAnchor = null) {
@@ -493,19 +426,15 @@ Object.assign(window.PDFViewerParts ||= {}, {
     this.lastFocusClient = null;
     this.renderedZoom = APP.pdfZoom;
     this.renderedPages.clear();
+    this.dropAhead();
     this.renderToolbar();
 
-    const vp = document.getElementById("pdf-viewport");
-    if (!vp) return;
-    const vpRect = vp.getBoundingClientRect();
-    const visible = [];
-    vp.querySelectorAll(".pdf-page-wrap").forEach(wrap => {
-      const r = wrap.getBoundingClientRect();
-      if (r.bottom >= vpRect.top - 250 && r.top <= vpRect.bottom + 250) {
-        visible.push(parseInt(wrap.dataset.page, 10));
-      }
-    });
-    await Promise.all(visible.map(p => this.renderPage(p, true)));
+    const visible = this.wrapsNear(this.PAGE_MARGIN).map((wrap) => parseInt(wrap.dataset.page, 10));
+    // As outras ficaram no tamanho antigo: saem já, antes de a memória ser pedida para as novas
+    for (const p of [...this.livePages]) if (!visible.includes(p) && !this.isPageBusy(p, this.pageWrap(p))) this.releasePage(p);
+    visible.forEach((p) => this.stopRender(p));
+    await Promise.all(visible.map((p) => this.renderPage(p, true)));
+    this.prepareAhead();
   },
 
   async changeZoom(delta) {

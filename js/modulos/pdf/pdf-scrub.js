@@ -61,11 +61,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
   settleScrub(vp) {
     clearTimeout(this.scrubRest);
     this.scrubbing = false;
-    const box = vp.getBoundingClientRect();
-    vp.querySelectorAll(".pdf-page-wrap").forEach((wrap) => {
-      const r = wrap.getBoundingClientRect();
-      if (r.bottom > box.top - 250 && r.top < box.bottom + 250) this.renderPage(parseInt(wrap.dataset.page, 10));
-    });
+    // As que ficaram à vista enquanto ela passava não foram pedidas
+    for (const wrap of this.wrapsNear(this.PAGE_MARGIN)) this.renderPage(parseInt(wrap.dataset.page, 10), false, true);
   },
 
   syncScrub() {
