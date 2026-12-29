@@ -426,15 +426,15 @@ Object.assign(BoardEditor, {
     }
     if (!res) return `<span style="color:#94a3b8;">--</span>`;
     if (["top", "front", "back", "at", "pop_get"].includes(cfg.mode)) {
-      return `<span style="color:#4f46e5; font-weight:700;">${escapeHtml(cfg.mode)}:</span> ${escapeHtml(res.outValStr)}`;
+      return `<span style="color:var(--cpp-indigo); font-weight:700;">${escapeHtml(cfg.mode)}:</span> ${escapeHtml(res.outValStr)}`;
     }
     if (cfg.mode === "size" || cfg.mode === "empty") {
-      return `<span style="color:#4f46e5; font-weight:700;">${escapeHtml(cfg.mode)}:</span> ${escapeHtml(res.auxStr)}`;
+      return `<span style="color:var(--cpp-indigo); font-weight:700;">${escapeHtml(cfg.mode)}:</span> ${escapeHtml(res.auxStr)}`;
     }
     const maxShow = 5;
     const items = res.arr.slice(0, maxShow).map(v => escapeHtml(this._formatJsVecElem(v, cfg.elType))).join(", ");
     const more = res.arr.length > maxShow ? ", …" : "";
-    return `<span style="color:#4f46e5; font-weight:700;">size:${res.arr.length}</span> [${items}${more}]`;
+    return `<span style="color:var(--cpp-indigo); font-weight:700;">size:${res.arr.length}</span> [${items}${more}]`;
   },
 
   renderCppAdapterNodeHTML(n, isSel, handles, showHandles) {
@@ -488,7 +488,7 @@ Object.assign(BoardEditor, {
         class="board-node ${isSel ? "is-selected" : ""} bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700/80 shadow-md flex flex-col">
         <div style="position:relative; z-index:2; border-radius:13px;" class="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
           <div style="background:rgba(79,70,229,0.10); border-bottom:1px solid rgba(79,70,229,0.25);" class="px-2.5 py-1.5 flex items-center justify-between gap-1 shrink-0 select-none">
-            <span style="background:rgba(79,70,229,0.18); color:#4338ca;" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">${badgeText}</span>
+            <span style="background:rgba(79,70,229,0.18); color:var(--cpp-indigo-strong);" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">${badgeText}</span>
             <select onchange="BoardEditor.onCppAdapterPropChange('${n.id}', 'adapterElType', this.value)"
               onpointerdown="event.stopPropagation()" onkeydown="event.stopPropagation()"
               title="Tipo dos elementos"

@@ -455,17 +455,17 @@ Object.assign(BoardEditor, {
     if (!evalRes) return `<span style="color:#94a3b8;">--</span>`;
     const m = cfg.mode;
     if (m === "find") {
-      return `<span style="color:#0f766e; font-weight:700;">${evalRes.found ? "achou" : "padrão"}:</span> ${escapeHtml(evalRes.valStr)}`;
+      return `<span style="color:var(--cpp-teal); font-weight:700;">${evalRes.found ? "achou" : "padrão"}:</span> ${escapeHtml(evalRes.valStr)}`;
     }
     if (m === "contains") {
-      return `<span style="color:#0f766e; font-weight:700;">existe:</span> ${evalRes.foundStr}`;
+      return `<span style="color:var(--cpp-teal); font-weight:700;">existe:</span> ${evalRes.foundStr}`;
     }
     const maxShow = 3;
     const items = evalRes.entries.slice(0, maxShow).map(([k, v]) =>
       `${escapeHtml(this._formatJsVecElem(k, cfg.keyType))}:${escapeHtml(this._formatJsVecElem(v, cfg.valType))}`
     ).join(", ");
     const more = evalRes.entries.length > maxShow ? ", …" : "";
-    return `<span style="color:#0f766e; font-weight:700;">size:${evalRes.size}</span> {${items}${more}}`;
+    return `<span style="color:var(--cpp-teal); font-weight:700;">size:${evalRes.size}</span> {${items}${more}}`;
   },
 
   renderCppMapNodeHTML(n, isSel, handles, showHandles) {
@@ -518,7 +518,7 @@ Object.assign(BoardEditor, {
         class="board-node ${isSel ? "is-selected" : ""} bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700/80 shadow-md flex flex-col">
         <div style="position:relative; z-index:2; border-radius:13px;" class="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
           <div style="background:rgba(20,184,166,0.10); border-bottom:1px solid rgba(20,184,166,0.25);" class="px-2.5 py-1.5 flex items-center justify-between gap-1 shrink-0 select-none">
-            <span style="background:rgba(20,184,166,0.18); color:#0f766e;" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">${badgeText}</span>
+            <span style="background:rgba(20,184,166,0.18); color:var(--cpp-teal);" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">${badgeText}</span>
             <div class="flex items-center gap-0.5 shrink-0 font-mono text-[10px]">
               <select onchange="BoardEditor.onCppMapPropChange('${n.id}', 'mapKeyType', this.value)"
                 onpointerdown="event.stopPropagation()" onkeydown="event.stopPropagation()"

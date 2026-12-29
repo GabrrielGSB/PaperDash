@@ -307,9 +307,9 @@ Object.assign(BoardEditor, {
       const maxShow = 4;
       const slice = evalRes.values.slice(0, maxShow).map(v => this._formatCppMathNum(v)).join(", ");
       const more = evalRes.values.length > maxShow ? ", …" : "";
-      return `<span style="color:#0284c7; font-weight:700;">vec[${evalRes.values.length}]</span> {${escapeHtml(slice)}${more}}`;
+      return `<span style="color:var(--cpp-sky); font-weight:700;">vec[${evalRes.values.length}]</span> {${escapeHtml(slice)}${more}}`;
     }
-    return `<span style="color:#0284c7; font-weight:700;">=</span> ${escapeHtml(evalRes.valueStr)}`;
+    return `<span style="color:var(--cpp-sky); font-weight:700;">=</span> ${escapeHtml(evalRes.valueStr)}`;
   },
 
   renderCppMathNodeHTML(n, isSel, handles, showHandles) {
@@ -348,7 +348,7 @@ Object.assign(BoardEditor, {
     const trigToggleHtml = cfg.meta.trig
       ? `<button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); BoardEditor.toggleCppMathAngleMode('${n.id}')"
           title="Alternar Radianos (rad) / Graus (deg)"
-          style="background:rgba(14,165,233,0.14); color:#0369a1; border:1px solid rgba(14,165,233,0.3); position:absolute; right:8px;"
+          style="background:rgba(14,165,233,0.14); color:var(--cpp-sky-strong); border:1px solid rgba(14,165,233,0.3); position:absolute; right:8px;"
           class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase cursor-pointer hover:opacity-85 shrink-0">${cfg.angleMode}</button>`
       : "";
 
@@ -358,7 +358,7 @@ Object.assign(BoardEditor, {
         class="board-node ${isSel ? "is-selected" : ""} bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700/80 shadow-md flex flex-col">
         <div style="position:relative; z-index:2; border-radius:13px;" class="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
           <div style="background:rgba(14,165,233,0.10); border-bottom:1px solid rgba(14,165,233,0.25); position:relative;" class="px-2.5 py-1.5 flex items-center justify-center shrink-0 select-none">
-            <span style="background:rgba(14,165,233,0.18); color:#0369a1;" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">MATEMÁTICA</span>
+            <span style="background:rgba(14,165,233,0.18); color:var(--cpp-sky-strong);" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">MATEMÁTICA</span>
             ${trigToggleHtml}
           </div>
           <div class="flex-1 min-h-0 p-2 flex flex-col justify-between gap-1.5 overflow-auto" onpointerdown="event.stopPropagation()">

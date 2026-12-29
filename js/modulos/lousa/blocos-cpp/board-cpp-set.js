@@ -303,15 +303,15 @@ Object.assign(BoardEditor, {
     }
     if (!res) return `<span style="color:#94a3b8;">--</span>`;
     if (cfg.mode === "contains") {
-      return `<span style="color:#7c3aed; font-weight:700;">existe:</span> ${res.foundStr}`;
+      return `<span style="color:var(--cpp-violet); font-weight:700;">existe:</span> ${res.foundStr}`;
     }
     if (cfg.mode === "erase") {
-      return `<span style="color:#7c3aed; font-weight:700;">rem:</span> ${res.foundStr} · size:${res.arr.length}`;
+      return `<span style="color:var(--cpp-violet); font-weight:700;">rem:</span> ${res.foundStr} · size:${res.arr.length}`;
     }
     const maxShow = 5;
     const items = res.arr.slice(0, maxShow).map(v => escapeHtml(this._formatJsVecElem(v, cfg.elType))).join(", ");
     const more = res.arr.length > maxShow ? ", …" : "";
-    return `<span style="color:#7c3aed; font-weight:700;">size:${res.arr.length}</span> {${items}${more}}`;
+    return `<span style="color:var(--cpp-violet); font-weight:700;">size:${res.arr.length}</span> {${items}${more}}`;
   },
 
   renderCppSetNodeHTML(n, isSel, handles, showHandles) {
@@ -360,7 +360,7 @@ Object.assign(BoardEditor, {
         class="board-node ${isSel ? "is-selected" : ""} bg-white dark:bg-slate-900 border border-violet-300 dark:border-violet-700/80 shadow-md flex flex-col">
         <div style="position:relative; z-index:2; border-radius:13px;" class="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
           <div style="background:rgba(124,58,237,0.10); border-bottom:1px solid rgba(124,58,237,0.25);" class="px-2.5 py-1.5 flex items-center justify-between gap-1 shrink-0 select-none">
-            <span style="background:rgba(124,58,237,0.18); color:#6d28d9;" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">${badgeText}</span>
+            <span style="background:rgba(124,58,237,0.18); color:var(--cpp-violet-strong);" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">${badgeText}</span>
             <select onchange="BoardEditor.onCppSetPropChange('${n.id}', 'setElType', this.value)"
               onpointerdown="event.stopPropagation()" onkeydown="event.stopPropagation()"
               title="Tipo dos elementos"

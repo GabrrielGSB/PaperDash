@@ -316,7 +316,7 @@ Object.assign(BoardEditor, {
                 style="${!isBlocks ? 'background:#0f172a; color:#ffffff;' : 'background:transparent; color:#64748b;'}"
                 class="px-1.5 py-0.5 text-[9.5px] font-bold cursor-pointer">Código</button>
               <button type="button" onclick="event.stopPropagation(); BoardEditor.setCppLoopBodyMode('${n.id}', 'blocks')"
-                style="${isBlocks ? 'background:#0891b2; color:#ffffff;' : 'background:transparent; color:#64748b;'}"
+                style="${isBlocks ? 'background:#0891b2; color:#ffffff;' : 'background:transparent; color:var(--cpp-muted);'}"
                 class="px-1.5 py-0.5 text-[9.5px] font-bold cursor-pointer">Blocos</button>
             </div>
           </div>

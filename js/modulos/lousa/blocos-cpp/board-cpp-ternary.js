@@ -285,7 +285,7 @@ Object.assign(BoardEditor, {
         class="board-node ${isSel ? "is-selected" : ""} bg-white dark:bg-slate-900 border border-fuchsia-300 dark:border-fuchsia-700/80 shadow-md flex flex-col">
         <div style="position:relative; z-index:2; border-radius:13px;" class="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
           <div style="height:32px; background:rgba(192,38,211,0.10); border-bottom:1px solid rgba(192,38,211,0.25);" class="px-2.5 flex items-center justify-center shrink-0 select-none">
-            <span style="background:rgba(192,38,211,0.18); color:#a21caf;" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">Ternário ?:</span>
+            <span style="background:rgba(192,38,211,0.18); color:var(--cpp-fuchsia);" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">Ternário ?:</span>
           </div>
           <div class="flex-1 min-h-0 flex flex-col px-2" style="padding-bottom:4px;" onpointerdown="event.stopPropagation()">
             ${rowHtml}

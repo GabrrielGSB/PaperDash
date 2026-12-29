@@ -655,12 +655,12 @@ Object.assign(BoardEditor, {
     const itemsHtml = arr.slice(0, maxShow).map((v, i) => {
       const fmt = this._formatJsVecElem(v, cfg.elType);
       return cfg.showIndices
-        ? `<span style="color:#64748b;">[${i}]:</span>${escapeHtml(fmt)}`
+        ? `<span style="color:var(--cpp-muted);">[${i}]:</span>${escapeHtml(fmt)}`
         : escapeHtml(fmt);
     }).join(", ");
     const more = arr.length > maxShow ? `, …` : "";
-    const auxBadge = evalRes.auxStr ? ` <span style="color:#0284c7; font-weight:700;">• ${escapeHtml(evalRes.auxStr)}${evalRes.aux2Str ? ` / ${escapeHtml(evalRes.aux2Str)}` : ""}</span>` : "";
-    return `<span style="color:#7c3aed; font-weight:700;">size:${arr.length}</span> {${itemsHtml}${more}}${auxBadge}`;
+    const auxBadge = evalRes.auxStr ? ` <span style="color:var(--cpp-sky); font-weight:700;">• ${escapeHtml(evalRes.auxStr)}${evalRes.aux2Str ? ` / ${escapeHtml(evalRes.aux2Str)}` : ""}</span>` : "";
+    return `<span style="color:var(--cpp-violet); font-weight:700;">size:${arr.length}</span> {${itemsHtml}${more}}${auxBadge}`;
   },
 
   renderCppVectorNodeHTML(n, isSel, handles, showHandles) {
@@ -715,7 +715,7 @@ Object.assign(BoardEditor, {
         class="board-node ${isSel ? "is-selected" : ""} bg-white dark:bg-slate-900 border border-violet-300 dark:border-violet-700/80 shadow-md flex flex-col">
         <div style="position:relative; z-index:2; border-radius:13px;" class="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-slate-900">
           <div style="background:rgba(139,92,246,0.10); border-bottom:1px solid rgba(139,92,246,0.25);" class="px-2.5 py-1.5 flex items-center justify-between gap-1.5 shrink-0 select-none">
-            <span style="background:rgba(139,92,246,0.18); color:#6d28d9;" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">${titleLabel}</span>
+            <span style="background:rgba(139,92,246,0.18); color:var(--cpp-violet-strong);" class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider truncate">${titleLabel}</span>
             <select onchange="BoardEditor.onCppVectorPropChange('${n.id}', 'vecElementType', this.value)"
               onpointerdown="event.stopPropagation()" onkeydown="event.stopPropagation()"
               title="Tipo dos elementos"
