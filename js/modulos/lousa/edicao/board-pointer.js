@@ -257,14 +257,7 @@ Object.assign(BoardEditor, {
       let ctx = null;
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       if (vp && vpRect.width > 0 && vpRect.height > 0) {
-        ({ canvas: liveCanvas, ctx } = this.inkCanvas(vp, vpRect.width, vpRect.height, dpr, e.pointerType === "pen"));
-        if (ctx) {
-          ctx.scale(dpr, dpr);
-          ctx.strokeStyle = this.resolveStrokeHex(this.drawColorId);
-          ctx.lineWidth = this.drawWidth * zoom;
-          ctx.lineCap = "round";
-          ctx.lineJoin = "round";
-        }
+        ({ canvas: liveCanvas, ctx } = this.inkCanvas(vp, vpRect.width, vpRect.height, dpr));
       }
 
       this.interaction = {
@@ -282,9 +275,9 @@ Object.assign(BoardEditor, {
         zoom,
         liveCanvas,
         ctx,
-        drawnCount: 1,
         rafId: 0,
         points: [[wx, wy]],
+        track: { x: e.clientX, y: e.clientY },
         moved: false
       };
       this.startWritingSound(this.interaction, e);
@@ -829,27 +822,25 @@ Object.assign(BoardEditor, {
       const minStep = 2 / z;
       const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
       const samples = (evs && evs.length) ? evs : [e];
+      const world = (x, y) => [(x - vpRect.left - panX) / z, (y - vpRect.top - panY) / z];
       let added = false;
       for (const ev of samples) {
-        const wx = (ev.clientX - vpRect.left - panX) / z;
-        const wy = (ev.clientY - vpRect.top - panY) / z;
+        const at = it.raw = world(ev.clientX, ev.clientY);
         const last = it.points[it.points.length - 1];
-        if (Math.hypot(wx - last[0], wy - last[1]) >= minStep) {
-          it.points.push([wx, wy]);
+        if (Math.hypot(at[0] - last[0], at[1] - last[1]) >= minStep) {
+          it.points.push(at);
           it.moved = true;
           added = true;
         }
       }
+      // A ponta vai um pouco além da caneta. Isso só aparece enquanto se desenha, e nunca entra no traço
+      it.guess = LiveInk.ahead(it.track, e).map((p) => world(p.x, p.y));
+      it.movedAt = performance.now();
+      this.queueLiveDraw(it);
       if (!added) return;
       this.moveWritingSound(it, e);
       if (it.points.length >= 4 && this._toolHold?.pointerId === e.pointerId) {
         this.cancelToolHold();
-      }
-      if (!it.rafId) {
-        it.rafId = requestAnimationFrame(() => {
-          it.rafId = 0;
-          this.flushLiveDraw(it);
-        });
       }
       return;
     }

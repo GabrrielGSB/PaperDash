@@ -145,44 +145,27 @@ Object.assign(BoardEditor, {
     it.livePath?.remove();
   },
 
+  queueLiveDraw(it) {
+    if (it.rafId) return;
+    it.rafId = requestAnimationFrame(() => {
+      it.rafId = 0;
+      this.flushLiveDraw(it);
+      if (!it.guess?.length) return;
+      if (performance.now() - it.movedAt > 40) it.guess = []; // a caneta parou: a previsão sai da tela
+      this.queueLiveDraw(it);
+    });
+  },
+
+  // Um quadro do traço. A caneta comum refaz só a ponta (js/componentes/traco-ao-vivo.js)
   flushLiveDraw(it) {
     if (!it || it.mode !== "draw") return;
-    const ctx = it.ctx;
-    const pts = it.points;
-    if (!ctx || !pts || pts.length < 2) return;
+    const { ctx, points, liveCanvas, panX, panY, zoom, dpr } = it;
+    if (!ctx || !points || points.length < 2) return;
     if (it.pen) return this.drawLivePen(it);
-    const { panX, panY, zoom } = it;
-    let i = Math.max(1, it.drawnCount || 1);
-    ctx.beginPath();
-    if (i === 1) {
-      const p0x = pts[0][0] * zoom + panX;
-      const p0y = pts[0][1] * zoom + panY;
-      const p1x = pts[1][0] * zoom + panX;
-      const p1y = pts[1][1] * zoom + panY;
-      ctx.moveTo(p0x, p0y);
-      if (pts.length === 2) {
-        ctx.lineTo(p1x, p1y);
-      } else {
-        ctx.lineTo((p0x + p1x) / 2, (p0y + p1y) / 2);
-      }
-      i = 2;
-    } else {
-      const prev = pts[i - 2];
-      const curr = pts[i - 1];
-      ctx.moveTo(((prev[0] + curr[0]) / 2) * zoom + panX, ((prev[1] + curr[1]) / 2) * zoom + panY);
-    }
-    for (; i < pts.length; i++) {
-      const c = pts[i - 1];
-      const n = pts[i];
-      ctx.quadraticCurveTo(
-        c[0] * zoom + panX,
-        c[1] * zoom + panY,
-        ((c[0] + n[0]) / 2) * zoom + panX,
-        ((c[1] + n[1]) / 2) * zoom + panY
-      );
-    }
-    ctx.stroke();
-    it.drawnCount = pts.length;
+    const live = it.live ||= LiveInk.stroke({ points, color: this.resolveStrokeHex(it.colorId), line: it.width * zoom * dpr, sx: zoom * dpr, sy: zoom * dpr, ox: panX * dpr, oy: panY * dpr, clip: [0, 0, liveCanvas.width, liveCanvas.height] });
+    live.raw = it.raw;
+    live.guess = it.guess || [];
+    LiveInk.draw(ctx, live);
   },
 
   simplifyStrokePoints(points, tolerance = 0.8) {

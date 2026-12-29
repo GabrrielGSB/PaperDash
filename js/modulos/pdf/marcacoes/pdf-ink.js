@@ -1,31 +1,27 @@
 /* O traço enquanto é feito: caneta, marca-texto, formas e laser. Como na Lousa, ele nasce em uma tela só, do tamanho do leitor, que é
    sempre a mesma: uma tela nova por traço, do tamanho da página ampliada, gastava memória e atrasava o começo de cada letra.
-
-   A cada quadro só a ponta muda. O que já está firme fica como está; o retângulo da ponta é limpo, os pedaços do traço que passam por
-   ele voltam, e a ponta é desenhada de novo, até onde a caneta está. Com caneta ou dedo depressa, ela vai um pouco além, para onde o
-   navegador calcula que a caneta estará quando o quadro aparecer. Essa previsão nunca entra na marcação.
+   O que é refeito a cada quadro e a previsão da ponta estão em js/componentes/traco-ao-vivo.js. A previsão nunca entra na marcação.
 
    Os pontos vão de 0 a 1 na página; as contas de tela são em pontos da tela de desenho. */
 Object.assign(window.PDFViewerParts ||= {}, {
   INK_DPR: 1.5, // nitidez da tela ao vivo; a marcação pronta sai na nitidez do aparelho
-  INK_CHUNK: 16, // trechos por pedaço do traço
   INK_STEP: 1.5, // px: um movimento menor que isto não vira ponto, só leva a ponta
-  _inks: {}, // "ink" e "laser" → { canvas, ctx, fast, box, dpr, strokes }
+  LASER_GLOW: [[18, 0.06], [10, 0.1], [5, 0.2], [2, 0.4], [0, 1]], // o brilho em volta do risco. Feito com `filter`, seria um desfoque da tela inteira por quadro
+  _inks: {}, // "ink" e "laser" → { canvas, ctx, box, dpr, strokes }
   laserHoldTimer: null,
   laserFadeTimer: null,
 
   /* ---------- a tela ---------- */
-  // fast: com caneta, o navegador mostra o traço sem esperar o resto da página
-  inkCanvas(kind, fast) {
+  inkCanvas(kind) {
     const vp = document.getElementById("pdf-viewport"), host = vp?.parentElement;
     if (!host) return null;
     let ink = this._inks[kind];
-    if (!ink || ink.canvas.parentElement !== host || ink.fast !== fast) {
+    if (!ink || ink.canvas.parentElement !== host) {
       const strokes = ink?.strokes || [];
       if (ink) this.freeInk(kind);
       const canvas = document.createElement("canvas");
-      canvas.className = `pdf-live-ink${kind === "laser" ? ` is-laser${this.lowMemory ? " is-lite" : ""}` : ""}`;
-      ink = this._inks[kind] = { canvas, ctx: canvas.getContext("2d", { desynchronized: fast }), fast, strokes };
+      canvas.className = `pdf-live-ink${kind === "laser" ? " is-laser" : ""}`;
+      ink = this._inks[kind] = { canvas, ctx: canvas.getContext("2d"), strokes };
       host.appendChild(canvas);
     }
     this.fitInk(ink, vp);
@@ -65,10 +61,11 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
   /* ---------- o traço ---------- */
   // look: { color, opacity, width (com zoom de 100%) }
-  startInk(kind, wrap, look, fast) {
-    const ink = this.inkCanvas(kind, fast), st = { ink, wrap, ...look, points: [], raw: null, guess: [], chunks: [], done: 0, tip: null, rafId: 0, movedAt: 0 };
+  startInk(kind, wrap, look) {
+    const ink = this.inkCanvas(kind), st = LiveInk.stroke({ ink, wrap, ...look, rafId: 0, movedAt: 0 });
     if (!ink) return st;
-    if (kind === "ink") {
+    if (kind === "laser") st.layers = this.LASER_GLOW;
+    else {
       ink.strokes = [];
       ink.ctx?.clearRect(0, 0, ink.canvas.width, ink.canvas.height);
       if (ink.opacity !== look.opacity) ink.canvas.style.opacity = String(ink.opacity = look.opacity);
@@ -83,7 +80,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const rect = st.rect = (st.wrap.querySelector(":scope > .pdf-draw-layer") || st.wrap).getBoundingClientRect();
     if (!st.ink) return;
     const { box, dpr, canvas } = st.ink;
-    Object.assign(st, { sx: rect.width * dpr, sy: rect.height * dpr, ox: (rect.left - box.left) * dpr, oy: (rect.top - box.top) * dpr, line: st.width * (APP.pdfZoom || 1) * dpr });
+    Object.assign(st, { dpr, sx: rect.width * dpr, sy: rect.height * dpr, ox: (rect.left - box.left) * dpr, oy: (rect.top - box.top) * dpr, line: st.width * (APP.pdfZoom || 1) * dpr });
     st.clip = [Math.max(0, Math.floor(st.ox)), Math.max(0, Math.floor(st.oy)), Math.min(canvas.width, Math.ceil(st.ox + st.sx)), Math.min(canvas.height, Math.ceil(st.oy + st.sy))];
   },
 
@@ -94,30 +91,21 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
   inkGap(st, a, b) { return Math.hypot((a[0] - b[0]) * st.rect.width, (a[1] - b[1]) * st.rect.height); },
 
-  // samples: os movimentos que o navegador juntou em um evento; ahead: os que ele prevê
+  // samples: os movimentos que o navegador juntou em um evento; ahead: aonde a caneta deve chegar
   feedInk(st, samples, ahead = []) {
-    const from = st.raw || st.points[0];
     for (const ev of samples) {
       const p = this.inkPoint(st, ev.clientX, ev.clientY), last = st.points[st.points.length - 1];
       st.raw = p;
       if (!last || this.inkGap(st, p, last) >= this.INK_STEP) st.points.push(p);
     }
     st.movedAt = performance.now();
-    st.guess = [];
-    const moved = from ? this.inkGap(st, st.raw, from) : 0;
-    if (moved < 5) return; // devagar, a ponta já acompanha, e a previsão só tremeria
-    for (const ev of ahead) {
-      const p = this.inkPoint(st, ev.clientX, ev.clientY);
-      if (this.inkGap(st, p, st.raw) > Math.min(moved, 28)) break;
-      st.guess.push(p);
-    }
+    st.guess = ahead.map((at) => this.inkPoint(st, at.x, at.y));
   },
 
   queueInk(st) {
     if (st.rafId) return;
     st.rafId = requestAnimationFrame(() => {
       st.rafId = 0;
-      if (st.shape) return this.drawInkShape(st);
       this.drawInk(st);
       if (!st.guess.length) return;
       if (performance.now() - st.movedAt > 40) st.guess = []; // a caneta parou: a previsão sai da tela
@@ -125,112 +113,15 @@ Object.assign(window.PDFViewerParts ||= {}, {
     });
   },
 
-  inkX: (st, p) => p[0] * st.sx + st.ox,
-  inkY: (st, p) => p[1] * st.sy + st.oy,
+  // Os traços da mesma página: o laser deixa vários na tela
+  inkMates: (st) => st.ink.strokes.filter((other) => other.wrap === st.wrap),
 
-  // Os trechos de `from` a `to`. O trecho k faz a curva no ponto k, do meio do anterior ao meio do seguinte, como na marcação pronta
-  traceInk(ctx, st, from, to) {
-    const p = st.points, x = (i) => this.inkX(st, p[i]), y = (i) => this.inkY(st, p[i]);
-    ctx.beginPath();
-    if (from === 1) ctx.moveTo(x(0), y(0));
-    else ctx.moveTo((x(from - 1) + x(from)) / 2, (y(from - 1) + y(from)) / 2);
-    for (let k = from; k <= to; k++) ctx.quadraticCurveTo(x(k), y(k), (x(k) + x(k + 1)) / 2, (y(k) + y(k + 1)) / 2);
-    ctx.stroke();
-  },
-
-  // O pedaço passa pelo retângulo?
-  inkTouches(st, { box }, [x0, y0, x1, y1]) {
-    const r = st.line / 2 + 2;
-    return box[0] * st.sx + st.ox - r <= x1 && box[2] * st.sx + st.ox + r >= x0 && box[1] * st.sy + st.oy - r <= y1 && box[3] * st.sy + st.oy + r >= y0;
-  },
-
-  styleInk(ctx, st) {
-    ctx.strokeStyle = st.color;
-    ctx.lineWidth = st.line;
-    ctx.lineCap = ctx.lineJoin = "round";
-  },
-
-  // Limpa o retângulo da ponta e devolve os pedaços firmes que passam por ele
-  wipeInkTip(ctx, st) {
-    if (!st.tip) return;
-    const [x0, y0, x1, y1] = st.tip;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x0, y0, x1 - x0, y1 - y0);
-    ctx.clip();
-    ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
-    for (const other of st.ink.strokes) {
-      this.styleInk(ctx, other);
-      for (const chunk of other.chunks) if (this.inkTouches(other, chunk, st.tip)) this.traceInk(ctx, other, chunk.from, chunk.to);
-    }
-    ctx.restore();
-    st.tip = null;
-  },
-
-  // Guarda o retângulo em que a ponta foi desenhada. spots: pontos na tela de desenho
-  keepInkTip(st, spots) {
-    const r = st.line / 2 + 2, xs = spots.map((s) => s[0]), ys = spots.map((s) => s[1]), [cx0, cy0, cx1, cy1] = st.clip;
-    const tip = [Math.max(cx0, Math.floor(Math.min(...xs) - r)), Math.max(cy0, Math.floor(Math.min(...ys) - r)), Math.min(cx1, Math.ceil(Math.max(...xs) + r)), Math.min(cy1, Math.ceil(Math.max(...ys) + r))];
-    st.tip = tip[2] > tip[0] && tip[3] > tip[1] ? tip : null;
-  },
-
-  clipInk(ctx, [x0, y0, x1, y1]) {
-    ctx.beginPath();
-    ctx.rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
-    ctx.clip();
-  },
-
-  // Um quadro do traço
+  // Um quadro do traço. Uma forma muda inteira a cada um
   drawInk(st) {
-    const ctx = st.ink?.ctx, p = st.points, n = p.length;
-    if (!ctx || !n) return;
-    ctx.save();
-    this.clipInk(ctx, st.clip);
-    this.wipeInkTip(ctx, st);
-    this.styleInk(ctx, st);
-
-    // O que não depende mais dos próximos pontos fica firme
-    const from = st.done + 1, to = n - 2;
-    if (to >= from) {
-      this.traceInk(ctx, st, from, to);
-      for (let k = from; k <= to; k++) {
-        let chunk = st.chunks[st.chunks.length - 1];
-        if (!chunk || chunk.to - chunk.from + 1 >= this.INK_CHUNK) st.chunks.push(chunk = { from: k, to: k, box: [Infinity, Infinity, -Infinity, -Infinity] });
-        chunk.to = k;
-        for (const q of [p[k - 1], p[k], p[k + 1]]) chunk.box = [Math.min(chunk.box[0], q[0]), Math.min(chunk.box[1], q[1]), Math.max(chunk.box[2], q[0]), Math.max(chunk.box[3], q[1])];
-      }
-      st.done = to;
-    }
-
-    // A ponta: do fim da parte firme até a caneta
-    const last = p[n - 1], ahead = [...(n > 1 ? [last] : []), ...(st.raw && st.raw !== last ? [st.raw] : []), ...st.guess];
-    if (ahead.length) {
-      const at = (q) => [this.inkX(st, q), this.inkY(st, q)], spots = ahead.map(at), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const start = n > 2 ? mid(at(p[n - 2]), spots[0]) : at(p[0]);
-      ctx.beginPath();
-      ctx.moveTo(...start);
-      for (let i = 0; i < spots.length - 1; i++) ctx.quadraticCurveTo(...spots[i], ...mid(spots[i], spots[i + 1]));
-      ctx.lineTo(...spots[spots.length - 1]);
-      ctx.stroke();
-      this.keepInkTip(st, [start, ...spots]);
-    }
-    ctx.restore();
-  },
-
-  // Uma forma muda inteira a cada quadro
-  drawInkShape(st) {
-    const ctx = st.ink?.ctx, points = st.shapePoints;
-    if (!ctx || !points?.length) return;
-    ctx.save();
-    this.clipInk(ctx, st.clip);
-    this.wipeInkTip(ctx, st);
-    this.styleInk(ctx, st);
-    const spots = points.map((p) => [this.inkX(st, p), this.inkY(st, p)]);
-    ctx.beginPath();
-    spots.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));
-    ctx.stroke();
-    ctx.restore();
-    this.keepInkTip(st, spots);
+    const ctx = st.ink?.ctx;
+    if (!ctx) return;
+    if (!st.shape) LiveInk.draw(ctx, st, this.inkMates(st));
+    else if (st.shapePoints?.length) LiveInk.drawShape(ctx, st, st.shapePoints);
   },
 
   // A página andou ou mudou de tamanho por baixo de um traço, ou do laser que ainda não sumiu: tudo é refeito no lugar novo
@@ -243,17 +134,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
         if (!ink.strokes.length || !ink.ctx) continue;
         this.fitInk(ink);
         ink.ctx.clearRect(0, 0, ink.canvas.width, ink.canvas.height);
-        for (const st of ink.strokes) {
-          this.aimInk(st);
-          st.tip = null;
-          ink.ctx.save();
-          this.clipInk(ink.ctx, st.clip);
-          this.styleInk(ink.ctx, st);
-          for (const chunk of st.chunks) this.traceInk(ink.ctx, st, chunk.from, chunk.to);
-          ink.ctx.restore();
-          if (st.shape) this.drawInkShape(st);
-          else this.drawInk(st);
-        }
+        for (const st of ink.strokes) this.aimInk(st);
+        for (const st of new Map(ink.strokes.map((one) => [one.wrap, one])).values()) LiveInk.redraw(ink.ctx, st, this.inkMates(st)); // uma vez por página
       }
     });
   },
@@ -288,13 +170,13 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const laser = APP.pdfMarkTool === "laser", shape = !laser && this.activeShape ? this.activeShape : null, style = shape ? "pen" : APP.pdfDrawStyle;
     if (laser) this.resetLaserTimersAndReveal();
     const look = laser ? { color: "#ef4444", opacity: 1, width: this.getDrawStrokeWidth("laser") } : { ...this.inkLook(APP.pdfHighlightColor, style), width: this.getDrawStrokeWidth(style) };
-    const st = this.startInk(laser ? "laser" : "ink", wrap, look, !laser && e.pointerType === "pen");
+    const st = this.startInk(laser ? "laser" : "ink", wrap, look);
     if (!(st.rect?.width > 0 && st.rect.height > 0)) {
       if (!laser) this.hideInk();
       return;
     }
     st.points.push(this.inkPoint(st, e.clientX, e.clientY));
-    this.activeStroke = Object.assign(st, { shape, style, svg, isLaser: laser, pointerId: e.pointerId, pointerType: e.pointerType, page: parseInt(wrap.dataset.page, 10), startClient: { x: e.clientX, y: e.clientY }, maxDistPx: 0 });
+    this.activeStroke = Object.assign(st, { shape, style, svg, isLaser: laser, pointerId: e.pointerId, pointerType: e.pointerType, page: parseInt(wrap.dataset.page, 10), startClient: { x: e.clientX, y: e.clientY }, track: { x: e.clientX, y: e.clientY }, maxDistPx: 0 });
   },
 
   moveStroke(e) {
@@ -303,7 +185,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const joined = e.getCoalescedEvents?.() || [], samples = joined.length ? joined : [e];
     for (const ev of samples) st.maxDistPx = Math.max(st.maxDistPx, Math.hypot(ev.clientX - st.startClient.x, ev.clientY - st.startClient.y));
     if (st.shape) st.shapePoints = this.buildShapePoints(st.shape, st.points[0], this.inkPoint(st, e.clientX, e.clientY), st.rect, e.shiftKey);
-    else this.feedInk(st, samples, e.pointerType === "mouse" ? [] : e.getPredictedEvents?.() || []);
+    else this.feedInk(st, samples, LiveInk.ahead(st.track, e, st.isLaser ? { max: 64, bold: true } : {}));
     this.queueInk(st);
   },
 

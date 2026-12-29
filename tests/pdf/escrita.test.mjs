@@ -3,31 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { paper, unlike } from "../componentes/papel.mjs";
 
 const W = 300, H = 240;
-
-// Pinta de verdade, ponto a ponto e sem suavizar: dá para comparar dois desenhos
-function paper(width = W, height = H) {
-  const canvas = { width, height, style: {}, parentElement: null, isConnected: true, remove() {} }, px = new Set(), saved = [];
-  let clip = [0, 0, width, height], next = null, path = [], at = null;
-  const stamp = ([x, y], r) => {
-    for (let j = Math.max(clip[1], Math.floor(y - r)); j < Math.min(clip[3], y + r + 1); j++) for (let i = Math.max(clip[0], Math.floor(x - r)); i < Math.min(clip[2], x + r + 1); i++) if (Math.hypot(i + 0.5 - x, j + 0.5 - y) <= r) px.add(j * width + i);
-  };
-  const ctx = {
-    lineWidth: 1, strokes: 0,
-    save() { saved.push(clip); }, restore() { clip = saved.pop(); },
-    beginPath() { path = []; next = null; }, rect(x, y, w, h) { next = [x, y, x + w, y + h]; },
-    clip() { clip = [Math.max(clip[0], next[0]), Math.max(clip[1], next[1]), Math.min(clip[2], next[2]), Math.min(clip[3], next[3])]; },
-    clearRect(x, y, w, h) { for (const p of px) { const i = p % width, j = Math.floor(p / width); if (i >= Math.max(x, clip[0]) && i < Math.min(x + w, clip[2]) && j >= Math.max(y, clip[1]) && j < Math.min(y + h, clip[3])) px.delete(p); } },
-    moveTo(x, y) { at = [x, y]; }, lineTo(x, y) { path.push([at, null, [x, y]]); at = [x, y]; }, quadraticCurveTo(a, b, x, y) { path.push([at, [a, b], [x, y]]); at = [x, y]; },
-    stroke() {
-      ctx.strokes += path.length;
-      for (const [a, c, b] of path) for (let i = 0; i <= 60; i++) { const t = i / 60, u = 1 - t; stamp(c ? [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]] : [u * a[0] + t * b[0], u * a[1] + t * b[1]], ctx.lineWidth / 2); }
-    }
-  };
-  canvas.getContext = () => ctx;
-  return { canvas, ctx, px };
-}
 
 function open(marks = []) {
   const APP = { currentPdfAnnotations: marks, pdfZoom: 1, pdfMarkMode: true, pdfMarkTool: "draw", pdfDrawStyle: "pen", pdfHighlightColor: "yellow", pdfPenWidth: 3, pdfAnnotsSidebarOpen: false };
@@ -41,7 +19,7 @@ function open(marks = []) {
     document: { getElementById: (id) => (id === "pdf-viewport" ? vp : null), querySelector: () => null, querySelectorAll: () => [], createElementNS: (_ns, name) => el(name), createElement: () => { const p = paper(); papers.push(p); return p.canvas; } }, getSelection: () => null, showToast() {}, escapeHtml: (s) => String(s)
   });
   ctx.window = ctx;
-  for (const file of ["marcacoes/pdf-drawing", "marcacoes/pdf-ink", "marcacoes/pdf-stroke-selection", "marcacoes/pdf-eraser", "marcacoes/pdf-annotations-sidebar", "pdf-render"]) vm.runInContext(readFileSync(new URL(`../../js/modulos/pdf/${file}.js`, import.meta.url), "utf8"), ctx);
+  for (const file of ["componentes/traco-ao-vivo", ...["marcacoes/pdf-drawing", "marcacoes/pdf-ink", "marcacoes/pdf-stroke-selection", "marcacoes/pdf-eraser", "marcacoes/pdf-annotations-sidebar", "pdf-render"].map((f) => `modulos/pdf/${f}`)]) vm.runInContext(readFileSync(new URL(`../../js/${file}.js`, import.meta.url), "utf8"), ctx);
   const v = Object.assign(ctx.PDFViewerParts, { ctx, pdfDoc: {}, numPages: 3, strokeRedoStack: [], getPdfKey: () => "k", clearAreaDraft() {}, renderPageHighlights() {}, getMarks: () => APP.currentPdfAnnotations, persistSoon() { v.soon = (v.soon || 0) + 1; }, persistCurrentPdfAnnotations: async () => {}, colorCfg: () => ({ strokePen: "#000", strokeHi: "rgba(250, 204, 21, 0.42)", swatch: "#fc0" }), getDrawStrokeWidth: () => 3 });
   const page = { left: 10, top: 20, width: W, height: H };
   const wrap = { dataset: { page: "1" }, isConnected: true, getBoundingClientRect: () => ({ left: page.left - 1, top: page.top - 1, width: W + 2, height: H + 2 }) }; // com a borda
@@ -71,8 +49,7 @@ test("limpar só a ponta não apaga o que já estava escrito nem deixa sobra, me
   const fresh = paper(), again = { ...st, ink: { ...st.ink, ctx: fresh.ctx, strokes: [] }, chunks: [], done: 0, tip: null };
   again.ink.strokes = [again];
   v.drawInk(again);
-  const extra = [...live.px].filter((p) => !fresh.px.has(p)), missing = [...fresh.px].filter((p) => !live.px.has(p));
-  assert.deepEqual([extra.length, missing.length], [0, 0]);
+  assert.equal(unlike(live.px, fresh.px), 0);
   assert.ok(fresh.px.size > 1500);
 });
 
@@ -100,7 +77,8 @@ test("a previsão some quando a caneta para, e nunca entra na marcação", () =>
   const { v, APP, frame, event } = open();
   v.beginStroke(event("pointerdown", 20, 20));
   v.moveStroke(event("pointermove", 80, 20, { getPredictedEvents: () => [{ clientX: 10 + 95, clientY: 40 }, { clientX: 10 + 290, clientY: 40 }] }));
-  assert.equal(v.activeStroke.guess.length, 1, "longe demais não vale");
+  const [near, cut] = v.activeStroke.guess.map(([x]) => Math.round(x * W));
+  assert.deepEqual([near, cut], [95, 108], "a que vai longe demais é cortada a 28 px da caneta");
   for (let i = 0; i < 6; i++) frame();
   assert.equal(v.activeStroke.guess.length, 0);
   v.finishStroke(event("pointerup", 80, 20));
@@ -120,6 +98,7 @@ test("a mesma tela serve a todos os traços; a mão apoiada não corta o da cane
     v.finishStroke(event("pointerup", 90, 25 + n * 10));
   }
   assert.deepEqual([papers.length, APP.currentPdfAnnotations.length], [1, 5]);
+  assert.ok(!papers[0].canvas.options?.desynchronized, "a página some no tablet com essa opção");
   assert.equal(papers[0].canvas.style.display, "none");
   v.beginStroke(event("pointerdown", 20, 20));
   v.moveStroke(event("pointermove", 90, 90));
@@ -144,6 +123,25 @@ test("a página rola por baixo do laser e ele acompanha; depois a memória é de
   assert.equal(APP.currentPdfAnnotations.length, 0);
   runTimers(); runTimers();
   assert.equal(papers[0].canvas.width, 0);
+});
+
+test("um risco do laser por cima de outro não apaga o de antes, e o brilho não escurece nas emendas", () => {
+  const { v, APP, papers, frame, event } = open();
+  APP.pdfMarkTool = "laser";
+  const line = (from, to) => {
+    v.beginStroke(event("pointerdown", ...from));
+    for (let i = 1; i <= 40; i++) { v.moveStroke(event("pointermove", from[0] + (to[0] - from[0]) * i / 40, from[1] + (to[1] - from[1]) * i / 40)); frame(); }
+    v.finishStroke(event("pointerup", ...to));
+  };
+  line([40, 100], [200, 100]);
+  const { px } = papers[0], at = (x, y) => px.get(y * W + x) || 0, before = at(199, 100);
+  const glow = Array.from({ length: 120 }, (_, i) => at(60 + i, 106));
+  assert.ok(glow[0] > 0 && glow[0] < 1 && glow.every((a) => Math.abs(a - glow[0]) < 1e-9), "o brilho é igual ao longo do risco");
+  line([200, 40], [200, 180]);
+  assert.equal(before, 1);
+  assert.equal(at(199, 100), 1);
+  assert.equal(at(185, 100), 1, "a ponta do primeiro risco continua lá");
+  assert.equal(papers.length, 1);
 });
 
 const stroke = (id, x = 0.1) => ({ id, kind: "stroke", style: "pen", width: 2, color: "yellow", page: 1, points: [[x, 0.1], [x + 0.01, 0.2], [x + 0.02, 0.1]] });

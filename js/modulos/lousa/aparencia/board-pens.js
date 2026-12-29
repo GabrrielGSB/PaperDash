@@ -142,14 +142,14 @@ Object.assign(BoardEditor, {
   /* ---------- desenho ao vivo ---------- */
 
   // A tela em que o traço nasce, por cima de tudo. É sempre a mesma: criar uma a cada traço daria um tranco no começo dele.
-  // fast: com caneta, o navegador mostra o traço sem esperar o resto da página
-  inkCanvas(vp, width, height, dpr, fast) {
+  // Nada de `desynchronized` nela: veja o motivo em js/componentes/traco-ao-vivo.js
+  inkCanvas(vp, width, height, dpr) {
     let ink = this._ink;
-    if (!ink || ink.canvas.parentElement !== vp || ink.fast !== fast) {
+    if (!ink || ink.canvas.parentElement !== vp) {
       ink?.canvas.remove();
       const canvas = document.createElement("canvas");
       canvas.style.cssText = "position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:25;";
-      ink = this._ink = { canvas, ctx: canvas.getContext("2d", { desynchronized: fast }), fast };
+      ink = this._ink = { canvas, ctx: canvas.getContext("2d") };
       vp.appendChild(canvas);
     }
     this.sizeCanvas(ink, Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
@@ -174,14 +174,20 @@ Object.assign(BoardEditor, {
     ctx.clearRect(0, 0, width, height);
   },
 
+  // O que vem depois do último ponto guardado: onde a caneta está e aonde deve chegar (LiveInk.ahead)
+  penAhead(it) {
+    const { raw, guess = [], points } = it;
+    return raw && raw !== points[points.length - 1] ? [raw, ...guess] : guess;
+  },
+
   // Só o pedaço novo do traço é calculado a cada quadro
   drawLivePen(it) {
     if (it.pen === "chalk") return this.drawLiveChalk(it);
     if (it.pen === "brush" || it.pen === "nib") return this.drawLiveOutline(it);
-    const { ctx, liveCanvas, panX, panY, zoom, dpr } = it, shifts = it.shifts ||= new Map();
+    const { ctx, liveCanvas, panX, panY, zoom, dpr } = it, shifts = it.shifts ||= new Map(), ahead = this.penAhead(it);
     const path = (by) => {
       if (!shifts.has(by)) shifts.set(by, this.growingPath(it.points, by));
-      return shifts.get(by)();
+      return shifts.get(by)(ahead);
     };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
@@ -197,21 +203,24 @@ Object.assign(BoardEditor, {
     }
   },
 
-  // A mesma curva de buildSmoothPath (deslocada `by` para o lado), que cresce com os pontos. Devolve uma função que dá o Path2D
+  // A mesma curva de buildSmoothPath (deslocada `by` para o lado), que cresce com os pontos. Devolve uma função que dá o Path2D,
+  // com a previsão no fim
   growingPath(points, by) {
     const steady = new Path2D();
+    let all = points;
     const at = (i) => {
-      if (!by) return points[i];
-      const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      return [points[i][0] - (b[1] - a[1]) / len * by, points[i][1] + (b[0] - a[0]) / len * by];
+      if (!by) return all[i];
+      const a = all[Math.max(0, i - 1)], b = all[Math.min(all.length - 1, i + 1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [all[i][0] - (b[1] - a[1]) / len * by, all[i][1] + (b[0] - a[0]) / len * by];
     };
     const bend = (path, i) => { const p = at(i), q = at(i + 1); path.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); };
     let done = 0; // quantos trechos já estão em `steady`; só entram os que não dependem mais dos próximos pontos
     steady.moveTo(...at(0));
-    return () => {
-      const last = points.length - 1;
-      for (; done + 1 <= last - 2; done++) bend(steady, done + 1);
-      const path = new Path2D(steady);
+    return (ahead = []) => {
+      all = points;
+      for (; done + 1 <= points.length - 3; done++) bend(steady, done + 1);
+      if (ahead.length) all = [...points, ...ahead];
+      const path = new Path2D(steady), last = all.length - 1;
       for (let i = done + 1; i < last; i++) bend(path, i);
       path.lineTo(...at(last));
       return path;
@@ -224,9 +233,10 @@ Object.assign(BoardEditor, {
     const live = it.outline ||= { base: this.inkBase(liveCanvas.width, liveCanvas.height), dense: [points[0]], run: [0], raw: 1, done: 0 };
     const add = (p) => { const q = live.dense.at(-1); live.run.push(live.run.at(-1) + Math.hypot(p[0] - q[0], p[1] - q[1])); live.dense.push(p); };
     for (; live.raw < points.length - 1; live.raw++) this.densePiece(live.dense.at(-1), points[live.raw], points[live.raw + 1], add);
-    const end = points[points.length - 1], pts = [...live.dense.slice(live.done), end], first = live.done, size = live.dense.length;
-    const tail = live.run.at(-1) + Math.hypot(end[0] - live.dense.at(-1)[0], end[1] - live.dense.at(-1)[1]);
-    const run = [...live.run.slice(first), tail], before = first ? live.dense[first - 1] : pts[0];
+    const first = live.done, size = live.dense.length, pts = [...live.dense.slice(first), points[points.length - 1], ...this.penAhead(it)];
+    const run = live.run.slice(first), before = first ? live.dense[first - 1] : pts[0];
+    for (let i = run.length; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const tail = run.at(-1), sure = run[size - first]; // o comprimento com a previsão e sem ela
     const color = this.resolveStrokeHex(it.colorId), edge = w * (it.pen === "nib" ? 0.3 : 0.15);
     const paint = (to, upTo) => {
       const left = [], right = [];
@@ -248,7 +258,7 @@ Object.assign(BoardEditor, {
     };
     // Já não muda: o que está longe da ponta (no pincel, além do trecho em que ele afina)
     let steady = size - 3 - first;
-    if (it.pen === "brush") while (steady > 0 && (tail < w * 18 || run[steady] > tail - w * 9)) steady--;
+    if (it.pen === "brush") while (steady > 0 && (sure < w * 18 || run[steady] > sure - w * 9)) steady--;
     if (steady > 10) { paint(live.base.ctx, steady); live.done = first + steady; }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;

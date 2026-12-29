@@ -733,14 +733,7 @@ html.dark .pdf-search-connector path {
 
 /* O traço enquanto é feito (pdf-ink.js), por cima do leitor */
 .pdf-live-ink { position: absolute; z-index: 12; pointer-events: none; }
-.pdf-live-ink.is-laser {
-  z-index: 13;
-  will-change: opacity;
-  /* brilho neon leve ao redor do traço */
-  filter: drop-shadow(0 0 2px rgba(255, 90, 90, 0.95)) drop-shadow(0 0 7px rgba(239, 68, 68, 0.65));
-}
-/* Em um aparelho com pouca memória, um brilho só: cada um é um desfoque da tela inteira */
-.pdf-live-ink.is-laser.is-lite { filter: drop-shadow(0 0 3px rgba(239, 68, 68, 0.8)); }
+.pdf-live-ink.is-laser { z-index: 13; will-change: opacity; }
 
 .pdf-highlight-rect {
   position: absolute;

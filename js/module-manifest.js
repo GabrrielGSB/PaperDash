@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.16.13",
+ "version": "1.16.14",
  "tabs": [
   {
    "id": "visao-geral",
@@ -577,6 +577,7 @@
    "./js/componentes/roda-de-ajuste.js",
    "./js/componentes/seletor-de-cor.js",
    "./js/componentes/toque-com-caneta.js",
+   "./js/componentes/traco-ao-vivo.js",
    "./js/componentes/typing-rise.js",
    "./icons/icon-180.png",
    "./icons/icon-192.png",
@@ -1827,8 +1828,8 @@
   }
  ],
  "sizes": {
-  "./": 137789,
-  "./index.html": 137789,
+  "./": 137855,
+  "./index.html": 137855,
   "./boas-vindas.html": 43656,
   "./manifest.webmanifest": 880,
   "./css/acabamento/configuracoes.css": 4875,
@@ -1855,7 +1856,7 @@
   "./css/modulos/markdown.css": 22861,
   "./css/modulos/model3d.css": 69885,
   "./css/modulos/musica.css": 14063,
-  "./css/modulos/pdf.css": 45193,
+  "./css/modulos/pdf.css": 44861,
   "./css/modulos/quadro.css": 74162,
   "./css/modulos/spice/arduino.css": 23899,
   "./css/modulos/spice/spice.css": 63232,
@@ -1885,6 +1886,7 @@
   "./js/componentes/roda-de-ajuste.js": 1376,
   "./js/componentes/seletor-de-cor.js": 10317,
   "./js/componentes/toque-com-caneta.js": 2911,
+  "./js/componentes/traco-ao-vivo.js": 7327,
   "./js/componentes/typing-rise.js": 39091,
   "./icons/icon-180.png": 3902,
   "./icons/icon-192.png": 4944,
@@ -2024,9 +2026,9 @@
   "./js/modulos/lousa/animacoes/board-anim-timeline.js": 58263,
   "./js/modulos/lousa/animacoes/board-anim-ui.js": 20997,
   "./js/modulos/lousa/aparencia/board-backgrounds.js": 13156,
-  "./js/modulos/lousa/aparencia/board-chalk.js": 17847,
+  "./js/modulos/lousa/aparencia/board-chalk.js": 17869,
   "./js/modulos/lousa/aparencia/board-colors.js": 21161,
-  "./js/modulos/lousa/aparencia/board-pens.js": 14544,
+  "./js/modulos/lousa/aparencia/board-pens.js": 15005,
   "./js/modulos/lousa/aparencia/board-sounds.js": 5384,
   "./js/modulos/lousa/aparencia/board-text-styles.js": 15135,
   "./js/modulos/lousa/blocos-cpp/board-cpp-adapter.js": 33581,
@@ -2074,7 +2076,7 @@
   "./js/modulos/lousa/edicao/board-clipboard.js": 13706,
   "./js/modulos/lousa/edicao/board-context-bar.js": 10734,
   "./js/modulos/lousa/edicao/board-custom-shapes.js": 34354,
-  "./js/modulos/lousa/edicao/board-drawing.js": 11845,
+  "./js/modulos/lousa/edicao/board-drawing.js": 11627,
   "./js/modulos/lousa/edicao/board-elements.js": 10704,
   "./js/modulos/lousa/edicao/board-frame-zoom.js": 6889,
   "./js/modulos/lousa/edicao/board-frames.js": 15716,
@@ -2083,7 +2085,7 @@
   "./js/modulos/lousa/edicao/board-layers.js": 12246,
   "./js/modulos/lousa/edicao/board-model3d.js": 10386,
   "./js/modulos/lousa/edicao/board-palette.js": 10935,
-  "./js/modulos/lousa/edicao/board-pointer.js": 75100,
+  "./js/modulos/lousa/edicao/board-pointer.js": 74980,
   "./js/modulos/lousa/edicao/board-resize-guides.js": 8796,
   "./js/modulos/lousa/edicao/board-rotate.js": 24260,
   "./js/modulos/lousa/edicao/board-solids.js": 32830,
@@ -2133,7 +2135,7 @@
   "./js/modulos/pdf/marcacoes/pdf-drawing.js": 11657,
   "./js/modulos/pdf/marcacoes/pdf-eraser.js": 6348,
   "./js/modulos/pdf/marcacoes/pdf-highlights.js": 13404,
-  "./js/modulos/pdf/marcacoes/pdf-ink.js": 17437,
+  "./js/modulos/pdf/marcacoes/pdf-ink.js": 12589,
   "./js/modulos/pdf/marcacoes/pdf-links.js": 13597,
   "./js/modulos/pdf/marcacoes/pdf-menu-colors.js": 7355,
   "./js/modulos/pdf/marcacoes/pdf-stroke-selection.js": 7148,

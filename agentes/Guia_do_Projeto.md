@@ -241,6 +241,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 | Guardar e reduzir imagem | `ImageStore.save`, `.load`, `.normalize` | `js/componentes/imagens.js` |
 | Lista de opções no visual do app | `initCustomSelects(raiz)` | `js/componentes/pd-select.js` |
 | Editor de menu circular | `RadialMenuEditor.open({ ... })` | `js/componentes/radial-editor.js` |
+| Mostrar um traço enquanto é feito, em um canvas | `LiveInk.stroke`, `.draw` e `.ahead` | `js/componentes/traco-ao-vivo.js` |
 | Carregar script uma vez só | `loadScriptOnce(src)` | `js/base/modulos.js` |
 | Usar outro módulo | `ModuleState.canOpen("id")` e depois `loadModule("id")` | `js/base/modulos.js` |
 | Biblioteca sob demanda | `ensureVendor("mermaid")` | `js/base/estado.js` |
@@ -252,6 +253,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 - O tema escuro é a classe `dark` no `<html>`. No Tailwind, `dark:`; no CSS próprio, `.dark .minha-classe`.
 - **O Tailwind é um arquivo já pronto, só com as classes que o app usa.** Uma classe que não está em `vendor/tailwind.min.css` não faz nada e não dá erro. Exemplos que **não** existem lá: `gap-7`, `mt-9`, `grid-cols-7`, `bg-pink-500`. Procure a classe no arquivo; se não houver, escreva CSS próprio. Se for uma cor `dark:`, acrescente-a em `css/base/tema-escuro.css`: sem ela, vale a cor do claro e o texto some.
 - Todo botão só com ícone precisa de `aria-label`. Animações respeitam `prefers-reduced-motion`.
+- Canvas transparente por cima da página: nada de `desynchronized`. No tablet, tudo o que está atrás dele fica preto. E nada de `filter` em algo grande que muda a cada quadro: é um desfoque da tela inteira por vez.
 - Teste também com a tela estreita e com o PDF ao lado.
 
 **Nomes**
@@ -585,7 +587,7 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 
 **Ordem, ocultar e travar** (`edicao/board-layers.js`): um elemento novo só precisa entrar na lista dele; sem `z`, nasce por cima. Código que acha elementos pelo ponto usa `visibleFromTop`; código que muda um elemento confere `isLocked`.
 
-**Uma caneta:** `PEN_STYLES` e as camadas do traço, em `js/modulos/lousa/aparencia/board-pens.js`; ajuda `pen:<id>` em `board-help.js`; o risco da visão de longe em `farStroke`, em `motor/board-far-paint.js`. Caneta com textura custa caro para o navegador: veja como o giz vira imagem, em `motor/board-ink.js`.
+**Uma caneta:** `PEN_STYLES` e as camadas do traço, em `js/modulos/lousa/aparencia/board-pens.js`; ajuda `pen:<id>` em `board-help.js`; o risco da visão de longe em `farStroke`, em `motor/board-far-paint.js`. Caneta com textura custa caro para o navegador: veja como o giz vira imagem, em `motor/board-ink.js`. O traço ao vivo é `drawLivePen`; a caneta comum usa `js/componentes/traco-ao-vivo.js`.
 
 **Um fundo:** `BACKGROUND_OPTIONS`, em `js/modulos/lousa/aparencia/board-backgrounds.js`, e o desenho em `css/modulos/lousa/fundos.css`. Fundo escuro nos dois temas leva `dark: true`.
 
@@ -844,6 +846,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `roda-de-ajuste.js` | Mudar um valor com a roda, o touchpad ou a pinça, sem disparar (`wheelStepper`, `penWidthStep`) |
 | `radial-editor.js` | Editor dos menus circulares |
 | `radial-sectors.js` | O visual dos menus circulares, os atalhos e a reordenação |
+| `traco-ao-vivo.js` | O traço enquanto é feito, na Lousa e no PDF (`LiveInk`): refaz só a ponta a cada quadro e prevê aonde a caneta vai |
 | `seletor-de-cor.js` | A janelinha de escolher cor (`ColorPicker`) |
 | `typing-rise.js` | O efeito das letras ao digitar e o destaque de sintaxe nos campos |
 
@@ -1058,7 +1061,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `pdf-context-menu.js` | O menu do botão direito |
 | `pdf-search.js` | Busca no texto |
 | `marcacoes/pdf-drawing.js` | Ferramentas, os traços prontos na página, formas, desfazer e refazer |
-| `marcacoes/pdf-ink.js` | O traço enquanto é feito e a caneta laser: uma tela só, em que apenas a ponta é redesenhada a cada quadro |
+| `marcacoes/pdf-ink.js` | O traço enquanto é feito e a caneta laser: a tela em que nascem e os gestos. O desenho é de `js/componentes/traco-ao-vivo.js` |
 | `marcacoes/pdf-stroke-selection.js` | Mover e redimensionar um desenho |
 | `marcacoes/pdf-eraser.js` | A borracha e o desfazer dela |
 | `marcacoes/pdf-areas.js` | Áreas de destaque: escolher, salvar, o submenu e a janela do recorte, que se minimiza numa etiqueta com o nome e volta com o documento |
@@ -1428,6 +1431,8 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `base/backup-referencia.json` | A referência desse teste |
 | `componentes/toque-com-caneta.test.mjs` | O gesto do menu circular com o dedo e a caneta |
 | `componentes/roda-de-ajuste.test.mjs` | A espessura pela roda do mouse e pelo touchpad |
+| `componentes/traco-ao-vivo.test.mjs` | A previsão da ponta, o que é refeito a cada quadro e a proibição do modo `desynchronized` |
+| `componentes/papel.mjs` | Apoio: um canvas de mentira que pinta ponto a ponto, para comparar desenhos |
 | `pdf/exportar.test.mjs` | O PDF exportado com as marcações, lido de volta pelo PDF.js |
 | `pdf/borracha-e-areas.test.mjs` | O que a borracha apaga e devolve, e as áreas de destaque |
 | `pdf/escrita.test.mjs` | O traço ao vivo em um canvas simulado, os traços prontos, a borracha e o painel com muitas marcações, e a gravação que espera |
@@ -1453,6 +1458,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `board/desempenho.test.mjs` | O que a Lousa aproveita dá o mesmo que refazer tudo, e o tempo não cresce com o tamanho dela |
 | `board/gravacao.test.mjs` | A gravação em grupos: formatos antigos, falhas no meio e o que mudou |
 | `board/arquivos.test.mjs` | O JSON e o backup de uma lousa vão e voltam iguais, e nada se perde com um grupo aberto ou uma forma sendo criada |
+| `board/escrita.test.mjs` | Em todas as canetas, a ponta chega à caneta, e a previsão não deixa rastro nem entra no traço |
 | `board/toque.test.mjs` | O dedo move e a caneta desenha, a palma da mão não atrapalha, e arrastar um ícone do menu circular para cima troca a opção |
 | `board/massa.test.mjs` | Colar, apagar e desfazer milhares, em fatias e com Cancelar |
 | `board/*.test.mjs` (os outros) | Camadas, setas presas em setas e formas tridimensionais |

@@ -157,7 +157,7 @@ Object.assign(BoardEditor, {
     })());
     // Curva: o trecho em volta de um ponto está pronto assim que o seguinte existe
     for (; live.raw < points.length - 1; live.raw++) this.densePiece(live.dense[live.dense.length - 1], points[live.raw], points[live.raw + 1], p => live.dense.push(p));
-    const pts = [...live.dense, points[points.length - 1]], safe = live.dense.length - 3;
+    const pts = [...live.dense, points[points.length - 1], ...this.penAhead(it)], safe = live.dense.length - 3;
     const paint = (to, first, last, keep) => {
       const lead = Math.max(0, first - 2), part = pts.slice(lead, last + 3);
       to.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);

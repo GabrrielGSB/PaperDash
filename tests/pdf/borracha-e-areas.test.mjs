@@ -8,6 +8,7 @@ function viewer(marks) {
   const APP = { currentPdfAnnotations: marks, pdfZoom: 1, pdfMarkTool: "text", pdfMarkMode: true };
   const ctx = vm.createContext({ APP, Math, Map, Set, Number, Promise, Date, console, performance, setTimeout, clearTimeout, calmMotion: () => true, getSelection: () => null, showToast() {}, document: { getElementById: () => null, querySelectorAll: () => [] } });
   ctx.window = ctx;
+  vm.runInContext(readFileSync(new URL("../../js/componentes/traco-ao-vivo.js", import.meta.url), "utf8"), ctx);
   for (const file of ["pdf-drawing", "pdf-ink", "pdf-stroke-selection", "pdf-eraser", "pdf-areas"]) vm.runInContext(readFileSync(new URL(`../../js/modulos/pdf/marcacoes/${file}.js`, import.meta.url), "utf8"), ctx);
   vm.runInContext(readFileSync(new URL("../../js/modulos/pdf/pdf-menu-config.js", import.meta.url), "utf8"), ctx);
   let saves = 0;

@@ -71,6 +71,7 @@ Antes de copiar algo de outro módulo, veja `js/componentes/` e `js/base/`:
 | Escapar texto em HTML | `escapeHtml(texto)` |
 | Aviso e janela | `showToast`, `openModal` e `closeModal` |
 | Editor de menu circular | `RadialMenuEditor.open({ ... })` |
+| Mostrar um traço enquanto é feito, em um canvas | `LiveInk.stroke`, `.draw` e `.ahead` |
 | Abrir um PDF | `openPdfData(dados, nome)` |
 | Carregar outro módulo | `loadModule("id")`, depois de `ModuleState.canOpen("id")` |
 
