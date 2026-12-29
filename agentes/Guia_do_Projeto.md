@@ -157,6 +157,8 @@ Um **projeto** é um documento aberto, com tudo o que foi feito nele. O id está
 
 Bancos que existem: `PaperDashDB` (o principal), `PaperDashLatexDB` (projetos LaTeX), `PaperDashFolder` (a pasta escolhida para o backup), `paperdash-m3d-cache` (formas 3D já calculadas; pode ser apagado) e `PaperDashNomesAntigos` (cópia de segurança da conversão da versão 1.15).
 
+**A Lousa grande é gravada em grupos:** com 2.000 elementos ou mais, o registro em `boards` vira um índice, e os elementos ficam em `board_parts`. Leia e grave sempre por `DB.getBoard()`, `DB.saveBoard()` e `DB.deleteBoard()`, que cuidam dos dois formatos.
+
 **Armadilha das imagens:** o Armazenamento oferece apagar imagens que ninguém usa. Ele procura o id no `PaperDashDB`, nos projetos LaTeX e no `localStorage`. Um módulo que guarde o id em outro lugar teria a imagem listada como sobra.
 
 ### 3.5 Backup
@@ -221,7 +223,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 - Mantenha o fim de linha que o arquivo já tem (LF ou CRLF).
 - Antes de escrever uma função comum, procure em `js/base/` e `js/componentes/` (tabela abaixo).
 - Conta demorada vai para um Worker, para não travar a tela.
-- Nada de `eval` ou `new Function` com texto da pessoa.
+- Nada de `eval` ou `new Function` com texto da pessoa. Contas escritas nos blocos de C/C++ da Lousa: `BoardEditor.compileCppExpr(texto)`, em `blocos-cpp/board-cpp-expr.js`.
 
 **Peças prontas**
 
@@ -244,7 +246,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 **Tela**
 
 - O tema escuro é a classe `dark` no `<html>`. No Tailwind, `dark:`; no CSS próprio, `.dark .minha-classe`.
-- **O Tailwind é um arquivo já pronto, só com as classes que o app usa.** Uma classe que não está em `vendor/tailwind.min.css` não faz nada e não dá erro. Exemplos que **não** existem lá: `gap-7`, `mt-9`, `grid-cols-7`, `bg-pink-500`. Procure a classe no arquivo; se não houver, escreva CSS próprio.
+- **O Tailwind é um arquivo já pronto, só com as classes que o app usa.** Uma classe que não está em `vendor/tailwind.min.css` não faz nada e não dá erro. Exemplos que **não** existem lá: `gap-7`, `mt-9`, `grid-cols-7`, `bg-pink-500`. Procure a classe no arquivo; se não houver, escreva CSS próprio. Se for uma cor `dark:`, acrescente-a em `css/base/tema-escuro.css`: sem ela, vale a cor do claro e o texto some.
 - Todo botão só com ícone precisa de `aria-label`. Animações respeitam `prefers-reduced-motion`.
 - Teste também com a tela estreita e com o PDF ao lado.
 
@@ -532,6 +534,16 @@ A Lousa e o 3D dividem a mesma sala (`server/paperdash_room.py`). A cada ciclo, 
 
 ### 7.21 Lousa
 
+**Como ela aguenta muitos elementos.** A pasta `motor/` decide o que desenhar, gravar e guardar no Desfazer. Cinco regras valem para qualquer código novo:
+
+1. **O elemento pode não estar na página.** Só o que está à vista vira HTML. Ache o elemento por `findItem(kind, id)`, e a parte dele na página por `liveEl(kind, id)`, que pode dar `null`. Para o que está em uma região, `entriesIn()`; nunca percorra a Lousa inteira a cada passo de um gesto.
+2. **Mudou um elemento, avise.** `renderNodesAndSvg()` confere tudo e serve para uma ação isolada. Em um gesto, use `paintItems([[kind, item]])`, que já avisa, ou `touchItem(kind, item)`.
+3. **Desfazer e gravar:** `pushHistory()` antes e `scheduleSave()` depois sempre funcionam. Se você sabe o que vai mudar, `pushHistory([[kind, item]])` e `scheduleSave(true)` não percorrem a Lousa.
+4. **De longe, a Lousa é uma pintura.** Todo tipo de elemento precisa do desenho simples, em `motor/board-far-paint.js`.
+5. **Precisa da lousa inteira?** Use `BoardIndex.live(id)`. Com um subfluxo aberto ou uma forma própria em criação, `BoardEditor.board` só tem aquela parte.
+
+Operação que pode pegar milhares de elementos: um gerador executado por `runSteps()`, em `motor/board-bulk.js` (vizinho: `removeSteps`). Mexeu no desenho? `node tests/board/navegador.mjs` mede no navegador; peça autorização antes.
+
 **Uma forma nova** (vizinho: `hexagon`)
 
 1. `SHAPE_DEFS`, em `js/modulos/lousa/board-editor.js`: nome, tamanho e cor padrão.
@@ -539,7 +551,8 @@ A Lousa e o 3D dividem a mesma sala (`server/paperdash_room.py`). A cada ciclo, 
 3. O item no menu, em `js/modulos/lousa/menu-circular/board-radial-menu.js`: `{ id: "shape:<nome>", dragShape: "<nome>", label, icon }`. Arrastar e atalho já funcionam.
 4. O desenho dentro de uma forma própria: `edicao/board-custom-shapes.js` e `edicao/formas/board-custom-shape-ports.js`.
 5. A ajuda, em `js/modulos/lousa/board-help.js`: chave `shape:<nome>`.
-6. Confira girar, redimensionar, setas, animação, exportar em PNG e colaboração.
+6. O contorno na visão de longe: `farShape`, em `motor/board-far-paint.js`.
+7. Confira girar, redimensionar, setas, animação, exportar em PNG, colaboração e a visão de longe.
 
 **Uma forma tridimensional** (vizinho: `solid-pyramid`): um item em `SOLIDS`, em `js/modulos/lousa/edicao/board-solids.js`, com as medidas, o que cada aresta mede (`keys`) e os cantos, faces e arestas. Menu, ícone, setas, redimensionar e edição das medidas saem dali.
 
@@ -561,12 +574,14 @@ A Lousa e o 3D dividem a mesma sala (`server/paperdash_room.py`). A cada ciclo, 
    | Tamanho mínimo | `edicao/board-pointer.js` |
    | Botão e atalho de executar | `edicao/board-context-bar.js` e `board-editor.js` |
    | Ajuda | `board-help.js` |
+   | Cor na visão de longe | `FAR_CPP_HUES`, em `motor/board-far-paint.js` |
 
-4. O valor da tela e o do programa compilado precisam ser iguais. Teste os dois.
+4. O valor da tela e o do programa compilado precisam ser iguais. Teste os dois. O `type` que acompanha o valor (ou `cppType`, se o `type` for só um rótulo) precisa ser o do programa: é ele que diz se `5 / 2` é 2 ou 2,5.
+5. Cor de etiqueta ou de nome dentro do bloco: uma das variáveis `--cpp-…`, em `css/modulos/lousa/blocos-cpp.css`, que muda com o tema. Uma cor escura escrita direto no HTML some no tema escuro.
 
 **Ordem, ocultar e travar** (`edicao/board-layers.js`): um elemento novo só precisa entrar na lista dele; sem `z`, nasce por cima. Código que acha elementos pelo ponto usa `visibleFromTop`; código que muda um elemento confere `isLocked`.
 
-**Uma caneta:** `PEN_STYLES` e as camadas do traço, em `js/modulos/lousa/aparencia/board-pens.js`; ajuda `pen:<id>` em `board-help.js`.
+**Uma caneta:** `PEN_STYLES` e as camadas do traço, em `js/modulos/lousa/aparencia/board-pens.js`; ajuda `pen:<id>` em `board-help.js`; o risco da visão de longe em `farStroke`, em `motor/board-far-paint.js`. Caneta com textura custa caro para o navegador: veja como o giz vira imagem, em `motor/board-ink.js`.
 
 **Um fundo:** `BACKGROUND_OPTIONS`, em `js/modulos/lousa/aparencia/board-backgrounds.js`, e o desenho em `css/modulos/lousa/fundos.css`. Fundo escuro nos dois temas leva `dark: true`.
 
@@ -675,6 +690,7 @@ A Lousa e o 3D dividem a mesma sala (`server/paperdash_room.py`). A cada ciclo, 
 4. Precisa da base e do banco? `openApp()`, em `tests/base/app.mjs`. De um circuito com Arduino? `tests/spice/arduino/board.mjs`.
 5. Não acesse a internet nem dependa da ordem dos testes.
 6. Demora mais de 20 segundos? Ponha o nome em `SLOW`, em `ferramentas/testar.mjs`.
+7. Da Lousa? `abrirLousa()` e `montar(tipo, n)`, em `tests/board/carga.mjs`.
 
 Corrigiu um erro? Escreva antes o teste que falha por causa dele.
 
@@ -813,7 +829,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `cronometro.js` | Cronômetro de estudo e alarme do cabeçalho |
 | `file-icons.js` | Ícone de cada tipo de arquivo |
 | `header-help.js` | A janelinha que explica os botões do topo, no botão direito |
-| `imagens.js` | O depósito único de imagens (`ImageStore`) |
+| `imagens.js` | O depósito único de imagens (`ImageStore`): guardar, carregar e um endereço curto para a página (`url`) |
 | `janelas.js` | Abrir e fechar janelas, avisos e animações dos gerenciadores de arquivos |
 | `pd-select.js` | Listas de opções no visual do app |
 | `popover-arrastavel.js` | A barrinha que aparece ao selecionar um texto |
@@ -883,6 +899,21 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `collab.js` | Colaboração em tempo real |
 | `projeto.js` | Backup e o índice das lousas do projeto (`BoardIndex`) |
 
+**`motor/`**
+
+| Arquivo | O que faz |
+|---|---|
+| `board-index.js` | Acha um elemento pelo id, as setas de cada um e o que há em uma região |
+| `board-view.js` | Põe na página só o que está à vista e troca só o que mudou |
+| `board-camera.js` | Mover e aproximar gastando pouco, e o fundo que desliza |
+| `board-ink.js` | O giz e as manchas do apagador, pintados uma vez como imagem |
+| `board-quality.js` | Mede o ritmo e tira efeitos se o aparelho não acompanha; a opção Desempenho |
+| `board-far-paint.js` | O desenho simples de cada tipo de elemento |
+| `board-far.js` | A visão de longe: quando entra, como é pintada e o que há sob o toque |
+| `board-history.js` | Desfazer e refazer por diferenças, e o registro do que mudou |
+| `board-store.js` | Quando e o que gravar |
+| `board-bulk.js` | Operações com milhares de elementos, em fatias, com avanço e Cancelar |
+
 **`aparencia/`**
 
 | Arquivo | O que faz |
@@ -909,7 +940,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `board-context-bar.js` | A barra que acompanha a seleção |
 | `board-clipboard.js` | Seleção, copiar, colar, duplicar e agrupar |
 | `board-rotate.js` | Girar |
-| `board-elements.js` | Efeito 3D das formas e como os elementos nascem |
+| `board-elements.js` | Efeito 3D das formas, sombras na imagem e no vídeo exportados, e como os elementos nascem |
 | `board-solids.js` | Formas tridimensionais: medidas, desenho em perspectiva e a edição de uma aresta |
 | `board-layers.js` | Camadas: a altura de cada elemento, ocultar e travar |
 | `board-frames.js` | Regiões e modo de apresentação |
@@ -934,6 +965,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `board-cpp-ports.js` | As portas dos blocos de código, operação, entrada e saída |
 | `board-cpp-code-input.js` | A digitação dentro dos blocos |
 | `board-cpp-output.js` | A saída: prévia, erros e tempos |
+| `board-cpp-expr.js` | Faz as contas digitadas nos blocos e segue o corpo das funções, com os tipos do C++ e sem rodar o texto como código |
 | `board-cpp-eval.js` | Calcula na tela o valor de cada bloco |
 | `board-cpp-program.js` | Monta o programa em C++ a partir do fluxo |
 | `board-cpp-runner.js` | Envia ao compilador, recebe a saída e trata a entrada interativa |
@@ -1320,6 +1352,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | Arquivo | O que faz |
 |---|---|
 | `base/base.css` | Barras de rolagem e ajustes gerais |
+| `base/tema-escuro.css` | As cores `dark:` que o app usa e o Tailwind pronto não tem |
 | `base/shell.css` | Barra lateral, cabeçalho e a moldura do app |
 | `componentes/efeitos-texto.css` | O efeito de digitação |
 | `componentes/pd-select.css` | Listas de opções |
@@ -1373,12 +1406,24 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `base/modulos.test.mjs` | O contrato entre a ficha, o gerador e o app |
 | `js/caminhos.test.mjs` | Sintaxe, caminhos e nomes repetidos |
 | `js/dependencias.test.mjs` | Nenhum módulo usa outro sem declarar |
+| `js/classes-do-tema-escuro.test.mjs` | Toda classe `dark:` do app existe em algum CSS |
 | `storage/test_manifest.py` | O manifesto está em dia |
 | `storage/sobras.test.mjs` | Só é apagado o que é sobra |
 | `quadro/arquivos.test.mjs` | Os arquivos do Quadro, com backup e importação |
 | `quadro/grupos-de-listas.test.mjs` | Listas, grupos, filtros e o JSON do Quadro |
 | `board/animation.test.mjs` | Animações da Lousa |
+| `board/contas-cpp.test.mjs` | As contas dos blocos de C/C++: o valor da tela é o do programa (compila, se houver `g++`), e nenhum texto da lousa roda como código |
+| `board/desenho-tecnico.test.mjs` | A medida digitada na Lousa e as contas que o SPICE usa dela |
+| `board/lacos-cpp.test.mjs` | Laços montados com blocos: o valor da tela é o do programa em C++ (compila, se houver `g++`) |
 | `board/collab.test.mjs` | Duas pessoas na mesma Lousa |
+| `board/desempenho.test.mjs` | O que a Lousa aproveita dá o mesmo que refazer tudo, e o tempo não cresce com o tamanho dela |
+| `board/gravacao.test.mjs` | A gravação em grupos: formatos antigos, falhas no meio e o que mudou |
+| `board/arquivos.test.mjs` | O JSON e o backup de uma lousa vão e voltam iguais, e nada se perde com um grupo aberto ou uma forma sendo criada |
+| `board/massa.test.mjs` | Colar, apagar e desfazer milhares, em fatias e com Cancelar |
+| `board/*.test.mjs` (os outros) | Camadas, setas presas em setas e formas tridimensionais |
+| `board/carga.mjs` | Apoio: lousas de teste de qualquer tamanho e a Lousa no Node, sem página |
+| `board/navegador.mjs` | Apoio: abre o app em um Edge ou Chrome à parte para medir o ritmo e conferir a tela |
+| `base/banco-falso.mjs` | Apoio: um IndexedDB na memória, com transações |
 | `latex/parser-and-zip.test.mjs` | Leitura do LaTeX e o `.zip` |
 | `model3d/animation.test.mjs` e `animation-tools.test.mjs` | Animação do 3D |
 | `model3d/collab3d.test.mjs` | Duas pessoas no mesmo modelo |

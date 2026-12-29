@@ -67,7 +67,7 @@ Antes de copiar algo de outro módulo, veja `js/componentes/` e `js/base/`:
 | Para | Use |
 |---|---|
 | Escolher uma cor | `ColorPicker.open({ title, initialHex, anchorEl, onApply })` e `ColorPicker.palette()` |
-| Guardar, ler e reduzir imagens | `ImageStore.save`, `.load` e `.normalize` |
+| Guardar, ler e reduzir imagens | `ImageStore.save`, `.load`, `.normalize` e, para mostrar na página, `.url` |
 | Escapar texto em HTML | `escapeHtml(texto)` |
 | Aviso e janela | `showToast`, `openModal` e `closeModal` |
 | Editor de menu circular | `RadialMenuEditor.open({ ... })` |
