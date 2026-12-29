@@ -295,18 +295,7 @@ Object.assign(BoardEditor, {
     this.renderRadialMenu();
   },
 
-  FONT_WHEEL_STEP: 80, // quanto rolar, em px, para a letra mudar 1px (um clique da roda do mouse já passa disso)
-
-  // -1, 0 ou 1. O touchpad manda dezenas de passos pequenos por gesto: eles vão se somando até valer um
-  fontWheelStep(e) {
-    const delta = e.deltaY || e.deltaX, px = e.deltaMode === 1 ? delta * 33 : e.deltaMode === 2 ? delta * 100 : delta;
-    const now = performance.now(), old = this._fontWheel;
-    const sum = (old && now - old.at < 300 && old.sum * px >= 0 ? old.sum : 0) + px; // parar ou inverter recomeça a conta
-    // Num gesto forte cada passo já valeria um: no máximo um a cada 50 ms
-    const step = Math.abs(sum) >= this.FONT_WHEEL_STEP && now - (old?.stepped ?? -1000) >= 50;
-    this._fontWheel = { at: now, sum: step ? 0 : Math.sign(sum) * Math.min(Math.abs(sum), this.FONT_WHEEL_STEP), stepped: step ? now : old?.stepped };
-    return step ? -Math.sign(sum) : 0;
-  },
+  fontWheelStep: wheelStepper(), // -1, 0 ou 1 (js/componentes/roda-de-ajuste.js)
 
   onTextSizeWheel(e) {
     e.preventDefault();

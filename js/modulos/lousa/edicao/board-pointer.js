@@ -1091,6 +1091,50 @@ Object.assign(BoardEditor, {
     this.scheduleSave(true);
   },
 
+  // Os dois toques: perto da seta escolhida, as opções dela; no resto, o menu principal
+  openRadialByTaps(x, y) {
+    const single = this.getSingleSelected();
+    const wp = this.screenToWorld(x, y);
+    const zoom = this.board.viewport?.zoom || 1;
+    const selArrow = single?.kind === "arrow" ? this.arrowById(single.id) : null;
+    if (selArrow && this.isPointNearArrow(wp, selArrow, 24 / zoom)) {
+      this.contextArrowId = selArrow.id;
+      this.contextWorldPos = wp;
+      this.openRadialMenuAt(x, y, "arrow-edit");
+    } else {
+      this.openRadialMenuAt(x, y, "main");
+    }
+  },
+
+  // Um dedo parado e dois toques com a caneta, ou o contrário (js/componentes/toque-com-caneta.js). Com o desenho livre, o primeiro
+  // toque da caneta já fez um ponto, e com a borracha pode ter apagado algo: ao abrir o menu, isso volta atrás
+  bindPenTaps() {
+    const steps = () => {
+      this.settleJournal();
+      return this.history.filter((s) => s.changes.length || s.extra).length;
+    };
+    let before = null;
+    bindPenFingerDoubleTap({
+      area: () => document.getElementById("board-viewport"),
+      ready: (target) => APP.activeTab === "lousa" && !!this.board && !this.radialOpened && !this.editingNodeId && !this._bulk && !target.closest?.("button, input, textarea, #board-context-bar, #board-color-arc"),
+      start: () => {
+        this.cancelToolHold();
+        before = steps();
+      },
+      open: (x, y) => {
+        if (this.interaction?.mode === "draw") this.cleanupLiveDraw(this.interaction);
+        this.interaction = this.pinchState = this._pendingTapCandidate = this.lastTouchTap = this._secondFingerTap = this._lastSecondFingerTap = null;
+        this.activePointers.clear();
+        this.cancelToolHold();
+        for (let extra = steps() - before; extra > 0; extra--) {
+          this.undo();
+          this.redoStack.pop();
+        }
+        this.openRadialByTaps(x, y);
+      }
+    });
+  },
+
   onViewportPointerUp(e) {
     if (e.pointerType === "pen") this._penSeenAt = Date.now();
     if (this._toolHold && this._toolHold.pointerId === e.pointerId) this.cancelToolHold();
@@ -1107,17 +1151,7 @@ Object.assign(BoardEditor, {
         const prev = this._lastSecondFingerTap;
         if (prev && (now - prev.time) < 420 && prev.anchorId === anchor1.pointerId) {
           this._lastSecondFingerTap = null;
-          const single = this.getSingleSelected();
-          const wp = this.screenToWorld(secTap.x, secTap.y);
-          const zoom = this.board.viewport?.zoom || 1;
-          const selArrow = single?.kind === "arrow" ? this.arrowById(single.id) : null;
-          if (selArrow && this.isPointNearArrow(wp, selArrow, 24 / zoom)) {
-            this.contextArrowId = selArrow.id;
-            this.contextWorldPos = wp;
-            this.openRadialMenuAt(secTap.x, secTap.y, "arrow-edit");
-          } else {
-            this.openRadialMenuAt(secTap.x, secTap.y, "main");
-          }
+          this.openRadialByTaps(secTap.x, secTap.y);
         } else {
           this._lastSecondFingerTap = { time: now, anchorId: anchor1.pointerId };
         }

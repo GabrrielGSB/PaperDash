@@ -834,6 +834,8 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `pd-select.js` | Listas de opções no visual do app |
 | `popover-arrastavel.js` | A barrinha que aparece ao selecionar um texto |
 | `arquivos/fechar-com-esc.js` | Esc fecha o gerenciador de arquivos aberto, antes de qualquer outra função da tecla |
+| `toque-com-caneta.js` | Um dedo parado e dois toques com a caneta, ou o contrário: abre o menu circular da Lousa e do PDF |
+| `roda-de-ajuste.js` | Mudar um valor com a roda, o touchpad ou a pinça, sem disparar (`wheelStepper`, `penWidthStep`) |
 | `radial-editor.js` | Editor dos menus circulares |
 | `radial-sectors.js` | O visual dos menus circulares, os atalhos e a reordenação |
 | `seletor-de-cor.js` | A janelinha de escolher cor (`ColorPicker`) |
@@ -1403,6 +1405,8 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `base/app.mjs` | Apoio: carrega a base no Node, com banco e página falsos |
 | `base/backup.test.mjs` | O backup não muda de formato nem perde nada |
 | `base/backup-referencia.json` | A referência desse teste |
+| `componentes/toque-com-caneta.test.mjs` | O gesto do menu circular com o dedo e a caneta |
+| `componentes/roda-de-ajuste.test.mjs` | A espessura pela roda do mouse e pelo touchpad |
 | `base/conversao.test.mjs` | Quem vem de antes da 1.15 não perde nada |
 | `base/modulos.test.mjs` | O contrato entre a ficha, o gerador e o app |
 | `js/caminhos.test.mjs` | Sintaxe, caminhos e nomes repetidos |

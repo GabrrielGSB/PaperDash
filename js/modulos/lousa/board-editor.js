@@ -527,6 +527,7 @@ const BoardEditor = {
   bindGlobalEventsOnce() {
     if (this.eventsBound) return;
     this.eventsBound = true;
+    this.bindPenTaps();
     this.bindBoardSplitResizerOnce();
     window.addEventListener("pointerdown", (e) => this.noteTouch(e), true);
 
@@ -590,7 +591,7 @@ const BoardEditor = {
                 this.applyArrowWidthUI(arrow, next, "gesto de pinça");
               }
             } else {
-              const rawNext = this.radialPinchState.startValue + deltaPx / 14;
+              const rawNext = this.radialPinchState.startValue + deltaPx / 44; // 11 px entre os dedos para cada 0,25
               const next = Math.min(24, Math.max(0.25, Math.round(rawNext * 4) / 4));
               if (next !== this.drawWidth) {
                 this.applyDrawWidthUI(next, "gesto de pinça");

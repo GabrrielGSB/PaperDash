@@ -69,7 +69,7 @@ const TUTORIAL_PAPER = {
       "kind": "concept",
       "term": "Menu Circular",
       "display": "Menu radial de ferramentas",
-      "meaning": "Menu em formato de anel usado tanto no Modo Marcação do PDF quanto na Lousa. No computador abre com o botão direito do mouse; no tablet abre com dois toques rápidos na Lousa ou toque longo no PDF.",
+      "meaning": "Menu em formato de anel usado tanto no Modo Marcação do PDF quanto na Lousa. No computador abre com o botão direito do mouse; no tablet abre com um dedo parado e dois toques rápidos de outro dedo ou da caneta. Na Lousa, dois toques rápidos também bastam.",
       "first_seen": "sec_4"
     },
     {
@@ -284,7 +284,7 @@ const TUTORIAL_PAPER = {
       "level": "conceito",
       "section_ref": "sec_4",
       "question": "Como abrir o Menu Circular para trocar entre Marca-texto, Caneta e Caneta laser no PDF ou para adicionar formas na Lousa?",
-      "answer": "No computador, clique com o botão direito do mouse (com o Modo Marcação ativo no PDF, ou diretamente na Lousa). No tablet, dê dois toques rápidos na Lousa."
+      "answer": "No computador, clique com o botão direito do mouse (com o Modo Marcação ativo no PDF, ou diretamente na Lousa). No tablet, deixe um dedo parado e dê dois toques rápidos com outro dedo ou com a caneta; na Lousa, dois toques rápidos também bastam."
     },
     {
       "id": "fc_tut_2",

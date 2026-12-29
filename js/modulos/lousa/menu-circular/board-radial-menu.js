@@ -1400,8 +1400,7 @@ Object.assign(BoardEditor, {
   onDynamicWidthWheel(e) {
     e.preventDefault();
     e.stopPropagation();
-    const delta = e.deltaY < 0 ? 0.25 : -0.25;
-    const next = Math.min(24, Math.max(0.25, Math.round((this.drawWidth + delta) * 4) / 4));
+    const next = Math.min(24, Math.max(0.25, Math.round((this.drawWidth + penWidthStep(e) * 0.25) * 4) / 4));
     if (next === this.drawWidth) return;
     this.applyDrawWidthUI(next, "role o mouse");
   },

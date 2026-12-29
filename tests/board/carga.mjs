@@ -154,7 +154,7 @@ export function abrirLousa({ pagina = {} } = {}) {
   ctx.document = document;
   ctx.window = ctx.self = ctx.globalThis = ctx;
   vm.createContext(ctx);
-  for (const src of [...ficha.abertura, ...ficha.scripts]) {
+  for (const src of ["js/componentes/roda-de-ajuste.js", "js/componentes/toque-com-caneta.js", ...ficha.abertura, ...ficha.scripts]) {
     const file = src.startsWith("js/") ? path.join(ROOT, src) : path.join(LOUSA, src);
     vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: src });
   }

@@ -119,3 +119,24 @@ test("arrastar um espaço do menu para cima troca a opção, e de novo volta", (
   arrastar("tool:pan", 0, -40);
   assert.ok(tem("tool:select") && !tem("tool:pan"));
 });
+
+test("dedo parado e dois toques com a caneta abrem o menu, sem deixar pontos nem desfazer o que havia", () => {
+  const janela = {}, { B, document } = abrirLousa({ pagina: { addEventListener: (tipo, fn) => (janela[tipo] ||= []).push(fn), localStorage: { getItem: () => null, setItem() {}, removeItem() {} } } });
+  B.board = { nodes: [], arrows: [], strokes: [], cadShapes: [], viewport: { panX: 0, panY: 0, zoom: 1 } };
+  B.activeTool = "draw";
+  B.inkCanvas = () => ({ canvas: null, ctx: null });
+  assert.equal(riscar(B, "pen"), "draw");
+  assert.equal(B.board.strokes.length, 1);
+  const abertos = [];
+  B.openRadialMenuAt = (x, y, pagina) => abertos.push([x, y, pagina]);
+  B.bindPenTaps();
+  const alvo = Object.assign(elemento(), { closest: () => null });
+  document.getElementById("board-viewport").contains = () => true;
+  const manda = (tipo, tipoPonteiro, id, x) => { const e = evento(tipoPonteiro, id, x, 100, alvo); for (const fn of janela[`pointer${tipo}`] || []) fn(e); (tipo === "down" ? B.onViewportPointerDown : B.onViewportPointerUp).call(B, e); };
+  manda("down", "touch", 1, 50);
+  for (const id of [2, 3]) { manda("down", "pen", id, 300); manda("up", "pen", id, 300); }
+  assert.equal(abertos.length, 1);
+  assert.equal(abertos[0][2], "main");
+  assert.equal(B.board.strokes.length, 1, "o traço de antes continua, e os toques não riscam");
+  assert.equal(B.interaction, null);
+});
