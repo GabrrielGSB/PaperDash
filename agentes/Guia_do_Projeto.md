@@ -189,6 +189,7 @@ O `projeto.js` **não pode contar com o objeto do módulo**, que pode não estar
 - O código vem da rede primeiro e do cache quando não há rede. Bibliotecas vêm do cache primeiro.
 - Arquivo fora do manifesto **não funciona sem internet**, mesmo que funcione no teste com rede.
 - Bibliotecas grandes têm cache próprio, que sobrevive às versões: `cacheBibliotecas` e `bibliotecas`, na ficha.
+- Motores que a pessoa baixa à parte também: o do SPICE e o que tira o fundo de imagens na Lousa, este com os modelos de IA junto (`paperdash-bg-ai-v1`). Os modelos vêm da internet só se a pessoa pedir, e não ficam no projeto.
 
 ### 3.7 Servidores locais
 
@@ -498,7 +499,7 @@ Progresso da pessoa (lido, anotações, acertos) não vai no documento: vai em `
    |---|---|
    | Um módulo | `vendor`, na ficha. Se deve ser carregada antes do código, também em `scripts` |
    | Um módulo, com muitos MB | `bibliotecas` e `cacheBibliotecas` |
-   | Um módulo, como opção à parte | `subitens` (exemplo: o motor do SPICE) |
+   | Um módulo, como opção à parte | `subitens` (exemplos: o motor do SPICE e o que tira o fundo na Lousa). O cache também precisa ser poupado na limpeza de versões, em `sw.js` |
    | Vários módulos | Lista `shared`, em `ferramentas/gerar_manifesto.py`, e `VENDORS`, em `js/base/estado.js`, para carregar só quando preciso |
 
 4. Confira que ela não busca nada na internet ao rodar.
@@ -599,6 +600,10 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 **Uma região** (tamanho de folha ou tela): `FRAME_PRESETS`, em `js/modulos/lousa/edicao/board-frames.js`.
 
 **Uma animação pronta:** `js/modulos/lousa/animacoes/board-anim-presets.js`.
+
+**Um modelo que tira o fundo de imagens:** `LIST`, em `js/modulos/lousa/edicao/board-bg-models.js`, com licença livre, endereço em uma revisão fixa, tamanho e SHA-256. Ele aparece sozinho na janela e no Armazenamento. O texto sobre cada um fica em `CONCLUSIONS`, em `board-bg-remove.js`. Mostre a origem, o tamanho e a licença à pessoa antes.
+
+**A imagem original de um recorte** (`originalAssetId`, no elemento) fica só no aparelho: não vai no arquivo exportado, no backup nem para a sala. Ela pode não existir: confira com `hasOriginalImage()`.
 
 ### 7.22 SPICE Studio
 
@@ -958,6 +963,10 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `board-resize-guides.js` | Linhas de alinhamento ao redimensionar |
 | `board-images.js` | Imagens: escolher, colar, soltar e carregar |
 | `board-image-hold.js` | Segurar a tela por 2 s: menu com a imagem copiada e a galeria |
+| `board-bg-cut.js` | Tirar o fundo de uma imagem: só as contas, sem tela. Também é usado pelo Worker |
+| `board-bg-models.js` | Os modelos de IA que tiram o fundo: a lista, baixar, desinstalar e rodar um por vez (`BoardEditor.bgModels`) |
+| `board-bg-remove.js` | A janela Tirar fundo, aplicar o recorte e restaurar a imagem original |
+| `board-bg-worker.js` | Roda o modelo de IA em segundo plano. Não entra em `scripts` |
 | `board-palette.js` | Arrastar um elemento novo do menu |
 | `board-text-editor.js` | Escrever dentro de um elemento |
 | `board-context-bar.js` | A barra que acompanha a seleção |
@@ -1400,7 +1409,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `musica/music-tracks.js` | As faixas da lista |
 | `musica/music-popover.js` | O botão do topo e a janela |
 | `musica/music-files.js` | O gerenciador de arquivos |
-| `armazenamento/storage-manager.js` | A página: espaço, módulos e dados |
+| `armazenamento/storage-manager.js` | A página: espaço, módulos, dados, modelos de IA e as originais de imagens com fundo removido |
 | `armazenamento/sobras.js` | O que sobrou de documentos excluídos e imagens sem uso |
 | `desempenho/perf-monitor.js` | FPS, travadas, memória e testes gravados |
 | `tutoriais/tour-copy.js` | Cópia temporária do trabalho, para assistir sem mexer nos dados. É o primeiro script da página |
@@ -1509,6 +1518,8 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `board/escrita.test.mjs` | Em todas as canetas, a ponta chega à caneta, e a previsão não deixa rastro nem entra no traço |
 | `board/toque.test.mjs` | O dedo move e a caneta desenha, a palma da mão não atrapalha, dois toques com o dedo abrem o menu circular, um dedo parado e outro passando desfaz e refaz, e arrastar um ícone do menu circular para fora troca a opção e já a escolhe |
 | `board/massa.test.mjs` | Colar, apagar e desfazer milhares, em fatias e com Cancelar |
+| `board/tirar-fundo.test.mjs` | Tirar o fundo de uma imagem: as contas, aplicar, desfazer e restaurar, e o download dos modelos com rede de mentira |
+| `board/tirar-fundo-motor.test.mjs` | O motor de IA de `vendor/` e o Worker rodam um modelo minúsculo, no processador |
 | `board/*.test.mjs` (os outros) | Camadas, setas presas em setas e formas tridimensionais |
 | `board/carga.mjs` | Apoio: lousas de teste de qualquer tamanho e a Lousa no Node, sem página |
 | `board/navegador.mjs` | Apoio: abre o app em um Edge ou Chrome à parte para medir o ritmo e conferir a tela |
@@ -1547,6 +1558,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `replicad/` | Motor de sólidos (OpenCascade) | 3D |
 | `pdfjs/` | Leitura de PDF | PDF |
 | `ngspice-wasm/` | ngspice no navegador; a pessoa baixa à parte | SPICE |
+| `onnxruntime-web/` | Roda modelos de IA no navegador; a pessoa baixa à parte | Lousa, para tirar o fundo de imagens |
 | `avr8js/` | Emulador do Arduino | SPICE |
 
 Não edite arquivos de `vendor/`. Exceção: `vendor/avr8js/cpu/instruction-table.js`, que é gerado.

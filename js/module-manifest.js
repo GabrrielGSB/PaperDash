@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.18.1",
+ "version": "1.18.2",
  "tabs": [
   {
    "id": "visao-geral",
@@ -899,6 +899,9 @@
     "./js/modulos/lousa/edicao/board-drawing.js",
     "./js/modulos/lousa/edicao/board-alignment.js",
     "./js/modulos/lousa/edicao/board-images.js",
+    "./js/modulos/lousa/edicao/board-bg-cut.js",
+    "./js/modulos/lousa/edicao/board-bg-models.js",
+    "./js/modulos/lousa/edicao/board-bg-remove.js",
     "./js/modulos/lousa/edicao/board-image-hold.js",
     "./js/modulos/lousa/edicao/board-palette.js",
     "./js/modulos/lousa/edicao/board-text-editor.js",
@@ -1033,6 +1036,10 @@
     "./js/modulos/lousa/edicao/board-arrow-edit.js",
     "./js/modulos/lousa/edicao/board-arrow-joints.js",
     "./js/modulos/lousa/edicao/board-arrows.js",
+    "./js/modulos/lousa/edicao/board-bg-cut.js",
+    "./js/modulos/lousa/edicao/board-bg-models.js",
+    "./js/modulos/lousa/edicao/board-bg-remove.js",
+    "./js/modulos/lousa/edicao/board-bg-worker.js",
     "./js/modulos/lousa/edicao/board-clipboard.js",
     "./js/modulos/lousa/edicao/board-context-bar.js",
     "./js/modulos/lousa/edicao/board-custom-shapes.js",
@@ -1082,7 +1089,21 @@
      "paperdash-lousa-*"
     ]
    },
-   "erases": "todos os quadros da Lousa e as imagens guardadas (inclusive as usadas na Modelagem 3D e nos estudos)"
+   "erases": "todos os quadros da Lousa e as imagens guardadas (inclusive as usadas na Modelagem 3D e nos estudos)",
+   "subitems": [
+    {
+     "id": "lousa-bg-ai",
+     "label": "Motor de IA para tirar fundo",
+     "cacheName": "paperdash-bg-ai-v1",
+     "color": "#818cf8",
+     "icon": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\" stroke-dasharray=\"3 3\"/><path fill=\"currentColor\" d=\"M6.500 16l4-5 3 3.500 1.500-1.700 2.500 3.200z\"/>",
+     "assets": [
+      "./vendor/onnxruntime-web/ort.min.mjs",
+      "./vendor/onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs",
+      "./vendor/onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm"
+     ]
+    }
+   ]
   },
   {
    "id": "quadro",
@@ -1886,7 +1907,7 @@
   "./css/modulos/lousa/animacoes.css": 22374,
   "./css/modulos/lousa/blocos-cpp.css": 4208,
   "./css/modulos/lousa/fundos.css": 9358,
-  "./css/modulos/lousa/lousa.css": 52891,
+  "./css/modulos/lousa/lousa.css": 64556,
   "./css/modulos/markdown.css": 22861,
   "./css/modulos/model3d.css": 69885,
   "./css/modulos/musica.css": 14063,
@@ -1968,7 +1989,7 @@
   "./js/modulos/model3d/collab3d.js": 19814,
   "./js/modulos/graficos/projeto.js": 2359,
   "./js/modulos/armazenamento/sobras.js": 7881,
-  "./js/modulos/armazenamento/storage-manager.js": 52153,
+  "./js/modulos/armazenamento/storage-manager.js": 58036,
   "./js/modulos/desempenho/perf-monitor.js": 46901,
   "./js/modulos/tutoriais/linha-do-tempo/timeline-drawing.js": 6615,
   "./js/modulos/tutoriais/linha-do-tempo/timeline-style.js": 14443,
@@ -2068,7 +2089,7 @@
   "./js/modulos/musica/music-popover.js": 14890,
   "./js/modulos/musica/music-tracks.js": 10645,
   "./js/modulos/musica/music-youtube.js": 14156,
-  "./js/modulos/lousa/board-editor.js": 44287,
+  "./js/modulos/lousa/board-editor.js": 44388,
   "./js/modulos/lousa/animacoes/board-anim-core.js": 40552,
   "./js/modulos/lousa/animacoes/board-anim-export.js": 38700,
   "./js/modulos/lousa/animacoes/board-anim-presets.js": 10246,
@@ -2109,8 +2130,8 @@
   "./js/modulos/lousa/blocos-cpp/grupos/board-cpp-group-view.js": 9986,
   "./js/modulos/lousa/blocos-cpp/grupos/board-cpp-groups.js": 30333,
   "./js/modulos/lousa/board-export.js": 13392,
-  "./js/modulos/lousa/board-files.js": 25707,
-  "./js/modulos/lousa/board-help.js": 22544,
+  "./js/modulos/lousa/board-files.js": 25924,
+  "./js/modulos/lousa/board-help.js": 23876,
   "./js/modulos/lousa/board-ids.js": 2065,
   "./js/modulos/lousa/board-layers-win.js": 17569,
   "./js/modulos/lousa/board-render.js": 21326,
@@ -2125,8 +2146,12 @@
   "./js/modulos/lousa/edicao/board-arrow-edit.js": 9432,
   "./js/modulos/lousa/edicao/board-arrow-joints.js": 7488,
   "./js/modulos/lousa/edicao/board-arrows.js": 35794,
+  "./js/modulos/lousa/edicao/board-bg-cut.js": 11975,
+  "./js/modulos/lousa/edicao/board-bg-models.js": 10714,
+  "./js/modulos/lousa/edicao/board-bg-remove.js": 28310,
+  "./js/modulos/lousa/edicao/board-bg-worker.js": 3463,
   "./js/modulos/lousa/edicao/board-clipboard.js": 13706,
-  "./js/modulos/lousa/edicao/board-context-bar.js": 10734,
+  "./js/modulos/lousa/edicao/board-context-bar.js": 11224,
   "./js/modulos/lousa/edicao/board-custom-shapes.js": 34354,
   "./js/modulos/lousa/edicao/board-drawing.js": 11627,
   "./js/modulos/lousa/edicao/board-elements.js": 10704,
@@ -2137,7 +2162,7 @@
   "./js/modulos/lousa/edicao/board-layers.js": 12246,
   "./js/modulos/lousa/edicao/board-model3d.js": 10386,
   "./js/modulos/lousa/edicao/board-palette.js": 10935,
-  "./js/modulos/lousa/edicao/board-pointer.js": 77800,
+  "./js/modulos/lousa/edicao/board-pointer.js": 78446,
   "./js/modulos/lousa/edicao/board-resize-guides.js": 8796,
   "./js/modulos/lousa/edicao/board-rotate.js": 24260,
   "./js/modulos/lousa/edicao/board-solids.js": 32830,
@@ -2147,7 +2172,7 @@
   "./js/modulos/lousa/edicao/formas/board-custom-shape-node.js": 17990,
   "./js/modulos/lousa/edicao/formas/board-custom-shape-ports.js": 15641,
   "./js/modulos/lousa/menu-circular/board-radial-editor.js": 2305,
-  "./js/modulos/lousa/menu-circular/board-radial-menu.js": 86546,
+  "./js/modulos/lousa/menu-circular/board-radial-menu.js": 87457,
   "./js/modulos/lousa/motor/board-bulk.js": 12007,
   "./js/modulos/lousa/motor/board-camera.js": 7122,
   "./js/modulos/lousa/motor/board-far-paint.js": 20516,
@@ -2158,6 +2183,9 @@
   "./js/modulos/lousa/motor/board-quality.js": 5073,
   "./js/modulos/lousa/motor/board-store.js": 5291,
   "./js/modulos/lousa/motor/board-view.js": 20153,
+  "./vendor/onnxruntime-web/ort.min.mjs": 357981,
+  "./vendor/onnxruntime-web/ort-wasm-simd-threaded.jsep.mjs": 46595,
+  "./vendor/onnxruntime-web/ort-wasm-simd-threaded.jsep.wasm": 25014754,
   "./js/modulos/quadro/kanban-board.js": 17070,
   "./js/modulos/quadro/cartao/card-cover.js": 8262,
   "./js/modulos/quadro/cartao/card-description-fullscreen.js": 11631,

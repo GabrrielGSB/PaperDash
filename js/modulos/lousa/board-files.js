@@ -116,7 +116,9 @@
     // O conteúdo do .json de uma lousa, com as imagens
     async boardFilePayload(id) {
       const file = BoardIndex.read().files.find(f => f.id === id);
-      const board = await this.readBoardFile(id);
+      const read = await this.readBoardFile(id);
+      // A imagem de antes de tirar o fundo fica só neste aparelho: no arquivo, não vai nem ela nem o id dela
+      const board = { ...read, nodes: (read.nodes || []).map(({ originalAssetId, ...node }) => node) };
       const payload = {
         schema_version: "paperdash_board_v1",
         exported_at: new Date().toISOString(),

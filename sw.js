@@ -1,7 +1,7 @@
 importScripts("./js/module-manifest.js");
 const MANIFEST = self.PAPERDASH_MODULE_MANIFEST;
 // Cache do núcleo (suba o número a cada mudança) e um cache por módulo baixável, só de quem foi baixado
-const CACHE_NAME = "paperdash-pwa-v934";
+const CACHE_NAME = "paperdash-pwa-v935";
 const MODULE_PREFIX = "paperdash-module-";
 // Existe depois que o app passou a separar os módulos: sem ele, nada é tratado como "não baixado"
 const MARKER = "paperdash-modules-managed";
@@ -11,6 +11,9 @@ const CHOICE_CACHE = "paperdash-welcome-choice";
 // e NUNCA entra no precache. Só é gravado quando o usuário baixa o motor.
 const SPICE_WASM_CACHE = "paperdash-spice-wasm-v1";
 const SPICE_WASM_CACHE_PREFIX = "paperdash-spice-wasm-";
+// O mesmo para os modelos que tiram o fundo de imagens na Lousa e o motor deles (js/modulos/lousa/edicao/board-bg-models.js)
+const BG_AI_CACHE = "paperdash-bg-ai-v1";
+const BG_AI_CACHE_PREFIX = "paperdash-bg-ai-";
 // Bibliotecas 3D (grandes e raramente mudam): cache próprio, que NÃO é apagado a cada versão do app
 const LIB_CACHE = "paperdash-3d-v1";
 const PRECACHE_ASSETS = MANIFEST.core.assets.concat(MANIFEST.shared, ...MANIFEST.extras.map((e) => e.assets));
@@ -76,7 +79,7 @@ self.addEventListener("activate", (event) => {
       if (keys.includes(current)) await Promise.all(keys.filter((k) => isCacheOf(module)(k) && k !== current).map((k) => caches.delete(k)));
     }
     await Promise.all(keys
-      .filter((k) => k !== CACHE_NAME && k !== LIB_CACHE && k !== MARKER && !k.startsWith(MODULE_PREFIX) && !k.startsWith(SPICE_WASM_CACHE_PREFIX))
+      .filter((k) => k !== CACHE_NAME && k !== LIB_CACHE && k !== MARKER && !k.startsWith(MODULE_PREFIX) && !k.startsWith(SPICE_WASM_CACHE_PREFIX) && !k.startsWith(BG_AI_CACHE_PREFIX))
       .map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
@@ -121,10 +124,11 @@ self.addEventListener("fetch", (event) => {
   // Tutoriais vivem em disco e mudam a qualquer hora: sempre direto do servidor
   if (url.pathname.includes("/api/") || url.pathname.includes("/Tutoriais/")) return;
 
-  // ngspice WASM: Cache-First no cache opt-in; sem cache hit vai à rede e NÃO grava automaticamente
-  if (url.pathname.includes("/vendor/ngspice-wasm/")) {
+  // Motores opt-in: Cache-First no cache de cada um; sem cache hit vai à rede e NÃO grava automaticamente
+  const engineCache = url.pathname.includes("/vendor/ngspice-wasm/") ? SPICE_WASM_CACHE : url.pathname.includes("/vendor/onnxruntime-web/") ? BG_AI_CACHE : null;
+  if (engineCache) {
     event.respondWith(
-      caches.open(SPICE_WASM_CACHE)
+      caches.open(engineCache)
         .then((cache) => cache.match(req, { ignoreSearch: true }))
         .then((cached) => cached || fetch(req))
         .catch(() => new Response("Offline", { status: 503, statusText: "Offline" }))

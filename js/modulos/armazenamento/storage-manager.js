@@ -10,7 +10,8 @@
   const moduleOf = (id) => manifest().modules.find((m) => m.id === id);
 
   // Cor e ícone de um módulo, extra ou subitem vêm da ficha dele
-  const cardOf = (id) => [...manifest().modules, ...manifest().extras, ...manifest().modules.flatMap((m) => m.subitems || [])].find((m) => m.id === id);
+  // Os modelos de IA (bg:…) usam a cor e o ícone da Lousa
+  const cardOf = (id) => [...manifest().modules, ...manifest().extras, ...manifest().modules.flatMap((m) => m.subitems || [])].find((m) => m.id === (String(id).startsWith("bg:") ? "lousa" : id));
   const colorOf = (id) => cardOf(id)?.color || "#818cf8";
   const OWN_ICONS = {
     refresh: '<path stroke-linecap="round" stroke-linejoin="round" d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/>',
@@ -24,6 +25,7 @@
     lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>'
   };
   const iconOf = (id) => `<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">${OWN_ICONS[id] || cardOf(id)?.icon || MODULES.find((m) => m.id === (id === "core" ? "visao-geral" : id))?.icon || ""}</svg>`;
+  const subitemOf = (id) => manifest().modules.flatMap((m) => m.subitems || []).find((s) => s.id === id);
   const tile = (id) => `<span class="storage-icon" style="--c:${colorOf(id)}">${iconOf(id)}</span>`;
   const esc = (v) => escapeHtml(String(v));
   const managed = async () => "caches" in window && (await caches.has("paperdash-modules-managed"));
@@ -160,6 +162,49 @@
     return { bytes: detail.reduce((sum, d) => sum + d.bytes, 0), detail, tables };
   }
 
+  /* ---------------- tirar o fundo de imagens, na Lousa ---------------- */
+  // Os modelos de IA, um a um. A lista é da Lousa; sem ela carregada, não há o que mostrar
+  const bgModels = () => (typeof BoardEditor !== "undefined" ? BoardEditor.bgModels : null);
+  async function cutModels() {
+    const models = bgModels(), have = models && await models.installed().catch(() => new Set());
+    return models ? models.LIST.map((m) => ({ id: `bg:${m.id}`, model: m.id, label: `Tirar fundo: ${m.name}`, code: have.has(m.id) ? m.size : 0, installed: have.has(m.id), download: m.size })) : [];
+  }
+
+  // As imagens de antes de tirar o fundo: citadas só como originais. A que também está à vista em outro lugar fica de fora
+  async function cutOriginals() {
+    if (!DB.available) return [];
+    const db = await DB.open(), originals = new Map(), used = new Set(), seen = new Set();
+    const scan = (value) => {
+      if (!value || typeof value !== "object" || value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value) || seen.has(value)) return;
+      seen.add(value);
+      if (Array.isArray(value)) return value.forEach(scan);
+      for (const [key, item] of Object.entries(value)) {
+        if (typeof item === "object") { used.add(key); scan(item); }
+        else if (key === "originalAssetId") { if (item) originals.set(item, value.alt || originals.get(item) || "Imagem"); }
+        else if (typeof item !== "string") continue;
+        else if (item.length <= 80 && !item.includes("pd-asset:")) used.add(item);
+        else for (const [, id] of item.matchAll(/pd-asset:\/\/([\w-]+)/g)) used.add(id);
+      }
+    };
+    const visit = (store) => new Promise((resolve, reject) => {
+      if (!db.objectStoreNames.contains(store)) return resolve();
+      const request = db.transaction(store, "readonly").objectStore(store).openCursor();
+      request.onsuccess = () => { const cursor = request.result; if (!cursor) return resolve(); scan(cursor.value); cursor.continue(); };
+      request.onerror = () => reject(request.error);
+    });
+    if (typeof BoardEditor !== "undefined") await BoardEditor.flushBoardSave?.();
+    const skip = new Set(["board_assets", "pdfs", "pdf_files_data", "audio_tracks", "pdf_annotations"]);
+    for (const store of db.objectStoreNames) if (!skip.has(store)) await visit(store);
+    scan(APP.boardMemory);
+    if (typeof BoardEditor !== "undefined") scan([BoardEditor.board, BoardEditor._groupStack, BoardEditor.clipboard]);
+    const found = [];
+    for (const [id, name] of originals) {
+      const record = used.has(id) ? null : await DB.getBoardAsset(id).catch(() => null);
+      if (record) found.push({ id, name, bytes: weigh(record), date: record.created_at ? new Date(record.created_at).toLocaleDateString("pt-BR") : "" });
+    }
+    return found.sort((a, b) => b.bytes - a.bytes);
+  }
+
   async function measureAll() {
     const m = manifest();
     const estimate = (await navigator.storage?.estimate?.().catch(() => null)) || null;
@@ -179,9 +224,11 @@
       const state = ModuleState.removed.has(module.id) ? "missing" : "installed";
       const item = { id: module.id, state, code: total(files), files, download: declared(assetsOf(module)), data: await dataWeight(module.data), at: registry()[module.id]?.installedAt, version: registry()[module.id]?.installedVersion, subitems: [] };
       for (const sub of module.subitems || []) {
-        const stored = await cacheFiles((n) => n === sub.cacheName);
+        const paths = new Set(sub.assets.map((a) => new URL(a, document.baseURI).pathname)); // no mesmo cache pode haver mais: os modelos de IA da Lousa
+        const stored = (await cacheFiles((n) => n === sub.cacheName)).filter((f) => paths.has(f.path));
         item.subitems.push({ id: sub.id, label: sub.label, code: total(stored), installed: stored.length >= sub.assets.length, download: declared(sub.assets) });
       }
+      if (module.id === "lousa") item.subitems.push(...await cutModels());
       items.push(item);
     }
     const extras = [];
@@ -200,7 +247,8 @@
 
     const code = [core, ...items, ...extras].reduce((sum, i) => sum + i.code + i.subitems.reduce((s, x) => s + x.code, 0), 0);
     const data = [core, ...items, ...extras].reduce((sum, i) => sum + i.data.bytes, 0);
-    return { usage: estimate?.usage ?? null, quota: estimate?.quota ?? null, persisted, separated, core, items, extras, code, data };
+    const originals = await cutOriginals().catch((e) => { console.warn("Aviso ao procurar imagens originais:", e); return []; });
+    return { originals, usage: estimate?.usage ?? null, quota: estimate?.quota ?? null, persisted, separated, core, items, extras, code, data };
   }
 
   /* ---------------- baixar e excluir ---------------- */
@@ -405,7 +453,7 @@
   let last = null, running = null, timer = null, round = 0;
   let persisted = "checking", query = "";
   let leftovers = null; // o que sobrou de documentos excluídos (sobras.js); null enquanto procura
-  const sections = { overview: true, memory: true, modules: true, leftovers: true, data: true };
+  const sections = { overview: true, memory: true, modules: true, leftovers: true, originals: true, data: true };
   const detailed = new Set(), foldedGroups = new Set(), openTables = new Set();
 
   const button = (act, id, label, cls = "", more = "") => `<button type="button" class="storage-btn ${cls}" data-act="${act}" data-id="${id}" ${more}>${label}</button>`;
@@ -438,7 +486,7 @@
       : `Código <b>${size(item.code)}</b> · Dados <b>${size(item.data.bytes)}</b>`;
     const subs = item.subitems.map((sub) => `<div class="storage-row sub${sub.installed ? "" : " missing"}">${tile(sub.id)}
       <div class="storage-main"><p class="storage-name">${esc(sub.label)}</p><p class="storage-weights">${sub.installed ? `Código <b>${size(sub.code)}</b>` : `Baixar ocupa <b>~${size(sub.download)}</b>`}</p></div>
-      <div class="storage-actions">${button(sub.installed ? "wasm-remove" : "wasm-download", item.id, sub.installed ? "Excluir" : "Baixar", sub.installed ? "danger" : "primary")}</div></div>`).join("");
+      <div class="storage-actions">${button(sub.installed ? "wasm-remove" : "wasm-download", sub.id, sub.installed ? "Excluir" : "Baixar", sub.installed ? "danger" : "primary")}</div></div>`).join("");
     return `<div class="storage-row${missing ? " missing" : ""}">${tile(item.id)}
       <div class="storage-main">
         <p class="storage-name">${esc(nameOf(item.id))} ${badge}</p>
@@ -600,6 +648,15 @@
     paintLeftovers();
   }
 
+  // Apagar uma original libera espaço; a imagem recortada continua na Lousa
+  function originalsHTML() {
+    const list = last.originals;
+    if (!list.length) return '<p class="storage-note">Nenhuma. Ao tirar o fundo de uma imagem da Lousa, a de antes fica guardada aqui.</p>';
+    return `<p class="storage-note">Servem para o botão Restaurar original, na Lousa. Apagar uma libera o espaço dela; a imagem sem fundo continua na lousa.</p>
+      <ul class="storage-items">${list.map((it) => `<li><div><p>${esc(it.name)}</p>${it.date ? `<small>Original de imagem com fundo removido · ${esc(it.date)}</small>` : ""}</div><span>${size(it.bytes)}</span>
+        ${iconButton("original-erase", it.id, "trash", `Apagar a original de ${it.name}`, "danger")}</li>`).join("")}</ul>`;
+  }
+
   function paint() {
     const list = document.getElementById("storage-list");
     if (!list || !last) return;
@@ -610,6 +667,8 @@
     const downloadable = manifest().modules.length;
     document.getElementById("storage-count").textContent = `${last.items.filter((i) => i.state === "installed").length} de ${downloadable} módulos baixados`;
     list.innerHTML = group("Núcleo", [last.core]) + group("Módulos baixáveis", last.items.slice().sort(byWeight)) + group("Extras do app", last.extras.slice().sort(byWeight));
+    document.getElementById("storage-originals").innerHTML = originalsHTML();
+    document.getElementById("storage-originals-size").textContent = last.originals.length ? size(weightOfAll(last.originals)) : "";
     document.getElementById("storage-data").innerHTML = dataList();
     if (!last.separated) list.querySelectorAll('[data-act="download"], [data-act="remove"]').forEach((b) => { b.disabled = true; });
     if (!navigator.onLine) list.querySelectorAll('[data-act="download"], [data-act="wasm-download"]').forEach((b) => { b.disabled = true; b.title = "Sem internet"; });
@@ -736,6 +795,11 @@
       showToast(`${count} ${count === 1 ? "imagem apagada" : "imagens apagadas"}.`, "success");
       return refresh();
     }
+    if (action === "original-erase") {
+      const one = last.originals.find((o) => o.id === id);
+      if (!one || !(await ask({ title: "Apagar esta original?", ok: "Apagar", danger: true, text: `A imagem de antes de tirar o fundo de "${one.name}" (${size(one.bytes)}). A imagem sem fundo continua na lousa, mas não dá mais para restaurar a original.${inMemory("lousa") ? " A página recarrega para apagar." : ""}` }))) return;
+      return eraseFromList({ db: "PaperDashDB", store: "board_assets", key: id }, "lousa"); // recarregar esquece o Desfazer, que voltaria para uma imagem apagada
+    }
     if (action === "clear-table") {
       const { module, table } = findTable(id);
       const reload = inMemory(module) ? " A página recarrega para apagar." : "";
@@ -745,26 +809,36 @@
       return eraseFromList({ db: table.db, store: table.store, key: null }, module);
     }
     if (action === "remove") {
-      const wasm = item.subitems.find((s) => s.installed);
-      const answer = await ask({ title: `Excluir ${nameOf(id)}?`, ok: "Excluir", danger: true, check: wasm ? `Excluir também o ${wasm.label} (${size(wasm.code)})` : "",
+      const wasm = item.subitems.find((s) => s.installed && subitemOf(s.id)), extra = item.subitems.filter((s) => s.installed);
+      const answer = await ask({ title: `Excluir ${nameOf(id)}?`, ok: "Excluir", danger: true, check: wasm ? `Excluir também: ${extra.map((s) => s.label).join(", ")} (${size(extra.reduce((sum, s) => sum + s.code, 0))})` : "",
         text: `Serão liberados ${size(item.code)} de código. Seus dados (${size(item.data.bytes)}) não serão apagados e voltam ao baixar de novo.${id === "model3d" ? " Sem internet, os modelos 3D colocados na Lousa também não aparecem." : ""}` });
       if (!answer) return;
       const open = ModuleState.loaded[id]();
       await removeModule(id);
-      if (answer.check) await caches.delete(moduleOf(id).subitems[0].cacheName);
+      if (answer.check && wasm) await caches.delete(subitemOf(wasm.id).cacheName);
       showToast(open ? "Código excluído. O módulo continua aberto até você recarregar o PaperDash." : `${nameOf(id)} excluído.`, "success");
       return refresh();
     }
     if (action === "wasm-download") {
-      showToast("Baixando o motor ngspice…", "info");
-      const sub = moduleOf(id).subitems[0];
-      try { await downloadAssets([{ cache: sub.cacheName, assets: sub.assets }]); showToast("Motor baixado.", "success"); }
+      const sub = subitemOf(id), model = sub ? null : id.slice(3), label = sub ? sub.label : bgModels().byId(model).name;
+      target.disabled = true;
+      showToast(`Baixando: ${label}…`, "info");
+      try {
+        if (sub) await downloadAssets([{ cache: sub.cacheName, assets: sub.assets }]); else await bgModels().install(model);
+        showToast(`${label}: baixado.`, "success");
+      }
       catch (e) { showToast(`Falha no download: ${e.message}`, "error"); }
       return refresh();
     }
     if (action === "wasm-remove") {
-      if (!(await ask({ title: "Excluir o motor ngspice?", ok: "Excluir", danger: true, text: `Serão liberados ${size(item.subitems[0].code)}. Dá para baixar de novo depois.` }))) return;
-      await caches.delete(moduleOf(id).subitems[0].cacheName);
+      const sub = subitemOf(id), one = last.items.flatMap((i) => i.subitems).find((s) => s.id === id);
+      if (!(await ask({ title: `Excluir ${one.label}?`, ok: "Excluir", danger: true, text: `Serão liberados ${size(one.code)}. Dá para baixar de novo depois.` }))) return;
+      if (!sub) await bgModels().uninstall(one.model);
+      else {
+        // Só os arquivos dele: os modelos de IA dividem o cache com o motor
+        const cache = await caches.open(sub.cacheName);
+        for (const asset of sub.assets) await cache.delete(asset, { ignoreSearch: true });
+      }
       return refresh();
     }
     if (action === "clear") {
@@ -792,6 +866,7 @@
       ${section("memory", "Memória agora", `<div class="storage-memory"><div id="storage-heap"></div><div><h4>Carregados nesta sessão</h4><div class="storage-sessions">${sessionIcons()}</div></div></div>`)}
       ${section("modules", "Módulos", '<div id="storage-list"></div>', "<small>Excluir libera o código; seus dados ficam guardados.</small>")}
       ${section("leftovers", "Sobras de documentos excluídos", '<div id="storage-leftovers"></div>', '<small id="storage-leftovers-size"></small>')}
+      ${section("originals", "Originais de imagens com fundo removido", '<div id="storage-originals"></div>', '<small id="storage-originals-size"></small>')}
       ${section("data", "Dados guardados", `<div class="storage-search"><input type="search" id="storage-query" autocomplete="off" placeholder="Buscar registro, tabela ou módulo" aria-label="Buscar registro, tabela ou módulo" value="${esc(query)}"><span id="storage-summary"></span></div><div id="storage-data"></div>`, "<small>IndexedDB e localStorage, por módulo</small>")}
     </div>`;
     const page = main.querySelector(".storage-page");
@@ -851,5 +926,5 @@
   window.addEventListener("online", connectionChanged);
   window.addEventListener("offline", connectionChanged);
 
-  window.PaperStorage = { openDb, weigh, renderWorkspace, renderMissing, measureAll, downloadModule, removeModule, clearModuleData, runPendingClear, isInstalled: (id) => !ModuleState.removed.has(id) };
+  window.PaperStorage = { openDb, weigh, cutOriginals, renderWorkspace, renderMissing, measureAll, downloadModule, removeModule, clearModuleData, runPendingClear, isInstalled: (id) => !ModuleState.removed.has(id) };
 })();

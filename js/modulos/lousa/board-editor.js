@@ -395,6 +395,7 @@ const BoardEditor = {
       this.resetHistory();
     }
     this.loadPrefs();
+    this.closeImageCut?.({ now: true }); // a janela sairia da página com o cálculo ainda rodando
     this.applyLite();
     this.bindGlobalEventsOnce();
     const zoomPct = Math.round((this.board.viewport?.zoom || 1) * 100);

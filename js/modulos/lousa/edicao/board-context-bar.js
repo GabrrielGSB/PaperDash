@@ -12,6 +12,8 @@ Object.assign(BoardEditor, {
     ungroup: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/><path d="M15 9l4-4M5 19l4-4"/>',
     png: '<path d="M12 3v11M8 10l4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
     aspect: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 12V9h3M17 12v3h-3"/>',
+    cut: '<rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="3 3"/><path fill="currentColor" d="M6.500 16l4-5 3 3.500 1.500-1.700 2.500 3.200z"/><circle cx="15.500" cy="8.500" r="1.200" fill="currentColor"/>',
+    restore: '<path d="M4 12a8 8 0 1 0 2.340-5.660L4 8.500M4 3.500v5h5"/>',
     dashed: '<path d="M3 12h4M10 12h4M17 12h4"/>',
     animate: '<path d="M5 12h4l2-5 3 10 2-5h3"/>',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.500a4 4 0 0 1 8 0V11"/>',
@@ -38,7 +40,7 @@ Object.assign(BoardEditor, {
       return;
     }
 
-    let html = "";
+    let html = "", imageTools = ""; // vem depois de Animar
     const locked = this.selectionLocked(); // travado: só dá para destravar ou copiar
     if (!locked && this.selectedItems.length > 1) {
       const { groupIds, isSingleGroup } = this.getSelectionGroupInfo();
@@ -69,6 +71,7 @@ Object.assign(BoardEditor, {
         if (!node) { bar.classList.add("hidden"); return; }
         if (node.type === "image") {
           html = this.contextButton("aspect", "Restaurar proporção original", `resetImageAspect('${node.id}')`);
+          imageTools = this.contextButton("cut", "Tirar fundo", `openImageCut('${node.id}', this)`, { tone: "is-go" });
         } else if (node.type === "custom-shape") {
           if (Array.isArray(node.innerNodes) && node.innerNodes.length) html = this.contextButton("enter", "Abrir Subfluxo (Zoom)", `enterCppGroup('${node.id}')`);
         } else if (node.type === "cpp-group") {
@@ -91,6 +94,7 @@ Object.assign(BoardEditor, {
       const animCount = this.countTargetAnimations?.(animTarget.kind, animTarget.id) || 0;
       html += this.contextButton("animate", animCount ? `Animar (${animCount})` : "Animar", "openAnimInspector()", { active: animCount > 0 });
     }
+    html += imageTools;
     const many = this.selectedItems.length > 1 ? ` selecionados (${this.selectedItems.length})` : "";
     html += this.contextButton("duplicate", `Duplicar${many}`, "duplicateSelected()");
     html += this.contextButton(locked ? "lock" : "unlock", `${locked ? "Destravar" : "Travar"}${many}`, "toggleLockSelected()", { active: locked });

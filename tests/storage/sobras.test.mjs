@@ -25,8 +25,8 @@ const world = () => ({
   },
   latex: [{ id: "t1", name: "Artigo", paper_ref: "paper:morto", files: [], createdAt: 1, updatedAt: 9 }, { id: "t2", name: "Vivo", paper_ref: "paper:vivo", files: [] }, { id: "t3", name: "Sem dono", files: [] }]
 });
-async function open() {
-  const app = openApp(world());
+async function open(data = world()) {
+  const app = openApp(data);
   app.APP.scopeId = "aberto";
   for (const file of ["sobras.js", "storage-manager.js"]) vm.runInContext(readFileSync(new URL(`../../js/modulos/armazenamento/${file}`, import.meta.url), "utf8"), app.ctx, { filename: file });
   vm.runInContext('var BoardEditor = { board: null, history: [\'{"nodes":[{"assetId":"img_desfazer"}]}\'], async flushBoardSave() {} }', app.ctx);
@@ -80,4 +80,12 @@ test("exportar gera um backup que recupera tudo", async () => {
   assert.deepEqual(stores.boards.map((b) => b.board_id), ["paper:morto", "paper:morto#b2"]);
   assert.deepEqual([stores.circuits[0].paper_ref, stores.user_states[0].cpp_studio.code, latex.map((p) => p.id), stores.board_assets.map((a) => a.asset_id)], ["paper:morto", "x", ["t1"], ["img_morto"]]);
   assert.equal(JSON.parse(local["paperdash-markdown-documentos:morto"]).docs.length, 2);
+});
+
+test("originais de imagens com fundo removido: só as que nada mais mostra", async () => {
+  const data = world(), node = (assetId, originalAssetId) => ({ id: assetId, type: "image", assetId, originalAssetId, alt: `Foto ${assetId}` });
+  data.stores.boards.push({ ...board("global-board#2"), nodes: [node("img_corte1", "img_solta1"), node("img_corte2", "img_geral"), node("img_corte3", "img_sumiu"), node("img_corte4", "img_secao")] });
+  const { ctx, left } = await open(data);
+  assert.deepEqual(plain(await ctx.PaperStorage.cutOriginals()).map((i) => [i.id, i.name]), [["img_solta1", "Foto img_corte1"]]);
+  assert.deepEqual(plain((await left.find()).images).map((i) => i.id), ["img_solta2"], "e elas não contam como imagens sem uso");
 });

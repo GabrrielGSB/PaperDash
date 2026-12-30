@@ -1121,7 +1121,7 @@ Object.assign(BoardEditor, {
     this.scheduleSave(true);
   },
 
-  // Os dois toques: perto da seta escolhida, as opções dela; no resto, o menu principal
+  // Os dois toques: perto da seta escolhida, as opções dela; na imagem escolhida, as dela; no resto, o menu principal
   openRadialByTaps(x, y) {
     const single = this.getSingleSelected();
     const wp = this.screenToWorld(x, y);
@@ -1131,6 +1131,12 @@ Object.assign(BoardEditor, {
       this.contextArrowId = selArrow.id;
       this.contextWorldPos = wp;
       this.openRadialMenuAt(x, y, "arrow-edit");
+      return;
+    }
+    const image = single?.kind === "node" ? this.nodeById(single.id) : null;
+    if (image?.type === "image" && !this.isLocked(image) && this.isPointInNodeBox(wp, image)) {
+      this.contextNodeId = image.id;
+      this.openRadialMenuAt(x, y, "node-image");
     } else {
       this.openRadialMenuAt(x, y, "main");
     }
@@ -1531,6 +1537,13 @@ Object.assign(BoardEditor, {
           this._nodeShapeFromTextEdit = false;
           this.contextNodeId = shapeTarget.id;
           this.openRadialMenuAt(e.clientX, e.clientY, "node-shape-edit");
+        } else if (rightNode?.type === "image") {
+          if (selNode?.id !== rightNode.id) {
+            this.setSingleSelected("node", rightNode.id);
+            this.syncSelectionDOMClasses();
+          }
+          this.contextNodeId = rightNode.id;
+          this.openRadialMenuAt(e.clientX, e.clientY, "node-image");
         } else if (selNode && selNode.type !== "image" && (it.rightClickNodeId === selNode.id || this.isPointInNodeBox(wp, selNode))) {
           this._nodeShapeFromTextEdit = false;
           this.contextNodeId = selNode.id;

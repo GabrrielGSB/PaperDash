@@ -642,18 +642,18 @@ button.opt-action:hover span { opacity: 0.85; }
 #board-bulk > div { display: grid; gap: 10px; justify-items: center; width: min(320px, calc(100% - 32px)); padding: 16px 18px; border-radius: 18px; background: #f1f5f9; color: #0f172a; border: 1px solid rgba(100, 116, 139, 0.4); box-shadow: 0 16px 36px rgba(15, 23, 42, 0.3); animation: board-bulk-in 0.15s ease-out 0.2s backwards; }
 html.dark #board-bulk > div { background: #0f172a; color: #f1f5f9; }
 #board-bulk b { font-size: 13px; text-align: center; }
-#board-bulk progress { appearance: none; -webkit-appearance: none; width: 100%; height: 8px; border: 0; border-radius: 99px; overflow: hidden; background: rgba(148, 163, 184, 0.35); }
-#board-bulk progress::-webkit-progress-bar { background: transparent; }
-#board-bulk progress::-webkit-progress-value { background: #6366f1; border-radius: 99px; }
-#board-bulk progress::-moz-progress-bar { background: #6366f1; border-radius: 99px; }
+:is(#board-bulk, .board-cut-win) progress { appearance: none; -webkit-appearance: none; width: 100%; height: 8px; border: 0; border-radius: 99px; overflow: hidden; background: rgba(148, 163, 184, 0.35); }
+:is(#board-bulk, .board-cut-win) progress::-webkit-progress-bar { background: transparent; }
+:is(#board-bulk, .board-cut-win) progress::-webkit-progress-value { background: #6366f1; border-radius: 99px; }
+:is(#board-bulk, .board-cut-win) progress::-moz-progress-bar { background: #6366f1; border-radius: 99px; }
 #board-bulk button { min-height: 34px; padding: 4px 16px; border-radius: 10px; font-size: 12px; font-weight: 600; background: rgba(148, 163, 184, 0.28); }
 #board-bulk button[hidden] { display: none; }
 @keyframes board-bulk-in { from { opacity: 0; } }
 
 /* Menos efeitos quando o aparelho não acompanha (motor/board-quality.js). Sem o desfoque, o vidro ganha um fundo mais cheio */
-body.board-lite-blur :is(#board-context-bar, #board-color-arc > .glass, #board-settings-popover, .board-anim-win, .board-anim-timeline) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-body.board-lite-blur :is(#board-settings-popover, .radial-ed-win.board-anim-win, .radial-ed-win.board-anim-timeline) { background-color: rgba(226, 232, 240, 0.9); }
-html.dark body.board-lite-blur :is(#board-settings-popover, .radial-ed-win.board-anim-win, .radial-ed-win.board-anim-timeline) { background-color: rgba(15, 23, 42, 0.92); }
+body.board-lite-blur :is(#board-context-bar, #board-color-arc > .glass, #board-settings-popover, .board-anim-win, .board-anim-timeline, .board-cut-win) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.board-lite-blur :is(#board-settings-popover, .radial-ed-win.board-anim-win, .radial-ed-win.board-anim-timeline, .radial-ed-win.board-cut-win) { background-color: rgba(226, 232, 240, 0.9); }
+html.dark body.board-lite-blur :is(#board-settings-popover, .radial-ed-win.board-anim-win, .radial-ed-win.board-anim-timeline, .radial-ed-win.board-cut-win) { background-color: rgba(15, 23, 42, 0.92); }
 body.board-lite-shadow #board-nodes > .board-node:not(.is-3d) { box-shadow: none !important; }
 body.board-lite-shadow #board-nodes [data-shape-3d] { filter: none !important; }
 body.board-lite-lines .board-slices > .is-posed { shape-rendering: optimizeSpeed; }
@@ -866,3 +866,125 @@ html.dark .board-hold-menu button:hover { background: #1a2440; }
 .board-frame-warning button { min-width: 96px; }
 html.dark .board-frame-warning { background: #0f172a; color: #f1f5f9; border-color: rgba(148, 163, 184, 0.4); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65); }
 .board-frame-ripple { position: absolute; z-index: 44; width: 180px; height: 180px; margin: -90px 0 0 -90px; border-radius: 50%; border: 3px solid #818cf8; pointer-events: none; }
+
+/* Tirar o fundo de uma imagem (edicao/board-bg-remove.js). A caixa de fora cobre a Lousa sem receber toques: é pela largura dela,
+   e não da tela, que a janela se ajeita, porque o PDF ao lado também estreita a Lousa */
+.board-cut-root { position: absolute; inset: 0; z-index: 41; pointer-events: none; container-type: size; }
+.board-cut-root > * { pointer-events: auto; }
+.board-cut-root.is-leaving > * { pointer-events: none; }
+.radial-ed-win.board-cut-win {
+  position: absolute; right: 18px; top: 18px; z-index: 1; width: min(340px, calc(100% - 20px)); max-height: calc(100% - 36px); font-size: 12px; outline: none; touch-action: pan-y;
+  --line: rgba(100, 116, 139, 0.28); --veil: rgba(15, 23, 42, 0.06); --sunk: #e2e8f0; --track: rgba(100, 116, 139, 0.4);
+  --sunk-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.1); backdrop-filter: blur(10px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.7), rgba(226, 232, 240, 0.55));
+}
+.dark .radial-ed-win.board-cut-win {
+  --line: rgba(148, 163, 184, 0.16); --veil: rgba(2, 6, 23, 0.26); --sunk: #050914; --track: #050914;
+  --sunk-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
+  background: linear-gradient(155deg, rgba(30, 42, 74, 0.56), rgba(15, 23, 42, 0.46) 55%, rgba(10, 15, 31, 0.54));
+}
+/* O cartão de informações: à esquerda da janela; sem espaço ali, por cima dela, do mesmo tamanho (mais abaixo) */
+.radial-ed-win.board-cut-win.is-info { right: calc(18px + 340px + 12px); width: 300px; z-index: 2; }
+.board-cut-win > .board-settings-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 60px; }
+.board-cut-win [hidden] { display: none !important; }
+.board-cut-win h2 { margin: 0 100px 12px 0; font-size: 15px; font-weight: 700; } /* a folga é a do fechar e das informações */
+.board-cut-win button:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
+.board-cut-win .board-settings-list button:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.board-cut-win [role="status"] { font-weight: 600; line-height: 1.4; color: #be123c; }
+.board-cut-win [role="status"]:not(:empty) { margin-top: 10px; }
+.dark .board-cut-win [role="status"] { color: #fda4af; }
+html:not(.dark) .board-cut-win button.opt-toggle[aria-checked="false"] { color: #334155; }
+html.dark .board-cut-win button.opt-toggle[aria-checked="false"] { color: #cbd5e1; }
+
+/* Rápido e IA: um botão só, com as duas opções. A IA é espelhada: a barrinha e o preenchimento vêm da direita */
+.board-cut-mode { display: flex; margin-bottom: 12px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.22); background: rgba(148, 163, 184, 0.08); }
+.board-cut-mode button.opt-toggle { flex: 1 1 0; width: auto; margin: 0; border: 0; border-radius: 9px 0 0 9px; background-color: transparent; align-items: center; padding: 9px 10px 9px 22px; }
+.board-cut-mode button.opt-toggle:hover { transform: none; }
+.board-cut-mode button.opt-toggle.is-ai {
+  border-left: 1px solid rgba(148, 163, 184, 0.22); border-radius: 0 9px 9px 0; padding: 9px 22px 9px 10px;
+  background-image: linear-gradient(270deg, rgba(99, 102, 241, 0.3), rgba(139, 92, 246, 0.12)); background-position: right;
+}
+.board-cut-mode button.opt-toggle.is-ai::before { left: auto; right: 8px; }
+
+.board-cut-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.nav-icon-3d.header-action-3d.board-cut-run { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 2rem; padding: 0 14px; border-radius: 0.6rem; font-size: 12px; font-weight: 600; cursor: pointer; }
+.nav-icon-3d.header-action-3d.board-cut-run::before { display: none; }
+.nav-icon-3d.header-action-3d.board-cut-run svg { width: 1rem; height: 1rem; }
+.board-cut-run svg.is-turning { animation: board-ctx-spin 0.9s linear infinite; }
+.board-cut-time { padding: 2px 9px; border-radius: 999px; background: var(--veil); border: 1px solid var(--line); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* A prévia. As laterais livres deixam rolar a janela com o dedo */
+.board-cut-preview { display: grid; place-items: center; margin: 0 12px 8px; min-height: 120px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); overflow: hidden; }
+.board-cut-preview canvas { display: block; max-width: 100%; max-height: min(240px, 34cqh); touch-action: none; }
+.board-cut-win[aria-busy="true"] canvas { opacity: 0.6; }
+.board-cut-preview[data-back="grid"] { background: repeating-conic-gradient(#cbd5e1 0 25%, #f8fafc 0 50%) 0 0 / 18px 18px; }
+.board-cut-preview[data-back="light"] { background: #ffffff; }
+.board-cut-preview[data-back="dark"] { background: #1c2b26; }
+.board-cut-win:has(.opt-toggle[data-mode="canvas"][aria-checked="true"]) canvas { cursor: crosshair; }
+
+.board-cut-segment { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 5px; margin-bottom: 12px; }
+.board-cut-segment button { min-height: 34px; padding: 4px 3px; border-radius: 10px; font-size: 11px; font-weight: 600; line-height: 1.15; background: rgba(148, 163, 184, 0.22); box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.22); transition: background 0.15s; }
+.board-cut-segment button:is(:hover, :focus-visible) { background: rgba(99, 102, 241, 0.3); }
+.board-cut-segment button[aria-checked="true"] { background: #4f46e5; color: #fff; box-shadow: inset 0 2px 4px #3730a3; }
+
+/* Sliders: iguais aos do player (css/modulos/musica.css), que explica os prefixos e o !important */
+.board-cut-slider { display: block; margin-bottom: 12px; font-weight: 600; }
+.board-cut-slider span { display: flex; justify-content: space-between; margin-bottom: 3px; }
+.board-cut-slider output { font-variant-numeric: tabular-nums; }
+.board-cut-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 18px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.board-cut-range::-webkit-slider-runnable-track {
+  -webkit-appearance: none; appearance: none; height: 8px; border: 0; border-radius: 999px !important; box-shadow: inset 0 2px 3px rgba(15, 23, 42, 0.35), 0 1px 0 rgba(148, 163, 184, 0.3);
+  background: linear-gradient(to right, #6366f1 calc(8px + (100% - 16px) * var(--val, 0) / 100), var(--track) 0);
+}
+.board-cut-range::-webkit-slider-thumb { -webkit-appearance: none !important; appearance: none !important; box-sizing: border-box; width: 16px; height: 16px; margin-top: -4px; border: 3px solid #fff; border-radius: 50% !important; background: #4f46e5; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.5); }
+.board-cut-range::-moz-range-track { height: 8px; border: 0; border-radius: 999px; background: linear-gradient(to right, #6366f1 calc(8px + (100% - 16px) * var(--val, 0) / 100), var(--track) 0); }
+.board-cut-range::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; background: #4f46e5; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.5); }
+.board-cut-range:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; border-radius: 999px; }
+
+/* Os modelos: fechada, a pilha mostra o escolhido e as pontas de dois cartões atrás dele. O miolo tem um respiro, compensado por
+   fora, para o brilho não ser cortado enquanto a altura anima */
+.board-cut-models { position: relative; margin-bottom: 26px; }
+.board-cut-flow { position: relative; padding: 18px 18px 14px; margin: -18px -18px -14px; }
+.board-cut-flow.is-moving { overflow: hidden; }
+.board-cut-model { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 10px 8px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--veil); }
+.board-cut-model:last-child { margin-bottom: 0; }
+.board-cut-model.is-on {
+  z-index: 2; border-color: rgba(165, 180, 252, 0.55); background: linear-gradient(120deg, rgba(99, 102, 241, 0.34), rgba(139, 92, 246, 0.2)); filter: brightness(1.08);
+  box-shadow: 0 0 18px rgba(99, 102, 241, 0.75), 0 0 42px rgba(139, 92, 246, 0.45), inset 0 0 14px rgba(165, 180, 252, 0.45);
+}
+.board-cut-name { flex: 1; min-width: 0; padding: 4px 0; text-align: left; font-size: 13px; font-weight: 700; cursor: pointer; }
+.board-cut-models.is-closed .board-cut-flow::before, .board-cut-models.is-closed .board-cut-flow::after { content: ""; position: absolute; left: 26px; right: 26px; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--veil); pointer-events: none; }
+.board-cut-models.is-closed .board-cut-flow::before { top: 29px; opacity: 0.55; }
+.board-cut-models.is-closed .board-cut-flow::after { left: 34px; right: 34px; top: 35px; opacity: 0.32; }
+.board-cut-fold { position: absolute; left: 50%; bottom: -20px; z-index: 3; translate: -50% 0; display: grid; place-items: center; width: 2rem; height: 1.55rem; border: 1px solid var(--line); border-radius: 999px; background: var(--sunk); box-shadow: var(--sunk-shadow), 0 4px 12px rgba(15, 23, 42, 0.18); cursor: pointer; }
+.board-cut-fold svg { width: 1rem; height: 1rem; pointer-events: none; transition: transform 0.3s ease; }
+.board-cut-models.is-open .board-cut-fold svg { transform: rotate(180deg); }
+.board-cut-ask { margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--veil); line-height: 1.4; }
+.board-cut-ask div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.board-cut-win progress { display: block; margin-bottom: 12px; }
+
+.board-cut-win article { padding: 10px 0; border-top: 1px solid var(--line); line-height: 1.45; }
+.board-cut-win h3 { font-size: 13px; font-weight: 700; }
+.board-cut-note { margin-top: 4px; opacity: 0.8; }
+
+/* Sem lugar ao lado para as informações */
+@container (max-width: 689px) {
+  .radial-ed-win.board-cut-win.is-info { right: 18px; width: min(340px, calc(100% - 20px)); height: var(--win-h); }
+}
+/* Lousa estreita: a janela fica embaixo, e o alto da imagem continua à vista */
+@container (max-width: 639px) {
+  .radial-ed-win.board-cut-win, .radial-ed-win.board-cut-win.is-info { top: auto; right: 10px; bottom: 10px; left: 10px; width: auto; max-height: 72cqh; }
+}
+/* Dedo: 44px de área, sem aumentar o desenho */
+@media (pointer: coarse) {
+  .board-cut-win .files-win-help::before { content: ""; position: absolute; inset: 0 -3px -10px; }
+  .board-cut-win .nav-icon-3d.header-action-3d.board-ctx-btn { position: relative; }
+  .board-cut-win .nav-icon-3d.header-action-3d.board-ctx-btn::before { content: ""; display: block; position: absolute; inset: -6px; background: none; box-shadow: none; }
+  .board-cut-fold::before { content: ""; position: absolute; inset: -10px -8px; }
+  .board-cut-segment button { min-height: 40px; }
+  .board-cut-win button.opt-toggle { min-height: 44px; justify-content: center; }
+  .board-cut-range { height: 40px; }
+  .nav-icon-3d.header-action-3d.board-cut-run { height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .board-cut-fold svg { transition: none; } .board-cut-run svg.is-turning { animation-duration: 2.4s; } }

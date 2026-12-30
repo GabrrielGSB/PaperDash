@@ -231,6 +231,10 @@ Object.assign(BoardEditor, {
   getDefaultRadialPageItems(page = "main") {
     let raw = [];
     if (page === "text-style") return this.textStyleItems();
+    if (page === "node-image") {
+      const node = this.nodeById(this.contextNodeId), item = (id, icon, label) => ({ id, label, icon: `<g stroke-linecap="round" stroke-linejoin="round">${this.CONTEXT_ICONS[icon]}</g>` });
+      return [item("image-cut", "cut", "Tirar fundo"), ...(this.hasOriginalImage(node) ? [item("image-restore", "restore", "Restaurar original")] : [])];
+    }
     if (page === "draw") {
       raw = this.strokeColorItems();
     } else if (page === "pens") {
@@ -910,7 +914,7 @@ Object.assign(BoardEditor, {
         } else {
           this.closeRadialMenu();
         }
-      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit") {
+      } else if (this.contextMenuPage !== "main" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-image" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit") {
         const cfg = this.loadRadialMenuConfig();
         const prevSec = cfg.sections?.[this.contextMenuPage]?.prevSectionId;
         this.contextMenuPage = (prevSec && (prevSec === "main" || cfg.sections?.[prevSec])) ? prevSec : "main";
@@ -1076,6 +1080,13 @@ Object.assign(BoardEditor, {
       this.activeTool = "arrow";
       this.updateToolbarUI();
       this.renderRadialMenu();
+      return;
+    }
+    if (itemId === "image-cut" || itemId === "image-restore") {
+      const { left, top, width, height } = document.getElementById("board-context-menu").getBoundingClientRect(), id = this.contextNodeId;
+      this.closeRadialMenu();
+      if (itemId === "image-restore") this.restoreOriginalImage(id);
+      else this.openImageCut(id, { x: left + width / 2 - 16, y: top + height / 2 - 16, width: 32, height: 32 });
       return;
     }
     if (itemId === "shape-action:image") {
@@ -1450,7 +1461,7 @@ Object.assign(BoardEditor, {
     const ctxNode = this.contextMenuPage === "node-text-edit" ? this.nodeById(this.contextNodeId) : null;
     const isTextShapeHub = this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode);
     const isSub = (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit)
-      || (this.contextMenuPage !== "main" && this.contextMenuPage !== "text-style" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");
+      || (this.contextMenuPage !== "main" && this.contextMenuPage !== "node-image" && this.contextMenuPage !== "text-style" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");
     const hubIcon = isTextShapeHub
       ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.5"/><circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.35"/></svg>`
       : isSub
