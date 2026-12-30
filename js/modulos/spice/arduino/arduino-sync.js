@@ -144,16 +144,17 @@ export class ArduinoSync {
   // Entrega às peças o que mudou nos pinos e nos nós, na ordem. Devolve o que se vê em cada uma, se algo mudou
   play({ time, names, cols }) {
     this.news.sort((a, b) => a.t - b.t); // os fios do I2C são contados no fim de cada byte
-    const events = [], light = Object.keys(this.light), owner = (pin) => { for (const p of this.parts) for (const k in p.pins) if (p.pins[k].pin === pin) return [p, k]; };
+    const events = [], light = Object.keys(this.light), colOf = new Map(names.map((n, i) => [n, cols[i]])), owner = (pin) => { for (const p of this.parts) for (const k in p.pins) if (p.pins[k].pin === pin) return [p, k]; };
     if (light.length) {
+      const lightAt = new Map(light.map((pin, i) => [pin, i]));
       const volts = (pin) => this.rail(this.partLevel(this.said[pin], ...owner(pin)));
       this.waveNow ||= light.map(volts);
       this.waveFrom ||= this.waveNow;
-      for (const e of this.news) { this.said[e.pin] = e; const k = light.indexOf(e.pin); if (k < 0) continue; const v = volts(e.pin); if (v !== this.waveNow[k]) { this.waveNow = this.waveNow.with(k, v); this.waves.push({ t: e.t, v: this.waveNow }); } }
+      for (const e of this.news) { this.said[e.pin] = e; const k = lightAt.get(e.pin) ?? -1; if (k < 0) continue; const v = volts(e.pin); if (v !== this.waveNow[k]) { this.waveNow = this.waveNow.with(k, v); this.waves.push({ t: e.t, v: this.waveNow }); } }
     }
     for (const e of this.news.splice(0)) { this.said[e.pin] = e; for (const p of this.parts) for (const k in p.pins) if (p.pins[k].pin === e.pin) events.push({ t: e.t, p, k, high: this.partLevel(e, p, k) }); }
     for (const node in this.nodeHigh) {
-      const col = cols[names.indexOf(`v(${node})`)];
+      const col = colOf.get(`v(${node})`);
       if (col) for (let i = 0; i < col.length; i++) {
         const high = this.nodeHigh[node];
         if (high ? col[i] > 0.8 : col[i] < 2.2) continue;
@@ -169,7 +170,7 @@ export class ArduinoSync {
       if (power !== p.power) { p.power = p.chip.power = power; p.chip.reset(); }
       p.drive = power && p.v0 ? round(vdd - volts(p.v0)) : 0;
       if (p.lamp && time.length) {
-        const [a, b] = p.lamp.map((n) => cols[names.indexOf(`v(${n})`)]), n = time.length, glow = (i) => Math.sqrt(Math.min(1, Math.max(0, (a[i] - b[i]) / p.lamp[2] / LIT)));
+        const [a, b] = p.lamp.map((n) => colOf.get(`v(${n})`)), n = time.length, glow = (i) => Math.sqrt(Math.min(1, Math.max(0, (a[i] - b[i]) / p.lamp[2] / LIT)));
         let sum = 0;
         for (let i = 1; i < n; i++) sum += ((glow(i) + glow(i - 1)) / 2) * (time[i] - time[i - 1]);
         const now = time[n - 1] > time[0] ? sum / (time[n - 1] - time[0]) : glow(n - 1), slow = 1 - Math.exp(-Math.max(1e-6, time[n - 1] - time[0]) / 0.03); // o olho junta uns 30 ms
@@ -180,7 +181,7 @@ export class ArduinoSync {
     const powered = new Set(this.parts.filter((p) => p.power).map((p) => p.chip));
     for (const { t, to, value } of this.post.splice(0)) if (powered.has(to)) to.byte(value, t);
     for (const p of this.parts) p.chip.tick?.(this.time);
-    const views = this.parts.filter((p) => p.chip.view()).map((p) => ({ id: p.id, kind: p.kind, power: p.power, drive: p.drive, light: round(p.glow), ...p.chip.view() })), key = JSON.stringify(views);
+    const views = this.parts.flatMap((p) => { const view = p.chip.view(); return view ? [{ id: p.id, kind: p.kind, power: p.power, drive: p.drive, light: round(p.glow), ...view }] : []; }), key = JSON.stringify(views);
     if (key === this.shown) return undefined;
     this.shown = key;
     return views;
@@ -400,9 +401,12 @@ export class ArduinoSync {
       if (this.family.most && this.volts(p) > this.family.most) extra.over.push([p, this.volts(p)]);
     }
     if (!parts.length) return { parts: this.parts.length ? this.play({ time: [], names: [], cols: [] }) : undefined, time: new Float64Array(0), names: [], cols: [], ...extra };
-    const size = parts.reduce((s, p) => s + p.time.length, 0), join = (pick) => { const all = new Float64Array(size); let k = 0; for (const p of parts) { all.set(pick(p), k); k += pick(p).length; } return all; };
     const names = parts[0].names;
-    let all = { time: join((p) => p.time), names, cols: names.map((_, i) => join((p) => p.cols[i])) };
+    // Um pedaço só já é o resultado: juntar copiaria todas as curvas à toa
+    let all = parts.length === 1 ? parts[0] : (() => {
+      const size = parts.reduce((s, p) => s + p.time.length, 0), join = (pick) => { const out = new Float64Array(size); let k = 0; for (const p of parts) { out.set(pick(p), k); k += pick(p).length; } return out; };
+      return { time: join((p) => p.time), names, cols: names.map((_, i) => join((p) => p.cols[i])) };
+    })();
     if (this.parts.length) {
       extra.parts = this.play(all);
       const light = Object.values(this.light);

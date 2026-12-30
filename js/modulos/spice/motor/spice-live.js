@@ -37,9 +37,9 @@
       this.grow(this.length + time.length);
       this.time.set(time, this.length);
       for (const n of names) if (!this.cols.has(n)) this.cols.set(n, new Float64Array(this.time.length).fill(NaN, 0, this.length));
-      const end = this.length + time.length;
+      const end = this.length + time.length, at = new Map(names.map((n, i) => [n, i]));
       for (const [n, a] of this.cols) {
-        const i = names.indexOf(n);
+        const i = at.get(n) ?? -1;
         if (i < 0) a.fill(NaN, this.length, end); else a.set(cols[i], this.length); // nó que saiu do circuito
       }
       this.length = end;

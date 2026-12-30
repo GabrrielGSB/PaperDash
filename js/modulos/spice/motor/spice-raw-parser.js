@@ -29,6 +29,7 @@
   };
 
   const decoder = new TextDecoder("utf-8");
+  let scratch = null; // área alinhada reusada entre parses (o parse é síncrono, sem reentrada)
 
   function readLine(u8, pos) {
     let end = pos;
@@ -146,13 +147,24 @@
       incomplete = readable < M;
       kept = Math.min(readable, keepLimit);
       alloc(kept);
-      const stride = cplx ? 16 : 8;
-      for (let p = 0; p < kept; p++) {
-        const base = dataStart + p * ptSize;
+      // Desentrelaçamento em blocos sobre Float64Array: DataView elemento a elemento é o caminho mais lento,
+      // e varrer uma curva inteira de cada vez briga com o cache quando há muitas curvas.
+      // O .raw do ngspice é little-endian, como as plataformas práticas do app.
+      const bytes = kept * ptSize;
+      let src;
+      if (dataStart % 8 === 0) src = new Float64Array(u8.buffer, u8.byteOffset + dataStart, kept * N * (cplx ? 2 : 1));
+      else {
+        if (!scratch || scratch.byteLength < bytes) scratch = new ArrayBuffer(bytes);
+        new Uint8Array(scratch).set(u8.subarray(dataStart, dataStart + bytes));
+        src = new Float64Array(scratch, 0, kept * N * (cplx ? 2 : 1));
+      }
+      const width = N * (cplx ? 2 : 1);
+      for (let b = 0; b < kept; b += 256) {
+        const end = Math.min(kept, b + 256);
         for (let v = 0; v < N; v++) {
-          const off = base + v * stride;
-          re[v][p] = dv.getFloat64(off, true);
-          if (cplx) im[v][p] = dv.getFloat64(off + 8, true);
+          const dst = re[v], at = cplx ? v * 2 : v;
+          for (let p = b; p < end; p++) dst[p] = src[p * width + at];
+          if (cplx) { const dIm = im[v]; for (let p = b; p < end; p++) dIm[p] = src[p * width + at + 1]; }
         }
       }
       nextPos = incomplete ? u8.length : dataStart + M * ptSize;
