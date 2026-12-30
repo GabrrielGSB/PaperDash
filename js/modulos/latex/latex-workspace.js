@@ -195,6 +195,7 @@
               <div class="latex-studio-tb-group grow end">
                 <button type="button" id="latex-studio-compile-btn" class="latex-studio-btn primary" onclick="LatexStudio.compile()" title="Compilar (Ctrl+Enter)">
                   <span>Compilar</span>
+                  <span class="kbd">Ctrl+↵</span>
                 </button>
                 <div class="latex-studio-menu-wrap">
                   <button type="button" id="latex-studio-export-btn" class="latex-studio-btn" aria-haspopup="menu" aria-expanded="false" onclick="LatexStudio.toggleExportMenu(event)">
@@ -294,7 +295,7 @@
                   `).join("")}
                 </div>
               </div>
-              <button type="button" class="latex-studio-fmt-btn" onclick="LatexStudio.importFromActivePaper()" title="Importar equações do artigo aberto">Do Artigo</button>
+              <button type="button" class="latex-studio-fmt-btn" onclick="LatexStudio.importFromActivePaper()" title="Importar equações e glossário do artigo aberto">Do Artigo</button>
             </div>
           </div>
 
@@ -433,7 +434,7 @@
                   <button type="button" class="latex-studio-ex-action-btn" onclick="LatexStudio.createFolder()" title="Nova pasta">
                     <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path stroke-linecap="round" d="M12 11v6M9 14h6"/></svg>
                   </button>
-                  <button type="button" class="latex-studio-ex-action-btn" onclick="document.getElementById('latex-studio-import-input')?.click()" title="Importar arquivo">
+                  <button type="button" class="latex-studio-ex-action-btn" onclick="document.getElementById('latex-studio-import-input')?.click()" title="Importar arquivo ou backup .json">
                     <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15V4M7.5 8L12 3.5 16.5 8M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
                   </button>
                 </div>
@@ -446,7 +447,7 @@
             </div>
           </section>
           <div id="latex-studio-ex-ctx" class="latex-studio-ex-ctx" role="menu"></div>
-          <input id="latex-studio-import-input" type="file" multiple accept=".tex,.bib,.sty,.cls,.png,.jpg,.jpeg,.webp,.svg,.gif" hidden onchange="LatexStudio.handleImportFiles(this.files); this.value='';" />
+          <input id="latex-studio-import-input" type="file" multiple accept=".tex,.bib,.sty,.cls,.png,.jpg,.jpeg,.webp,.svg,.gif,.json" hidden onchange="LatexStudio.handleImportFiles(this.files); this.value='';" />
         </div>
       `;
 

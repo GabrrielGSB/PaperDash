@@ -519,6 +519,13 @@
     handleImportFiles(fileList, folder) {
       const proj = this.getActiveProject();
       if (!proj || !fileList?.length) return Promise.resolve([]);
+      // Um .json é o backup do projeto: entra primeiro, e o resto da seleção vem por cima dele
+      const all = Array.from(fileList);
+      const backup = all.find(f => /\.json$/i.test(f.name));
+      if (backup) {
+        const rest = all.filter(f => !/\.json$/i.test(f.name));
+        return this.restoreBackup(backup).then(async (restored) => restored.concat(await this.handleImportFiles(rest, folder)));
+      }
       const dir = folder ?? this.explorer.cwd;
       const prefix = dir ? `${dir}/` : "";
       const read = (file, asUrl) => new Promise((resolve, reject) => {

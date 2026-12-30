@@ -330,6 +330,9 @@
       s = s.replace(/\\underline\s*\{([^{}]*)\}/g, "<u>$1</u>");
       s = s.replace(/~/g, "&nbsp;");
       s = s.replace(/---/g, "—").replace(/--/g, "–");
+      // Caracteres escapados (\% \_ …), depois da formatação para as chaves não a atrapalharem
+      s = s.replace(/\\textbackslash\{\}/g, "\\").replace(/\\textasciitilde\{\}/g, "~").replace(/\\textasciicircum\{\}/g, "^");
+      s = s.replace(/\\([%#_{}$]|&amp;)/g, "$1");
       s = s.replace(/\u0001(\d+)\u0002/g, (_, i) => slots[Number(i)]);
       return s;
     };

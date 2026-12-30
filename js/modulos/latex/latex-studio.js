@@ -9,10 +9,118 @@
   // No app, a ficha (modulo.json) carrega os arquivos em ordem; no Node (testes), eles vêm pelo require
   const inNode = typeof module !== "undefined" && module.exports && typeof require === "function";
   if (inNode) ["./documento/latex-files.js", "./documento/latex-storage.js", "./documento/latex-templates.js", "./documento/latex-parser.js"].forEach((file) => require(file));
-  const { escHtml, baseOf, dataUrlToBytes, buildZipBytes } = root.LatexFiles;
+  const { genId, escHtml, normalizePath, baseOf, detectKind, dataUrlToBytes, buildZipBytes } = root.LatexFiles;
   const { StorageManager } = root.LatexStorage;
   const { TEMPLATES, createProject } = root.LatexTemplates;
   const { parseBibTex, parseLatexProject } = root.LatexParser;
+
+  /* -------------------- BACKUP .json E GLOSSÁRIO -------------------- */
+  const TEX_ENGINES = ["pdflatex", "xelatex", "lualatex", "tectonic"];
+
+  // Lê o "Backup projeto .json". Só entram campos conhecidos, com identificadores novos, porque o arquivo vem de fora.
+  // Devolve null se o texto não for um projeto LaTeX
+  function projectFromBackup(text) {
+    let data;
+    try { data = JSON.parse(String(text).replace(/^\uFEFF/, "")); } catch (_) { return null; }
+    if (!data || !Array.isArray(data.files)) return null;
+    const ids = new Map(), paths = new Set(), files = [];
+    for (const f of data.files) {
+      if (typeof f?.path !== "string" || typeof f.content !== "string") continue;
+      const path = normalizePath(f.path);
+      const kind = detectKind(path);
+      if (!path || paths.has(path) || (kind === "image" && !f.content.startsWith("data:image/"))) continue;
+      const id = genId("f");
+      paths.add(path);
+      ids.set(f.id, id);
+      files.push({ id, path, kind, content: f.content, updatedAt: Number(f.updatedAt) || Date.now() });
+    }
+    if (!files.length) return null;
+    const main = files.find(f => f.path === data.entrypoint) || files.find(f => f.kind === "tex") || files[0];
+    // "" = todas as abas fechadas
+    const active = data.activeFileId === "" ? "" : ids.get(data.activeFileId) || main.id;
+    const open = (Array.isArray(data.openFileIds) ? data.openFileIds : []).map(id => ids.get(id)).filter(Boolean);
+    if (active && !open.includes(active)) open.push(active);
+    return {
+      name: String(data.name || "Projeto"),
+      entrypoint: main.path,
+      files,
+      activeFileId: active,
+      openFileIds: open,
+      emptyFolders: (Array.isArray(data.emptyFolders) ? data.emptyFolders : []).filter(x => typeof x === "string").map(normalizePath).filter(Boolean),
+      enginePreference: TEX_ENGINES.includes(data.enginePreference) ? data.enginePreference : "pdflatex",
+      createdAt: Number(data.createdAt) || Date.now()
+    };
+  }
+
+  const TEX_SPECIAL = { "\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}" };
+  const MATH = /(\$\$[\s\S]+?\$\$|\$[^$]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/;
+
+  // Texto do Glossário para o LaTeX: a matemática fica como está (sempre em linha), o resto é escapado
+  function glossaryToTex(text) {
+    return String(text ?? "").replace(/\s+/g, " ").trim().split(MATH).map((part, i) => {
+      if (i % 2) return `$${part.replace(/^(\$\$|\$|\\\(|\\\[)|(\$\$|\$|\\\)|\\\])$/g, "").trim()}$`;
+      return part
+        .replace(/[\\~^&%#_{}$]/g, c => TEX_SPECIAL[c] || `\\${c}`)
+        .replace(/\*\*([^*]+)\*\*/g, "\\textbf{$1}");
+    }).join("");
+  }
+
+  // A lista com as definições do artigo, menos as arquivadas. Devolve null se não houver nenhuma
+  function glossaryList(glossary, archived) {
+    const items = (glossary || []).filter(g => g?.term && g.meaning && !archived?.[g.id]).map(g => {
+      const term = String(g.term).trim();
+      // O termo de um símbolo é escrito em LaTeX, com ou sem os $
+      const head = g.kind === "symbol" ? `$${term.replace(/^\$+|\$+$/g, "")}$` : glossaryToTex(term);
+      return `  \\item \\textbf{${head}}: ${glossaryToTex(g.meaning)}`;
+    });
+    return items.length ? { count: items.length, tex: `% Glossário do artigo\n\\begin{itemize}\n${items.join("\n")}\n\\end{itemize}` } : null;
+  }
+
+  /* -------------------- FOLHA EM .html -------------------- */
+  // As regras da folha A4 que estão no CSS do app
+  function sheetCss() {
+    const rules = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      let list;
+      try { list = sheet.cssRules; } catch (_) { continue; }
+      for (const rule of Array.from(list)) {
+        if (rule.selectorText?.startsWith(".latex-studio-paper") && !rule.selectorText.startsWith(".latex-studio-paper-")) rules.push(rule.cssText);
+      }
+    }
+    return rules.join("\n");
+  }
+
+  const asDataUrl = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+  // O CSS do KaTeX com as fontes woff2 embutidas, para as fórmulas abrirem fora do app
+  async function katexCss() {
+    const base = "./vendor/katex/";
+    const get = async (file) => {
+      const res = await fetch(base + file);
+      if (!res.ok) throw new Error(file);
+      return res;
+    };
+    // Sem as alternativas woff e ttf, que apontariam para arquivos que não vão junto
+    let css = (await (await get("katex.min.css")).text()).replace(/,url\([^)]*\.(?:woff|ttf)\) format\("[^"]*"\)/g, "");
+    const fonts = [...new Set(css.match(/fonts\/[\w-]+\.woff2/g) || [])];
+    const data = await Promise.all(fonts.map(async (file) => asDataUrl(await (await get(file)).blob())));
+    fonts.forEach((file, i) => { css = css.split(`url(${file})`).join(`url(${data[i]})`); });
+    return css;
+  }
+
+  function standaloneHtml({ title, body, css, dark }) {
+    return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${escHtml(title)}</title><style>
+*{box-sizing:border-box}body{margin:0;padding:24px 16px;background:${dark ? "#0f172a" : "#e4e4e7"}}img{max-width:100%}
+${css}
+@media (max-width:900px){.latex-studio-paper{padding:36px 24px;font-size:14px}}
+@media print{body{padding:0;background:#fff}.latex-studio-paper{box-shadow:none;width:100%;min-height:0;padding:0}}
+</style></head><body><article class="latex-studio-paper${dark ? " dark" : ""}">${body}</article></body></html>`;
+  }
 
   /* -------------------- OBJETO PRINCIPAL -------------------- */
   const prefs = StorageManager.loadPrefs();
@@ -213,6 +321,43 @@
       }, 400);
     },
 
+    /* -------------------- BACKUP .json -------------------- */
+    // O backup troca o conteúdo do projeto aberto, que continua sendo o mesmo (e do mesmo artigo)
+    async restoreBackup(file) {
+      let backup = null;
+      try { backup = projectFromBackup(await file.text()); } catch (_) { /* arquivo ilegível */ }
+      if (!backup) {
+        if (typeof showToast === "function") showToast(`"${file.name}" não é um backup de projeto LaTeX.`, "error");
+        return [];
+      }
+      const proj = this.getActiveProject();
+      const question = `Excluir os arquivos do projeto "${proj.name}" e colocar no lugar os do backup "${backup.name}"? Para guardar os atuais, exporte antes um backup .json.`;
+      if (!(await this.confirmReplace(question)) || this.getActiveProject() !== proj) return [];
+      Object.assign(proj, backup, { updatedAt: Date.now() });
+      Object.assign(this.state, { lastPdfBase64: "", lastJobId: "", lastParse: null, diagnostics: [], rawLog: "", pdfPage: 1, pdfNumPages: 1 });
+      Object.assign(this.explorer, { cwd: "", selected: null, renaming: null });
+      await this.saveNow();
+      await this.renderWorkspace();
+      if (typeof showToast === "function") showToast(`Backup "${proj.name}" importado.`, "success");
+      return proj.files;
+    },
+
+    // A janela de confirmação do app; fechar sem confirmar vale como "não"
+    confirmReplace(message) {
+      const modal = document.getElementById("confirm-modal");
+      const btn = document.getElementById("confirm-modal-btn");
+      if (!modal || !btn) return Promise.resolve(false);
+      document.getElementById("confirm-modal-text").textContent = message;
+      return new Promise((resolve) => {
+        const watch = new MutationObserver(() => { if (modal.classList.contains("hidden")) done(false); });
+        const done = (answer) => { watch.disconnect(); btn.onclick = null; resolve(answer); };
+        btn.onclick = () => { done(true); closeModal("confirm-modal"); };
+        openModal("confirm-modal");
+        watch.observe(modal, { attributes: true, attributeFilter: ["class"] });
+        btn.focus();
+      });
+    },
+
     /* -------------------- EXPORTAÇÃO -------------------- */
     downloadBlob(blob, filename) {
       const url = URL.createObjectURL(blob);
@@ -236,9 +381,7 @@
         const zip = buildZipBytes(proj.files);
         this.downloadBlob(new Blob([zip], { type: "application/zip" }), `${proj.name}.zip`);
       } else if (kind === "html") {
-        const parsed = this.state.lastParse || parseLatexProject(proj);
-        const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escHtml(proj.name)}</title><style>body{font-family:Georgia,serif;max-width:740px;margin:40px auto;padding:0 24px;line-height:1.62;color:#1a1a1a}table{border-collapse:collapse;margin:16px auto;border-top:2px solid #000;border-bottom:2px solid #000}th,td{padding:5px 12px}pre{background:#f4f4f5;padding:12px;overflow:auto}</style></head><body>${parsed.html}</body></html>`;
-        this.downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `${proj.name}.html`);
+        return this.exportHtml(proj);
       } else if (kind === "copy" && file) {
         navigator.clipboard?.writeText(file.content || "").then(() => {
           if (typeof showToast === "function") showToast("Código copiado.", "success");
@@ -257,10 +400,30 @@
       }
     },
 
+    async exportHtml(proj) {
+      let katex = "";
+      try {
+        katex = await katexCss();
+      } catch (_) {
+        if (typeof showToast === "function") showToast("Não foi possível incluir o estilo das fórmulas no .html.", "error");
+      }
+      const html = standaloneHtml({
+        title: proj.name,
+        body: parseLatexProject(proj).html,
+        css: `${katex}\n${sheetCss()}`,
+        dark: !this.state.paperLightMode
+      });
+      this.downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `${proj.name}.html`);
+    },
+
     importFromActivePaper() {
       const paper = (typeof APP !== "undefined" && APP.currentPaper) ? APP.currentPaper : null;
       if (!paper) {
         if (typeof showToast === "function") showToast("Abra um artigo PDF no PaperDash primeiro.", "info");
+        return;
+      }
+      if (!this.getActiveFile()) {
+        if (typeof showToast === "function") showToast("Abra um arquivo para receber o texto.", "info");
         return;
       }
       const chunks = [];
@@ -269,19 +432,28 @@
           chunks.push(`% ${v.label || "Equação"}\n\\begin{equation}\n${v.latex || v.formula || v.content}\n\\end{equation}`);
         }
       });
+      const equations = chunks.length;
+      const glossary = glossaryList(paper.glossary, APP.currentUserState?.archived_glossary);
+      if (glossary) chunks.push(glossary.tex);
       if (!chunks.length) {
-        if (typeof showToast === "function") showToast("Nenhuma equação encontrada no Cofre Técnico.", "info");
+        if (typeof showToast === "function") showToast("Nenhuma equação no Cofre Técnico nem definição no Glossário.", "info");
         return;
       }
       this.insertSnippet("\n" + chunks.join("\n\n") + "\n");
-      if (typeof showToast === "function") showToast(`${chunks.length} equação(ões) importada(s) do artigo.`, "success");
+      if (typeof showToast === "function") {
+        const parts = [equations && `${equations} equação(ões)`, glossary && `${glossary.count} definição(ões)`].filter(Boolean);
+        showToast(`Do artigo: ${parts.join(" e ")}.`, "success");
+      }
     },
 
     /* API exportada para testes */
     parseLatexProject,
     parseBibTex,
     buildZipBytes,
-    TEMPLATES
+    TEMPLATES,
+    projectFromBackup,
+    glossaryList,
+    standaloneHtml
   };
 
   root.LatexStudio = LatexStudio;
