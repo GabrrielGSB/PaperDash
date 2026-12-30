@@ -473,3 +473,144 @@ test("as marcações e áreas de todos os PDFs vão e voltam, e as mais novas da
     assert.equal((await marks(other))[0].id, kept);
   }
 });
+
+test("músicas no backup global: links, pastas e ordem vão e voltam sem arquivos de áudio", async () => {
+  const ytVideo = { track_id: "yt_v1", kind: "yt-video", name: "Lo-fi", videoId: "abc123", playlistId: null, url: "https://youtu.be/abc123", mime: "video/youtube", size: 0, added_at: at };
+  const ytList = { track_id: "yt_p1", kind: "yt-playlist", name: "Estudo", videoId: null, playlistId: "PL999", url: "https://www.youtube.com/playlist?list=PL999", mime: "video/youtube", size: 0, added_at: at };
+  const localAudio = { track_id: "trk_loc1", kind: "local", name: "Musica local", mime: "audio/mpeg", size: 12345, blob: new Blob(["abc"], { type: "audio/mpeg" }), added_at: at };
+  const folders = [{ id: "mf1", name: "Foco", parentId: null }, { id: "mf2", name: "Instrumentais", parentId: "mf1" }];
+  const where = { yt_v1: "mf2", yt_p1: "mf1", trk_loc1: "mf1" };
+  const order = ["yt_p1", "trk_loc1", "yt_v1"];
+
+  const source = openApp({
+    stores: { papers: [paper("p1")], audio_tracks: [ytVideo, ytList, localAudio] },
+    local: {
+      "paperdash-musica-files": JSON.stringify({ folders, where }),
+      "paperdash-musica-order": JSON.stringify(order)
+    }
+  });
+  source.APP.currentPaper = paper("p1");
+
+  // Com library: false, as músicas não entram
+  const withoutLib = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper, { library: false });
+  assert.equal(withoutLib.payload.music, undefined);
+
+  // No backup global, entram somente links, pastas e ordem (nenhum áudio local)
+  const { payload, extras } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
+  assert.ok(extras.includes("músicas"));
+  assert.deepEqual(plain(payload.music), plain({
+    links: [ytVideo, ytList],
+    folders,
+    where: { yt_v1: "mf2", yt_p1: "mf1" },
+    order: ["yt_p1", "yt_v1"]
+  }));
+
+  // Restaura em um app vazio e garante idempotência
+  const target = openApp();
+  const items = await target.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
+  assert.ok(items.includes("2 link(s) de música restaurado(s)"), items.join("; "));
+  assert.deepEqual(plain(target.dump().stores.audio_tracks), plain([ytList, ytVideo]));
+  assert.deepEqual(plain(JSON.parse(target.dump().local["paperdash-musica-files"])), plain({ folders, where: { yt_v1: "mf2", yt_p1: "mf1" } }));
+  assert.deepEqual(JSON.parse(target.dump().local["paperdash-musica-order"]), ["yt_p1", "yt_v1"]);
+
+  const before = plain(target.dump());
+  const second = await target.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
+  assert.ok(!second.some((m) => /música/i.test(m)), second.join("; "));
+  assert.deepEqual(plain(target.dump()), before);
+
+  // Mescla com dados já existentes, preservando faixa local, pasta e ordem anteriores
+  const localOther = { track_id: "trk_aqui", kind: "local", name: "Aqui", mime: "audio/mpeg", size: 50, added_at: at };
+  const merged = openApp({
+    stores: { audio_tracks: [localOther] },
+    local: {
+      "paperdash-musica-files": JSON.stringify({ folders: [{ id: "mf_aqui", name: "Minhas", parentId: null }], where: { trk_aqui: "mf_aqui" } }),
+      "paperdash-musica-order": JSON.stringify(["trk_aqui"])
+    }
+  });
+  await merged.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
+  const mergedDump = merged.dump();
+  assert.deepEqual(mergedDump.stores.audio_tracks.map((t) => t.track_id), ["trk_aqui", "yt_p1", "yt_v1"]);
+  const mergedFiles = JSON.parse(mergedDump.local["paperdash-musica-files"]);
+  assert.deepEqual(mergedFiles.folders.map((f) => f.id), ["mf_aqui", "mf1", "mf2"]);
+  assert.equal(mergedFiles.where.trk_aqui, "mf_aqui");
+  assert.equal(mergedFiles.where.yt_v1, "mf2");
+  assert.equal(mergedFiles.where.yt_p1, "mf1");
+  assert.deepEqual(JSON.parse(mergedDump.local["paperdash-musica-order"]), ["trk_aqui", "yt_p1", "yt_v1"]);
+});
+
+test("configurações gerais, preferências dos módulos e menus do botão direito vão e voltam no backup global", async () => {
+  const local = {
+    "paperdash-theme": "dark",
+    "paperdash-show-header-gdrive": "1",
+    "paperdash-voz-mode": "comando",
+    "paperdash-backup-inspector": "1",
+    "paperdash-lousa-prefs": JSON.stringify({ grid: true }),
+    "paperdash-latex-prefs": JSON.stringify({ fontSize: 14 }),
+    "paperdash-model3d-snap": "0.5",
+    "paperdash-musica-prefs": JSON.stringify({ volume: 0.6 }),
+    "paperdash-lousa-menu-circular": JSON.stringify(["pen", "eraser"]),
+    "paperdash-pdf-menu-circular": JSON.stringify(["hl"]),
+    "paperdash-model3d-radial-menu": JSON.stringify(["box"]),
+    // Não podem entrar aqui:
+    "paperdash-gdrive-client-id": "segredo-nao-exportar",
+    "paperdash-last-tab": "lousa",
+    "paperdash-conversao": "{}",
+    "paperdash-model3d-last:p1": "m1",
+    "paperdash-lousa-formas": JSON.stringify([{ id: "f1" }])
+  };
+
+  const source = openApp({ stores: { papers: [paper("p1")] }, local });
+  source.APP.currentPaper = paper("p1");
+
+  // Com library: false, nada disso entra
+  const withoutLib = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper, { library: false });
+  assert.equal(withoutLib.payload.app_settings, undefined);
+  assert.equal(withoutLib.payload.module_settings, undefined);
+  assert.equal(withoutLib.payload.radial_menus, undefined);
+
+  const { payload, extras } = await source.ctx.buildPaperBackupPayload(source.APP.currentPaper);
+  const extrasText = extras.join(", ");
+  for (const label of ["configurações gerais", "configurações dos módulos", "menus do botão direito"]) {
+    assert.ok(extrasText.includes(label), extrasText);
+  }
+  assert.deepEqual(Object.keys(payload.app_settings).sort(), [
+    "paperdash-backup-inspector",
+    "paperdash-show-header-gdrive",
+    "paperdash-theme",
+    "paperdash-voz-mode"
+  ]);
+  assert.deepEqual(Object.keys(payload.module_settings).sort(), [
+    "paperdash-latex-prefs",
+    "paperdash-lousa-prefs",
+    "paperdash-model3d-snap",
+    "paperdash-musica-prefs"
+  ]);
+  assert.deepEqual(Object.keys(payload.radial_menus).sort(), [
+    "paperdash-lousa-menu-circular",
+    "paperdash-model3d-radial-menu",
+    "paperdash-pdf-menu-circular"
+  ]);
+
+  // Injeta chaves proibidas para garantir que restore ignora
+  const tampered = JSON.parse(JSON.stringify(payload));
+  tampered.app_settings["paperdash-gdrive-client-id"] = "malicioso";
+  tampered.module_settings["paperdash-model3d-last:p1"] = "invadido";
+  tampered.radial_menus["chave-desconhecida"] = "x";
+
+  const target = openApp();
+  const items = await target.ctx.restoreBackupPayload(tampered);
+  assert.ok(items.includes("Configurações gerais restauradas"), items.join("; "));
+  assert.ok(items.includes("Configurações dos módulos restauradas"), items.join("; "));
+  assert.ok(items.includes("Menus do botão direito restaurados"), items.join("; "));
+  const dumped = target.dump().local;
+  assert.equal(dumped["paperdash-theme"], "dark");
+  assert.equal(dumped["paperdash-latex-prefs"], JSON.stringify({ fontSize: 14 }));
+  assert.equal(dumped["paperdash-lousa-menu-circular"], JSON.stringify(["pen", "eraser"]));
+  assert.equal(dumped["paperdash-gdrive-client-id"], undefined);
+  assert.equal(dumped["paperdash-model3d-last:p1"], undefined);
+  assert.equal(dumped["chave-desconhecida"], undefined);
+
+  // Idempotência: restaurar de novo não repete nem gera mensagens de alteração
+  const second = await target.ctx.restoreBackupPayload(JSON.parse(JSON.stringify(payload)));
+  assert.ok(!second.some((m) => /Configurações|Menus do botão direito/.test(m)), second.join("; "));
+});

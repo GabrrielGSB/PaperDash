@@ -215,12 +215,9 @@
       return `${keys[key]} em "${name}": arraste um ícone para este espaço. ${keys[key]} de novo volta ao original.`;
     },
 
-    open(adapter) {
-      if (!adapter || typeof adapter.loadConfig !== "function" || typeof adapter.saveConfig !== "function") return;
-      this.close(true);
-      this._adapter = adapter;
-
-      const saved = adapter.loadConfig() || { sections: {} };
+    // O rascunho do editor a partir de um menu salvo ({} dá o menu de fábrica). Vale para o editor aberto
+    _buildDraft(saved) {
+      const adapter = this._adapter;
       const draft = { sections: {}, shortcuts: { ...saved.shortcuts } };
       for (const sec of this._getEditablePages()) {
         const defItems = this._getDefaultPageItems(sec.id);
@@ -266,7 +263,15 @@
         sec.unknown = sec.items.filter(id => !exists(id));
         sec.items = [...new Set(sec.items.filter(exists))];
       }
-      this._draft = draft;
+      return draft;
+    },
+
+    open(adapter) {
+      if (!adapter || typeof adapter.loadConfig !== "function" || typeof adapter.saveConfig !== "function") return;
+      this.close(true);
+      this._adapter = adapter;
+
+      this._draft = this._buildDraft(adapter.loadConfig() || { sections: {} });
 
       const L = this.LIMITS;
       const dims = this._clampDimensions(L.windowDefaultW, L.windowDefaultH, L.sidebarDefaultW);
@@ -309,6 +314,11 @@
       return win.animate(closing ? [full, small] : [small, full], timing);
     },
 
+    toggleModels() {
+      const module = window.PDMenuModels?.moduleOf(this._adapter);
+      if (module) window.PDMenuModelsWin?.toggle(module);
+    },
+
     // silent: fecha na hora, sem voltar para o menu que a abriu
     close(silent) {
       PDSelect.close();
@@ -317,6 +327,7 @@
       this._dragging = false;
       document.getElementById("board-radial-editor-item-ctx")?.remove();
       document.getElementById("board-radial-editor-ghost")?.remove();
+      window.PDMenuModelsWin?.close();
       const backdrop = document.getElementById("board-radial-editor-backdrop");
       const { origin, onClosed } = this._adapter || {};
       if (backdrop && origin && silent !== true) {
@@ -334,9 +345,9 @@
       this._state = null;
     },
 
-    save() {
-      if (!this._draft || !this._adapter) return;
-      const sections = this._draft.sections;
+    // Tira os submenus vazios e devolve os itens guardados à parte. Devolve quantos submenus saíram
+    _finalizeDraft(draft) {
+      const sections = draft.sections;
       let removedCount = 0;
 
       // Remove automaticamente qualquer submenu vazio ao salvar (em cascata se necessário)
@@ -349,10 +360,10 @@
           removedCount++;
           changed = true;
 
-          const nextId = this._getNextSectionId(secId, this._draft);
+          const nextId = this._getNextSectionId(secId, draft);
           for (const [otherId, otherSec] of Object.entries(sections)) {
             if (!otherSec || otherId === secId) continue;
-            const otherNext = this._getNextSectionId(otherId, this._draft);
+            const otherNext = this._getNextSectionId(otherId, draft);
             if (otherNext === secId) {
               otherSec.nextSectionId = nextId && nextId !== otherId ? nextId : null;
               if (otherSec.nextSectionId && sections[otherSec.nextSectionId]) {
@@ -386,6 +397,31 @@
         delete sec.unknown;
         for (const base of Object.keys(sec.variants || {})) if (!sec.items.includes(base)) delete sec.variants[base];
       }
+      return removedCount;
+    },
+
+    // O menu como seria salvo: o do editor, ou o que `config` daria nele
+    configSnapshot(config) {
+      const draft = config ? this._buildDraft(config) : JSON.parse(JSON.stringify(this._draft));
+      this._finalizeDraft(draft);
+      return draft;
+    },
+
+    // Troca o menu do editor por outro (um modelo) e salva no módulo, sem fechar o editor
+    applyConfig(config) {
+      const adapter = this._adapter;
+      if (!adapter) return;
+      const draft = this.configSnapshot(config);
+      adapter.saveConfig(draft);
+      this._draft = this._buildDraft(adapter.loadConfig() || draft);
+      Object.assign(this._state, { activeSection: this._getEditablePages()[0]?.id || "main", sectionStack: [], layers: {}, openParentId: null });
+      this.render();
+      adapter.onAfterSave?.();
+    },
+
+    save() {
+      if (!this._draft || !this._adapter) return;
+      const removedCount = this._finalizeDraft(this._draft);
 
       const adapter = this._adapter;
       adapter.saveConfig(this._draft);
@@ -596,6 +632,7 @@
       const sectionTitle = activeMeta?.label || secDraft?.label || st.activeSection;
 
       PDSelect.close(); // a lista aberta ficaria presa a um botão que vai ser refeito
+      const models = !!(window.PDMenuModelsWin && window.PDMenuModels?.moduleOf(this._adapter));
       win.innerHTML = `
         ${handles}
         <div class="radial-ed-shell">
@@ -611,7 +648,7 @@
             class="radial-ed-splitter"></div>
 
           <section class="radial-ed-main">
-            <div class="radial-ed-topbar">
+            <div class="radial-ed-topbar${models ? " has-models" : ""}">
               <div class="flex items-center gap-2 min-w-0">
                 ${this._adapter?.sectionPicker ? `<select class="radial-ed-section" aria-label="Menu que está sendo editado" onchange="RadialMenuEditor.enterSection(this.value)">${[
                     ...this._getEditablePages(), ...Object.entries(draft.sections).filter(([, s]) => s.isCustomSubmenu).map(([id, s]) => ({ id, label: s.label })),
@@ -620,6 +657,13 @@
                 <span class="radial-ed-count-badge">${Math.min(secDraft.items.length, secDraft.maxItems)} / ${secDraft.maxItems}</span>
               </div>
             </div>
+
+            ${models ? `<div class="radial-ed-models-anchor">
+              <button type="button" onclick="RadialMenuEditor.toggleModels()" title="Modelos de menu" aria-label="Modelos de menu"
+                data-active="${window.PDMenuModelsWin.isOpen()}" class="radial-ed-cfg-btn">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              </button>
+            </div>` : ""}
 
             <div class="radial-ed-cfg-anchor">
                 <button type="button"

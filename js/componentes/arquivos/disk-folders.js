@@ -34,7 +34,7 @@
      Os nomes e como reconhecer os arquivos vêm de "arquivos", no modulo.json. O resto, do objeto `arquivos` do módulo:
      current(): o que está aberto; all(): tudo o que está guardado → [{ path, name, data }]; open(file): traz para o módulo */
   const manifest = root.PAPERDASH_MODULE_MANIFEST;
-  const withFiles = [...manifest.modules, ...manifest.extras].filter((m) => m.files);
+  const withFiles = [...manifest.core.modules, ...manifest.modules, ...manifest.extras].filter((m) => m.files);
   const filesOf = (id) => {
     const module = withFiles.find((m) => m.id === id);
     return { ...module.files, ...root[module.global]?.arquivos };

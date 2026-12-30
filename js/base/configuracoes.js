@@ -269,21 +269,26 @@ function renderAppSettingsOptions() {
     `;
   }
 
-  const gdriveContainer = document.getElementById("app-gdrive-options");
-  if (gdriveContainer) {
-    const connected = typeof GDriveSync !== "undefined" && GDriveSync.isConnected();
-    const email = typeof GDriveSync !== "undefined" ? (GDriveSync.user?.emailAddress || "") : "";
-    gdriveContainer.innerHTML = `
+  const backupContainer = document.getElementById("app-backup-options");
+  if (backupContainer) {
+    const enabled = typeof BackupPreview !== "undefined" ? BackupPreview.isEnabled() : true;
+    backupContainer.innerHTML = `
+      ${typeof BackupPreview !== "undefined" ? `
+      <button type="button" role="switch" aria-checked="${enabled}"
+        onclick="BackupPreview.toggleEnabled(); renderAppSettingsOptions()" class="opt-toggle">
+        <b>Revisar conteúdo antes de salvar</b>
+        <span>Mostra o tamanho, a origem e o papel de cada estrutura e permite escolher o que vai no backup ao baixar ou salvar em pasta.</span>
+      </button>` : ""}
       <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Backup em pasta</div>
+          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Backup e arquivos</div>
           <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            ${connected ? `Conectado${email ? ` como ${escapeHtml(email)}` : ""}` : "Salve e restaure backups em uma pasta do computador"}
+            Baixe backups (.json) ou salve e restaure em uma pasta do computador
           </div>
         </div>
-        <button type="button" onclick="closeModal('app-settings-modal'); if (typeof GDriveSync !== 'undefined') GDriveSync.openModal();"
+        <button type="button" onclick="closeModal('app-settings-modal'); if (typeof FolderSync !== 'undefined') FolderSync.open();"
           class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shrink-0 transition">
-          ${connected ? "Gerenciar" : "Abrir"}
+          Abrir
         </button>
       </div>
     `;

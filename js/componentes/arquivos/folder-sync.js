@@ -1,6 +1,5 @@
 /* Backup em uma pasta do computador (File System Access API).
-   Se a pasta estiver dentro do Google Drive para computador, o próprio Drive envia para a nuvem.
-   Sem login e sem Client ID. Usa o mesmo modal do antigo Google Drive. */
+   Se a pasta estiver dentro do Google Drive para computador, o próprio Drive envia para a nuvem. */
 (function (root) {
   "use strict";
 
@@ -193,14 +192,42 @@
       return name;
     },
 
+    downloadCurrent() {
+      return exportCurrentBackup();
+    },
+
     saveCurrent() {
       const includePdf = !!document.getElementById("folder-include-pdf")?.checked;
       return this.run(async () => {
         const dir = await this.dir();
-        const name = await this.writeBackup(dir, APP.currentPaper);
+        const result = await buildPaperBackupPayload(APP.currentPaper);
+        if (!result) return;
+        const name = await this.fileNameFor(dir, APP.currentPaper);
         const pdf = APP.currentPdfRecord;
-        if (includePdf && pdf?.data) await this.write(dir, pdf.fileName || `${APP.currentPaper.paper_id}.pdf`, pdf.data);
-        showToast(`Backup "${name}" salvo na pasta.`, "success");
+        const pdfName = pdf?.fileName || `${APP.currentPaper.paper_id}.pdf`;
+        const pdfBytes = pdf?.data ? (pdf.data.byteLength ?? pdf.data.size ?? 0) : 0;
+        let payloadToWrite = result.payload;
+        let writeJson = true;
+        let writePdf = !!(includePdf && pdf?.data);
+
+        if (root.BackupPreview?.isEnabled?.()) {
+          const decision = await root.BackupPreview.confirm({
+            payload: result.payload,
+            extras: result.extras,
+            destination: `Pasta: ${this.handle.name}`,
+            fileName: name,
+            actionLabel: "Salvar na pasta",
+            extraAttachment: writePdf ? { name: pdfName, bytes: pdfBytes } : null
+          });
+          if (!decision) return;
+          payloadToWrite = decision.payload;
+          writeJson = decision.selectedKeys.length > 0;
+          writePdf = writePdf && decision.includeAttachment;
+        }
+
+        if (writeJson) await this.write(dir, name, JSON.stringify(payloadToWrite, null, 2));
+        if (writePdf) await this.write(dir, pdfName, pdf.data);
+        showToast(writeJson ? `Backup "${name}" salvo na pasta.` : `PDF "${pdfName}" salvo na pasta.`, "success");
       }, "Não foi possível salvar o backup.");
     },
 
@@ -217,12 +244,34 @@
       return this.run(async () => {
         const papers = await LibraryExplorer.loadPapers();
         const { folders, placement } = LibraryExplorer.readStore();
-        for (const folder of folders) await this.dir([...parts(this.cwd), ...parts(folder)], true);
+        const built = [];
         for (const paper of papers) {
-          const sub = (placement[paper.paper_id] || "").split("/").filter(Boolean);
-          await this.writeBackup(await this.dir([...parts(this.cwd), ...sub], true), paper);
+          const result = await buildPaperBackupPayload(paper);
+          if (result) built.push({ paper, payload: result.payload });
         }
-        showToast(`${papers.length} documento(s) salvo(s) na pasta.`, "success");
+        let selectedKeys = null;
+        if (root.BackupPreview?.isEnabled?.()) {
+          const decision = await root.BackupPreview.confirm({
+            batch: built.map((b) => b.payload),
+            destination: `Pasta: ${this.handle.name}`,
+            fileName: `${built.length} documento(s) da biblioteca`,
+            actionLabel: "Salvar biblioteca"
+          });
+          if (!decision) return;
+          selectedKeys = decision.selectedKeys;
+        }
+        for (const folder of folders) await this.dir([...parts(this.cwd), ...parts(folder)], true);
+        let savedCount = 0;
+        for (const item of built) {
+          const payload = selectedKeys ? root.BackupPreview.filterPayload(item.payload, selectedKeys) : item.payload;
+          if (selectedKeys && !selectedKeys.some((k) => k in payload)) continue;
+          const sub = (placement[item.paper.paper_id] || "").split("/").filter(Boolean);
+          const dir = await this.dir([...parts(this.cwd), ...sub], true);
+          const name = await this.fileNameFor(dir, item.paper);
+          await this.write(dir, name, JSON.stringify(payload, null, 2));
+          savedCount++;
+        }
+        showToast(`${savedCount} documento(s) salvo(s) na pasta.`, "success");
       }, "Não foi possível salvar a biblioteca.");
     },
 
@@ -337,6 +386,7 @@
       return [
         { label: "Nova pasta", onClick: () => this.createFolder() },
         { sep: true },
+        { label: "Baixar backup (.json)", onClick: () => this.downloadCurrent() },
         ...(APP.currentPaper ? [{ label: "Salvar documento atual aqui", onClick: () => this.saveCurrent() }] : []),
         { label: "Salvar toda a biblioteca aqui", onClick: () => this.saveAll() },
         { label: "Atualizar", onClick: () => this.refresh() }
@@ -389,18 +439,21 @@
     renderScreen() {
       const body = document.getElementById("gdrive-modal-body");
       if (!body) return;
-      body.classList.toggle("is-files", this.supported() || !!this.handle); // o gerenciador ocupa a janela toda
+      body.classList.toggle("is-files", true); // o gerenciador ocupa a janela toda
+      const button = (label, action, cls) => `<button type="button" ${this.busy ? "disabled" : ""} onclick="FolderSync.${action}()" class="pd-lift ${cls}">${label}</button>`;
       if (!this.supported() && !this.handle) {
-        body.innerHTML = `<p class="text-xs text-amber-600 dark:text-amber-400">Este navegador não permite escolher uma pasta. Use o Chrome ou o Edge no computador.</p>`;
+        body.innerHTML = `<div class="library-explorer-scope latex-studio-shell"><div class="folder-ex-box folder-ex-start">
+            <p>Este navegador não permite escolher uma pasta. Use o Chrome ou o Edge no computador para gerenciar arquivos em pasta.</p>
+            <div>${button("Baixar backup (.json)", "downloadCurrent", BTN_MAIN)}</div>
+          </div></div>`;
         return;
       }
 
       // Sem pasta ou sem permissão: a mesma moldura, só com o que falta fazer
       if (!this.handle || !this.granted) {
-        const button = (label, action, cls) => `<button type="button" ${this.busy ? "disabled" : ""} onclick="FolderSync.${action}()" class="pd-lift ${cls}">${label}</button>`;
         body.innerHTML = `<div class="library-explorer-scope latex-studio-shell"><div class="folder-ex-box folder-ex-start">
-            <p>${this.handle ? `O navegador precisa da sua permissão para abrir a pasta "${esc(this.handle.name)}".` : "Escolha uma pasta do computador para guardar os backups."}</p>
-            <div>${this.handle ? button("Permitir acesso", "allow", BTN_MAIN) + button("Trocar pasta", "choose", BTN) : button("Escolher pasta", "choose", BTN_MAIN)}</div>
+            <p>${this.handle ? `O navegador precisa da sua permissão para abrir a pasta "${esc(this.handle.name)}".` : "Escolha uma pasta do computador para guardar os backups ou baixe o estado atual para Downloads."}</p>
+            <div>${this.handle ? button("Permitir acesso", "allow", BTN_MAIN) + button("Trocar pasta", "choose", BTN) : button("Escolher pasta", "choose", BTN_MAIN)}${button("Baixar backup (.json)", "downloadCurrent", BTN)}</div>
           </div></div>`;
         return;
       }
@@ -414,6 +467,7 @@
                 <button type="button" class="latex-studio-ex-back-btn" id="folder-ex-back" title="Voltar" aria-label="Voltar">←</button>
                 <div class="latex-studio-ex-crumbs" id="folder-ex-crumbs"></div>
                 <div class="latex-studio-ex-actions">
+                  ${toolButton("Baixar backup (.json)", "downloadCurrent", off, "M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1M12 16V4M8 8l4-4 4 4")}
                   ${toolButton("Salvar documento atual", "saveCurrent", off || !APP.currentPaper, "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M12.500 11v6M10 14.500l2.500 2.500 2.500-2.500")}
                   ${toolButton("Salvar PDF ativo", "savePdf", off || !pdf, "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M10.500 18v-6h2a1.800 1.800 0 0 1 0 3.600h-2")}
                   ${toolButton("Salvar toda a biblioteca", "saveAll", off, "M4 4h4v16H4zM8 4h4v16H8zM13.500 5l3.900-1 3.600 15-3.900 1z")}

@@ -14,6 +14,7 @@
 | Achar onde algo está | Parte 10, o catálogo de arquivos |
 | Terminar uma mudança | Parte 8 (conferir) e parte 9 (versão e commit) |
 | Escrever ou executar um plano | [Criar_um_Plano.md](Criar_um_Plano.md) |
+| Criar ou mudar algo que aparece na tela | [Guia_de_Design.md](Guia_de_Design.md) |
 
 ---
 
@@ -33,7 +34,7 @@ Um app de estudo e engenharia que roda inteiro no navegador e **funciona sem int
 3. **Não editar arquivo gerado.** São cinco: `js/module-manifest.js`, `js/modulos/spice/arduino/arduino-programs.js`, `js/modulos/spice/esp32/esp32-programs.js`, `vendor/avr8js/cpu/instruction-table.js` e o que há em `vendor/esp32/` fora de `fonte/`.
 4. **Criou, removeu, renomeou ou moveu um arquivo do app? Rode o gerador** (`py ferramentas/gerar_manifesto.py`).
 5. **`base/` e `componentes/` não conhecem nenhum módulo baixável.** Um módulo só usa outro se isso estiver em `usa`, na ficha.
-6. **Nomes de pastas e arquivos do app em minúsculas e sem acento.** Exceções: `Tutoriais/`, `Skill/` e `Planos/`. O Windows não diferencia maiúsculas; o GitHub Pages diferencia.
+6. **Nomes de pastas e arquivos do app em minúsculas e sem acento.** Exceções: `Skill/` e `Planos/`. O Windows não diferencia maiúsculas; o GitHub Pages diferencia.
 7. **Texto de fora só entra no HTML com `escapeHtml()`.** Vale para nome de arquivo, título, JSON importado e tudo que a pessoa digita.
 8. **O que a pessoa vê é em português do Brasil**, com frases curtas. Comentários no código também.
 9. **Tudo funciona no tema claro e no escuro.**
@@ -50,7 +51,7 @@ PaperDash/
 ├── sw.js                   service worker: guarda os arquivos para o uso sem internet
 ├── manifest.webmanifest    nome, cores e ícones do app instalado
 ├── AGENTS.md, CLAUDE.md    mandam os agentes de IA lerem este guia
-├── agentes/                instruções para agentes de IA: este guia e como criar um plano
+├── agentes/                instruções para agentes de IA: este guia, o guia de design e como criar um plano
 ├── css/                    estilos, com a mesma divisão do js/
 ├── js/
 │   ├── module-manifest.js  GERADO: todos os arquivos, abas e dados de cada módulo
@@ -62,7 +63,6 @@ PaperDash/
 ├── server/                 servidor local, compiladores e salas de colaboração (Python)
 ├── Skill/                  textos para uma IA gerar documentos que o app importa
 ├── tests/                  testes em Node e Python
-├── Tutoriais/              tutoriais gravados dentro do app; o conteúdo fica fora do Git
 ├── vendor/                 bibliotecas de terceiros, guardadas no projeto
 └── Planos/                 documentos internos; ficam fora do Git
 ```
@@ -197,7 +197,7 @@ São opcionais: o app abre sem eles. Só atendem o próprio computador, menos a 
 
 | Programa | Porta | Para que serve |
 |---|---|---|
-| `server/paperdash_server.py` | 8123 | Entrega o app, liga a ponte do LaTeX e grava os tutoriais |
+| `server/paperdash_server.py` | 8123 | Entrega o app e liga a ponte do LaTeX |
 | `server/cpp_bridge.py` | 8765 | Compila e roda C/C++; inclui o ngspice nativo e a compilação para Arduino e ESP32 |
 | `server/latex_bridge.py` | 8766 | Compila LaTeX em PDF |
 | `server/paperdash_room.py` | 8124 | Salas de colaboração da Lousa e da Modelagem 3D, na rede local |
@@ -256,7 +256,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 **Tela**
 
 - O tema escuro é a classe `dark` no `<html>`. No Tailwind, `dark:`; no CSS próprio, `.dark .minha-classe`.
-- **O Tailwind é um arquivo já pronto, só com as classes que o app usa.** Uma classe que não está em `vendor/tailwind.min.css` não faz nada e não dá erro. Exemplos que **não** existem lá: `gap-7`, `mt-9`, `grid-cols-7`, `bg-pink-500`. Procure a classe no arquivo; se não houver, escreva CSS próprio. Se for uma cor `dark:`, acrescente-a em `css/base/tema-escuro.css`: sem ela, vale a cor do claro e o texto some.
+- **O Tailwind é um arquivo já pronto.** As classes que o app usa e ele não tem ficam em `css/base/utilitarios.css`; uma classe sem regra não faz nada e não dá erro. Usou uma classe nova? Se `node ferramentas/testar.mjs classes` acusar, troque por uma que exista ou escreva a regra nesse arquivo. Se for uma cor `dark:`, acrescente-a em `css/base/tema-escuro.css`: sem ela, vale a cor do claro e o texto some.
 - Todo botão só com ícone precisa de `aria-label`. Animações respeitam `prefers-reduced-motion`.
 - Canvas transparente por cima da página: nada de `desynchronized`. No tablet, tudo o que está atrás dele fica preto. E nada de `filter` em algo grande que muda a cada quadro: é um desfoque da tela inteira por vez.
 - Teste também com a tela estreita e com o PDF ao lado.
@@ -457,7 +457,7 @@ Guarde em `paperdash-<módulo>-<nome>`, com um valor padrão que mantenha o app 
 1. Módulo: `css/modulos/<nome>.css`. Componente: `css/componentes/<nome>.css`. Do app inteiro: `css/base/`.
 2. Ponha o `<link>` no `index.html`, junto dos outros do mesmo tipo. **A ordem importa**: o último vence.
 3. Use o prefixo do módulo nas classes. Não mude estilo de outro módulo nem de etiquetas soltas (`button`, `input`).
-4. Escreva o tema escuro junto.
+4. Escreva o tema escuro junto, e siga o [Guia de design](Guia_de_Design.md).
 5. Rode o gerador: ele inclui `css/**/*.css` no núcleo.
 
 ### 7.13 Um dado novo
@@ -874,6 +874,8 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `toque-com-caneta.js` | Um dedo parado e dois toques com a caneta, ou o contrário: abre o menu circular da Lousa e do PDF |
 | `roda-de-ajuste.js` | Mudar um valor com a roda, o touchpad ou a pinça, sem disparar (`wheelStepper`, `penWidthStep`) |
 | `radial-editor.js` | Editor dos menus circulares |
+| `arquivos/modelos-de-menu-dados.js` | Modelos do menu circular: o que fica guardado, exportar, importar e backup |
+| `arquivos/modelos-de-menu.js` | Janela dos modelos dentro do editor, com prévia. Todo editor ganha o botão; um módulo novo informa `moduleId` e entra em `MODULES` (no arquivo de dados) |
 | `radial-sectors.js` | O visual dos menus circulares, os atalhos e a reordenação |
 | `traco-ao-vivo.js` | O traço enquanto é feito, na Lousa e no PDF (`LiveInk`): refaz só a ponta a cada quadro e prevê aonde a caneta vai |
 | `seletor-de-cor.js` | A janelinha de escolher cor (`ColorPicker`) |
@@ -885,9 +887,10 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 
 | Arquivo | O que faz |
 |---|---|
+| `backup-config.js` | Configurações gerais, preferências de todos os módulos e menus do botão direito no backup global |
+| `backup-preview.js` | Janela informativa de revisão do backup (tamanho, origem, papel e seleção por estrutura) |
 | `disk-folders.js` | A pasta do computador dentro do gerenciador de cada módulo |
 | `folder-sync.js` | Backup em uma pasta do computador |
-| `gdrive-sync.js` | Ligação com o Google Drive. O login direto está escondido |
 | `library-explorer.js` | A Biblioteca Local, como gerenciador de arquivos |
 
 **`js/componentes/eletronica-3d/`**: peças eletrônicas desenhadas em 3D
@@ -1438,6 +1441,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `musica/music-tracks.js` | As faixas da lista |
 | `musica/music-popover.js` | O botão do topo e a janela |
 | `musica/music-files.js` | O gerenciador de arquivos |
+| `musica/projeto.js` | Links, pastas e ordem das músicas no backup global (sem arquivos de áudio) |
 | `armazenamento/storage-manager.js` | A página: espaço, módulos, dados, modelos de IA e as originais de imagens com fundo removido |
 | `armazenamento/sobras.js` | O que sobrou de documentos excluídos e imagens sem uso |
 | `desempenho/perf-monitor.js` | FPS, travadas, memória e testes gravados |
@@ -1458,6 +1462,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | Arquivo | O que faz |
 |---|---|
 | `base/base.css` | Barras de rolagem e ajustes gerais |
+| `base/utilitarios.css` | Classes utilitárias que o app usa e o Tailwind pronto não tem |
 | `base/tema-escuro.css` | As cores `dark:` que o app usa e o Tailwind pronto não tem |
 | `base/shell.css` | Barra lateral, cabeçalho e a moldura do app |
 | `componentes/efeitos-texto.css` | O efeito de digitação |
@@ -1465,6 +1470,8 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `componentes/seletor-de-cor.css` | Seletor de cor |
 | `componentes/menu-circular.css` | Menus circulares e o editor deles |
 | `componentes/arquivos.css` | Gerenciadores de arquivos e backup |
+| `componentes/modelos-de-menu.css` | Botão, prévia e perguntas dos modelos de menu |
+| `componentes/backup-preview.css` | Janela de revisão do backup antes de baixar ou salvar em pasta |
 | `componentes/vidro.css` | O aspecto de vidro das janelas soltas |
 | `componentes/tela-cheia.css` | Tela cheia da Lousa, do PDF e do Quadro |
 | `componentes/relevo.css` | Botões em relevo e a janela de ajuda |
@@ -1497,7 +1504,6 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `arduino_bridge.py` | Compila para Arduino e ESP32, este nos estilos Arduino e ESP-IDF. Usado pelo `cpp_bridge.py` |
 | `latex_bridge.py` | Compila LaTeX |
 | `paperdash_room.py` | As salas de colaboração |
-| `tutorial_store.py` | Lê e grava os tutoriais em disco |
 | `requirements.txt` | Dependências opcionais (FastAPI e Uvicorn) |
 | `start_*.bat`, `start_*.sh` e `Windows/` | Iniciadores de cada programa. O app cita esses caminhos nas mensagens de ajuda |
 
@@ -1528,6 +1534,8 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `js/caminhos.test.mjs` | Sintaxe, caminhos e nomes repetidos |
 | `js/dependencias.test.mjs` | Nenhum módulo usa outro sem declarar |
 | `js/classes-do-tema-escuro.test.mjs` | Toda classe `dark:` do app existe em algum CSS |
+| `js/classes-utilitarias.test.mjs` | Toda classe utilitária do app tem regra em algum CSS |
+| `componentes/modelos-de-menu.test.mjs` | Modelos do menu circular: guardar, importar, backup e aplicar no editor |
 | `storage/test_manifest.py` | O manifesto está em dia |
 | `storage/sobras.test.mjs` | Só é apagado o que é sobra |
 | `quadro/arquivos.test.mjs` | Os arquivos do Quadro, com backup e importação |
@@ -1598,10 +1606,10 @@ Não edite arquivos de `vendor/`. Exceção: `vendor/avr8js/cpu/instruction-tabl
 
 | Pasta | O que tem |
 |---|---|
+| `agentes/Guia_de_Design.md` | O padrão visual do app: cores, botões, janelas, animações, tela estreita e acessibilidade |
 | `agentes/Criar_um_Plano.md` | Como escrever, executar e encerrar um plano, com o modelo |
 | `Skill/paperDashSkill.md` | As regras para uma IA gerar o JSON de um documento |
 | `Skill/tutorial.md` | Pedidos prontos para usar com essas regras |
-| `Tutoriais/` | Os tutoriais e o `index.json`, que o servidor local refaz. Só o `.gitkeep` vai para o Git; para publicar um tutorial, tire a regra do `.gitignore` |
 | `icons/` | Ícones do app instalado, em quatro tamanhos |
 
 ---

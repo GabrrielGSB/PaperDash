@@ -72,7 +72,7 @@
               <div class="latex-studio-ex-actions">
                 ${navButton("library-ex-new", "Novo documento em branco", "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 12v6M9 15h6")}
                 ${navButton("library-ex-folder", "Nova pasta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v6M9 14h6")}
-                ${navButton("library-ex-import", "Importar JSON", "M12 15V4M7.5 8L12 3.5 16.5 8M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3")}
+                ${navButton("library-ex-import", "Importar JSON", "M12 3v12M7.5 10.5L12 15l4.5-4.5M4 17v3h16v-3")}
               </div>
             </div>
             <div class="latex-studio-ex-grid" id="library-ex-grid"></div>
@@ -447,7 +447,7 @@
         { sep: true },
         { label: "Importar JSON…", onClick: () => this.importDocument() },
         { label: "Abrir Tutorial", onClick: () => { this.pendingFolder = this.cwd; loadTutorial(); } },
-        { label: "Backup em pasta", onClick: () => GDriveSync.openModal() }
+        { label: "Backup e arquivos", onClick: () => FolderSync.open() }
       ];
     },
 

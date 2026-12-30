@@ -45,7 +45,7 @@ export function openPage({ userAgent = "Chrome", Recognition, storage = {}, extr
     get title() { return this.getAttribute("title") || ""; } set title(v) { this.setAttribute("title", v); }
     get type() { return this.getAttribute("type") || (this.tagName === "INPUT" ? "text" : ""); } set type(v) { this.setAttribute("type", v); }
     get className() { return this.getAttribute("class") || ""; } set className(v) { this.setAttribute("class", v); }
-    get disabled() { return this.attrs.has("disabled"); }
+    get disabled() { return this.attrs.has("disabled"); } set disabled(v) { if (v) this.attrs.set("disabled", ""); else this.attrs.delete("disabled"); }
     get hidden() { return this.attrs.has("hidden"); } set hidden(v) { if (v) this.attrs.set("hidden", ""); else this.attrs.delete("hidden"); }
     get children() { return this.childNodes.filter((n) => n instanceof El); }
     get firstElementChild() { return this.children[0] || null; }

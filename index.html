@@ -51,6 +51,7 @@
 
   <!-- Estilos customizados locais -->
   <!-- A ordem importa: base, componentes, módulos, acabamento -->
+  <link rel="stylesheet" href="./css/base/utilitarios.css" />
   <link rel="stylesheet" href="./css/base/tema-escuro.css" />
   <link rel="stylesheet" href="./css/base/base.css" />
   <link rel="stylesheet" href="./css/base/shell.css" />
@@ -59,6 +60,8 @@
   <link rel="stylesheet" href="./css/componentes/seletor-de-cor.css" />
   <link rel="stylesheet" href="./css/componentes/menu-circular.css" />
   <link rel="stylesheet" href="./css/componentes/arquivos.css" />
+  <link rel="stylesheet" href="./css/componentes/modelos-de-menu.css" />
+  <link rel="stylesheet" href="./css/componentes/backup-preview.css" />
   <link rel="stylesheet" href="./css/componentes/vidro.css" />
   <link rel="stylesheet" href="./css/componentes/tela-cheia.css" />
   <link rel="stylesheet" href="./css/componentes/relevo.css" />
@@ -156,16 +159,6 @@
           </svg>
         </button>
 
-        <button id="backup-btn" data-header-action-id="backup" style="display: none" onclick="exportCurrentBackup()"
-          title="Exportar Backup (.json)" aria-label="Exportar Backup (.json)" data-active="false"
-          class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-            <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1H4z" />
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-        </button>
-
         <div id="header-stopwatch-wrap" data-header-action-id="stopwatch" class="hidden flex flex-col items-center shrink-0">
           <button id="header-stopwatch-btn" onclick="toggleStopwatch()"
             oncontextmenu="event.preventDefault(); rightClickStopwatch();"
@@ -199,18 +192,14 @@
           </div>
         </div>
 
-        <button id="header-gdrive-btn" data-header-action-id="gdrive" style="display: none" onclick="GDriveSync.openModal()"
-          title="Backup em pasta" aria-label="Backup em pasta" data-active="false" data-connected="false"
+        <button id="header-gdrive-btn" data-header-action-id="gdrive" style="display: none" onclick="FolderSync.open()"
+          title="Backup e arquivos" aria-label="Backup e arquivos" data-active="false"
           class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <path class="gdrive-ribbon-yellow" stroke="none" fill="currentColor" fill-opacity="0.22"
-              d="M9 3.5h6l6 10.5h-6L9 3.5z" />
-            <path class="gdrive-ribbon-green" stroke="none" fill="currentColor" fill-opacity="0.14"
-              d="M9 3.5l3 5.25L6 19.25 3 14 9 3.5z" />
-            <path class="gdrive-ribbon-blue" stroke="none" fill="currentColor" fill-opacity="0.28"
-              d="M8.8 14H21l-3 5.25H6L8.8 14z" />
-            <path class="gdrive-outline" stroke-linecap="round" stroke-linejoin="round"
-              d="M9 3.5h6l6 10.5-3 5.25H6L3 14 9 3.5zM8.8 14H21M15 14L9 3.5M12 8.75L6 19.25" />
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke="none" fill="currentColor" fill-opacity="0.18"
+              d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
           </svg>
         </button>
 
@@ -476,14 +465,14 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: GOOGLE DRIVE (BACKUP & RESTAURAÇÃO) ==================== -->
+  <!-- ==================== MODAL: BACKUP E ARQUIVOS ==================== -->
   <div id="gdrive-modal" onclick="if(event.target===this) closeModal('gdrive-modal')"
     class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
     <div
       class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
         <div>
-          <h2 class="text-base font-bold text-slate-900 dark:text-white">Backup em pasta</h2>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Backup e arquivos</h2>
         </div>
       </div>
 
@@ -497,17 +486,17 @@
       </button>
       <div id="gdrive-help"
         class="gdrive-help hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-        role="dialog" aria-label="Ajuda do backup em pasta">
-        <p>Esta janela salva e restaura os seus backups <strong>.json</strong> e PDFs em uma pasta do computador,
-          sem login nem Client ID.</p>
+        role="dialog" aria-label="Ajuda de backup e arquivos">
+        <p>Esta janela baixa o estado atual como backup <strong>.json</strong> para a pasta de Downloads e também salva
+          ou restaura backups <strong>.json</strong> e PDFs em uma pasta do computador.</p>
         <p>Escolha uma pasta dentro do <strong>Google Drive para computador</strong> e o próprio Drive envia os
           arquivos para a nuvem.</p>
-        <p>Os três primeiros botões salvam o documento atual, o PDF ativo ou toda a biblioteca; ao lado, você troca de
-          pasta. O backup só é gravado quando você clica.</p>
+        <p>Na barra superior, você pode baixar o backup para Downloads, salvar o documento atual, o PDF ativo ou toda a
+          biblioteca na pasta; ao lado, você troca de pasta. O backup só é gravado quando você clica.</p>
         <p>Duplo clique restaura um arquivo. Excluir aqui apaga o arquivo do computador.</p>
-        <p>Funciona no Chrome e no Edge de computador.</p>
+        <p>A escolha de pasta funciona no Chrome e no Edge de computador; o download funciona em qualquer navegador.</p>
       </div>
-      <button type="button" class="files-win-close" onclick="closeModal('gdrive-modal')" aria-label="Fechar backup em pasta" title="Fechar"></button>
+      <button type="button" class="files-win-close" onclick="closeModal('gdrive-modal')" aria-label="Fechar backup e arquivos" title="Fechar"></button>
       <div id="gdrive-modal-body" class="p-5 overflow-y-auto space-y-4 flex-1"></div>
     </div>
   </div>
@@ -606,18 +595,18 @@
 
       <div class="p-5 space-y-4">
         <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Trecho marcado</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Trecho marcado</div>
           <p id="sec-hl-quote"
             class="text-xs text-slate-700 dark:text-slate-300 italic leading-relaxed max-h-24 overflow-y-auto"></p>
         </div>
 
         <div class="space-y-1.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Cor do grifo</div>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cor do grifo</div>
           <div id="sec-hl-color-picker" class="flex items-center gap-2"></div>
         </div>
 
         <div class="space-y-1.5">
-          <label for="sec-hl-comment" class="text-xs font-bold uppercase tracking-wider text-slate-400">Comentário
+          <label for="sec-hl-comment" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Comentário
             (opcional)</label>
           <textarea id="sec-hl-comment" rows="3"
             placeholder="Escreva sua observação, dúvida ou resumo sobre este trecho..."
@@ -673,7 +662,7 @@
         class="relative overflow-hidden bg-slate-50 dark:bg-slate-950 cursor-grab select-none touch-none">
         <div id="overview-mermaid-zoom-stage"
           class="absolute left-0 top-0 origin-top-left will-change-transform flex items-center justify-center p-6">
-          <div id="overview-mermaid-zoom-target" class="text-xs text-slate-400">Renderizando fluxograma...</div>
+          <div id="overview-mermaid-zoom-target" class="text-xs text-slate-500 dark:text-slate-400">Renderizando fluxograma...</div>
         </div>
       </div>
     </div>
@@ -693,7 +682,7 @@
 
       <div class="board-settings-list p-3.5 space-y-3 overflow-y-auto flex-1">
         <div class="space-y-2.5">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Menu superior</div>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Menu superior</div>
           <div id="app-theme-options" class="space-y-2.5"></div>
         </div>
         <button type="button" class="opt-action" onclick="closeModal('app-settings-modal'); switchTab('armazenamento', true)">
@@ -701,7 +690,7 @@
           <span>Espaço usado e o que está baixado neste aparelho</span>
         </button>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Cronômetro e
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Cronômetro e
               alarme</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
@@ -709,7 +698,7 @@
           <div id="app-stopwatch-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Ditado por
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Ditado por
               voz</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
@@ -717,7 +706,7 @@
           <div id="app-voice-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Lousa</span><svg fill="none"
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Lousa</span><svg fill="none"
               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
               aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
@@ -725,7 +714,7 @@
           <div data-module-settings="lousa" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Programação (C/C++ &
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Programação (C/C++ &
               Bridge)</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
@@ -733,15 +722,15 @@
           <div id="app-programming-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Nuvem</span><svg fill="none"
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Backup</span><svg fill="none"
               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
               aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
             </svg></summary>
-          <div id="app-gdrive-options" class="space-y-2.5"></div>
+          <div id="app-backup-options" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-400"><span>Barra lateral
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Barra lateral
               esquerda</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
@@ -776,14 +765,14 @@
       <div class="p-5 space-y-4 overflow-y-auto flex-1">
         <div class="space-y-1.5">
           <label for="glossary-group-name-input"
-            class="block text-xs font-bold uppercase tracking-wider text-slate-400">Nome do grupo</label>
+            class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Nome do grupo</label>
           <input id="glossary-group-name-input" type="text" placeholder="Ex.: Álgebra Linear, Arquitetura, Métricas..."
             class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none" />
         </div>
 
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Definições neste grupo</span>
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Definições neste grupo</span>
             <input id="glossary-group-filter-input" type="text" oninput="renderGlossaryGroupModalItems()"
               placeholder="Filtrar termos..."
               class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500" />
@@ -851,7 +840,7 @@
               Símbolo</label>
             <input id="glossary-edit-term" type="text" oninput="updateGlossaryEditPreview()"
               class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" />
-            <p id="glossary-edit-term-hint" class="text-[11px] text-slate-400"></p>
+            <p id="glossary-edit-term-hint" class="text-[11px] text-slate-500 dark:text-slate-400"></p>
           </div>
         </div>
 
@@ -877,7 +866,7 @@
         <div
           class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX no
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Inserir LaTeX no
               significado</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="insertLatexInGlossaryEditor('$', '$', 'x')"
@@ -1035,7 +1024,7 @@
             <label for="vault-edit-latex"
               class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Expressão em
               LaTeX (opcional)</label>
-            <span class="text-[11px] text-slate-400">LaTeX puro em bloco (sem $ ou $$)</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">LaTeX puro em bloco (sem $ ou $$)</span>
           </div>
           <textarea id="vault-edit-latex" rows="2" oninput="updateVaultEditLatexPreview()"
             placeholder="Ex.: y = \operatorname{sgn}(w^\top x + b)"
@@ -1048,7 +1037,7 @@
         <div
           class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX no cursor</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Inserir LaTeX no cursor</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="insertLatexInVaultEditor('$', '$', 'x')"
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
@@ -1238,7 +1227,7 @@
         <div
           class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX no cursor</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Inserir LaTeX no cursor</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="insertLatexInFlashcardEditor('$', '$', 'x')"
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
@@ -1389,7 +1378,7 @@
               </button>
             </div>
             <div class="flex items-center gap-2">
-              <span id="kanban-card-desc-hint" class="text-[11px] text-slate-400 dark:text-slate-500">Clique 3× para
+              <span id="kanban-card-desc-hint" class="text-[11px] text-slate-500 dark:text-slate-500">Clique 3× para
                 editar</span>
               <input type="file" id="kanban-card-desc-md-input" accept=".md,.markdown,text/markdown"
                 class="hidden" onchange="KanbanBoard.onCardDescMdFileChange(this)" />
@@ -1475,7 +1464,7 @@
       class="kanban-desc-fs-head px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <span id="kanban-desc-fs-title" class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">Descrição do Cartão</span>
-        <span class="text-[11px] font-mono text-slate-400 hidden sm:inline">MD • $LaTeX$</span>
+        <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 hidden sm:inline">MD • $LaTeX$</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <div role="group" aria-label="Modo de visualização" class="inline-flex items-center gap-1">
@@ -1597,7 +1586,7 @@
         <div
           class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX no cursor</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Inserir LaTeX no cursor</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="insertLatexInSectionEditor('$', '$', 'x')"
                 class="px-2 py-1 rounded-lg text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-400 text-slate-700 dark:text-slate-200 transition">$...$</button>
@@ -1703,7 +1692,7 @@
         <div
           class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inserir LaTeX / Markdown no
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Inserir LaTeX / Markdown no
               cursor</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="insertLatexInDeepDiveEditor('$', '$', 'x')"
@@ -1816,7 +1805,7 @@
       class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <span class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">Editor de Texto</span>
-        <span class="text-[11px] font-mono text-slate-400 hidden sm:inline">MD • $LaTeX$</span>
+        <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 hidden sm:inline">MD • $LaTeX$</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <button id="board-md-fs-split-btn" type="button" onclick="BoardEditor.toggleFullscreenSplit()"
@@ -1947,6 +1936,8 @@
   <script defer src="./js/base/configuracoes.js"></script>
   <script defer src="./js/componentes/cronometro.js"></script>
   <script defer src="./js/componentes/janelas.js"></script>
+  <script defer src="./js/componentes/arquivos/modelos-de-menu-dados.js"></script>
+  <script defer src="./js/componentes/arquivos/modelos-de-menu.js"></script>
   <script defer src="./js/componentes/arquivos/fechar-com-esc.js"></script>
   <script defer src="./js/componentes/pd-select.js"></script>
   <script defer src="./js/componentes/imagens.js"></script>
@@ -1977,7 +1968,7 @@
   <script defer src="./js/modulos/model3d/collab3d.js"></script>
   <script defer src="./js/componentes/radial-sectors.js"></script>
   <script defer src="./js/componentes/radial-editor.js"></script>
-  <script defer src="./js/componentes/arquivos/gdrive-sync.js"></script>
+  <script defer src="./js/componentes/arquivos/backup-preview.js"></script>
   <script defer src="./js/componentes/arquivos/folder-sync.js"></script>
   <script defer src="./js/componentes/arquivos/disk-folders.js"></script>
   <script defer src="./js/modulos/musica/music-player.js"></script>

@@ -210,17 +210,34 @@ async function exportCurrentBackup() {
     return;
   }
 
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  let finalPayload = payload;
+  let finalExtras = extras;
+  const fileName = APP.currentPaper
+    ? buildPaperJsonFilename(APP.currentPaper)
+    : `paperdash-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+  if (typeof BackupPreview !== "undefined" && BackupPreview.isEnabled()) {
+    const decision = await BackupPreview.confirm({
+      payload,
+      extras,
+      destination: "Downloads",
+      fileName,
+      actionLabel: "Baixar backup (.json)"
+    });
+    if (!decision) return;
+    finalPayload = decision.payload;
+    if (Array.isArray(decision.labels) && decision.labels.length) finalExtras = decision.labels;
+  }
+
+  const blob = new Blob([JSON.stringify(finalPayload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = APP.currentPaper
-    ? buildPaperJsonFilename(APP.currentPaper)
-    : `paperdash-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
 
-  showToast(`Backup .json exportado (${extras.join(", ")}).`, "success");
+  showToast(`Backup .json exportado (${finalExtras.join(", ")}).`, "success");
 }

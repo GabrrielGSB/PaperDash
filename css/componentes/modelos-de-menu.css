@@ -1,0 +1,30 @@
+/* Modelos do menu circular: o botão no editor, a janela (visual de arquivos.css), a prévia e as perguntas */
+.radial-ed-models-anchor { position: absolute; top: 0; right: 114px; z-index: 10; }
+.radial-ed-topbar.has-models { padding-right: 175px; }
+#radial-models-win { z-index: 1110; }
+.mm-model-icon { color: #6366f1; }
+.dark .mm-model-icon { color: #818cf8; }
+#radial-models-win .md-studio-ex-icon { position: relative; }
+.mm-lock { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; }
+
+.mm-view.radial-ed-backdrop { z-index: 1150; }
+.radial-ed-win.mm-preview { width: min(360px, 100%); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 16px; gap: 12px; display: flex; flex-direction: column; align-items: center; }
+.mm-title { align-self: stretch; padding-right: 40px; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.mm-ring .radial-ed-ring-item { pointer-events: none; }
+.radial-ed-ring-item.mm-missing { border: 2px dashed rgba(99, 102, 241, 0.75); }
+.mm-warning { align-self: stretch; padding: 8px 10px; border-radius: 10px; font-size: 12px; color: #b45309; background: rgba(217, 119, 6, 0.12); overflow-wrap: anywhere; }
+.dark .mm-warning { color: #fbbf24; }
+
+.mm-ask { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 6px; background: rgba(15, 23, 42, 0.6); }
+.mm-buttons { align-self: stretch; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.mm-btn { padding: 8px 16px; border-radius: 12px; font-size: 12px; font-weight: 600; color: #475569; }
+.mm-btn:hover { background: rgba(100, 116, 139, 0.16); }
+.dark .mm-btn { color: #cbd5e1; }
+.mm-btn.is-main, .dark .mm-btn.is-main { background: #4f46e5; color: #fff; }
+.mm-btn.is-main:hover { background: #4338ca; }
+.mm-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* Os avisos aparecem por cima do editor e da janela de modelos */
+body:has(#board-radial-editor-backdrop) #toast-container { z-index: 1300; }
+
+@media (pointer: coarse) { .mm-btn, #radial-models-win .md-studio-ex-action-btn { min-height: 40px; min-width: 40px; } }
