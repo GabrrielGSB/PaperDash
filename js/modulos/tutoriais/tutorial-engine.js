@@ -19,7 +19,7 @@
   // Só aparência e disposição: nada de conteúdo nem de credenciais
   const PREF_KEYS = /^paperdash[-_](theme|hidden-nav-tabs|nav-tab-order|sidebar-collapsed|header-|show-|lousa-(?!formas|subfluxos)|module-state|radial-menu-config|board-)/; // as duas últimas: tutoriais antigos
 
-  const AUTHOR = "paperdash-tour-file"; // tutorial da pasta que está sendo criado ou editado
+  const AUTHOR = "paperdash-tour-file"; // tutorial da biblioteca que está sendo criado ou editado
   let steps = load();
   let recording = false, playing = null;
   let gesture = null, lastClick = null, restTimer = 0, lastEnd = 0;
@@ -38,7 +38,7 @@
   };
   let pending = 0;
 
-  // Grava o arquivo na pasta tutoriais, pouco depois de cada mudança
+  // Salva o tutorial no IndexedDB, pouco depois de cada mudança
   function persist() {
     clearTimeout(pending);
     if (authoring() && !imported() && !copy?.active) pending = setTimeout(flush, 900);
@@ -110,7 +110,7 @@
     catch (error) { toast(error.message, "error"); }
   }
 
-  // Assistir a um tutorial da pasta: igual a um importado, numa cópia que some no fim
+  // Assistir a um tutorial da biblioteca: igual a um importado, numa cópia que some no fim
   async function runTutorial(data) {
     if (copy?.active) return;
     await files("readwrite", (store) => (data.copy ? store.put(data.copy, "copy") : store.delete("copy")));
@@ -1356,7 +1356,7 @@
 
   // Botão do menu superior: abre a janela saindo dele; já aberta, recolhe ou traz de volta
   function toggleWindow() {
-    // Sem um tutorial em criação, o botão mostra os tutoriais da pasta
+    // Sem um tutorial em criação, o botão mostra os tutoriais salvos
     if (!authoring() && !recording && !ui.isOpen?.() && window.PaperDashTutorials) return window.PaperDashTutorials.window.toggle();
     const was = ui.isOpen?.();
     open();

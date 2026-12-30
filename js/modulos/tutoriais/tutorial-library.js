@@ -1,48 +1,182 @@
-/* Gerenciador de tutoriais: a mesma janela de arquivos da Biblioteca Local (herda dela), sobre a
-   pasta tutoriais/ do projeto. Quem lê e grava no disco é o servidor local (server/tutorial_store.py);
-   publicado como site estático, a pasta é só para leitura, listada por Tutoriais/index.json. */
+/* Gerenciador de tutoriais: a mesma janela de arquivos da Biblioteca Local (herda dela).
+   Os tutoriais ficam salvos no IndexedDB (PaperDashDB · tutorials) e as pastas no localStorage;
+   a integração com a pasta do computador (ex.: Google Drive) é feita via DiskFolders. */
 (function (root) {
   "use strict";
   const base = root.LibraryExplorer;
 
-  const headers = { "X-PaperDash": "1" };
+  const FOLDERS_KEY = "paperdash-tour-folders";
+  const AUTHOR_KEY = "paperdash-tour-file";
   const baseOf = (p) => p.slice(p.lastIndexOf("/") + 1);
   const dirOf = (p) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
   const join = (dir, name) => (dir ? `${dir}/${name}` : name);
   const nameOf = (path) => baseOf(path).replace(/\.json$/i, "");
   const esc = (v) => escapeHtml(v);
+  const storage = root.PaperDashCopy?.real || localStorage;
 
-  // ---------- Disco ----------
-  let readOnly = false;
+  const normalize = (raw) => String(raw || "").split("/").map((p) => p.trim()).filter(Boolean).join("/");
+  const validatePath = (raw, file = false) => {
+    const clean = normalize(raw);
+    const parts = clean.split("/");
+    if (!clean || parts.some((p) => p.startsWith(".") || /[\\:*?"<>|]/.test(p))) {
+      throw new Error("Caminho de tutorial inválido.");
+    }
+    if (file && !clean.toLowerCase().endsWith(".json")) {
+      throw new Error("Os tutoriais devem ser arquivos .json.");
+    }
+    return clean;
+  };
+  const ancestorsOf = (path) => {
+    const parts = normalize(path).split("/").filter(Boolean);
+    const out = [];
+    for (let i = 1; i < parts.length; i++) out.push(parts.slice(0, i).join("/"));
+    return out;
+  };
+
+  function readFolders() {
+    try {
+      const list = JSON.parse(storage.getItem(FOLDERS_KEY) || "[]");
+      return Array.isArray(list) ? list.filter((f) => typeof f === "string" && f) : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeFolders(list) {
+    const unique = [...new Set(list.map(normalize).filter(Boolean))].sort();
+    try { storage.setItem(FOLDERS_KEY, JSON.stringify(unique)); } catch (_) {}
+    return unique;
+  }
+
+  function ensureFolders(paths) {
+    const cur = new Set(readFolders());
+    let changed = false;
+    for (const p of paths) {
+      const clean = normalize(p);
+      if (clean && !cur.has(clean)) {
+        cur.add(clean);
+        changed = true;
+      }
+    }
+    if (changed) writeFolders([...cur]);
+  }
+
+  function parseTutorialPayload(raw) {
+    const data = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const steps = Array.isArray(data) ? data : data?.paperdash_tutorial ? data.steps : null;
+    if (!Array.isArray(steps) || !steps.every((s) => s && typeof s.tipo === "string")) {
+      throw new Error("Este arquivo não é um tutorial.");
+    }
+    return Array.isArray(data) ? { paperdash_tutorial: 1, steps, copy: null, prefs: {} } : data;
+  }
+
+  // ---------- Armazenamento (IndexedDB + localStorage para pastas) ----------
   const api = {
     async list() {
-      try {
-        const response = await fetch("api/tutorials", { headers });
-        if (!response.ok) throw new Error();
-        const tree = await response.json();
-        readOnly = false;
-        return tree;
-      } catch (_) {
-        readOnly = true;
-        const response = await fetch("Tutoriais/index.json", { cache: "no-store" });
-        return response.ok ? response.json() : { folders: [], files: [] };
-      }
+      if (!DB?.available) return { folders: readFolders().sort(), files: [] };
+      const records = (await DB.getAllTutorials()) || [];
+      const files = records.map((r) => r.path).filter(Boolean).sort();
+      const folderSet = new Set(readFolders());
+      for (const f of files) for (const a of ancestorsOf(f)) folderSet.add(a);
+      return { folders: [...folderSet].sort(), files };
     },
+
     async read(path) {
-      const url = readOnly ? "Tutoriais/" + path.split("/").map(encodeURIComponent).join("/") : "api/tutorials/file?path=" + encodeURIComponent(path);
-      const response = await fetch(url, { headers, cache: "no-store" });
-      if (!response.ok) throw new Error("Não consegui ler o tutorial.");
-      return response.json();
+      if (!DB?.available) throw new Error("O banco do navegador não está disponível.");
+      const clean = validatePath(path, true);
+      const record = await DB.getTutorial(clean);
+      if (!record) throw new Error("Não consegui encontrar este tutorial.");
+      return record.data;
     },
+
     async send(action, body) {
-      let response = null;
-      try {
-        response = await fetch("api/tutorials/" + action, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      } catch (_) {}
-      if (response?.ok) return;
-      const reason = response && (await response.json().catch(() => null))?.error;
-      throw new Error(reason || "Para gravar na pasta Tutoriais, abra o PaperDash pelo servidor local.");
-    },
+      if (!DB?.available) throw new Error("O banco do navegador não está disponível.");
+      if (action === "save") {
+        const path = validatePath(body?.path, true);
+        await DB.saveTutorial({ path, data: body.data, updated_at: new Date().toISOString() });
+        ensureFolders(ancestorsOf(path));
+        return;
+      }
+      if (action === "folder") {
+        const path = validatePath(body?.path);
+        ensureFolders([...ancestorsOf(path), path]);
+        return;
+      }
+      if (action === "move") {
+        const from = validatePath(body?.from);
+        const existingRec = await DB.getTutorial(from);
+        const isFile = !!existingRec;
+        const to = validatePath(body?.to, isFile);
+        if (from === to) return;
+
+        if (isFile) {
+          if (await DB.getTutorial(to)) throw new Error("Já existe um item com esse nome no destino.");
+          await DB.saveTutorial({ ...existingRec, path: to, updated_at: new Date().toISOString() });
+          await DB.deleteTutorial(from);
+          ensureFolders(ancestorsOf(to));
+          return;
+        }
+
+        const folders = readFolders();
+        const records = (await DB.getAllTutorials()) || [];
+        const prefix = `${from}/`;
+        const targetConflict = folders.includes(to) || records.some((r) => r.path === to || r.path.startsWith(`${to}/`));
+        if (targetConflict) throw new Error("Já existe um item com esse nome no destino.");
+
+        const nextFolders = folders.map((f) => (f === from ? to : f.startsWith(prefix) ? to + f.slice(from.length) : f));
+        if (!nextFolders.includes(to)) nextFolders.push(to);
+        for (const a of ancestorsOf(to)) if (!nextFolders.includes(a)) nextFolders.push(a);
+        writeFolders(nextFolders);
+
+        for (const rec of records) {
+          if (!rec.path.startsWith(prefix)) continue;
+          const nextPath = to + rec.path.slice(from.length);
+          await DB.saveTutorial({ ...rec, path: nextPath, updated_at: new Date().toISOString() });
+          await DB.deleteTutorial(rec.path);
+        }
+        return;
+      }
+      if (action === "delete") {
+        const path = validatePath(body?.path);
+        const existingRec = await DB.getTutorial(path);
+        if (existingRec) {
+          await DB.deleteTutorial(path);
+          return;
+        }
+        // Excluir uma pasta nunca apaga tutoriais: o conteúdo sobe para a pasta de cima
+        const prefix = `${path}/`;
+        const parent = dirOf(path);
+        const folders = readFolders();
+        const records = (await DB.getAllTutorials()) || [];
+        const childRecords = records.filter((r) => r.path.startsWith(prefix));
+        const childFolders = folders.filter((f) => f.startsWith(prefix));
+
+        for (const rec of childRecords) {
+          const dest = join(parent, rec.path.slice(prefix.length));
+          if (records.some((r) => r.path === dest)) {
+            throw new Error(`"${baseOf(rec.path)}" já existe na pasta de cima; mova antes de excluir.`);
+          }
+        }
+        for (const f of childFolders) {
+          const dest = join(parent, f.slice(prefix.length));
+          if (folders.includes(dest)) {
+            throw new Error(`"${baseOf(f)}" já existe na pasta de cima; mova antes de excluir.`);
+          }
+        }
+
+        for (const rec of childRecords) {
+          const dest = join(parent, rec.path.slice(prefix.length));
+          await DB.saveTutorial({ ...rec, path: dest, updated_at: new Date().toISOString() });
+          await DB.deleteTutorial(rec.path);
+        }
+        const nextFolders = folders
+          .filter((f) => f !== path)
+          .map((f) => (f.startsWith(prefix) ? join(parent, f.slice(prefix.length)) : f));
+        writeFolders(nextFolders);
+        return;
+      }
+      throw new Error("Ação de tutorial desconhecida.");
+    }
   };
 
   const report = (error) => showToast(error.message, "error");
@@ -78,7 +212,7 @@
               <div class="latex-studio-ex-actions">
                 ${nav("new", "Novo tutorial", "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM12 12v6M9 15h6")}
                 ${nav("folder", "Nova pasta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 11v6M9 14h6")}
-                ${nav("import", "Importar tutorial", "M12 15V4M7.5 8L12 3.5 16.5 8M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3")}
+                ${nav("import", "Importar tutorial", "M12 3v12M7.5 10.5L12 15l4.5-4.5M4 17v3h16v-3")}
               </div>
             </div>
             <div class="latex-studio-ex-grid" id="tour-ex-grid"></div>
@@ -92,6 +226,7 @@
       document.body.appendChild(el);
       this.el = el;
       this.bindWindow();
+      window.DiskFolders?.attach("tutoriais", this.$("win"), this.$("shell"));
     },
 
     syncHeaderButton() {
@@ -156,11 +291,9 @@
         const file = input.files[0];
         if (!file) return;
         try {
-          const data = JSON.parse(await file.text());
-          const steps = Array.isArray(data) ? data : data?.paperdash_tutorial ? data.steps : null;
-          if (!Array.isArray(steps) || !steps.every((s) => s && typeof s.tipo === "string")) throw new Error();
+          const data = parseTutorialPayload(await file.text());
           const name = file.name.replace(/\.json$/i, "").replace(/[\\/:*?"<>|]/g, "").replace(/^\.+/, "") || "Tutorial importado";
-          await this.change("save", { path: this.free(name, ".json"), data: Array.isArray(data) ? { paperdash_tutorial: 1, steps, copy: null, prefs: {} } : data });
+          await this.change("save", { path: this.free(name, ".json"), data });
         } catch (_) { showToast("Este arquivo não é um tutorial.", "error"); }
       });
       input.click();
@@ -205,9 +338,9 @@
         else this.render();
         return;
       }
-      // Apagar um tutorial remove o arquivo do disco: pede confirmação
+      // Apagar um tutorial remove o registro do navegador: pede confirmação
       const text = document.getElementById("confirm-modal-text");
-      text.textContent = `Excluir o tutorial "${nameOf(id)}"? O arquivo será apagado da pasta tutoriais.`;
+      text.textContent = `Excluir o tutorial "${nameOf(id)}"? Ele será apagado deste navegador.`;
       document.getElementById("confirm-modal-btn").onclick = async () => {
         closeModal("confirm-modal");
         await this.vanish(id);
@@ -237,6 +370,39 @@
       ];
     },
   });
+
+  // Integração com a pasta do computador escolhida em "Backup e arquivos" (js/componentes/arquivos/disk-folders.js)
+  if (root.PaperDashTour) {
+    root.PaperDashTour.arquivos = {
+      async current() {
+        let path = null;
+        try { path = JSON.parse(storage.getItem(AUTHOR_KEY) || "null")?.path || null; } catch (_) {}
+        if (!path && TutorialLibrary.selected?.kind === "file") path = TutorialLibrary.selected.id;
+        if (!path) throw new Error("Selecione um tutorial ou abra um para editar.");
+        const data = await api.read(path);
+        return { path: DiskFolders.foldersOf(path), name: baseOf(path), data: JSON.stringify(data, null, 2) };
+      },
+      async all() {
+        if (!DB?.available) return [];
+        const records = (await DB.getAllTutorials()) || [];
+        return records.map((r) => ({
+          path: DiskFolders.foldersOf(r.path),
+          name: baseOf(r.path),
+          data: JSON.stringify(r.data, null, 2)
+        }));
+      },
+      async open(file) {
+        const data = parseTutorialPayload(await file.text());
+        const rawName = file.name.replace(/\.json$/i, "").replace(/[\\/:*?"<>|]/g, "").replace(/^\.+/, "") || "Tutorial importado";
+        TutorialLibrary.tree = await api.list();
+        const path = TutorialLibrary.free(rawName, ".json");
+        await api.send("save", { path, data });
+        TutorialLibrary.tree = await api.list();
+        if (TutorialLibrary.open) TutorialLibrary.render();
+        showToast(`Tutorial "${nameOf(path)}" salvo neste navegador.`, "success");
+      }
+    };
+  }
 
   root.PaperDashTutorials = { api, esc, window: TutorialLibrary };
 })(window);

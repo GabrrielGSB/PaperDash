@@ -28,6 +28,8 @@
   const BALL = 52;
   let ball = false, morphing = false, ballPlace = null; // janela recolhida numa bolinha
 
+  // Movimento reduzido: o resultado é o mesmo, só sem o caminho
+  const still = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const rolling = () => !!core.playing && !core.playing.paused;
   const idle = () => !core.recording && !rolling();
   // Só apaga se o último clique foi no tutorial: clicando no app, o Delete volta a ser dele
@@ -186,7 +188,7 @@
       return { ...box({ ...spot, left: spot.x, top: spot.y, width: BALL, height: BALL }, "50%"), ...tint("#4f46e5") };
     };
     const big = () => ({ ...box(el.getBoundingClientRect(), "26px"), boxShadow: getComputedStyle(el).boxShadow, ...tint("rgba(148,163,184,.22)") });
-    const play = (frames, options) => el.animate(frames, options).finished.catch(() => {});
+    const play = (frames, options) => (still() ? null : el.animate(frames, options).finished.catch(() => {}));
     const morph = (from, to) => play([from, to], { duration: 460, easing: "cubic-bezier(.34,1.18,.4,1)" });
 
     if (collapsing) {
@@ -362,7 +364,7 @@
   // O balão sai da própria tela: começa como um pedaço dela, chato e sem sombra, e se eleva. `rise`
   // vai de 0 a 1; como depende só do instante, vale para frente e para trás
   function raise(rise) {
-    if (rise >= 1 || !bubble.animate) {
+    if (rise >= 1 || !bubble.animate || still()) {
       lift?.cancel();
       lift = null;
       return;
@@ -487,7 +489,7 @@
   // Quanto do surgimento de uma marcação já aconteceu no instante `time` (null: toda pronta)
   function arrival(m, time) {
     // A marcação selecionada aparece pronta, para dar para vê-la enquanto se ajusta
-    if (time === null || (m === mark && !rolling())) return 1;
+    if (time === null || still() || (m === mark && !rolling())) return 1;
     const span = Math.min(900, m.dur * 0.45);
     // No fim a marcação se desfaz, voltando pelo mesmo caminho
     const left = m.ini + m.dur - time;
@@ -748,7 +750,7 @@
     folding = true;
     const content = () => dock.querySelector(folded ? ".pdt-mini" : ".pdt-body");
     const el = dock;
-    const move = (node, frames, options) => (node?.animate ? node.animate(frames, options).finished.catch(() => {}) : null);
+    const move = (node, frames, options) => (node?.animate && !still() ? node.animate(frames, options).finished.catch(() => {}) : null);
     await move(content(), [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(10px)" }], { duration: 140, easing: "ease-in" });
     if (el !== dock) { folding = false; return; }
     const from = el.getBoundingClientRect();
@@ -799,7 +801,7 @@
         return b;
       });
       files.forEach((b) => { b.disabled = rolling(); });
-      // Criando um tutorial da pasta, o arquivo já é salvo sozinho
+      // Criando um tutorial da biblioteca, ele já é salvo sozinho
       if (!folded && !core.authoring) items.push(...files);
       if (!watching()) items.push(foldButton());
     }

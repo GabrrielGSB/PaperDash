@@ -1,5 +1,16 @@
 {
   "id": "tutoriais",
   "tipo": "nucleo",
-  "global": "PaperDashTour"
+  "global": "PaperDashTour",
+  "arquivos": {
+    "um": "tutorial",
+    "muitos": "tutoriais",
+    "titulo": "Tutoriais",
+    "marca": "\"paperdash_tutorial\"\\s*:",
+    "icone": "tutorial"
+  },
+  "dados": {
+    "idb": [{ "db": "PaperDashDB", "stores": ["tutorials"] }],
+    "localStorage": ["paperdash-tour-*"]
+  }
 }

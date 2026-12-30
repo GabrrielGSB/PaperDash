@@ -6,7 +6,7 @@ const DB = {
   open() {
     return new Promise((resolve, reject) => {
       if (this.db) return resolve(this.db);
-      const req = indexedDB.open("PaperDashDB", 12);
+      const req = indexedDB.open("PaperDashDB", 13);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains("papers")) {
@@ -32,6 +32,9 @@ const DB = {
         }
         if (!db.objectStoreNames.contains("audio_tracks")) {
           db.createObjectStore("audio_tracks", { keyPath: "track_id" });
+        }
+        if (!db.objectStoreNames.contains("tutorials")) {
+          db.createObjectStore("tutorials", { keyPath: "path" });
         }
         if (!db.objectStoreNames.contains("circuits")) {
           const cs = db.createObjectStore("circuits", { keyPath: "circuit_id" });
@@ -332,6 +335,12 @@ const DB = {
   getAudioTrack(id) { return this._tx("audio_tracks", "readonly", s => s.get(id)); },
   saveAudioTrack(record) { return this._tx("audio_tracks", "readwrite", s => s.put(record)); },
   deleteAudioTrack(id) { return this._tx("audio_tracks", "readwrite", s => s.delete(id)); },
+
+  /* ---- Tutoriais (gravados no IndexedDB PaperDashDB) ---- */
+  getAllTutorials() { return this._tx("tutorials", "readonly", s => s.getAll()); },
+  getTutorial(path) { return this._tx("tutorials", "readonly", s => s.get(path)); },
+  saveTutorial(record) { return this._tx("tutorials", "readwrite", s => s.put(record)); },
+  deleteTutorial(path) { return this._tx("tutorials", "readwrite", s => s.delete(path)); },
 
   /* ---- SPICE Studio: circuitos e modelos (memória sempre atualizada; IndexedDB se disponível) ---- */
   async getAllCircuits() {

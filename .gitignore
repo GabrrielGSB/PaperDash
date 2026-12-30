@@ -7,6 +7,3 @@ __pycache__/
 # Os planos ficam só neste computador
 /Planos/
 
-# Os tutoriais gravados ficam só neste computador; no GitHub, a pasta vai vazia
-/Tutoriais/*
-!/Tutoriais/.gitkeep
