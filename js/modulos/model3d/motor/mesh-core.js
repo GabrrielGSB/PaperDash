@@ -370,6 +370,25 @@ export function triangulate(outer, holes, normal) {
   return triangulate2(outer.map((q) => [dot(q, u), dot(q, v)]), holes.map((ring) => ring.map((q) => [dot(q, u), dot(q, v)])));
 }
 
+// Pontos por casa de um quadriculado. Devolve a busca: algum ponto das casas que a caixa toca passa no teste?
+function grid2(X, Y) {
+  const total = X.length;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < total; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); }
+  const cell = Math.sqrt(((x1 - x0) * (y1 - y0) * 3) / total) || Math.max(x1 - x0, y1 - y0) || 1, wide = Math.min(2000, Math.floor((x1 - x0) / cell) + 1), high = Math.min(2000, Math.floor((y1 - y0) / cell) + 1);
+  const col = (x) => Math.max(0, Math.min(wide - 1, Math.floor((x - x0) / cell))), row = (y) => Math.max(0, Math.min(high - 1, Math.floor((y - y0) / cell)));
+  const first = new Int32Array(wide * high + 1), items = new Int32Array(total), at = Int32Array.from(X, (x, i) => row(Y[i]) * wide + col(x));
+  for (const c of at) first[c + 1]++;
+  for (let c = 0; c < wide * high; c++) first[c + 1] += first[c];
+  const free = first.slice();
+  at.forEach((c, i) => { items[free[c]++] = i; });
+  return (ax, ay, bx, by, test) => {
+    const c0 = col(ax), c1 = col(bx), r0 = row(ay), r1 = row(by);
+    for (let r = r0; r <= r1; r++) for (let k = first[r * wide + c0]; k < first[r * wide + c1 + 1]; k++) if (test(items[k])) return true;
+    return false;
+  };
+}
+
 // Recorte de orelhas. O contorno sai no sentido em que veio; os furos podem vir em qualquer sentido
 export function triangulate2(outer, holes = []) {
   const points = [...outer, ...holes.flat()];
@@ -378,54 +397,69 @@ export function triangulate2(outer, holes = []) {
   const ring = (from, count, forward) => { const list = Array.from({ length: count }, (_, i) => from + i); return forward ? list : list.reverse(); };
   let loop = ring(0, outer.length, ccw);
   const rings = holes.map((h) => { const r = ring(start, h.length, area2(h) < 0); start += h.length; return r; });
+  const X = Float64Array.from(points, (q) => q[0]), Y = Float64Array.from(points, (q) => q[1]);
+  const turn = (a, b, c) => (X[b] - X[a]) * (Y[c] - Y[a]) - (Y[b] - Y[a]) * (X[c] - X[a]);
   // Cada furo entra no contorno por uma ponte, do mais à direita para o mais à esquerda
-  const right = (r) => r.reduce((best, i, k) => (points[i][0] > points[r[best]][0] ? k : best), 0);
-  rings.sort((a, b) => points[b[right(b)]][0] - points[a[right(a)]][0]);
-  for (const r of rings) {
-    const k = right(r), h = points[r[k]];
+  const right = (r) => r.reduce((best, i, k) => (X[i] > X[r[best]] ? k : best), 0);
+  const order = rings.map((r) => ({ r, k: right(r) })).sort((a, b) => X[b.r[b.k]] - X[a.r[a.k]]);
+  // O contorno cresce a cada furo: os números dele ficam numa lista só, com espaço para todos
+  let size = loop.length;
+  const L = new Int32Array(points.length + rings.length * 2);
+  L.set(loop);
+  for (const { r, k } of order) {
+    const h = r[k], hx = X[h], hy = Y[h];
     let x = Infinity, at_ = -1;
-    for (let i = 0; i < loop.length; i++) {
-      const a = points[loop[i]], b = points[loop[(i + 1) % loop.length]];
-      if (a[1] > h[1] === b[1] > h[1] && !(a[1] === h[1] && a[0] >= h[0])) continue;
-      const cut = a[1] === b[1] ? Math.min(a[0], b[0]) : a[0] + ((h[1] - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
-      if (cut < h[0] - 1e-12 || cut >= x) continue;
-      if (turn2(a, b, h) < 0) continue; // só lados que veem o furo por dentro
+    for (let i = 0; i < size; i++) {
+      const a = L[i], b = L[i + 1 < size ? i + 1 : 0], ay = Y[a], by = Y[b];
+      if (ay > hy === by > hy && !(ay === hy && X[a] >= hx)) continue;
+      const cut = ay === by ? Math.min(X[a], X[b]) : X[a] + ((hy - ay) / (by - ay)) * (X[b] - X[a]);
+      if (cut < hx - 1e-12 || cut >= x) continue;
+      if (turn(a, b, h) < 0) continue; // só lados que veem o furo por dentro
       x = cut;
-      at_ = a[0] > b[0] ? i : (i + 1) % loop.length;
+      at_ = X[a] > X[b] ? i : i + 1 < size ? i + 1 : 0;
     }
     if (at_ < 0) continue;
     // Entre o furo e o lado encontrado pode haver um vértice na frente: vale o de menor ângulo
-    const m = points[loop[at_]], hitPoint = [x, h[1]];
-    const tri = h[1] < m[1] ? [h, hitPoint, m] : [h, m, hitPoint];
+    const m = points[L[at_]], hole = points[h], hitPoint = [x, hy];
+    const [ta, tb, tc] = hy < m[1] ? [hole, hitPoint, m] : [hole, m, hitPoint];
     let least = Infinity, close = Infinity;
-    for (let i = 0; i < loop.length; i++) {
-      const q = points[loop[i]];
-      if (q[0] < h[0] || loop[i] === loop[at_]) continue;
-      if (turn2(tri[0], tri[1], q) < 0 || turn2(tri[1], tri[2], q) < 0 || turn2(tri[2], tri[0], q) < 0) continue;
-      const before = points[loop[(i + loop.length - 1) % loop.length]], after = points[loop[(i + 1) % loop.length]];
-      const open = turn2(before, q, after) >= 0 ? turn2(q, h, before) >= 0 && turn2(q, after, h) >= 0 : !(turn2(q, h, after) > 0 && turn2(q, before, h) > 0);
+    for (let i = 0; i < size; i++) {
+      const v = L[i];
+      if (X[v] < hx || v === L[at_]) continue;
+      const q = points[v];
+      if (turn2(ta, tb, q) < 0 || turn2(tb, tc, q) < 0 || turn2(tc, ta, q) < 0) continue;
+      const before = L[i ? i - 1 : size - 1], after = L[i + 1 < size ? i + 1 : 0];
+      const open = turn(before, v, after) >= 0 ? turn(v, h, before) >= 0 && turn(v, after, h) >= 0 : !(turn(v, h, after) > 0 && turn(v, before, h) > 0);
       if (!open) continue;
-      const slope = Math.abs(q[1] - h[1]) / (q[0] - h[0] || 1e-12);
-      if (slope < least || (slope === least && q[0] < close)) { least = slope; close = q[0]; at_ = i; }
+      const slope = Math.abs(Y[v] - hy) / (X[v] - hx || 1e-12);
+      if (slope < least || (slope === least && X[v] < close)) { least = slope; close = X[v]; at_ = i; }
     }
-    loop = [...loop.slice(0, at_ + 1), ...r.slice(k), ...r.slice(0, k + 1), ...loop.slice(at_)];
+    // Contorno até a ponte, o furo dando a volta, e a ponte de novo
+    const more = r.length + 2;
+    L.copyWithin(at_ + more, at_, size);
+    for (let n = 0; n <= r.length; n++) L[at_ + 1 + n] = r[(k + n) % r.length];
+    size += more;
   }
+  loop = L.subarray(0, size);
   // Orelhas, em lista encadeada. As que dão triângulo quase sem área ficam por último
-  const n = loop.length, prev = new Int32Array(n), next = new Int32Array(n), out = [];
-  for (let i = 0; i < n; i++) { prev[i] = (i + n - 1) % n; next[i] = (i + 1) % n; }
-  const P = (i) => points[loop[i]];
-  const concave = (i) => turn2(P(prev[i]), P(i), P(next[i])) <= 0;
+  const n = size, prev = new Int32Array(n), next = new Int32Array(n), out = [], PX = new Float64Array(n), PY = new Float64Array(n);
+  for (let i = 0; i < n; i++) { prev[i] = (i + n - 1) % n; next[i] = (i + 1) % n; PX[i] = X[loop[i]]; PY[i] = Y[loop[i]]; }
+  const bend = (a, b, c) => (PX[b] - PX[a]) * (PY[c] - PY[a]) - (PY[b] - PY[a]) * (PX[c] - PX[a]);
+  // Quadriculado dos pontos: conferir uma orelha olha só os que estão perto dela, e não o contorno inteiro
+  const near = n > 80 ? grid2(PX, PY) : null, gone = new Uint8Array(n);
   const ear = (i, loose) => {
-    const a = P(prev[i]), b = P(i), c = P(next[i]);
-    const size = turn2(a, b, c);
-    if (size <= 0) return loose && size > -1e-12;
-    const [x0, x1, y0, y1] = [Math.min(a[0], b[0], c[0]), Math.max(a[0], b[0], c[0]), Math.min(a[1], b[1], c[1]), Math.max(a[1], b[1], c[1])];
-    for (let j = next[next[i]]; j !== prev[i]; j = next[j]) {
-      const q = P(j);
-      if (q[0] < x0 || q[0] > x1 || q[1] < y0 || q[1] > y1) continue;
-      if ((q[0] === a[0] && q[1] === a[1]) || (q[0] === b[0] && q[1] === b[1]) || (q[0] === c[0] && q[1] === c[1])) continue;
-      if (concave(j) && turn2(a, b, q) >= 0 && turn2(b, c, q) >= 0 && turn2(c, a, q) >= 0) return false;
-    }
+    const a = prev[i], c = next[i], ax = PX[a], ay = PY[a], bx = PX[i], by = PY[i], cx = PX[c], cy = PY[c];
+    const area = bend(a, i, c);
+    if (area <= 0) return loose && area > -1e-12;
+    const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy);
+    const blocks = (j) => {
+      const x = PX[j], y = PY[j];
+      if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+      if ((x === ax && y === ay) || (x === bx && y === by) || (x === cx && y === cy)) return false;
+      return bend(prev[j], j, next[j]) <= 0 && bend(a, i, j) >= 0 && bend(i, c, j) >= 0 && bend(c, a, j) >= 0;
+    };
+    if (near) return !near(x0, y0, x1, y1, (j) => !gone[j] && blocks(j));
+    for (let j = next[next[i]]; j !== prev[i]; j = next[j]) if (blocks(j)) return false;
     return true;
   };
   let left = n, i = 0, idle = 0, mode = 0;
@@ -434,6 +468,7 @@ export function triangulate2(outer, holes = []) {
       out.push(loop[prev[i]], loop[i], loop[next[i]]);
       next[prev[i]] = next[i];
       prev[next[i]] = prev[i];
+      gone[i] = 1;
       left--;
       idle = mode = 0;
       i = next[next[i]];
@@ -794,9 +829,28 @@ export function flatGroups(m, twin = twins(m).twin, degrees = 0.5) {
   return { of, count: groups, normals };
 }
 
+// Triângulos ordenados pela posição: os três eixos se alternam, bit a bit, numa conta só
+export function byPlace(p, t) {
+  const total = t.length / 3, least = [Infinity, Infinity, Infinity], most = [-Infinity, -Infinity, -Infinity];
+  for (const v of t) for (let k = 0; k < 3; k++) { const c = p[v * 3 + k]; if (c < least[k]) least[k] = c; if (c > most[k]) most[k] = c; }
+  const scale = 1023 / (Math.max(...most.map((v, k) => v - least[k])) || 1), keys = new Float64Array(total);
+  const spread = (v) => { v = (v | (v << 16)) & 0x030000ff; v = (v | (v << 8)) & 0x0300f00f; v = (v | (v << 4)) & 0x030c30c3; return (v | (v << 2)) & 0x09249249; };
+  for (let f = 0; f < total; f++) {
+    let code = 0;
+    for (let k = 0; k < 3; k++) code |= spread(Math.floor(((p[t[f * 3] * 3 + k] + p[t[f * 3 + 1] * 3 + k] + p[t[f * 3 + 2] * 3 + k]) / 3 - least[k]) * scale)) << k;
+    keys[f] = (code >>> 0) * 2 ** 22 + f; // o número do triângulo vai junto, nos bits de baixo
+  }
+  return Uint32Array.from(keys.sort(), (key) => key % 2 ** 22);
+}
+
 // O que a tela precisa: vértices soltos, sombra suave até 30°, faces planas agrupadas e quinas
 export function display(m) {
   const { twin } = twins(m), { of, count, normals } = flatGroups(m, twin);
+  // Faces vizinhas ficam juntas na lista: a cena acha mais rápido o que está sob o mouse
+  const rank = new Int32Array(count).fill(-1);
+  let next = 0;
+  for (const f of byPlace(m.p, m.t)) if (rank[of[f]] < 0) rank[of[f]] = next++;
+  for (let f = 0; f < of.length; f++) of[f] = rank[of[f]];
   const faces = m.t.length / 3, start = new Uint32Array(count + 1);
   for (const g of of) start[g + 1]++;
   for (let g = 0; g < count; g++) start[g + 1] += start[g];

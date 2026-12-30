@@ -35,6 +35,7 @@ window.Model3DStudio = {
   holing: new Set(), // peças com furo sendo gerado em segundo plano
   pending: new Map(),
   meshKeys: new Map(),
+  landed: new Map(), // peça → chave da forma que está na cena
   root: null,
   dockClickUntil: 0,
   saveTimers: {},
@@ -389,7 +390,7 @@ window.Model3DStudio = {
     window.Model3DFiles.render();
     root.querySelector(".m3d-name").value = this.model.name;
 
-    this.fillPanel("tree", "Peças", this.treeHTML() + (this.jointsHTML?.() || ""));
+    this.fillPanel("tree", "Peças", () => this.treeHTML() + (this.jointsHTML?.() || ""));
     this.focusRename();
 
     // Um campo aceita número ou conta; com conta, mostra a conta e, ao lado, quanto dá
@@ -411,7 +412,7 @@ window.Model3DStudio = {
       <div class="m3d-actions">${btn('data-repeat="path"', "No caminho", "Cópias ao longo de um desenho salvo")}${this.selection.length === 1 && this.selected()?.children?.length ? btn('data-repeat="feature"', "Recurso", "Repetir o que o último passo fez na peça: furo, rebaixo, ressalto…") : ""}</div>`;
     const many = this.selection.length > 1;
     const size = { k: "Escala (×)", angle: "Ângulo" };
-    this.fillPanel("props", "Propriedades", many ? `
+    this.fillPanel("props", "Propriedades", () => many ? `
       <p>${this.selection.length} peças selecionadas.</p>
       ${this.materialHTML?.(this.selectedList()) || ""}
       <div class="m3d-actions">${btn('data-op="group"', "Agrupar")}${btn('data-op="subtract"', "Subtrair", "Do primeiro selecionado")}</div>
@@ -476,6 +477,16 @@ window.Model3DStudio = {
     this.shownParts = { model: this.model.model_id, view: this.view, ids: solids };
   },
 
+  // Medidas e juntas olham o modelo inteiro: com muitas formas chegando juntas, são refeitas uma vez só, no quadro seguinte
+  shapesLanded() {
+    this.landing ||= requestAnimationFrame(() => {
+      this.landing = null;
+      if (!this.model) return;
+      this.updateMeasures?.();
+      this.updateJointMarks?.();
+    });
+  },
+
   // Recalcula só as formas cujas medidas mudaram; mover e girar não passam pelo motor
   syncScene() {
     const features = this.model.features;
@@ -485,7 +496,7 @@ window.Model3DStudio = {
     this.view.setOrigin?.(this.model.origin);
     this.view.setOverlayHook?.(() => this.drawSceneCotas?.());
     const editing = this.sketch?.kind === "sketch" ? this.sketch.edit[0] : null;
-    for (const id of this.meshKeys.keys()) if (!ids.has(id)) this.meshKeys.delete(id);
+    for (const known of [this.meshKeys, this.landed]) for (const id of known.keys()) if (!ids.has(id)) known.delete(id);
     for (const f of features) {
       // Peça com um acabamento aberto para edição: a ferramenta cuida do que aparece
       if (this.tool?.path && f.id === this.tool.id) continue;
@@ -532,14 +543,14 @@ window.Model3DStudio = {
         const now = this.model.features.find((i) => i.id === f.id);
         if (!now || this.meshKeys.get(f.id) !== key) return;
         this.view.setGeometry(f.id, data);
+        this.landed.set(f.id, key);
         if (now.type === "electronic") this.syncElectronicVisual?.(now);
         if (data.lost) showToast(`"${now.name}": ${data.lost} aresta(s) ou face(s) escolhidas não existem mais.`, "warning");
         const posed = this.posedPart?.(now) || now;
         this.view.place({ ...posed, visible: this.isShown(now) && posed.shown !== false }, this.lit(now.id));
         this.shapeLanded?.(now.id);
         if (this.mode && this.selection.includes(now.id)) this.view.attach(this.selectedId, this.selection);
-        this.updateMeasures?.();
-        this.updateJointMarks?.();
+        this.shapesLanded();
       };
       // Forma já calculada ao confirmar uma operação: entra agora, sem um instante com a antiga ou sem nada
       if (this.ready?.id === f.id) {

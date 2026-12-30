@@ -484,16 +484,16 @@
     },
 
     async modelFilePayload(model) {
-      const ids = new Set(Object.keys(model.images || {}));
-      (model.versions || []).forEach((v) => Object.keys(v.data?.images || {}).forEach((id) => ids.add(id)));
-      const images = [];
-      for (const id of ids) {
-        const meta = this.images.find((i) => i.id === id);
-        const data_url = await this.imageUrl(id);
-        if (meta && data_url) images.push({ ...meta, data_url });
-      }
       const { paper_ref, folder_id, ...rest } = model;
-      return { type: "paperdash-model3d", schema_version: "1.0", exported_at: new Date().toISOString(), model: encodeBackupBinary(rest), images };
+      const saved = encodeBackupBinary(rest);
+      // Vai toda imagem citada no modelo: na cena, em textura ou decalque, e também nos passos, ramos e versões
+      const text = JSON.stringify(saved);
+      const images = [];
+      for (const meta of this.images.filter((i) => text.includes(JSON.stringify(i.id)))) {
+        const data_url = await this.imageUrl(meta.id);
+        if (data_url) images.push({ ...meta, data_url });
+      }
+      return { type: "paperdash-model3d", schema_version: "1.0", exported_at: new Date().toISOString(), model: saved, images };
     },
 
     // Recria, dentro de rootId, as pastas de um backup; uma de mesmo nome no mesmo lugar é reaproveitada.

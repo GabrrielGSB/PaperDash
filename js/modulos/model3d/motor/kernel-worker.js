@@ -15,7 +15,57 @@ import { swept, piped, lofted, coiled, solidsOf, webbed, ribbed, embossed } from
 
 const ready = initOpenCascade({
   locateFile: (f) => new URL(`../../../../vendor/replicad/${f}`, import.meta.url).href,
-}).then((oc) => rc.setOC(oc));
+}).then((oc) => { rc.setOC(oc); singleBooleans(oc); quickLists(oc); });
+
+const hashOf = (raw) => rc.getOC().ReplicadShapeHasher.HashCode(raw, rc.HASH_CODE_MAX);
+/* Lista de arestas, de contornos e de faces de uma forma. O replicad compara cada uma com todas as anteriores, para não repetir; numa peça de 400
+   arestas isso levava mais que o corte. Aqui só se comparam as que têm o mesmo código. A ordem é a mesma */
+function quickLists(oc) {
+  const { TopAbs_EDGE, TopAbs_WIRE, TopAbs_FACE, TopAbs_SHAPE } = oc.TopAbs_ShapeEnum;
+  const unique = (kind, wrap) => function () {
+    const explorer = new oc.TopExp_Explorer(this.wrapped, kind, TopAbs_SHAPE), seen = new Map(), out = [];
+    for (; explorer.More(); explorer.Next()) {
+      const item = explorer.Current(), code = hashOf(item), alike = seen.get(code);
+      if (alike?.some((other) => other.IsSame(item))) { item.delete(); continue; }
+      if (alike) alike.push(item); else seen.set(code, [item]);
+      out.push(wrap(item));
+    }
+    for (const list of seen.values()) for (const item of list) item.delete();
+    explorer.delete();
+    return out;
+  };
+  let shape = rc.makeBaseBox(1, 1, 1);
+  while (!Object.hasOwn(shape, "edges")) shape = Object.getPrototypeOf(shape);
+  Object.defineProperty(shape, "edges", { configurable: true, get: unique(TopAbs_EDGE, (item) => new rc.Edge(oc.TopoDS.Edge(item))) });
+  Object.defineProperty(shape, "wires", { configurable: true, get: unique(TopAbs_WIRE, (item) => new rc.Wire(oc.TopoDS.Wire(item))) });
+  Object.defineProperty(shape, "faces", { configurable: true, get: unique(TopAbs_FACE, (item) => new rc.Face(oc.TopoDS.Face(item))) });
+}
+
+/* Cortar, unir e cruzar. O replicad faz a conta duas vezes: o construtor do OpenCascade já calcula, e ele manda calcular de novo.
+   Aqui ela é feita uma vez, com as mesmas opções, e sem mexer nas peças que entram: elas podem estar guardadas para o próximo passo */
+function singleBooleans(oc) {
+  const list = (shape) => { const l = new oc.NCollection_List_TopoDS_Shape(); l.Append(shape.wrapped); return l; };
+  const solve = (Kind, name) => function (other, { optimisation = "none", simplify = true } = {}) {
+    const builder = new oc[Kind](), left = list(this), right = list(other), range = new oc.Message_ProgressRange();
+    try {
+      builder.SetArguments(left);
+      builder.SetTools(right);
+      builder.SetNonDestructive(true);
+      if (optimisation === "commonFace") builder.SetGlue(oc.BOPAlgo_GlueEnum.BOPAlgo_GlueShift);
+      if (optimisation === "sameFace") builder.SetGlue(oc.BOPAlgo_GlueEnum.BOPAlgo_GlueFull);
+      builder.Build(range);
+      if (simplify) builder.SimplifyResult(true, true, 0.001);
+      const raw = builder.Shape(), shape = rc.cast(raw);
+      if (!rc.isShape3D(shape)) throw new Error(`Could not ${name} as a 3d shape`);
+      return shape;
+    } finally {
+      for (const used of [builder, left, right, range]) used.delete();
+    }
+  };
+  let solid = rc.makeBaseBox(1, 1, 1);
+  while (!Object.hasOwn(solid, "cut")) solid = Object.getPrototypeOf(solid);
+  Object.assign(solid, { cut: solve("BRepAlgoAPI_Cut", "cut"), fuse: solve("BRepAlgoAPI_Fuse", "fuse"), intersect: solve("BRepAlgoAPI_Common", "intersect") });
+}
 
 /* ---------- engrossar ---------- */
 function thickened({ faces: refs, t }, base) {
@@ -552,8 +602,44 @@ async function grouped({ params, children }, meshes) {
   return apart(holes).reduce((a, b) => a.cut(b), fuseAll(solids));
 }
 
-// Forma nas coordenadas da própria peça (centrada na origem)
+/* Formas já montadas. Um passo guarda dentro dele a peça de antes: sem isto, o 50º furo refazia os outros 49. Com isto, a peça de
+   antes sai daqui e só o passo novo é calculado. A chave é tudo o que muda a forma; ficam as usadas por último */
+const made = new Map(), MADE = 80;
+let spared = 0; // tempo que as formas guardadas pouparam no pedido em andamento
+const SIMPLE = ["box", "cylinder", "sphere", "cone", "torus", "electronic"]; // tão rápidas de fazer quanto de guardar
+const keys = new WeakMap(); // peça do pedido → chave: a de fora contém a de dentro
+function keyOf(feature, meshes) {
+  let key = keys.get(feature);
+  if (key === undefined) {
+    const inside = (feature.children || []).map((c) => `${JSON.stringify([c.position, c.rotation, !!c.hole, c.visible !== false])}${keyOf(c, meshes)}`), file = feature.type === "mesh" && meshes?.[feature.params.mesh];
+    key = `${JSON.stringify([feature.type, feature.params, !!feature.mirror, file ? fingerprint(file) : 0])}[${inside.join()}]`;
+    keys.set(feature, key);
+  }
+  return key;
+}
 async function build(feature, meshes) {
+  if (SIMPLE.includes(feature.type) || triangles.isMesh(feature, meshes)) return assemble(feature, meshes);
+  const key = keyOf(feature, meshes), kept = made.get(key);
+  if (kept) {
+    made.delete(key);
+    made.set(key, kept);
+    lost += kept.lost;
+    spared += kept.cost;
+    return kept.shape.clone();
+  }
+  const before = lost, had = spared, since = performance.now(), shape = await assemble(feature, meshes);
+  // Quem pediu pode consumir a forma: fica uma cópia. `cost`: quanto levaria para fazê-la desde o começo
+  made.set(key, { shape: shape.clone(), lost: lost - before, cost: performance.now() - since + spared - had });
+  if (made.size > MADE) {
+    const [oldest, { shape: old }] = made.entries().next().value;
+    made.delete(oldest);
+    old.delete();
+  }
+  return shape;
+}
+
+// Forma nas coordenadas da própria peça (centrada na origem)
+async function assemble(feature, meshes) {
   let shape;
   // Só triângulos: espelho e escalas já vêm aplicados
   if (triangles.isMesh(feature, meshes)) {
@@ -603,6 +689,7 @@ const stretched = (shape, { sx = 1, sy = 1, sz = 1 }) => (sx === 1 && sy === 1 &
 async function placed(feature, meshes) {
   let shape = await build(feature, meshes);
   const [rx, ry, rz] = feature.rotation;
+  if (!rx && !ry && !rz && !feature.position.some(Boolean)) return shape;
   if (rz) shape = shape.rotate(rz, [0, 0, 0], [0, 0, 1]);
   if (ry) shape = shape.rotate(ry, [0, 0, 0], [0, 1, 0]);
   if (rx) shape = shape.rotate(rx, [0, 0, 0], [1, 0, 0]);
@@ -647,21 +734,21 @@ function cornersOf(shape) {
 
 // Superfícies que fecham em si mesmas (cilindro, cone, esfera, toro) têm uma aresta de emenda:
 // a mesma aresta aparece duas vezes na própria face. Ela não é um canto da peça, então não é desenhada.
-const withoutSeams = (shape, { lines, edgeGroups }) => {
-  const oc = rc.getOC();
-  const { TopAbs_EDGE, TopAbs_SHAPE } = oc.TopAbs_ShapeEnum;
-  const seams = new Set();
-  for (const face of shape.faces) {
-    const explorer = new oc.TopExp_Explorer(face.wrapped, TopAbs_EDGE, TopAbs_SHAPE);
-    const seen = [];
-    for (; explorer.More(); explorer.Next()) {
-      const edge = explorer.Current();
-      if (seen.some((other) => other.IsSame(edge))) seams.add(oc.ReplicadShapeHasher.HashCode(edge, rc.HASH_CODE_MAX));
-      seen.push(edge);
-    }
-    seen.forEach((edge) => edge.delete());
-    explorer.delete();
-    face.delete();
+function seamsOf(face) {
+  const oc = rc.getOC(), { TopAbs_EDGE, TopAbs_SHAPE } = oc.TopAbs_ShapeEnum, explorer = new oc.TopExp_Explorer(face.wrapped, TopAbs_EDGE, TopAbs_SHAPE), seen = new Map(), seams = [];
+  for (; explorer.More(); explorer.Next()) {
+    const edge = explorer.Current(), code = hashOf(edge), alike = seen.get(code);
+    if (alike?.some((other) => other.IsSame(edge))) seams.push(code);
+    if (alike) alike.push(edge); else seen.set(code, [edge]);
+  }
+  for (const list of seen.values()) list.forEach((edge) => edge.delete());
+  explorer.delete();
+  return seams;
+}
+const withoutSeams = (shape, { lines, edgeGroups, seams }) => {
+  if (!seams) {
+    seams = new Set();
+    for (const face of shape.faces) { seamsOf(face).forEach((id) => seams.add(id)); face.delete(); }
   }
   if (!seams.size) return { lines, edgeGroups };
   const kept = { lines: [], edgeGroups: [] };
@@ -725,29 +812,113 @@ function plateMesh({ type, params: p, mirror }) {
   return { mesh: out, edges };
 }
 
-/* Triângulos e arestas para a tela. O OpenCascade é lento em faces planas com muitos furos: uma tampa com 40 levava mais que as
-   40 paredes juntas. Essas faces são feitas aqui, pelos contornos, com os mesmos pontos que as paredes vizinhas usam nas bordas.
-   As outras seguem por ele. Se algum contorno não fechar, ou a área não bater, a peça inteira vai por ele */
+/* Triângulos e arestas para a tela.
+   Um passo novo muda poucas faces; as outras continuam sendo as mesmas dentro do motor. Os triângulos de cada face ficam guardados, e
+   só as faces novas são calculadas. Se a borda de uma face nova não casar com a da vizinha guardada, a peça inteira é refeita.
+   O OpenCascade é lento em faces planas com muitos furos: uma tampa com 40 levava mais que as 40 paredes juntas. Essas são feitas aqui,
+   pelos contornos, com os mesmos pontos que as paredes vizinhas usam nas bordas. Se algum contorno não fechar, ou a área não bater, a
+   peça inteira vai pelo OpenCascade */
 const SCREEN = { tolerance: 0.05, angularTolerance: 0.2 }, DRILLED = 4; // a partir de quantos furos vale a pena
+const FACES = 6000, POINTS = 12e6; // quanto fica guardado: faces e números
+const store = { faces: new Map(), edges: new Map(), size: 0 }; // código → [{ raw, ... }]
+const recall = (map, raw, code = hashOf(raw)) => {
+  const list = map.get(code), found = list?.find((x) => x.raw.IsSame(raw));
+  if (found) { map.delete(code); map.set(code, list); } // as usadas por último ficam
+  return found;
+};
+const retain = (map, raw, data, code = hashOf(raw)) => {
+  const list = map.get(code) || [], item = { raw: raw.clone(), ...data };
+  map.delete(code);
+  map.set(code, [...list, item]);
+  store.size += data.weight;
+  return item;
+};
+const forget = (all) => {
+  for (const map of [store.faces, store.edges]) while (map.size && (all || map.size > FACES * (map === store.edges ? 3 : 1) || store.size > POINTS)) {
+    const [code, list] = map.entries().next().value;
+    list.forEach((x) => { store.size -= x.weight; x.raw.delete(); });
+    map.delete(code);
+  }
+};
+
 function screenMesh(shape) {
-  try { const quick = drilledMesh(shape); if (quick) return quick; } catch (_) { /* vai pelo caminho de sempre */ }
+  try { return facedMesh(shape); } catch (_) { forget(true); /* vai pelo caminho de sempre */ }
   return { mesh: shape.mesh(SCREEN), edges: shape.meshEdges(SCREEN) };
 }
-function drilledMesh(shape) {
-  const oc = rc.getOC(), faces = shape.faces, count = (face) => { const w = face.wires, n = w.length; w.forEach((x) => x.delete()); return n - 1; };
-  const flat = faces.map((f) => f.geomType === "PLANE" && count(f) >= DRILLED);
-  if (!flat.some(Boolean) || flat.every(Boolean)) return null;
-  // Só as outras faces passam por ele; as bordas que elas dividem com as planas já saem prontas
-  const rest = rc.makeCompound(faces.filter((_, i) => !flat[i]).map((f) => f.clone())), part = rest.mesh(SCREEN), sides = rest.meshEdges(SCREEN), idOf = (x) => oc.ReplicadShapeHasher.HashCode(x.wrapped, rc.HASH_CODE_MAX);
-  rest.delete();
-  const lineOf = new Map(sides.edgeGroups.map((g) => [g.edgeId, sides.lines.slice(g.start * 3, (g.start + g.count) * 3)])), groupOf = new Map(part.faceGroups.map((g) => [g.faceId, g]));
-  const out = { vertices: [], normals: [], triangles: [], faceGroups: [] }, name = (p) => p.map((v) => Math.round(v * 1e4)).join();
-  const add = (list, more) => { for (let i = 0; i < more.length; i++) list.push(more[i]); };
-  // Aresta entre duas faces planas furadas: é reta, e bastam as pontas
+
+function facedMesh(shape) {
+  const faces = shape.faces, edges = shape.edges, codes = faces.map((f) => hashOf(f.wrapped)), known = faces.map((f, i) => recall(store.faces, f.wrapped, codes[i]));
+  const count = (face) => { const w = face.wires, n = w.length; w.forEach((x) => x.delete()); return n - 1; };
+  const flat = faces.map((f, i) => !known[i] && f.geomType === "PLANE" && count(f) >= DRILLED), other = faces.map((_, i) => !known[i] && !flat[i]);
+  // Só as faces novas passam pelo OpenCascade
+  let lines = new Map(); // aresta → linha, das faces calculadas agora
+  if (other.some(Boolean)) {
+    const all = other.every(Boolean), part = all ? shape : rc.makeCompound(faces.filter((_, i) => other[i]).map((f) => f.clone())), mesh = part.mesh(SCREEN), sides = part.meshEdges(SCREEN);
+    if (!all) part.delete();
+    lines = new Map(sides.edgeGroups.map((g) => [g.edgeId, sides.lines.slice(g.start * 3, (g.start + g.count) * 3)]));
+    const groups = new Map(mesh.faceGroups.map((g) => [g.faceId, g]));
+    faces.forEach((face, i) => { if (other[i]) known[i] = keepFace(face, codes[i], cutOut(mesh, groups.get(codes[i]))); });
+  }
+  const table = new Map(); // aresta → o que se sabe dela, para esta peça
+  for (const edge of edges) {
+    const code = hashOf(edge.wrapped), fresh = lines.get(code);
+    let kept = recall(store.edges, edge.wrapped, code);
+    if (kept && fresh && !sameLine(kept.line, fresh)) throw new Error("borda");
+    if (!kept && fresh) kept = retain(store.edges, edge.wrapped, { line: Float32Array.from(fresh), weight: fresh.length }, code);
+    // Aresta entre duas faces planas furadas: é reta, e bastam as pontas
+    if (!kept) {
+      if (edge.geomType !== "LINE") throw new Error("borda");
+      kept = retain(store.edges, edge.wrapped, { line: Float32Array.from([...edge.startPoint.toTuple(), ...edge.endPoint.toTuple()]), weight: 6 }, code);
+    }
+    if (table.has(code)) throw new Error("código repetido");
+    table.set(code, kept.line);
+  }
+  faces.forEach((face, i) => { if (flat[i]) known[i] = keepFace(face, codes[i], drilledFace(face, table)); });
+
+  // Junta tudo, já nas listas que vão para a tela
+  const sum = (key) => known.reduce((n, k) => n + k[key].length, 0), mesh = { vertices: new Float32Array(sum("vertices")), normals: new Float32Array(sum("normals")), triangles: new Uint32Array(sum("triangles")), faceGroups: [] };
+  let v = 0, t = 0;
+  known.forEach((k, i) => {
+    mesh.vertices.set(k.vertices, v);
+    mesh.normals.set(k.normals, v);
+    for (let n = 0; n < k.triangles.length; n++) mesh.triangles[t + n] = k.triangles[n] + v / 3;
+    mesh.faceGroups.push({ start: t, count: k.triangles.length, faceId: codes[i] });
+    v += k.vertices.length;
+    t += k.triangles.length;
+  });
+  const out = { lines: new Float32Array([...table.values()].reduce((n, l) => n + l.length, 0)), edgeGroups: [], seams: new Set(known.flatMap((k) => k.seams)) };
+  let e = 0;
+  for (const [edgeId, line] of table) {
+    out.lines.set(line, e);
+    out.edgeGroups.push({ start: e / 3, count: line.length / 3, edgeId });
+    e += line.length;
+  }
+  for (const used of [...faces, ...edges]) used.delete();
+  forget();
+  return { mesh, edges: out };
+}
+const keepFace = (face, code, data) => retain(store.faces, face.wrapped, { ...data, seams: seamsOf(face), weight: data.vertices.length * 2 + data.triangles.length }, code);
+// A mesma linha, num sentido ou no outro
+function sameLine(a, b) {
+  if (a.length !== b.length) return false;
+  const near = (at) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[at(i)]) > 1e-5) return false; return true; };
+  return near((i) => i) || near((i) => a.length - 3 - i + 2 * (i % 3));
+}
+// Os triângulos de uma face, com numeração própria
+function cutOut(mesh, group) {
+  if (!group) throw new Error("face");
+  const used = new Map(), triangles = new Uint32Array(group.count);
+  for (let k = 0; k < group.count; k++) { const v = mesh.triangles[group.start + k]; if (!used.has(v)) used.set(v, used.size); triangles[k] = used.get(v); }
+  const vertices = new Float32Array(used.size * 3), normals = new Float32Array(used.size * 3);
+  for (const [from, to] of used) for (let a = 0; a < 3; a++) { vertices[to * 3 + a] = mesh.vertices[from * 3 + a]; normals[to * 3 + a] = mesh.normals[from * 3 + a]; }
+  return { vertices, normals, triangles };
+}
+// Face plana com muitos furos, pelos contornos
+function drilledFace(face, table) {
+  const name = (p) => p.map((v) => Math.round(v * 1e4)).join(), add = (list, more) => { for (let i = 0; i < more.length; i++) list.push(more[i]); };
   const pointsOf = (edge) => {
-    const id = idOf(edge);
-    if (!lineOf.has(id)) { if (edge.geomType !== "LINE") throw new Error("borda"); lineOf.set(id, [...edge.startPoint.toTuple(), ...edge.endPoint.toTuple()]); }
-    const l = lineOf.get(id), list = [];
+    const l = table.get(hashOf(edge.wrapped)), list = [];
+    if (!l) throw new Error("borda");
     // Os segmentos vêm aos pares: fica um ponto de cada
     for (let i = 0; i < l.length; i += 6) list.push([l[i], l[i + 1], l[i + 2]]);
     list.push([l[l.length - 3], l[l.length - 2], l[l.length - 1]]);
@@ -766,39 +937,15 @@ function drilledMesh(shape) {
     ring.pop();
     return ring;
   };
-  faces.forEach((face, i) => {
-    const base = out.vertices.length / 3, start = out.triangles.length;
-    if (!flat[i]) {
-      const g = groupOf.get(idOf(face)), used = new Map();
-      if (!g) throw new Error("face");
-      for (let k = g.start; k < g.start + g.count; k++) {
-        const v = part.triangles[k];
-        if (!used.has(v)) { used.set(v, base + used.size); for (let a = 0; a < 3; a++) { out.vertices.push(part.vertices[v * 3 + a]); out.normals.push(part.normals[v * 3 + a]); } }
-        out.triangles.push(used.get(v));
-      }
-    } else {
-      const n = face.normalAt().normalized().toTuple(), rings = face.wires.map(ringOf), k = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs))), [a, b] = [(k + 1) % 3, (k + 2) % 3], flip = n[k] < 0;
-      // Deitada no plano em que ela aparece maior, sem espelhar
-      const rings2 = rings.map((r) => r.map((p) => (flip ? [p[b], p[a]] : [p[a], p[b]]))), sizes = rings2.map((r) => Math.abs(area2(r))), big = sizes.indexOf(Math.max(...sizes)), order = [big, ...[...rings.keys()].filter((x) => x !== big)];
-      const outer = rings2[big], turned = area2(outer) < 0, t = triangulate2(turned ? [...outer].reverse() : outer, order.slice(1).map((x) => rings2[x])), points = order.flatMap((x, at) => (at === 0 && turned ? [...rings[x]].reverse() : rings[x]));
-      const all = order.flatMap((x, at) => (at === 0 && turned ? [...rings2[x]].reverse() : rings2[x])), want = sizes[big] * 2 - sizes.reduce((sum, v) => sum + v, 0);
-      let got = 0;
-      for (let q = 0; q < t.length; q += 3) got += Math.abs(area2([all[t[q]], all[t[q + 1]], all[t[q + 2]]]));
-      if (Math.abs(got - want) > want * 1e-6) throw new Error("área");
-      for (const p of points) { add(out.vertices, p); add(out.normals, n); }
-      for (const v of t) out.triangles.push(base + v);
-    }
-    out.faceGroups.push({ start, count: out.triangles.length - start, faceId: idOf(face) });
-  });
-  const edges = { lines: [], edgeGroups: [] };
-  for (const edge of shape.edges) {
-    const id = idOf(edge);
-    if (!lineOf.has(id)) pointsOf(edge);
-    const line = lineOf.get(id);
-    edges.edgeGroups.push({ start: edges.lines.length / 3, count: line.length / 3, edgeId: id });
-    add(edges.lines, line);
-  }
-  return { mesh: out, edges };
+  const n = face.normalAt().normalized().toTuple(), rings = face.wires.map(ringOf), k = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs))), [a, b] = [(k + 1) % 3, (k + 2) % 3], flip = n[k] < 0;
+  // Deitada no plano em que ela aparece maior, sem espelhar
+  const rings2 = rings.map((r) => r.map((p) => (flip ? [p[b], p[a]] : [p[a], p[b]]))), sizes = rings2.map((r) => Math.abs(area2(r))), big = sizes.indexOf(Math.max(...sizes)), order = [big, ...[...rings.keys()].filter((x) => x !== big)];
+  const outer = rings2[big], turned = area2(outer) < 0, t = triangulate2(turned ? [...outer].reverse() : outer, order.slice(1).map((x) => rings2[x])), points = order.flatMap((x, at) => (at === 0 && turned ? [...rings[x]].reverse() : rings[x]));
+  const all = order.flatMap((x, at) => (at === 0 && turned ? [...rings2[x]].reverse() : rings2[x])), want = sizes[big] * 2 - sizes.reduce((sum, v) => sum + v, 0);
+  let got = 0;
+  for (let q = 0; q < t.length; q += 3) got += Math.abs(area2([all[t[q]], all[t[q + 1]], all[t[q + 2]]]));
+  if (Math.abs(got - want) > want * 1e-6) throw new Error("área");
+  return { vertices: Float32Array.from(points.flat()), normals: Float32Array.from(points.flatMap(() => n)), triangles: Uint32Array.from(t) };
 }
 
 // Forma refeita em triângulos: o sombreado é suavizado e só as quinas de verdade viram aresta.
@@ -870,6 +1017,7 @@ const shown = ({ shape, volume, center }) => {
   };
 };
 
+let warming = null;
 const handlers = {
   // Arestas coloridas pela continuidade entre as faces vizinhas
   async continuity({ feature, meshes }) {
@@ -920,6 +1068,21 @@ const handlers = {
   // Um arquivo STL, OBJ ou 3MF antes de entrar no modelo
   async openMesh({ buffer, kind }) {
     return triangles.open(buffer, kind);
+  },
+
+  /* Peças que vieram prontas do navegador: monta-as aqui, com o motor parado, para a primeira mudança não esperar todos os passos de
+     antes. Do passo mais antigo ao mais novo, com uma pausa em cada um: um pedido da pessoa entra na frente. Uma lista nova troca a anterior */
+  async warm({ features, meshes }) {
+    const turn = (warming = {});
+    for (const feature of features) {
+      const chain = [];
+      for (let f = feature; f; f = f.children?.[0]) chain.unshift(f);
+      for (const f of chain) {
+        await new Promise((next) => setTimeout(next));
+        if (warming !== turn) return;
+        try { (await build(f, meshes)).delete(); } catch (_) { break; } // o erro aparece quando a peça for pedida
+      }
+    }
   },
 
   async mesh({ feature, meshes }) {
@@ -1178,7 +1341,11 @@ self.onmessage = async ({ data }) => {
     await ready;
     report = (stage) => self.postMessage({ id, stage });
     again = !!payload.again;
-    self.postMessage({ id, result: await handlers[op](payload) });
+    spared = 0;
+    const since = performance.now(), result = await handlers[op](payload);
+    // Quanto a forma levaria desde o começo: é o que diz se vale guardá-la no navegador
+    if (op === "mesh") result.cost = performance.now() - since + spared;
+    self.postMessage({ id, result });
   } catch (e) {
     self.postMessage({ id, error: String(e?.message || e) });
   }

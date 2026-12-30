@@ -7,46 +7,67 @@
 
   // Desenha a malha numa miniatura, vista de frente, da direita e um pouco de cima
   function drawSolid({ vertices, triangles }, rotation, hole, size = 48) {
-    const rad = Math.PI / 180;
-    const [rx, ry, rz] = rotation.map((v) => v * rad);
-    const turn = (a, b, angle) => [a * Math.cos(angle) - b * Math.sin(angle), a * Math.sin(angle) + b * Math.cos(angle)];
-    const points = [];
-    for (let i = 0; i < vertices.length; i += 3) {
-      let x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
-      [x, y] = turn(x, y, rz);
-      [z, x] = turn(z, x, ry);
-      [y, z] = turn(y, z, rx);
-      // [direita, cima, profundidade]
-      points.push([0.707 * x + 0.707 * y, -0.354 * x + 0.354 * y + 0.866 * z, 0.612 * x - 0.612 * y + 0.5 * z]);
+    const [rx, ry, rz] = rotation.map((v) => (v * Math.PI) / 180), [cx, sx, cy, sy, cz, sz] = [Math.cos(rx), Math.sin(rx), Math.cos(ry), Math.sin(ry), Math.cos(rz), Math.sin(rz)];
+    const count = vertices.length / 3, P = new Float64Array(count * 3); // [direita, cima, profundidade]
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < count * 3; i += 3) {
+      const a = vertices[i], b = vertices[i + 1], c = vertices[i + 2], x = a * cz - b * sz, y = a * sz + b * cz, z = c * cy - x * sy, u = c * sy + x * cy, v = y * cx - z * sx, w = y * sx + z * cx;
+      const right = (P[i] = 0.707 * u + 0.707 * v), up = (P[i + 1] = -0.354 * u + 0.354 * v + 0.866 * w);
+      P[i + 2] = 0.612 * u - 0.612 * v + 0.5 * w;
+      if (right < x0) x0 = right;
+      if (right > x1) x1 = right;
+      if (up < y0) y0 = up;
+      if (up > y1) y1 = up;
     }
-    const range = (i) => points.reduce(([a, b], p) => [Math.min(a, p[i]), Math.max(b, p[i])], [Infinity, -Infinity]);
-    const [x0, x1] = range(0), [y0, y1] = range(1);
-    const scale = (size - 4) / Math.max(x1 - x0, y1 - y0, 1e-6);
-    const at = (p) => [size / 2 + (p[0] - (x0 + x1) / 2) * scale, size / 2 - (p[1] - (y0 + y1) / 2) * scale];
-    const faces = [];
+    const scale = (size - 4) / Math.max(x1 - x0, y1 - y0, 1e-6), faces = [], depth = [], shade = [];
     for (let i = 0; i < triangles.length; i += 3) {
-      const [a, b, c] = [points[triangles[i]], points[triangles[i + 1]], points[triangles[i + 2]]];
-      const u = [0, 1, 2].map((k) => b[k] - a[k]), v = [0, 1, 2].map((k) => c[k] - a[k]);
-      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      if (n[2] <= 0) continue; // face de trás
-      const light = 0.45 + 0.55 * Math.max(0, (n[0] * -0.3 + n[1] * 0.7 + n[2] * 0.65) / (Math.hypot(...n) || 1));
-      faces.push({ depth: a[2] + b[2] + c[2], light, corners: [a, b, c].map(at) });
+      const a = triangles[i] * 3, b = triangles[i + 1] * 3, c = triangles[i + 2] * 3;
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      const nz = ux * vy - uy * vx;
+      if (nz <= 0) continue; // face de trás
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz;
+      faces.push(i);
+      depth.push(P[a + 2] + P[b + 2] + P[c + 2]);
+      shade.push(0.45 + 0.55 * Math.max(0, (nx * -0.3 + ny * 0.7 + nz * 0.65) / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1)));
     }
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext("2d");
-    const color = hole ? [148, 163, 184] : [129, 140, 248];
-    for (const face of faces.sort((a, b) => a.depth - b.depth)) {
-      ctx.fillStyle = ctx.strokeStyle = `rgb(${color.map((c) => Math.round(Math.min(255, c * face.light * 1.15))).join(",")})`;
-      ctx.beginPath();
-      face.corners.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.closePath();
-      ctx.fill();
-      ctx.lineWidth = 0.6;
-      ctx.stroke();
+    const color = hole ? [148, 163, 184] : [129, 140, 248], mx = (x0 + x1) / 2, my = (y0 + y1) / 2, X = (p) => size / 2 + (P[p] - mx) * scale, Y = (p) => size / 2 - (P[p + 1] - my) * scale;
+    const paint = (k) => `rgb(${color.map((c) => Math.round(Math.min(255, c * k * 1.15))).join(",")})`;
+    const order = faces.map((_, k) => k).sort((a, b) => depth[a] - depth[b]);
+    if (faces.length <= 6000) {
+      for (const k of order) {
+        const i = faces[k];
+        ctx.fillStyle = ctx.strokeStyle = paint(shade[k]);
+        ctx.beginPath();
+        for (let j = 0; j < 3; j++) { const p = triangles[i + j] * 3; if (j) ctx.lineTo(X(p), Y(p)); else ctx.moveTo(X(p), Y(p)); }
+        ctx.closePath();
+        ctx.fill();
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
+      return canvas.toDataURL();
     }
+    // Malha pesada: cada triângulo é menor que um ponto da miniatura. Pinta os pontos direto, de trás para a frente, numa imagem maior
+    const big = size * 2, sheet = document.createElement("canvas"), pen = ((sheet.width = sheet.height = big), sheet.getContext("2d")), image = pen.createImageData(big, big), px = image.data;
+    for (const k of order) {
+      const i = faces[k], [a, b, c] = [0, 1, 2].map((j) => triangles[i + j] * 3), light = shade[k] * 1.15, xs = [X(a) * 2, X(b) * 2, X(c) * 2], ys = [Y(a) * 2, Y(b) * 2, Y(c) * 2];
+      const left = Math.floor(Math.min(...xs)), end = Math.ceil(Math.max(...xs)), top = Math.floor(Math.min(...ys)), low = Math.ceil(Math.max(...ys)), tiny = end - left < 3 && low - top < 3;
+      const side = (p, q, x, y) => (xs[q] - xs[p]) * (y - ys[p]) - (ys[q] - ys[p]) * (x - xs[p]);
+      for (let y = Math.max(0, top); y < Math.min(big, low); y++) for (let x = Math.max(0, left); x < Math.min(big, end); x++) {
+        if (!tiny && (side(0, 1, x + 0.5, y + 0.5) > 0.7 || side(1, 2, x + 0.5, y + 0.5) > 0.7 || side(2, 0, x + 0.5, y + 0.5) > 0.7)) continue;
+        const o = (y * big + x) * 4;
+        for (let j = 0; j < 3; j++) px[o + j] = Math.min(255, color[j] * light);
+        px[o + 3] = 255;
+      }
+    }
+    pen.putImageData(image, 0, 0);
+    ctx.drawImage(sheet, 0, 0, size, size);
     return canvas.toDataURL();
   }
+
+  const THUMBS = 1500; // miniaturas guardadas
 
   const COTAS = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6v12M20 6v12M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/></svg>`;
 
@@ -82,12 +103,34 @@
 
     makeThumb(key, f) {
       this.thumbs.set(key, null); // pedido em andamento
-      const feature = JSON.parse(JSON.stringify(f));
-      this.call("mesh", { feature, meshes: this.meshesFor([feature]) }).then((data) => {
-        this.thumbs.set(key, drawSolid(data, feature.rotation, feature.hole));
-        if (this.thumbs.size > 300) this.thumbs.delete(this.thumbs.keys().next().value);
-        if (this.root?.isConnected && !this.renaming) this.fillPanel("tree", "Peças", this.treeHTML());
-      }).catch((e) => (e.cancelled ? this.thumbs.delete(key) : this.thumbs.set(key, "")));
+      this.thumbJobs.push({ key, feature: JSON.parse(JSON.stringify(f)) });
+      this.nextThumb();
+    },
+
+    thumbJobs: [],
+    // Uma por vez, com o motor livre: as miniaturas não atrasam o que a pessoa está fazendo
+    nextThumb() {
+      if (this.thumbTimer || !this.thumbJobs.length) return;
+      this.thumbTimer = setTimeout(async () => {
+        const wanted = this.windows.tree?.open && this.root?.isConnected;
+        // Lista fechada: fica para quando ela abrir
+        if (!wanted) for (const { key } of this.thumbJobs.splice(0)) this.thumbs.delete(key);
+        const until = performance.now() + 8;
+        while (this.thumbJobs.length && !this.pending.size && performance.now() < until) {
+          const { key, feature } = this.thumbJobs.shift();
+          try {
+            // A forma que está na cena serve; só a de um passo de dentro precisa do motor
+            const shape = JSON.stringify([feature.type, feature.params, !!feature.mirror, feature.children]), shown = !this.tool && this.landed.get(feature.id) === shape && this.view?.geometryOf(feature.id);
+            const data = shown ? { vertices: shown.attributes.position.array, triangles: shown.index.array } : await this.call("mesh", { feature, meshes: this.meshesFor([feature]) });
+            this.thumbs.set(key, drawSolid(data, feature.rotation, feature.hole));
+            if (this.thumbs.size > THUMBS) this.thumbs.delete(this.thumbs.keys().next().value);
+          } catch (e) { e.cancelled ? this.thumbs.delete(key) : this.thumbs.set(key, ""); }
+          this.thumbReady = true;
+        }
+        this.thumbTimer = null;
+        if (this.thumbReady && !this.pending.size) { this.thumbReady = false; this.refreshTree(); }
+        this.nextThumb();
+      }, this.pending.size ? 120 : 0);
     },
 
     renaming: null, // id da peça ou pasta que está sendo renomeada
@@ -311,7 +354,7 @@
     refreshTree() {
       // Trocar a lista no meio do deslize de uma pasta cortaria a animação
       if ([...(this.root?.querySelectorAll(".m3d-folder-body") || [])].some((body) => body.getAnimations().length)) return;
-      if (this.root?.isConnected && this.model && !this.renaming) this.fillPanel("tree", "Peças", this.treeHTML() + (this.jointsHTML?.() || ""));
+      if (this.root?.isConnected && this.model && !this.renaming) this.fillPanel("tree", "Peças", () => this.treeHTML() + (this.jointsHTML?.() || ""));
     },
 
     // Chamado depois de desenhar a janela: devolve o foco ao campo de renomear

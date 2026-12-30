@@ -30,6 +30,115 @@ const PAINTS = {
   }),
 };
 
+/* Peças paradas desenhadas juntas. Cada peça são dois pedidos à placa de vídeo (corpo e arestas), e com centenas delas os pedidos pesam
+   mais que os triângulos. Grupos de até LOT peças comuns viram um corpo e uma lista de arestas só, com a cor em cada ponto. Só o desenho
+   muda: as peças continuam na cena, e a que é escolhida, movida, some ou ganha textura volta a ser desenhada sozinha */
+const LOT = 40, FEW = 24, CALM = 5; // peças por grupo; a partir de quantas vale; quadros parada para entrar num grupo
+const HEAVY = 30000, ROOM = 120000; // vértices de uma peça que já compensa sozinha; e de um grupo inteiro
+export function createBatch({ scene, meshes }) {
+  const lots = [], homes = new WeakMap(), seen = new WeakMap(), root = new THREE.Group(); // peça → grupo dela; peça → como estava no quadro anterior
+  root.visible = false;
+  root.matrixAutoUpdate = false;
+  root.userData.keep = true;
+  scene.add(root);
+  const paper = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, vertexColors: true }), ink = new THREE.LineBasicMaterial({ color: 0xffffff, vertexColors: true });
+  // Peça comum: corpo opaco sem textura nem corte, e nada pendurado nela além das arestas
+  const common = (mesh) => {
+    const m = mesh.material, lines = mesh.children[0], l = lines?.material;
+    if (!mesh.visible || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.opacity !== 1 || !m.visible || !m.depthWrite || !m.depthTest || m.wireframe || m.side !== THREE.FrontSide || m.clippingPlanes || m.roughness !== 0.55 || m.metalness || m.map || m.envMap || m.bumpMap || m.normalMap || m.roughnessMap) return false;
+    if (!lines?.visible || l.transparent || l.opacity !== 1 || !l.depthTest || l.clippingPlanes || !l.visible || !mesh.geometry.index || mesh.geometry.attributes.position.count > HEAVY) return false;
+    for (let i = 1; i < mesh.children.length; i++) if (mesh.children[i].visible) return false;
+    return mesh.position.x === mesh.position.x; // sem posição válida, fica como está
+  };
+  // O que faz o desenho dela mudar
+  const mark = (mesh) => {
+    const p = mesh.position, q = mesh.quaternion, s = mesh.scale, lines = mesh.children[0];
+    return [mesh.geometry.id, mesh.geometry.attributes.position.version, lines.geometry.id, mesh.material.color.getHex(THREE.LinearSRGBColorSpace), lines.material.color.getHex(THREE.LinearSRGBColorSpace), p.x, p.y, p.z, q.x, q.y, q.z, q.w, s.x, s.y, s.z];
+  };
+  const alike = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+  const drop = (lot) => { lot.body?.removeFromParent(); lot.body?.geometry.dispose(); lot.edges?.removeFromParent(); lot.edges?.geometry.dispose(); lot.body = lot.edges = null; };
+  const build = (lot, items) => {
+    let v = 0, t = 0, e = 0;
+    for (const { mesh } of items) { v += mesh.geometry.attributes.position.count; t += mesh.geometry.index.count; e += mesh.children[0].geometry.attributes.position.count; }
+    const position = new Float32Array(v * 3), normal = new Float32Array(v * 3), color = new Float32Array(v * 3), index = new Uint32Array(t), line = new Float32Array(e * 3), tone = new Float32Array(e * 3), turn = new THREE.Matrix3();
+    let at = 0, ti = 0, ei = 0;
+    const place = (from, to, start, m) => { for (let i = 0; i < from.length; i += 3) for (let k = 0; k < 3; k++) to[start + i + k] = m[k] * from[i] + m[k + 4] * from[i + 1] + m[k + 8] * from[i + 2] + m[k + 12]; };
+    const fill = (to, start, count, { r, g, b }) => { for (let i = start; i < start + count; i += 3) { to[i] = r; to[i + 1] = g; to[i + 2] = b; } };
+    for (const { mesh } of items) {
+      const g = mesh.geometry, p = g.attributes.position.array, n = g.attributes.normal.array, l = mesh.children[0].geometry.attributes.position.array, m = mesh.matrixWorld.elements, w = turn.getNormalMatrix(mesh.matrixWorld).elements;
+      place(p, position, at, m);
+      for (let i = 0; i < n.length; i += 3) for (let k = 0; k < 3; k++) normal[at + i + k] = w[k] * n[i] + w[k + 3] * n[i + 1] + w[k + 6] * n[i + 2];
+      fill(color, at, p.length, mesh.material.color);
+      for (let i = 0; i < g.index.count; i++) index[ti + i] = g.index.array[i] + at / 3;
+      place(l, line, ei, m);
+      fill(tone, ei, l.length, mesh.children[0].material.color);
+      at += p.length; ti += g.index.count; ei += l.length;
+    }
+    const body = new THREE.BufferGeometry(), edges = new THREE.BufferGeometry();
+    body.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    body.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+    body.setAttribute("color", new THREE.BufferAttribute(color, 3));
+    body.setIndex(new THREE.BufferAttribute(index, 1));
+    edges.setAttribute("position", new THREE.BufferAttribute(line, 3));
+    edges.setAttribute("color", new THREE.BufferAttribute(tone, 3));
+    lot.body = new THREE.Mesh(body, paper);
+    lot.edges = new THREE.LineSegments(edges, ink);
+    root.add(lot.body, lot.edges);
+  };
+  let hidden = [];
+  return {
+    // Antes de cada quadro: decide quem vai junto e esconde essas peças só durante o desenho. Devolve true se ainda há grupo a montar
+    before() {
+      hidden = [];
+      if (meshes.size < FEW) { lots.splice(0).forEach((lot) => { drop(lot); lot.gone = true; }); return false; }
+      let pending = false, budget = 1; // um grupo por quadro
+      for (const lot of lots) lot.now = [];
+      for (const mesh of meshes.values()) {
+        if (!common(mesh)) continue;
+        // Só entra quem está parado: uma peça arrastada ou animada não fica refazendo o grupo
+        const state = mark(mesh), last = seen.get(mesh);
+        if (last && alike(last.state, state)) last.calm++; else seen.set(mesh, { state, calm: 0 });
+        if (seen.get(mesh).calm < CALM) { pending = true; continue; }
+        let lot = homes.get(mesh);
+        if (!lot || lot.gone) {
+          const size = mesh.geometry.attributes.position.count;
+          lot = lots.find((l) => l.count < LOT && l.size + size <= ROOM);
+          if (!lot) lots.push((lot = { items: [], now: [], count: 0, size: 0, body: null }));
+          lot.count++;
+          lot.size += size;
+          homes.set(mesh, lot);
+        }
+        lot.now.push({ mesh, state: seen.get(mesh).state });
+      }
+      for (const lot of lots) {
+        const { now, items } = lot;
+        if (now.length !== items.length || !now.every((x, n) => x.mesh === items[n].mesh && x.state === items[n].state)) {
+          drop(lot);
+          lot.items = now;
+        }
+        if (now.length < 2) continue;
+        if (!lot.body) {
+          if (!budget) { pending = true; continue; }
+          budget--;
+          now.forEach(({ mesh }) => mesh.updateMatrixWorld());
+          build(lot, now);
+          // O tamanho de agora: peças que saíram da cena devolvem o lugar
+          lot.count = now.length;
+          lot.size = lot.body.geometry.attributes.position.count;
+        }
+        for (const { mesh } of now) { mesh.visible = false; hidden.push(mesh); }
+      }
+      root.visible = hidden.length > 0;
+      return pending;
+    },
+    after() {
+      for (const mesh of hidden) mesh.visible = true;
+      hidden = [];
+      root.visible = false;
+    },
+  };
+}
+
 export function createLooks({ scene, camera, renderer, controls, el, meshes, render, helpers }) {
   renderer.localClippingEnabled = true;
   let cut = null; // { plane, all: [plane], caps, except }

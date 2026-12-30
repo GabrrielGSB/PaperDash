@@ -76,6 +76,8 @@ Object.assign(window.Model3DStudio, {
     localStorage.setItem("paperdash-model3d-windows", JSON.stringify(this.windows));
   },
 
+  // `body`: o texto, ou a função que o monta. Janela fechada não é montada: isso levava a maior parte do tempo de escolher ou mover uma
+  // peça. Ao abrir, ela é preenchida
   fillPanel(key, title, body) {
     const panel = this.root.querySelector(`.m3d-${key}`);
     const open = !!this.windows[key]?.open;
@@ -83,8 +85,17 @@ Object.assign(window.Model3DStudio, {
     const icon = this.root.querySelector(`[data-dock="${key}"]`);
     icon.classList.toggle("on", open);
     icon.setAttribute("aria-pressed", String(open));
-    const scroll = panel.querySelector(".m3d-side-body")?.scrollTop || 0;
     this.placeWindow(key);
+    if (!open) return;
+    if (typeof body === "function") body = body();
+    const box = panel.querySelector(".m3d-side-body"), before = this.filled.get(panel);
+    if (box && before?.title === title && !this.typedIn(box)) {
+      if (before.body !== body) this.patchHTML(box, body);
+      this.filled.set(panel, { title, body });
+      return;
+    }
+    this.filled.set(panel, { title, body });
+    const scroll = box?.scrollTop || 0;
     panel.innerHTML = `
       <div class="m3d-side-head">
         <h3>${title}</h3>
@@ -93,6 +104,46 @@ Object.assign(window.Model3DStudio, {
       <div class="m3d-side-body">${body}</div>
       <span class="m3d-grip" aria-hidden="true"></span>`;
     panel.querySelector(".m3d-side-body").scrollTop = scroll;
+  },
+
+  filled: new WeakMap(), // janela → o que foi posto nela por último
+
+  // Há algo digitado ou em foco? Nesse caso a janela é refeita inteira: um valor recusado volta ao anterior e o foco sai do campo
+  typedIn(box) {
+    const active = document.activeElement;
+    if (box.contains(active) && !active.matches("button")) return true;
+    for (const field of box.querySelectorAll("input, textarea, select")) {
+      if (field.matches("select") ? [...field.options].some((o) => o.selected !== o.defaultSelected) : field.value !== field.defaultValue || field.checked !== field.defaultChecked) return true;
+    }
+    return false;
+  },
+
+  // Troca só os pedaços que mudaram: numa lista de 400 linhas, escolher uma peça mexe em duas
+  patchHTML(box, html) {
+    const next = document.createElement("template");
+    next.innerHTML = html;
+    const patch = (old, fresh) => {
+      const a = [...old.childNodes], b = [...fresh.childNodes];
+      let start = 0, tail = 0;
+      const least = Math.min(a.length, b.length);
+      // Mesmo número de linhas: compara uma a uma. Senão, troca o miolo entre o começo e o fim iguais
+      if (a.length !== b.length) {
+        while (start < least && a[start].isEqualNode(b[start])) start++;
+        while (tail < least - start && a[a.length - 1 - tail].isEqualNode(b[b.length - 1 - tail])) tail++;
+        a.slice(start, a.length - tail).forEach((node) => node.remove());
+        const rest = a[a.length - tail] || null;
+        b.slice(start, b.length - tail).forEach((node) => old.insertBefore(node, rest));
+        return;
+      }
+      a.forEach((node, i) => {
+        if (node.isEqualNode(b[i])) return;
+        const holder = node.nodeType === 1 && node.childElementCount > 0 && !node.matches("svg") && !node.querySelector("input, select, textarea") && node.cloneNode(false).isEqualNode(b[i].cloneNode(false));
+        if (holder) patch(node, b[i]); else node.replaceWith(b[i]);
+      });
+    };
+    patch(box, next.content);
+    // Refazer a janela inteira tirava o foco do botão clicado
+    if (box.contains(document.activeElement)) document.activeElement.blur();
   },
 
   // Posição e tamanho das janelas viram variáveis CSS (ignoradas na tela estreita)

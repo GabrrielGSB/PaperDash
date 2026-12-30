@@ -96,16 +96,44 @@ Object.assign(window.Model3DStudio, {
     if (!job) {
       job = (async () => {
         const saved = await MeshCache.get(key).catch(() => null);
-        if (saved) return saved;
+        if (saved) { if (!aside) this.warmUp(payload.feature); return saved; }
         const since = performance.now();
         const data = await this.compute(op, payload, aside);
-        // Forma rápida de calcular não vale o espaço
-        if (!aside && performance.now() - since > 300) MeshCache.put(key, data).catch(() => {});
+        // Forma rápida de calcular não vale o espaço. Conta o tempo desde o começo, e não só o do último passo: ao reabrir, são todos
+        if (!aside && Math.max(data.cost || 0, performance.now() - since) > 300) this.keepShape(payload.feature?.id, key, data);
         return data;
       })().finally(() => this.computing.delete(key));
       this.computing.set(key, job);
     }
     return structuredClone(await job);
+  },
+
+  // Guarda no navegador depois de uma pausa, e só a forma que ficou: no meio de uma sequência de passos, cada um troca a do anterior
+  keeping: new Map(), // peça → { key, data }
+  keepShape(id, key, data) {
+    const { model } = this;
+    this.keeping.set(id ?? key, { key, data, model });
+    clearTimeout(this.keepTimer);
+    this.keepTimer = setTimeout(() => {
+      const list = [...this.keeping];
+      this.keeping.clear();
+      for (const [part, kept] of list) if (kept.model !== this.model || !this.model || this.model.features.some((f) => f.id === part)) MeshCache.put(kept.key, kept.data).catch(() => {});
+    }, 1200);
+  },
+
+  // Peças que vieram prontas do navegador: com tudo parado, o motor as monta em segundo plano, para a primeira mudança não esperar
+  cold: new Set(),
+  warmUp(feature) {
+    if (feature?.children && feature.id) this.cold.add(feature.id);
+    clearTimeout(this.warmTimer);
+    if (!this.cold.size) return;
+    this.warmTimer = setTimeout(() => {
+      if (!this.model) return this.cold.clear();
+      if (this.pending.size) return this.warmUp();
+      const features = this.model.features.filter((f) => this.cold.has(f.id) && !this.isFacets?.(f));
+      this.cold.clear();
+      if (features.length) (this.worker ||= this.startWorker()).postMessage({ id: "warm", op: "warm", payload: { features, meshes: this.meshesFor(features) } });
+    }, 700);
   },
 
   // Um motor é o principal; os furos vão para motores extras, um por peça, em paralelo. Assim o

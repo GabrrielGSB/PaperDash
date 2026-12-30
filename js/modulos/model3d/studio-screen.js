@@ -157,6 +157,8 @@ Object.assign(window.Model3DStudio, {
     this.mountParameters(root);
     this.bindImageDrop(root);
     this.refresh();
+    // Carregar o motor leva alguns segundos: começa já, e não na primeira operação
+    setTimeout(() => { if (this.root === root && root.isConnected) this.worker ||= this.startWorker(); }, 300);
     if (this.view.lost?.()) this.showSceneError("lost");
   },
 

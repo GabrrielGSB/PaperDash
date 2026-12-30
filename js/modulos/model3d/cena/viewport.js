@@ -3,14 +3,14 @@ import * as THREE from "../../../../vendor/three/three.module.js";
 import { OrbitControls } from "../../../../vendor/three/OrbitControls.js";
 import { createViewCube } from "./viewcube.js";
 import { createRuler } from "./ruler.js";
-import { createHover } from "./hover.js";
+import { boxOf, createHover, nearestVertex, quickRaycast } from "./hover.js";
 import { createArrow } from "./arrow.js";
 import { createMeasures } from "./measures.js";
 import { createBoxSelect } from "./boxselect.js";
 import { createRefImages } from "./refimages.js";
 import { createTableButtons, showTutorial } from "./tablebuttons.js";
 import { createFormCage } from "./formcage.js";
-import { createLooks } from "./looks.js";
+import { createBatch, createLooks } from "./looks.js";
 
 export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage, onTableButton }) {
   const el = document.createElement("div");
@@ -64,6 +64,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   let toolMarks = null; // medidas das janelas de ferramentas
   let boxSelect = null;
   let refImages = null;
+  let batch = null;
+  const stay = new WeakSet(); // programas da placa de vídeo já marcados para ficar
   let looks = null; // o primeiro quadro pode ser pedido antes de tudo estar pronto
   const render = () => {
     if (queued) return;
@@ -79,7 +81,13 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       refImages?.update();
       for (const [id, table] of Object.entries(tables)) table.group.visible = tableOn(id);
       if (looks?.capturing()) return;
-      renderer.render(scene, camera);
+      // Peças paradas vão juntas para a placa de vídeo. Enquanto houver grupo a montar, os próximos quadros continuam
+      const more = batch?.before();
+      try { renderer.render(scene, camera); } finally { batch?.after(); }
+      if (more) render();
+      // Um programa da placa de vídeo é jogado fora quando a última peça que o usa some, e refeito na seguinte: cada passo, com a
+      // animação dele, recompilava os mesmos. São poucos tipos: ficam
+      for (const program of renderer.info.programs) if (!stay.has(program)) { stay.add(program); program.usedTimes++; }
       frameHook?.();
       overlayHook?.();
       followers.forEach((place) => place());
@@ -295,19 +303,11 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       return { point: point.toArray(), normal: [0, 0, 1], snapped };
     }
     const r = renderer.domElement.getBoundingClientRect();
-    const screen = (v) => {
-      const p = v.clone().project(camera);
-      return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
-    };
-    let snapped = hit.point, best = 12; // px
-    const pos = hit.object.geometry.attributes.position;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(hit.object.matrixWorld);
-      const [x, y] = screen(v);
-      const d = Math.hypot(x - e.clientX, y - e.clientY);
-      if (d < best) { best = d; snapped = v.clone(); }
-    }
+    let snapped = hit.point;
+    const { geometry } = hit.object, pos = geometry.attributes.position;
+    const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(hit.object.matrixWorld).elements;
+    const close = nearestVertex(geometry, m, r, e.clientX, e.clientY, 12);
+    if (close >= 0) snapped = new THREE.Vector3().fromBufferAttribute(pos, close).applyMatrix4(hit.object.matrixWorld);
     const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
     return { id: hit.object.userData.id, point: hit.point.toArray(), normal: normal.toArray(), snapped: snapped.toArray() };
   };
@@ -369,6 +369,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   const ghosts = new THREE.Group();
   // Corte, estilos, cores por ponto, texturas e câmera. `helpers`: o que não sai em imagem e vídeo
   looks = createLooks({ scene, camera, renderer, controls, el, meshes, render, helpers: () => scene.children.filter((o) => o !== parts && o !== camera && !o.isLight && !o.userData.keep && ![...meshes.values()].includes(o)) });
+  batch = createBatch({ scene, meshes });
   let snapStep = 1;
 
   // Posição, rotação e espelho de uma peça como matriz
@@ -377,6 +378,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     new THREE.Quaternion().setFromEuler(new THREE.Euler(...f.rotation.map(THREE.MathUtils.degToRad))),
     new THREE.Vector3(f.mirror ? -scale : scale, scale, scale));
   const round = (v) => Math.round(v * 1000) / 1000 || 0;
+  const tight = new WeakMap(); // peça → a última caixa justa dela
   // Caixa justa da peça no mundo, mesmo girada
   const boundsOf = (id) => {
     const mesh = meshes.get(id);
@@ -392,9 +394,17 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       const center = mesh.position.toArray();
       return { min: center.map((c, i) => c - size[i]), max: center.map((c, i) => c + size[i]) };
     }
-    const box = new THREE.Box3(), v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
-    return { min: box.min.toArray(), max: box.max.toArray() };
+    // A régua pede isto a cada quadro: refaz só quando a peça muda
+    const kept = tight.get(mesh);
+    if (kept && kept.pos === pos && kept.version === pos.version && kept.e.every((v, i) => v === e[i])) return { min: [...kept.min], max: [...kept.max] };
+    const p = pos.array, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < pos.count * 3; i += 3) for (let k = 0; k < 3; k++) {
+      const v = e[k] * p[i] + e[k + 4] * p[i + 1] + e[k + 8] * p[i + 2] + e[k + 12];
+      if (v < min[k]) min[k] = v;
+      if (v > max[k]) max[k] = v;
+    }
+    tight.set(mesh, { pos, version: pos.version, e: [...e], min, max });
+    return { min: [...min], max: [...max] };
   };
   // Onde o ponteiro toca a grade (encaixando em vértices das peças e no passo da grade); null fora da cena
   const pointOnGround = (clientX, clientY) => {
@@ -935,16 +945,19 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       const mesh = meshes.get(id);
       if (!mesh?.geometry.attributes.position) return null;
       mesh.updateMatrixWorld();
-      mesh.geometry.computeBoundingBox();
-      const box = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
-      const pos = mesh.geometry.attributes.position, index = mesh.geometry.index;
-      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), sum = new THREE.Vector3();
+      const box = boxOf(mesh.geometry).clone().applyMatrix4(mesh.matrixWorld);
+      const pos = mesh.geometry.attributes.position, index = mesh.geometry.index, sum = new THREE.Vector3(), m = mesh.matrixWorld.elements, p = pos.array, W = new Float64Array(9);
       let volume = 0;
       for (let i = 0; i < (index ? index.count : pos.count); i += 3) {
-        [a, b, c].forEach((v, k) => v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
-        const six = a.dot(b.clone().cross(c)); // tetraedro até a origem
+        for (let k = 0; k < 3; k++) {
+          const v = (index ? index.array[i + k] : i + k) * 3;
+          for (let c = 0; c < 3; c++) W[k * 3 + c] = m[c] * p[v] + m[c + 4] * p[v + 1] + m[c + 8] * p[v + 2] + m[c + 12];
+        }
+        const six = W[0] * (W[4] * W[8] - W[5] * W[7]) + W[1] * (W[5] * W[6] - W[3] * W[8]) + W[2] * (W[3] * W[7] - W[4] * W[6]); // tetraedro até a origem
         volume += six / 6;
-        sum.addScaledVector(a.clone().add(b).add(c), six / 24);
+        sum.x += ((W[0] + W[3] + W[6]) * six) / 24;
+        sum.y += ((W[1] + W[4] + W[7]) * six) / 24;
+        sum.z += ((W[2] + W[5] + W[8]) * six) / 24;
       }
       const center = Math.abs(volume) > 1e-6 ? sum.divideScalar(volume) : box.getCenter(new THREE.Vector3());
       return { min: box.min.toArray(), max: box.max.toArray(), volume: Math.abs(volume), center: center.toArray() };
@@ -1144,8 +1157,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     screenAt(id, at) {
       const mesh = meshes.get(id);
       if (!mesh) return null;
-      mesh.geometry.computeBoundingBox();
-      const { min, max } = mesh.geometry.boundingBox;
+      const { min, max } = boxOf(mesh.geometry);
       mesh.updateMatrixWorld();
       const p = mesh.localToWorld(new THREE.Vector3(...at.map((t, i) => min.getComponent(i) + t * (max.getComponent(i) - min.getComponent(i))))).project(camera);
       return { x: ((p.x + 1) / 2) * el.clientWidth, y: ((1 - p.y) / 2) * el.clientHeight };
@@ -1155,8 +1167,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     spotArrow(id, at, normal) {
       const mesh = meshes.get(id);
       if (!mesh) return null;
-      mesh.geometry.computeBoundingBox();
-      const { min, max } = mesh.geometry.boundingBox;
+      const { min, max } = boxOf(mesh.geometry);
       mesh.updateMatrixWorld();
       const point = mesh.localToWorld(new THREE.Vector3(...at.map((t, i) => min.getComponent(i) + t * (max.getComponent(i) - min.getComponent(i)))));
       const dir = new THREE.Vector3(...normal).applyQuaternion(mesh.quaternion).negate();
@@ -1244,6 +1255,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       if (!mesh) {
         mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x818cf8, roughness: 0.55 }));
         mesh.userData.id = id;
+        mesh.raycast = quickRaycast;
         mesh.add(new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1e1b4b })));
         meshes.set(id, mesh);
         parts.add(mesh);

@@ -23,8 +23,8 @@
     return (hash >>> 0).toString(36);
   }).catch((e) => { kernel = null; throw e; }));
 
-  // Só o que muda a forma: nome, cor e, na peça de fora, posição e giro ficam de fora
-  const shapeOf = (f, child) => [f.type, f.params, !!f.mirror, child ? [!!f.hole, f.rotation, f.position] : 0,
+  // Só o que muda a forma: nome, cor e, na peça de fora, posição e giro ficam de fora. Corpo oculto num componente conta: ele não é desenhado
+  const shapeOf = (f, child) => [f.type, f.params, !!f.mirror, child ? [!!f.hole, f.rotation, f.position, ...(f.visible === false ? ["oculta"] : [])] : 0,
     (f.children || []).map((c) => shapeOf(c, true))];
 
   window.MeshCache = {

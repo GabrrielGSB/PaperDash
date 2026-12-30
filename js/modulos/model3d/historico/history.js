@@ -113,6 +113,16 @@
     const made = step.ops?.find((op) => op.list === "features" && op.add?.type === "thread")?.add;
     return made ? (made.params.plain ? "hole" : "thread") : step.kind;
   };
+  // Dia e hora de um passo. Montar o formato a cada passo levava mais que desenhar a barra
+  const clock = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), moments = new Map();
+  const whenOf = (at) => {
+    if (!moments.has(at)) {
+      if (moments.size > 5000) moments.clear();
+      const date = new Date(at);
+      moments.set(at, Number.isNaN(date.getTime()) ? "Invalid Date" : clock.format(date));
+    }
+    return moments.get(at);
+  };
   const icon = (kind) => `<svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[kind] || ICONS.edit}"/></svg>`;
 
   const FORK = '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 13c0-4 10-3 10-8M17 5v0M7 4v0M7 20v0"/></svg>';
@@ -168,7 +178,23 @@
       this.root?.querySelector('[data-act="branching"]')?.setAttribute("aria-checked", String(this.branching()));
     },
 
+    /* Um passo em cima de uma peça guarda a peça de antes, que já está no passo anterior. Em vez de outra cópia, aponta para a mesma:
+       100 passos em sequência ocupavam 100 cópias, cada uma maior, e gravar o modelo travava a tela. O arquivo exportado não muda.
+       O que está num passo nunca é alterado no lugar: quem usa faz uma cópia */
+    shareSteps(ops) {
+      const line = this.model.timeline;
+      if (!line) return;
+      const share = (item) => item.children?.forEach((child) => {
+        let past = null;
+        for (let i = line.steps.length - 1; i >= 0 && !past; i--) past = line.steps[i].ops?.find((op) => op.add?.id === child.id)?.add;
+        for (const key of ["params", "children"]) if (past?.[key] && child[key] && same(past[key], child[key])) child[key] = past[key];
+        if (!past?.children || child.children !== past.children) share(child);
+      });
+      ops.forEach((op) => op.list === "features" && op.add && share(op.add));
+    },
+
     newStep(ops, before) {
+      this.shareSteps(ops);
       return { id: this.uid("h"), at: new Date().toISOString(), ...describe(ops, before), ...this.naming, ops };
     },
 
@@ -179,11 +205,10 @@
         const built = { features: [], joints: [] };
         const steps = [];
         for (const list of LISTS) {
+          // Cada passo só acrescenta uma peça: não precisa comparar com todas as anteriores
           for (const item of state[list]) {
-            const before = clone(built);
+            steps.push(this.newStep([{ list, id: item.id, index: built[list].length, add: clone(item) }], built));
             built[list].push(item);
-            const ops = diff(before, built);
-            if (ops.length) steps.push(this.newStep(ops, before));
           }
         }
         this.model.timeline = { base, steps, marker: steps.length, look: {} };
@@ -198,17 +223,46 @@
     // Refaz o modelo até o passo `count`, a partir das formas atuais (parametric.js); anota os passos
     // suprimidos e os que perderam a base
     replay(count) {
-      const line = this.timeline();
-      const state = clone(line.base);
-      const status = new Map();
-      for (const step of line.steps.slice(0, count)) {
-        if (step.off) status.set(step.id, "off");
-        else if (!this.applyStep(state, step)) status.set(step.id, "broken");
-      }
+      const line = this.timeline(), fold = this.foldTo(line, count);
+      const state = structuredClone(fold.state), status = new Map(fold.status);
       for (const step of line.steps.slice(count)) if (step.off) status.set(step.id, "off");
       this.applyFeatureExpressions?.(state.features);
       this.stepStatus = status;
       return state;
+    },
+
+    /* O modelo refeito até um passo, guardado para a próxima vez: cada mudança confere a linha inteira, e refazê-la toda vez pesava em
+       peças com muitos passos. Vale enquanto os passos forem os mesmos objetos (um passo mudado é sempre outro). De tantos em tantos
+       fica um retrato, para voltar atrás sem recomeçar do zero */
+    fold: null, // { model, base, steps, state, status, marks: [{ count, state, status }] }
+    foldTo(line, count) {
+      const EVERY = 20, steps = line.steps.slice(0, count), base = JSON.stringify(line.base);
+      let fold = this.fold;
+      if (fold?.model !== this.model || fold.base !== base) fold = this.fold = { model: this.model, base, steps: [], state: clone(line.base), status: new Map(), marks: [] };
+      const equal = (seen, step) => seen.step === step && seen.ops === step.ops && seen.off === step.off;
+      let same = 0;
+      while (same < steps.length && same < fold.steps.length && equal(fold.steps[same], steps[same])) same++;
+      if (same < fold.steps.length) {
+        fold.marks = fold.marks.filter((m) => m.count <= same);
+        const from = fold.marks.at(-1) || { count: 0, state: line.base, status: new Map() };
+        Object.assign(fold, { steps: fold.steps.slice(0, from.count), state: structuredClone(from.state), status: new Map(from.status) });
+      }
+      for (const step of steps.slice(fold.steps.length)) {
+        if (step.off) fold.status.set(step.id, "off");
+        else if (!this.applyStep(fold.state, step)) fold.status.set(step.id, "broken");
+        fold.steps.push({ step, ops: step.ops, off: step.off });
+        if (fold.steps.length % EVERY === 0) fold.marks.push({ count: fold.steps.length, state: structuredClone(fold.state), status: new Map(fold.status) });
+      }
+      return fold;
+    },
+    // O primeiro passo virou ponto de partida: o que já foi refeito continua valendo
+    foldShift(first) {
+      const fold = this.fold;
+      if (fold?.model !== this.model || fold.steps[0]?.step !== first) return void (this.fold = null);
+      fold.steps.shift();
+      fold.status.delete(first.id);
+      fold.marks = fold.marks.map((m) => ({ ...m, count: m.count - 1 })).filter((m) => m.count > 0);
+      fold.marks.forEach((m) => m.status.delete(first.id));
     },
 
     // Passos de um ramo (sem ramo, os da linha atual)
@@ -251,9 +305,12 @@
       while (line.steps.length > LIMIT && line.marker > 0 && line.branches.every((r) => r.id === line.branch || r.ids[0] === line.steps[0].id)) {
         const first = line.steps.shift();
         if (!first.off) this.applyStep(line.base, first);
+        this.foldShift(first);
         line.branches.forEach((r) => { if (r.ids[0] === first.id) r.ids.shift(); });
         line.marker--;
+        if (this.fold) this.fold.base = null; // o ponto de partida mudou: a comparação é refeita abaixo
       }
+      if (this.fold && this.fold.base === null) this.fold.base = JSON.stringify(line.base);
       this.syncBranch();
     },
 
@@ -437,7 +494,6 @@
       const line = this.timeline();
       const nav = (to, title, path, off) => `<button type="button" class="m3d-btn" data-go="${to}" title="${title}" aria-label="${title}"${off ? " disabled" : ""}><svg width="13" height="13" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
       const start = line.marker === 0, end = line.marker === line.steps.length;
-      const scroll = bar.querySelector(".m3d-steps")?.scrollLeft || 0;
       const forks = this.forks();
       const current = line.branches.find((r) => r.id === line.branch);
       // Do ramo atual o clique vai ao anterior daquele ponto (e, do primeiro, ao mais novo)
@@ -448,7 +504,7 @@
         const title = escapeHtml(`Aqui há outro caminho: trocar para o ${to.name}`);
         return `<button type="button" class="m3d-fork" data-branch="${to.id}" title="${title}" aria-label="${title}">${FORK}<b>${current.n}/${line.branches.length}</b></button>`;
       };
-      bar.innerHTML = `
+      const html = `
         ${nav(0, "Ir para o começo", "M5 5h2.500v14H5zM19 5v14l-10-7z", start)}
         ${nav(line.marker - 1, "Voltar um passo", "M17 5v14L6 12z", start)}
         <div class="m3d-steps">
@@ -456,7 +512,7 @@
           ${fork(0)}
           ${line.steps.map((step, i) => {
             const state = step.off ? "off" : this.stepStatus.get(step.id);
-            const title = escapeHtml(`${i + 1}. ${step.label}${state === "off" ? " (suprimido)" : state === "broken" ? " (sem base)" : ""} · ${new Date(step.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`);
+            const title = escapeHtml(`${i + 1}. ${step.label}${state === "off" ? " (suprimido)" : state === "broken" ? " (sem base)" : ""} · ${whenOf(step.at)}`);
             return `<button type="button" class="m3d-step${i >= line.marker ? " ahead" : ""}${state ? ` ${state}` : ""}" draggable="true" data-go="${i + 1}" title="${title}" aria-label="${title}">${icon(kindOf(step))}</button>${i + 1 === line.marker ? '<span class="m3d-marker" title="Você está aqui"></span>' : ""}${fork(i + 1)}`;
           }).join("")}
           ${line.steps.length ? "" : "<p>Os passos do modelo aparecem aqui.</p>"}
@@ -464,8 +520,11 @@
         ${nav(line.marker + 1, "Avançar um passo", "M7 5v14l11-7z", end)}
         ${nav(line.steps.length, "Ir para o fim", "M16.500 5H19v14h-2.500zM5 5l10 7-10 7z", end)}
         ${this.branching() ? `<button type="button" class="m3d-btn m3d-dock" data-dock="branches" title="Expandir o histórico: ramos de edição" aria-label="Ramos de edição">${FORK}</button>` : ""}`;
+      // Nada mudou na barra: escolher uma peça, por exemplo
+      if (this.filled.get(bar) === html && bar.firstChild) return;
+      if (bar.firstChild) this.patchHTML(bar, html); else bar.innerHTML = html;
+      this.filled.set(bar, html);
       const steps = bar.querySelector(".m3d-steps");
-      steps.scrollLeft = scroll;
       // O ponto em que se está fica à vista
       const marker = steps.querySelector(".m3d-marker");
       if (marker) {
@@ -481,6 +540,7 @@
       if (!this.branching()) return panel.classList.add("docked");
       const line = this.timeline();
       this.syncBranch();
+      if (!this.windows.branches?.open) return this.fillPanel("branches", "Ramos de edição", "");
       const list = line.branches.length ? line.branches : [{ id: "", name: "Ramo 1", ids: line.steps.map((s) => s.id) }];
       const W = 36, H = 44;
       const x = (col) => 26 + col * W, y = (row) => H / 2 + row * H;
@@ -644,6 +704,7 @@
       chip.textContent = last ? `V${last.n}` : "";
       chip.hidden = !last;
       const panel = this.root.querySelector(".m3d-history");
+      if (!this.windows.history?.open) return this.fillPanel("history", "Versões", "");
       // O que estava sendo digitado sobrevive ao redesenho
       const draft = panel.querySelector("form input");
       const typed = draft && panel.dataset.model === this.model.model_id ? draft.value : "";
