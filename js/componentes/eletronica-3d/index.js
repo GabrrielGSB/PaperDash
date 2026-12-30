@@ -74,7 +74,9 @@ export {
   createConnectorGX163D,
   createIecC14Switch3D,
   createPanelFuseHolder3D,
-  createXt60Panel3D
+  createXt60Panel3D,
+  createBenchPowerSupply3D,
+  createSignalGenerator3D
 } from "./power-and-panel.js";
 export {
   createStepperNema173D,
@@ -203,7 +205,9 @@ import {
   createConnectorGX163D,
   createIecC14Switch3D,
   createPanelFuseHolder3D,
-  createXt60Panel3D
+  createXt60Panel3D,
+  createBenchPowerSupply3D,
+  createSignalGenerator3D
 } from "./power-and-panel.js";
 import {
   createStepperNema173D,
@@ -406,6 +410,8 @@ export const SPICE_3D_CATALOG = [
   { id: "iec_c14_switch", category: "Controle & Fontes", label: "Tomada IEC C14 c/ Chave e Fusível",   build: () => createIecC14Switch3D() },
   { id: "fuse_holder_panel", category: "Controle & Fontes", label: "Porta-Fusível Painel 5×20 mm (R3-11)", build: () => createPanelFuseHolder3D() },
   { id: "conn_xt60_panel",category: "Controle & Fontes", label: "Conector XT60 de Painel (XT60E-M)",   build: () => createXt60Panel3D() },
+  { id: "bench_psu_tower",category: "Controle & Fontes", label: "Fonte de Bancada 30V 10A (Torre Compacta)", build: () => createBenchPowerSupply3D() },
+  { id: "signal_gen_compact", category: "Controle & Fontes", label: "Gerador de Sinais 60 MHz 2-CH (Compacto)", build: () => createSignalGenerator3D() },
   { id: "psu_mb102",      category: "Controle & Fontes", label: "Módulo Fonte MB102",     build: () => createPowerSupplyModule3D() },
   { id: "arduino_uno",    category: "Controle & Fontes", label: "Arduino Uno R3",         build: () => createArduinoUno3D() },
   { id: "arduino_nano",   category: "Controle & Fontes", label: "Arduino Nano V3",        build: () => createArduinoNano3D() },
@@ -571,6 +577,8 @@ export function createComponent3D(comp = {}) {
   if (kind === "iec_c14_switch" || kind === "iec_c14" || comp.package === "iec320_c14_fused") return createIecC14Switch3D({ closed: comp.closed !== false, switchColor: comp.switchColor || "#dc2626" });
   if (kind === "fuse_holder_panel" || comp.package === "r3_11_5x20") return createPanelFuseHolder3D({ rating: comp.rating || "10A 250V" });
   if (kind === "conn_xt60_panel" || kind === "xt60e_m" || comp.package === "amass_xt60e_m") return createXt60Panel3D({ color: comp.color || "#f5b800" });
+  if (kind === "bench_psu_tower" || kind === "bench_psu" || kind === "fonte_bancada" || kind === "wps3010h" || comp.package === "bench_psu_wps3010h_90x145x190") return createBenchPowerSupply3D({ voltage: comp.voltage ?? 12.0, current: comp.current ?? 2.5, outputOn: comp.outputOn !== false });
+  if (kind === "signal_generator_compact" || kind === "signal_gen_compact" || kind === "signal_generator" || kind === "gerador_sinal" || kind === "utg962e" || comp.package === "siggen_utg962e_172x90x68") return createSignalGenerator3D({ freqKhz: comp.freqKhz ?? 1.0, ampVpp: comp.ampVpp ?? 2.0, waveform: comp.waveform || "Sine", ch1On: comp.ch1On !== false, ch2On: !!comp.ch2On });
   if (kind === "stepper_nema17" || kind === "nema17" || comp.package === "nema17_42x40") return createStepperNema173D({ bodyLen: comp.bodyLen || 40.0, position: comp.position ?? 0 });
   if (kind === "driver_l298n" || kind === "l298n" || comp.package === "module_l298n_43x43") return createDriverL298N3D({ ledOn: comp.ledOn !== false });
   if (kind === "driver_uln2003" || kind === "uln2003" || comp.package === "module_uln2003_35x32") return createDriverULN20033D({ position: comp.position ?? 0 });

@@ -2637,3 +2637,1264 @@ export function createXt60Panel3D({ color = "#f5b800" } = {}) {
   };
   return group;
 }
+
+/* =========================================================================
+   10. FONTE DE BANCADA TORRE COMPACTA 30V 10A 300W (Estilo WPS3010H)
+   Dimensões reais (datasheet WPS3010H):
+   - Chassi metálico: 90.0 mm (L) × 145.0 mm (A) × 190.0 mm (P), cantos R12 mm
+   - Pés de borracha: altura 6.5 mm (base em y = 0, topo em y = 151.5 mm)
+   - Painel frontal (+Z): visor 4 dígitos 3 linhas (V/A/W), indicadores C.V/C.C/OCP/OUT,
+     2 encoders rotativos (VOLTAGE/CURRENT), porta USB-A Quick Charge laranja vazada,
+     botões Output e POWER, 3 bornes banana 4 mm isolados (+ Vermelho, GND Verde, - Preto)
+   - Painel traseiro (-Z): ventoinha 60 mm com grade metálica, tomada IEC C14 e chave 115V/230V
+   ========================================================================= */
+export function createBenchPowerSupply3D({
+  voltage = 12.0,
+  current = 2.5,
+  outputOn = true,
+  modelLabel = "WPS3010H"
+} = {}) {
+  const group = new THREE.Group();
+
+  const W = 90.0;
+  const H = 145.0;
+  const D = 190.0;
+  const cornerR = 12.0;
+  const footH = 6.5;
+  const bodyCenterY = footH + H / 2;
+  const bezelDepth = 5.5;
+  const shellDepth = D - bezelDepth; // 184.5 mm
+  const shellBackZ = -D / 2;         // -95.0 mm
+  const bezelBackZ = D / 2 - bezelDepth; // +89.5 mm
+  const frontZ = D / 2;              // +95.0 mm
+
+  const chassisMat = new THREE.MeshStandardMaterial({
+    color: 0x262a32,
+    metalness: 0.42,
+    roughness: 0.56
+  });
+  const bezelMat = matMattePlastic(0x1e222a);
+  const darkMetalMat = matDarkIron();
+  const nickelMat = new THREE.MeshStandardMaterial({ color: 0xdce2ea, metalness: 0.90, roughness: 0.22 });
+  const goldMat = matGoldMetal();
+  const rubberMat = matMattePlastic(0x111318);
+  const holeMat = matHoleInterior();
+
+  // 1) 4 Pés de borracha antiderrapantes (y = 0..6.5 mm)
+  const footGeo = new THREE.CylinderGeometry(5.6, 6.4, footH, 24);
+  for (const fx of [-28.0, 28.0]) {
+    for (const fz of [-68.0, 68.0]) {
+      const foot = new THREE.Mesh(footGeo, rubberMat);
+      foot.position.set(fx, footH / 2, fz);
+      foot.castShadow = true;
+      foot.receiveShadow = true;
+      group.add(foot);
+    }
+  }
+
+  // 2) Chassi metálico principal em perfil retangular arredondado (90 × 145 × 184.5 mm)
+  const shellShape = makeRoundedRect(W, H, cornerR);
+  const shellGeo = new THREE.ExtrudeGeometry(shellShape, {
+    depth: shellDepth,
+    bevelEnabled: true,
+    bevelThickness: 0.8,
+    bevelSize: 0.6,
+    bevelSegments: 3,
+    curveSegments: 24
+  });
+  const shellMesh = new THREE.Mesh(shellGeo, chassisMat);
+  shellMesh.position.set(0, bodyCenterY, shellBackZ);
+  shellMesh.castShadow = true;
+  shellMesh.receiveShadow = true;
+  group.add(shellMesh);
+
+  // 3) Rasgos de ventilação laterais (2 bancos de 16 fendas inclinadas em -X e +X) + parafusos M3
+  const slotGeo = new THREE.BoxGeometry(0.45, 22.0, 2.2);
+  const screwHeadGeo = new THREE.CylinderGeometry(1.8, 1.8, 0.7, 16);
+  for (const sx of [-1, 1]) {
+    const wallX = sx * (W / 2 + 0.62);
+    for (const bankY of [bodyCenterY + 26.0, bodyCenterY - 24.0]) {
+      for (let i = 0; i < 16; i++) {
+        const sz = -64.0 + i * 8.2;
+        const slot = new THREE.Mesh(slotGeo, holeMat);
+        slot.position.set(wallX, bankY, sz);
+        slot.rotation.x = 0.20;
+        group.add(slot);
+      }
+    }
+    // 4 parafusos Phillips laterais fixando a tampa metálica
+    for (const py of [footH + 14.0, footH + H - 14.0]) {
+      for (const pz of [-74.0, 62.0]) {
+        const sc = new THREE.Mesh(screwHeadGeo, darkMetalMat);
+        sc.rotation.z = Math.PI / 2;
+        sc.position.set(sx * (W / 2 + 0.72), py, pz);
+        group.add(sc);
+      }
+    }
+  }
+
+  // 4) Moldura frontal (bezel) com borda chanfrada e face frontal recuada (z = +89.5..+95.0 mm)
+  const bezelOuter = makeRoundedRect(W + 1.2, H + 1.2, cornerR + 0.4);
+  const bezelInner = makeRoundedRect(W - 6.8, H - 6.8, cornerR - 2.6);
+  bezelOuter.holes.push(bezelInner);
+  const bezelRimGeo = new THREE.ExtrudeGeometry(bezelOuter, {
+    depth: bezelDepth,
+    bevelEnabled: true,
+    bevelThickness: 0.7,
+    bevelSize: 0.6,
+    bevelSegments: 3,
+    curveSegments: 24
+  });
+  const bezelRim = new THREE.Mesh(bezelRimGeo, bezelMat);
+  bezelRim.position.set(0, bodyCenterY, bezelBackZ);
+  bezelRim.castShadow = true;
+  bezelRim.receiveShadow = true;
+  group.add(bezelRim);
+
+  // Placa frontal interna (recesso limpo em z = frontZ - 1.2 = 93.8 mm)
+  const faceZ = frontZ - 1.2;
+  const facePlateGeo = new THREE.ExtrudeGeometry(makeRoundedRect(W - 6.4, H - 6.4, cornerR - 2.4), {
+    depth: 1.6,
+    bevelEnabled: false,
+    curveSegments: 24
+  });
+  const facePlate = new THREE.Mesh(facePlateGeo, bezelMat);
+  facePlate.position.set(0, bodyCenterY, faceZ - 1.6);
+  facePlate.receiveShadow = true;
+  group.add(facePlate);
+
+  // 5) Visor frontal superior de acrílico preto com display LED 3 linhas (V, A, W) dinâmico
+  const dispW = 79.0;
+  const dispH = 56.0;
+  const dispY = footH + H - 34.5; // y = 117.0 mm
+
+  const dispCanvas = document.createElement("canvas");
+  dispCanvas.width = 1024;
+  dispCanvas.height = 726;
+  const dispCtx = dispCanvas.getContext("2d");
+  const dispTex = new THREE.CanvasTexture(dispCanvas);
+  dispTex.colorSpace = THREE.SRGBColorSpace;
+  dispTex.anisotropy = 4;
+
+  // Desenho vetorial nítido de dígitos 7 segmentos no canvas do visor
+  const SEG_MAP = {
+    "0": [1, 1, 1, 1, 1, 1, 0],
+    "1": [0, 1, 1, 0, 0, 0, 0],
+    "2": [1, 1, 0, 1, 1, 0, 1],
+    "3": [1, 1, 1, 1, 0, 0, 1],
+    "4": [0, 1, 1, 0, 0, 1, 1],
+    "5": [1, 0, 1, 1, 0, 1, 1],
+    "6": [1, 0, 1, 1, 1, 1, 1],
+    "7": [1, 1, 1, 0, 0, 0, 0],
+    "8": [1, 1, 1, 1, 1, 1, 1],
+    "9": [1, 1, 1, 1, 0, 1, 1],
+    "-": [0, 0, 0, 0, 0, 0, 1],
+    " ": [0, 0, 0, 0, 0, 0, 0]
+  };
+
+  function draw7SegDigit(ctx, x, y, w, h, ch, colorOn, colorOff) {
+    const segs = SEG_MAP[ch] || SEG_MAP[" "];
+    const t = Math.max(5, h * 0.115);
+    const pad = t * 0.35;
+    const midY = y + h / 2;
+
+    const drawH = (sx, sy, sw, on) => {
+      ctx.fillStyle = on ? colorOn : colorOff;
+      ctx.beginPath();
+      ctx.moveTo(sx + t * 0.5, sy - t * 0.5);
+      ctx.lineTo(sx + sw - t * 0.5, sy - t * 0.5);
+      ctx.lineTo(sx + sw, sy);
+      ctx.lineTo(sx + sw - t * 0.5, sy + t * 0.5);
+      ctx.lineTo(sx + t * 0.5, sy + t * 0.5);
+      ctx.lineTo(sx, sy);
+      ctx.closePath();
+      ctx.fill();
+    };
+    const drawV = (sx, sy, sh, on) => {
+      ctx.fillStyle = on ? colorOn : colorOff;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + t * 0.5, sy + t * 0.5);
+      ctx.lineTo(sx + t * 0.5, sy + sh - t * 0.5);
+      ctx.lineTo(sx, sy + sh);
+      ctx.lineTo(sx - t * 0.5, sy + sh - t * 0.5);
+      ctx.lineTo(sx - t * 0.5, sy + t * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    ctx.save();
+    ctx.transform(1, 0, -0.09, 1, x, 0);
+    drawH(pad, y + t * 0.5, w - pad * 2, segs[0]);                       // A
+    drawV(w - t * 0.5, y + t * 0.7, h / 2 - t * 0.9, segs[1]);           // B
+    drawV(w - t * 0.5, midY + t * 0.2, h / 2 - t * 0.9, segs[2]);        // C
+    drawH(pad, y + h - t * 0.5, w - pad * 2, segs[3]);                   // D
+    drawV(t * 0.5, midY + t * 0.2, h / 2 - t * 0.9, segs[4]);            // E
+    drawV(t * 0.5, y + t * 0.7, h / 2 - t * 0.9, segs[5]);               // F
+    drawH(pad, midY, w - pad * 2, segs[6]);                              // G
+    ctx.restore();
+  }
+
+  function draw7SegRow(ctx, text, startX, y, digitW, digitH, gap, colorOn, unitStr) {
+    const colorOff = "rgba(255, 255, 255, 0.055)";
+    let cx = startX;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === ".") {
+        ctx.fillStyle = colorOn;
+        ctx.beginPath();
+        ctx.arc(cx - gap * 0.35, y + digitH - 6, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      draw7SegDigit(ctx, cx, y, digitW, digitH, ch, colorOn, colorOff);
+      cx += digitW + gap;
+    }
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "bold 56px sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(unitStr, cx + 18, y + digitH - 6);
+  }
+
+  let curVoltage = Math.max(0, Math.min(30, Number(voltage) || 12.0));
+  let curCurrent = Math.max(0, Math.min(10, Number(current) || 2.5));
+  let curOut = !!outputOn;
+
+  function renderDisplay() {
+    const w = dispCanvas.width;
+    const h = dispCanvas.height;
+    dispCtx.fillStyle = "#06080d";
+    dispCtx.fillRect(0, 0, w, h);
+
+    // Reflexo sutil no vidro acrílico
+    const grad = dispCtx.createLinearGradient(0, 0, w * 0.85, h * 0.85);
+    grad.addColorStop(0, "rgba(255,255,255,0.05)");
+    grad.addColorStop(0.45, "rgba(255,255,255,0.015)");
+    grad.addColorStop(0.46, "rgba(255,255,255,0)");
+    dispCtx.fillStyle = grad;
+    dispCtx.fillRect(0, 0, w, h);
+
+    // Cabeçalho técnico genérico no topo do visor
+    dispCtx.fillStyle = "#38bdf8";
+    dispCtx.font = "bold 34px sans-serif";
+    dispCtx.textAlign = "left";
+    dispCtx.fillText("BENCH PSU", 42, 64);
+
+    dispCtx.fillStyle = "#cbd5e1";
+    dispCtx.font = "600 28px sans-serif";
+    dispCtx.textAlign = "right";
+    dispCtx.fillText(`DC Power Supply · ${modelLabel}`, w - 42, 64);
+
+    // Indicadores laterais (C.V, C.C, OCP, OUT)
+    const inds = [
+      { txt: "C.V", y: 205, on: curOut,  onCol: "#22c55e", offCol: "#1e3a29" },
+      { txt: "C.C", y: 345, on: false,   onCol: "#ef4444", offCol: "#3f1d21" },
+      { txt: "OCP", y: 485, on: false,   onCol: "#ef4444", offCol: "#3f1d21" },
+      { txt: "OUT", y: 625, on: curOut,  onCol: "#22c55e", offCol: "#1e3a29" }
+    ];
+    dispCtx.font = "bold 38px sans-serif";
+    dispCtx.textAlign = "left";
+    for (const ind of inds) {
+      dispCtx.fillStyle = ind.on ? ind.onCol : ind.offCol;
+      dispCtx.fillText(ind.txt, 46, ind.y);
+    }
+
+    const vStr = curVoltage.toFixed(2).padStart(5, "0");
+    const shownA = curOut ? curCurrent : 0;
+    const shownW = curOut ? curVoltage * curCurrent : 0;
+    const aStr = shownA.toFixed(2).padStart(5, "0");
+    const wStr = shownW.toFixed(1).padStart(5, "0");
+
+    // 3 linhas de 4 dígitos 7 segmentos (V, A, W)
+    draw7SegRow(dispCtx, vStr, 250, 118, 108, 152, 26, "#f8fafc", "V");
+    draw7SegRow(dispCtx, aStr, 250, 316, 108, 152, 26, curOut ? "#f8fafc" : "#64748b", "A");
+    draw7SegRow(dispCtx, wStr, 250, 514, 108, 152, 26, curOut ? "#e0f2fe" : "#64748b", "W");
+
+    dispTex.needsUpdate = true;
+  }
+  renderDisplay();
+
+  const dispMat = new THREE.MeshStandardMaterial({
+    map: dispTex,
+    emissiveMap: dispTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.72,
+    roughness: 0.14,
+    metalness: 0.08
+  });
+  const dispMesh = new THREE.Mesh(new THREE.PlaneGeometry(dispW, dispH), dispMat);
+  dispMesh.position.set(0, dispY, faceZ + 0.12);
+  group.add(dispMesh);
+
+  // Moldura fina de separação do vidro acrílico
+  const dispBorderShape = makeRoundedRect(dispW + 2.2, dispH + 2.2, 6.0);
+  dispBorderShape.holes.push(makeRoundedRect(dispW - 0.2, dispH - 0.2, 5.2));
+  const dispBorderGeo = new THREE.ExtrudeGeometry(dispBorderShape, { depth: 0.55, bevelEnabled: false, curveSegments: 16 });
+  const dispBorder = new THREE.Mesh(dispBorderGeo, matMattePlastic(0x11141a));
+  dispBorder.position.set(0, dispY, faceZ);
+  group.add(dispBorder);
+
+  // 6) Serigrafia da metade inferior do painel frontal (rótulos dos controles)
+  const lowerH = 74.0;
+  const lowerW = 80.0;
+  const lowerCenterY = footH + 42.0; // y = 48.5 mm (cobre y = 11.5..85.5 mm)
+  const lowerTex = makeCanvasTex(800, 740, (ctx, w, h) => {
+    ctx.fillStyle = "#1e222a";
+    ctx.fillRect(0, 0, w, h);
+
+    // Mapeamento auxiliar: mm do painel -> pixel (x in [-40..40], y in [11.5..85.5])
+    const px = (mmX) => (mmX + lowerW / 2) * (w / lowerW);
+    const py = (mmY) => (lowerCenterY + lowerH / 2 - mmY) * (h / lowerH);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    // Output (esquerda superior)
+    ctx.font = "600 22px sans-serif";
+    ctx.fillText("Output", px(-24.0), py(59.0));
+
+    // USB Quick Charge (centro superior)
+    ctx.font = "bold 22px sans-serif";
+    ctx.fillText("USB", px(0.0), py(76.5));
+    ctx.font = "600 17px sans-serif";
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText("Quick Charge", px(0.0), py(59.5));
+
+    // POWER (esquerda inferior)
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "bold 21px sans-serif";
+    ctx.fillText("POWER", px(-24.0), py(33.5));
+
+    // VOLTAGE & CURRENT (direita)
+    ctx.font = "bold 20px sans-serif";
+    ctx.fillText("VOLTAGE", px(24.0), py(57.5));
+    ctx.fillText("CURRENT", px(24.0), py(33.5));
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 14px sans-serif";
+    ctx.fillText("Push/Hold", px(5.0), py(47.2));
+    ctx.fillText("OCP ON/OFF", px(5.0), py(43.2));
+
+    // Símbolos dos 3 bornes banana na base (+, GND, -)
+    ctx.font = "bold 26px sans-serif";
+    ctx.fillStyle = "#f87171";
+    ctx.fillText("+", px(-24.0), py(27.5));
+    ctx.fillStyle = "#4ade80";
+    ctx.font = "bold 18px sans-serif";
+    ctx.fillText("GND", px(0.0), py(27.5));
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "bold 28px sans-serif";
+    ctx.fillText("−", px(24.0), py(27.5));
+  });
+  const lowerPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(lowerW, lowerH),
+    new THREE.MeshStandardMaterial({ map: lowerTex, roughness: 0.62, metalness: 0.06 })
+  );
+  lowerPanel.position.set(0, lowerCenterY, faceZ + 0.06);
+  group.add(lowerPanel);
+
+  // 7) Porta USB-A frontal vazada real com lingueta laranja (Quick Charge) em (0, 68.5, faceZ)
+  const usbGrp = new THREE.Group();
+  const usbW = 13.4, usbH = 6.0, usbD = 4.5, usbT = 0.65;
+  const usbTop = new THREE.Mesh(new THREE.BoxGeometry(usbW, usbT, usbD), nickelMat);
+  usbTop.position.set(0, (usbH - usbT) / 2, usbD / 2 - 2.0);
+  const usbBot = new THREE.Mesh(new THREE.BoxGeometry(usbW, usbT, usbD), nickelMat);
+  usbBot.position.set(0, -(usbH - usbT) / 2, usbD / 2 - 2.0);
+  const usbSideH = usbH - 2 * usbT;
+  const usbL = new THREE.Mesh(new THREE.BoxGeometry(usbT, usbSideH, usbD), nickelMat);
+  usbL.position.set(-(usbW - usbT) / 2, 0, usbD / 2 - 2.0);
+  const usbR = new THREE.Mesh(new THREE.BoxGeometry(usbT, usbSideH, usbD), nickelMat);
+  usbR.position.set((usbW - usbT) / 2, 0, usbD / 2 - 2.0);
+  const usbBack = new THREE.Mesh(new THREE.BoxGeometry(usbW - 2 * usbT, usbSideH, 0.4), holeMat);
+  usbBack.position.set(0, 0, -1.8);
+  // Lingueta interna laranja Quick Charge + 4 pinos dourados
+  const usbTongue = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.85, 3.6), matGlossPlastic(0xf97316));
+  usbTongue.position.set(0, 0.9, 0.0);
+  usbGrp.add(usbTop, usbBot, usbL, usbR, usbBack, usbTongue);
+  for (let i = 0; i < 4; i++) {
+    const px = -3.5 + i * 2.33;
+    const pin = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.35, 3.2), goldMat);
+    pin.position.set(px, -0.05, 0.15);
+    usbGrp.add(pin);
+  }
+  usbGrp.position.set(0, 68.5, faceZ + 0.08);
+  group.add(usbGrp);
+
+  // 8) Botões frontais: Output (pequeno, y = 68.5) e POWER (grande, y = 45.0) em x = -24.0
+  function buildRoundButton(radius, depth, capMat) {
+    const bg = new THREE.Group();
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(radius + 1.4, radius + 1.8, 1.6, 28), matMattePlastic(0x14171d));
+    collar.rotation.x = Math.PI / 2;
+    collar.position.z = 0.8;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.03, depth, 28), capMat);
+    cap.rotation.x = Math.PI / 2;
+    cap.position.z = depth / 2 + 0.4;
+    cap.castShadow = true;
+    bg.add(collar, cap);
+    return { group: bg, cap };
+  }
+
+  const outBtn = buildRoundButton(4.2, 4.2, matMattePlastic(0x222630));
+  outBtn.group.position.set(-24.0, 68.5, faceZ);
+  group.add(outBtn.group);
+
+  const pwrBtn = buildRoundButton(6.4, 5.5, matMattePlastic(0x20242d));
+  pwrBtn.group.position.set(-24.0, 45.0, faceZ);
+  group.add(pwrBtn.group);
+
+  // 9) 2 Encoders rotativos recartilhados (VOLTAGE y = 68.5, CURRENT y = 45.0, x = +24.0)
+  function buildEncoderKnob() {
+    const kg = new THREE.Group();
+    // Base fixa ao painel
+    const bezel = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.6, 2.2, 32), matMattePlastic(0x151820));
+    bezel.rotation.x = Math.PI / 2;
+    bezel.position.z = 1.1;
+    kg.add(bezel);
+
+    // Parte giratória do knob
+    const rotor = new THREE.Group();
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.6, 11.5, 32), matMattePlastic(0x232730));
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.z = 7.6;
+    barrel.castShadow = true;
+    rotor.add(barrel);
+
+    // 24 estrias longitudinais do recartilhado
+    const ribGeo = new THREE.BoxGeometry(0.55, 0.55, 10.2);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const rib = new THREE.Mesh(ribGeo, matMattePlastic(0x2f3542));
+      rib.position.set(Math.cos(a) * 7.38, Math.sin(a) * 7.38, 7.5);
+      rib.rotation.z = a;
+      rotor.add(rib);
+    }
+
+    // Anel frontal chanfrado + tampa fosca
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.45, 10, 32), darkMetalMat);
+    ring.position.z = 13.35;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.4, 0.6, 28), matMattePlastic(0x191d24));
+    cap.rotation.x = Math.PI / 2;
+    cap.position.z = 13.5;
+    rotor.add(ring, cap);
+
+    kg.add(rotor);
+    return { group: kg, rotor };
+  }
+
+  const voltKnob = buildEncoderKnob();
+  voltKnob.group.position.set(24.0, 68.5, faceZ);
+  const currKnob = buildEncoderKnob();
+  currKnob.group.position.set(24.0, 45.0, faceZ);
+  group.add(voltKnob.group, currKnob.group);
+
+  // 10) 3 Bornes Banana 4 mm de painel (+ Vermelho, GND Verde, - Preto) em y = 18.0 mm
+  function buildFrontBindingPost(ringHex) {
+    const bp = new THREE.Group();
+    const ringMat = matGlossPlastic(ringHex);
+    const nutBlackMat = matMattePlastic(0x1b1f27);
+
+    // Base colorida rente ao painel (Ø14.0 mm)
+    const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 7.1, 4.2, 28), ringMat);
+    baseCollar.rotation.x = Math.PI / 2;
+    baseCollar.position.z = 2.1;
+    baseCollar.castShadow = true;
+    bp.add(baseCollar);
+
+    // Porca recartilhada isolada preta oca com bucha metálica 4 mm interna real
+    const capProfile = [
+      new THREE.Vector2(5.1,  4.2),
+      new THREE.Vector2(5.8,  4.5),
+      new THREE.Vector2(5.8, 13.8),
+      new THREE.Vector2(5.3, 14.5),
+      new THREE.Vector2(3.3, 14.5),
+      new THREE.Vector2(3.0, 14.0),
+      new THREE.Vector2(3.0, 10.5),
+      new THREE.Vector2(2.0, 10.2)
+    ];
+    const capMesh = new THREE.Mesh(new THREE.LatheGeometry(capProfile, 32), nutBlackMat);
+    capMesh.rotation.x = Math.PI / 2;
+    capMesh.castShadow = true;
+    bp.add(capMesh);
+
+    // 18 estrias do recartilhado da porca
+    const ribGeo = new THREE.BoxGeometry(0.55, 0.50, 8.6);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const rib = new THREE.Mesh(ribGeo, nutBlackMat);
+      rib.position.set(Math.cos(a) * 5.75, Math.sin(a) * 5.75, 9.2);
+      rib.rotation.z = a;
+      bp.add(rib);
+    }
+
+    // Bucha metálica niquelada Ø3.8 mm vazada no interior + fundo escuro
+    const tubeProfile = [
+      new THREE.Vector2(2.75, 5.5),
+      new THREE.Vector2(2.75, 13.2),
+      new THREE.Vector2(2.35, 13.45),
+      new THREE.Vector2(1.90, 13.45),
+      new THREE.Vector2(1.90, 5.5)
+    ];
+    const innerTube = new THREE.Mesh(new THREE.LatheGeometry(tubeProfile, 24), nickelMat);
+    innerTube.rotation.x = Math.PI / 2;
+    const boreBack = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 1.88, 0.4, 20), holeMat);
+    boreBack.rotation.x = Math.PI / 2;
+    boreBack.position.z = 5.8;
+    bp.add(innerTube, boreBack);
+
+    return bp;
+  }
+
+  const posts = [
+    { name: "+",   x: -24.0, color: 0xdc2626 },
+    { name: "GND", x:   0.0, color: 0x16a34a },
+    { name: "-",   x:  24.0, color: 0x18181b }
+  ];
+  for (const p of posts) {
+    const bp = buildFrontBindingPost(p.color);
+    bp.position.set(p.x, 18.0, faceZ);
+    group.add(bp);
+  }
+
+  // 11) Painel Traseiro (-Z em z = shellBackZ - 0.8 = -95.8 mm): Ventoinha 60 mm + IEC C14 + Seletor 115/230V
+  const rearZ = shellBackZ - 0.82;
+
+  // 11a) Ventoinha traseira Ø56 mm com pás visíveis e grade metálica cromada
+  const fanY = footH + H - 38.0; // y = 113.5 mm
+  const fanCavity = new THREE.Mesh(new THREE.CylinderGeometry(28.0, 28.0, 0.4, 36), holeMat);
+  fanCavity.rotation.x = Math.PI / 2;
+  fanCavity.position.set(0, fanY, rearZ - 0.15);
+  group.add(fanCavity);
+
+  const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 1.0, 24), matMattePlastic(0x1e222b));
+  fanHub.rotation.x = Math.PI / 2;
+  fanHub.position.set(0, fanY, rearZ - 0.45);
+  group.add(fanHub);
+
+  // 7 pás da ventoinha (posicionadas à frente da cavidade escura e atrás da grade)
+  const bladeGeo = new THREE.BoxGeometry(17.0, 7.2, 0.55);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const blade = new THREE.Mesh(bladeGeo, matMattePlastic(0x303642));
+    blade.position.set(Math.cos(a) * 16.0, fanY + Math.sin(a) * 16.0, rearZ - 0.42);
+    blade.rotation.z = a;
+    blade.rotation.y = 0.18;
+    group.add(blade);
+  }
+
+  // Grade metálica de proteção (4 anéis concêntricos + 2 hastes diagonais + 4 parafusos)
+  for (const r of [9.0, 15.5, 22.0, 28.2]) {
+    const wireRing = new THREE.Mesh(new THREE.TorusGeometry(r, 0.65, 8, 36), nickelMat);
+    wireRing.position.set(0, fanY, rearZ - 1.15);
+    group.add(wireRing);
+  }
+  for (const ang of [Math.PI / 4, -Math.PI / 4]) {
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 62.0, 10), nickelMat);
+    strut.position.set(0, fanY, rearZ - 1.15);
+    strut.rotation.z = ang;
+    group.add(strut);
+  }
+  for (const sx of [-24.0, 24.0]) {
+    for (const sy of [-24.0, 24.0]) {
+      const fScrew = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 1.1, 16), darkMetalMat);
+      fScrew.rotation.x = Math.PI / 2;
+      fScrew.position.set(sx, fanY + sy, rearZ - 0.65);
+      group.add(fScrew);
+    }
+  }
+
+  // 11b) Etiqueta técnica traseira (faixa central y = 66 mm)
+  const rearLblTex = makeCanvasTex(512, 160, (ctx, w, h) => {
+    ctx.fillStyle = "#14171f";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "bold 26px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`DC POWER SUPPLY · ${modelLabel}`, w / 2, 46);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 21px monospace";
+    ctx.fillText("OUTPUT: 0-30V / 0-10A  MAX 300W", w / 2, 88);
+    ctx.fillText("INPUT: AC 115V / 230V  50/60Hz", w / 2, 126);
+  });
+  const rearLbl = new THREE.Mesh(
+    new THREE.PlaneGeometry(62.0, 19.5),
+    new THREE.MeshStandardMaterial({ map: rearLblTex, roughness: 0.55 })
+  );
+  rearLbl.rotation.y = Math.PI;
+  rearLbl.position.set(0, footH + 60.0, rearZ - 0.08);
+  group.add(rearLbl);
+
+  // 11c) Tomada IEC320 C14 traseira (inferior esquerda olhando por trás -> x = +14.0, y = 32.0)
+  const iecGrp = new THREE.Group();
+  const iecBezel = new THREE.Mesh(new THREE.BoxGeometry(28.0, 20.5, 2.2), matMattePlastic(0x14171e));
+  iecGrp.add(iecBezel);
+  const iecCav = new THREE.Mesh(new THREE.BoxGeometry(22.4, 15.6, 1.4), holeMat);
+  iecCav.position.z = -0.6;
+  iecGrp.add(iecCav);
+  for (const [bx, by] of [[0, 3.2], [-6.8, -2.8], [6.8, -2.8]]) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(1.8, 4.0, 4.2), nickelMat);
+    blade.position.set(bx, by, -1.0);
+    iecGrp.add(blade);
+  }
+  iecGrp.position.set(14.0, footH + 26.0, rearZ - 0.6);
+  group.add(iecGrp);
+
+  // 11d) Chave seletora vermelha 115V / 230V (x = -20.0, y = 32.0)
+  const selHousing = new THREE.Mesh(new THREE.BoxGeometry(22.0, 11.0, 1.8), matMattePlastic(0x14171e));
+  selHousing.position.set(-20.0, footH + 26.0, rearZ - 0.4);
+  const selSlide = new THREE.Mesh(new THREE.BoxGeometry(10.0, 7.2, 2.2), matGlossPlastic(0xdc2626));
+  selSlide.position.set(-23.0, footH + 26.0, rearZ - 0.7);
+  group.add(selHousing, selSlide);
+
+  // Hooks interativos para a vitrine preview.html
+  const setLevel = (t) => {
+    const p = Math.max(0, Math.min(1, Number(t) || 0));
+    curVoltage = Number((p * 30.0).toFixed(2));
+    voltKnob.rotor.rotation.z = -p * Math.PI * 4;
+    renderDisplay();
+  };
+  const setClosed = (isClosed) => {
+    curOut = !!isClosed;
+    outBtn.cap.position.z = curOut ? 1.8 : 2.5;
+    renderDisplay();
+  };
+  const setPosition = (t) => {
+    const p = Math.max(0, Math.min(1, Number(t) || 0));
+    curCurrent = Number((p * 10.0).toFixed(2));
+    currKnob.rotor.rotation.z = -p * Math.PI * 4;
+    renderDisplay();
+  };
+
+  group.userData = {
+    kind: "bench_psu_tower",
+    package: "bench_psu_wps3010h_90x145x190",
+    label: "Fonte de Bancada 30V 10A (Torre Compacta)",
+    setLevel,
+    setClosed,
+    setPosition,
+    pins: posts.map((p) => ({ name: p.name, x: p.x, z: Number((faceZ + 14.5).toFixed(2)) }))
+  };
+  return group;
+}
+
+/* =========================================================================
+   11. GERADOR DE FUNÇÕES / FONTE DE SINAL ULTRACOMPACTO 2 CANAIS 60 MHz
+   Referência: UNI-T UTG962E (datasheet oficial: 172.0 × 90.0 × 68.0 mm)
+   - Corpo compacto bicolor: frente branco-gelo (#e8eaee) + traseira cinza (#8f96a3)
+   - Painel frontal (+Z): moldura escura com tela TFT 4.3" dinâmica (formas de onda
+     Sine/Square/Pulse/Ramp/Arb + parâmetros CH1/CH2), 6 softkeys, 3 teclas de função
+     (Mode/Wave/Utility), encoder rotativo com cavidade de dedo, setas ◀/▶,
+     teclado numérico 4×3 e botões de saída CH1/CH2 iluminados
+   - Lateral direita (+X): 3 conectores BNC fêmea vazados reais (CH1, CH2, SYNC)
+   - Lateral esquerda (-X): chave liga/desliga, porta USB-B vazada e jack DC 5V
+   - Traseira (-Z): grade de ventilação e etiqueta técnica
+   ========================================================================= */
+export function createSignalGenerator3D({
+  freqKhz = 1.0,
+  ampVpp = 2.0,
+  waveform = "Sine",
+  ch1On = true,
+  ch2On = false,
+  modelLabel = "UTG962E"
+} = {}) {
+  const group = new THREE.Group();
+
+  const W = 172.0;
+  const H = 90.0;
+  const D = 68.0;
+  const cornerR = 4.5;
+  const footH = 2.5;
+  const bodyCenterY = footH + H / 2; // 47.5 mm
+  const halfW = W / 2;               // 86.0 mm
+  const frontZ = D / 2 + 0.6;        // 34.6 mm (incluindo bevel frontal)
+  const rearZ = -D / 2 - 0.6;        // -34.6 mm
+
+  const frontShellMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ec, metalness: 0.04, roughness: 0.48 });
+  const rearShellMat  = new THREE.MeshStandardMaterial({ color: 0x8f97a3, metalness: 0.08, roughness: 0.56 });
+  const bezelDarkMat  = matMattePlastic(0x232730);
+  const keyLightMat   = new THREE.MeshStandardMaterial({ color: 0xdbe0e8, metalness: 0.03, roughness: 0.44 });
+  const keySoftMat    = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.05, roughness: 0.46 });
+  const chromeMat     = new THREE.MeshStandardMaterial({ color: 0xdce2ea, metalness: 0.92, roughness: 0.20 });
+  const goldMat       = matGoldMetal();
+  const ptfeMat       = matMattePlastic(0xf8fafc);
+  const rubberMat     = matMattePlastic(0x161920);
+  const holeMat       = matHoleInterior();
+
+  // 1) 4 Pés antiderrapantes baixos (y = 0..2.5 mm)
+  const footGeo = new THREE.CylinderGeometry(4.2, 4.8, footH, 20);
+  for (const fx of [-66.0, 66.0]) {
+    for (const fz of [-22.0, 22.0]) {
+      const foot = new THREE.Mesh(footGeo, rubberMat);
+      foot.position.set(fx, footH / 2, fz);
+      foot.castShadow = true;
+      foot.receiveShadow = true;
+      group.add(foot);
+    }
+  }
+
+  // 2) Carcaça bicolor (moldura frontal branca fina 16 mm + corpo traseiro cinza 52 mm)
+  const frontDepth = 16.0;
+  const rearDepth = D - frontDepth; // 52.0 mm
+  const seamZ = D / 2 - frontDepth; // +18.0 mm
+
+  const frontGeo = new THREE.ExtrudeGeometry(makeRoundedRect(W, H, cornerR), {
+    depth: frontDepth,
+    bevelEnabled: true,
+    bevelThickness: 0.6,
+    bevelSize: 0.6,
+    bevelSegments: 3,
+    curveSegments: 20
+  });
+  const frontShell = new THREE.Mesh(frontGeo, frontShellMat);
+  frontShell.position.set(0, bodyCenterY, seamZ);
+  frontShell.castShadow = true;
+  frontShell.receiveShadow = true;
+  group.add(frontShell);
+
+  const rearGeo = new THREE.ExtrudeGeometry(makeRoundedRect(W - 2.4, H - 2.4, cornerR - 0.6), {
+    depth: rearDepth,
+    bevelEnabled: true,
+    bevelThickness: 0.6,
+    bevelSize: 0.6,
+    bevelSegments: 3,
+    curveSegments: 20
+  });
+  const rearShell = new THREE.Mesh(rearGeo, rearShellMat);
+  rearShell.position.set(0, bodyCenterY, -D / 2);
+  rearShell.castShadow = true;
+  rearShell.receiveShadow = true;
+  group.add(rearShell);
+
+  // 3) Moldura escura do display à esquerda (106 × 80 mm em x = -27.5, y = 47.5)
+  const bezelW = 106.0;
+  const bezelH = 80.0;
+  const bezelX = -27.5;
+  const bezelGeo = new THREE.ExtrudeGeometry(makeRoundedRect(bezelW, bezelH, 2.2), {
+    depth: 1.0,
+    bevelEnabled: true,
+    bevelThickness: 0.25,
+    bevelSize: 0.25,
+    bevelSegments: 2,
+    curveSegments: 16
+  });
+  const dispBezel = new THREE.Mesh(bezelGeo, bezelDarkMat);
+  dispBezel.position.set(bezelX, bodyCenterY, frontZ - 0.35);
+  dispBezel.receiveShadow = true;
+  group.add(dispBezel);
+
+  // 4) Tela TFT 4.3" dinâmica (95.0 × 54.0 mm) + cabeçalho superior impresso
+  const WAVES = ["Sine", "Square", "Pulse", "Ramp", "Arb"];
+  let curWaveIdx = Math.max(0, WAVES.indexOf(waveform));
+  let curFreqKhz = Math.max(0.001, Number(freqKhz) || 1.0);
+  let curAmpVpp  = Math.max(0.1, Math.min(10.0, Number(ampVpp) || 2.0));
+  let curCh1 = !!ch1On;
+  let curCh2 = !!ch2On;
+
+  const tftCanvas = document.createElement("canvas");
+  tftCanvas.width = 1024;
+  tftCanvas.height = 640;
+  const tftCtx = tftCanvas.getContext("2d");
+  const tftTex = new THREE.CanvasTexture(tftCanvas);
+  tftTex.colorSpace = THREE.SRGBColorSpace;
+  tftTex.anisotropy = 4;
+
+  function formatFreq(khz) {
+    if (khz >= 1000) return `${(khz / 1000).toFixed(3)} MHz`;
+    if (khz >= 1)    return `${khz.toFixed(3)} kHz`;
+    return `${(khz * 1000).toFixed(1)} Hz`;
+  }
+
+  function renderTft() {
+    const w = tftCanvas.width;
+    const h = tftCanvas.height;
+    const waveName = WAVES[curWaveIdx];
+
+    // Fundo da moldura superior + tela preta
+    tftCtx.fillStyle = "#1a1e26";
+    tftCtx.fillRect(0, 0, w, h);
+
+    // Barra de identificação superior acima da área ativa LCD
+    tftCtx.fillStyle = "#dc2626";
+    tftCtx.fillRect(14, 12, 134, 38);
+    tftCtx.fillStyle = "#ffffff";
+    tftCtx.font = "bold 24px sans-serif";
+    tftCtx.textAlign = "center";
+    tftCtx.textBaseline = "middle";
+    tftCtx.fillText("SIG-GEN", 81, 31);
+
+    tftCtx.fillStyle = "#f1f5f9";
+    tftCtx.font = "bold 24px sans-serif";
+    tftCtx.textAlign = "left";
+    tftCtx.fillText(`${modelLabel}  Function/Arbitrary Waveform Generator`, 164, 32);
+
+    tftCtx.fillStyle = "#94a3b8";
+    tftCtx.font = "600 19px monospace";
+    tftCtx.textAlign = "right";
+    tftCtx.fillText("60MHz · 200MSa/s", w - 18, 32);
+
+    // Área ativa da tela TFT
+    const sx = 12, sy = 62, sw = w - 24, sh = h - 74;
+    tftCtx.fillStyle = "#040812";
+    tftCtx.fillRect(sx, sy, sw, sh);
+    tftCtx.strokeStyle = "#334155";
+    tftCtx.lineWidth = 3;
+    tftCtx.strokeRect(sx, sy, sw, sh);
+
+    // Cabeçalho CH1 (esquerda) e CH2 (direita)
+    const hdrH = 62;
+    const halfSw = sw / 2;
+    tftCtx.fillStyle = curCh1 ? "#7c2d12" : "#1e293b";
+    tftCtx.fillRect(sx + 2, sy + 2, halfSw - 4, hdrH);
+    tftCtx.fillStyle = curCh2 ? "#0c4a6e" : "#111827";
+    tftCtx.fillRect(sx + halfSw + 2, sy + 2, halfSw - 4, hdrH);
+
+    // Rótulo CH1
+    tftCtx.fillStyle = "#fbbf24";
+    tftCtx.font = "bold 36px sans-serif";
+    tftCtx.textAlign = "left";
+    tftCtx.fillText("CH1", sx + 18, sy + 35);
+    tftCtx.fillStyle = "#e2e8f0";
+    tftCtx.font = "600 22px monospace";
+    tftCtx.fillText("50Ω", sx + 125, sy + 35);
+    tftCtx.fillStyle = curCh1 ? "#22c55e" : "#ef4444";
+    tftCtx.font = "bold 26px sans-serif";
+    tftCtx.textAlign = "right";
+    tftCtx.fillText(curCh1 ? "ON" : "OFF", sx + halfSw - 20, sy + 35);
+
+    // Rótulo CH2
+    tftCtx.fillStyle = "#38bdf8";
+    tftCtx.font = "bold 36px sans-serif";
+    tftCtx.textAlign = "left";
+    tftCtx.fillText("CH2", sx + halfSw + 18, sy + 35);
+    tftCtx.fillStyle = "#94a3b8";
+    tftCtx.font = "600 22px monospace";
+    tftCtx.fillText("HighZ", sx + halfSw + 125, sy + 35);
+    tftCtx.fillStyle = curCh2 ? "#22c55e" : "#94a3b8";
+    tftCtx.font = "bold 26px sans-serif";
+    tftCtx.textAlign = "right";
+    tftCtx.fillText(curCh2 ? "ON" : "OFF", sx + sw - 20, sy + 35);
+
+    // Linha divisória vertical entre parâmetros (esquerda) e gráfico da forma de onda (direita)
+    const bodyY = sy + hdrH + 6;
+    const bodyH = sh - hdrH - 96;
+    tftCtx.strokeStyle = "#1e3a5f";
+    tftCtx.lineWidth = 3;
+    tftCtx.beginPath();
+    tftCtx.moveTo(sx + halfSw, bodyY);
+    tftCtx.lineTo(sx + halfSw, bodyY + bodyH);
+    tftCtx.stroke();
+
+    // Coluna esquerda: tabela de parâmetros CH1
+    const params = [
+      ["Freq",   formatFreq(curFreqKhz)],
+      ["Amp",    `${curAmpVpp.toFixed(3)} Vpp`],
+      ["Offset", "0.000 Vdc"],
+      ["Phase",  "0.00 °"],
+      ["Duty",   "50.0 %"]
+    ];
+    for (let i = 0; i < params.length; i++) {
+      const ry = bodyY + 46 + i * 68;
+      if (i === 0) {
+        tftCtx.fillStyle = "rgba(37, 99, 235, 0.35)";
+        tftCtx.fillRect(sx + 10, ry - 26, halfSw - 24, 52);
+      }
+      tftCtx.fillStyle = "#93c5fd";
+      tftCtx.font = "600 26px sans-serif";
+      tftCtx.textAlign = "left";
+      tftCtx.fillText(params[i][0], sx + 22, ry);
+      tftCtx.fillStyle = i === 0 ? "#ffffff" : "#e2e8f0";
+      tftCtx.font = "bold 28px monospace";
+      tftCtx.textAlign = "right";
+      tftCtx.fillText(params[i][1], sx + halfSw - 24, ry);
+    }
+
+    // Coluna direita: grade + forma de onda vetorial
+    const gx = sx + halfSw + 28;
+    const gy = bodyY + 26;
+    const gw = halfSw - 56;
+    const gh = bodyH - 52;
+    const midY = gy + gh / 2;
+
+    // Grade sutil
+    tftCtx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+    tftCtx.lineWidth = 2;
+    tftCtx.beginPath();
+    tftCtx.moveTo(gx, midY);
+    tftCtx.lineTo(gx + gw, midY);
+    tftCtx.moveTo(gx + gw / 2, gy);
+    tftCtx.lineTo(gx + gw / 2, gy + gh);
+    tftCtx.stroke();
+    tftCtx.strokeRect(gx, gy, gw, gh);
+
+    // Traçado da forma de onda ativa
+    tftCtx.strokeStyle = curCh1 ? "#fbbf24" : "#64748b";
+    tftCtx.lineWidth = 6;
+    tftCtx.beginPath();
+    const steps = 160;
+    const ampPx = gh * 0.38;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const px = gx + 14 + u * (gw - 28);
+      let val = 0;
+      if (waveName === "Sine") {
+        val = Math.sin(u * Math.PI * 2);
+      } else if (waveName === "Square") {
+        val = u < 0.5 ? 1 : -1;
+      } else if (waveName === "Pulse") {
+        val = u < 0.22 ? 1 : -0.8;
+      } else if (waveName === "Ramp") {
+        val = 2 * u - 1;
+      } else {
+        // Arb: senoide amortecida / harmônica
+        val = Math.sin(u * Math.PI * 6) * Math.exp(-u * 1.4);
+      }
+      const py = midY - val * ampPx;
+      if (i === 0) tftCtx.moveTo(px, py);
+      else tftCtx.lineTo(px, py);
+    }
+    tftCtx.stroke();
+
+    // Rodapé com 6 abas de softkeys (Sine, Square, Pulse, Ramp, Arb, Page)
+    const tabY = sy + sh - 80;
+    const tabH = 74;
+    const tabs = ["Sine", "Square", "Pulse", "Ramp", "Arb", "Page"];
+    const tabW = (sw - 12) / 6;
+    for (let i = 0; i < 6; i++) {
+      const tx = sx + 6 + i * tabW;
+      const active = i === curWaveIdx;
+      tftCtx.fillStyle = active ? "#1d4ed8" : "#111827";
+      tftCtx.fillRect(tx + 3, tabY, tabW - 6, tabH);
+      tftCtx.strokeStyle = active ? "#60a5fa" : "#334155";
+      tftCtx.lineWidth = 2.5;
+      tftCtx.strokeRect(tx + 3, tabY, tabW - 6, tabH);
+      tftCtx.fillStyle = active ? "#ffffff" : "#cbd5e1";
+      tftCtx.font = active ? "bold 24px sans-serif" : "600 22px sans-serif";
+      tftCtx.textAlign = "center";
+      tftCtx.textBaseline = "middle";
+      tftCtx.fillText(tabs[i], tx + tabW / 2, tabY + tabH / 2);
+    }
+
+    tftTex.needsUpdate = true;
+  }
+  renderTft();
+
+  const tftW = 98.0;
+  const tftH = 61.0;
+  const tftMat = new THREE.MeshStandardMaterial({
+    map: tftTex,
+    emissiveMap: tftTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.62,
+    roughness: 0.16,
+    metalness: 0.06
+  });
+  const tftMesh = new THREE.Mesh(new THREE.PlaneGeometry(tftW, tftH), tftMat);
+  tftMesh.position.set(bezelX, bodyCenterY + 6.5, frontZ + 0.96);
+  group.add(tftMesh);
+
+  // 5) 6 Softkeys físicos abaixo da tela (alinhados com as 6 abas)
+  const softKeyGeo = new THREE.ExtrudeGeometry(makeRoundedRect(11.6, 5.8, 1.4), {
+    depth: 2.2,
+    bevelEnabled: true,
+    bevelThickness: 0.3,
+    bevelSize: 0.25,
+    bevelSegments: 2
+  });
+  for (let i = 0; i < 6; i++) {
+    const kx = bezelX - tftW / 2 + (i + 0.5) * (tftW / 6);
+    const sk = new THREE.Mesh(softKeyGeo, keySoftMat);
+    sk.position.set(kx, footH + 14.0, frontZ + 0.5);
+    sk.castShadow = true;
+    group.add(sk);
+  }
+
+  // Helper para botões com legenda impressa no topo (+Z)
+  function buildLabeledKey(w, h, depth, label, bgHex = "#e2e6ed", txtHex = "#1e293b", fontSize = 44) {
+    const kg = new THREE.Group();
+    const kGeo = new THREE.ExtrudeGeometry(makeRoundedRect(w, h, 1.4), {
+      depth,
+      bevelEnabled: true,
+      bevelThickness: 0.25,
+      bevelSize: 0.22,
+      bevelSegments: 2
+    });
+    const kMesh = new THREE.Mesh(kGeo, new THREE.MeshStandardMaterial({ color: bgHex, roughness: 0.42, metalness: 0.04 }));
+    kMesh.castShadow = true;
+    kg.add(kMesh);
+
+    const kTex = makeCanvasTex(192, 128, (ctx, cw, ch) => {
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = txtHex;
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, cw / 2, ch / 2 + 2);
+    });
+    const cap = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 0.86, h * 0.82),
+      new THREE.MeshStandardMaterial({ map: kTex, roughness: 0.45 })
+    );
+    cap.position.z = depth + 0.28;
+    kg.add(cap);
+    return { group: kg, kMesh };
+  }
+
+  // 6) Coluna de 3 teclas de função (Mode, Wave, Utility) em x = +38.0
+  const modeKey = buildLabeledKey(13.0, 7.2, 2.2, "Mode", "#86efac", "#14532d", 42);
+  modeKey.group.position.set(38.0, footH + 74.5, frontZ);
+  const waveKey = buildLabeledKey(13.0, 7.2, 2.2, "Wave", "#dbeafe", "#1e3a8a", 42);
+  waveKey.group.position.set(38.0, footH + 64.0, frontZ);
+  const utilKey = buildLabeledKey(13.0, 7.2, 2.2, "Utility", "#dbeafe", "#1e3a8a", 38);
+  utilKey.group.position.set(38.0, footH + 53.5, frontZ);
+  group.add(modeKey.group, waveKey.group, utilKey.group);
+
+  // 7) Encoder rotativo branco grande com cavidade de dedo (x = +64.5, y = 70.0)
+  const dialGrp = new THREE.Group();
+  const dialBase = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 12.2, 1.4, 36), matMattePlastic(0xd1d5db));
+  dialBase.rotation.x = Math.PI / 2;
+  dialBase.position.z = 0.7;
+  dialGrp.add(dialBase);
+
+  const dialRotor = new THREE.Group();
+  const dialBody = new THREE.Mesh(new THREE.CylinderGeometry(9.6, 10.4, 10.5, 36), frontShellMat);
+  dialBody.rotation.x = Math.PI / 2;
+  dialBody.position.z = 6.2;
+  dialBody.castShadow = true;
+  // Cavidade circular excêntrica de apoio do dedo (característica da UNI-T)
+  const dimple = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.6, 1.2, 24), matMattePlastic(0x9ca3af));
+  dimple.rotation.x = Math.PI / 2;
+  dimple.position.set(2.8, 2.2, 11.1);
+  dialRotor.add(dialBody, dimple);
+  dialGrp.add(dialRotor);
+  dialGrp.position.set(64.5, footH + 69.5, frontZ);
+  group.add(dialGrp);
+
+  // 2 Setas direcionais (◀ ▶) abaixo do dial
+  const leftKey = buildLabeledKey(9.8, 5.4, 2.0, "◀", "#e2e6ed", "#1e293b", 44);
+  leftKey.group.position.set(58.0, footH + 53.5, frontZ);
+  const rightKey = buildLabeledKey(9.8, 5.4, 2.0, "▶", "#e2e6ed", "#1e293b", 44);
+  rightKey.group.position.set(71.0, footH + 53.5, frontZ);
+  group.add(leftKey.group, rightKey.group);
+
+  // 8) Teclado numérico 4×3 (7 8 9 / 4 5 6 / 1 2 3 / . 0 +/-) em x = 32..64, y = 12..44
+  const padTray = new THREE.Mesh(
+    new THREE.BoxGeometry(35.0, 36.5, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0xd8dce3, roughness: 0.60 })
+  );
+  padTray.position.set(48.0, footH + 28.0, frontZ + 0.15);
+  group.add(padTray);
+
+  const numRows = [
+    ["7", "8", "9"],
+    ["4", "5", "6"],
+    ["1", "2", "3"],
+    [".", "0", "+/-"]
+  ];
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 3; c++) {
+      const lbl = numRows[r][c];
+      const nk = buildLabeledKey(9.0, 6.6, 2.0, lbl, "#f1f5f9", "#0f172a", lbl.length > 1 ? 38 : 56);
+      nk.group.position.set(37.2 + c * 10.8, footH + 41.2 - r * 8.8, frontZ + 0.3);
+      group.add(nk.group);
+    }
+  }
+
+  // 9) Botões verticais de ativação de canal CH1 e CH2 (x = 73.5)
+  const ch1Key = buildLabeledKey(8.6, 13.5, 2.4, "CH1", "#fde68a", "#92400e", 42);
+  ch1Key.group.position.set(73.5, footH + 36.0, frontZ);
+  const ch2Key = buildLabeledKey(8.6, 13.5, 2.4, "CH2", "#dbeafe", "#1e3a8a", 42);
+  ch2Key.group.position.set(73.5, footH + 19.0, frontZ);
+  group.add(ch1Key.group, ch2Key.group);
+
+  // 10) Lateral Direita (+X): 3 Conectores BNC Fêmea Vazados Reais (CH1, CH2, SYNC)
+  function buildBncFemale() {
+    const bg = new THREE.Group();
+    // Porca sextavada de fixação na lateral + arruela
+    const hexNut = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 6.8, 2.6, 6), chromeMat);
+    hexNut.position.y = 1.3;
+    hexNut.castShadow = true;
+    bg.add(hexNut);
+
+    // Corpo cilíndrico metálico oco BNC (LatheGeometry com furo interno real)
+    const barrelProfile = [
+      new THREE.Vector2(4.4,  2.4),
+      new THREE.Vector2(4.85, 2.6),
+      new THREE.Vector2(4.85, 13.2),
+      new THREE.Vector2(4.55, 13.6),
+      new THREE.Vector2(3.95, 13.6),
+      new THREE.Vector2(3.95, 4.5)
+    ];
+    const barrel = new THREE.Mesh(new THREE.LatheGeometry(barrelProfile, 28), chromeMat);
+    barrel.castShadow = true;
+    bg.add(barrel);
+
+    // 2 pinos radiais de trava baioneta BNC (em ±Z local)
+    for (const sz of [-1, 1]) {
+      const lug = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.8, 12), chromeMat);
+      lug.rotation.x = Math.PI / 2;
+      lug.position.set(0, 10.6, sz * 5.2);
+      bg.add(lug);
+    }
+
+    // Dielétrico interno branco PTFE (anel vazado) + pino central dourado
+    const ptfeProfile = [
+      new THREE.Vector2(3.85, 4.5),
+      new THREE.Vector2(3.85, 12.2),
+      new THREE.Vector2(1.45, 12.2),
+      new THREE.Vector2(1.45, 4.5)
+    ];
+    const ptfe = new THREE.Mesh(new THREE.LatheGeometry(ptfeProfile, 24), ptfeMat);
+    const centerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 8.2, 16), goldMat);
+    centerPin.position.y = 8.4;
+    const centerBore = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.5, 12), holeMat);
+    centerBore.position.y = 12.55;
+    bg.add(ptfe, centerPin, centerBore);
+
+    return bg;
+  }
+
+  const sideWallX = halfW - 0.6; // face lateral plana do corpo cinza (x = 85.4 mm)
+  const bncSpecs = [
+    { name: "CH1",  y: footH + 26.0, z:   4.0 },
+    { name: "CH2",  y: footH + 26.0, z: -18.0 },
+    { name: "SYNC", y: footH + 58.0, z: -18.0 }
+  ];
+  for (const b of bncSpecs) {
+    const bnc = buildBncFemale();
+    bnc.rotation.z = -Math.PI / 2; // eixo +Y do BNC aponta para +X
+    bnc.position.set(sideWallX, b.y, b.z);
+    group.add(bnc);
+  }
+
+  // Etiqueta lateral direita identificando os 3 BNCs (rente ao corpo cinza)
+  const rightSideTex = makeCanvasTex(320, 220, (ctx, cw, ch) => {
+    ctx.fillStyle = "#8f97a3";
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 28px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SYNC", 88, 36);
+    ctx.fillText("CH2",  88, 198);
+    ctx.fillText("CH1", 242, 198);
+  });
+  const rightLbl = new THREE.Mesh(
+    new THREE.PlaneGeometry(42.0, 28.0),
+    new THREE.MeshStandardMaterial({ map: rightSideTex, roughness: 0.6 })
+  );
+  rightLbl.rotation.y = Math.PI / 2;
+  rightLbl.position.set(sideWallX + 0.08, footH + 42.0, -7.0);
+  group.add(rightLbl);
+
+  // 11) Lateral Esquerda (-X): Chave Power + Porta USB-B Vazada + Jack DC 5V
+  const leftWallX = -sideWallX;
+
+  // Chave gangorra Power preta (I/O)
+  const pwrFrame = new THREE.Mesh(new THREE.BoxGeometry(2.0, 14.0, 9.5), rubberMat);
+  pwrFrame.position.set(leftWallX - 0.8, footH + 64.0, -12.0);
+  const pwrRocker = new THREE.Mesh(new THREE.BoxGeometry(2.6, 10.6, 6.8), matMattePlastic(0x272c36));
+  pwrRocker.position.set(leftWallX - 1.4, footH + 64.0, -12.0);
+  pwrRocker.rotation.z = 0.16;
+  group.add(pwrFrame, pwrRocker);
+
+  // Porta USB-B vazada real (4 paredes metálicas + núcleo branco + 4 pinos dourados)
+  const usbbGrp = new THREE.Group();
+  const ubW = 11.4, ubH = 10.4, ubD = 4.0, ubT = 0.7;
+  const ubTop = new THREE.Mesh(new THREE.BoxGeometry(ubD, ubT, ubW), chromeMat);
+  ubTop.position.set(0, (ubH - ubT) / 2, 0);
+  const ubBot = new THREE.Mesh(new THREE.BoxGeometry(ubD, ubT, ubW), chromeMat);
+  ubBot.position.set(0, -(ubH - ubT) / 2, 0);
+  const ubSideH = ubH - 2 * ubT;
+  const ubL = new THREE.Mesh(new THREE.BoxGeometry(ubD, ubSideH, ubT), chromeMat);
+  ubL.position.set(0, 0, -(ubW - ubT) / 2);
+  const ubR = new THREE.Mesh(new THREE.BoxGeometry(ubD, ubSideH, ubT), chromeMat);
+  ubR.position.set(0, 0, (ubW - ubT) / 2);
+  const ubBack = new THREE.Mesh(new THREE.BoxGeometry(0.4, ubSideH, ubW - 2 * ubT), holeMat);
+  ubBack.position.x = 1.6;
+  const ubCore = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.2, 5.4), ptfeMat);
+  ubCore.position.x = 0.2;
+  usbbGrp.add(ubTop, ubBot, ubL, ubR, ubBack, ubCore);
+  usbbGrp.position.set(leftWallX - 1.6, footH + 41.0, -12.0);
+  group.add(usbbGrp);
+
+  // Jack DC 5V P4 cilíndrico vazado
+  const dcOuter = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 2.2, 24), rubberMat);
+  dcOuter.rotation.z = Math.PI / 2;
+  dcOuter.position.set(leftWallX - 0.8, footH + 20.0, -12.0);
+  const dcHole = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 2.75, 2.4, 20), holeMat);
+  dcHole.rotation.z = Math.PI / 2;
+  dcHole.position.set(leftWallX - 0.85, footH + 20.0, -12.0);
+  const dcPin = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.8, 14), chromeMat);
+  dcPin.rotation.z = Math.PI / 2;
+  dcPin.position.set(leftWallX - 1.0, footH + 20.0, -12.0);
+  group.add(dcOuter, dcHole, dcPin);
+
+  // 12) Painel Traseiro (-Z): rasgos de ventilação + etiqueta técnica
+  const ventGeo = new THREE.BoxGeometry(38.0, 2.2, 0.45);
+  for (let i = 0; i < 9; i++) {
+    const vent = new THREE.Mesh(ventGeo, holeMat);
+    vent.position.set(-46.0, footH + 22.0 + i * 5.8, rearZ - 0.08);
+    group.add(vent);
+  }
+  const backSpecTex = makeCanvasTex(512, 240, (ctx, cw, ch) => {
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(8, 8, cw - 16, ch - 16);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 30px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`SIGNAL GENERATOR · ${modelLabel}`, cw / 2, 58);
+    ctx.font = "600 22px monospace";
+    ctx.fillStyle = "#334155";
+    ctx.fillText("2-CH · 60MHz · 200MSa/s · 14-Bit DDS", cw / 2, 114);
+    ctx.fillText("POWER INPUT: DC 5V / 2A   50Ω OUT", cw / 2, 162);
+    ctx.fillText("CE  RoHS  CAT I", cw / 2, 206);
+  });
+  const backSpec = new THREE.Mesh(
+    new THREE.PlaneGeometry(66.0, 31.0),
+    new THREE.MeshStandardMaterial({ map: backSpecTex, roughness: 0.55 })
+  );
+  backSpec.rotation.y = Math.PI;
+  backSpec.position.set(28.0, bodyCenterY, rearZ - 0.12);
+  group.add(backSpec);
+
+  // Hooks interativos para preview.html
+  const setLevel = (t) => {
+    const p = Math.max(0, Math.min(1, Number(t) || 0));
+    curFreqKhz = Number((0.1 + p * 5000.0).toFixed(3));
+    curAmpVpp = Number((0.5 + p * 9.5).toFixed(2));
+    dialRotor.rotation.z = -p * Math.PI * 3;
+    renderTft();
+  };
+  const setClosed = (isClosed) => {
+    curCh1 = !!isClosed;
+    renderTft();
+  };
+  const setDigit = (d) => {
+    const idx = Math.abs(Math.round(Number(d) || 0)) % WAVES.length;
+    curWaveIdx = idx;
+    renderTft();
+  };
+  const setPosition = (t) => {
+    const p = Math.max(0, Math.min(1, Number(t) || 0));
+    dialRotor.rotation.z = -p * Math.PI * 4;
+  };
+
+  group.userData = {
+    kind: "signal_generator_compact",
+    package: "siggen_utg962e_172x90x68",
+    label: "Gerador de Sinais 60 MHz 2-CH (Compacto)",
+    setLevel,
+    setClosed,
+    setDigit,
+    setPosition,
+    pins: bncSpecs.map((b) => ({ name: b.name, x: Number((halfW + 13.6).toFixed(2)), z: b.z }))
+  };
+  return group;
+}
