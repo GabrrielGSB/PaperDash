@@ -24,7 +24,8 @@ import { Ssd1306 } from "./pecas/ssd1306.js";
 import { TouchPad } from "./pecas/touch-pad.js";
 
 /* clock: ciclos por segundo · vcc: tensão dos pinos · high, low: limites da leitura digital · ohms: do pino em cada modo · amps: de um pino;
-   acima disso, o chip queima · most: a maior tensão num pino, se ele não aguenta 5 V · steps: valores do ADC · channel(pino): o canal dele no ADC, ou -1 · ahead: vale a pena adiantar (lookAhead) · chip(placa): a ficha dela · make(programa, opções): o emulador */
+   acima disso, o chip queima · most: a maior tensão num pino, se ele não aguenta 5 V · steps: valores do ADC · channel(pino): o canal dele no ADC, ou -1 · ahead: vale a pena adiantar (lookAhead) ·
+   heavy: a cópia do estado é cara (o ESP32 copia a memória toda do emulador) · chunk: o maior trecho preciso, em segundos · chip(placa): a ficha dela · make(programa, opções): o emulador */
 export const AVR = { clock: F, vcc: 5, high: 3, low: 1.5, ohms: { out: 25, in: 1e8, up: 35e3 }, amps: 0.04, steps: 1024, channel: (p) => (p[0] === "a" ? +p.slice(1) : -1), ahead: true, chip: (board) => globalThis.AvrChips.of(board), make: (hex, options) => new Uno(hex, options) };
 const FARADS = 1e-11;  // do pino
 const GAIN = 50;       // da tensão do pino na chave que encurta o passo
@@ -383,6 +384,21 @@ export class ArduinoSync {
     return list;
   }
 
+  /* Precisa da cópia do começo do trecho? Só se o trecho pode ter que voltar: cruzamento do RESET, de uma entrada
+     que o programa escuta ou da banda de uma leitura analógica prevista. Com a cópia cara (heavy), ela só é pulada
+     quando voltar é impossível: sem RESET e sem pino ligado ao circuito, não há cruzamento nem banda. Um pino
+     ligado, mesmo de saída, pode virar entrada no meio do trecho (pinMode) e aí o cruzamento pede a volta; no
+     modo rápido, mudar de modo também torna o trecho preciso. Por isso pino ligado sempre copia. */
+  needsBack() {
+    if (!this.family.heavy || this.single || this.resetNode) return true;
+    return Object.keys(this.nodes).some((p) => p[0] !== "s" && this.uno.pins[p] !== undefined);
+  }
+  // Volta à cópia do começo do trecho. Sem cópia, voltar seria silenciosamente errado: melhor parar
+  rewind() {
+    if (!this.backValid) throw new Error("O trecho precisou voltar, mas não há cópia do começo dele.");
+    this.uno.load(this.back);
+  }
+
   async step(end) {
     const { uno, ng } = this;
     if (this.goal === null && this.held) { // só o circuito anda
@@ -400,7 +416,8 @@ export class ArduinoSync {
         : this.guesses(this.prior, steady);
       if (this.fast) this.guesses([], 0, uno.guess);
       uno.maxEdges = uno.edges.length + EDGES;
-      this.back = uno.save(this.back);
+      this.backValid = this.needsBack();
+      if (this.backValid) this.back = uno.save(this.back);
       if (!this.take(limit)) uno.run(limit);
       // Um pull-up que acaba de ser ligado leria baixo até o trecho seguinte: esse trecho é preciso também no modo rápido
       this.loose = this.fast && !uno.edges.slice(this.done).some((e, i, all) => e.mode !== (all.slice(0, i).findLast((x) => x.pin === e.pin) || this.at[e.pin] || e).mode);
@@ -439,7 +456,7 @@ export class ArduinoSync {
     if (this.resetNode && (this.held ? reset > HIGH : reset < LOW)) {
       const t = crossedNode(this.resetNode, this.held ? HIGH : LOW);
       if (!this.held) { // o que o programa fez até ali vale
-        uno.load(this.back);
+        this.rewind();
         uno.stop = null;
         uno.run(this.cycle(t));
         this.done = Math.min(this.done, uno.edges.length);
@@ -462,7 +479,7 @@ export class ArduinoSync {
     if (this.loose) {
       if (reached) { for (const [p, high] of [...events.map((e) => [e.pin, e.high]), ...quiet]) uno.setLevel(p, high); this.finish(); }
     } else if (events.length) { // os `quiet` ficam para o próximo trecho
-      uno.load(this.back); // uma parada na última instrução do trecho vale de novo ao refazê-lo
+      this.rewind(); // uma parada na última instrução do trecho vale de novo ao refazê-lo
       for (const e of events.sort((a, b) => a.t - b.t)) {
         uno.run(this.cycle(e.t));
         if (e.pin) uno.setLevel(e.pin, e.high); else { this.prior[e.ch] = undefined; uno.guess[e.ch] = undefined; }
@@ -530,7 +547,7 @@ export class ArduinoSync {
   finish() {
     const { uno } = this;
     this.goal = null;
-    if (!uno.request || uno.request.at > uno.cpu.cycles) { this.chunk = Math.min(this.fast ? FAST_CHUNK : CHUNK, this.chunk * 2); return; }
+    if (!uno.request || uno.request.at > uno.cpu.cycles) { this.chunk = Math.min(this.fast ? FAST_CHUNK : this.family.chunk || CHUNK, this.chunk * 2); return; }
     this.reference();
     const { ch } = uno.request, code = uno.code(this.volts(this.chip.pinOf?.(ch) ?? `a${ch}`) ?? 0), last = this.prior[ch];
     this.prior[ch] = { code, times: last?.code === code ? last.times + 1 : 1 };

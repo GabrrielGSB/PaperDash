@@ -24,7 +24,7 @@ const CACHED = 6000;       // blocos traduzidos guardados
 
 // A família de cada placa, para o arduino-sync.js
 const family = (chip) => ({
-  clock: F, vcc: 3.3, high: 0.75 * 3.3, low: 0.25 * 3.3, ohms: { out: 30, in: 1e8, up: 45e3, down: 45e3, dac: 100 }, amps: 0.04, most: 3.9, steps: 4096, ahead: false,
+  clock: F, vcc: 3.3, high: 0.75 * 3.3, low: 0.25 * 3.3, ohms: { out: 30, in: 1e8, up: 45e3, down: 45e3, dac: 100 }, amps: 0.04, most: 3.9, steps: 4096, ahead: false, heavy: true, chunk: 5e-2, // trecho maior: a cópia do estado custa caro, então ela é feita menos vezes; voltar refaz mais, e o trecho cai pela metade
   channel: (p) => (chip.analog.includes(p) ? chip.pins[p] : -1),
   chip: () => chip,
   make: (program, options) => new Esp32(program, { ...options, chip })
