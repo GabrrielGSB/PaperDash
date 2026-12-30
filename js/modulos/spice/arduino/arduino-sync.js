@@ -275,7 +275,9 @@ export class ArduinoSync {
   type(text) { this.uno.typed.push(...new TextEncoder().encode(text)); }
 
   lower(pins) { return Object.fromEntries(Object.entries(pins).map(([p, node]) => [p.toLowerCase(), String(node).toLowerCase()])); }
-  saves(save) { const out = new Set(Object.values(this.light).map((n) => `v(${n})`)); return save?.length ? [...new Set([...save.filter((s) => !out.has(s)), ...[...Object.values(this.nodes), ...this.partNodes, this.resetNode, this.arefNode].filter(Boolean).map((n) => `v(${n})`)])] : []; }
+  // As curvas pedidas pela tela mais os nós funcionais: pinos do chip (cruzamento, ADC, hot/over), peças, RESET e AREF.
+  // Lista vazia pedida é lista vazia mesmo: sem ela, o motor guardaria tudo
+  saves(save) { const out = new Set(Object.values(this.light).map((n) => `v(${n})`)); return save ? [...new Set([...save.filter((s) => !out.has(s)), ...[...Object.values(this.nodes), ...this.partNodes, this.resetNode, this.arefNode].filter(Boolean).map((n) => `v(${n})`)])] : []; }
 
   /* A netlist com a parte elétrica dos pinos, no estado em que estão. Todo pino tem fonte, resistor e capacitor.
      As chaves de limiar (fonte de ganho, fonte comportamental, resistor e duas chaves) só existem nos pinos de

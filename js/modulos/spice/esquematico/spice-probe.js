@@ -40,15 +40,23 @@
     return netlist.replace(/^\s*\.end\s*$/im, `${lines.join("\n")}\n.end`);
   }
 
-  // O que o tempo real guarda: os nós do esquemático e a corrente dos componentes. Os nós de dentro dos blocos ficam de fora
-  function liveSaves(netlist, components, pinNets) {
+  /* O que o tempo real guarda. Sem `want`, tudo: os nós do esquemático e a corrente dos componentes.
+     Com `want` ({ nets, currents, traces }: nós, ids de componentes e nomes crus de curva que a tela
+     está usando), só o que foi pedido. As correntes das bobinas entram sempre: são o estado do
+     circuito, e o recomeço do motor as lê das curvas guardadas. Os nós de dentro dos blocos ficam de fora */
+  function liveSaves(netlist, components, pinNets, want) {
     const plain = (n) => /^\w+$/.test(n), out = new Set();
-    for (const n of Object.values(pinNets)) if (n && n !== "0" && plain(n)) out.add(`v(${n.toLowerCase()})`);
+    const nets = want ? new Set([...(want.nets || [])].map((n) => String(n).toLowerCase())) : null;
+    const currents = want ? new Set([...(want.currents || [])].map((id) => String(id).toLowerCase())) : null;
+    for (const n of Object.values(pinNets)) if (n && n !== "0" && plain(n) && (!nets || nets.has(n.toLowerCase()))) out.add(`v(${n.toLowerCase()})`);
+    if (nets) for (const n of nets) if (n !== "0" && plain(n)) out.add(`v(${n})`);
     for (const c of components || []) {
+      if (currents && !currents.has(String(c.id).toLowerCase())) continue;
       const d = deviceOf(c), id = d.id.toLowerCase(), param = d.param || (c.kind === "resistor" || c.kind === "capacitor" ? "i" : null);
       if (!plain(id)) continue;
       if (NATIVE.has(c.kind)) out.add(`i(${id})`); else if (param) out.add(`@${id}[${param}]`);
     }
+    for (const t of want?.traces || []) if (/^[@\w][\w@[\]()#]*$/.test(t)) out.add(String(t).toLowerCase());
     // As correntes das bobinas são o estado do circuito, mesmo as dos transformadores
     let depth = 0;
     for (const line of netlist.split("\n")) {
@@ -117,14 +125,15 @@
     const S = Symbols(), { netMap } = NetGen().generate(data, { netHints });
     const comps = (data.components || []).filter((c) => c.kind !== "sim_control");
     const pinsOf = new Map(comps.map((c) => [c, S.getPinsWorld(c).map((p) => ({ ...p, net: netMap[key(p.x, p.y)] }))]));
+    // needs: o que o tempo real precisa guardar para esta curva existir (nós, correntes de componentes, curvas cruas)
     const voltage = (a, b = "0") => {
       if (a === "0" && b === "0") return { reason: "Terra: 0 V" };
       const label = b === "0" ? `V(${a})` : `V(${a},${b})`;
-      return { key: label.toLowerCase(), label, unit: "V", compute: (plot) => (b === "0" ? voltageOf(plot, a) : minus(voltageOf(plot, a), voltageOf(plot, b))) };
+      return { key: label.toLowerCase(), label, unit: "V", needs: { nets: [a, b].filter((n) => n && n !== "0") }, compute: (plot) => (b === "0" ? voltageOf(plot, a) : minus(voltageOf(plot, a), voltageOf(plot, b))) };
     };
     const current = (c) => {
       const param = deviceOf(c).param, label = `${PIN_NAME[param] && !/^(d|dz)/i.test(c.id) ? PIN_NAME[param] : "I"}(${c.id})`;
-      return { key: label.toLowerCase(), label, unit: "A", compute: (plot) => currentOf(plot, c, pinsOf.get(c).map((p) => p.net)) };
+      return { key: label.toLowerCase(), label, unit: "A", needs: { currents: [c.id] }, compute: (plot) => currentOf(plot, c, pinsOf.get(c).map((p) => p.net)) };
     };
     // Tensão entre os terminais por onde a corrente passa, vezes a corrente. Positiva: o componente consome; negativa: fornece
     const TERMINALS = { bjt_npn: [0, 2], bjt_pnp: [0, 2], mos_n: [0, 2], mos_p: [0, 2] };
@@ -133,6 +142,7 @@
       const [a, b] = TERMINALS[c.kind] || (nets.length > 2 && (device === "ic" || device === "id") ? [0, 2] : [0, 1]);
       return {
         key: `p(${c.id})`.toLowerCase(), label: `P(${c.id})`, unit: "W",
+        needs: { nets: [nets[a], nets[b]].filter((n) => n && n !== "0"), currents: [c.id] },
         compute(plot) {
           if (plot.isComplex) return null;
           return combine(minus(voltageOf(plot, nets[a]), voltageOf(plot, nets[b])), currentOf(plot, c, nets), (v, _v, i) => [v * i, 0]);
@@ -174,6 +184,14 @@
       const m = /^(i\w?|p)\((.+)\)$/.exec(ref), c = m && comps.find((x) => x.id.toLowerCase() === m[2] && measurable(x));
       return c ? (m[1] === "p" ? power(c) : current(c)).compute(plot) : null;
     }
+    // O que guardar para uma referência de expressão ("v(out)", "i(r1)", "p(r1)") existir no tempo real
+    function resolveNeeds(ref) {
+      const v = /^v\((.+)\)$/.exec(ref);
+      if (v) return { nets: v[1] === "0" ? [] : [v[1]] };
+      const m = /^(i\w?|p)\((.+)\)$/.exec(ref), c = m && comps.find((x) => x.id.toLowerCase() === m[2] && measurable(x));
+      if (c) return (m[1] === "p" ? power(c) : current(c)).needs;
+      return /^[@\w][\w@[\]()#]*$/.test(ref) ? { traces: [ref] } : null;
+    }
     // O que se pode escrever numa expressão: os nós com nome primeiro
     function names() {
       const nets = [...new Set(comps.flatMap((c) => pinsOf.get(c).map((p) => p.net)))].filter((n) => n && n !== "0" && !/^-?\d+(\.\d+)?,/.test(n));
@@ -186,7 +204,7 @@
       const out = [], seen = new Set(["0"]), put = (net, x, y, anchor) => {
         if (!net || seen.has(net) || /^-?\d+(\.\d+)?,/.test(net)) return;
         seen.add(net);
-        out.push({ x, y, anchor, unit: "V", compute: (plot) => voltageOf(plot, net) });
+        out.push({ x, y, anchor, unit: "V", needs: { nets: [net] }, compute: (plot) => voltageOf(plot, net) });
       };
       for (const c of comps) if (c.kind === "net_label" && S.getLabelOffset(c, comps).anchor === "middle") put(pinsOf.get(c)[0]?.net, c.x + 13, c.y - 6, "start");
       // Rótulo com o nome ao lado (barramentos): o valor vai no fio, longe do meio, onde o nome está
@@ -203,7 +221,7 @@
         // Em cima do componente. arrows: a seta da corrente positiva (do primeiro pino para o segundo) e a da negativa
         const flat = Math.abs(b.x - a.x) > Math.abs(b.y - a.y), arrows = flat ? ["▶\uFE0E", "◀\uFE0E"] : ["▼", "▲"];
         if (flat ? b.x < a.x : b.y < a.y) arrows.reverse();
-        out.push({ x: c.x, y: c.y + 2.5, anchor: "middle", unit: "A", arrows, compute: current(c).compute });
+        out.push({ x: c.x, y: c.y + 2.5, anchor: "middle", unit: "A", arrows, needs: { currents: [c.id] }, compute: current(c).compute });
       }
       return out;
     }
@@ -223,15 +241,15 @@
       return comps.flatMap((c) => {
         const nets = pinsOf.get(c).map((p) => p.net);
         // 8 mA já é brilho cheio; a raiz deixa correntes pequenas à vista
-        if (c.kind === "led") return [{ id: c.id, part: -1, level: (plot) => mean(plot, currentOf(plot, c, nets), (i) => (i > 1e-4 ? clamp(Math.sqrt(i / 8e-3)) : 0)) }];
+        if (c.kind === "led") return [{ id: c.id, part: -1, needs: { currents: [c.id] }, level: (plot) => mean(plot, currentOf(plot, c, nets), (i) => (i > 1e-4 ? clamp(Math.sqrt(i / 8e-3)) : 0)) }];
         // Luz da placa do Arduino, no pino 13
-        if (S.getSymbol(c.kind).lampRgb) return [{ id: c.id, part: -3, level: () => 0 }]; // a cor vem do Worker
-        if (S.isBoard(c)) { const led = S.getSymbol(c.kind).led || "d13", net = pinsOf.get(c).find((p) => p.name.toLowerCase() === led).net; return [{ id: c.id, part: -2, level: (plot) => mean(plot, voltageOf(plot, net), (v) => clamp((v - 1.8) / 1.2)) }]; }
+        if (S.getSymbol(c.kind).lampRgb) return [{ id: c.id, part: -3, needs: {}, level: () => 0 }]; // a cor vem do Worker
+        if (S.isBoard(c)) { const led = S.getSymbol(c.kind).led || "d13", net = pinsOf.get(c).find((p) => p.name.toLowerCase() === led).net; return [{ id: c.id, part: -2, needs: { nets: [net].filter((n) => n && n !== "0") }, level: (plot) => mean(plot, voltageOf(plot, net), (v) => clamp((v - 1.8) / 1.2)) }]; }
         if (S.getSymbol(c.kind)?.subcktName !== "DISPLAY7") return [];
-        return nets.slice(0, 8).map((net, part) => ({ id: c.id, part, level: (plot) => mean(plot, minus(voltageOf(plot, net), voltageOf(plot, nets[8])), (v) => clamp((v - 1.55) / 0.3)) }));
+        return nets.slice(0, 8).map((net, part) => ({ id: c.id, part, needs: { nets: [net, nets[8]].filter((n) => n && n !== "0") }, level: (plot) => mean(plot, minus(voltageOf(plot, net), voltageOf(plot, nets[8])), (v) => clamp((v - 1.55) / 0.3)) }));
       });
     }
-    return { describe, resolve, names, anchors, lamps };
+    return { describe, resolve, resolveNeeds, names, anchors, lamps };
   }
 
   const api = { create, withCurrents, liveSaves };
