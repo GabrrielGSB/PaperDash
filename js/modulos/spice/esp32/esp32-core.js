@@ -122,6 +122,8 @@ export class Esp32 {
     this.last = {};         // GPIO → o que já se disse dele
     this.later = [];        // [ciclo, GPIO, alto]: bordas da UART e do SPI que ainda não aconteceram, idem (laHead/laDirty)
     this.laHead = 0; this.laDirty = false;
+    this.averaged = new Set(); // pinos em PWM médio (arduino-sync): pulse() pula as bordas, como pino não observado
+    this.avgVolts = {};        // pino médio → tensão média que o circuito vê
     this.sliceLen = SLICE;  // tamanho atual da fatia do run(), adaptado pelas bordas que saem dela
     this.lineOf = {};       // GPIO → nível que a UART ou o SPI põe nele
     this.uart = [0, 1, 2].map(() => ({ end: 0, baud: 115200, busy: false })); // end: quando acaba o último byte · busy: recebendo um
@@ -163,6 +165,7 @@ export class Esp32 {
   state(gpio) {
     if (this.dac[gpio] !== undefined) return { mode: "dac", high: this.dac[gpio] };
     const p = this.pwm[gpio];
+    if (p && this.averaged.has(this.names[gpio]) && this.avgVolts[this.names[gpio]] !== undefined) return { mode: "out", high: this.avgVolts[this.names[gpio]] };
     if (p) return { mode: "out", high: this.pwmLevel(p, this.now) };
     if (this.lineOf[gpio] !== undefined && (this.modes[gpio] ?? 2) < 2) return { mode: "out", high: this.lineOf[gpio] };
     return MODES[this.modes[gpio] ?? 2];
@@ -191,7 +194,7 @@ export class Esp32 {
     let held;
     if (!wired && s.mode !== "out" && s.mode !== "dac") for (const g of this.gadgets) held ??= g.held(name);
     if (this.heard.has(name)) this.told.push({ c, pin: name, ...(held === undefined ? s : { mode: "out", high: held }) });
-    if (wired) this.edges.push({ c, pin: name, ...s });
+    if (wired && !(s.mode === "out" && this.averaged.has(name))) this.edges.push({ c, pin: name, ...s });
     else if (!this.inbox && s.mode !== "out" && s.mode !== "dac" && held === undefined && !this.gadgets.some((g) => g.out === name)) this.x.pd_input(gpio, 2);
   }
   // O emulador avisa na hora: um pino que uma peça escuta mudou. As entradas que respondem vão em inbox
@@ -227,7 +230,7 @@ export class Esp32 {
     const p = this.pwm[gpio];
     if (p.duty <= 0 || p.duty >= FULL) return;
     const T = F / p.hz, wide = T * (p.duty / FULL), name = this.names[gpio];
-    if (!name || (!this.wiredSet.has(name) && !this.heard.has(name))) {
+    if (!name || this.averaged.has(name) || (!this.wiredSet.has(name) && !this.heard.has(name))) {
       // Ninguém observa: pula as bordas de uma vez, deixando k e o que já se disse como se tivessem saído
       const at = (k) => Math.round(p.from + (k >> 1) * T + (k & 1 ? wide : 0));
       let k = Math.max(p.k, Math.floor((2 * (to - p.from)) / T) + 1);
@@ -250,6 +253,9 @@ export class Esp32 {
     const s = hz > 0 ? MODES[duty > 0 ? 1 : 0] : this.state(gpio);
     this.say(gpio, c, s);
   }
+
+  // O PWM de um pino, para o arduino-sync decidir o PWM médio: { hz, duty } com duty de 0 a 1, ou null
+  pwmInfo(name) { const p = this.pwm[this.pins[name]]; return p ? { hz: p.hz, duty: p.duty / FULL } : null; }
 
   /* ---------- UART e SPI: o emulador entrega bytes, e os bits nos fios saem daqui ---------- */
   line(c, gpio, high) { if (this.later.length - this.laHead < LATER) { this.later.push([Math.round(c), gpio, high]); this.laDirty = true; } }

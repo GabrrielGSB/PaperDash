@@ -531,7 +531,7 @@
     if (!save.length) { const net = Object.values(res.pinNets).find((n) => n && n !== "0" && /^\w+$/.test(n)); save = [`v(${net ? net.toLowerCase() : "0"})`]; }
     return {
       res, data, control, uno, probes, anchors, lamps, saveKey: save.join(" "),
-      run: { ...(uno && res.arduino ? { arduino: { hex: uno.hex, ...res.arduino, fast: !!uno.fast, eeprom: uno.eeprom && window.ArduinoMemory.fromBase64(uno.eeprom) } } : {}), netlist: res.netlist, maxStep: Number(/^\.tran\s+(\S+)/im.exec(res.netlist)?.[1]) || 1e-3, uic: control.liveUic !== false, save, from }
+      run: { ...(uno && res.arduino ? { arduino: { hex: uno.hex, ...res.arduino, fast: !!uno.fast, faithful: !!uno.pwmFaithful, probed: in3d() || (state.waveformsOpen && waveforms && [...waveforms.probesNeeds().nets, ...waveforms.probesNeeds().currents].length) ? true : [], eeprom: uno.eeprom && window.ArduinoMemory.fromBase64(uno.eeprom) } } : {}), netlist: res.netlist, maxStep: Number(/^\.tran\s+(\S+)/im.exec(res.netlist)?.[1]) || 1e-3, uic: control.liveUic !== false, save, from }
     };
   }
 
@@ -540,8 +540,10 @@
   function refreshLiveSaves() {
     if (!live) return;
     const c = liveCircuit();
-    if (!c || c.saveKey === live.saveKey) return;
+    const pwmKey = JSON.stringify([c?.run.arduino?.faithful, c?.run.arduino?.probed]);
+    if (!c || (c.saveKey === live.saveKey && pwmKey === live.pwmKey)) return;
     live.saveKey = c.saveKey;
+    live.pwmKey = pwmKey;
     live.nets = c.res.pinNets;
     live.netlist = c.res.netlist;
     refreshLiveAnchors(c.data, c);
@@ -749,6 +751,9 @@
     mode.hidden = !live.arduino;
     bar.querySelector("[data-live-reset]").hidden = !live.held;
     mode.textContent = fast ? "Rápido" : "Preciso";
+    const pwmBtn = bar.querySelector("[data-live-pwm-faithful]");
+    pwmBtn.hidden = !live.arduino;
+    pwmBtn.textContent = arduinoOf()?.pwmFaithful ? "PWM fiel" : "PWM médio";
     bar.dataset.paused = String(live.paused);
     setSelect(bar.querySelector("[data-live-speed]"), String(Number(liveControl()?.liveSpeed) || 1));
     bar.querySelector("[data-live-values]").textContent = LIVE_VALUES[readPrefs().liveValues || "v"];
@@ -762,6 +767,12 @@
       const fast = !arduinoOf()?.fast;
       setArduino({ fast: fast || undefined });
       live?.ctl.order({ act: "mode", fast });
+      syncLiveUI();
+    };
+    bar.querySelector("[data-live-pwm-faithful]").onclick = () => {
+      const faithful = !arduinoOf()?.pwmFaithful;
+      setArduino({ pwmFaithful: faithful || undefined });
+      live?.ctl.order({ act: "pwm", faithful });
       syncLiveUI();
     };
     bar.querySelector("[data-live-values]").onclick = () => {
@@ -849,8 +860,13 @@
   function keepEeprom(bytes) { setArduino({ eeprom: bytes.some(b => b !== 0xff) ? window.ArduinoMemory.toBase64(bytes) : undefined }); }
 
   // O que o chip de verdade não perdoaria, e o RESET apertado
-  function showChipState({ hot, held, clash, over = [], fault, rgb }) {
+  function showChipState({ hot, held, clash, over = [], fault, rgb, averaged = [] }) {
     if (live) live.rgb = rgb;
+    const badge = document.querySelector("#spice-live-bar [data-live-pwm]");
+    if (badge) {
+      badge.hidden = !averaged.length;
+      badge.textContent = averaged.map(([pin, hz, duty]) => `PWM médio: ${pin.toUpperCase()} ${(hz / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} kHz · ${Math.round(duty * 100)}%`).join(" · ");
+    }
     if (live && live.held !== held) { live.held = held; const bar = document.querySelector("#spice-live-bar [data-live-reset]"); if (bar) bar.hidden = !held; }
     const esp = !!window.SpiceSymbols.getSymbol(arduinoOf()?.kind)?.esp, list = (all, unit) => all.map(([p, a]) => `${/^\d/.test(p) ? "GPIO " : ""}${p.toUpperCase()}: ${window.SpiceUtils.formatSI(Math.abs(a), unit, 2)}`).join(" · ");
     const text = clash ? "AREF" : fault ? "parou" : over.length ? list(over, "V") : esp ? list(hot, "A") : hot.map(([p, a]) => `${p.toUpperCase().replace(/^D/, "Pino ")}: ${window.SpiceUtils.formatSI(Math.abs(a), "A", 2)}`).join(" · ");

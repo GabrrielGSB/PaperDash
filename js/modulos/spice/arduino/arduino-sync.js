@@ -37,6 +37,7 @@ const AHEAD = 0.2;     // distância do canto que mantém viva a fonte de um pin
 const LISTS = ["edges", "told", "mail", "serial", "sentAt", "reads"]; // o que o Uno anota enquanto roda, e commit() esvazia
 const EDGES = 100;     // mudanças de pino num trecho
 const STEADY = 4;      // leituras iguais até prever a próxima
+const PWM_HZ = 2000;   // acima disto, sem ponta de prova no nó, o PWM vira tensão média no circuito (ver reconcilePwm)
 /* Cada peça tem levels, set(pino, alto, instante), rest(pino): como fica solto, reset(), view(), a menor tensão em volts e, se ela
    muda sozinha com o tempo, tick(instante) */
 const CHIPS = { lcd1602: Lcd1602, servo: Servo, hcsr04: Sonar, dht11: Dht11, keypad4x4: Keypad4x4, lcd_i2c: LcdI2c, oled: Ssd1306, touch_pad: TouchPad };
@@ -71,7 +72,12 @@ export class ArduinoSync {
      pins: { d13: "nó do circuito", a0: "outro" } · reset e aref: o nó de cada um, se estiver ligado · stuck: o RESET está no terra */
   start(netlist, options) {
     const circuit = { ...options, netlist };
-    const { hex, pins, fast = false, eeprom } = circuit.arduino;
+    const { hex, pins, fast = false, eeprom, faithful = false, probed } = circuit.arduino;
+    this.faithful = faithful; // true: todo PWM fiel; lista: só esses pinos
+    // Pinos com ponta de prova ou medição que precisa da borda: nunca médios. Sem a lista, vale o que a tela
+    // pediu guardar (save): quem guarda a curva do nó está olhando para ele
+    this.probed = probed === undefined ? Object.keys(this.lower(pins)).filter((pin) => (circuit.save || []).includes(`v(${this.lower(pins)[pin]})`)) : probed;
+    this.averaged = new Map(); // pino → { hz, duty, base } em PWM médio agora
     this.nodes = this.lower(pins);
     this.chip = this.family.chip(circuit.arduino.board);
     this.special(circuit.arduino);
@@ -199,6 +205,8 @@ export class ArduinoSync {
     uno.lines = this.lines || null;
     if (this.breaks?.length) uno.setBreaks(this.breaks);
     this.hex = hex; this.uno = uno;
+    this.averaged?.clear(); // programa novo: nenhum pino nasce médio
+    uno.averaged = new Set(); uno.avgVolts = {}; if (uno.avgStats) uno.avgStats = {};
     this.ahead = null;
     this.aheadSkip = this.aheadStreak = 0; this.aheadPause = AHEAD_PAUSE; // programa novo: a previsão recomeça do zero
     this.zero = this.time;  // instante do circuito no ciclo 0
@@ -215,9 +223,14 @@ export class ArduinoSync {
     this.ahead = null;
     this.circuit = { ...this.circuit, ...circuit };
     if (circuit.arduino?.pins) { this.nodes = this.lower(circuit.arduino.pins); this.special(circuit.arduino); this.attach(circuit.arduino); }
+    if (circuit.arduino && ("faithful" in circuit.arduino || "probed" in circuit.arduino)) {
+      if ("faithful" in circuit.arduino) this.faithful = circuit.arduino.faithful;
+      if ("probed" in circuit.arduino) this.probed = circuit.arduino.probed;
+      for (const pin of [...this.averaged.keys()]) if (!this.canAverage(pin)) this.exitAverage(pin);
+    }
     if (!this.resetNode && this.held !== this.stuck) { this.commit(); this.held = this.stuck; this.boot(); } // o botão de RESET saiu do circuito, ou foi para o terra
     for (const p in this.nodes) if (!before[p]) { this.at[p] = REST; const s = this.uno.pin(p); this.was[p] = s; }
-    for (const p in before) if (!this.nodes[p]) { delete this.at[p]; delete this.gain[p]; this.watched.delete(p); this.skipped.delete(p); this.pending.delete(p); if (p[0] !== "s") this.uno.setLevel(p, this.uno.pin(p).mode === "up"); }
+    for (const p in before) if (!this.nodes[p]) { delete this.at[p]; delete this.gain[p]; this.watched.delete(p); this.skipped.delete(p); this.pending.delete(p); this.exitAverage(p); if (p[0] !== "s") this.uno.setLevel(p, this.uno.pin(p).mode === "up"); }
     this.uno.wired = new Set(Object.keys(this.nodes));
     await this.restart({ maxStep: circuit.maxStep, save: this.saves(this.circuit.save), from: circuit.from });
   }
@@ -375,6 +388,98 @@ export class ArduinoSync {
     await this.restart();
   }
 
+  /* ---------- PWM médio ----------
+     Acima de PWM_HZ, cada borda custa um punhado de pontos do ngspice e o trecho encolhe pelo teto de bordas:
+     a 20 kHz a simulação anda a 0,04x. Sem ponta de prova no nó, o circuito recebe a tensão média
+     (duty x Vcc) numa fonte só, e as bordas somem do ngspice; o emulador continua gerando as dele por dentro,
+     então o programa percebe o pino como sempre. Com ponta de prova, medição no gráfico, peça escutando o fio,
+     depuração ou a opção fiel ligada, nada disso acontece. A média é aproximação: vale para LED com resistor,
+     motor e filtro com constante bem maior que o período; com indutor de roda livre ou capacitor pequeno, o
+     ripple de verdade some da curva — é o preço, visível no selo da barra e desligável no botão PWM fiel.
+     Só entra onde a média é a física certa: nó com capacitor de filtro (direto ou depois de um resistor, com
+     constante maior que o período) ou com indutor, que integra a tensão. LED com resistor direto, aquecedor e
+     outra carga sem filtro ficam fiéis: neles a média da tensão não dá a corrente nem a potência média (medido:
+     LED a 62,5 kHz e 25% tem 0,50 V médios no fiel e 1,25 V com fonte média, brilho errado).
+     Duty 0% e 100% nunca entram: já são nível parado, exatos. Trocar fiel/médio no meio não recomeça o
+     ngspice: a fonte do pino só muda de valor no começo do trecho seguinte */
+  canAverage(p) {
+    const { uno } = this;
+    return !this.held && !this.single && this.chip.pins[p] !== undefined && !this.heard.has(p)
+      && this.faithful !== true && !(Array.isArray(this.faithful) && this.faithful.includes(p))
+      && this.probed !== true && !(Array.isArray(this.probed) && this.probed.includes(p))
+      && !uno.stop && !uno.step && !uno.breaks && !uno.path && !uno.marks;
+  }
+  // O nó do pino filtra o PWM? Capacitor para o terra (direto ou depois de resistor) com constante maior que
+  // o período, ou indutor ligado nele. Sem isso, a tensão média não representa a carga e o pino fica fiel
+  filtersPwm(p, hz) {
+    const node = this.nodes[p], ground = (n) => n === "0" || n === "gnd";
+    const value = (t) => { const m = /^([\d.]+)(meg|k|m|u|n|p)?/i.exec(t || ""); return m ? parseFloat(m[1]) * { meg: 1e6, k: 1e3, m: 1e-3, u: 1e-6, n: 1e-9, p: 1e-12 }[(m[2] || "").toLowerCase()] || parseFloat(m[1]) : NaN; };
+    const parts = String(this.circuit.netlist).split(/\r?\n/).map((l) => l.trim().split(/\s+/)).filter((t) => /^[A-Za-z]/.test(t[0] || "") && t.length > 3);
+    for (const t of parts) {
+      const [a, b] = [t[1].toLowerCase(), t[2].toLowerCase()], kind = t[0][0].toUpperCase();
+      if (kind === "L" && (a === node || b === node)) return true;
+      if (kind === "C" && ((a === node && ground(b)) || (b === node && ground(a))) && this.family.ohms.out * value(t[3]) > 1 / hz) return true;
+      if (kind === "R" && (a === node || b === node)) {
+        const other = a === node ? b : a;
+        for (const u of parts) if (u[0][0].toUpperCase() === "C" && ((u[1].toLowerCase() === other && ground(u[2].toLowerCase())) || (u[2].toLowerCase() === other && ground(u[1].toLowerCase()))) && value(t[3]) * value(u[3]) > 1 / hz) return true;
+      }
+    }
+    return false;
+  }
+  enterAverage(p, hz, duty) {
+    const { uno } = this;
+    this.averaged.set(p, { hz, duty, base: uno.avgStats?.[p] ? { ...uno.avgStats[p] } : null, at: uno.cpu.cycles });
+    uno.averaged.add(p);
+    uno.avgVolts[p] = duty * this.family.vcc;
+    // As bordas já geradas para este trecho não vão ao circuito: a média vale desde o começo dele
+    for (let i = uno.edges.length - 1; i >= this.done; i--) if (uno.edges[i].pin === p) uno.edges.splice(i, 1);
+  }
+  exitAverage(p) {
+    if (!this.averaged.delete(p)) return;
+    this.uno?.averaged.delete(p);
+    if (this.uno) delete this.uno.avgVolts[p];
+  }
+  setPwmFaithful(on) { this.faithful = !!on; if (on) for (const p of [...this.averaged.keys()]) this.exitAverage(p); }
+  reconcilePwm() {
+    const { uno } = this;
+    if (!this.averaged) return;
+    for (const [p, a] of [...this.averaged]) {
+      if (!this.canAverage(p) || uno.pin(p).mode !== "out") { this.exitAverage(p); continue; }
+      const info = uno.pwmInfo?.(p);
+      if (info) { // ESP32: frequência e duty exatos do LEDC
+        if (info.hz <= PWM_HZ || info.duty <= 0 || info.duty >= 1) { this.exitAverage(p); continue; }
+        a.hz = info.hz; a.duty = info.duty;
+      } else if (uno.avgStats?.[p] && a.base) { // Arduino: a estatística das bordas suprimidas
+        const st = uno.avgStats[p], cycles = uno.cpu.cycles - a.at;
+        if (cycles > 4 * (this.family.clock / a.hz)) {
+          if (st.n - a.base.n < 2) { this.exitAverage(p); continue; } // parou de pulsar
+          if (st.rises - a.base.rises >= 2 && st.periodCycles > a.base.periodCycles) a.hz = this.family.clock / ((st.periodCycles - a.base.periodCycles) / (st.rises - a.base.rises));
+          a.duty = Math.min(1, Math.max(0, (st.highCycles - a.base.highCycles) / cycles));
+          if (a.hz <= PWM_HZ || a.duty <= 0.001 || a.duty >= 0.999) { this.exitAverage(p); continue; }
+          a.base = { ...st }; a.at = uno.cpu.cycles;
+        }
+      }
+      uno.avgVolts[p] = a.duty * this.family.vcc;
+    }
+    for (const p in this.nodes) {
+      if (this.averaged.has(p) || !this.canAverage(p)) continue;
+      const info = uno.pwmInfo?.(p);
+      if (info) { if (info.hz > PWM_HZ && info.duty > 0 && info.duty < 1 && this.filtersPwm(p, info.hz)) this.enterAverage(p, info.hz, info.duty); continue; }
+      // Arduino: bordas periódicas rápidas já geradas para este trecho
+      const edges = uno.edges.slice(this.done).filter((e) => e.pin === p && e.mode === "out");
+      if (edges.length < 24) continue;
+      const rises = edges.filter((e) => e.high).map((e) => e.c);
+      if (rises.length < 12) continue;
+      const periods = rises.slice(1).map((c, i) => c - rises[i]), period = periods.reduce((x, y) => x + y, 0) / periods.length;
+      const hz = this.family.clock / period;
+      if (hz <= PWM_HZ || periods.some((x) => Math.abs(x - period) > period * 0.1)) continue;
+      let highCycles = 0;
+      for (let i = 0; i + 1 < edges.length; i++) if (edges[i].high) highCycles += edges[i + 1].c - edges[i].c;
+      const duty = highCycles / (edges.at(-1).c - edges[0].c);
+      if (duty > 0.02 && duty < 0.98 && this.filtersPwm(p, hz)) this.enterAverage(p, hz, duty);
+    }
+  }
+
   /* Avança dt segundos de circuito. Devolve { time, names, cols }, com os registradores acompanhados entre as curvas, e mais:
      rgb: a cor do LED RGB da placa, se ela tem um (0xRRGGBB) · serial: bytes enviados · at: instante de cada um · baud · hot: [pino, corrente] acima do que o chip aguenta · stopped: a função pulada voltou, ou uma
      parada valeu: aí hitBy diz qual e por quê
@@ -396,7 +501,7 @@ export class ArduinoSync {
     let eeprom;
     if (!this.known || saved.some((b, i) => b !== this.known[i])) eeprom = this.known = saved.slice();
     const { uno } = this, aref = this.arefNode ? this.voltsOf(this.arefNode) : 0;
-    const extra = { eeprom, rgb: uno.rgb, held: this.held, clash: uno.reference === "inside" && aref > 0.3 && Math.abs(aref - uno.adc.referenceVoltage) > 0.2, serial: Uint8Array.from(this.sent), at: Float64Array.from(this.sentAt), baud: uno.baud, stopped, hitBy, hot: [], over: [], fault: uno.dead || null };
+    const extra = { eeprom, rgb: uno.rgb, held: this.held, averaged: [...this.averaged].map(([pin, a]) => [pin, a.hz, a.duty]), clash: uno.reference === "inside" && aref > 0.3 && Math.abs(aref - uno.adc.referenceVoltage) > 0.2, serial: Uint8Array.from(this.sent), at: Float64Array.from(this.sentAt), baud: uno.baud, stopped, hitBy, hot: [], over: [], fault: uno.dead || null };
     for (const p in this.nodes) {
       if (p[0] === "s") continue; // a saída de um sensor
       const { mode, high } = this.at[p], amps = mode === "out" ? (this.rail(high) - this.volts(p)) / this.family.ohms.out : 0;
@@ -517,6 +622,7 @@ export class ArduinoSync {
       this.goal = this.when(uno.request && uno.request.at <= cycles ? uno.request.at : full ? cycles : limit);
       if (this.goal <= this.time + GAP) { this.finish(); return null; } // a amostragem caiu no passo que o circuito já deu
     }
+    this.reconcilePwm(); // PWM rápido sem ponta de prova vira tensão média; o que deixou de ser, volta ao fiel
     await this.prepareWatch(); // pino enxuto que virou entrada digital ganha as chaves antes de o trecho ser resolvido
     const seen = (p) => uno.digital(p), { until, commands } = this.drive(this.goal), level = [], band = [], ref = uno.adc.referenceVoltage;
     for (const p in this.held ? {} : this.nodes) {

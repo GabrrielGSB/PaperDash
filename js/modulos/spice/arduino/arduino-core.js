@@ -128,6 +128,9 @@ export class Uno {
     this.typed = [];           // bytes que alguém digitou, e quantos o chip já recebeu
     this.received = 0;
     this.edges = [];           // { c: ciclo, pin, high, mode: "out" | "in" | "up" }
+    this.averaged = new Set(); // pinos em PWM médio (arduino-sync): as bordas não vão ao circuito, só a estatística
+    this.avgStats = {};        // pino médio → { n, highCycles, lastC, lastHigh, rises, lastRise, periodCycles }
+    this.avgVolts = {};        // pino médio → tensão média que o circuito vê
     this.maxEdges = Infinity;  // run() para quando houver tantas
     this.reads = [];           // conversões do ADC: { at: ciclo da amostragem, ch, code }
     this.request = null;       // conversão esperando a tensão: { ch, at, done }
@@ -195,6 +198,13 @@ export class Uno {
       if (this.heard.has(name)) this.told.push({ c: cpu.cycles, pin: name, ...(held === undefined ? { mode, high } : { mode: "out", high: held }) });
       for (const g of this.gadgets) if (g.listens(name)) g.trigger(mode !== "in" && high, mode, name);
       if (!wired) { this.setLevel(name, held ?? mode === "up"); continue; }
+      if (mode === "out" && this.averaged.has(name)) { // PWM médio: conta a borda, mas ela não vai ao ngspice
+        const a = this.avgStats[name] ||= { n: 0, highCycles: 0, lastC: cpu.cycles, lastHigh: high, rises: 0, lastRise: 0, periodCycles: 0 };
+        if (a.lastHigh) a.highCycles += cpu.cycles - a.lastC;
+        if (high && !a.lastHigh) { if (a.lastRise) a.periodCycles += cpu.cycles - a.lastRise; a.rises++; a.lastRise = cpu.cycles; }
+        a.n++; a.lastC = cpu.cycles; a.lastHigh = high;
+        continue;
+      }
       this.edges.push({ c: cpu.cycles, pin: name, mode, high });
       if (this.edges.length >= this.maxEdges) this.limit = 0;
     }
@@ -216,6 +226,7 @@ export class Uno {
   pin(name) {
     if (!this.pins[name]) return this.gadgets.find((g) => g.out === name)?.pin() || { mode: "in", high: false };
     const [port, bit] = this.pins[name], s = this.ports[port].pinState(bit);
+    if (s < 2 && this.averaged.has(name) && this.avgVolts[name] !== undefined) return { mode: "out", high: this.avgVolts[name] };
     return { mode: s < 2 ? "out" : s === 3 ? "up" : "in", high: s === 1 || s === 3 };
   }
   // O programa percebe quando este pino muda entre alto e baixo? Os analógicos, só se ele os ler assim ou ligar a interrupção (PCICR)
@@ -536,7 +547,7 @@ export class Uno {
       parts: this.parts.map((p) => Object.entries(p).filter(([, v]) => v === null || (typeof v !== "object" && typeof v !== "function"))),
       request: this.request && { ...this.request }, last: { ...this.last }, received: this.received,
       edges: this.edges.length, told: this.told.length, mail: this.mail.length, serial: this.serial.length, sentAt: this.sentAt.length, reads: this.reads.length, trace: this.trace.length,
-      gadgets: this.gadgets.map((g) => ({ ...g.state })), low: this.low, ready: this.ready, sleeping: this.sleeping, sleepFresh: this.sleepFresh, marks: this.marks && { read: this.marks.read.slice(), written: this.marks.written.slice() },
+      gadgets: this.gadgets.map((g) => ({ ...g.state })), avgStats: Object.fromEntries(Object.entries(this.avgStats).map(([k, v]) => [k, { ...v }])), avgVolts: { ...this.avgVolts }, low: this.low, ready: this.ready, sleeping: this.sleeping, sleepFresh: this.sleepFresh, marks: this.marks && { read: this.marks.read.slice(), written: this.marks.written.slice() },
       breaks: this.breaks?.map((b) => ({ seen: b.seen, was: b.was, moving: b.moving, from0: b.from0, place: b.place, held: b.held })),
       path: this.path && { ...this.path, rows: this.path.rows.slice(0, (this.path.depth + 1) * LEVELS), known: this.path.known.slice() } };
   }
@@ -551,6 +562,8 @@ export class Uno {
     cpu.nextClockEvent = null;
     for (const [cycles, callback, tag] of s.events.slice().reverse()) cpu.nextClockEvent = { cycles, callback, tag, next: cpu.nextClockEvent };
     this.gadgets.forEach((g, i) => Object.assign(g.state, s.gadgets[i]));
+    this.avgStats = Object.fromEntries(Object.entries(s.avgStats || {}).map(([k, v]) => [k, { ...v }]));
+    this.avgVolts = { ...(s.avgVolts || {}) };
     this.request = s.request && { ...s.request };
     this.last = { ...s.last };
     for (const name of Object.keys(this.pinKeys)) this.pinKeys[name] = PIN_KEY.indexOf(this.last[name]);

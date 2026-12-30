@@ -125,6 +125,8 @@
               <span data-live-rate title="O computador não alcança a velocidade pedida neste circuito" hidden></span>
               <span data-live-stop hidden></span>
               <span data-live-reset title="O pino RESET está em baixo" hidden>RESET: programa parado</span>
+              <span data-live-pwm title="PWM rápido sem ponta de prova no nó: o circuito recebe a tensão média, sem as bordas. Abra uma ponta de prova no gráfico ou ligue o PWM fiel para ver cada borda" hidden></span>
+              <button type="button" data-live-pwm-faithful title="PWM fiel: cada borda do PWM rápido vai ao circuito, mesmo sem ponta de prova. Mais lento acima de 2 kHz" hidden></button>
               <button type="button" data-live-mode title="Preciso: a placa vê o circuito no instante exato. Rápido: só a cada 4 ms, para acompanhar o relógio" hidden></button>
               <button type="button" data-live-values title="Valores mostrados no esquemático"></button>
             </div>
