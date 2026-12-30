@@ -93,7 +93,7 @@ function renderGlossaryGroupModalItems() {
   });
 
   if (!list.length) {
-    container.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Nenhuma definição encontrada.</div>`;
+    container.innerHTML = `<div class="p-4 text-center text-xs text-slate-500 dark:text-slate-400">Nenhuma definição encontrada.</div>`;
     return;
   }
 
@@ -355,7 +355,7 @@ function updateGlossaryEditPreview() {
     </div>
     ${meaning.trim()
       ? `<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${renderRichText(meaning, false)}</p>`
-      : `<p class="text-xs text-slate-400 italic">Nenhum significado informado ainda.</p>`}
+      : `<p class="text-xs text-slate-500 dark:text-slate-400 italic">Nenhum significado informado ainda.</p>`}
   `;
 }
 
@@ -523,7 +523,7 @@ function buildGlossaryCardsHTML() {
             <div class="flex items-center gap-1 shrink-0 relative">
               <button type="button" onclick="openGlossaryEditModal('${escapeHtml(g.id)}')"
                 title="Editar item do glossário" aria-label="Editar ${escapeHtml(g.display || g.term || 'item')}"
-                class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
@@ -531,7 +531,7 @@ function buildGlossaryCardsHTML() {
               ${groups.length ? `
                 <button type="button" onclick="toggleGlossaryCardGroupMenu(event, '${escapeHtml(g.id)}')"
                   title="Colocar em grupo" aria-label="Colocar em grupo"
-                  class="p-1 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                  class="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
                   </svg>
@@ -539,7 +539,7 @@ function buildGlossaryCardsHTML() {
                 <div id="glossary-card-group-menu-${escapeHtml(g.id)}" data-glossary-group-menu
                   onclick="event.stopPropagation()"
                   class="hidden absolute right-0 top-7 z-30 w-44 p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl space-y-1">
-                  <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Grupos</div>
+                  <div class="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Grupos</div>
                   ${groups.map(gr => {
       const inGrp = itemGroupIds.includes(gr.id);
       return `
@@ -559,7 +559,7 @@ function buildGlossaryCardsHTML() {
                 aria-label="${archived ? 'Reativar definição' : 'Arquivar definição'}"
                 class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition ${archived
         ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60'
-        : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
                 ${archived
         ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg><span>Ativar</span>`
         : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>`}
@@ -570,7 +570,7 @@ function buildGlossaryCardsHTML() {
         </div>
         ${g.first_seen ? `
           <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-            <span class="text-slate-400">Primeira aparição:</span>
+            <span class="text-slate-500 dark:text-slate-400">Primeira aparição:</span>
             <button onclick="jumpToSection('${escapeHtml(g.first_seen)}')" class="text-brand-600 dark:text-brand-400 hover:underline font-medium">
               ${escapeHtml(sec ? sec.title : g.first_seen)} →
             </button>
@@ -652,7 +652,7 @@ function buildGlossaryHTML() {
             aria-label="${showArchived ? 'Voltar às definições ativas' : 'Ver definições arquivadas'}"
             class="p-2.5 rounded-xl border flex items-center justify-center transition shrink-0 ${showArchived
       ? 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700'
-      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border-transparent'}">
+      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border-transparent'}">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
             </svg>

@@ -286,15 +286,16 @@ Object.assign(BoardEditor, {
 
   pasteFromClipboard() {
     if (!this.board || !this.clipboard || !this.clipboard.totalCount) return;
-    if (!this.fitsInMemory(this.clipboard.totalCount)) return;
-    this.clipboard.pasteCount += 1;
-    const told = count => {
-      if (count) showToast(count === 1 ? "1 elemento colado." : `${this.countText(count)} colados.`, "success");
-      else this.clipboard.pasteCount -= 1;
-    };
-    const result = this.insertCopies(this.clipboard, 28 * this.clipboard.pasteCount);
-    if (typeof result === "number") told(result);
-    else return result.then(told);
+    return this.ifFits(this.clipboard.totalCount, () => {
+      this.clipboard.pasteCount += 1;
+      const told = count => {
+        if (count) showToast(count === 1 ? "1 elemento colado." : `${this.countText(count)} colados.`, "success");
+        else this.clipboard.pasteCount -= 1;
+      };
+      const result = this.insertCopies(this.clipboard, 28 * this.clipboard.pasteCount);
+      if (typeof result === "number") told(result);
+      else return result.then(told);
+    });
   },
 
   // Põe na Lousa as cópias de `source`, deslocadas, e as deixa selecionadas. Devolve quantas são, ou uma promessa disso quando são
@@ -306,7 +307,7 @@ Object.assign(BoardEditor, {
   // Não passa pela área de cópia: o que a pessoa copiou antes continua lá
   duplicateSelected() {
     const picked = this.selectionLists();
-    if (picked && this.fitsInMemory(picked.totalCount)) return this.insertCopies(picked, 28);
+    if (picked) return this.ifFits(picked.totalCount, () => this.insertCopies(picked, 28));
   },
 
   deleteSelected() {

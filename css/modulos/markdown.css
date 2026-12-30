@@ -129,13 +129,13 @@ html.dark .md-studio-toc-item.lvl5 .md-studio-toc-badge {
   color: #64748b;
 }
 
-.md-studio-toc-item.lvl6 { padding-left: 54px; font-size: 10.5px; color: #94a3b8; opacity: 0.78; }
-.md-studio-toc-item.lvl6:hover { opacity: 1; }
+.md-studio-toc-item.lvl6 { padding-left: 54px; font-size: 10.5px; color: #64748b; }
 html.dark .md-studio-toc-item.lvl6 { color: #64748b; }
+html.dark .md-studio-toc-item.lvl6:not(:hover) { opacity: 0.78; }
 .md-studio-toc-item.lvl6 .md-studio-toc-badge {
   background: transparent;
   border-color: transparent;
-  color: #94a3b8;
+  color: #64748b;
   font-size: 8.5px;
   letter-spacing: 0.04em;
 }
@@ -683,6 +683,10 @@ html.dark .md-studio-gutter {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   line-height: 24px;
+  color: #64748b;
+}
+
+html.dark .md-studio-gutter-line {
   color: #94a3b8;
 }
 

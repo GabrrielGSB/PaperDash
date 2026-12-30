@@ -19,7 +19,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (file) => readFileSync(root + file, "utf8");
 const walk = (dir) => readdirSync(root + dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
 
-const real = new Set([...readdirSync(root, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name), ...["js", "css", "vendor", "icons", "tests", "server", "Tutoriais", "ferramentas"].flatMap(walk)]);
+const real = new Set([...readdirSync(root, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name), ...["js", "css", "vendor", "icons", "tests", "server", "ferramentas"].flatMap(walk)]);
 const folders = new Set([...real].flatMap((file) => file.split("/").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("/"))));
 const scripts = [...real].filter((file) => file.startsWith("js/") && file.endsWith(".js"));
 const texts = [...real].filter((file) => /^(js|tests|css|ferramentas)\/.*\.(m?js|py|html|css)$/.test(file) || /^[^/]+\.(html|js)$/.test(file));

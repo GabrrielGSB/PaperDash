@@ -649,7 +649,7 @@ Object.assign(BoardEditor, {
     } catch (_) {
       evalRes = null;
     }
-    if (!evalRes) return `<span style="color:#94a3b8;">--</span>`;
+    if (!evalRes) return `<span class="text-slate-500 dark:text-slate-400">--</span>`;
     const arr = evalRes.vecArr || [];
     const maxShow = 6;
     const itemsHtml = arr.slice(0, maxShow).map((v, i) => {

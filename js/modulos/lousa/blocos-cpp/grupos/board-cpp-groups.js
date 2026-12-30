@@ -66,7 +66,7 @@ Object.assign(BoardEditor, {
         <div style="padding:14px 16px; display:flex; flex-direction:column; gap:12px;">
           <input id="cpp-group-rename-input" type="text" value="${escapeHtml(node.groupName || "Subfluxo")}"
             onkeydown="if(event.key==='Enter'){event.preventDefault();BoardEditor.saveCppGroupRename('${nodeId}');}"
-            style="width:100%; background:#020617; color:#f8fafc; border:1px solid #334155; border-radius:8px; padding:8px 10px; font-size:13px; font-weight:600; outline:none;" />
+            style="width:100%; background:#020617; color:#f8fafc; border:1px solid #334155; border-radius:8px; padding:8px 10px; font-size:13px; font-weight:600;" />
           <div style="display:flex; justify-content:flex-end; gap:8px;">
             <button type="button" onclick="document.getElementById('board-cpp-group-rename-modal')?.remove()"
               style="background:#1e293b; color:#e2e8f0; border:none; padding:7px 14px; border-radius:8px; font-size:12px; font-weight:600; cursor:pointer;">Cancelar</button>
@@ -463,7 +463,7 @@ Object.assign(BoardEditor, {
       `<button type="button" onclick="BoardEditor.exitCppGroupLevel(0)" class="px-1.5 py-0.5 rounded font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer">Lousa</button>`
     ];
     this._groupStack.forEach((frame, idx) => {
-      crumbs.push(`<span class="text-slate-400">/</span>`);
+      crumbs.push(`<span class="text-slate-500 dark:text-slate-400">/</span>`);
       const isLast = idx === this._groupStack.length - 1;
       const label = escapeHtml(frame.groupName || "Subfluxo");
       if (isLast) {

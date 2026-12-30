@@ -179,6 +179,12 @@ const ToastManager = {
         countBadge: "bg-rose-500/50 text-rose-50 border border-rose-300/30",
         icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>`
       },
+      warning: {
+        card: "toast-warning border shadow-2xl",
+        badge: "toast-warning-badge border-2",
+        countBadge: "toast-warning-count",
+        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 4l9 16H3zM12 10v4M12 17h.01"/>`
+      },
       info: {
         card: "bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 border border-slate-700/60 dark:border-slate-300 shadow-2xl",
         badge: "bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-2 border-slate-400 dark:border-slate-400",

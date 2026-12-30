@@ -23,7 +23,7 @@ function overviewCardHTML(f, ov) {
   const items = f.list ? (ov[f.id] || []) : [];
   const btn = "px-3 py-1.5 rounded-lg text-xs transition";
   const quiet = `${btn} font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200`;
-  const empty = `<p class="text-sm italic text-slate-400 dark:text-slate-500">Vazio. Clique no lápis para escrever.</p>`;
+  const empty = `<p class="text-sm italic text-slate-500 dark:text-slate-500">Vazio. Clique no lápis para escrever.</p>`;
   const body = edit
     ? `<textarea id="overview-field-editor" data-typing-rise="1" aria-label="${escapeHtml(f.label)}" oninput="onOverviewFieldInput(this)" onkeydown="onOverviewFieldKey(event)" placeholder="${f.list ? "Um item por linha" : "Escreva aqui"}" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed" style="min-height:110px;resize:vertical">${escapeHtml(edit.draft)}</textarea>
        <p class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">${f.list ? "Um item por linha. " : ""}Equações entre $ e $. Ctrl+Enter salva, Esc cancela.</p>`
@@ -578,7 +578,7 @@ function buildOverviewHTML() {
         ? `<textarea id="overview-mermaid-editor-argument" data-typing-rise="1" rows="8" spellcheck="false" placeholder="flowchart TD&#10;  A[&quot;Início&quot;] --> B[&quot;Fim&quot;]" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${escapeHtml(ov.argument_map_mermaid || "")}</textarea>`
         : (APP.showMermaidCode
           ? `<pre class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono overflow-x-auto text-slate-700 dark:text-slate-300">${escapeHtml(ov.argument_map_mermaid)}</pre>`
-          : `<div id="mermaid-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-400">Renderizando fluxograma...</div>`)
+          : `<div id="mermaid-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">Renderizando fluxograma...</div>`)
       }
         </div>
       ` : "",
@@ -609,7 +609,7 @@ function buildOverviewHTML() {
         ? `<textarea id="overview-mermaid-editor-prerequisites" data-typing-rise="1" rows="8" spellcheck="false" placeholder="flowchart TD&#10;  P1[&quot;Base&quot;] --> P2[&quot;Conceito&quot;]" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${escapeHtml(ov.prerequisites_map_mermaid || "")}</textarea>`
         : (APP.showPrereqMermaidCode
           ? `<pre class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono overflow-x-auto text-slate-700 dark:text-slate-300">${escapeHtml(ov.prerequisites_map_mermaid)}</pre>`
-          : `<div id="mermaid-prereq-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-400">Renderizando fluxograma...</div>`)
+          : `<div id="mermaid-prereq-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">Renderizando fluxograma...</div>`)
       }
         </div>
       ` : ""

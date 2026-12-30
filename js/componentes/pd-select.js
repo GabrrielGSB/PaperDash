@@ -227,7 +227,7 @@ const PDSelect = {
       }
     });
 
-    this.popoverEl.innerHTML = parts.join("") || `<div class="px-3 py-2 text-xs text-slate-400">Sem opções</div>`;
+    this.popoverEl.innerHTML = parts.join("") || `<div class="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Sem opções</div>`;
 
     this.popoverEl.querySelectorAll(".pd-select-option").forEach(btn => {
       btn.addEventListener("click", (e) => {

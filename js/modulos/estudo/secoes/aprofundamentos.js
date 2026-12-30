@@ -110,11 +110,11 @@ function renderSectionDeepDiveCard(sec, dd, siblings, ddIdx, byParent, depth = 0
         <div class="flex items-center gap-1 shrink-0">
           ${canReorder ? `
             <button type="button" onclick="moveSectionDeepDive('${secIdEsc}', '${ddIdEsc}', -1)" ${ddIdx === 0 ? "disabled" : ""} style="${ddIdx === 0 ? "opacity:0.3;pointer-events:none;" : ""}" title="Mover para cima" aria-label="Mover para cima"
-              class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition">
+              class="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
             </button>
             <button type="button" onclick="moveSectionDeepDive('${secIdEsc}', '${ddIdEsc}', 1)" ${ddIdx === siblings.length - 1 ? "disabled" : ""} style="${ddIdx === siblings.length - 1 ? "opacity:0.3;pointer-events:none;" : ""}" title="Mover para baixo" aria-label="Mover para baixo"
-              class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition">
+              class="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
             </button>
           ` : ""}
@@ -123,7 +123,7 @@ function renderSectionDeepDiveCard(sec, dd, siblings, ddIdx, byParent, depth = 0
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
           </button>
           <button type="button" onclick="deleteSectionDeepDive('${secIdEsc}', '${ddIdEsc}')" title="Excluir aprofundamento" aria-label="Excluir aprofundamento"
-            class="p-1 rounded-md text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-slate-800 transition">
+            class="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-slate-800 transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
           </button>
           ${totalDescendants > 0 ? `

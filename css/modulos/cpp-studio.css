@@ -38,8 +38,12 @@ html.dark .cpp-gutter {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   line-height: 24px;
-  color: #94a3b8;
+  color: #64748b;
   cursor: pointer;
+}
+
+html.dark .cpp-gutter-line {
+  color: #94a3b8;
 }
 
 .cpp-gutter-line:hover {
@@ -182,6 +186,14 @@ html.dark .cpp-textarea {
 .cpp-debug-resizer:hover,
 .cpp-debug-drawer.is-resizing .cpp-debug-resizer {
   background: rgba(99, 102, 241, 0.45);
+}
+
+/* Com menos movimento, o painel de debug abre e fecha sem deslizar */
+@media (prefers-reduced-motion: reduce) {
+  .cpp-debug-drawer,
+  .cpp-debug-resizer {
+    transition: none;
+  }
 }
 
 @keyframes cppSidePopIn {

@@ -174,3 +174,15 @@ html.dark {
   --cpp-violet-strong: #c4b5fd; --cpp-violet: #a78bfa; --cpp-teal: #5eead4; --cpp-indigo-strong: #c7d2fe; --cpp-indigo: #a5b4fc; --cpp-sky-strong: #7dd3fc;
   --cpp-sky: #38bdf8; --cpp-fuchsia: #f0abfc; --cpp-cyan: #67e8f9; --cpp-cyan-soft: #22d3ee; --cpp-muted: #94a3b8;
 }
+
+/* Foco pelo teclado nos campos dos blocos (o editor de texto dos blocos comuns fica de fora) */
+.board-node :is(input, select, textarea):not([id^="board-node-textarea-"]):focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: -1px;
+}
+
+/* Menos movimento: o mesmo resultado, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  .cpp-side-pop, .cpp-side-pop-left { animation: none; }
+  .cpp-output-tab, .cpp-includes-tab, .cpp-port-dot, .cpp-port-label { transition: none !important; }
+}

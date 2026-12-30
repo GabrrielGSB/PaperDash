@@ -806,16 +806,16 @@ cout << endl;`,
 
   buildVariablesHTML() {
     if (!this.debug.active) {
-      return `<div class="text-xs text-slate-400 italic">Inicie o Debug para inspecionar variáveis locais.</div>`;
+      return `<div class="text-xs text-slate-500 dark:text-slate-400 italic">Inicie o Debug para inspecionar variáveis locais.</div>`;
     }
     if (!this.debug.variables.length) {
-      return `<div class="text-xs text-slate-400 italic">${this.debug.paused ? "Nenhuma variável local neste escopo." : "Aguardando pausa em breakpoint..."}</div>`;
+      return `<div class="text-xs text-slate-500 dark:text-slate-400 italic">${this.debug.paused ? "Nenhuma variável local neste escopo." : "Aguardando pausa em breakpoint..."}</div>`;
     }
     return `
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse text-xs font-mono">
           <thead>
-            <tr class="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
+            <tr class="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
               <th class="py-1.5 pr-2">Nome</th>
               <th class="py-1.5 px-2">Tipo</th>
               <th class="py-1.5 pl-2">Valor</th>
@@ -837,7 +837,7 @@ cout << endl;`,
 
   buildStackHTML() {
     if (!this.debug.active || !this.debug.stack.length) {
-      return `<div class="text-xs text-slate-400 italic">${this.debug.active ? "Sem frames disponíveis." : "Call Stack ativo durante o debug."}</div>`;
+      return `<div class="text-xs text-slate-500 dark:text-slate-400 italic">${this.debug.active ? "Sem frames disponíveis." : "Call Stack ativo durante o debug."}</div>`;
     }
     return `
       <div class="space-y-1">
@@ -867,11 +867,11 @@ cout << endl;`,
             ${watches.map((expr, idx) => `
               <div class="px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-xs font-mono flex items-center justify-between gap-2">
                 <span class="truncate"><strong class="text-brand-700 dark:text-brand-300">${this.esc(expr)}</strong> = <span class="text-slate-800 dark:text-slate-200">${this.esc(this.debug.watchValues[expr] ?? (this.debug.active ? "..." : "-"))}</span></span>
-                <button type="button" onclick="CppStudio.removeWatchExpression(${idx})" title="Remover" class="text-slate-400 hover:text-rose-500 shrink-0">✕</button>
+                <button type="button" onclick="CppStudio.removeWatchExpression(${idx})" title="Remover" class="text-slate-500 dark:text-slate-400 hover:text-rose-500 shrink-0">✕</button>
               </div>
             `).join("")}
           </div>
-        ` : `<div class="text-xs text-slate-400 italic">Nenhuma expressão em Watch.</div>`}
+        ` : `<div class="text-xs text-slate-500 dark:text-slate-400 italic">Nenhuma expressão em Watch.</div>`}
       </div>
     `;
   },
@@ -941,7 +941,7 @@ cout << endl;`,
               <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">Debugger GDB</span>
             </div>
             <button type="button" onclick="CppStudio.toggleDebugDrawer(false)" title="Recolher painel de debug" aria-label="Recolher painel de debug"
-              class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              class="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M6 5l7 7-7 7"/></svg>
             </button>
           </div>
@@ -1107,7 +1107,7 @@ cout << endl;`,
               <div class="flex items-center justify-between gap-2">
                 <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Console & Saída</div>
                 <div class="flex items-center gap-2">
-                  ${timingText ? `<span class="text-[11px] font-mono text-slate-400">${this.esc(timingText)}</span>` : ""}
+                  ${timingText ? `<span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">${this.esc(timingText)}</span>` : ""}
                   <button type="button" onclick="CppStudio.output={stdout:'',stderr:'',compileMs:null,runMs:null,exitCode:null,errorLines:[]}; CppStudio.renderWorkspace(true);"
                     class="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">Limpar</button>
                 </div>
@@ -1183,7 +1183,7 @@ cout << endl;`,
               return `
                 <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Markdown • Célula ${idx + 1}</span>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Markdown • Célula ${idx + 1}</span>
                     <div class="flex items-center gap-1">
                       <button type="button" onclick="CppStudio.moveNotebookCell(${idx}, -1)" ${idx === 0 ? "disabled" : ""} class="px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30">↑</button>
                       <button type="button" onclick="CppStudio.moveNotebookCell(${idx}, 1)" ${idx === s.cells.length - 1 ? "disabled" : ""} class="px-2 py-1 rounded-lg text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30">↓</button>
@@ -1228,10 +1228,10 @@ cout << endl;`,
                   class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-xs text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${this.esc(cell.content)}</textarea>
                 ${lo ? `
                   <div class="space-y-1.5">
-                    ${loTime ? `<div class="text-[11px] font-mono text-slate-400">${this.esc(loTime)}</div>` : ""}
+                    ${loTime ? `<div class="text-[11px] font-mono text-slate-500 dark:text-slate-400">${this.esc(loTime)}</div>` : ""}
                     ${lo.stdout ? `<pre class="p-3 rounded-xl bg-slate-950 text-emerald-300 font-mono text-xs overflow-auto max-h-40 whitespace-pre-wrap">${this.esc(lo.stdout)}</pre>` : ""}
                     ${lo.stderr ? `<pre class="p-3 rounded-xl bg-rose-950/90 text-rose-200 border border-rose-800/60 font-mono text-xs overflow-auto max-h-40 whitespace-pre-wrap">${this.esc(lo.stderr)}</pre>` : ""}
-                    ${!lo.stdout && !lo.stderr ? `<div class="text-xs text-slate-400 italic">(finalizado sem saída)</div>` : ""}
+                    ${!lo.stdout && !lo.stderr ? `<div class="text-xs text-slate-500 dark:text-slate-400 italic">(finalizado sem saída)</div>` : ""}
                   </div>
                 ` : ""}
               </div>

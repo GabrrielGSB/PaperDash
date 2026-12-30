@@ -14,7 +14,7 @@ Object.assign(BoardEditor, {
         ? entry.html
         : `<span class="min-w-0 text-[11px] leading-snug ${entry.cls || "text-slate-700 dark:text-slate-200"} whitespace-pre-wrap break-words">${entry.text ? escapeHtml(entry.text) : "&nbsp;"}</span>`;
       const numCol = showLineNumbers
-        ? `<span class="select-none text-right text-[10px] leading-snug text-slate-400/90 dark:text-slate-500 tabular-nums pr-2 border-r border-slate-200/80 dark:border-slate-700/70">${num}</span>`
+        ? `<span class="select-none text-right text-[10px] leading-snug text-slate-500 tabular-nums pr-2 border-r border-slate-200/80 dark:border-slate-700/70">${num}</span>`
         : "";
       const tsCol = showTimestamps
         ? `<span class="select-none text-[10px] leading-snug text-amber-600/80 dark:text-amber-400/80 tabular-nums pr-2 border-r border-slate-200/80 dark:border-slate-700/70 whitespace-nowrap">${escapeHtml(entry.ts || "--:--:--.---")}</span>`
@@ -90,9 +90,9 @@ Object.assign(BoardEditor, {
         return `<span class="m-auto text-emerald-500 italic text-[11px] text-center animate-pulse">${msg}</span>`;
       }
       if (evalRes?.executed) {
-        return `<span class="m-auto text-slate-400 italic text-[11px] text-center">(finalizado sem saída)</span>`;
+        return `<span class="m-auto text-slate-500 dark:text-slate-400 italic text-[11px] text-center">(finalizado sem saída)</span>`;
       }
-      return `<span class="m-auto text-slate-400 italic text-[11px] text-center">Conecte uma Entrada ou Função</span>`;
+      return `<span class="m-auto text-slate-500 dark:text-slate-400 italic text-[11px] text-center">Conecte uma Entrada ou Função</span>`;
     }
     const stopwatchSvg = `<svg class="w-3 h-3 inline-block align-text-bottom text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 9.5V13l2.2 1.5M9.5 3h5M12 3v2.5"/></svg>`;
     const entries = evalRes.items.map(it => ({

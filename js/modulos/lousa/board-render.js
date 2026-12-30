@@ -136,7 +136,7 @@ Object.assign(BoardEditor, {
       const imgSrc = ImageStore.url(n.assetId);
       const imgHtml = imgSrc
         ? `<img src="${imgSrc}" alt="${escapeHtml(n.alt || 'Imagem')}" draggable="false" class="w-full h-full object-contain pointer-events-none select-none rounded-lg" />`
-        : `<div class="w-full h-full flex items-center justify-center text-[11px] text-slate-400 dark:text-slate-500">Carregando imagem...</div>`;
+        : `<div class="w-full h-full flex items-center justify-center text-[11px] text-slate-500">Carregando imagem...</div>`;
       return `
         <div data-node-id="${n.id}"
           style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px; background:transparent; border-radius:10px;"
@@ -230,7 +230,7 @@ Object.assign(BoardEditor, {
         : "";
       const thumb = n.thumbnailSvg
         ? n.thumbnailSvg
-        : `<div class="text-[11px] text-slate-400 dark:text-slate-500">Circuito SPICE</div>`;
+        : `<div class="text-[11px] text-slate-500">Circuito SPICE</div>`;
       return `
         <div data-node-id="${n.id}"
           ondblclick="BoardEditor.beginNodeEdit('${n.id}')"

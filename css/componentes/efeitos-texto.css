@@ -281,3 +281,9 @@ html.dark .typing-cpp-comment {
 html.dark .typing-cpp-preproc {
   color: #f472b6;
 }
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  .typing-rise-char-enter,
+  .typing-char-exit { animation-duration: 1ms !important; animation-delay: 0s !important; }
+}

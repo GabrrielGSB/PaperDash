@@ -118,7 +118,7 @@ function buildVaultHTML() {
 
               ${(it.related_glossary_ids || []).length ? `
                 <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <span class="text-[11px] text-slate-400 mr-1">Variáveis / Termos:</span>
+                  <span class="text-[11px] text-slate-500 dark:text-slate-400 mr-1">Variáveis / Termos:</span>
                   ${it.related_glossary_ids.map(gid => {
       const g = (APP.currentPaper.glossary || []).find(x => x.id === gid);
       if (!g) return "";
@@ -280,7 +280,7 @@ function openVaultProofModal(vaultId) {
     bodyEl.innerHTML = `
       ${(item.latex || statementLatex) ? `
         <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Enunciado / Alvo</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Enunciado / Alvo</div>
           ${item.latex ? `<div class="overflow-x-auto text-center">${renderLatexExpr(item.latex, true)}</div>` : ""}
           ${statementLatex ? `<div class="overflow-x-auto text-center pt-1 border-t border-slate-200/70 dark:border-slate-800">${renderLatexExpr(statementLatex, true)}</div>` : ""}
         </div>
@@ -304,7 +304,7 @@ function openVaultProofModal(vaultId) {
 
       ${steps.length ? `
         <div class="space-y-3">
-          <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Passos da Demonstração (${steps.length})</div>
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Passos da Demonstração (${steps.length})</div>
           <div class="space-y-3">
             ${steps.map((st, idx) => {
       const num = st.step_number || (idx + 1);
@@ -349,7 +349,7 @@ function openVaultProofModal(vaultId) {
 
       ${relatedChips ? `
         <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <span class="text-[11px] text-slate-400 mr-1">Variáveis / Termos:</span>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400 mr-1">Variáveis / Termos:</span>
           ${relatedChips}
         </div>
       ` : ""}
@@ -426,7 +426,7 @@ function updateVaultEditRichPreview() {
   const intuition = document.getElementById("vault-edit-intuition")?.value || "";
   const formal = document.getElementById("vault-edit-formal")?.value || "";
   if (!intuition.trim() && !formal.trim()) {
-    preview.innerHTML = `<span class="text-xs text-slate-400 italic">Nada para visualizar ainda.</span>`;
+    preview.innerHTML = `<span class="text-xs text-slate-500 dark:text-slate-400 italic">Nada para visualizar ainda.</span>`;
     return;
   }
   preview.innerHTML = `
@@ -468,7 +468,7 @@ function renderVaultEditProofSteps() {
   if (!container) return;
   const steps = APP.vaultEditProofSteps || [];
   if (!steps.length) {
-    container.innerHTML = `<div class="p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">Nenhum passo adicionado ainda.</div>`;
+    container.innerHTML = `<div class="p-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">Nenhum passo adicionado ainda.</div>`;
     return;
   }
   container.innerHTML = steps.map((st, idx) => `

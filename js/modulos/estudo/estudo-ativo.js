@@ -120,7 +120,7 @@ function buildFlashcardsSubtab() {
             aria-label="${showArchived ? 'Voltar aos flashcards ativos' : 'Ver flashcards arquivados'}"
             class="p-2 rounded-xl border flex items-center gap-1.5 justify-center transition shrink-0 ${showArchived
       ? 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-slate-300 dark:border-slate-700'
-      : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border-transparent'}">
+      : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 border-transparent'}">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
             </svg>
@@ -147,12 +147,12 @@ function buildFlashcardsSubtab() {
                 <div class="flex items-center justify-between gap-2">
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${levelColors[c.level] || 'bg-slate-100'}">${escapeHtml(c.level || "geral")}</span>
                   <div class="flex items-center gap-1.5">
-                    <span class="text-[11px] text-slate-400 mr-0.5">
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400 mr-0.5">
                       ${p ? `Revisões: ${p.reviews} • Último: <strong class="capitalize">${escapeHtml(p.rating)}</strong>` : "Novo"}
                     </span>
                     <button type="button" onclick="openFlashcardEditModal('${escapeHtml(c.id)}')"
                       title="Editar flashcard" aria-label="Editar flashcard"
-                      class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                      class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                       </svg>
@@ -160,7 +160,7 @@ function buildFlashcardsSubtab() {
                     <button type="button" onclick="toggleFlashcardArchive('${escapeHtml(c.id)}')"
                       title="${archived ? 'Restaurar flashcard' : 'Arquivar flashcard'}"
                       aria-label="${archived ? 'Restaurar flashcard' : 'Arquivar flashcard'}"
-                      class="p-1 rounded-lg transition ${archived ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                      class="p-1 rounded-lg transition ${archived ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
                       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
                       </svg>
@@ -290,11 +290,11 @@ function updateFlashcardEditPreview() {
   const question = document.getElementById("flashcard-edit-question")?.value || "";
   const answer = document.getElementById("flashcard-edit-answer")?.value || "";
   if (!question.trim() && !answer.trim()) {
-    previewEl.innerHTML = `<span class="text-xs text-slate-400 italic">Nada para visualizar ainda.</span>`;
+    previewEl.innerHTML = `<span class="text-xs text-slate-500 dark:text-slate-400 italic">Nada para visualizar ainda.</span>`;
     return;
   }
   previewEl.innerHTML = `
-    ${question.trim() ? `<div><div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Pergunta</div><p class="font-semibold text-slate-900 dark:text-white leading-relaxed">${renderRichText(question)}</p></div>` : ""}
+    ${question.trim() ? `<div><div class="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-0.5">Pergunta</div><p class="font-semibold text-slate-900 dark:text-white leading-relaxed">${renderRichText(question)}</p></div>` : ""}
     ${answer.trim() ? `<div class="p-3 rounded-xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200/70 dark:border-brand-900/50 text-slate-800 dark:text-slate-200 leading-relaxed"><div class="text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300 mb-0.5">Resposta</div>${renderRichText(answer)}</div>` : ""}
   `;
 }

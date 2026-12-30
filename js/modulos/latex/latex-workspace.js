@@ -360,7 +360,7 @@
                     <button type="button" onclick="LatexStudio.goToPdfPage(LatexStudio.state.pdfPage-1)" title="Página anterior" aria-label="Página anterior" class="h-7 px-2 inline-flex items-center justify-center rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">&lsaquo;</button>
                     <div class="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300 h-7">
                       <input id="latex-studio-pdf-page-input" type="number" min="1" max="${s.pdfNumPages || 1}" value="${s.pdfPage}" aria-label="Página" onchange="LatexStudio.goToPdfPage(parseInt(this.value || '1', 10))" class="w-11 h-7 px-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-center text-xs tabular-nums outline-none focus:ring-2 focus:ring-brand-500" />
-                      <span id="latex-studio-pdf-page-info" class="tabular-nums text-slate-400">/ ${s.pdfNumPages || 1}</span>
+                      <span id="latex-studio-pdf-page-info" class="tabular-nums text-slate-500 dark:text-slate-400">/ ${s.pdfNumPages || 1}</span>
                     </div>
                     <button type="button" onclick="LatexStudio.goToPdfPage(LatexStudio.state.pdfPage+1)" title="Próxima página" aria-label="Próxima página" class="h-7 px-2 inline-flex items-center justify-center rounded-lg text-xs bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">&rsaquo;</button>
                     <span class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5"></span>

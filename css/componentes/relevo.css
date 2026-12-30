@@ -56,18 +56,8 @@ button.nav-icon-3d.header-action-3d:hover { transform: translateY(1px); filter: 
 /* O mesmo hover dos botões da Visão Geral: no escuro, o fundo acende em azul */
 html.dark button.nav-icon-3d.header-action-3d:hover { filter: brightness(1.2); }
 html.dark button.nav-icon-3d.header-action-3d:not([data-active="true"]):hover, html.dark #header-import-btn.header-action-3d:not([data-active="true"]):hover { background: #1a2440; }
-html.dark #header-gdrive-btn.header-action-3d[data-connected="true"]:hover { background: linear-gradient(#1a2440, #1a2440) padding-box, linear-gradient(135deg, #60a5fa 0%, #f87171 34%, #fbbf24 68%, #4ade80 100%) border-box; }
 button.nav-icon-3d.header-action-3d { transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), color 0.15s cubic-bezier(0.4, 0, 0.2, 1), filter 0.15s cubic-bezier(0.4, 0, 0.2, 1); }
 button.nav-icon-3d.header-action-3d:active { transform: translateY(2px); }
-/* Backup em pasta conectado: mantém a borda colorida, com o fundo afundado */
-#header-gdrive-btn.header-action-3d[data-connected="true"] {
-  background: linear-gradient(#e2e8f0, #e2e8f0) padding-box, linear-gradient(135deg, #4285F4 0%, #EA4335 34%, #FBBC05 68%, #34A853 100%) border-box;
-  box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7);
-}
-html.dark #header-gdrive-btn.header-action-3d[data-connected="true"] {
-  background: linear-gradient(#050914, #050914) padding-box, linear-gradient(135deg, #60a5fa 0%, #f87171 34%, #fbbf24 68%, #4ade80 100%) border-box;
-  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22);
-}
 
 /* Barra lateral dos módulos afundada na página, como os botões da Visão Geral: sombra por dentro em cima e dos lados, luz na borda direita */
 #desktop-sidebar:not([data-hidden="true"]) {
@@ -178,3 +168,10 @@ html.dark #header-toggle-btn { background: #0a1122; }
   80% { translate: calc(var(--shake) * -1) calc(var(--shake) * -0.7); rotate: -1.2deg; }
 }
 @media (prefers-reduced-motion: reduce) { .is-magnet { animation: none; outline: 2px solid #6366f1; outline-offset: 3px; border-radius: 0.75rem; } }
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  #header-theme-btn .pd-theme-sun, #header-theme-btn .pd-theme-moon,
+  button.nav-icon-3d.header-action-3d,
+  .nav-drag-ghost, #desktop-sidebar:not([data-hidden="true"]) #sidebar-toggle-btn { transition-duration: 1ms !important; transition-delay: 0s !important; }
+}

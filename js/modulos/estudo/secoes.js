@@ -98,7 +98,7 @@ function buildSectionsHTML() {
           <div id="section-card-${escapeHtml(sec.id)}" class="section-card-floating rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/70 overflow-hidden">
             <div id="section-header-${escapeHtml(sec.id)}" class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-b from-white via-slate-50/80 to-slate-100/50 dark:from-slate-800/60 dark:via-slate-800/40 dark:to-slate-900/40 border-slate-200/70 dark:border-slate-800 ${isOpen ? 'border-b' : ''}">
               <button id="section-toggle-btn-${escapeHtml(sec.id)}" onclick="toggleSectionOpen('${escapeHtml(sec.id)}')" aria-expanded="${isOpen ? 'true' : 'false'}" class="flex items-center gap-2.5 text-left min-w-0 flex-1">
-                <svg id="section-chevron-${escapeHtml(sec.id)}" class="w-4 h-4 text-slate-400 shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                <svg id="section-chevron-${escapeHtml(sec.id)}" class="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                 <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">${escapeHtml(sec.title)}</h3>
               </button>
 
@@ -125,7 +125,7 @@ function buildSectionsHTML() {
 
                   ${(sec.key_points || []).length ? `
                     <div class="space-y-1.5">
-                      <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Pontos-Chave</div>
+                      <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pontos-Chave</div>
                       <ul class="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
                         ${sec.key_points.map((kp, kpIdx) => `<li class="flex items-start gap-2"><span class="text-brand-500 mt-1">•</span><div data-sec-id="${escapeHtml(sec.id)}" data-sec-hl-scope="kp-${kpIdx}" class="board-md min-w-0 flex-1">${renderSectionText(kp)}</div></li>`).join("")}
                       </ul>
@@ -134,7 +134,7 @@ function buildSectionsHTML() {
 
                   <div class="space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Aprofundamentos (${deepDives.length})</span>
+                      <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Aprofundamentos (${deepDives.length})</span>
                       <button type="button" onclick="openDeepDiveEditModal('${escapeHtml(sec.id)}', null)"
                         class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 dark:bg-slate-800 dark:hover:bg-brand-950/50 text-slate-700 hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-300 border border-slate-200/80 dark:border-slate-700 transition">
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
@@ -143,7 +143,7 @@ function buildSectionsHTML() {
                     </div>
                     ${(() => {
       if (!deepDives.length) {
-        return `<div class="text-xs text-slate-400 italic">Nenhum aprofundamento ainda. Clique em "+ Novo" ou use um patch no chat para adicionar detalhes desta seção.</div>`;
+        return `<div class="text-xs text-slate-500 dark:text-slate-400 italic">Nenhum aprofundamento ainda. Clique em "+ Novo" ou use um patch no chat para adicionar detalhes desta seção.</div>`;
       }
       const byParent = buildDeepDiveChildrenMap(deepDives);
       const roots = byParent.get("") || [];

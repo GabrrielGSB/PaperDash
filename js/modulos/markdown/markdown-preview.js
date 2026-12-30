@@ -38,7 +38,7 @@
       if (!tocEl || !doc) return;
       const headings = this.parseHeadings(doc.content);
       if (!headings.length) {
-        tocEl.innerHTML = `<div class="text-xs text-slate-400 dark:text-slate-500 px-2 py-4 text-center">Nenhum título (#) encontrado.</div>`;
+        tocEl.innerHTML = `<div class="text-xs text-slate-500 dark:text-slate-500 px-2 py-4 text-center">Nenhum título (#) encontrado.</div>`;
         return;
       }
       tocEl.innerHTML = headings.map((h, i) => `
@@ -86,7 +86,7 @@
 
       const text = doc.content || "";
       if (!text.trim()) {
-        pv.innerHTML = `<div class="text-sm text-slate-400 dark:text-slate-500 italic py-8 text-center">Nada para visualizar ainda. Comece a digitar no editor.</div>`;
+        pv.innerHTML = `<div class="text-sm text-slate-500 dark:text-slate-500 italic py-8 text-center">Nada para visualizar ainda. Comece a digitar no editor.</div>`;
         return;
       }
 
@@ -114,7 +114,7 @@
           const graphDef = codeEl.textContent || "";
           const box = document.createElement("div");
           box.className = "md-studio-mermaid-box";
-          box.innerHTML = `<div class="text-xs text-slate-400">Renderizando diagrama Mermaid...</div>`;
+          box.innerHTML = `<div class="text-xs text-slate-500 dark:text-slate-400">Renderizando diagrama Mermaid...</div>`;
           pre.replaceWith(box);
           await this.renderMermaidIntoBox(box, graphDef);
         } else {

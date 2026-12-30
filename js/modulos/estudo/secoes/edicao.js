@@ -86,7 +86,7 @@ function updateSectionEditPreview() {
   const points = rawPoints.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
   if (!summary.trim() && !points.length) {
-    previewEl.innerHTML = `<span class="text-xs text-slate-400 italic">Nada para visualizar ainda.</span>`;
+    previewEl.innerHTML = `<span class="text-xs text-slate-500 dark:text-slate-400 italic">Nada para visualizar ainda.</span>`;
     return;
   }
 

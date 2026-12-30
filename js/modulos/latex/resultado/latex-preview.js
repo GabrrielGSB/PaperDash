@@ -260,7 +260,7 @@
           ev.preventDefault();
           const key = a.dataset.lxRef;
           const target = sheet.querySelector(`#lx-lbl-${CSS.escape ? CSS.escape(key) : key}`);
-          if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+          if (target) target.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
         });
       });
       this.renderToc();

@@ -192,3 +192,9 @@ html.dark .pd-select-check {
 html.dark .spice-design-field :is(input, .pd-select-trigger, select:not(.pd-select-native-hidden)) { background: #050914; box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2); }
 /* a lista abre no body: precisa passar por cima da janela do editor (z 1100) */
 #pd-select-popover { z-index: 1200; }
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  .pd-select-chevron { transition-duration: 1ms !important; transition-delay: 0s !important; }
+  #pd-select-popover { animation-duration: 1ms !important; animation-delay: 0s !important; }
+}

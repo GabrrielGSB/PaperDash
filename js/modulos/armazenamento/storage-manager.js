@@ -4,7 +4,7 @@
   const STATE_KEY = "paperdash-module-state-v1";
   const PENDING_KEY = "paperdash-clear-pending";
   // Preferências do app e credenciais: aparecem, mas nunca são apagadas por aqui
-  const PROTECTED_KEYS = ["paperdash-gdrive-client-id"];
+  const PROTECTED_KEYS = [];
   const manifest = () => window.PAPERDASH_MODULE_MANIFEST;
   const nameOf = (id) => (id === "core" ? "Núcleo do PaperDash" : MODULES.find((m) => m.id === id)?.label || manifest().extras.find((e) => e.id === id)?.label || id);
   const moduleOf = (id) => manifest().modules.find((m) => m.id === id);

@@ -205,3 +205,8 @@ html.dark .kb-color-field input {
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  .kb-color-popover { animation-duration: 1ms !important; animation-delay: 0s !important; }
+}

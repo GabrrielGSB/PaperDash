@@ -105,6 +105,14 @@
   transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Aviso de atenção: âmbar com texto escuro, igual no claro e no escuro (o Tailwind pronto não tem essas classes) */
+.toast-warning { background-color: #fbbf24; color: #451a03; border-color: rgba(180, 83, 9, 0.55); }
+.toast-warning-badge { background-color: #fbbf24; color: #451a03; border-color: #fde68a; }
+.toast-warning-count { background-color: rgba(69, 26, 3, 0.14); color: #451a03; border: 1px solid rgba(69, 26, 3, 0.25); }
+
+/* A confirmação aparece por cima das janelas soltas de onde costuma ser chamada */
+#confirm-modal { z-index: 1600; }
+
 .toast-card[data-stage="entering"] {
   opacity: 0;
   transform: translateY(calc(100% + 1.6rem)) scale(0.96);
@@ -127,4 +135,10 @@ body > div > img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] {
   display: inline;
   position: relative;
   top: -1px;
+}
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  .toast-card,
+  .toast-dock-badge { transition-duration: 1ms !important; transition-delay: 0s !important; }
 }

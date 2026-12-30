@@ -79,11 +79,81 @@ Object.assign(BoardEditor, {
 
   countItems(board = this.board) { return board.nodes.length + board.arrows.length + board.strokes.length + (board.cadShapes?.length || 0); },
 
-  // Pergunta antes de passar do limite. Devolve true se é para continuar
+  // Pergunta antes de passar do limite. Devolve true se cabe; senão, a promessa do que a pessoa escolher
   fitsInMemory(adding) {
     const total = this.countItems() + adding, limit = this.itemLimit();
     if (adding < this.BULK_MIN || total <= limit) return true;
-    return window.confirm(`A Lousa ficaria com ${this.countText(total)}. Neste aparelho, acima de ${this.countText(limit)} pode faltar memória, e a página pode fechar.\n\nContinuar mesmo assim?`);
+    return this.askBoard({
+      title: "Lousa muito grande",
+      text: `A Lousa ficaria com ${this.countText(total)}. Neste aparelho, acima de ${this.countText(limit)} pode faltar memória, e a página pode fechar.`,
+      ok: "Continuar mesmo assim"
+    }).then(Boolean);
+  },
+
+  // Faz `run` na hora, se couber; senão, só depois de a pessoa aceitar, e se a Lousa ainda for a mesma
+  ifFits(adding, run) {
+    const fits = this.fitsInMemory(adding);
+    if (fits === true) return run();
+    const board = this.board;
+    return fits.then(yes => { if (yes && this.board === board) return run(); });
+  },
+
+  /* ---------- perguntas ---------- */
+
+  _asking: null, // fecha a pergunta aberta
+
+  // Janela do app no lugar de prompt() e confirm(). Com `value`, pede um texto. Devolve o texto (ou true), ou null se a pessoa desistir
+  askBoard({ title, text = "", value = null, ok = "Salvar" }) {
+    this._asking?.(null);
+    return new Promise((resolve) => {
+      const el = document.createElement("div"), stop = new AbortController(), before = document.activeElement;
+      el.id = "board-ask-modal";
+      el.className = "fixed inset-0 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm";
+      el.innerHTML = `
+        <div role="${value === null ? "alertdialog" : "dialog"}" aria-modal="true" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white"></h3>
+          ${value === null ? `<p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed"></p>` : `<input type="text" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500" />`}
+          <div class="flex justify-end gap-2">
+            <button type="button" data-no class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancelar</button>
+            <button type="button" data-ok class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition"></button>
+          </div>
+        </div>`;
+      const heading = el.querySelector("h3"), input = el.querySelector("input"), no = el.querySelector("[data-no]"), yes = el.querySelector("[data-ok]");
+      heading.textContent = title;
+      el.querySelector("[role]").setAttribute("aria-label", title);
+      if (input) {
+        input.value = value;
+        input.setAttribute("aria-label", title);
+      } else el.querySelector("p").textContent = text;
+      yes.textContent = ok;
+
+      const close = (answer) => {
+        this._asking = null;
+        stop.abort();
+        el.remove();
+        before?.focus?.();
+        resolve(answer);
+      };
+      const accept = () => close(input ? input.value : true);
+      this._asking = close;
+      no.onclick = () => close(null);
+      yes.onclick = accept;
+      el.onpointerdown = (e) => { e.stopPropagation(); if (e.target === el) close(null); };
+      // Enquanto a janela está aberta, as teclas são dela: os atalhos da Lousa não agem
+      window.addEventListener("keydown", (e) => {
+        e.stopImmediatePropagation();
+        if (e.isComposing) return;
+        if (e.key === "Escape") { e.preventDefault(); close(null); }
+        else if (e.key === "Enter" && e.target === input) { e.preventDefault(); accept(); }
+        else if (e.key === "Tab") {
+          const stops = [input, no, yes].filter(Boolean), at = stops.indexOf(document.activeElement);
+          e.preventDefault();
+          stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+        }
+      }, { capture: true, signal: stop.signal });
+      document.body.appendChild(el);
+      if (input) { input.focus(); input.select(); } else no.focus();
+    });
   },
 
   /* ---------- copiar ---------- */

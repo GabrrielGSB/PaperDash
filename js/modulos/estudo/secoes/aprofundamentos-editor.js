@@ -129,7 +129,7 @@ function updateDeepDiveEditPreview() {
   if (!previewEl) return;
   const content = document.getElementById("dd-edit-content")?.value || "";
   if (!content.trim()) {
-    previewEl.innerHTML = `<span class="text-xs text-slate-400 italic">Nada para visualizar ainda.</span>`;
+    previewEl.innerHTML = `<span class="text-xs text-slate-500 dark:text-slate-400 italic">Nada para visualizar ainda.</span>`;
     return;
   }
   previewEl.innerHTML = renderDeepDiveContent(content);

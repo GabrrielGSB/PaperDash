@@ -452,7 +452,7 @@ Object.assign(BoardEditor, {
     } catch (_) {
       evalRes = null;
     }
-    if (!evalRes) return `<span style="color:#94a3b8;">--</span>`;
+    if (!evalRes) return `<span class="text-slate-500 dark:text-slate-400">--</span>`;
     const m = cfg.mode;
     if (m === "find") {
       return `<span style="color:var(--cpp-teal); font-weight:700;">${evalRes.found ? "achou" : "padrão"}:</span> ${escapeHtml(evalRes.valStr)}`;
@@ -526,7 +526,7 @@ Object.assign(BoardEditor, {
                 class="px-1 py-0.5 rounded text-[10px] font-mono font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100">
                 ${kOptions}
               </select>
-              <span class="text-slate-400">→</span>
+              <span class="text-slate-500 dark:text-slate-400">→</span>
               <select onchange="BoardEditor.onCppMapPropChange('${n.id}', 'mapValType', this.value)"
                 onpointerdown="event.stopPropagation()" onkeydown="event.stopPropagation()"
                 title="Tipo do Valor (V)"

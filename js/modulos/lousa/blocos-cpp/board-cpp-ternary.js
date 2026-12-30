@@ -198,7 +198,7 @@ Object.assign(BoardEditor, {
     } catch (_) {
       res = null;
     }
-    if (!res) return `<span style="color:#94a3b8;">aguardando...</span>`;
+    if (!res) return `<span class="text-slate-500 dark:text-slate-400">aguardando...</span>`;
     const shown = String(res.value).length > 14 ? `${String(res.value).slice(0, 13)}…` : String(res.value);
     return `<span style="color:${res.cond ? "#059669" : "#e11d48"}; font-weight:700;">${res.cond ? "V" : "F"}</span> → ${escapeHtml(shown)}`;
   },
@@ -267,7 +267,7 @@ Object.assign(BoardEditor, {
       const connected = this._isCppTernaryPortConnected(n, r.portId);
       const sepColor = r.key === "a" ? "#059669" : (r.key === "b" ? "#e11d48" : "#64748b");
       const field = connected
-        ? `<span class="flex-1 min-w-0 text-[10px] italic text-slate-400 truncate">← conectado</span>`
+        ? `<span class="flex-1 min-w-0 text-[10px] italic text-slate-500 dark:text-slate-400 truncate">← conectado</span>`
         : `<input type="text" value="${escapeHtml(cfg[r.key])}" placeholder="${escapeHtml(r.ph)}"
             oninput="BoardEditor.onCppTernaryFieldInput('${n.id}', '${r.prop}', this.value)"
             onpointerdown="event.stopPropagation()" onkeydown="event.stopPropagation()"

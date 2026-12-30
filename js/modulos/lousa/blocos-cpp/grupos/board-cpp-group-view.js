@@ -84,14 +84,14 @@ Object.assign(BoardEditor, {
     const innerNodes = Array.isArray(node.innerNodes) ? node.innerNodes : [];
     const innerArrows = Array.isArray(node.innerArrows) ? node.innerArrows : [];
     if (!innerNodes.length) {
-      return `<div class="w-full h-full flex items-center justify-center text-[11px] italic text-slate-400 dark:text-slate-500">Subfluxo vazio</div>`;
+      return `<div class="w-full h-full flex items-center justify-center text-[11px] italic text-slate-500 dark:text-slate-400">Subfluxo vazio</div>`;
     }
     const depth = this._renderingGroupDepth || 0;
     if (depth >= 2) {
       return `
         <div class="w-full h-full flex flex-col items-center justify-center gap-1 text-center px-2">
           <span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/70 text-[10px] font-bold text-indigo-700 dark:text-indigo-200">${innerNodes.length} blocos</span>
-          <span class="text-[10px] text-slate-400">Clique 2x ou Zoom para abrir</span>
+          <span class="text-[10px] text-slate-500 dark:text-slate-400">Clique 2x ou Zoom para abrir</span>
         </div>
       `;
     }

@@ -98,7 +98,7 @@ Object.assign(BoardEditor, {
       if (evalRes?.streaming) {
         return `<span class="m-auto text-emerald-500 italic text-[11px] text-center animate-pulse">Executando...</span>`;
       }
-      return `<span class="m-auto text-slate-400 italic text-[11px] text-center px-2">Conecte vector&lt;double&gt; ou matriz 2D</span>`;
+      return `<span class="m-auto text-slate-500 dark:text-slate-400 italic text-[11px] text-center px-2">Conecte vector&lt;double&gt; ou matriz 2D</span>`;
     }
 
     const { plotType, showArea, lineWidth, pointSize, useCustomX, xTicks, yTicks, xLabel, yLabel } = this.getCppPlotConfig(node);

@@ -46,22 +46,22 @@ html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .sp
 
 /* Fechar: o X no canto da janela, num quarto de círculo cinza apagado que acende em vermelho com o mouse, igual ao da janela de tutorial
    (.pdt-close) e ao do editor do menu circular (.radial-ed-close-btn) */
-html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal, .pdf-win, .pd-voice-win) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close) {
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, #backup-preview-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal, .pdf-win, .pd-voice-win) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close) {
   position: absolute; top: 0; right: 0; z-index: 9; width: 52px; height: 52px; min-height: 0; padding: 8px 8px 0 0; border: 0; border-radius: 0 19px 0 100%;
   display: flex; align-items: flex-start; justify-content: flex-end; font-size: 0; color: #64748b; box-shadow: none; cursor: pointer;
   background: radial-gradient(circle 43px at 100% 0, rgba(100, 116, 139, 0.35), rgba(100, 116, 139, 0.15) 55%, rgba(100, 116, 139, 0) 100%);
   opacity: 0.75; transition: opacity 0.2s ease, color 0.2s ease;
 }
-html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal, .pdf-win, .pd-voice-win) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close)::before {
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, #backup-preview-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal, .pdf-win, .pd-voice-win) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close)::before {
   content: ""; width: 20px; height: 20px; background: currentColor;
   -webkit-mask: var(--files-x) center / contain no-repeat; mask: var(--files-x) center / contain no-repeat;
   --files-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 18L18 6M6 6l12 12'/%3E%3C/svg%3E");
 }
-html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal, .pdf-win, .pd-voice-win) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):is(:hover, :focus-visible) {
+html :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, #backup-preview-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal, .pdf-win, .pd-voice-win) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):is(:hover, :focus-visible) {
   opacity: 1; color: #fff; background: radial-gradient(circle 43px at 100% 0, rgb(225, 29, 72), rgba(225, 29, 72, 0.75) 55%, rgba(225, 29, 72, 0) 100%);
   filter: drop-shadow(0 0 6px rgba(225, 29, 72, 0.6)); outline: none; transform: none;
 }
-html.dark :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal, .pdf-win, .pd-voice-win) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):not(:hover, :focus-visible), html.dark .radial-ed-close-btn:not(:hover, :focus-visible) { color: #94a3b8; }
+html.dark :is(.md-studio-files-win, .latex-studio-files-win, .spice-examples-win, #gdrive-modal, #backup-preview-modal, .board-elements-win, :is(#board-settings-popover, .spice-settings-pop), #music-player-popover, #app-settings-modal, .pdf-win, .pd-voice-win) :is(.md-studio-files-close, .latex-studio-files-close, #spice-examples-win-close, .files-win-close):not(:hover, :focus-visible), html.dark .radial-ed-close-btn:not(:hover, :focus-visible) { color: #94a3b8; }
 /* O X saiu da linha do título: a barra guarda a altura e o espaço dele */
 html :is(.md-studio-files-win:not(.m3d-params-win), .latex-studio-files-win, .spice-examples-win, #gdrive-modal) :is(.md-studio-files-head, .latex-studio-files-head, .spice-float-head) { min-height: 40px; padding-right: 52px; }
 /* Backup em pasta: o gerenciador vai de borda a borda, logo abaixo do título */
@@ -140,3 +140,8 @@ html:not(.dark) #app-settings-modal :is(button.opt-toggle, .text-slate-400, .tex
 html.dark #app-settings-modal :is(button.opt-toggle, .text-slate-400, .text-slate-500) { color: #cbd5e1; }
 html #app-settings-modal .pd-sec > summary.text-slate-400 { color: inherit; }
 html #app-settings-modal .pd-sec > summary.text-slate-400:is(:hover, :focus-visible) { color: #fff; }
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  #app-settings-modal .pd-sec > summary { transition-duration: 1ms !important; transition-delay: 0s !important; }
+}

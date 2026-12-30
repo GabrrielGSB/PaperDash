@@ -609,7 +609,7 @@
                 <div class="flex items-center justify-between gap-2 px-1">
                   <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sumário</span>
                   <button type="button" onclick="MarkdownStudio.toggleToc()" title="Fechar sumário"
-                    class="px-1.5 py-0.5 rounded-md text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">✕</button>
+                    class="px-1.5 py-0.5 rounded-md text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">✕</button>
                 </div>
                 <div id="md-studio-toc-list" class="flex-1 overflow-y-auto space-y-0.5 min-h-0"></div>
               </aside>

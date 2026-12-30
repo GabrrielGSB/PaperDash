@@ -240,6 +240,8 @@ html.dark .spice-dropdown-menu .spice-btn:hover { background: #1e293b; }
 .spice-float-win.hidden { display: none; }
 .spice-examples-win { top: 96px; left: 56px; width: 580px; height: 420px; min-width: 320px; min-height: 240px; }
 html.dark .spice-float-win { background: #0f172a; color: #e2e8f0; border-color: #334155; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5); }
+/* No celular, toda janela solta ocupa a largura da tela menos 8px de cada lado. A classe repetida vence os tamanhos de cada janela */
+@media (max-width: 639px) { .spice-float-win.spice-float-win { left: 8px !important; width: calc(100vw - 16px) !important; min-width: 0 !important; max-width: none !important; resize: none; } }
 .spice-float-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; cursor: move; user-select: none; font-size: 12px; font-weight: 600; flex-shrink: 0; }
 html.dark .spice-float-head { background: #1e293b; border-bottom-color: #334155; }
 .spice-float-body { flex: 1 1 0%; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }

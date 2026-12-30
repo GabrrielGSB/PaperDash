@@ -301,7 +301,7 @@ Object.assign(BoardEditor, {
     } catch (_) {
       res = null;
     }
-    if (!res) return `<span style="color:#94a3b8;">--</span>`;
+    if (!res) return `<span class="text-slate-500 dark:text-slate-400">--</span>`;
     if (cfg.mode === "contains") {
       return `<span style="color:var(--cpp-violet); font-weight:700;">existe:</span> ${res.foundStr}`;
     }

@@ -20,8 +20,8 @@
   --lx-border-soft: #e2e8f0;
   --lx-text: #0f172a;
   --lx-text-2: #334155;
-  --lx-text-3: #64748b;
-  --lx-text-4: #94a3b8;
+  --lx-text-3: #475569;
+  --lx-text-4: #64748b;
   --lx-brand: #6366f1;
   --lx-brand-hover: #4f46e5;
   --lx-brand-soft: rgba(99, 102, 241, 0.12);
@@ -232,7 +232,7 @@ html.dark .latex-studio-shell {
 .lsyn-cmd { color: #4f46e5; font-weight: 600; }
 .lsyn-env { color: #b45309; font-weight: 600; }
 .lsyn-math { color: #7e22ce; }
-.lsyn-comment { color: #94a3b8; font-style: italic; }
+.lsyn-comment { color: #64748b; font-style: italic; }
 .lsyn-arg { color: #0284c7; }
 .lsyn-brace { color: #64748b; }
 html.dark .lsyn-cmd { color: #818cf8; }
@@ -450,6 +450,10 @@ html.dark .lsyn-brace { color: #64748b; }
   .latex-studio-files-win { top: 64px; left: 8px; width: calc(100vw - 16px); height: min(72dvh, 520px); resize: none; }
   .latex-studio-ex-hint { display: none; }
   .latex-studio-btn .kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .latex-studio-btn, .latex-studio-view-seg button, .latex-studio-view-seg button svg, .latex-studio-switch, .latex-studio-switch::after,
+  .latex-studio-head-toggle, .latex-studio-bridge-status { transition: none; }
 }
 @media print {
   body.latex-studio-printing > *:not(#app-body-shell),

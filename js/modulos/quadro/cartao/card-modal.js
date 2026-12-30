@@ -312,7 +312,7 @@ Object.assign(KanbanBoard, {
     if (txtEl) txtEl.textContent = `${done}/${total} (${pct}%)`;
 
     if (!total) {
-      host.innerHTML = `<div class="text-xs text-slate-400 italic py-1">Nenhum item na checklist.</div>`;
+      host.innerHTML = `<div class="text-xs text-slate-500 dark:text-slate-400 italic py-1">Nenhum item na checklist.</div>`;
       return;
     }
 

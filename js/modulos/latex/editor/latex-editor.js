@@ -392,7 +392,7 @@
       this.jumpToFileLine(item.filePath, item.line);
       const sheet = document.getElementById("latex-studio-sheet");
       const anchor = sheet?.querySelector(`#${item.anchorId}`);
-      if (anchor) anchor.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (anchor) anchor.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     },
 
     jumpToFileLine(filePath, lineNo) {

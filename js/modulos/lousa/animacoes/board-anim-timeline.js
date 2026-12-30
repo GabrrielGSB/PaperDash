@@ -131,6 +131,7 @@
         const tag = tgt?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tgt?.isContentEditable) return;
         if (this.editingNodeId) return;
+        if (this._asking || document.getElementById("confirm-modal")?.classList.contains("flex")) return; // a tecla é da pergunta
 
         const key = e.key;
         const ctrl = e.ctrlKey || e.metaKey;
@@ -244,13 +245,12 @@
       this.renderAnimInspector?.();
     },
 
-    renameTimelineAnimation() {
-      const anim = this.getActiveTimelineAnimation();
-      if (!anim) return;
-      const name = typeof prompt === "function" ? prompt("Novo nome da animação:", anim.name || "Animação") : null;
-      if (name === null) return;
-      const trimmed = name.trim();
-      if (!trimmed) return;
+    async renameTimelineAnimation() {
+      const id = this.getActiveTimelineAnimation()?.id;
+      if (!id) return;
+      const name = await this.askBoard({ title: "Renomear animação", value: this.getActiveTimelineAnimation().name || "Animação" });
+      const trimmed = name?.trim(), anim = this.getAnimations().find(a => a.id === id);
+      if (!trimmed || !anim) return;
       this.pushHistory?.();
       anim.name = trimmed;
       this.scheduleSave?.();
@@ -276,14 +276,16 @@
     deleteTimelineAnimation() {
       const anim = this.getActiveTimelineAnimation();
       if (!anim) return;
-      if (typeof confirm === "function" && !confirm(`Apagar a animação "${anim.name}"?`)) return;
-      this.pushHistory?.();
-      this.removeAnimation(anim.id);
-      this._animSelectedKeys = [];
-      const rest = this.getAnimations();
-      this._animId = rest[0]?.id || null;
-      this.renderAnimTimeline();
-      this.renderAnimInspector?.();
+      window.BoardFiles.confirm(`Excluir a animação "${anim.name}"?`, () => {
+        if (!this.getAnimations().some(a => a.id === anim.id)) return;
+        this.pushHistory?.();
+        this.removeAnimation(anim.id);
+        this._animSelectedKeys = [];
+        const rest = this.getAnimations();
+        this._animId = rest[0]?.id || null;
+        this.renderAnimTimeline();
+        this.renderAnimInspector?.();
+      });
     },
 
     setTimelineAnimProp(field, value) {
@@ -680,14 +682,15 @@
 
     /* ---------- Marcadores (M) ---------- */
 
-    addAnimMarkerAtCursor() {
+    async addAnimMarkerAtCursor() {
       const anim = this.getActiveTimelineAnimation();
       if (!anim || !window.BoardAnimCore) return;
-      const num = (anim.marks?.length || 0) + 1;
-      const label = typeof prompt === "function" ? prompt("Nome do marcador:", `Marcador ${num}`) : `Marcador ${num}`;
-      if (label === null) return;
+      const num = (anim.marks?.length || 0) + 1, at = round4(this._animTime || 0); // o cursor de quando a pessoa pediu
+      const label = await this.askBoard({ title: "Nome do marcador", value: `Marcador ${num}`, ok: "Adicionar" });
+      const now = this.getAnimations().find(a => a.id === anim.id);
+      if (label === null || !now) return;
       this.pushHistory?.();
-      window.BoardAnimCore.addMark(anim, { t: round4(this._animTime || 0), label: label.trim() || `Marcador ${num}`, color: "#f59e0b" });
+      window.BoardAnimCore.addMark(now, { t: at, label: label.trim() || `Marcador ${num}`, color: "#f59e0b" });
       this.scheduleSave?.();
       this.renderAnimTimeline();
     },
@@ -700,16 +703,17 @@
       this.seekAnimation(anim.id, mark.t);
     },
 
-    editAnimMarker(markId, event) {
+    async editAnimMarker(markId, event) {
       if (event) event.preventDefault();
       const anim = this.getActiveTimelineAnimation();
       const mark = anim?.marks?.find(m => m.id === markId);
       if (!mark || !window.BoardAnimCore) return;
-      const next = typeof prompt === "function" ? prompt("Renomear marcador (deixe vazio para apagar):", mark.label) : null;
-      if (next === null) return;
+      const next = await this.askBoard({ title: "Renomear marcador (vazio apaga)", value: mark.label });
+      const now = this.getAnimations().find(a => a.id === anim.id), kept = now?.marks?.find(m => m.id === markId);
+      if (next === null || !kept) return;
       this.pushHistory?.();
-      if (!next.trim()) window.BoardAnimCore.removeMark(anim, markId);
-      else mark.label = next.trim();
+      if (!next.trim()) window.BoardAnimCore.removeMark(now, markId);
+      else kept.label = next.trim();
       this.scheduleSave?.();
       this.renderAnimTimeline();
     },

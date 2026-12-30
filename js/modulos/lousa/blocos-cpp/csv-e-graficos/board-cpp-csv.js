@@ -62,21 +62,21 @@ Object.assign(BoardEditor, {
     const rawText = (cfg.enableExportInputs && node.cppCsvGeneratedText) ? node.cppCsvGeneratedText : String(node.text || "");
     const parsed = this.parseCppCsvData(rawText, cfg);
     if (!parsed.headers.length) {
-      return `<div class="m-auto text-[11px] text-slate-400 italic text-center px-2">Clique em 📂 ou solte um .csv aqui</div>`;
+      return `<div class="m-auto text-[11px] text-slate-500 dark:text-slate-400 italic text-center px-2">Clique em 📂 ou solte um .csv aqui</div>`;
     }
     const maxColsShow = Math.min(parsed.headers.length, 5);
     const maxRowsShow = Math.min(parsed.rawRows.length, 6);
     const ths = parsed.headers.slice(0, maxColsShow).map(h =>
       `<th class="px-1.5 py-0.5 text-left font-bold text-emerald-700 dark:text-emerald-300 border-b border-slate-200 dark:border-slate-700 truncate" style="max-width:72px;">${escapeHtml(h)}</th>`
-    ).join("") + (parsed.headers.length > maxColsShow ? `<th class="px-1 py-0.5 text-slate-400 border-b border-slate-200 dark:border-slate-700">…</th>` : "");
+    ).join("") + (parsed.headers.length > maxColsShow ? `<th class="px-1 py-0.5 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">…</th>` : "");
     const trs = parsed.rawRows.slice(0, maxRowsShow).map(r => {
       const tds = Array.from({ length: maxColsShow }, (_, ci) =>
         `<td class="px-1.5 py-0.5 text-slate-700 dark:text-slate-300 border-b border-slate-100 dark:border-slate-800/80 truncate" style="max-width:72px;">${escapeHtml(r[ci] ?? "")}</td>`
-      ).join("") + (parsed.headers.length > maxColsShow ? `<td class="px-1 py-0.5 text-slate-400 border-b border-slate-100 dark:border-slate-800/80">…</td>` : "");
+      ).join("") + (parsed.headers.length > maxColsShow ? `<td class="px-1 py-0.5 text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800/80">…</td>` : "");
       return `<tr>${tds}</tr>`;
     }).join("");
     const moreRows = parsed.rawRows.length > maxRowsShow
-      ? `<div class="text-[9.5px] text-slate-400 text-center pt-1">+${parsed.rawRows.length - maxRowsShow} linhas</div>`
+      ? `<div class="text-[9.5px] text-slate-500 dark:text-slate-400 text-center pt-1">+${parsed.rawRows.length - maxRowsShow} linhas</div>`
       : "";
     return `
       <div class="w-full overflow-auto">

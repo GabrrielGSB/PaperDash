@@ -143,7 +143,7 @@ function renderDeepDiveImageModal() {
     ? (isRow
       ? `<div class="dd-img-row ${alignClass}">${d.items.map(it => `<img src="${escapeHtml(it.dataUrl)}" alt="${escapeHtml(it.alt || 'Imagem')}" style="width:${d.sizePct}%;" />`).join("")}</div>`
       : d.items.map(it => `<div class="dd-img-wrap ${alignClass}"><img src="${escapeHtml(it.dataUrl)}" alt="${escapeHtml(it.alt || 'Imagem')}" style="width:${d.sizePct}%;" /></div>`).join(""))
-    : `<div class="py-5 text-center text-xs text-slate-400 italic">Adicione uma ou mais imagens acima para visualizar como ficará no texto.</div>`;
+    : `<div class="py-5 text-center text-xs text-slate-500 dark:text-slate-400 italic">Adicione uma ou mais imagens acima para visualizar como ficará no texto.</div>`;
 
   body.innerHTML = `
     <input id="dd-img-file-input" type="file" accept="image/*" multiple class="hidden"
@@ -192,7 +192,7 @@ function renderDeepDiveImageModal() {
                 oninput="updateDeepDiveImageAlt(${idx}, this.value)"
                 class="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-brand-500" />
               <button type="button" onclick="removeDeepDiveImageDraftItem(${idx})" title="Remover imagem"
-                class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0">
+                class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>

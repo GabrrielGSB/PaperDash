@@ -108,17 +108,19 @@ test("20 mil elementos apagados voltam na mesma ordem", () => {
   assert.equal(B.entriesIn(-1e9, -1e9, 1e9, 1e9).length, 20000);
 });
 
-test("a cópia de milhares não repete ids, e o limite pergunta antes", () => {
+test("a cópia de milhares não repete ids, e o limite pergunta antes", async () => {
   const ids = new Set(Array.from({ length: 200000 }, () => B.genId("node")));
   assert.equal(ids.size, 200000);
   abrir(montar("misturada", 100));
   const perguntas = [], limite = B.itemLimit;
-  ctx.confirm = (texto) => { perguntas.push(texto); return false; };
+  const perguntar = B.askBoard;
+  B.askBoard = ({ text }) => { perguntas.push(text); return Promise.resolve(null); };
   B.itemLimit = () => 5000;
   B.BULK_MIN = 3000;
   assert.ok(B.fitsInMemory(4000) && !perguntas.length, "cabe: não pergunta");
-  assert.equal(B.fitsInMemory(6000), false);
+  assert.equal(await B.fitsInMemory(6000), false);
   assert.match(perguntas[0], /6\.100 elementos/);
   B.itemLimit = limite;
+  B.askBoard = perguntar;
   B.BULK_MIN = Infinity;
 });

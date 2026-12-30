@@ -601,3 +601,10 @@
   border-color: rgba(245, 158, 11, 0.45);
   background: rgba(245, 158, 11, 0.14);
 }
+
+/* Menos movimento nos painéis. As animações que a pessoa cria na Lousa continuam: são o conteúdo dela */
+@media (prefers-reduced-motion: reduce) {
+  .board-anim-preset, .bae-progress-fill { transition: none; }
+  .board-anim-preset:hover { transform: none; }
+  .bat-rec-btn.is-recording { animation: none; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.45); }
+}

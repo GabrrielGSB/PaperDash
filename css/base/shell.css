@@ -498,3 +498,17 @@ html.dark #desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn {
 /* Sem mouse (tablet) não há como passar por cima: fica apagado, mas à vista */
 @media (hover: none) { #desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn { opacity: 0.35; } }
 #desktop-sidebar[data-hidden="true"] #sidebar-collapse-icon { transform: rotate(180deg); }
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  #desktop-sidebar,
+  #desktop-sidebar .sidebar-label,
+  #sidebar-collapse-icon,
+  #header-collapsible,
+  #header-collapse-icon,
+  .sections-progress-wrap,
+  .section-collapse-wrap,
+  .nav-icon-3d,
+  .section-card-floating,
+  .is-snapped { transition-duration: 1ms !important; transition-delay: 0s !important; }
+}

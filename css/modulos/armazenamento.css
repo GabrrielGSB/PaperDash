@@ -140,3 +140,9 @@
 }
 
 .storage-missing [data-progress] { width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .storage-toggle svg, .storage-body, .storage-session::after, .storage-meter i, .storage-fold > svg { transition: none; }
+  /* sem girar, o ícone esmaecido ainda mostra que está atualizando */
+  .storage-iconbtn.spinning svg { animation: none; opacity: 0.4; }
+}

@@ -424,7 +424,7 @@ Object.assign(BoardEditor, {
     } catch (_) {
       res = null;
     }
-    if (!res) return `<span style="color:#94a3b8;">--</span>`;
+    if (!res) return `<span class="text-slate-500 dark:text-slate-400">--</span>`;
     if (["top", "front", "back", "at", "pop_get"].includes(cfg.mode)) {
       return `<span style="color:var(--cpp-indigo); font-weight:700;">${escapeHtml(cfg.mode)}:</span> ${escapeHtml(res.outValStr)}`;
     }

@@ -1036,7 +1036,7 @@ Object.assign(BoardEditor, {
       if (!showNums) {
         return r ? foldBtn : `<div style="height:1.625em;"></div>`;
       }
-      return `<div style="height:1.625em;" class="flex items-center justify-end gap-0.5 tabular-nums text-[10px] leading-none"><span class="text-slate-400/90 dark:text-slate-500">${idx + 1}</span>${foldBtn}</div>`;
+      return `<div style="height:1.625em;" class="flex items-center justify-end gap-0.5 tabular-nums text-[10px] leading-none"><span class="text-slate-500">${idx + 1}</span>${foldBtn}</div>`;
     }).join("");
   },
 

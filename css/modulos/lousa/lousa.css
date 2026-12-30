@@ -639,6 +639,7 @@ button.opt-action:hover span { opacity: 0.85; }
 
 /* Operação com milhares de elementos (motor/board-bulk.js). Só aparece se demorar */
 #board-bulk { position: absolute; inset: 0; z-index: 90; display: grid; place-items: center; cursor: progress; touch-action: none; }
+#board-ask-modal { z-index: 1600; } /* acima das janelas soltas e da linha do tempo, como a confirmação do app */
 #board-bulk > div { display: grid; gap: 10px; justify-items: center; width: min(320px, calc(100% - 32px)); padding: 16px 18px; border-radius: 18px; background: #f1f5f9; color: #0f172a; border: 1px solid rgba(100, 116, 139, 0.4); box-shadow: 0 16px 36px rgba(15, 23, 42, 0.3); animation: board-bulk-in 0.15s ease-out 0.2s backwards; }
 html.dark #board-bulk > div { background: #0f172a; color: #f1f5f9; }
 #board-bulk b { font-size: 13px; text-align: center; }

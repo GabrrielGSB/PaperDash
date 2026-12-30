@@ -870,3 +870,17 @@ html.dark .pdf-radial-hub > button.pdf-radial-hub-btn.is-target { transform: non
 html:not(.dark) .pdf-radial-hub > button.pdf-radial-hub-btn:not([aria-hidden="true"]):hover,
 html:not(.dark) .pdf-radial-hub > button.pdf-radial-hub-btn[data-hovered="true"]:not([aria-hidden="true"]) { background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.34) 0%, rgba(56, 189, 248, 0.14) 100%), rgba(23, 37, 84, 0.8); box-shadow: none; }
 .pdf-radial-hub > button.pdf-radial-hub-btn svg { width: 30px; height: 30px; }
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  #pdf-context-menu, #board-context-menu, #m3d-context-menu, #kanban-list-radial, .spice-radial-menu,
+  .pdf-radial-hub-btn,
+  .pdf-radial-item,
+  .pdf-radial-caption,
+  .radial-ed-pill,
+  .radial-ed-submenu,
+  .radial-ed-ring-box .pdf-radial-hub-btn[data-ed-hub],
+  .radial-ed-ghost { transition-duration: 1ms !important; transition-delay: 0s !important; }
+  .radial-sectors .pdf-radial-item[data-hovered="true"],
+  html:not(.dark) .radial-sectors .pdf-radial-item[data-hovered="true"] { animation-duration: 1ms !important; animation-delay: 0s !important; }
+}

@@ -301,7 +301,7 @@ Object.assign(BoardEditor, {
       evalRes = null;
     }
     if (!evalRes) {
-      return `<span style="color:#94a3b8;">aguardando x...</span>`;
+      return `<span class="text-slate-500 dark:text-slate-400">aguardando x...</span>`;
     }
     if (evalRes.isVec) {
       const maxShow = 4;

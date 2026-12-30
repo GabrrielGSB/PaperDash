@@ -138,7 +138,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
       wrap.dataset.page = String(i);
       wrap.style.width = `${pageW}px`;
       wrap.style.height = `${pageH}px`;
-      wrap.innerHTML = `<div class="w-full h-full flex items-center justify-center text-xs text-slate-400 bg-white">Página ${i}</div>`;
+      wrap.innerHTML = `<div class="w-full h-full flex items-center justify-center text-xs text-slate-500 bg-white">Página ${i}</div>`;
       stage.appendChild(wrap);
     }
     vp.appendChild(stage);

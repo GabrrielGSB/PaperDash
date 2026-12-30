@@ -65,3 +65,8 @@ html.dark .board-fullscreen-btn:hover {
   color: #f8fafc;
   border-color: rgba(129, 140, 248, 0.55);
 }
+
+/* Menos movimento: o resultado é o mesmo, sem o caminho */
+@media (prefers-reduced-motion: reduce) {
+  .board-fullscreen-btn { transition-duration: 1ms !important; transition-delay: 0s !important; }
+}

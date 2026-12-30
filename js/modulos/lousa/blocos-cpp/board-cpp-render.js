@@ -147,7 +147,7 @@ Object.assign(BoardEditor, {
                     class="px-1 py-0.5 rounded bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-700 text-slate-700 dark:text-slate-200">
                     ${[1, 2, 3, 4, 5, 6, 7, 8].map(v => `<option value="${v}" ${v === mat.rows ? "selected" : ""}>${v}</option>`).join("")}
                   </select>
-                  <span class="text-slate-400">×</span>
+                  <span class="text-slate-500 dark:text-slate-400">×</span>
                   <select onchange="BoardEditor.setCppMatrixSize('${n.id}', ${mat.rows}, Number(this.value))" title="Colunas"
                     class="px-1 py-0.5 rounded bg-white dark:bg-slate-800 border border-violet-200 dark:border-violet-700 text-slate-700 dark:text-slate-200">
                     ${[1, 2, 3, 4, 5, 6, 7, 8].map(v => `<option value="${v}" ${v === mat.cols ? "selected" : ""}>${v}</option>`).join("")}
@@ -198,7 +198,7 @@ Object.assign(BoardEditor, {
                 </div>
               </div>
               <div class="flex-1 min-h-0 px-4 py-2 flex overflow-hidden">
-                <div data-cpp-fold-gutter="${n.id}" class="w-4 shrink-0 overflow-hidden select-none font-mono text-xs leading-relaxed text-slate-400">${this.buildCppFoldGutterHTML(n)}</div>
+                <div data-cpp-fold-gutter="${n.id}" class="w-4 shrink-0 overflow-hidden select-none font-mono text-xs leading-relaxed text-slate-500 dark:text-slate-400">${this.buildCppFoldGutterHTML(n)}</div>
                 <textarea data-cpp-node-editor="${n.id}" data-typing-rise="1" data-typing-cpp="1" spellcheck="false" autocomplete="off"
                   onpointerdown="event.stopPropagation()"
                   onwheel="event.stopPropagation()"
@@ -235,7 +235,7 @@ Object.assign(BoardEditor, {
               </div>
               ${isCollapsed ? "" : `
                 <div class="flex-1 min-h-0 px-3 py-2 flex overflow-hidden">
-                  <div data-cpp-fold-gutter="${n.id}" class="w-4 shrink-0 overflow-hidden select-none font-mono text-xs leading-relaxed text-slate-400">${this.buildCppFoldGutterHTML(n)}</div>
+                  <div data-cpp-fold-gutter="${n.id}" class="w-4 shrink-0 overflow-hidden select-none font-mono text-xs leading-relaxed text-slate-500 dark:text-slate-400">${this.buildCppFoldGutterHTML(n)}</div>
                   <textarea data-cpp-node-editor="${n.id}" data-typing-rise="1" data-typing-cpp="1" spellcheck="false" autocomplete="off"
                     onpointerdown="event.stopPropagation()"
                     onwheel="event.stopPropagation()"
@@ -337,7 +337,7 @@ Object.assign(BoardEditor, {
                 <span class="text-[10px] font-bold text-rose-600 dark:text-rose-400 shrink-0">) {</span>
                 ${cfg.mode === "if-else-if" && idx > 0 && cfg.conditions.length > 2 ? `
                   <button type="button" onclick="BoardEditor.removeCppIfElseIf('${n.id}', ${idx})" title="Remover else if"
-                    class="text-slate-400 hover:text-rose-500 text-xs px-1">×</button>
+                    class="text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 text-xs px-1">×</button>
                 ` : ""}
               </div>
               <div class="relative flex flex-col">
@@ -419,7 +419,7 @@ Object.assign(BoardEditor, {
                 <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">: {</span>
                 ${cfg.cases.length > 1 ? `
                   <button type="button" onclick="BoardEditor.removeCppSwitchCase('${n.id}', ${idx})" title="Remover case"
-                    class="ml-auto text-slate-400 hover:text-rose-500 text-xs px-1">×</button>
+                    class="ml-auto text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 text-xs px-1">×</button>
                 ` : ""}
               </div>
               <div class="relative flex flex-col">
@@ -611,7 +611,7 @@ Object.assign(BoardEditor, {
                     class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-brand-100 dark:bg-brand-950/70 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800">
                     ${lang === "c" ? "C" : "C++"}
                   </button>
-                  ${timing ? `<span class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(timing)}</span>` : `<span class="text-[10px] text-slate-400 truncate">Ctrl+Enter</span>`}
+                  ${timing ? `<span class="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">${escapeHtml(timing)}</span>` : `<span class="text-[10px] text-slate-500 dark:text-slate-400 truncate">Ctrl+Enter</span>`}
                 </div>
                 <button type="button" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); BoardEditor.runCppNode('${n.id}')" ${isRunning ? "disabled" : ""}
                   title="${isRunning ? "Executando..." : "Executar (Ctrl+Enter)"}" aria-label="${isRunning ? "Executando..." : "Executar código"}"
@@ -625,7 +625,7 @@ Object.assign(BoardEditor, {
               <div class="flex-1 min-h-0 p-2 flex overflow-hidden">
                 <div data-cpp-fold-gutter="${n.id}"
                   style="${n.cppLineNumbers === true ? "margin-right:3px;" : ""}"
-                  class="${n.cppLineNumbers === true ? "w-3 pr-1.5 border-r border-slate-200/80 dark:border-slate-700/70" : "w-4"} shrink-0 overflow-hidden select-none font-mono text-xs leading-relaxed text-slate-400">${this.buildCppFoldGutterHTML(n)}</div>
+                  class="${n.cppLineNumbers === true ? "w-3 pr-1.5 border-r border-slate-200/80 dark:border-slate-700/70" : "w-4"} shrink-0 overflow-hidden select-none font-mono text-xs leading-relaxed text-slate-500 dark:text-slate-400">${this.buildCppFoldGutterHTML(n)}</div>
                 <textarea data-cpp-node-editor="${n.id}" data-typing-rise="1" data-typing-cpp="1" spellcheck="false" autocomplete="off"
                   onpointerdown="event.stopPropagation()"
                   onwheel="event.stopPropagation()"

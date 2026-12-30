@@ -86,3 +86,7 @@ html.dark #perf-win .perf-open:hover { background: none; }
 #header-perf-btn[data-health="bad"][data-health]::after { background: #ef4444; }
 #header-perf-btn[data-recording="true"]::after { background: #ef4444 !important; animation: perf-rec 1s steps(2, jump-none) infinite; }
 @keyframes perf-rec { to { opacity: 0.15; } }
+@media (prefers-reduced-motion: reduce) {
+  #perf-win button { transition: none; }
+  #header-perf-btn[data-recording="true"]::after { animation: none; }
+}

@@ -27,7 +27,7 @@ window.loadScriptOnce = loadScriptOnce;
 // Abas da barra lateral, na ordem padrão: { id, module, label, short, icon, needsPaper }
 const MODULES = window.PAPERDASH_MODULE_MANIFEST.tabs.filter((tab) => !tab.hidden);
 
-const allModules = () => [...ModuleState.manifest.core.modules, ...ModuleState.manifest.modules];
+const allModules = () => [...ModuleState.manifest.core.modules, ...ModuleState.manifest.modules, ...ModuleState.manifest.extras];
 const moduleById = (id) => allModules().find((m) => m.id === id);
 const tabById = (id) => ModuleState.manifest.tabs.find((tab) => tab.id === id);
 const moduleOfTab = (id) => moduleById(tabById(id)?.module);

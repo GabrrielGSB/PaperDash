@@ -201,7 +201,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     wrap._render?.cancel();
     wrap._text?.cancel?.();
     this.freeCanvases(wrap);
-    wrap.innerHTML = `<div class="w-full h-full flex items-center justify-center text-xs text-slate-400 bg-white">Página ${pageNum}</div>`;
+    wrap.innerHTML = `<div class="w-full h-full flex items-center justify-center text-xs text-slate-500 bg-white">Página ${pageNum}</div>`;
     try { wrap._page?.cleanup(); } catch (_) { /* o documento já fechou */ }
     wrap._page = wrap._text = null;
     wrap._pixels = 0;

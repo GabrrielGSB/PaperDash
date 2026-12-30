@@ -237,7 +237,7 @@ Object.assign(KanbanBoard, {
     const val = document.getElementById("kanban-card-desc-input")?.value || "";
     if (!preview) return;
     if (!val.trim()) {
-      preview.innerHTML = `<span class="text-xs text-slate-400 italic">Sem descrição ainda. Clique 3 vezes para editar...</span>`;
+      preview.innerHTML = `<span class="text-xs text-slate-500 dark:text-slate-400 italic">Sem descrição ainda. Clique 3 vezes para editar...</span>`;
       return;
     }
     preview.innerHTML = typeof linkifyHtmlGlossaryTerms === "function"
@@ -439,7 +439,7 @@ Object.assign(KanbanBoard, {
 
   renderDescMarkdown(val, emptyText = "Sem descrição ainda...") {
     if (!val || !val.trim()) {
-      return `<span class="text-xs text-slate-400 italic">${escapeHtml(emptyText)}</span>`;
+      return `<span class="text-xs text-slate-500 dark:text-slate-400 italic">${escapeHtml(emptyText)}</span>`;
     }
     return typeof linkifyHtmlGlossaryTerms === "function"
       ? linkifyHtmlGlossaryTerms(renderMarkdownRichText(val))
