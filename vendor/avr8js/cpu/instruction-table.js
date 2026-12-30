@@ -161,9 +161,9 @@ export function avrInstruction(cpu) {
         case 2: {
             /* ADIW, 1001 0110 KKdd KKKK */
             const addr = 2 * ((opcode & 0x30) >> 4) + 24;
-            const value = cpu.dataView.getUint16(addr, true);
+            const value = cpu.data16[addr >> 1];
             const R = (value + ((opcode & 0xf) | ((opcode & 0xc0) >> 2))) & 0xffff;
-            cpu.dataView.setUint16(addr, R, true);
+            cpu.data16[addr >> 1] = R;
             let sreg = cpu.data[95] & 0xe0;
             sreg |= R ? 0 : 2;
             sreg |= 0x8000 & R ? 4 : 0;
@@ -254,14 +254,14 @@ export function avrInstruction(cpu) {
             /* CALL, 1001 010k kkkk 111k kkkk kkkk kkkk kkkk */
             const k = cpu.progMem[cpu.pc + 1] | ((opcode & 1) << 16) | ((opcode & 0x1f0) << 13);
             const ret = cpu.pc + 2;
-            const sp = cpu.dataView.getUint16(93, true);
+            const sp = (cpu.data[93] | (cpu.data[94] << 8));
             const { pc22Bits } = cpu;
             cpu.data[sp] = 255 & ret;
             cpu.data[sp - 1] = (ret >> 8) & 255;
             if (pc22Bits) {
                 cpu.data[sp - 2] = (ret >> 16) & 255;
             }
-            cpu.dataView.setUint16(93, sp - (pc22Bits ? 3 : 2), true);
+            { const spNovo = sp - (pc22Bits ? 3 : 2); cpu.data[93] = spNovo; cpu.data[94] = spNovo >> 8; }
             cpu.pc = k - 1;
             cpu.cycles += pc22Bits ? 4 : 3;
             break;
@@ -357,27 +357,27 @@ export function avrInstruction(cpu) {
         case 20: {
             /* EICALL, 1001 0101 0001 1001 */
             const retAddr = cpu.pc + 1;
-            const sp = cpu.dataView.getUint16(93, true);
+            const sp = (cpu.data[93] | (cpu.data[94] << 8));
             const eind = cpu.data[0x5c];
             cpu.data[sp] = retAddr & 255;
             cpu.data[sp - 1] = (retAddr >> 8) & 255;
             cpu.data[sp - 2] = (retAddr >> 16) & 255;
-            cpu.dataView.setUint16(93, sp - 3, true);
-            cpu.pc = ((eind << 16) | cpu.dataView.getUint16(30, true)) - 1;
+            { const spNovo = sp - 3; cpu.data[93] = spNovo; cpu.data[94] = spNovo >> 8; }
+            cpu.pc = ((eind << 16) | cpu.data16[15]) - 1;
             cpu.cycles += 3;
             break;
         }
         case 21: {
             /* EIJMP, 1001 0100 0001 1001 */
             const eind = cpu.data[0x5c];
-            cpu.pc = ((eind << 16) | cpu.dataView.getUint16(30, true)) - 1;
+            cpu.pc = ((eind << 16) | cpu.data16[15]) - 1;
             cpu.cycles++;
             break;
         }
         case 22: {
             /* ELPM, 1001 0101 1101 1000 */
             const rampz = cpu.data[0x5b];
-            cpu.data[0] = cpu.progBytes[(rampz << 16) | cpu.dataView.getUint16(30, true)];
+            cpu.data[0] = cpu.progBytes[(rampz << 16) | cpu.data16[15]];
             cpu.cycles += 2;
             break;
         }
@@ -385,16 +385,16 @@ export function avrInstruction(cpu) {
             /* ELPM(REG), 1001 000d dddd 0110 */
             const rampz = cpu.data[0x5b];
             cpu.data[(opcode & 0x1f0) >> 4] =
-                cpu.progBytes[(rampz << 16) | cpu.dataView.getUint16(30, true)];
+                cpu.progBytes[(rampz << 16) | cpu.data16[15]];
             cpu.cycles += 2;
             break;
         }
         case 24: {
             /* ELPM(INC), 1001 000d dddd 0111 */
             const rampz = cpu.data[0x5b];
-            const i = cpu.dataView.getUint16(30, true);
+            const i = cpu.data16[15];
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.progBytes[(rampz << 16) | i];
-            cpu.dataView.setUint16(30, i + 1, true);
+            cpu.data16[15] = i + 1;
             if (i === 0xffff) {
                 cpu.data[0x5b] = (rampz + 1) % (cpu.progBytes.length >> 16);
             }
@@ -417,27 +417,27 @@ export function avrInstruction(cpu) {
             const v1 = cpu.data[((opcode & 0x70) >> 4) + 16];
             const v2 = cpu.data[(opcode & 7) + 16];
             const R = (v1 * v2) << 1;
-            cpu.dataView.setUint16(0, R, true);
+            cpu.data16[0] = R;
             cpu.data[95] = (cpu.data[95] & 0xfc) | (0xffff & R ? 0 : 2) | ((v1 * v2) & 0x8000 ? 1 : 0);
             cpu.cycles++;
             break;
         }
         case 27: {
             /* FMULS, 0000 0011 1ddd 0rrr */
-            const v1 = cpu.dataView.getInt8(((opcode & 0x70) >> 4) + 16);
-            const v2 = cpu.dataView.getInt8((opcode & 7) + 16);
+            const v1 = ((cpu.data[((opcode & 0x70) >> 4) + 16] << 24) >> 24);
+            const v2 = ((cpu.data[(opcode & 7) + 16] << 24) >> 24);
             const R = (v1 * v2) << 1;
-            cpu.dataView.setInt16(0, R, true);
+            cpu.data16[0] = R;
             cpu.data[95] = (cpu.data[95] & 0xfc) | (0xffff & R ? 0 : 2) | ((v1 * v2) & 0x8000 ? 1 : 0);
             cpu.cycles++;
             break;
         }
         case 28: {
             /* FMULSU, 0000 0011 1ddd 1rrr */
-            const v1 = cpu.dataView.getInt8(((opcode & 0x70) >> 4) + 16);
+            const v1 = ((cpu.data[((opcode & 0x70) >> 4) + 16] << 24) >> 24);
             const v2 = cpu.data[(opcode & 7) + 16];
             const R = (v1 * v2) << 1;
-            cpu.dataView.setInt16(0, R, true);
+            cpu.data16[0] = R;
             cpu.data[95] = (cpu.data[95] & 0xfc) | (0xffff & R ? 2 : 0) | ((v1 * v2) & 0x8000 ? 1 : 0);
             cpu.cycles++;
             break;
@@ -445,21 +445,21 @@ export function avrInstruction(cpu) {
         case 29: {
             /* ICALL, 1001 0101 0000 1001 */
             const retAddr = cpu.pc + 1;
-            const sp = cpu.dataView.getUint16(93, true);
+            const sp = (cpu.data[93] | (cpu.data[94] << 8));
             const { pc22Bits } = cpu;
             cpu.data[sp] = retAddr & 255;
             cpu.data[sp - 1] = (retAddr >> 8) & 255;
             if (pc22Bits) {
                 cpu.data[sp - 2] = (retAddr >> 16) & 255;
             }
-            cpu.dataView.setUint16(93, sp - (pc22Bits ? 3 : 2), true);
-            cpu.pc = cpu.dataView.getUint16(30, true) - 1;
+            { const spNovo = sp - (pc22Bits ? 3 : 2); cpu.data[93] = spNovo; cpu.data[94] = spNovo >> 8; }
+            cpu.pc = cpu.data16[15] - 1;
             cpu.cycles += pc22Bits ? 3 : 2;
             break;
         }
         case 30: {
             /* IJMP, 1001 0100 0000 1001 */
-            cpu.pc = cpu.dataView.getUint16(30, true) - 1;
+            cpu.pc = cpu.data16[15] - 1;
             cpu.cycles++;
             break;
         }
@@ -492,8 +492,8 @@ export function avrInstruction(cpu) {
             /* LAC, 1001 001r rrrr 0110 */
             const r = (opcode & 0x1f0) >> 4;
             const clear = cpu.data[r];
-            const value = cpu.readData(cpu.dataView.getUint16(30, true));
-            cpu.writeData(cpu.dataView.getUint16(30, true), value & (255 - clear));
+            const value = cpu.readData(cpu.data16[15]);
+            cpu.writeData(cpu.data16[15], value & (255 - clear));
             cpu.data[r] = value;
             break;
         }
@@ -501,16 +501,16 @@ export function avrInstruction(cpu) {
             /* LAS, 1001 001r rrrr 0101 */
             const r = (opcode & 0x1f0) >> 4;
             const set = cpu.data[r];
-            const value = cpu.readData(cpu.dataView.getUint16(30, true));
-            cpu.writeData(cpu.dataView.getUint16(30, true), value | set);
+            const value = cpu.readData(cpu.data16[15]);
+            cpu.writeData(cpu.data16[15], value | set);
             cpu.data[r] = value;
             break;
         }
         case 36: {
             /* LAT, 1001 001r rrrr 0111 */
             const r = cpu.data[(opcode & 0x1f0) >> 4];
-            const R = cpu.readData(cpu.dataView.getUint16(30, true));
-            cpu.writeData(cpu.dataView.getUint16(30, true), r ^ R);
+            const R = cpu.readData(cpu.data16[15]);
+            cpu.writeData(cpu.data16[15], r ^ R);
             cpu.data[(opcode & 0x1f0) >> 4] = R;
             break;
         }
@@ -530,21 +530,21 @@ export function avrInstruction(cpu) {
         case 39: {
             /* LDX, 1001 000d dddd 1100 */
             cpu.cycles++;
-            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.dataView.getUint16(26, true));
+            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.data16[13]);
             break;
         }
         case 40: {
             /* LDX(INC), 1001 000d dddd 1101 */
-            const x = cpu.dataView.getUint16(26, true);
+            const x = cpu.data16[13];
             cpu.cycles++;
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(x);
-            cpu.dataView.setUint16(26, x + 1, true);
+            cpu.data16[13] = x + 1;
             break;
         }
         case 41: {
             /* LDX(DEC), 1001 000d dddd 1110 */
-            const x = cpu.dataView.getUint16(26, true) - 1;
-            cpu.dataView.setUint16(26, x, true);
+            const x = cpu.data16[13] - 1;
+            cpu.data16[13] = x;
             cpu.cycles++;
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(x);
             break;
@@ -552,21 +552,21 @@ export function avrInstruction(cpu) {
         case 42: {
             /* LDY, 1000 000d dddd 1000 */
             cpu.cycles++;
-            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.dataView.getUint16(28, true));
+            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.data16[14]);
             break;
         }
         case 43: {
             /* LDY(INC), 1001 000d dddd 1001 */
-            const y = cpu.dataView.getUint16(28, true);
+            const y = cpu.data16[14];
             cpu.cycles++;
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(y);
-            cpu.dataView.setUint16(28, y + 1, true);
+            cpu.data16[14] = y + 1;
             break;
         }
         case 44: {
             /* LDY(DEC), 1001 000d dddd 1010 */
-            const y = cpu.dataView.getUint16(28, true) - 1;
-            cpu.dataView.setUint16(28, y, true);
+            const y = cpu.data16[14] - 1;
+            cpu.data16[14] = y;
             cpu.cycles++;
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(y);
             break;
@@ -574,28 +574,28 @@ export function avrInstruction(cpu) {
         case 45: {
             /* LDDY, 10q0 qq0d dddd 1qqq */
             cpu.cycles++;
-            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.dataView.getUint16(28, true) +
+            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.data16[14] +
                 ((opcode & 7) | ((opcode & 0xc00) >> 7) | ((opcode & 0x2000) >> 8)));
             break;
         }
         case 46: {
             /* LDZ, 1000 000d dddd 0000 */
             cpu.cycles++;
-            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.dataView.getUint16(30, true));
+            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.data16[15]);
             break;
         }
         case 47: {
             /* LDZ(INC), 1001 000d dddd 0001 */
-            const z = cpu.dataView.getUint16(30, true);
+            const z = cpu.data16[15];
             cpu.cycles++;
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(z);
-            cpu.dataView.setUint16(30, z + 1, true);
+            cpu.data16[15] = z + 1;
             break;
         }
         case 48: {
             /* LDZ(DEC), 1001 000d dddd 0010 */
-            const z = cpu.dataView.getUint16(30, true) - 1;
-            cpu.dataView.setUint16(30, z, true);
+            const z = cpu.data16[15] - 1;
+            cpu.data16[15] = z;
             cpu.cycles++;
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(z);
             break;
@@ -603,27 +603,27 @@ export function avrInstruction(cpu) {
         case 49: {
             /* LDDZ, 10q0 qq0d dddd 0qqq */
             cpu.cycles++;
-            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.dataView.getUint16(30, true) +
+            cpu.data[(opcode & 0x1f0) >> 4] = cpu.readData(cpu.data16[15] +
                 ((opcode & 7) | ((opcode & 0xc00) >> 7) | ((opcode & 0x2000) >> 8)));
             break;
         }
         case 50: {
             /* LPM, 1001 0101 1100 1000 */
-            cpu.data[0] = cpu.progBytes[cpu.dataView.getUint16(30, true)];
+            cpu.data[0] = cpu.progBytes[cpu.data16[15]];
             cpu.cycles += 2;
             break;
         }
         case 51: {
             /* LPM(REG), 1001 000d dddd 0100 */
-            cpu.data[(opcode & 0x1f0) >> 4] = cpu.progBytes[cpu.dataView.getUint16(30, true)];
+            cpu.data[(opcode & 0x1f0) >> 4] = cpu.progBytes[cpu.data16[15]];
             cpu.cycles += 2;
             break;
         }
         case 52: {
             /* LPM(INC), 1001 000d dddd 0101 */
-            const i = cpu.dataView.getUint16(30, true);
+            const i = cpu.data16[15];
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.progBytes[i];
-            cpu.dataView.setUint16(30, i + 1, true);
+            cpu.data16[15] = i + 1;
             cpu.cycles += 2;
             break;
         }
@@ -656,23 +656,23 @@ export function avrInstruction(cpu) {
         case 56: {
             /* MUL, 1001 11rd dddd rrrr */
             const R = cpu.data[(opcode & 0x1f0) >> 4] * cpu.data[(opcode & 0xf) | ((opcode & 0x200) >> 5)];
-            cpu.dataView.setUint16(0, R, true);
+            cpu.data16[0] = R;
             cpu.data[95] = (cpu.data[95] & 0xfc) | (0xffff & R ? 0 : 2) | (0x8000 & R ? 1 : 0);
             cpu.cycles++;
             break;
         }
         case 57: {
             /* MULS, 0000 0010 dddd rrrr */
-            const R = cpu.dataView.getInt8(((opcode & 0xf0) >> 4) + 16) * cpu.dataView.getInt8((opcode & 0xf) + 16);
-            cpu.dataView.setInt16(0, R, true);
+            const R = ((cpu.data[((opcode & 0xf0) >> 4) + 16] << 24) >> 24) * ((cpu.data[(opcode & 0xf) + 16] << 24) >> 24);
+            cpu.data16[0] = R;
             cpu.data[95] = (cpu.data[95] & 0xfc) | (0xffff & R ? 0 : 2) | (0x8000 & R ? 1 : 0);
             cpu.cycles++;
             break;
         }
         case 58: {
             /* MULSU, 0000 0011 0ddd 0rrr */
-            const R = cpu.dataView.getInt8(((opcode & 0x70) >> 4) + 16) * cpu.data[(opcode & 7) + 16];
-            cpu.dataView.setInt16(0, R, true);
+            const R = ((cpu.data[((opcode & 0x70) >> 4) + 16] << 24) >> 24) * cpu.data[(opcode & 7) + 16];
+            cpu.data16[0] = R;
             cpu.data[95] = (cpu.data[95] & 0xfc) | (0xffff & R ? 0 : 2) | (0x8000 & R ? 1 : 0);
             cpu.cycles++;
             break;
@@ -727,17 +727,17 @@ export function avrInstruction(cpu) {
         }
         case 64: {
             /* POP, 1001 000d dddd 1111 */
-            const value = cpu.dataView.getUint16(93, true) + 1;
-            cpu.dataView.setUint16(93, value, true);
+            const value = (cpu.data[93] | (cpu.data[94] << 8)) + 1;
+            { const spNovo = value; cpu.data[93] = spNovo; cpu.data[94] = spNovo >> 8; }
             cpu.data[(opcode & 0x1f0) >> 4] = cpu.data[value];
             cpu.cycles++;
             break;
         }
         case 65: {
             /* PUSH, 1001 001d dddd 1111 */
-            const value = cpu.dataView.getUint16(93, true);
+            const value = (cpu.data[93] | (cpu.data[94] << 8));
             cpu.data[value] = cpu.data[(opcode & 0x1f0) >> 4];
-            cpu.dataView.setUint16(93, value - 1, true);
+            { const spNovo = value - 1; cpu.data[93] = spNovo; cpu.data[94] = spNovo >> 8; }
             cpu.cycles++;
             break;
         }
@@ -745,14 +745,14 @@ export function avrInstruction(cpu) {
             /* RCALL, 1101 kkkk kkkk kkkk */
             const k = (opcode & 0x7ff) - (opcode & 0x800 ? 0x800 : 0);
             const retAddr = cpu.pc + 1;
-            const sp = cpu.dataView.getUint16(93, true);
+            const sp = (cpu.data[93] | (cpu.data[94] << 8));
             const { pc22Bits } = cpu;
             cpu.data[sp] = 255 & retAddr;
             cpu.data[sp - 1] = (retAddr >> 8) & 255;
             if (pc22Bits) {
                 cpu.data[sp - 2] = (retAddr >> 16) & 255;
             }
-            cpu.dataView.setUint16(93, sp - (pc22Bits ? 3 : 2), true);
+            { const spNovo = sp - (pc22Bits ? 3 : 2); cpu.data[93] = spNovo; cpu.data[94] = spNovo >> 8; }
             cpu.pc += k;
             cpu.cycles += pc22Bits ? 3 : 2;
             break;
@@ -760,8 +760,8 @@ export function avrInstruction(cpu) {
         case 67: {
             /* RET, 1001 0101 0000 1000 */
             const { pc22Bits } = cpu;
-            const i = cpu.dataView.getUint16(93, true) + (pc22Bits ? 3 : 2);
-            cpu.dataView.setUint16(93, i, true);
+            const i = (cpu.data[93] | (cpu.data[94] << 8)) + (pc22Bits ? 3 : 2);
+            { const spNovo = i; cpu.data[93] = spNovo; cpu.data[94] = spNovo >> 8; }
             cpu.pc = (cpu.data[i - 1] << 8) + cpu.data[i] - 1;
             if (pc22Bits) {
                 cpu.pc |= cpu.data[i - 2] << 16;
@@ -772,8 +772,8 @@ export function avrInstruction(cpu) {
         case 68: {
             /* RETI, 1001 0101 0001 1000 */
             const { pc22Bits } = cpu;
-            const i = cpu.dataView.getUint16(93, true) + (pc22Bits ? 3 : 2);
-            cpu.dataView.setUint16(93, i, true);
+            const i = (cpu.data[93] | (cpu.data[94] << 8)) + (pc22Bits ? 3 : 2);
+            { const spNovo = i; cpu.data[93] = spNovo; cpu.data[94] = spNovo >> 8; }
             cpu.pc = (cpu.data[i - 1] << 8) + cpu.data[i] - 1;
             if (pc22Bits) {
                 cpu.pc |= cpu.data[i - 2] << 16;
@@ -865,10 +865,10 @@ export function avrInstruction(cpu) {
         case 76: {
             /* SBIW, 1001 0111 KKdd KKKK */
             const i = 2 * ((opcode & 0x30) >> 4) + 24;
-            const a = cpu.dataView.getUint16(i, true);
+            const a = cpu.data16[i >> 1];
             const l = (opcode & 0xf) | ((opcode & 0xc0) >> 2);
             const R = a - l;
-            cpu.dataView.setUint16(i, R, true);
+            cpu.data16[i >> 1] = R;
             let sreg = cpu.data[95] & 0xc0;
             sreg |= R ? 0 : 2;
             sreg |= 0x8000 & R ? 4 : 0;
@@ -926,84 +926,84 @@ export function avrInstruction(cpu) {
         }
         case 83: {
             /* STX, 1001 001r rrrr 1100 */
-            cpu.writeData(cpu.dataView.getUint16(26, true), cpu.data[(opcode & 0x1f0) >> 4]);
+            cpu.writeData(cpu.data16[13], cpu.data[(opcode & 0x1f0) >> 4]);
             cpu.cycles++;
             break;
         }
         case 84: {
             /* STX(INC), 1001 001r rrrr 1101 */
-            const x = cpu.dataView.getUint16(26, true);
+            const x = cpu.data16[13];
             cpu.writeData(x, cpu.data[(opcode & 0x1f0) >> 4]);
-            cpu.dataView.setUint16(26, x + 1, true);
+            cpu.data16[13] = x + 1;
             cpu.cycles++;
             break;
         }
         case 85: {
             /* STX(DEC), 1001 001r rrrr 1110 */
             const i = cpu.data[(opcode & 0x1f0) >> 4];
-            const x = cpu.dataView.getUint16(26, true) - 1;
-            cpu.dataView.setUint16(26, x, true);
+            const x = cpu.data16[13] - 1;
+            cpu.data16[13] = x;
             cpu.writeData(x, i);
             cpu.cycles++;
             break;
         }
         case 86: {
             /* STY, 1000 001r rrrr 1000 */
-            cpu.writeData(cpu.dataView.getUint16(28, true), cpu.data[(opcode & 0x1f0) >> 4]);
+            cpu.writeData(cpu.data16[14], cpu.data[(opcode & 0x1f0) >> 4]);
             cpu.cycles++;
             break;
         }
         case 87: {
             /* STY(INC), 1001 001r rrrr 1001 */
             const i = cpu.data[(opcode & 0x1f0) >> 4];
-            const y = cpu.dataView.getUint16(28, true);
+            const y = cpu.data16[14];
             cpu.writeData(y, i);
-            cpu.dataView.setUint16(28, y + 1, true);
+            cpu.data16[14] = y + 1;
             cpu.cycles++;
             break;
         }
         case 88: {
             /* STY(DEC), 1001 001r rrrr 1010 */
             const i = cpu.data[(opcode & 0x1f0) >> 4];
-            const y = cpu.dataView.getUint16(28, true) - 1;
-            cpu.dataView.setUint16(28, y, true);
+            const y = cpu.data16[14] - 1;
+            cpu.data16[14] = y;
             cpu.writeData(y, i);
             cpu.cycles++;
             break;
         }
         case 89: {
             /* STDY, 10q0 qq1r rrrr 1qqq */
-            cpu.writeData(cpu.dataView.getUint16(28, true) +
+            cpu.writeData(cpu.data16[14] +
                 ((opcode & 7) | ((opcode & 0xc00) >> 7) | ((opcode & 0x2000) >> 8)), cpu.data[(opcode & 0x1f0) >> 4]);
             cpu.cycles++;
             break;
         }
         case 90: {
             /* STZ, 1000 001r rrrr 0000 */
-            cpu.writeData(cpu.dataView.getUint16(30, true), cpu.data[(opcode & 0x1f0) >> 4]);
+            cpu.writeData(cpu.data16[15], cpu.data[(opcode & 0x1f0) >> 4]);
             cpu.cycles++;
             break;
         }
         case 91: {
             /* STZ(INC), 1001 001r rrrr 0001 */
-            const z = cpu.dataView.getUint16(30, true);
+            const z = cpu.data16[15];
             cpu.writeData(z, cpu.data[(opcode & 0x1f0) >> 4]);
-            cpu.dataView.setUint16(30, z + 1, true);
+            cpu.data16[15] = z + 1;
             cpu.cycles++;
             break;
         }
         case 92: {
             /* STZ(DEC), 1001 001r rrrr 0010 */
             const i = cpu.data[(opcode & 0x1f0) >> 4];
-            const z = cpu.dataView.getUint16(30, true) - 1;
-            cpu.dataView.setUint16(30, z, true);
+            const z = cpu.data16[15] - 1;
+            cpu.data16[15] = z;
             cpu.writeData(z, i);
             cpu.cycles++;
             break;
         }
         case 93: {
             /* STDZ, 10q0 qq1r rrrr 0qqq */
-            cpu.writeData(cpu.dataView.getUint16(30, true) +
+            cpu.writeData(cpu.data16[15] +
                 ((opcode & 7) | ((opcode & 0xc00) >> 7) | ((opcode & 0x2000) >> 8)), cpu.data[(opcode & 0x1f0) >> 4]);
             cpu.cycles++;
             break;
@@ -1056,12 +1056,13 @@ export function avrInstruction(cpu) {
             /* XCH, 1001 001r rrrr 0100 */
             const r = (opcode & 0x1f0) >> 4;
             const val1 = cpu.data[r];
-            const val2 = cpu.data[cpu.dataView.getUint16(30, true)];
-            cpu.data[cpu.dataView.getUint16(30, true)] = val1;
+            const val2 = cpu.data[cpu.data16[15]];
+            cpu.data[cpu.data16[15]] = val1;
             cpu.data[r] = val2;
             break;
         }
     }
-    cpu.pc = (cpu.pc + 1) % cpu.progMem.length;
+    cpu.pc++;
+    if (cpu.pc >= cpu.progMem.length) cpu.pc %= cpu.progMem.length;
     cpu.cycles++;
 }

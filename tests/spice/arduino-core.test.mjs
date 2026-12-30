@@ -63,3 +63,19 @@ test("para ao juntar maxEdges mudanças de pino", () => {
   assert.equal(u.edges.length, 100);
   assert.ok(u.cpu.cycles < 2e4);
 });
+
+test("mudanças de pino saem na ordem dos pinos, com modo e nível, e voltar no tempo não repete borda", () => {
+  const u = new Uno(hex("blink"));
+  const seen = () => u.edges.map(({ pin, mode, high }) => [pin, mode, high]);
+  u.poke(0x24, 0b00110001); // DDRB: d8, d12 e d13 viram saída em baixo
+  u.poke(0x25, 0b00100001); // PORTB: d8 e d13 sobem, d12 fica
+  assert.deepEqual(seen(), [["d8", "out", false], ["d12", "out", false], ["d13", "out", false], ["d8", "out", true], ["d13", "out", true]]);
+  const s = u.save();
+  u.poke(0x24, 0);          // todos entrada; PORTB ainda tem d8 e d13 em alto: viram pull-up
+  u.poke(0x25, 0b00010000); // só d12 com pull-up
+  assert.deepEqual(seen().slice(5), [["d8", "up", true], ["d12", "in", false], ["d13", "up", true], ["d8", "in", false], ["d12", "up", true], ["d13", "in", false]]);
+  u.load(s);
+  u.poke(0x25, 0b00100001); // o mesmo valor de quando salvou: nenhuma borda nova
+  assert.equal(u.edges.length, 5);
+  assert.deepEqual(u.pin("d13"), { mode: "out", high: true });
+});

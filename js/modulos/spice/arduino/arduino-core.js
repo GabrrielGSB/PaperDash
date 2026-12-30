@@ -73,11 +73,10 @@ export function parseHex(text, chip = AvrChips.m328) {
 }
 
 /* Com spy, avisa dos bytes que o programa lê e escreve: marks guarda quais foram, e guard diz em quais parar
-   (1: ao ler, 2: ao escrever) */
-class MarkedCPU extends CPU {
-  readData(addr) { if (this.spy !== null) this.spy.saw(addr, 1); return super.readData(addr); }
-  writeData(addr, value, mask) { if (this.spy !== null) this.spy.saw(addr, 2); super.writeData(addr, value, mask); }
-}
+   (1: ao ler, 2: ao escrever). O spy só entra em readData/writeData enquanto está ligado (Uno.spy): desligado,
+   o acesso à memória é o do avr8js, sem desvio por instrução */
+const PIN_KEY = ["in0", "up1", "out0", "out1"]; // código do pino: (DDR << 1) | valor; o texto é o de Uno.last
+const PIN_MODE = ["in", "up", "out", "out"], PIN_HIGH = [false, true, false, true];
 const DEPTHS = 1100, LEVELS = 16; // chamadas abertas ao mesmo tempo (uma recursão mais funda que isso perde a conta) e funções embutidas umas nas outras (Uno.walk)
 const READY = 16000; // ciclos: 1 ms, para programas que nunca ligam as interrupções
 const TEST = { change: () => false, eq: (a, b) => a === b, ne: (a, b) => a !== b, gt: (a, b) => a > b, lt: (a, b) => a < b };
@@ -101,7 +100,7 @@ export class Uno {
   constructor(hex, { chip = "m328", wired = Object.keys(AvrChips[chip].pins), heard = [], eeprom } = {}) {
     this.chip = AvrChips[chip];
     this.pins = this.chip.pins;
-    const conf = CONFIG[chip], cpu = this.cpu = new MarkedCPU(parseHex(hex, this.chip), this.chip.ram[1] - 0x100);
+    const conf = CONFIG[chip], cpu = this.cpu = new CPU(parseHex(hex, this.chip), this.chip.ram[1] - 0x100);
     cpu.spy = null;
     this.ports = Object.fromEntries(Object.entries(conf.ports).map(([name, c]) => [name, new AVRIOPort(cpu, c)]));
     this.timers = conf.timers.map((c) => new AVRTimer(cpu, c));
@@ -154,22 +153,19 @@ export class Uno {
     for (const p of conf.analog) cpu.readHooks[conf.ports[p].PIN] = (addr) => { this.pincRead = true; return cpu.data[addr]; };
     this.usart.onByteTransmit = (b) => { this.serial.push(b); this.sentAt.push(cpu.cycles); };
     this.usart.onRxComplete = () => this.feed();
+    /* Um ouvinte por porta, não um por pino: writeGpio chama todos os ouvintes da porta a cada escrita, e quase
+       sempre só um pino mudou. O despacho compara o código inteiro de cada pino e só trata os que mudaram, na
+       mesma ordem dos pinos. O estado é relido da porta a cada pino, como o ouvinte antigo fazia com pin(): uma
+       peça que reaja mudando a porta no meio não deixa o resto do despacho com estado velho */
+    this.pinKeys = {}; // nome → código de PIN_KEY, o mesmo estado que last guarda em texto
+    const byPort = {};
     for (const name of Object.keys(this.pins)) {
       this.last[name] = "in0";
-      this.ports[this.pins[name][0]].addListener(() => {
-        const s = this.pin(name), key = s.mode + Number(s.high);
-        if (key === this.last[name]) return;
-        this.last[name] = key;
-        const wired = this.wired.has(name);
-        let held;
-        if (!wired && s.mode !== "out") for (const g of this.gadgets) held ??= g.held(name);
-        if (this.heard.has(name)) this.told.push({ c: cpu.cycles, pin: name, ...(held === undefined ? s : { mode: "out", high: held }) });
-        for (const g of this.gadgets) if (g.listens(name)) g.trigger(s.mode !== "in" && s.high, s.mode, name);
-        if (!wired) { this.setLevel(name, held ?? s.mode === "up"); return; }
-        this.edges.push({ c: cpu.cycles, pin: name, ...s });
-        if (this.edges.length >= this.maxEdges) this.limit = 0;
-      });
+      this.pinKeys[name] = 0;
+      const [port, bit] = this.pins[name];
+      (byPort[port] ||= []).push([name, bit]);
     }
+    for (const [port, list] of Object.entries(byPort)) this.ports[port].addListener(() => this.portChanged(this.ports[port], list));
     // A tensão é guardada pelo chip 1,5 pulso do ADC depois do começo (13,5 na primeira conversão)
     this.adc.onADCRead = (input) => {
       const all = this.adc.sampleCycles, done = cpu.cycles + all;
@@ -178,6 +174,26 @@ export class Uno {
       this.request = { ch: input.channel, at, done };
       if (at < this.limit) this.limit = at;
     };
+  }
+
+  // A porta mudou (writeGpio): trata só os pinos cujo código mudou. lastValue traz o valor comandado nos pinos
+  // de saída e o pull-up nos de entrada, que é exatamente o que pinState() devolve sem openCollector
+  portChanged(port, list) {
+    const { cpu } = this;
+    for (const [name, bit] of list) {
+      const code = (((port.lastDdr >> bit) & 1) << 1) | ((port.lastValue >> bit) & 1);
+      if (code === this.pinKeys[name]) continue;
+      this.pinKeys[name] = code;
+      this.last[name] = PIN_KEY[code];
+      const mode = PIN_MODE[code], high = PIN_HIGH[code], wired = this.wired.has(name);
+      let held;
+      if (!wired && mode !== "out") for (const g of this.gadgets) held ??= g.held(name);
+      if (this.heard.has(name)) this.told.push({ c: cpu.cycles, pin: name, ...(held === undefined ? { mode, high } : { mode: "out", high: held }) });
+      for (const g of this.gadgets) if (g.listens(name)) g.trigger(mode !== "in" && high, mode, name);
+      if (!wired) { this.setLevel(name, held ?? mode === "up"); continue; }
+      this.edges.push({ c: cpu.cycles, pin: name, mode, high });
+      if (this.edges.length >= this.maxEdges) this.limit = 0;
+    }
   }
 
   // Um sensor muda a saída dele: direto no pino do Arduino, ou num pino a mais, que só o circuito tem
@@ -255,10 +271,14 @@ export class Uno {
     this.spy();
   }
   spy() {
-    this.cpu.spy = this.marks || this.guard ? { saw: (addr, how) => {
+    const { cpu } = this;
+    if (!this.marks && !this.guard) { cpu.spy = null; delete cpu.readData; delete cpu.writeData; return; }
+    const spy = cpu.spy = { saw: (addr, how) => {
       if (this.marks) (how === 1 ? this.marks.read : this.marks.written)[addr] = 1;
       if (this.guard && this.guard[addr] & how) this.tripped ||= { addr, write: how === 2 };
-    } } : null;
+    } };
+    cpu.readData = (addr) => { spy.saw(addr, 1); return CPU.prototype.readData.call(cpu, addr); };
+    cpu.writeData = (addr, value, mask) => { spy.saw(addr, 2); CPU.prototype.writeData.call(cpu, addr, value, mask); };
   }
   stacked(before) {
     const sp = this.cpu.SP, by = before - sp; // até 5 bytes: um PUSH, uma chamada ou uma interrupção; mais que isso é espaço reservado, sem acesso. No Mega, cada endereço ocupa 3
@@ -386,25 +406,35 @@ export class Uno {
     const { cpu } = this, { data } = cpu, slow = each || this.stop || this.traced.length || this.marks || this.breaks || this.path;
     for (;;) {
       this.limit = this.request ? Math.min(to, this.request.at) : to;
-      while (cpu.cycles < this.limit) {
-        const before = slow ? cpu.SP : 0, at = cpu.pc;
+      if (!slow) {
+        // O laço quente, sem os desvios do caminho de depuração: instrução, evento/interrupção vencidos e o
+        // fundo da pilha. this.limit é relido a cada volta porque uma borda (maxEdges) ou o ADC podem encurtá-lo
+        let low = this.low;
+        while (cpu.cycles < this.limit) {
+          avrInstruction(cpu);
+          const event = cpu.nextClockEvent;
+          if ((event !== null && event.cycles <= cpu.cycles) || cpu.nextInterrupt >= 0) cpu.tick();
+          const sp = data[0x5d] | (data[0x5e] << 8);
+          if (sp < low) { this.low = low; this.sank(sp); low = this.low; }
+        }
+        this.low = low;
+      } else while (cpu.cycles < this.limit) {
+        const before = data[0x5d] | (data[0x5e] << 8), at = cpu.pc;
         avrInstruction(cpu);
         const event = cpu.nextClockEvent, after = cpu.pc;
         if ((event !== null && event.cycles <= cpu.cycles) || cpu.nextInterrupt >= 0) cpu.tick();
         const sp = data[0x5d] | (data[0x5e] << 8);
         if (sp < this.low) this.sank(sp);
-        if (slow) {
-          if (cpu.spy !== null && sp !== before) this.stacked(before);
-          if (each) each(this);
-          if (this.traced.length) this.record();
-          let fresh = 0;
-          if (this.path !== null && (this.turns[at] !== 0 || cpu.pc !== after || this.lines.spot[cpu.pc] !== this.lines.spot[at])) {
-            fresh = this.walk(at, cpu.pc !== after);
-            if (this.step !== null && this.stepped(fresh)) { this.hit = true; return; }
-          }
-          if (this.breaks && (fresh !== 0 || !this.onlyLines)) { const by = this.checkBreaks(at, fresh); if (by) { this.hitBy = by; this.hit = true; return; } }
-          if (this.stop?.(this)) { this.hit = true; return; }
+        if (cpu.spy !== null && sp !== before) this.stacked(before);
+        if (each) each(this);
+        if (this.traced.length) this.record();
+        let fresh = 0;
+        if (this.path !== null && (this.turns[at] !== 0 || cpu.pc !== after || this.lines.spot[cpu.pc] !== this.lines.spot[at])) {
+          fresh = this.walk(at, cpu.pc !== after);
+          if (this.step !== null && this.stepped(fresh)) { this.hit = true; return; }
         }
+        if (this.breaks && (fresh !== 0 || !this.onlyLines)) { const by = this.checkBreaks(at, fresh); if (by) { this.hitBy = by; this.hit = true; return; } }
+        if (this.stop?.(this)) { this.hit = true; return; }
       }
       if (!this.request || cpu.cycles < this.request.at) return;
       const code = this.guess[this.request.ch];
@@ -438,6 +468,7 @@ export class Uno {
     this.gadgets.forEach((g, i) => Object.assign(g.state, s.gadgets[i]));
     this.request = s.request && { ...s.request };
     this.last = { ...s.last };
+    for (const name of Object.keys(this.pinKeys)) this.pinKeys[name] = PIN_KEY.indexOf(this.last[name]);
     this.received = s.received;
     for (const k of ["edges", "told", "mail", "serial", "sentAt", "reads", "trace"]) this[k].length = s[k];
     this.hit = false;
