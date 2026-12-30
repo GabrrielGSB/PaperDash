@@ -11,6 +11,7 @@ import { EspI2c } from "./esp32-i2c.js";
 
 export const F = 240e6;
 const SLICE = 60000;       // ciclos: 250 us entre uma olhada e outra nos periféricos que geram bordas
+const SLICE_MAX = 960000;  // 4 ms: a fatia cresce até aqui quando quase nenhuma borda sai dela, e volta a cair se saírem muitas
 const ROUND = 256;         // instruções de cada núcleo por vez; o instante de uma borda é o do bloco de instruções que a fez
 const FLASH = { table: 0x8000, nvs: 0x9000, app: 0x10000 }; // e o carregador, em chip.boot
 const EV = { PIN: 1, PWM: 2, PWM_HZ: 3, DAC: 4, UART: 5, SPI: 6, RGB: 7 };
@@ -107,8 +108,9 @@ export class Esp32 {
     this.hit = false; this.maxEdges = Infinity; this.counted = 0; this.low = 0; this.ready = true; this.pincRead = true;
     this.adc = { referenceVoltage: ESP.vcc, aref: 0 };
     this.us = F / 1e6;      // ciclos por microssegundo, para as peças
-    this.events = [];       // [ciclo, função], em ordem: o que as peças e a UART marcaram para acontecer
-    this.cpu = { get cycles() { return self.now; }, addClockEvent: (f, delta) => { this.at(this.now + delta, f); return f; }, clearClockEvent: (f) => { this.events = this.events.filter((e) => e[1] !== f); } };
+    this.events = [];       // [ciclo, função]: o que as peças, a UART e o SPI marcaram para acontecer; ordena só quando precisa (evDirty), consome pela cabeça (evHead)
+    this.evHead = 0; this.evDirty = false;
+    this.cpu = { get cycles() { return self.now; }, addClockEvent: (f, delta) => { this.at(this.now + delta, f); return f; }, clearClockEvent: (f) => { this.events = this.events.slice(this.evHead).filter((e) => e[1] !== f); this.evHead = 0; } };
     Object.defineProperty(this, "eeprom", { value: { get memory() { return new Uint8Array(x.memory.buffer, self.flash + FLASH.nvs, self.chip.eeprom); } } });
     this.flash = x.pd_region_ptr(0);
 
@@ -118,7 +120,9 @@ export class Esp32 {
     this.pwm = {};          // GPIO → { hz, duty, from, k }: k conta as bordas já geradas
     this.dac = {};          // GPIO → volts
     this.last = {};         // GPIO → o que já se disse dele
-    this.later = [];        // [ciclo, GPIO, alto]: bordas da UART e do SPI que ainda não aconteceram
+    this.later = [];        // [ciclo, GPIO, alto]: bordas da UART e do SPI que ainda não aconteceram, idem (laHead/laDirty)
+    this.laHead = 0; this.laDirty = false;
+    this.sliceLen = SLICE;  // tamanho atual da fatia do run(), adaptado pelas bordas que saem dela
     this.lineOf = {};       // GPIO → nível que a UART ou o SPI põe nele
     this.uart = [0, 1, 2].map(() => ({ end: 0, baud: 115200, busy: false })); // end: quando acaba o último byte · busy: recebendo um
     this.miso = [0, 0];     // o byte que cada SPI está recebendo
@@ -178,9 +182,9 @@ export class Esp32 {
   code(volts) { return Math.min(ESP.steps - 1, Math.max(0, Math.floor((volts / ESP.vcc) * ESP.steps))); }
   get reference() { return "inside"; }
 
-  // Uma mudança de pino, para o circuito (edges) e para as peças (told)
+  // Uma mudança de pino, para o circuito (edges) e para as peças (told). A chave do que já se disse é um número: modo e nível, ou a tensão do DAC
   say(gpio, c, s) {
-    const name = this.names[gpio], key = s.mode + s.high;
+    const name = this.names[gpio], key = s.mode === "dac" ? 10 + s.high : s.mode === "out" ? (s.high ? 1 : 0) : s.mode === "in" ? 2 : s.mode === "up" ? 3 : 4;
     if (!name || key === this.last[gpio]) return;
     this.last[gpio] = key;
     const wired = this.wiredSet.has(name);
@@ -222,7 +226,17 @@ export class Esp32 {
   pulse(gpio, to) {
     const p = this.pwm[gpio];
     if (p.duty <= 0 || p.duty >= FULL) return;
-    const T = F / p.hz, wide = T * (p.duty / FULL);
+    const T = F / p.hz, wide = T * (p.duty / FULL), name = this.names[gpio];
+    if (!name || (!this.wiredSet.has(name) && !this.heard.has(name))) {
+      // Ninguém observa: pula as bordas de uma vez, deixando k e o que já se disse como se tivessem saído
+      const at = (k) => Math.round(p.from + (k >> 1) * T + (k & 1 ? wide : 0));
+      let k = Math.max(p.k, Math.floor((2 * (to - p.from)) / T) + 1);
+      while (at(k) <= to) k++;
+      while (k > p.k && at(k - 1) > to) k--;
+      if (k > p.k) this.last[gpio] = (k - 1) & 1 ? 0 : 1;
+      p.k = k;
+      return;
+    }
     for (;;) {
       const c = Math.round(p.from + (p.k >> 1) * T + (p.k & 1 ? wide : 0));
       if (c > to) return;
@@ -238,16 +252,17 @@ export class Esp32 {
   }
 
   /* ---------- UART e SPI: o emulador entrega bytes, e os bits nos fios saem daqui ---------- */
-  line(c, gpio, high) { if (this.later.length < LATER) this.later.push([Math.round(c), gpio, high]); }
+  line(c, gpio, high) { if (this.later.length - this.laHead < LATER) { this.later.push([Math.round(c), gpio, high]); this.laDirty = true; } }
   gpios(low, high) { const out = []; for (let i = 0; i < 49; i++) if ((i < 32 ? low >>> i : high >>> (i - 32)) & 1) out.push(i); return out; }
   sent(port, byte, baud, c) {
     if (port === 0 && Math.abs(baud / ROM_BAUD - 1) < 0.01) baud = 115200;
     const { x } = this, u = this.uart[port], bit = F / (baud || 115200), from = Math.max(c, u.end);
     u.end = from + 10 * bit; u.baud = baud;
     if (port === 0) { this.serial.push(byte); this.sentAt.push(Math.round(u.end)); this.baud = baud || this.baud; }
-    for (const gpio of this.gpios(x.pd_uart(port, 0), x.pd_uart(port, 1))) {
-      const name = this.names[gpio];
-      if (!name || !(this.wiredSet.has(name) || this.heard.has(name))) continue;
+    const low = x.pd_uart(port, 0), highMask = x.pd_uart(port, 1), cache = this.uartTx?.[port];
+    const tx = cache && cache.low === low && cache.high === highMask && cache.wired === this.wiredSet && cache.heard === this.heard ? cache.list
+      : ((this.uartTx ||= [])[port] = { low, high: highMask, wired: this.wiredSet, heard: this.heard, list: this.gpios(low, highMask).filter((g) => this.names[g] && (this.wiredSet.has(this.names[g]) || this.heard.has(this.names[g]))) }).list;
+    for (const gpio of tx) {
       let was = true;
       for (let i = 0; i < 10; i++) { const high = i > 0 && (i === 9 || !!((byte >> (i - 1)) & 1)); if (high !== was) this.line(from + i * bit, gpio, was = high); }
     }
@@ -279,6 +294,7 @@ export class Esp32 {
     const late = mode & 1, idle = !!(mode & 2), order = (i) => (mode & 4 ? i & 7 : 7 - (i & 7)), first = mode & 8 ? 0 : data.length * 8, bits = mode & 8 ? 8 * Math.max(data.length, wanted) : first + 8 * wanted;
     const reads = miso && this.wiredSet.has(miso), n = host - 2;
     this.miso[n] = 0;
+    if (!clocks.length && !datas.length && !reads) return; // ninguém observa nem lê: os bits não viram borda nenhuma
     let was;
     for (let i = 0; i < bits; i++) {
       const t = c + i * bit, high = i < data.length * 8 ? !!((data[i >> 3] >> order(i)) & 1) : was;
@@ -292,14 +308,21 @@ export class Esp32 {
   }
 
   /* ---------- o andamento ---------- */
-  at(c, f) { let i = this.events.length; while (i && this.events[i - 1][0] > c) i--; this.events.splice(i, 0, [c, f]); }
+  // Marcar é só empurrar: ordenar uma vez quando precisa sai mais barato que inserir no lugar a cada vez (SPI lê um bit por evento)
+  at(c, f) { this.events.push([c, f]); this.evDirty = true; }
+  // Ordena a parte viva da fila (estável: mesmo ciclo, ordem de marcação) e joga fora a cabeça já consumida
+  tidy(list, head, dirty) {
+    if (dirty && list.length - head > 1) { const tail = list.splice(head).sort((a, b) => a[0] - b[0]); for (const e of tail) list.push(e); }
+    if (head > 1024 && head * 2 > list.length) { list.splice(0, head); return 0; }
+    return head;
+  }
 
   // O que o emulador anotou desde a última vez
   collect() {
     const { x } = this, n = x.pd_events(), told = this.told.length, edges = this.edges.length;
     this.now = Math.max(this.now, x.pd_cycles());
     if (n) {
-      const list = new Float64Array(x.memory.buffer, x.pd_events_ptr(), n * 4).slice(), bytes = list.some((v, i) => i % 4 === 1 && v === EV.SPI) ? x.pd_bytes_ptr() : 0;
+      const list = new Float64Array(x.memory.buffer, x.pd_events_ptr(), n * 4).slice(), bytes = x.pd_bytes_ptr();
       let duty = 0;
       const jobs = [];
       for (let i = 0; i < n; i++) {
@@ -319,11 +342,9 @@ export class Esp32 {
       for (const job of jobs) this.spi(...job);
     }
     for (const gpio in this.pwm) this.pulse(gpio, this.now);
-    if (this.later.length) {
-      this.later.sort((a, b) => a[0] - b[0]);
-      let k = 0;
-      while (k < this.later.length && this.later[k][0] <= this.now) { const [c, gpio, high] = this.later[k++]; this.lineOf[gpio] = high; this.say(gpio, c, high ? MODES[1] : MODES[0]); }
-      this.later.splice(0, k);
+    if (this.later.length > this.laHead) {
+      this.laHead = this.tidy(this.later, this.laHead, this.laDirty); this.laDirty = false;
+      while (this.laHead < this.later.length && this.later[this.laHead][0] <= this.now) { const [c, gpio, high] = this.later[this.laHead++]; this.lineOf[gpio] = high; this.say(gpio, c, high ? MODES[1] : MODES[0]); }
     }
     const sort = (l, from) => { let ok = true; for (let i = Math.max(1, from); i < l.length && ok; i++) ok = l[i - 1].c <= l[i].c; if (!ok) l.push(...l.splice(from).sort((a, b) => a.c - b.c)); };
     sort(this.edges, edges); sort(this.told, told);
@@ -347,18 +368,28 @@ export class Esp32 {
     this.x.pd_answer(code ? ((code + 0.5) / ESP.steps) * ESP.vcc : 0);
   }
 
-  // Roda até o ciclo `to`, ou até uma leitura analógica precisar da tensão, ou até juntar maxEdges mudanças
+  // Roda até o ciclo `to`, ou até uma leitura analógica precisar da tensão, ou até juntar maxEdges mudanças.
+  // A fatia entre uma olhada e outra cresce quando quase nenhuma borda sai dela (o emulador anda mais solto) e
+  // encolhe quando saem muitas, para o teto de bordas do trecho não estourar de uma vez. Acompanhado olha a cada 250 us, como antes.
   run(to) {
     const { x } = this;
     this.limit = to;
     for (;;) {
       if (this.request) { const code = this.guess[this.request.ch]; if (code === undefined) return; this.answer(code); }
-      while (this.events.length && this.events[0][0] <= this.now) this.events.shift()[1]();
+      for (;;) {
+        this.evHead = this.tidy(this.events, this.evHead, this.evDirty); this.evDirty = false;
+        if (this.evHead >= this.events.length || this.events[this.evHead][0] > this.now) break;
+        this.events[this.evHead++][1]();
+      }
       if (this.now >= to || this.edges.length >= this.maxEdges) return;
       if (this.dead) { this.now = to; this.collect(); return; } // o emulador parou num defeito: o circuito segue
-      const next = Math.min(to, this.now + SLICE, this.events.length ? Math.max(this.now + 1, this.events[0][0]) : Infinity), why = x.pd_run(Math.ceil(next));
+      const nextEvent = this.evHead < this.events.length ? Math.max(this.now + 1, this.events[this.evHead][0]) : Infinity;
+      const next = Math.min(to, this.now + (this.traced.length ? SLICE : this.sliceLen), nextEvent), before = this.edges.length + this.told.length, why = x.pd_run(Math.ceil(next));
       this.collect();
       if (this.traced.length) this.record();
+      const added = this.edges.length + this.told.length - before;
+      if (added >= 40) this.sliceLen = Math.max(SLICE, this.sliceLen >> 1);
+      else if (added <= 10) this.sliceLen = Math.min(SLICE_MAX, this.sliceLen * 2);
       if (why === 1) { const ch = x.pd_asked(); this.request = { ch, at: this.now, done: this.now }; }
       else if (why === 3) { if (this.halted()) { this.hit = true; return; } }
       else if (why === 9) this.dead ||= this.log[this.log.length - 1] || "parou";
@@ -385,8 +416,10 @@ export class Esp32 {
     this.jit.saved();
     const lengths = {};
     for (const k of ["edges", "told", "mail", "serial", "sentAt", "reads", "trace"]) lengths[k] = this[k].length;
-    return { memory, gen, lengths, now: this.now, events: this.events.slice(), modes: { ...this.modes }, pwm: Object.fromEntries(Object.entries(this.pwm).map(([k, v]) => [k, { ...v }])), dac: { ...this.dac }, last: { ...this.last },
-      later: this.later.slice(), lineOf: { ...this.lineOf }, miso: [...this.miso], uart: this.uart.map((u) => ({ ...u })), i2c: this.i2c.save(), request: this.request && { ...this.request }, received: this.received, baud: this.baud, rgb: this.rgb, dead: this.dead, gadgets: this.gadgets.map((g) => ({ ...g.state })) };
+    this.evHead = this.tidy(this.events, this.evHead, this.evDirty); this.evDirty = false;
+    this.laHead = this.tidy(this.later, this.laHead, this.laDirty); this.laDirty = false;
+    return { memory, gen, lengths, now: this.now, events: this.events.slice(this.evHead), modes: { ...this.modes }, pwm: Object.fromEntries(Object.entries(this.pwm).map(([k, v]) => [k, { ...v }])), dac: { ...this.dac }, last: { ...this.last }, sliceLen: this.sliceLen,
+      later: this.later.slice(this.laHead), lineOf: { ...this.lineOf }, miso: [...this.miso], uart: this.uart.map((u) => ({ ...u })), i2c: this.i2c.save(), request: this.request && { ...this.request }, received: this.received, baud: this.baud, rgb: this.rgb, dead: this.dead, gadgets: this.gadgets.map((g) => ({ ...g.state })) };
   }
   load(s) {
     const { x } = this;
@@ -398,9 +431,9 @@ export class Esp32 {
     if (wrote) now.set(this.shadow.bytes, this.flash);
     this.jit.loaded();
     for (const k in s.lengths) this[k].length = s.lengths[k];
-    this.now = s.now; this.events = s.events.slice(); this.modes = { ...s.modes }; this.dac = { ...s.dac }; this.last = { ...s.last };
+    this.now = s.now; this.events = s.events.slice(); this.evHead = 0; this.evDirty = false; this.modes = { ...s.modes }; this.dac = { ...s.dac }; this.last = { ...s.last }; this.sliceLen = s.sliceLen || SLICE;
     this.pwm = Object.fromEntries(Object.entries(s.pwm).map(([k, v]) => [k, { ...v }]));
-    this.later = s.later.slice(); this.lineOf = { ...s.lineOf }; this.miso = [...s.miso];
+    this.later = s.later.slice(); this.laHead = 0; this.laDirty = false; this.lineOf = { ...s.lineOf }; this.miso = [...s.miso];
     s.uart.forEach((u, i) => Object.assign(this.uart[i], u));
     this.i2c.load(s.i2c);
     this.request = s.request && { ...s.request }; this.received = s.received; this.baud = s.baud; this.rgb = s.rgb; this.dead = s.dead;
