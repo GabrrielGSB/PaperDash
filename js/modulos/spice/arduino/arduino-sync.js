@@ -43,15 +43,17 @@ const CHIPS = { lcd1602: Lcd1602, servo: Servo, hcsr04: Sonar, dht11: Dht11, key
 const LIT = 0.02;      // corrente da luz de fundo com brilho cheio
 const TRACE_POINTS = 400; // mudanças de registrador desenhadas num quadro
 const AHEAD_MIN = 2000; // ciclos: adiantar menos que isto não paga as cópias
+const AHEAD_STREAK = 4; // previsões erradas seguidas até pausar o adiantamento
+const AHEAD_PAUSE = 4, AHEAD_PAUSE_MAX = 32; // trechos pulados na pausa, dobrando a cada pausa seguida
 const sameList = (a, b) => { const n = Math.max(a.length, b.length); for (let i = 0; i < n; i++) if (!Object.is(a[i], b[i])) return false; return true; };
 const num = (x) => Number(x.toPrecision(13));
 const REST = { mode: "in", high: false };
 
 export class ArduinoSync {
   // Os do LiveRunner
-  constructor(sim, parse, renew) { this.ng = new globalThis.SpiceLiveCore.LiveRunner(sim, parse, renew); this.parallel = false; this.ahead = null; this.used = this.wasted = 0; }
+  constructor(sim, parse, renew) { this.ng = new globalThis.SpiceLiveCore.LiveRunner(sim, parse, renew); this.parallel = false; this.ahead = null; this.used = this.wasted = 0; this.aheadSkip = this.aheadStreak = 0; this.aheadPause = AHEAD_PAUSE; }
   // Com o ngspice em outra thread (RemoteRunner)
-  static remote(runner) { const sync = Object.create(ArduinoSync.prototype); return Object.assign(sync, { family: AVR, ng: runner, parallel: true, ahead: null, used: 0, wasted: 0 }); }
+  static remote(runner) { const sync = Object.create(ArduinoSync.prototype); return Object.assign(sync, { family: AVR, ng: runner, parallel: true, ahead: null, used: 0, wasted: 0, aheadSkip: 0, aheadStreak: 0, aheadPause: AHEAD_PAUSE }); }
   // A família da placa; quem usa um ESP32 a troca antes de start()
   family = AVR;
 
@@ -198,6 +200,7 @@ export class ArduinoSync {
     if (this.breaks?.length) uno.setBreaks(this.breaks);
     this.hex = hex; this.uno = uno;
     this.ahead = null;
+    this.aheadSkip = this.aheadStreak = 0; this.aheadPause = AHEAD_PAUSE; // programa novo: a previsão recomeça do zero
     this.zero = this.time;  // instante do circuito no ciclo 0
     this.was = {};          // pino → como estava antes de uno.edges[0]
     for (const p of this.parts) if (p.extra) this.was[p.extra] = uno.pin(p.extra);
@@ -589,12 +592,15 @@ export class ArduinoSync {
   mood() { return this.uno.gadgets.flatMap((g) => g.inner || Object.values(g).filter((v) => v === null || (typeof v !== "object" && typeof v !== "function"))); }
 
   /* Supõe que o circuito vai chegar ao fim do trecho sem mudar nenhuma entrada, e que uma leitura analógica vai dar o mesmo que a
-     anterior. Deixa o Uno como estava */
+     anterior. Deixa o Uno como estava. Duas guardas para não adiantar à toa: leitura analógica ainda mudando não é prevista
+     (é o mesmo critério de STEADY da previsão do trecho; sem ele, um PWM filtrado perdia quase todo adiantamento), e depois
+     de uma sequência de previsões erradas o adiantamento pausa por alguns trechos (ver take) */
   lookAhead(end) {
     const { uno } = this;
     if (this.goal === null || this.held || this.single || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.arefNode || (this.fast && Object.keys(this.nodes).some((p) => this.family.channel(p) >= 0))) return;
     const waits = uno.request && uno.request.at <= uno.cpu.cycles, prior = waits ? this.prior[uno.request.ch] : null;
-    if (waits && !prior) return;
+    if (waits && (!prior || prior.times < STEADY)) return;
+    if (this.aheadSkip > 0) { this.aheadSkip--; return; }
     const chunk = waits ? this.chunk : Math.min(this.fast ? FAST_CHUNK : CHUNK, this.chunk * 2);
     // Além do fim deste pedido, o próximo pode ser mais curto; um trecho menor que o pedido só precisa ser completado
     const limit = this.cycle(Math.min(this.goal + chunk, end - this.goal > 2 * GAP ? end : end + this.dt / 2)) - 2;
@@ -615,13 +621,25 @@ export class ArduinoSync {
     Object.assign(uno, { guess, maxEdges, pincRead, counted });
   }
 
-  // Aproveita o que foi adiantado. Falso se não há nada, ou se algo não é como ele supôs
+  // Aproveita o que foi adiantado. Falso se não há nada, ou se algo não é como ele supôs. Perda por previsão errada
+  // (leitura, peça ou estado diferentes do suposto) conta para a pausa adaptativa; perda porque o cruzamento encurtou
+  // o trecho (limit) ou porque a pessoa mexeu no meio não conta: a próxima previsão não fica pior por isso
   take(limit) {
     const { uno, ahead } = this;
     this.ahead = null;
     if (!ahead) return false;
-    if (ahead.limit > limit || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.single
-      || !sameList(ahead.guess, uno.guess) || !sameList(ahead.mood, this.mood()) || !sameState(ahead.from, this.back)) { this.wasted++; return false; }
+    const blocked = ahead.limit > limit || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.single;
+    const wrong = !blocked && (!sameList(ahead.guess, uno.guess) || !sameList(ahead.mood, this.mood()) || !sameState(ahead.from, this.back));
+    if (blocked || wrong) {
+      this.wasted++;
+      if (wrong && ++this.aheadStreak >= AHEAD_STREAK) {
+        this.aheadSkip = this.aheadPause;
+        this.aheadPause = Math.min(AHEAD_PAUSE_MAX, this.aheadPause * 2);
+        this.aheadStreak = 0;
+      }
+      return false;
+    }
+    this.aheadStreak = 0; this.aheadPause = AHEAD_PAUSE;
     LISTS.forEach((k, i) => { for (const x of ahead.lists[i]) uno[k].push(x); ahead.to[k] = uno[k].length; });
     uno.trace.push(...ahead.trace); ahead.to.trace = uno.trace.length;
     uno.load(ahead.to);
