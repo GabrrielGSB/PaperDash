@@ -56,7 +56,7 @@ export class Dht11 {
     }
     state.bytes = state.last;
     state.step = 0;
-    uno.cpu.addClockEvent(this.next, WAIT * uno.us);
+    uno.cpu.addClockEvent(this.next, WAIT * uno.us, "externo");
   }
   // Passos: 0 baixo e 1 alto, a saudação; depois, para cada bit, um baixo e um alto; no fim, um baixo, e solta
   go() {
@@ -66,7 +66,7 @@ export class Dht11 {
     this.show();
     const us = bit < 0 ? HELLO : !state.high || bit === 40 ? GAP : (state.bytes[bit >> 3] >> (7 - (bit & 7))) & 1 ? ONE : ZERO;
     state.step++;
-    this.uno.cpu.addClockEvent(this.next, us * this.uno.us);
+    this.uno.cpu.addClockEvent(this.next, us * this.uno.us, "externo");
   }
 
   listens(name) { return name === this.trig; }

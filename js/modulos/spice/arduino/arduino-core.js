@@ -85,7 +85,7 @@ const sameList = (a, b) => { if (a.length !== b.length) return false; for (let i
 /* Duas cópias de Uno.save() são do mesmo estado? As listas do que já saiu (edges, serial...) não contam: elas são esvaziadas
    quando o trecho é confirmado */
 export function sameState(a, b) {
-  return a.low === b.low && a.ready === b.ready && a.received === b.received
+  return a.low === b.low && a.ready === b.ready && a.received === b.received && a.sleeping === b.sleeping
     && sameList(a.data, b.data) && sameList(a.pending, b.pending) && sameList(a.eeprom, b.eeprom)
     && a.events.length === b.events.length && a.events.every(([c, f], i) => { const [d, g] = b.events[i]; return c === d && (f === g || (f.code !== undefined && f.code === g.code)); })
     && a.parts.every((p, i) => p.length === b.parts[i].length && p.every(([k, v], j) => { const [l, w] = b.parts[i][j]; return k === l && Object.is(v, w); }))
@@ -103,16 +103,17 @@ export class Uno {
     const conf = CONFIG[chip], cpu = this.cpu = new CPU(parseHex(hex, this.chip), this.chip.ram[1] - 0x100);
     cpu.spy = null;
     this.ports = Object.fromEntries(Object.entries(conf.ports).map(([name, c]) => [name, new AVRIOPort(cpu, c)]));
-    this.timers = conf.timers.map((c) => new AVRTimer(cpu, c));
+    this.timers = conf.timers.map((c, i) => { const t = new AVRTimer(cpu, c); t.sleepTag = `timer${i}`; return t; }); // dono dos eventos de relógio, para o sono
     this.counters = new Map(conf.timers.flatMap((c, n) => (c.bits === 16 ? [[c.TCNT, [n, 0]], [c.TCNT + 1, [n, 8]]] : [[c.TCNT, [n, 0]]]))); // endereço do contador → [timer, deslocamento]
     this.adc = new AVRADC(cpu, conf.adc);
     const serials = conf.usarts.map((c) => new AVRUSART(cpu, c, F));
     [this.usart] = serials;
     this.eeprom = new EEPROMMemoryBackend(this.chip.eeprom);
     if (eeprom) this.eeprom.memory.set(eeprom.slice(0, this.chip.eeprom));
-    const twi = new AVRTWI(cpu, conf.twi, F), clock = new AVRClock(cpu, F, clockConfig);
+    const twi = new AVRTWI(cpu, conf.twi, F), clock = this.clockPart = new AVRClock(cpu, F, clockConfig);
+    this.eepromPart = new AVREEPROM(cpu, this.eeprom, conf.eeprom);
     this.parts = [cpu, ...Object.values(this.ports), ...this.timers, this.adc, ...serials, clock, new AVRWatchdog(cpu, conf.watchdog, clock),
-      new AVREEPROM(cpu, this.eeprom, conf.eeprom), new AVRSPI(cpu, conf.spi, F), twi];
+      this.eepromPart, new AVRSPI(cpu, conf.spi, F), twi];
     twi.eventHandler = new I2cBus(this, twi);
     this.us = F / 1e6;         // ciclos por microssegundo, para as peças
     this.mail = [];            // bytes que chegaram pelo I2C: { c, to: peça, value }
@@ -132,6 +133,9 @@ export class Uno {
     this.request = null;       // conversão esperando a tensão: { ch, at, done }
     this.guess = [];           // canal → código que a próxima leitura deve dar, sem esperar pelo circuito
     this.limit = 0;
+    this.sleeping = null;      // modo de sono (SM2..0) enquanto dorme, ou null acordado
+    this.sleepFresh = false;   // acabou de dormir: falta o que a entrada no sono dispara (conversão do ADC)
+    cpu.onSleep = () => { if (cpu.data[0x53] & 1) { this.sleeping = (cpu.data[0x53] >> 1) & 7; this.sleepFresh = true; } }; // SLEEP com SE ligado
     this.stop = null;          // (uno) → verdadeiro para run() parar depois desta instrução; `hit` diz se parou assim
     this.hit = false;
     this.traced = [];          // registradores e variáveis acompanhados: { addr, wide?, bit? } ou { addr, size, kind: "u" | "i" | "f" }
@@ -169,7 +173,7 @@ export class Uno {
     // A tensão é guardada pelo chip 1,5 pulso do ADC depois do começo (13,5 na primeira conversão)
     this.adc.onADCRead = (input) => {
       const all = this.adc.sampleCycles, done = cpu.cycles + all;
-      if (input.type !== ADCMuxInputType.SingleEnded) { const code = this.code(input.voltage ?? 0.378); cpu.addClockEvent(() => this.adc.completeADCRead(code), all); return; }
+      if (input.type !== ADCMuxInputType.SingleEnded) { const code = this.code(input.voltage ?? 0.378); cpu.addClockEvent(() => this.adc.completeADCRead(code), all, "adc"); return; }
       const at = cpu.cycles + (this.adc.conversionCycles === 25 ? 13.5 : 1.5) * this.adc.prescaler;
       this.request = { ch: input.channel, at, done };
       if (at < this.limit) this.limit = at;
@@ -228,7 +232,7 @@ export class Uno {
     this.request = null;
     const give = () => this.adc.completeADCRead(code);
     give.code = code; // para sameState
-    this.cpu.addClockEvent(give, done - this.cpu.cycles);
+    this.cpu.addClockEvent(give, done - this.cpu.cycles, "adc");
   }
 
   // O próximo byte digitado, se o chip puder receber
@@ -401,6 +405,59 @@ export class Uno {
     return (op & 0xf000) === 0xd000 || op === 0x9509 || op === 0x9519 ? pc + 1 : null;  // RCALL, ICALL e EICALL
   }
 
+  /* Sono de verdade: dormindo, a CPU não executa nada e o relógio salta até o próximo evento dos relógios que
+     continuam no modo escolhido; os eventos dos relógios parados são adiados pelo tempo dormido, como no chip.
+     Idle (0) não para relógio nenhum; ADC noise reduction (1) para clkIO (timers sem o 2 assíncrono, USART, SPI,
+     TWI) e deixa ADC, watchdog, EEPROM e o mundo de fora; power-down (2) e standby (6) só deixam watchdog e o
+     mundo de fora (pino externo, PCINT, endereço do TWI, peças); power-save (3) e extended standby (7) somam o
+     timer2 assíncrono (AS2). Modos reservados (4, 5) dormem como idle. Acorda quando uma interrupção habilitada
+     entra na fila — com o I desligado, acorda e segue sem atender, como no manual. O tempo de partida do
+     oscilador ao acordar não é modelado, como já não era a latência além dos 2 ciclos da interrupção */
+  sleepRuns(tag) {
+    const m = this.sleeping;
+    if (m === 0 || m === 4 || m === 5 || !tag || tag === "externo" || tag === "watchdog") return true;
+    if (tag === "timer2" && m !== 2 && m !== 6 && (this.cpu.data[0xb6] & 0x20)) return true; // AS2: timer2 assíncrono
+    return m === 1 && (tag === "adc" || tag === "eeprom");
+  }
+  // Adia os eventos e os marcos dos relógios parados pelo tempo que o salto vai dormir
+  shiftFrozen(delta) {
+    if (delta <= 0) return;
+    const { cpu } = this, events = [];
+    for (let e = cpu.nextClockEvent; e; e = e.next) { if (!this.sleepRuns(e.tag)) e.cycles += delta; events.push(e); }
+    events.sort((a, b) => a.cycles - b.cycles);
+    events.forEach((e, i) => { e.next = events[i + 1] || null; });
+    cpu.nextClockEvent = events[0] || null;
+    this.timers.forEach((t, i) => { if (!this.sleepRuns(`timer${i}`) && t.divider && t.lastCycle > 0) t.lastCycle += delta; });
+    if (!this.sleepRuns("eeprom")) { if (this.eepromPart.writeCompleteCycles > 0) this.eepromPart.writeCompleteCycles += delta; if (this.eepromPart.writeEnabledCycles > 0) this.eepromPart.writeEnabledCycles += delta; }
+    if (!this.sleepRuns("adc") && this.request) { this.request.at += delta; this.request.done += delta; }
+    if (this.sleeping !== 0 && this.clockPart.clockEnabledCycles > 0) this.clockPart.clockEnabledCycles += delta;
+  }
+  // Acordou: interrupção na fila (com I desligado segue sem atender), interrupção atendida (pc saiu do sono) ou reset do watchdog
+  wakeCheck(before) { if (this.sleeping !== null && (this.cpu.nextInterrupt >= 0 || this.cpu.pc === 0 || (before !== undefined && this.cpu.pc !== before))) this.sleeping = null; }
+  // O que a entrada no sono dispara: no idle e no ADC noise reduction, conversão do ADC ligado começa sozinha
+  sleepStart() {
+    if (!this.sleepFresh) return;
+    this.sleepFresh = false;
+    if ((this.sleeping === 0 || this.sleeping === 1) && (this.cpu.data[0x7a] & 0x80) && !this.adc.converting) this.cpu.writeData(0x7a, this.cpu.data[0x7a] | 0x40);
+  }
+  // Dormindo: salta até o próximo evento que roda, dispara um e acorda se ele pediu interrupção
+  sleepAdvance() {
+    const { cpu } = this;
+    this.sleepStart();
+    if (cpu.nextInterrupt >= 0) { this.sleeping = null; cpu.tick(); return; }
+    let target = this.limit;
+    for (let e = cpu.nextClockEvent; e; e = e.next) if (this.sleepRuns(e.tag)) target = Math.min(target, e.cycles);
+    if (!Number.isFinite(target)) target = cpu.cycles + READY;
+    if (target > cpu.cycles) { this.shiftFrozen(target - cpu.cycles); cpu.cycles = target; }
+    const event = cpu.nextClockEvent;
+    if (event && event.cycles <= cpu.cycles && this.sleepRuns(event.tag)) {
+      const before = cpu.pc;
+      cpu.tick();
+      this.wakeCheck(before);
+      if (this.sleeping !== null && cpu.cycles < this.limit) cpu.cycles++; // um evento por ciclo, como no laço de NOP de antes
+    }
+  }
+
   // Roda até o ciclo `to`, ou até uma conversão precisar da tensão, até juntar maxEdges mudanças de pino ou até stop()
   run(to, each) {
     const { cpu } = this, { data } = cpu, slow = each || this.stop || this.traced.length || this.marks || this.breaks || this.path;
@@ -411,14 +468,42 @@ export class Uno {
         // fundo da pilha. this.limit é relido a cada volta porque uma borda (maxEdges) ou o ADC podem encurtá-lo
         let low = this.low;
         while (cpu.cycles < this.limit) {
+          if (this.sleeping !== null) { this.sleepAdvance(); continue; }
+          const at = cpu.pc;
           avrInstruction(cpu);
           const event = cpu.nextClockEvent;
           if ((event !== null && event.cycles <= cpu.cycles) || cpu.nextInterrupt >= 0) cpu.tick();
+          if (this.sleeping !== null) this.wakeCheck(at + 1);
           const sp = data[0x5d] | (data[0x5e] << 8);
           if (sp < low) { this.low = low; this.sank(sp); low = this.low; }
         }
         this.low = low;
       } else while (cpu.cycles < this.limit) {
+        if (this.sleeping !== null && !each && !this.traced.length && !this.marks && !this.path) {
+          // Dormindo com paradas ligadas: salta como no laço quente, mas confere parada e stop a cada salto
+          this.sleepAdvance();
+          if (this.breaks && !this.onlyLines) { const by = this.checkBreaks(cpu.pc - 1, 0); if (by) { this.hitBy = by; this.hit = true; return; } }
+          if (this.stop?.(this)) { this.hit = true; return; }
+          continue;
+        }
+        if (this.sleeping !== null) {
+          // Olhando instrução a instrução (each, traced, marks, passo por linha): anda ciclo a ciclo, sem pular nada
+          const at = cpu.pc - 1;
+          this.sleepStart();
+          if (cpu.nextInterrupt >= 0) this.sleeping = null;
+          else {
+            this.shiftFrozen(1);
+            cpu.cycles++;
+            const event = cpu.nextClockEvent, before = cpu.pc;
+            if ((event !== null && event.cycles <= cpu.cycles) || cpu.nextInterrupt >= 0) cpu.tick();
+            this.wakeCheck(before);
+          }
+          if (each) each(this);
+          if (this.traced.length) this.record();
+          if (this.breaks && !this.onlyLines) { const by = this.checkBreaks(at, 0); if (by) { this.hitBy = by; this.hit = true; return; } }
+          if (this.stop?.(this)) { this.hit = true; return; }
+          continue;
+        }
         const before = data[0x5d] | (data[0x5e] << 8), at = cpu.pc;
         avrInstruction(cpu);
         const event = cpu.nextClockEvent, after = cpu.pc;
@@ -446,12 +531,12 @@ export class Uno {
   // Cópia do estado inteiro. As partes só guardam números, referências fixas e as listas tratadas aqui
   save() {
     const { cpu } = this, events = [];
-    for (let e = cpu.nextClockEvent; e; e = e.next) events.push([e.cycles, e.callback]);
+    for (let e = cpu.nextClockEvent; e; e = e.next) events.push([e.cycles, e.callback, e.tag]);
     return { events, data: cpu.data.slice(), pending: cpu.pendingInterrupts.slice(), eeprom: this.eeprom.memory.slice(),
       parts: this.parts.map((p) => Object.entries(p).filter(([, v]) => v === null || (typeof v !== "object" && typeof v !== "function"))),
       request: this.request && { ...this.request }, last: { ...this.last }, received: this.received,
       edges: this.edges.length, told: this.told.length, mail: this.mail.length, serial: this.serial.length, sentAt: this.sentAt.length, reads: this.reads.length, trace: this.trace.length,
-      gadgets: this.gadgets.map((g) => ({ ...g.state })), low: this.low, ready: this.ready, marks: this.marks && { read: this.marks.read.slice(), written: this.marks.written.slice() },
+      gadgets: this.gadgets.map((g) => ({ ...g.state })), low: this.low, ready: this.ready, sleeping: this.sleeping, sleepFresh: this.sleepFresh, marks: this.marks && { read: this.marks.read.slice(), written: this.marks.written.slice() },
       breaks: this.breaks?.map((b) => ({ seen: b.seen, was: b.was, moving: b.moving, from0: b.from0, place: b.place, held: b.held })),
       path: this.path && { ...this.path, rows: this.path.rows.slice(0, (this.path.depth + 1) * LEVELS), known: this.path.known.slice() } };
   }
@@ -464,7 +549,7 @@ export class Uno {
     s.pending.forEach((v, i) => { cpu.pendingInterrupts[i] = v; });
     cpu.clockEventPool.length = 0;
     cpu.nextClockEvent = null;
-    for (const [cycles, callback] of s.events.slice().reverse()) cpu.nextClockEvent = { cycles, callback, next: cpu.nextClockEvent };
+    for (const [cycles, callback, tag] of s.events.slice().reverse()) cpu.nextClockEvent = { cycles, callback, tag, next: cpu.nextClockEvent };
     this.gadgets.forEach((g, i) => Object.assign(g.state, s.gadgets[i]));
     this.request = s.request && { ...s.request };
     this.last = { ...s.last };
@@ -476,6 +561,8 @@ export class Uno {
     if (this.path && s.path) { this.path.rows.set(s.path.rows); this.path.known.set(s.path.known); this.path.depth = s.path.depth; this.path.isr = s.path.isr; }
     this.low = s.low;
     this.ready = s.ready;
+    this.sleeping = s.sleeping ?? null;
+    this.sleepFresh = !!s.sleepFresh;
     if (this.breaks && s.breaks?.length === this.breaks.length) this.breaks.forEach((b, i) => Object.assign(b, s.breaks[i]));
     if (this.marks && s.marks) { this.marks.read.set(s.marks.read); this.marks.written.set(s.marks.written); }
   }

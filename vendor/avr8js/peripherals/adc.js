@@ -108,7 +108,7 @@ export class AVRADC {
             }
             const rawValue = (voltage / this.referenceVoltage) * 1024;
             const result = Math.min(Math.max(Math.floor(rawValue), 0), 1023);
-            this.cpu.addClockEvent(() => this.completeADCRead(result), this.sampleCycles);
+            this.cpu.addClockEvent(() => this.completeADCRead(result), this.sampleCycles, 'adc');
         };
         this.converting = false;
         this.conversionCycles = 25;
@@ -130,7 +130,7 @@ export class AVRADC {
             if (!this.converting && value & ADSC) {
                 if (!(value & ADEN)) {
                     // Special case: reading while the ADC is not enabled should return 0
-                    this.cpu.addClockEvent(() => this.completeADCRead(0), this.sampleCycles);
+                    this.cpu.addClockEvent(() => this.completeADCRead(0), this.sampleCycles, 'adc');
                     return true;
                 }
                 let channel = this.cpu.data[this.config.ADMUX] & MUX_MASK;

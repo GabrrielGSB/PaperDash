@@ -142,7 +142,7 @@ export class AVRUSART {
             this.cpu.addClockEvent(() => {
                 cpu.setInterruptFlag(this.UDRE);
                 cpu.setInterruptFlag(this.TXC);
-            }, this.cyclesPerChar);
+            }, this.cyclesPerChar, 'usart');
             this.cpu.clearInterrupt(this.TXC);
             this.cpu.clearInterrupt(this.UDRE);
         };
@@ -186,7 +186,7 @@ export class AVRUSART {
             cpu.addClockEvent(() => {
                 this.rxBusyValue = false;
                 this.writeByte(value, true);
-            }, this.cyclesPerChar);
+            }, this.cyclesPerChar, 'usart');
             return true;
         }
     }

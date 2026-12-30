@@ -135,13 +135,14 @@ export class CPU {
             this.clearInterrupt(interrupt);
         }
     }
-    addClockEvent(callback, cycles) {
+    addClockEvent(callback, cycles, tag) {
         const { clockEventPool } = this;
         cycles = this.cycles + Math.max(1, cycles);
         const maybeEntry = clockEventPool.pop();
         const entry = maybeEntry !== null && maybeEntry !== void 0 ? maybeEntry : { cycles, callback, next: null };
         entry.cycles = cycles;
         entry.callback = callback;
+        entry.tag = tag; // PaperDash: dono do evento, para o sono saber quais relógios param
         let { nextClockEvent: clockEvent } = this;
         let lastItem = null;
         while (clockEvent && clockEvent.cycles < cycles) {
@@ -158,9 +159,9 @@ export class CPU {
         }
         return callback;
     }
-    updateClockEvent(callback, cycles) {
+    updateClockEvent(callback, cycles, tag) {
         if (this.clearClockEvent(callback)) {
-            this.addClockEvent(callback, cycles);
+            this.addClockEvent(callback, cycles, tag);
             return true;
         }
         return false;

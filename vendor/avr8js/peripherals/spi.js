@@ -36,7 +36,7 @@ export class AVRSPI {
          */
         this.onByte = (value) => {
             const valueIn = this.onTransfer(value);
-            this.cpu.addClockEvent(() => this.completeTransfer(valueIn), this.transferCycles);
+            this.cpu.addClockEvent(() => this.completeTransfer(valueIn), this.transferCycles, 'spi');
         };
         this.transmissionActive = false;
         // Interrupts

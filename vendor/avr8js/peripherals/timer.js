@@ -239,7 +239,7 @@ export class AVRTimer {
                     this.externalClockPort.externalClockListeners[externalClockPin] = null;
                 }
                 if (newDivider) {
-                    cpu.addClockEvent(this.count, this.untilNext);
+                    cpu.addClockEvent(this.count, this.untilNext, this.sleepTag);
                 }
                 else if (this.externalClockPort &&
                     (CS === ExternalClockMode.FallingEdge || CS === ExternalClockMode.RisingEdge)) {
@@ -250,7 +250,7 @@ export class AVRTimer {
                 return;
             }
             if (reschedule && divider) {
-                cpu.addClockEvent(this.count, this.untilNext);
+                cpu.addClockEvent(this.count, this.untilNext, this.sleepTag);
             }
         };
         this.externalClockCallback = (value) => {
@@ -271,7 +271,7 @@ export class AVRTimer {
             this.tcntNext = (this.highByteTemp << 8) | value;
             this.countingUp = true;
             this.tcntUpdated = true;
-            this.cpu.updateClockEvent(this.count, 0);
+            this.cpu.updateClockEvent(this.count, 0, this.sleepTag);
             if (this.divider) {
                 this.timerUpdated(this.tcntNext, this.tcntNext);
             }
@@ -340,7 +340,7 @@ export class AVRTimer {
             this.cpu.data[config.TCCRB] = value;
             this.updateDivider = true;
             this.cpu.clearClockEvent(this.count);
-            this.cpu.addClockEvent(this.count, 0);
+            this.cpu.addClockEvent(this.count, 0, this.sleepTag);
             this.updateWGMConfig();
             return true;
         };
@@ -423,7 +423,7 @@ export class AVRTimer {
     }
     reschedule() {
         if (this.divider && !this.updateDivider && !this.tcntUpdated) {
-            this.cpu.updateClockEvent(this.count, this.untilNext);
+            this.cpu.updateClockEvent(this.count, this.untilNext, this.sleepTag);
         }
     }
     get TCCRA() {

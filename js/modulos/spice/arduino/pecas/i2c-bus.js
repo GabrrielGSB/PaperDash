@@ -10,7 +10,7 @@ export class I2cBus {
   constructor(uno, twi) { this.uno = uno; this.twi = twi; ({ sda: this.sda, scl: this.scl } = uno.chip); }
   // Ciclos de um bit
   get bit() { return Math.round(16 + 2 * this.uno.cpu.data[0xb8] * this.twi.prescaler); }
-  after(bits, done) { const from = this.uno.cpu.cycles, bit = this.bit; this.uno.cpu.addClockEvent(() => done(from, bit), Math.round(bits * bit)); }
+  after(bits, done) { const from = this.uno.cpu.cycles, bit = this.bit; this.uno.cpu.addClockEvent(() => done(from, bit), Math.round(bits * bit), "externo"); }
   get all() { return this.uno.gadgets.filter((g) => g.onBus); }
   get open() { return this.all.filter((g) => g.state.open); }
   close() { for (const g of this.all) g.state.open = false; }

@@ -902,7 +902,8 @@ export function avrInstruction(cpu) {
         }
         case 79: {
             /* SLEEP, 1001 0101 1000 1000 */
-            /* not implemented */
+            // PaperDash: quem emula o chip decide o sono (arduino-core.js); sem gancho, é NOP
+            if (cpu.onSleep) cpu.onSleep();
             break;
         }
         case 80: {

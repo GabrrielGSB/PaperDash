@@ -107,7 +107,7 @@ export class AVRTWI {
                         const ack = !!(value & TWCR_TWEA);
                         this.eventHandler.readByte(ack);
                     }
-                }, 0);
+                }, 0, 'twi'); // PaperDash: dono do evento, para o sono
                 return true;
             }
         };
