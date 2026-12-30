@@ -55,10 +55,21 @@
 
   /* Peças simuladas junto do Arduino (LCD, servo, ultrassônico, DHT11, teclado e displays I2C). Aqui, só a parte elétrica; o que elas fazem sai dos pinos do Arduino, no
      tempo real. Devolve o que o arduino-sync.js precisa: { parts, light } */
-  const PART_LOGIC = { lcd1602: /^(RS|RW|E|D[0-7])$/, servo: /^SIG$/, hcsr04: /^(TRIG|ECHO)$/, dht11: /^DATA$/, keypad4x4: /^[RC][1-4]$/, lcd_i2c: /^(SDA|SCL)$/, oled: /^(SDA|SCL)$/ };
+  const PART_LOGIC = { lcd1602: /^(RS|RW|E|D[0-7])$/, servo: /^SIG$/, hcsr04: /^(TRIG|ECHO)$/, dht11: /^DATA$/, touch_pad: /^T$/, keypad4x4: /^[RC][1-4]$/, lcd_i2c: /^(SDA|SCL)$/, oled: /^(SDA|SCL)$/ };
   // LEDs de outras cores, a 20 mA: 2,05 V, 2,15 V e 3,1 V. O vermelho é o LED_GEN
   const LED_COLORS = { LED_AMARELO: "D(IS=1.2e-19 N=1.9 RS=5 CJO=5p)", LED_VERDE: "D(IS=1.3e-19 N=2 RS=5 CJO=5p)", LED_AZUL_BRANCO: "D(IS=3.3e-19 N=3 RS=5 CJO=5p)" };
   const LCD_OHMS = 100; // o resistor que vem na placa da luz de fundo
+  // Os pinos que o programa comanda, e o nome da placa nos avisos
+  const isIo = (sym, name) => (sym?.io || /^[DA]\d/).test(name), ofBoard = (board) => (board && root.SpiceSymbols?.getSymbol(board.c.kind)?.esp ? "ESP32" : "Arduino");
+  const touchNames = (sym) => (/^\d+$/.test(sym.touch[0]) ? `GPIO ${sym.touch[0]} a ${sym.touch[sym.touch.length - 1]}` : sym.touch.map((p) => p.toUpperCase()).join(", "));
+  // Sensor de toque: uma placa de metal num pino que sente o toque. Não é elétrico: quem o percebe é o próprio chip
+  function touchPart({ c, S, on, at, boardPins, board, addErc }) {
+    const sym = board && S.getSymbol(board.c.kind), pins = boardPins.get(at("T")) || [];
+    if (!on("T")) addErc("warning", "TOUCH_PAD", `O ${c.id} está solto: ligue-o a um pino do ESP32 que sente o toque.`, c.id);
+    else if (board && !sym.touch) addErc("warning", "TOUCH_BOARD", `O ${c.id} só funciona com um ESP32: o Arduino não sente o toque.`, c.id);
+    else if (board && !pins.some((p) => sym.touch.includes(p))) addErc("warning", "TOUCH_PIN", `O ${c.id} precisa vir direto de um pino que sente o toque: ${touchNames(sym)}.`, c.id);
+    return { id: c.id, kind: "touch_pad", pins: {}, vdd: null, vss: null, v0: null, lamp: null, set: S.partSet(c) };
+  }
   function lcdPart({ c, at, on, node, addErc, neededModels, bodyLines }) {
     const part = { id: c.id, kind: "lcd1602", pins: {}, vdd: node("VDD"), vss: node("VSS"), v0: node("V0"), lamp: null };
     if (part.vdd && part.vss) bodyLines.push(`R${c.id}_VDD ${part.vdd} ${part.vss} 4.7k`);
@@ -77,21 +88,21 @@
     const part = { id: c.id, kind: "servo", pins: {}, vdd: node("VCC"), vss: node("GND"), v0: null, lamp: null };
     if (part.vdd && part.vss) bodyLines.push(`R${c.id}_VCC ${part.vdd} ${part.vss} 500`); // parado; a corrente do motor andando não é simulada
     else addErc("warning", "SERVO_POWER", `O ${c.id} está sem alimentação: ligue o VCC aos 5 V e o GND ao terra.`, c.id);
-    if (!on("SIG")) addErc("warning", "SERVO_SIG", `O SIG do ${c.id} está solto: ligue-o ao pino do Arduino que comanda o servo.`, c.id);
+    if (!on("SIG")) addErc("warning", "SERVO_SIG", `O SIG do ${c.id} está solto: ligue-o ao pino da placa que comanda o servo.`, c.id);
     return part;
   }
   function sonarPart({ c, S, on, node, addErc, bodyLines }) {
     const part = { id: c.id, kind: "hcsr04", pins: {}, vdd: node("VCC"), vss: node("GND"), v0: null, lamp: null, set: S.partSet(c) };
     if (part.vdd && part.vss) bodyLines.push(`R${c.id}_VCC ${part.vdd} ${part.vss} 330`);
     else addErc("warning", "SONAR_POWER", `O ${c.id} está sem alimentação: ligue o VCC aos 5 V e o GND ao terra.`, c.id);
-    for (const [pin, what] of [["TRIG", "ao pino do Arduino que dispara a medida"], ["ECHO", "ao pino do Arduino que mede o tempo"]]) if (!on(pin)) addErc("warning", `SONAR_${pin}`, `O ${pin} do ${c.id} está solto: ligue-o ${what}.`, c.id);
+    for (const [pin, what] of [["TRIG", "ao pino da placa que dispara a medida"], ["ECHO", "ao pino da placa que mede o tempo"]]) if (!on(pin)) addErc("warning", `SONAR_${pin}`, `O ${pin} do ${c.id} está solto: ligue-o ${what}.`, c.id);
     return part;
   }
   function dhtPart({ c, S, on, node, addErc, bodyLines }) {
     const part = { id: c.id, kind: "dht11", pins: {}, vdd: node("VCC"), vss: node("GND"), v0: null, lamp: null, set: S.partSet(c) };
     if (part.vdd && part.vss) bodyLines.push(`R${c.id}_VCC ${part.vdd} ${part.vss} 5k`);
     else addErc("warning", "DHT_POWER", `O ${c.id} está sem alimentação: ligue o VCC aos 5 V e o GND ao terra.`, c.id);
-    if (!on("DATA")) addErc("warning", "DHT_DATA", `O DATA do ${c.id} está solto: ligue-o a um pino do Arduino.`, c.id);
+    if (!on("DATA")) addErc("warning", "DHT_DATA", `O DATA do ${c.id} está solto: ligue-o a um pino da placa.`, c.id);
     return part;
   }
   // Displays I2C. O barramento é o da placa: SDA no A4 e SCL no A5 ou, no Mega, 20 e 21
@@ -99,7 +110,9 @@
     const part = { id: c.id, kind: c.kind, pins: {}, vdd: node("VCC"), vss: node("GND"), v0: null, lamp: null, set: S.partSet(c) }, bus = board ? S.getSymbol(board.c.kind).i2c : [];
     if (part.vdd && part.vss) bodyLines.push(`R${c.id}_VCC ${part.vdd} ${part.vss} ${c.kind === "oled" ? 330 : 200}`);
     else addErc("warning", "I2C_POWER", `O ${c.id} está sem alimentação: ligue o VCC aos 5 V e o GND ao terra.`, c.id);
-    if (board && [["SDA", bus[0]], ["SCL", bus[1]]].some(([pin, want]) => !on(pin) || !(boardPins.get(at(pin)) || []).includes(want))) addErc("warning", "I2C_PINS", `O SDA do ${c.id} vai ao ${bus[0].toUpperCase()} do Arduino, e o SCL, ao ${bus[1].toUpperCase()}.`, c.id);
+    if (board && !bus) { // no ESP32, quaisquer pinos de saída servem
+      if (["SDA", "SCL"].some((pin) => !on(pin) || (boardPins.get(at(pin)) || []).filter((p) => !S.getSymbol(board.c.kind).inputOnly.includes(p)).length !== 1)) addErc("warning", "I2C_PINS", `O SDA e o SCL do ${c.id} precisam ir direto a dois pinos do ESP32 que também são saída, como o ${S.getSymbol(board.c.kind).wire}.`, c.id);
+    } else if (board && [["SDA", bus[0]], ["SCL", bus[1]]].some(([pin, want]) => !on(pin) || !(boardPins.get(at(pin)) || []).includes(want))) addErc("warning", "I2C_PINS", `O SDA do ${c.id} vai ao ${bus[0].toUpperCase()} do Arduino, e o SCL, ao ${bus[1].toUpperCase()}.`, c.id);
     return part;
   }
   /* Teclado: 16 chaves entre linhas e colunas. Com todos os fios indo só ao Arduino, ele fica no emulador; senão, são resistores
@@ -117,8 +130,8 @@
     const parts = [], light = {}, others = new Map(), boardPins = new Map();
     if (!found.length) return { parts, light };
     // Nós com algo além do Arduino e da lógica das peças: esses precisam do circuito
-    for (const c of comps) for (const p of compPins.get(c.id) || []) if (c.kind !== "net_label" && c.kind !== "sim_control" && !PART_LOGIC[c.kind]?.test(p.name) && !(c === board?.c && /^[DA]\d/.test(p.name))) { const n = getNetName(p.x, p.y); others.set(n, [...(others.get(n) || []), c]); }
-    board?.pins.forEach((p, i) => { if (/^[DA]\d/.test(p.name)) boardPins.set(board.nodes[i], [...(boardPins.get(board.nodes[i]) || []), p.name.toLowerCase()]); });
+    for (const c of comps) for (const p of compPins.get(c.id) || []) if (c.kind !== "net_label" && c.kind !== "sim_control" && !PART_LOGIC[c.kind]?.test(p.name) && !(c === board?.c && isIo(S.getSymbol(c.kind), p.name))) { const n = getNetName(p.x, p.y); others.set(n, [...(others.get(n) || []), c]); }
+    board?.pins.forEach((p, i) => { if (isIo(S.getSymbol(board.c.kind), p.name)) boardPins.set(board.nodes[i], [...(boardPins.get(board.nodes[i]) || []), p.name.toLowerCase()]); });
     const pads = found.filter((f) => f.c.kind === "keypad4x4"), pinOf = (n) => boardPins.get(n)[0];
     for (const { c, pins, nodes } of pads) {
       const alone = (n) => n !== "0" && boardPins.get(n)?.length === 1 && !others.has(n) && !pads.some((o) => o.c !== c && o.nodes.includes(n)), at = (name) => nodes[pins.findIndex((p) => p.name === name)];
@@ -129,8 +142,8 @@
     for (const { c, pins, nodes } of found) {
       if (c.kind === "keypad4x4") continue;
       const at = (name) => nodes[pins.findIndex((p) => p.name === name)], on = (name) => at(name) === "0" || usedNet(at(name)), node = (name) => (on(name) ? at(name) : null);
-      const part = { servo: servoPart, lcd1602: lcdPart, hcsr04: sonarPart, dht11: dhtPart, lcd_i2c: i2cPart, oled: i2cPart }[c.kind]({ c, S, at, on, node, boardPins, board, addErc, neededModels, bodyLines });
-      if (!board) addErc("warning", "PART_ARDUINO", `O ${c.id} só funciona com um Arduino no circuito.`, c.id);
+      const part = { servo: servoPart, lcd1602: lcdPart, hcsr04: sonarPart, dht11: dhtPart, touch_pad: touchPart, lcd_i2c: i2cPart, oled: i2cPart }[c.kind]({ c, S, at, on, node, boardPins, board, addErc, neededModels, bodyLines });
+      if (!board) addErc("warning", "PART_ARDUINO", `O ${c.id} só funciona com um Arduino ou um ESP32 no circuito.`, c.id);
       pins.forEach((p, i) => {
         if (!PART_LOGIC[c.kind].test(p.name)) return;
         const n = nodes[i], k = p.name.toLowerCase(), from = boardPins.get(n) || [], down = p.name === "E" || p.name === "SIG" || p.name === "TRIG" || !part.vdd;
@@ -138,16 +151,40 @@
         // Um resistor de pull-up no DATA do DHT11 ou nos fios do I2C não muda nada no sinal
         const pullUp = (r) => ["DATA", "SDA", "SCL"].includes(p.name) && r.kind === "resistor" && compPins.get(r.id).some((q) => getNetName(q.x, q.y) === part.vdd), alone = live && n !== "0" && from.length === 1 && (others.get(n) || []).every(pullUp);
         part.pins[k] = n !== "0" && from.length === 1 ? { pin: from[0] } : { node: n };
-        if (p.name === "TRIG" && !from.length) addErc("warning", "SONAR_TRIG", `O TRIG do ${c.id} precisa vir direto de um pino do Arduino.`, c.id);
-        if (p.name === "DATA" && from.length !== 1) addErc("warning", "DHT_DATA", `O DATA do ${c.id} precisa vir direto de um pino do Arduino, e de um só.`, c.id);
+        if (p.name === "TRIG" && !from.length) addErc("warning", "SONAR_TRIG", `O TRIG do ${c.id} precisa vir direto de um pino do ${ofBoard(board)}.`, c.id);
+        if (p.name === "DATA" && from.length !== 1) addErc("warning", "DHT_DATA", `O DATA do ${c.id} precisa vir direto de um pino do ${ofBoard(board)}, e de um só.`, c.id);
         // O ECHO e o DATA saem do sensor: com outra peça no fio, ele e o Arduino se encontram no circuito
         if ((p.name === "ECHO" || p.name === "DATA") && n !== "0" && !alone) { part.pins[k] = { node: n, ...(p.name === "DATA" && from.length === 1 ? { from: from[0] } : {}) }; return; }
         if (alone) light[from[0]] = n;
+        else if (p.name === "T") return; // a placa de metal não muda o circuito
         else if (n !== "0" && n !== part.vdd) bodyLines.push(down ? `R${c.id}_${p.name} ${n} 0 1e7` : `R${c.id}_${p.name} ${part.vdd} ${n} 100k`); // o pull-up de dentro do LCD
       });
       parts.push(part);
     }
     return { parts, light };
+  }
+
+  /* A parte elétrica de um ESP32 ligado pelo USB: 3,3 V do regulador e, no pino sym.usb, os 5 V do USB depois do diodo da placa. O sym.reset faz o papel do
+     RESET. Devolve o que o arduino-sync.js precisa, como o Arduino */
+  function espBoard({ c, pins, nodes, S, used, live, extras, addErc, neededModels, bodyLines }) {
+    const sym = S.getSymbol(c.kind), at = (name) => nodes[pins.findIndex((p) => p.name === name)], map = {}, v33 = at("3V3"), { usb, reset, straps, serial } = sym;
+    if (used(v33)) bodyLines.push(`V${c.id}_3V3 ${c.id}_3V3 0 3.3`, `R${c.id}_3V3 ${c.id}_3V3 ${v33} 0.3`);
+    if (used(at(usb))) { neededModels.add("USB_DIODO"); bodyLines.push(`V${c.id}_USB ${c.id}_USB 0 5`, `D${c.id}_USB ${c.id}_USB ${at(usb)} USB_DIODO`, `R${c.id}_VIN ${at(usb)} 0 10k`); }
+    if (used(at(reset))) bodyLines.push(`V${c.id}_EN ${c.id}_EN 0 3.3`, `R${c.id}_EN ${c.id}_EN ${at(reset)} 10k`);
+    if (at(reset) === "0") addErc("warning", "ESP32_EN", `O ${reset} está ligado direto ao terra: o programa nunca roda.`, c.id);
+    for (const [name, high, text] of straps)
+      if (high ? used(v33) && at(name) === v33 : at(name) === "0") addErc("warning", "ESP32_STRAP", text, c.id);
+    for (const [name, what] of [[serial[0], "a saída"], [serial[1], "a entrada"]]) if (used(at(name)) || at(name) === "0") addErc("warning", "ESP32_SERIAL", `O ${name} é ${what} do Monitor Serial: outra peça nele atrapalha as mensagens e a gravação.`, c.id);
+    const grounded = pins.filter((p, i) => isIo(sym, p.name) && !sym.inputOnly.includes(p.name.toLowerCase()) && nodes[i] === "0" && !straps.some(([name, high]) => !high && name === p.name)).map((p) => p.name);
+    if (grounded.length) addErc("warning", "ESP32_GND", `${grounded.map((n) => (/^\d/.test(n) ? `GPIO ${n}` : n)).join(", ")} direto no terra: em alto, o pino queimaria.`, c.id);
+    pins.forEach((p, i) => {
+      const name = p.name.toLowerCase();
+      if (!isIo(sym, p.name) || nodes[i] === "0" || extras.light[name]) return;
+      if (used(nodes[i]) || name === sym.led) map[name] = nodes[i];
+      if (!live && used(nodes[i])) bodyLines.push(`R${c.id}_${p.name} ${nodes[i]} 0 1e8`);
+    });
+    if (!live) addErc("warning", "ARDUINO_LIVE", "O ESP32 só roda na análise Tempo real: nas outras, os pinos ficam soltos.", c.id);
+    return { id: c.id, board: sym.board, pins: map, reset: used(at(reset)) ? at(reset) : null, aref: null, stuck: at(reset) === "0", ...(extras.parts.length ? extras : {}) };
   }
 
   // Quantos segundos de circuito passam em um segundo de relógio, na simulação em tempo real
@@ -366,7 +403,7 @@
       nodes.forEach((n, i) => { if (!board || pins.findIndex((p) => p.name === pins[i].name) === i) bumpDeg(n); });
       if (board) {
         nodes.forEach((n) => spareOutputs.add(n));
-        if (boards.length) addErc("error", "MANY_ARDUINO", `Só um Arduino por esquemático: apague o ${c.id}.`, c.id);
+        if (boards.length) addErc("error", "MANY_ARDUINO", `Só uma placa com programa por esquemático: apague a ${c.id}.`, c.id);
         else boards.push({ c, pins, nodes });
         continue;
       }
@@ -490,6 +527,7 @@
     const usedNet = (n) => n !== "0" && (netDegree.get(n) > 1 || rootToLabelNames.has(n));
     const extras = readParts(found, { comps, compPins, getNetName, usedNet, live: simControls[0]?.analysisType === "live", board: boards[0], addErc, neededModels, bodyLines, S });
     for (const { c, pins, nodes } of boards) {
+      if (S.getSymbol(c.kind).esp) { arduino = espBoard({ c, pins, nodes, S, used: usedNet, live: simControls[0]?.analysisType === "live", extras, addErc, neededModels, bodyLines }); continue; }
       const sym = S.getSymbol(c.kind), used = usedNet, at = (name) => nodes[pins.findIndex((p) => p.name === name)];
       for (const [name, volts, ohms] of [["5V", 5, 0.1], ["3V3", 3.3, 0.5]]) if (used(at(name))) bodyLines.push(`V${c.id}_${name} ${c.id}_${name} 0 ${volts}`, `R${c.id}_${name} ${c.id}_${name} ${at(name)} ${ohms}`);
       if (used(at("VIN"))) bodyLines.push(`R${c.id}_VIN ${at("VIN")} 0 10k`);
@@ -518,6 +556,7 @@
     if (neededModels.has("D_IDEAL")) modelLines.push(".model D_IDEAL D(IS=1e-14 N=1.0 RS=0.05 CJO=5p)");
     if (neededModels.has("LED_GEN")) modelLines.push(".model LED_GEN D(IS=1e-19 N=1.8 RS=5 CJO=5p)");
     for (const [name, line] of Object.entries(LED_COLORS)) if (neededModels.has(name)) modelLines.push(`.model ${name} ${line}`);
+    if (neededModels.has("USB_DIODO")) modelLines.push(".model USB_DIODO D(IS=1e-6 N=1.05 RS=0.1)"); // Schottky: uns 0,3 V
     if (neededModels.has("LCD_LUZ")) modelLines.push(".model LCD_LUZ D(IS=1e-20 N=2.75 RS=5 CJO=5p)");
     if (neededModels.has("DZ_5V1")) modelLines.push(".model DZ_5V1 D(IS=1e-14 N=1.0 BV=5.1 IBV=1m)");
     if (neededModels.has("NPN_GEN")) modelLines.push(".model NPN_GEN NPN(BF=100 IS=1e-14)");
@@ -586,7 +625,7 @@
     else if (!pins.length) errors.push("Escolha pelo menos um pino.");
     if (missing.length) errors.push(`Nenhum componente está ligado ao rótulo ${missing.join(", ")}.`);
     if (odd.length) errors.push(`Tire espaços e sinais do rótulo ${odd.join(", ")}.`);
-    if (unfit.length) errors.push(`O Arduino e as peças que ele controla não funcionam dentro de um subcircuito: ${unfit.join(", ")}.`);
+    if (unfit.length) errors.push(`As placas com programa e as peças que elas controlam não funcionam dentro de um subcircuito: ${unfit.join(", ")}.`);
     if (unknown.length) errors.push(`Não sei escrever estes componentes: ${unknown.join(", ")}.`);
     if (usesItself.length) errors.push(`O esquema já usa ${safeName} (${usesItself.join(", ")}): um subcircuito não pode conter a si mesmo.`);
 

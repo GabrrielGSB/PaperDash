@@ -4,11 +4,11 @@
    para baixo por 18 ms e solta; o sensor responde com 40 bits, e a duração do nível alto diz se é 0 ou 1. Como o ultrassônico,
    ele vive no relógio do emulador (Uno.gadgets). Sem DOM.
 ========================================================================= */
-const US = 16;               // ciclos por microssegundo
-const CALL = 17000 * US;     // por quanto tempo o Arduino precisa chamar (o manual pede 18 ms)
-const WAIT = 30 * US;        // da chamada até a resposta
+// Em microssegundos; uno.us diz quantos ciclos do emulador cabem num
+const CALL = 17000;          // por quanto tempo o Arduino precisa chamar (o manual pede 18 ms)
+const WAIT = 30;             // da chamada até a resposta
 const HELLO = 80, GAP = 50, ZERO = 26, ONE = 70; // em us
-const AGAIN = 16e6;          // ele mede uma vez por segundo: antes disso, repete a medida anterior
+const AGAIN = 1e6;           // ele mede uma vez por segundo: antes disso, repete a medida anterior
 
 export class Dht11 {
   static volts = 3;
@@ -23,7 +23,7 @@ export class Dht11 {
     this.next = () => this.go();
   }
   // high: como o sensor deixa o fio; sem energia, nem o pull-up ele tem. step: -1 parado; bytes: o que está sendo enviado
-  idle() { return { high: this.power ? true : undefined, low: -1, step: -1, bytes: null, last: null, at: -AGAIN }; }
+  idle() { return { high: this.power ? true : undefined, low: -1, step: -1, bytes: null, last: null, at: -1e15 }; }
 
   get inner() { return [this.power, this.temperature, this.humidity]; } // o que o programa percebe (ArduinoSync.mood)
   // trig: o pino do Arduino que chama · out: onde a resposta aparece (o mesmo pino ou, com outras peças no fio, um a mais no circuito)
@@ -46,17 +46,17 @@ export class Dht11 {
   trigger(high, mode) {
     const { state, uno } = this, { cycles } = uno.cpu;
     if (mode === "out" && !high) { state.low = cycles; return; }
-    const long = state.low >= 0 && cycles - state.low >= CALL;
+    const long = state.low >= 0 && cycles - state.low >= CALL * uno.us;
     state.low = -1;
     if (!long || state.step >= 0 || !this.power) return;
-    if (!state.last || cycles - state.at >= AGAIN) {
+    if (!state.last || cycles - state.at >= AGAIN * uno.us) {
       const h = Math.round(this.humidity), t = Math.round(this.temperature);
       state.last = [h, 0, t, 0, (h + t) & 0xff];
       state.at = cycles;
     }
     state.bytes = state.last;
     state.step = 0;
-    uno.cpu.addClockEvent(this.next, WAIT);
+    uno.cpu.addClockEvent(this.next, WAIT * uno.us);
   }
   // Passos: 0 baixo e 1 alto, a saudação; depois, para cada bit, um baixo e um alto; no fim, um baixo, e solta
   go() {
@@ -66,7 +66,7 @@ export class Dht11 {
     this.show();
     const us = bit < 0 ? HELLO : !state.high || bit === 40 ? GAP : (state.bytes[bit >> 3] >> (7 - (bit & 7))) & 1 ? ONE : ZERO;
     state.step++;
-    this.uno.cpu.addClockEvent(this.next, us * US);
+    this.uno.cpu.addClockEvent(this.next, us * this.uno.us);
   }
 
   listens(name) { return name === this.trig; }

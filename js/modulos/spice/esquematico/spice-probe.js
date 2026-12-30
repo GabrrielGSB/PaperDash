@@ -225,7 +225,8 @@
         // 8 mA já é brilho cheio; a raiz deixa correntes pequenas à vista
         if (c.kind === "led") return [{ id: c.id, part: -1, level: (plot) => mean(plot, currentOf(plot, c, nets), (i) => (i > 1e-4 ? clamp(Math.sqrt(i / 8e-3)) : 0)) }];
         // Luz da placa do Arduino, no pino 13
-        if (S.isBoard(c)) { const net = pinsOf.get(c).find((p) => p.name === "D13").net; return [{ id: c.id, part: -2, level: (plot) => mean(plot, voltageOf(plot, net), (v) => clamp((v - 1.8) / 1.2)) }]; }
+        if (S.getSymbol(c.kind).lampRgb) return [{ id: c.id, part: -3, level: () => 0 }]; // a cor vem do Worker
+        if (S.isBoard(c)) { const led = S.getSymbol(c.kind).led || "d13", net = pinsOf.get(c).find((p) => p.name.toLowerCase() === led).net; return [{ id: c.id, part: -2, level: (plot) => mean(plot, voltageOf(plot, net), (v) => clamp((v - 1.8) / 1.2)) }]; }
         if (S.getSymbol(c.kind)?.subcktName !== "DISPLAY7") return [];
         return nets.slice(0, 8).map((net, part) => ({ id: c.id, part, level: (plot) => mean(plot, minus(voltageOf(plot, net), voltageOf(plot, nets[8])), (v) => clamp((v - 1.55) / 0.3)) }));
       });

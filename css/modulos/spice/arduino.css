@@ -65,15 +65,31 @@ html.dark .reg-cpu { color: #a9b6c9; background: rgba(11, 17, 32, 0.8); }
 .reg-row .reg-hex { text-align: left; font-weight: 700; border-radius: 5px; } .reg-row .reg-hex:not(:disabled):hover { text-decoration: underline; } .reg-row .reg-hex:disabled { cursor: default; }
 .reg-hex input { width: 60px; height: 20px; padding: 0 4px; border: 1px solid #4f46e5; border-radius: 5px; font: inherit; color: #0f172a; background: #fff; } html.dark .reg-hex input { color: #f1f5f9; background: #0f172a; }
 .reg-row[data-changed="true"] :is(.reg-hex, .reg-dec) { color: #b45309; } html.dark .reg-row[data-changed="true"] :is(.reg-hex, .reg-dec) { color: #fbbf24; }
-.reg-bits { display: flex; flex-wrap: wrap; gap: 2px; } .reg-bits:not(.is-wide) .reg-bit:nth-child(5), .reg-bits.is-wide .reg-bit:nth-child(9) { margin-left: 5px; }
+.reg-bits { display: flex; flex-wrap: wrap; gap: 2px; } .reg-bits:not(.is-wide, .is-long) .reg-bit:nth-child(5), .reg-bits.is-wide .reg-bit:nth-child(9) { margin-left: 5px; }
 .reg-bit { width: 19px; height: 20px; padding: 0; border: 1px solid transparent; border-radius: 5px; font: 600 11px "JetBrains Mono", ui-monospace, monospace; color: #475569; background: rgba(100, 116, 139, 0.14); cursor: pointer; } html.dark .reg-bit { color: #94a3b8; background: rgba(148, 163, 184, 0.13); }
 .is-wide .reg-bit { width: 14px; font-size: 10px; }
+/* ESP32: 32 bits por registrador, numa segunda linha */
+.reg-cpu i { font-style: normal; margin-right: 3px; }
+[data-wide="32"] .reg-row { grid-template-columns: 20px minmax(96px, 1fr) auto auto minmax(20px, auto) 22px; row-gap: 3px; padding-block: 4px; }
+[data-wide="32"] .reg-row .reg-wave { grid-column: 6; grid-row: 1; }
+[data-wide="32"] .reg-row .reg-name { overflow: hidden; text-overflow: ellipsis; }
+.reg-bits.is-long { grid-column: 2 / -1; grid-row: 2; gap: 1px; } .is-long .reg-bit { width: 12px; font-size: 9.5px; } .reg-bits.is-long .reg-bit:nth-child(8n + 9) { margin-left: 5px; }
 .reg-bit[data-on="1"] { color: #fff; background: #4f46e5; } html.dark .reg-bit[data-on="1"] { color: #fff; background: #6366f1; }
 .reg-bit[data-changed="1"] { border-color: #d97706; box-shadow: 0 0 0 1px #d97706; }
 .reg-bit.is-none { visibility: hidden; } .reg-bit.is-fixed { cursor: default; } .reg-bit.is-clear { border-style: dashed; border-color: currentColor; }
 .reg-bit:not(.is-fixed):hover { filter: brightness(1.12); } :is(.reg-row, .reg-title, .reg-sreg, .ard-win .ard-pane) button:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
 .spice-corner-btn.hidden { display: none; }
 /* Depuração pelo código */
+/* Arduino ou ESP-IDF, só com um ESP32 */
+.ard-style { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600; background: var(--files-veil); border-bottom: 1px solid var(--files-line); }
+.ard-style[hidden] { display: none; }
+.ard-style > div { display: inline-flex; flex-shrink: 0; }
+.ard-style > div .spice-btn { height: 28px; min-width: 76px; border-radius: 8px 0 0 8px; font-weight: 600; }
+.ard-style > div .spice-btn + .spice-btn { margin-left: -1px; border-radius: 0 8px 8px 0; }
+.ard-win .ard-style .spice-btn[aria-checked="true"] { color: #fff; background: #4f46e5; border-color: #4f46e5; }
+.ard-style small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 500; color: #475569; }
+html.dark .ard-style small { color: #a9b6c9; }
+@media (pointer: coarse) { .ard-style > div .spice-btn { height: 40px; } }
 .ard-debug[hidden] { display: none; } .ard-editor .spice-gutter [data-line] { display: inline-block; width: 100%; box-sizing: border-box; cursor: pointer; position: relative; } .ard-editor .spice-gutter { user-select: none; }
 .ard-editor .spice-gutter [data-line]::before { content: ""; position: absolute; left: 1px; top: 4px; width: 10px; height: 10px; border-radius: 50%; } .ard-editor .spice-gutter [data-line]:hover::before { background: rgba(220, 38, 38, 0.35); } .ard-editor .spice-gutter .is-stop::before { background: #dc2626; } .ard-editor .spice-gutter .is-stop.is-off::before { background: none; box-shadow: inset 0 0 0 1.5px #dc2626; }
 .ard-marks i.is-now { background: rgba(250, 204, 21, 0.38); box-shadow: inset 3px 0 0 #ca8a04; } .ard-marks i.is-now.is-inside { background: rgba(99, 102, 241, 0.2); box-shadow: inset 3px 0 0 #6366f1; }
@@ -115,6 +131,8 @@ html.dark .reg-cpu { color: #a9b6c9; background: rgba(11, 17, 32, 0.8); }
 .mem-value input { width: 100%; height: 22px; padding: 0 5px; border: 1px solid #4f46e5; border-radius: 5px; font: inherit; color: #0f172a; background: #fff; } html.dark .mem-value input { color: #f1f5f9; background: #0f172a; }
 @media (max-width: 1023px) { .mem-var { grid-template-columns: minmax(80px, 1fr) 90px minmax(60px, 1fr) 20px 20px; } .mem-var > .mem-at { display: none; } }
 @media (max-width: 1023px) { .ard-win { min-width: 0; } .reg-row { grid-template-columns: 18px 58px 52px 1fr 20px 20px; gap: 4px; } .reg-row :is(.reg-addr, .reg-dec) { display: none; } .reg-bits { gap: 1px; } .reg-row .reg-bits .reg-bit { width: 16px; } }
+/* Os 32 bits do ESP32 em duas linhas de 16 */
+@media (max-width: 1023px) { .reg-row .reg-bits.is-long { display: grid; grid-template-columns: repeat(8, 16px) 4px repeat(8, 16px); } .reg-row .reg-bits.is-long .reg-bit { margin-left: 0; } .reg-row .reg-bits.is-long .reg-bit:nth-child(16n + 9) { grid-column: 10; } }
 /* Ajustes de uma peça, como a distância do ultrassônico */
 .spice-knobs { position: absolute; z-index: 45; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0f172a; font-size: 12px; font-weight: 600; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); } html.dark .spice-knobs { background: #111a2e; color: #e2e8f0; border-color: #334155; }
 .spice-knobs label { display: flex; align-items: center; gap: 8px; } .spice-knobs label > span { flex: 1; } .spice-knobs i { width: 18px; font-style: normal; } .spice-knobs input[type="range"] { width: 190px; accent-color: #4f46e5; } .spice-knobs input[type="checkbox"] { accent-color: #4f46e5; } .spice-knobs input[type="number"] { width: 58px; padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; color: inherit; background: transparent; } html.dark .spice-knobs input[type="number"] { border-color: #475569; } .spice-knobs input:disabled { opacity: 0.45; }
@@ -131,6 +149,8 @@ html.dark .spice-lamp.is-seg .is-dark { stroke: #1c2742; }
 .spice-lamp .is-lit { stroke: var(--lamp); filter: drop-shadow(0 0 3px var(--lamp)); }
 .spice-lamp.is-board .is-dark { stroke: none; }
 .spice-lamp.is-led .is-dark { stroke: none; }
+.spice-lamp.is-rgb .is-dark { stroke: none; }
+.spice-lamp.is-rgb .is-lit { fill: var(--lamp); stroke-width: 0.5px; filter: drop-shadow(0 0 3px var(--lamp)) drop-shadow(0 0 6px var(--lamp)); }
 .spice-lamp.is-led .is-lit { fill: var(--lamp); stroke-width: 2px; filter: drop-shadow(0 0 4px var(--lamp)) drop-shadow(0 0 9px var(--lamp)); }
 .spice-live-val { font: 700 8px "JetBrains Mono", ui-monospace, monospace; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
 .spice-live-val.is-v { fill: #dc2626; }

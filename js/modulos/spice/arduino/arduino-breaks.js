@@ -4,8 +4,9 @@
    é compilado de novo e a janelinha de criar. Quem confere, a cada instrução, é o arduino-core.js, no Worker.
    Exposto em window.ArduinoBreaks (as funções sem tela também em module.exports, para testes).
 
-   { id, on, stale?, type: "line", line } · { ..., type: "pc", at, fn?, offset? } · { ..., type: "access", label, from, to, read, write, var? }
+   { id, on, stale?, type: "line", line, style? } · { ..., type: "pc", at, fn?, offset? } · { ..., type: "access", label, from, to, read, write, var? }
    { ..., type: "value", label, op, value, addr, wide?, bit?, size?, kind?, var? }     stale: o programa mudou, e ela foi desligada
+   style: "idf" numa parada do código em ESP-IDF; cada estilo do ESP32 tem as próprias linhas
 ========================================================================= */
 (function (root) {
   "use strict";
@@ -84,11 +85,12 @@
 
   /* A lista de um circuito. host: { get() → componente, set(mudanças) }; changed() é chamado depois de cada mudança */
   function store(host, changed) {
-    const list = () => host.get()?.breaks || [];
+    const list = () => host.get()?.breaks || [], style = () => host.get()?.style;
     const save = (breaks) => { host.set({ breaks: breaks.length ? breaks : undefined }); changed(); };
-    const same = (a, b) => ["type", "at", "from", "to", "read", "write", "addr", "bit", "wide", "size", "kind", "op", "value", "line"].every((k) => a[k] === b[k]);
+    const same = (a, b) => ["type", "at", "from", "to", "read", "write", "addr", "bit", "wide", "size", "kind", "op", "value", "line", "style"].every((k) => a[k] === b[k]);
     return {
       list,
+      lines: () => list().filter((b) => b.type === "line" && b.style === style()), // as do código à vista
       add(b) {
         const old = list().find((x) => same(x, b));
         if (old) return save(list().map((x) => (x === old ? { ...x, on: true, stale: undefined } : x)));
@@ -100,8 +102,8 @@
       remove(id) { save(list().filter((x) => x.id !== id)); },
       clear() { save([]); },
       // Uma linha do código: cria ou tira
-      line(line) { const old = list().find((x) => x.type === "line" && x.line === line); if (old) this.remove(old.id); else this.add({ type: "line", line }); },
-      moved(before, after) { const now = shift(list(), before, after); if (now.some((x, i) => x !== list()[i]) || now.length !== list().length) save(now); },
+      line(line) { const old = this.lines().find((x) => x.line === line); if (old) this.remove(old.id); else this.add({ type: "line", line, ...(style() ? { style: style() } : {}) }); },
+      moved(before, after) { const mine = this.lines(), now = shift(list().filter((x) => x.type !== "line" || mine.includes(x)), before, after).concat(list().filter((x) => x.type === "line" && !mine.includes(x))); if (now.some((x, i) => x !== list()[i]) || now.length !== list().length) save(now); },
       // Um clique na margem do assembly: cria ou tira
       flip(at, symbols) { const old = list().find((x) => x.type === "pc" && x.at === at && !x.stale); if (old) this.remove(old.id); else this.add({ type: "pc", at, ...functionAt(at, symbols) }); }
     };

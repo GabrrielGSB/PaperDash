@@ -13,11 +13,12 @@
   const hash = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0; return h.toString(36); };
 
   /* parts: [id, tipo, x, y, campos] · wires: listas de pontos; um ponto é [x, y] ou "R1:2", o pino pelo nome */
-  function example(id, title, description, parts, wires, kind = "arduino_uno") {
-    const { code, hex, symbols } = Programs[id];
+  // program: { code, hex, symbols... }, o que vai no componente da placa (nos do ESP32, vem de ../esp32/esp32-examples.js)
+  function example(id, title, description, parts, wires, kind = "arduino_uno", program = null, category = "Arduino") {
+    const { code, hex, symbols } = Programs[id] || {}, board = program || { code, hex, hexOf: hash(code), symbols };
     const components = [
-      { id: "SIM", kind: "sim_control", ...(kind === "arduino_mega" ? { x: -420, y: -160 } : { x: 0, y: -240 }), rot: 0, ...S.SYMBOLS.sim_control.defaults, analysisType: "live" },
-      { id: `${S.SYMBOLS[kind].prefix}1`, kind, x: 0, y: 0, rot: 0, code, hex, hexOf: hash(code), symbols },
+      { id: "SIM", kind: "sim_control", ...(kind === "arduino_mega" ? { x: -420, y: -160 } : { x: 0, y: { esp32_devkit: -260, esp32s3_devkit: -320 }[kind] || -240 }), rot: 0, ...S.SYMBOLS.sim_control.defaults, analysisType: "live" },
+      { id: `${S.SYMBOLS[kind].prefix}1`, kind, x: 0, y: 0, rot: 0, ...(program ? S.SYMBOLS[kind].defaults : {}), ...board },
       ...parts.map(([ref, kind, x, y, fields]) => ({ id: ref, kind, x, y, rot: 0, ...S.SYMBOLS[kind].defaults, ...fields }))
     ];
     const at = (p) => {
@@ -25,7 +26,7 @@
       const [ref, pin] = p.split(":"), found = S.getPinsWorld(components.find((c) => c.id === ref)).find((q) => q.name === pin);
       return [found.x, found.y];
     };
-    Templates.TEMPLATES.push({ id, title, category: "Arduino", analysis: "tran", description, netlist: `* ${title}\n.tran 0.001 1 uic\n.end`, schematic: { components, wires: wires.map((points, i) => ({ id: `w${i + 1}`, points: points.map(at) })) } });
+    Templates.TEMPLATES.push({ id, title, category, analysis: "tran", description, netlist: `* ${title}\n.tran 0.001 1 uic\n.end`, schematic: { components, wires: wires.map((points, i) => ({ id: `w${i + 1}`, points: points.map(at) })) } });
   }
 
   example("ard_blink", "Arduino: piscar um LED", "O primeiro programa de todo Arduino: um LED no pino 8, com um resistor de 220 Ω.", [
@@ -95,5 +96,5 @@
     ["UNO1:D10", [140, -80], [140, -160], "SERVO1:SIG"], ["SERVO1:VCC", [180, -180], [180, -220]], ["SERVO1:GND", [220, -200], "G2:0"],
     ["UNO1:5V", [-140, -120], [-140, -160]], ["OLED1:GND", [-120, 200], "G1:0"], ["OLED1:VCC", [-200, 300], [-200, 260]], ["UNO1:A5", [-140, 120], [-140, 320], "OLED1:SCL"], ["UNO1:A4", [-160, 100], [-160, 340], "OLED1:SDA"]]);
 
-  root.ArduinoExamples = { hash };
+  root.ArduinoExamples = { hash, example };
 })(typeof window !== "undefined" ? window : globalThis);

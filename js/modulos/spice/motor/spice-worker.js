@@ -176,18 +176,28 @@ async function newArduino() {
   console.error = () => {};
   return new ArduinoSync(await ensureSim(true), (buf) => self.SpiceRawParser.parseNgspiceRaw(buf), () => ensureSim(true));
 }
+/* Um ESP32 usa o mesmo sincronizador, com outro emulador (vendor/esp32), também carregado só quando há um no circuito. O programa dele vem
+   comprimido */
+let esp = null;
+async function useEsp32(sync, board) {
+  esp = await import("../esp32/esp32-core.js");
+  await esp.prepareFrom(new URL("../../../../vendor/esp32/", import.meta.url), board);
+  sync.family = esp.FAMILIES[board];
+}
 async function handleLive(msg) {
   const { id, op } = msg, t0 = performance.now();
   try {
     if (op === "start") {
+      esp = null;
       live = msg.arduino ? await newArduino() : await newRunner(); // o emulador só é carregado quando há um Arduino no circuito
+      if (/^esp32/.test(msg.arduino?.board || "")) { await useEsp32(live, msg.arduino.board); msg.arduino.hex = await esp.decode(msg.arduino.hex, msg.arduino.board); }
       live.start(msg.netlist, msg);
     } else if (op === "update") {
       await (live.update ? live.update(msg) : live.restart(msg));
     } else if (op === "arduino") {
       if (!live?.boot) throw new Error("Não há um Arduino neste circuito.");
       if (msg.act === "type") live.type(String(msg.text));
-      else if (msg.act === "boot") live.boot(msg.hex); // sem hex: o mesmo programa, do começo
+      else if (msg.act === "boot") live.boot(msg.hex && esp ? await esp.decode(msg.hex, live.chip.id) : msg.hex); // sem hex: o mesmo programa, do começo
       else if (msg.act === "mode") live.fast = !!msg.fast;
       else if (msg.act === "poke") live.poke(msg.addr | 0, msg.value | 0, !!msg.wide);
       else if (msg.act === "watch") live.watch(msg.list || []);

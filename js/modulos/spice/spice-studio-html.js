@@ -63,7 +63,7 @@
       return `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(si)}</td><td>${escapeHtml(String(v))}</td></tr>`;
     }).join("");
 
-  const cornerHtml = () => [["arduinoCode", "Código e Serial do Arduino", "code"], ["registers", "Registradores do Arduino"], ["memory", "Memória do Arduino"], ["waveforms", "Formas de onda"], ["log", "Log e métricas"]].map(([tab, label, icon]) =>
+  const cornerHtml = () => [["arduinoCode", "Código e Serial da placa", "code"], ["registers", "Registradores da placa"], ["memory", "Memória da placa"], ["waveforms", "Formas de onda"], ["log", "Log e métricas"]].map(([tab, label, icon]) =>
     `<button type="button" data-spice-rtoggle="${tab}" class="spice-corner-btn${tab === "arduinoCode" || tab === "registers" || tab === "memory" ? " hidden" : ""}" title="${label}" aria-label="${label}" aria-pressed="false">${topIcon(icon || tab)}</button>`).join("");
 
   const workspaceHtml = (state, current) => `
@@ -125,7 +125,7 @@
               <span data-live-rate title="O computador não alcança a velocidade pedida neste circuito" hidden></span>
               <span data-live-stop hidden></span>
               <span data-live-reset title="O pino RESET está em baixo" hidden>RESET: programa parado</span>
-              <button type="button" data-live-mode title="Preciso: o Arduino vê o circuito no instante exato. Rápido: só a cada 4 ms, para acompanhar o relógio" hidden></button>
+              <button type="button" data-live-mode title="Preciso: a placa vê o circuito no instante exato. Rápido: só a cada 4 ms, para acompanhar o relógio" hidden></button>
               <button type="button" data-live-values title="Valores mostrados no esquemático"></button>
             </div>
             <div id="spice-pane-sch" class="spice-right-content"></div>
@@ -172,9 +172,9 @@
           <div class="spice-wf-grip" data-side="left"></div>
           <div class="spice-wf-grip" data-side="right"></div>
         </div>
-        <div id="spice-arduino-win" class="spice-float-win spice-examples-win spice-wf-win ard-win hidden" role="dialog" aria-label="Código do Arduino">
+        <div id="spice-arduino-win" class="spice-float-win spice-examples-win spice-wf-win ard-win hidden" role="dialog" aria-label="Código da placa">
           <div id="spice-arduino-win-head" class="spice-float-head">
-            <span class="files-win-title">${topIcon("code")}<span>Código do Arduino</span><span class="files-win-module" data-board>UNO</span></span>
+            <span class="files-win-title">${topIcon("code")}<span data-board-title="Código">Código do Arduino</span><span class="files-win-module" data-board>UNO</span></span>
             <button type="button" id="spice-arduino-win-close" class="files-win-close" title="Fechar janela" aria-label="Fechar janela"></button>
           </div>
           <div id="spice-pane-arduino" class="spice-float-body ard-pane"></div>

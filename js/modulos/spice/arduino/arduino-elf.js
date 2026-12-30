@@ -86,7 +86,21 @@
     return { vars: vars.sort(byAddr), funcs: unique(funcs), tables: tables.sort(byAddr), code: get("_etext"), data: [dataStart, dataEnd], bss: [bssStart, get("__bss_end", bssStart)], brk: get("__brkval") };
   }
 
-  const api = { read, demangle, section };
+  // Todos os nomes de um .elf de 32 bits, de qualquer processador: { objects, functions: [[nome, endereço, tamanho]], marks: nome → endereço }
+  function scan(bytes) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), u32 = (o) => v.getUint32(o, true), table = section(bytes, ".symtab"), strings = section(bytes, ".strtab"), from = table.byteOffset - bytes.byteOffset;
+    const objects = [], functions = [], marks = new Map(), text = (o) => { let e = o; while (strings[e]) e++; return String.fromCharCode(...strings.subarray(o, e)); };
+    for (let o = from; o < from + table.length; o += 16) {
+      const kind = bytes[o + 12] & 15, value = u32(o + 4), size = u32(o + 8);
+      if (kind > 2 || !v.getUint16(o + 14, true)) continue;
+      const name = text(u32(o));
+      if (!name) continue;
+      if (kind === 1) objects.push([demangle(name), value, size]); else if (kind === 2) functions.push([demangle(name), value, size]); else marks.set(name, value);
+    }
+    return { objects, functions, marks };
+  }
+
+  const api = { read, demangle, section, scan };
   root.ArduinoElf = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -142,6 +142,21 @@ test("lista: repetir não duplica, ligar, desligar e apagar", () => {
   assert.equal(c.breaks, undefined); assert.equal(changes, 9);
 });
 
+test("ESP32: cada estilo de código tem as próprias paradas por linha", () => {
+  const c = {}, s = B.store({ get: () => c, set: (p) => Object.assign(c, p) }, () => {});
+  s.line(3);
+  c.style = "idf";
+  assert.deepEqual(s.lines(), []);
+  s.line(3); s.line(5);
+  assert.deepEqual(s.lines().map((b) => b.line), [3, 5]);
+  s.moved("a\nb\nc\nd\ne", "novo\na\nb\nc\nd\ne"); // só as do código à vista andam
+  assert.deepEqual(s.lines().map((b) => b.line), [4, 6]);
+  c.style = undefined;
+  assert.deepEqual(s.lines().map((b) => b.line), [3]);
+  s.line(3);
+  assert.deepEqual(c.breaks.map((b) => [b.line, b.style]), [[4, "idf"], [6, "idf"]]);
+});
+
 test("valor digitado", () => {
   const p = B.parseValue;
   assert.deepEqual([p("0x1F", {}), p("-3", { size: 2, kind: "i" }), p("2,5", { size: 4, kind: "f" }), p("65535", { wide: true }), p("1", { bit: 3 })], [31, -3, 2.5, 65535, 1]);

@@ -4,10 +4,10 @@
    volta. O programa mede esse tempo em microssegundos, então o sensor vive dentro do emulador (Uno.gadgets), no relógio dele, e
    volta no tempo junto com ele. Sem DOM.
 ========================================================================= */
-const US = 16;                 // ciclos por microssegundo
-const SHORTEST = 9 * US;       // o menor pulso no TRIG que vale (o manual pede 10 us)
-const WAIT = 460 * US;         // do fim do TRIG até o ECHO subir: ele está mandando o som
-const NOTHING = 38000 * US;    // ninguém respondeu
+// Em microssegundos; uno.us diz quantos ciclos do emulador cabem num
+const SHORTEST = 9;            // o menor pulso no TRIG que vale (o manual pede 10 us)
+const WAIT = 460;              // do fim do TRIG até o ECHO subir: ele está mandando o som
+const NOTHING = 38000;         // ninguém respondeu
 const SOUND = 34300;           // cm por segundo, a 20 °C
 const NEAR = 2, FAR = 400;     // alcance, em cm
 
@@ -25,7 +25,7 @@ export class Sonar {
     this.end = () => { this.echo(false); this.state.busy = false; };
   }
   get inner() { return [this.power, this.distance, this.clear]; } // o que o programa percebe (ArduinoSync.mood)
-  get width() { return this.clear || this.distance > FAR ? NOTHING : Math.round((2 * Math.max(NEAR, this.distance) / SOUND) * 1e6 * US); }
+  get width() { return this.clear || this.distance > FAR ? NOTHING * this.uno.us : Math.round((2 * Math.max(NEAR, this.distance) / SOUND) * 1e6 * this.uno.us); }
 
   // trig: pino do Arduino, ou null · out: onde o ECHO aparece, um pino do Arduino ou, com outras peças no fio, um pino a mais do circuito
   attach(uno, trig, out) {
@@ -42,11 +42,11 @@ export class Sonar {
   trigger(high) {
     const { state, uno } = this, { cycles } = uno.cpu;
     if (high) { state.rose = cycles; return; }
-    const long = state.rose >= 0 && cycles - state.rose >= SHORTEST;
+    const long = state.rose >= 0 && cycles - state.rose >= SHORTEST * uno.us;
     state.rose = -1;
     if (!long || state.busy || !this.power) return; // ele só escuta depois de terminar a medida anterior
     state.busy = true;
-    uno.cpu.addClockEvent(this.begin, WAIT);
+    uno.cpu.addClockEvent(this.begin, WAIT * uno.us);
   }
   pin() { return { mode: "out", high: this.state.high }; }
   echo(high) { this.state.high = high; if (this.out) this.uno.drive(this.out, this.pin()); }

@@ -1,6 +1,6 @@
 /* =========================================================================
    SPICE Studio — arduino/arduino-code.js
-   Janela de código do Arduino: editor com cores e erros na linha, compilação e instalação pela ponte local
+   Janela de código do Arduino e do ESP32: editor com cores e erros na linha, compilação e instalação pela ponte local
    (server/arduino_bridge.py), uso da memória e Monitor Serial.
    Exposto em window.ArduinoCode (highlight e SerialLog também em module.exports, para testes).
 ========================================================================= */
@@ -15,12 +15,14 @@
   const words = (s) => new Set(s.split(" "));
   const KEYWORDS = words("if else for while do switch case break continue return default goto struct class enum union typedef public private protected virtual template typename new delete this sizeof static const volatile extern inline using namespace operator true false nullptr HIGH LOW INPUT OUTPUT INPUT_PULLUP LED_BUILTIN CHANGE RISING FALLING DEC HEX OCT BIN");
   const TYPES = words("void bool boolean byte char int long short float double unsigned signed word String size_t int8_t uint8_t int16_t uint16_t int32_t uint32_t auto");
-  const CALLS = words("setup loop pinMode digitalWrite digitalRead analogRead analogWrite analogReference delay delayMicroseconds millis micros attachInterrupt detachInterrupt digitalPinToInterrupt interrupts noInterrupts map constrain min max abs random randomSeed tone noTone pulseIn shiftOut shiftIn bitRead bitWrite bitSet bitClear Serial Wire SPI EEPROM ISR");
+  const CALLS = words("setup loop pinMode digitalWrite digitalRead analogRead analogWrite analogReference delay delayMicroseconds millis micros attachInterrupt detachInterrupt digitalPinToInterrupt interrupts noInterrupts map constrain min max abs random randomSeed tone noTone pulseIn shiftOut shiftIn bitRead bitWrite bitSet bitClear Serial Wire SPI EEPROM ISR touchRead dacWrite ledcAttach ledcWrite analogReadMilliVolts analogWriteFrequency");
+  // Do ESP-IDF: app_main, as tarefas e os drivers, que têm o nome do assunto na frente
+  const IDF_CALL = /^(app_main|pdMS_TO_TICKS|printf|v(Task|Queue|Semaphore)\w+|x(Task|Queue|Semaphore|Event)\w+|ESP_(LOG|ERROR)\w*|(gpio|ledc|adc|dac|i2c|spi|uart|esp|nvs|touch)_\w+)$/, IDF_TYPE = /^(esp_err_t|\w+_(config|handle|num|channel)_t|TaskHandle_t|QueueHandle_t|TickType_t)$/;
   const TOKEN = /(\/\*[\s\S]*?(?:\*\/|(?![\s\S]))|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)|(^[ \t]*#[^\n]*?(?=\/[/*]|\n|$))|(\b(?:0[xX][\da-fA-F]+|0[bB][01]+|\d+\.?\d*(?:[eE][+-]?\d+)?)[uUlLfF]*\b)|([A-Za-z_]\w*)/gm;
   function highlight(code) {
     let out = "", at = 0;
     for (const m of String(code).matchAll(TOKEN)) {
-      const kind = m[1] ? "comment" : m[2] ? "str" : m[3] ? "directive" : m[4] ? "num" : KEYWORDS.has(m[5]) ? "directive" : TYPES.has(m[5]) ? "type" : CALLS.has(m[5]) ? "inst" : null;
+      const kind = m[1] ? "comment" : m[2] ? "str" : m[3] ? "directive" : m[4] ? "num" : KEYWORDS.has(m[5]) ? "directive" : TYPES.has(m[5]) ? "type" : CALLS.has(m[5]) ? "inst" : IDF_TYPE.test(m[5]) ? "type" : IDF_CALL.test(m[5]) ? "inst" : null;
       out += esc(code.slice(at, m.index)) + (kind ? `<span class="spice-hl-${kind}">${esc(m[0])}</span>` : esc(m[0]));
       at = m.index + m[0].length;
     }
@@ -61,8 +63,14 @@
     } catch (e) { return undefined; }
   }
 
-  // O .hex guardado é deste código, ou veio de um arquivo?
-  const ready = (c) => !!c?.hex && (!!c.hexFile || c.hexOf === hash(c.code));
+  /* No ESP32 há dois códigos, um por estilo: `code`, com setup() e loop(), e `codeIdf`, com app_main(). style: "idf" se é este que está à
+     vista; hexStyle: o mesmo, para o programa compilado, que é um só */
+  const isEsp = (c) => !!root.SpiceSymbols?.getSymbol(c?.kind)?.esp, isIdf = (c) => isEsp(c) && c.style === "idf";
+  const chipOf = (c) => root.Esp32Chips?.of(root.SpiceSymbols?.getSymbol(c?.kind)?.board), boardName = (c) => (isEsp(c) ? chipOf(c).name : "Arduino"), codeKey = (c) => (isIdf(c) ? "codeIdf" : "code"), codeOf = (c) => c?.[codeKey(c)] || "";
+  const sameStyle = (c) => isIdf(c) === (isEsp(c) && c.hexStyle === "idf");
+  // O programa guardado é deste código, ou veio de um arquivo?
+  // hexFrom: um exemplo do ESP32 cujo programa ainda não foi lido (Esp32Chips.sample)
+  const ready = (c) => (!!c?.hex || !!c?.hexFrom) && (!!c.hexFile || (sameStyle(c) && c.hexOf === hash(codeOf(c))));
 
   /* host: { circuit() → id do circuito aberto, get() → componente, set(mudanças), run(), reset(), send(texto), bridge() → endereço, toast(texto, tipo),
      live() → null | { paused }, pause(), line("into" | "over" | "out"), breaks → lista de arduino-breaks.js } */
@@ -77,6 +85,7 @@
         <button type="button" class="spice-btn" data-do="hex" title="Usar um programa compilado em outro lugar">Abrir .hex</button>
         <input type="file" accept=".hex" data-role="file" hidden>
       </div>
+      <div class="ard-style" data-role="style" hidden><span>Estilo</span><div role="radiogroup" aria-label="Estilo do código"><button type="button" class="spice-btn" role="radio" data-style="arduino">Arduino</button><button type="button" class="spice-btn" role="radio" data-style="idf">ESP-IDF</button></div><small data-role="styleNote"></small></div>
       <div class="ard-bar ard-debug" data-role="debug" hidden>
         <button type="button" class="spice-btn" data-do="pause"></button>
         <button type="button" class="spice-btn" data-do="over" title="Roda até a próxima linha desta função (F10)">Próxima linha</button>
@@ -115,13 +124,14 @@
       </div>`;
     const el = (role) => container.querySelector(`[data-role="${role}"]`), code = el("code"), hl = el("hl"), gutter = el("gutter"), marks = el("marks"), errorsBox = el("errors"), status = el("status"), setup = el("setup"), out = el("out");
     const log = new SerialLog();
+    const board = { name: null, places: {} }; // a placa que a janela mostra, e onde o texto de cada estilo estava
     let owner = null, typed = false; // de que circuito é o texto do editor, e se há algo nele por gravar
     let errors = [], busy = false, baud = 0, real = 0, times = false, timer = null, saveTimer = null, installTimer = null;
 
     /* ---------- editor ---------- */
     function paint() {
       hl.innerHTML = highlight(code.value) + "\n";
-      const stops = new Map(host.breaks.list().filter((b) => b.type === "line").map((b) => [b.line, b]));
+      const stops = new Map(host.breaks.lines().map((b) => [b.line, b]));
       const bad = new Map(errors.filter((e) => e.line).map((e) => [e.line, e]));
       gutter.innerHTML = code.value.split("\n").map((_, i) => { const e = bad.get(i + 1); const stop = stops.get(i + 1); return `<span data-line="${i + 1}" class="${e ? `is-${e.severity} ` : ""}${stop ? (stop.on ? "is-stop" : "is-stop is-off") : ""}"${e ? ` title="${esc(e.message)}"` : ""}>${i + 1}</span>`; }).join("\n");
       marks.innerHTML = [...bad.values()].map((e) => `<i class="is-${e.severity}" style="top:${PAD + (e.line - 1) * LINE}px"></i>`).join("") + (spot ? `<i class="is-now${spot.inside ? " is-inside" : ""}" style="top:${PAD + (spot.line - 1) * LINE}px"></i>` : "");
@@ -145,17 +155,17 @@
     // state: do Worker, com tudo parado; null: rodando, ou sem simulação
     function setState(state) {
       last = state;
-      const c = host.get(), src = c?.symbols?.src, live = host.live(), same = c && c.hexOf === hash(code.value);
+      const c = host.get(), src = sameStyle(c) ? c?.symbols?.src : null, live = host.live(), same = c && sameStyle(c) && c.hexOf === hash(code.value);
       const bar = el("debug"), pause = container.querySelector('[data-do="pause"]');
       bar.hidden = !live;
       if (live) pause.textContent = live.paused ? "Continuar" : "Pausar";
       for (const k of ["over", "into", "out"]) container.querySelector(`[data-do="${k}"]`).disabled = !src;
-      if (flashOf !== (c?.hex || "")) { flashOf = c?.hex || ""; flash = root.ArduinoMemory.hexBytes(flashOf, root.AvrChips.ofPart(c).flash); }
-      const at = live?.paused && state && src && same ? root.ArduinoDwarf.here(src, state, flash) : null, moved = at && at.line !== spot?.line;
+      if (!isEsp(c) && flashOf !== (c?.hex || "")) { flashOf = c?.hex || ""; flash = root.ArduinoMemory.hexBytes(flashOf, root.AvrChips.ofPart(c).flash); }
+      const at = live?.paused && state && src && same ? (isEsp(c) ? root.Esp32Symbols.here(src, state) : root.ArduinoDwarf.here(src, state, flash)) : null, moved = at && at.line !== spot?.line;
       if ((at?.line || 0) !== (spot?.line || 0) || at?.inside !== spot?.inside) { spot = at; paint(); }
       if (moved && (at.line * LINE < code.scrollTop + LINE || at.line * LINE > code.scrollTop + code.clientHeight - 2 * LINE)) { code.scrollTop = Math.max(0, at.line * LINE - code.clientHeight / 2); scroll(); }
-      const fn = at && root.ArduinoDwarf.scopes(src, state, at.at)[0]?.fn;
-      const text = !live ? "" : !live.paused ? "Rodando" : at ? `Linha ${at.line}${fn ? `, em ${fn}` : ""}${at.inside ? ", dentro de uma função que ela chamou" : ""}` : !src ? "Este programa não traz as linhas do código" : !same ? "O código mudou: compile para ver a linha atual" : "Fora do seu código";
+      const fn = at && (isEsp(c) ? null : root.ArduinoDwarf.scopes(src, state, at.at)[0]?.fn);
+      const text = !live ? "" : !live.paused ? (c && !sameStyle(c) && !c.hexFile ? `Rodando o código em ${isIdf(c) ? "Arduino" : "ESP-IDF"}` : "Rodando") : at ? `Linha ${at.line}${fn ? `, em ${fn}` : ""}${at.inside ? ", dentro de uma função que ela chamou" : ""}` : c && !sameStyle(c) ? `Rodando o código em ${isIdf(c) ? "Arduino" : "ESP-IDF"}` : !src ? "Este programa não traz as linhas do código" : !same ? "O código mudou: compile para ver a linha atual" : isEsp(c) ? "Fora do seu código: o programa espera, ou está numa biblioteca" : "Fora do seu código";
       if (text !== shown) el("where").textContent = shown = text;
     }
 
@@ -164,24 +174,65 @@
       clearTimeout(saveTimer);
       const c = host.get(), mine = typed && owner === host.circuit();
       typed = false;
-      if (c && mine && c.code !== code.value) host.set({ code: code.value, hexFile: undefined });
+      if (c && mine && codeOf(c) !== code.value) host.set({ [codeKey(c)]: code.value, hexFile: undefined });
       say();
     }
+    // O que muda na janela com a placa e com o estilo
+    function dress(c) {
+      const esp = isEsp(c), idf = isIdf(c), libs = container.querySelector('[data-do="libs"]');
+      el("style").hidden = !esp;
+      container.querySelectorAll("[data-style]").forEach((b) => { const on = (b.dataset.style === "idf") === idf; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; });
+      el("styleNote").textContent = idf ? "app_main() e FreeRTOS" : "setup() e loop()";
+      libs.disabled = idf;
+      libs.title = idf ? "As bibliotecas valem só para o estilo Arduino" : "Procurar, instalar e remover bibliotecas";
+      if (idf) showLibs(false);
+      const name = boardName(c);
+      if (board.name === name) return;
+      board.name = name;
+      code.setAttribute("aria-label", `Código do ${name}`);
+      el("text").placeholder = `Enviar ao ${name}`;
+      el("text").setAttribute("aria-label", `Texto para o ${name}`);
+      container.querySelector('[data-do="hex"]').textContent = esp ? "Abrir .bin" : "Abrir .hex";
+      el("file").accept = esp ? ".bin" : ".hex";
+    }
+    // Troca o código à vista. Nada se perde: cada estilo tem o seu, com o lugar em que estava
+    function setStyle(style) {
+      let c = host.get();
+      if (!isEsp(c) || isIdf(c) === (style === "idf")) return;
+      saveCode();
+      board.places[codeKey(c)] = [code.selectionStart, code.selectionEnd, code.scrollTop];
+      host.set({ style: style === "idf" ? "idf" : undefined, ...(style === "idf" && !c.codeIdf ? { codeIdf: chipOf(c).idf } : {}) });
+      c = host.get();
+      spot = null;
+      sync();
+      const place = board.places[codeKey(c)];
+      if (place) { code.setSelectionRange(place[0], place[1]); code.scrollTop = place[2]; scroll(); }
+      setState(last);
+    }
+    el("style").addEventListener("click", (e) => { const b = e.target.closest("[data-style]"); if (b) setStyle(b.dataset.style); });
+    el("style").addEventListener("keydown", (e) => {
+      if (!/^Arrow/.test(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      setStyle(isIdf(host.get()) ? "arduino" : "idf");
+      container.querySelector('[data-style][aria-checked="true"]').focus();
+    });
+
     function sync() {
       const c = host.get(), same = owner === host.circuit();
+      if (c) dress(c);
       if (!c || (same && typed)) return;
-      if (!same) { owner = host.circuit(); typed = false; clearTimeout(saveTimer); closeCard(); }
-      if (code.value !== (c.code || "") || !same) { code.value = before = c.code || ""; showErrors([]); } else paint();
+      if (!same) { owner = host.circuit(); typed = false; clearTimeout(saveTimer); closeCard(); board.places = {}; }
+      if (code.value !== codeOf(c) || !same) { code.value = before = codeOf(c); showErrors([]); } else paint();
       say();
     }
     function say(text, tone = "") {
       const c = host.get(), u = c?.usage, part = (x) => `${Math.round((100 * x.used) / x.max)}%`;
       status.dataset.tone = tone;
-      status.textContent = text ?? (!c ? "" : c.hexFile ? `Programa: ${c.hexFile}` : !c.hex ? "Ainda não compilado" : ready(c) ? (u?.flash ? `Flash ${part(u.flash)}, SRAM ${part(u.sram)}` : "Compilado") : "Mudou depois de compilar");
+      status.textContent = text ?? (!c ? "" : c.hexFile ? `Programa: ${c.hexFile}` : !c.hex && !c.hexFrom ? "Ainda não compilado" : !sameStyle(c) ? `Compilado em ${isIdf(c) ? "Arduino" : "ESP-IDF"}` : ready(c) ? (u?.flash ? `Flash ${part(u.flash)}, SRAM ${part(u.sram)}` : "Compilado") : "Mudou depois de compilar");
     }
 
     let before = "";
-    code.addEventListener("input", () => { typed = true; spot = null; if (host.breaks.list().some((b) => b.type === "line")) { saveCode(); host.breaks.moved(before, code.value); } before = code.value; if (errors.length) showErrors([]); else paint(); clearTimeout(saveTimer); saveTimer = setTimeout(saveCode, 400); if (host.live()?.paused) setState(last); });
+    code.addEventListener("input", () => { typed = true; spot = null; if (host.breaks.lines().length) { saveCode(); host.breaks.moved(before, code.value); } before = code.value; if (errors.length) showErrors([]); else paint(); clearTimeout(saveTimer); saveTimer = setTimeout(saveCode, 400); if (host.live()?.paused) setState(last); });
     code.addEventListener("blur", saveCode);
     code.addEventListener("scroll", scroll);
     code.addEventListener("keydown", (e) => {
@@ -235,24 +286,29 @@
     }
     const closeCard = () => { clearTimeout(installTimer); setup.classList.add("hidden"); };
 
+    const size = (mb) => (mb >= 1000 ? `${(mb / 1000).toFixed(1).replace(".", ",")} GB` : `${Math.round(mb)} MB`);
     async function offerInstall() {
-      const s = await ask("status");
-      if (s.installed) return compile();
+      const s = await ask("status"), esp = isEsp(host.get()), kind = esp ? chipOf(host.get()).id : "", pack = esp ? s[kind] : s, more = kind === "esp32s3" && s.esp32?.installed; // more: só falta a parte do S3
+      if (!pack) throw Object.assign(new Error("A ponte local aberta é de uma versão anterior."), { old: true });
+      if (pack.installed) return compile();
       if (s.install.state === "running") return followInstall();
-      if (!s.supported) return card("<b>Não há instalação automática para este sistema.</b><span>Compile em outro lugar e use Abrir .hex.</span>", [["Fechar", closeCard]]);
-      card(`<b>Falta o compilador do Arduino</b><span>São cerca de ${s.download_mb} MB para baixar dos endereços oficiais do Arduino, e ${s.disk_mb} MB em disco, na pasta <code>${esc(s.dir)}</code>. Não instala drivers.</span>${s.install.state === "error" ? `<em>${esc(s.install.error)}</em>` : ""}`,
-        [[s.install.state === "error" ? "Tentar de novo" : "Instalar", async () => {
-          try { const r = await ask("install", { confirm: true }); if (r.ok) followInstall(); else card(`<b>${esc(r.error)}</b>`, [["Fechar", closeCard]]); } catch (e) { bridgeHelp(e); }
+      if (!s.supported) return card(`<b>Não há instalação automática para este sistema.</b><span>Compile em outro lugar e use Abrir ${esp ? ".bin" : ".hex"}.</span>`, [["Fechar", closeCard]]);
+      const failed = s.install.state === "error" ? `<em>${esc(s.install.error)}${more ? " O ESP32 comum continua funcionando." : ""}</em>` : "";
+      card(more ? `<b>Falta a parte do ESP32-S3</b><span>O pacote do ESP32 já está instalado. São mais ${size(pack.download_mb)} para baixar dos endereços oficiais da Espressif, e ${size(pack.disk_mb)} em disco, na pasta <code>${esc(s.dir)}</code>. Os exemplos já compilados rodam sem ela.</span>${failed}`
+        : `<b>Falta o ${esp ? "pacote do ESP32" : "compilador do Arduino"}</b><span>São cerca de ${size(pack.download_mb)} para baixar dos endereços oficiais ${esp ? "da Espressif" : "do Arduino"}, e ${size(pack.disk_mb)} em disco, na pasta <code>${esc(s.dir)}</code>. Não instala drivers.${kind === "esp32s3" ? " Já inclui a parte do ESP32-S3." : ""}${esp ? " Os exemplos já compilados rodam sem ele." : ""}</span>${failed}`,
+        [[s.install.state === "error" ? "Tentar de novo" : esp ? `Instalar (${size(pack.download_mb)})` : "Instalar", async () => {
+          try { const r = await ask("install", { confirm: true, ...(esp ? { pack: kind } : {}) }); if (r.ok) followInstall(); else card(`<b>${esc(r.error)}</b>`, [["Fechar", closeCard]]); } catch (e) { bridgeHelp(e); }
         }, true], ["Agora não", closeCard]]);
     }
     async function followInstall() {
       clearTimeout(installTimer);
       let s;
       try { s = await ask("status"); } catch (e) { return bridgeHelp(e); }
-      const { state, phase, done, total } = s.install;
-      if (state !== "running") { if (s.installed) { closeCard(); host.toast("Compilador do Arduino instalado.", "success"); return compile(); } if (state === "error") return offerInstall(); return closeCard(); }
+      const { state, phase, done, total } = s.install, esp = isEsp(host.get()), kind = esp ? chipOf(host.get()).id : "";
+      if (state !== "running") { if (esp ? s[kind]?.installed : s.installed) { closeCard(); host.toast(kind === "esp32s3" ? "Parte do ESP32-S3 instalada." : esp ? "Pacote do ESP32 instalado." : "Compilador do Arduino instalado.", "success"); return compile(); } if (state === "error") return offerInstall(); return closeCard(); }
       const pct = total ? Math.min(99, Math.round((100 * done) / total)) : 0;
-      card(`<b>${esc(phase)}…</b><progress max="100" value="${pct}"></progress><span>${total ? `${Math.round(done / 1e6)} de ${Math.round(total / 1e6)} MB${done >= total ? " · descompactando" : ""}` : ""}</span>`, [["Cancelar", async () => { try { await ask("cancel", {}); } catch (e) { /* a próxima consulta mostra */ } followInstall(); }]]);
+      const unpacking = total > 0 && done >= total * 0.98;
+      card(`<b>${unpacking ? "Descompactando" : esc(phase)}…</b><progress max="100"${unpacking ? "" : ` value="${pct}"`}></progress><span>${unpacking ? "Pode levar alguns minutos" : total ? `${Math.round(done / 1e6)} de ${size(total / 1e6)}` : ""}</span>`, [["Cancelar", async () => { try { await ask("cancel", {}); } catch (e) { /* a próxima consulta mostra */ } followInstall(); }]]);
       installTimer = setTimeout(followInstall, 600);
     }
 
@@ -266,15 +322,20 @@
       container.querySelector('[data-do="compile"]').disabled = true;
       closeCard();
       say("Compilando…", "busy");
-      const source = code.value, { board } = root.SpiceSymbols.getSymbol(c.kind);
+      const source = code.value, { board } = root.SpiceSymbols.getSymbol(c.kind), esp = isEsp(c), idf = isIdf(c);
+      if (esp) say("Compilando… a primeira vez leva alguns minutos", "busy");
       try {
-        const r = await ask("compile", { files: { "programa.ino": source }, board });
+        const r = await ask("compile", { files: { [idf ? "main.c" : "programa.ino"]: source }, board, ...(esp ? { style: idf ? "idf" : "arduino" } : {}) });
         if (r.missing) { say("Falta o compilador", "err"); await offerInstall(); return false; }
-        if (host.circuit() !== opened) return false;
+        if (host.circuit() !== opened || isIdf(host.get()) !== idf) { say(); return false; }
         showErrors((r.errors || []).filter((e) => e.severity === "error" || r.ok).slice(0, 30));
         if (!r.ok) { say("Não compilou", "err"); if (!errors.length) showErrors([{ severity: "error", line: 0, message: r.error || "A compilação falhou." }]); return false; }
         if (host.circuit() !== opened || host.get()?.id !== c.id || code.value !== source) { say(); return false; } // mudou enquanto compilava
-        host.set({ hex: r.hex, hexOf: hash(source), hexFile: undefined, usage: r.usage, symbols: symbolsOf(r.elf) });
+        if (esp) {
+          const hex = await root.Esp32Chips.encode(root.ArduinoMemory.fromBase64(r.bin));
+          if (host.circuit() !== opened || host.get()?.id !== c.id || code.value !== source || isIdf(host.get()) !== idf) { say(); return false; }
+          host.set({ hex, hexFrom: undefined, hexOf: hash(source), hexFile: undefined, hexStyle: idf ? "idf" : undefined, usage: r.usage, symbols: root.Esp32Symbols.read(r.elf, board) });
+        } else host.set({ hex: r.hex, hexOf: hash(source), hexFile: undefined, usage: r.usage, symbols: symbolsOf(r.elf) });
         say();
         return true;
       } catch (e) { say(e.offline || e.old ? "Sem a ponte local" : "Não compilou", "err"); bridgeHelp(e); return false; }
@@ -294,9 +355,10 @@
       showLibs(true);
       wantedHeader = header;
       el("libquery").value = header;
-      loadLibs(header ? "lib_search" : "libraries", header ? { header } : null);
+      loadLibs(header ? "lib_search" : "libraries", header ? { header, board: boardOf() } : null);
       el("libquery").focus();
     }
+    const boardOf = () => root.SpiceSymbols.getSymbol(host.get()?.kind)?.board;
     async function loadLibs(path, body) {
       const job = ++libJob;
       libList.innerHTML = `<p>${body ? "Procurando…" : "Lendo as bibliotecas instaladas…"}</p>`;
@@ -342,7 +404,7 @@
       if (!b) return;
       if (b.hasAttribute("data-no")) drawLibs(found, total); else if (b.hasAttribute("data-yes")) changeLib(Number(b.dataset.lib)); else { drawLibs(found, total, Number(b.dataset.lib)); libList.querySelector("[data-yes]").focus(); }
     });
-    el("libform").onsubmit = (e) => { e.preventDefault(); const query = el("libquery").value.trim(); if (!query) loadLibs("libraries"); else loadLibs("lib_search", /\.h(pp)?$/i.test(query) ? { header: query } : { query }); };
+    el("libform").onsubmit = (e) => { e.preventDefault(); const query = el("libquery").value.trim(); if (!query) loadLibs("libraries"); else loadLibs("lib_search", /\.h(pp)?$/i.test(query) ? { header: query, board: boardOf() } : { query, board: boardOf() }); };
     el("libquery").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") showLibs(false); });
 
     /* ---------- Serial ---------- */
@@ -374,6 +436,12 @@
       const f = e.target.files[0];
       e.target.value = "";
       if (!f) return;
+      if (isEsp(host.get())) {
+        try { host.set({ hex: await root.Esp32Chips.encode(root.Esp32Chips.check(new Uint8Array(await f.arrayBuffer()), chipOf(host.get()).id)), hexFrom: undefined, hexFile: f.name, hexOf: undefined, hexStyle: undefined, usage: undefined, symbols: undefined }); }
+        catch (err) { return host.toast(err.message, "error"); }
+        say();
+        return host.toast(`${f.name} aberto. Clique em Rodar.`, "success");
+      }
       const text = await f.text();
       if (!/^:[0-9a-f]{10,}/im.test(text) || !/^:00000001FF\s*$/im.test(text)) return host.toast("Este arquivo não é um .hex completo.", "error");
       host.set({ hex: text.replace(/\r/g, ""), hexFile: f.name, hexOf: undefined, usage: undefined, symbols: undefined });
@@ -398,5 +466,5 @@
     };
   }
 
-  root.ArduinoCode = { mount, highlight, SerialLog, ready };
+  root.ArduinoCode = { mount, highlight, SerialLog, ready, boardName, codeOf };
 })(typeof window !== "undefined" ? window : globalThis);

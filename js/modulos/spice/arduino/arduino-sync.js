@@ -1,6 +1,7 @@
 /* =========================================================================
    SPICE Studio — arduino/arduino-sync.js  (módulo ES)
    O Arduino e o ngspice no mesmo tempo simulado. Usa o LiveRunner de spice-live-core.js. Sem DOM.
+   O ESP32 (../esp32/esp32-core.js) usa este mesmo arquivo: o que muda de uma família para a outra está em AVR, aqui, e em ESP, lá.
    Preciso: 1. o Arduino avança um trecho supondo que as entradas não mudam, e anota as saídas;
             2. o ngspice calcula o mesmo trecho com essas saídas, e para se uma entrada cruzar o limite;
             3. se parou, o Arduino volta à cópia do começo do trecho, refaz até o cruzamento e recebe a mudança ali.
@@ -20,9 +21,11 @@ import { Dht11 } from "./pecas/dht11.js";
 import { Keypad4x4 } from "./pecas/keypad4x4.js";
 import { LcdI2c } from "./pecas/lcd-i2c.js";
 import { Ssd1306 } from "./pecas/ssd1306.js";
+import { TouchPad } from "./pecas/touch-pad.js";
 
-const VCC = 5, HIGH = 0.6 * VCC, LOW = 0.3 * VCC;
-const OHMS = { out: 25, in: 1e8, up: 35e3 }; // do pino em cada modo
+/* clock: ciclos por segundo · vcc: tensão dos pinos · high, low: limites da leitura digital · ohms: do pino em cada modo · amps: de um pino;
+   acima disso, o chip queima · most: a maior tensão num pino, se ele não aguenta 5 V · steps: valores do ADC · channel(pino): o canal dele no ADC, ou -1 · ahead: vale a pena adiantar (lookAhead) · chip(placa): a ficha dela · make(programa, opções): o emulador */
+export const AVR = { clock: F, vcc: 5, high: 3, low: 1.5, ohms: { out: 25, in: 1e8, up: 35e3 }, amps: 0.04, steps: 1024, channel: (p) => (p[0] === "a" ? +p.slice(1) : -1), ahead: true, chip: (board) => globalThis.AvrChips.of(board), make: (hex, options) => new Uno(hex, options) };
 const FARADS = 1e-11;  // do pino
 const GAIN = 50;       // da tensão do pino na chave que encurta o passo
 const RISE = 5e-8;     // duração de uma borda, ou um pouco mais: o ngspice junta cantos mais próximos que MERGE do passo máximo
@@ -33,10 +36,9 @@ const AHEAD = 0.2;     // distância do canto que mantém viva a fonte de um pin
 const LISTS = ["edges", "told", "mail", "serial", "sentAt", "reads"]; // o que o Uno anota enquanto roda, e commit() esvazia
 const EDGES = 100;     // mudanças de pino num trecho
 const STEADY = 4;      // leituras iguais até prever a próxima
-const MAX_AMPS = 0.04; // de um pino; acima disso, o chip queima
 /* Cada peça tem levels, set(pino, alto, instante), rest(pino): como fica solto, reset(), view(), a menor tensão em volts e, se ela
    muda sozinha com o tempo, tick(instante) */
-const CHIPS = { lcd1602: Lcd1602, servo: Servo, hcsr04: Sonar, dht11: Dht11, keypad4x4: Keypad4x4, lcd_i2c: LcdI2c, oled: Ssd1306 };
+const CHIPS = { lcd1602: Lcd1602, servo: Servo, hcsr04: Sonar, dht11: Dht11, keypad4x4: Keypad4x4, lcd_i2c: LcdI2c, oled: Ssd1306, touch_pad: TouchPad };
 const LIT = 0.02;      // corrente da luz de fundo com brilho cheio
 const TRACE_POINTS = 400; // mudanças de registrador desenhadas num quadro
 const AHEAD_MIN = 2000; // ciclos: adiantar menos que isto não paga as cópias
@@ -48,23 +50,27 @@ export class ArduinoSync {
   // Os do LiveRunner
   constructor(sim, parse, renew) { this.ng = new globalThis.SpiceLiveCore.LiveRunner(sim, parse, renew); this.parallel = false; this.ahead = null; this.used = this.wasted = 0; }
   // Com o ngspice em outra thread (RemoteRunner)
-  static remote(runner) { const sync = Object.create(ArduinoSync.prototype); return Object.assign(sync, { ng: runner, parallel: true, ahead: null, used: 0, wasted: 0 }); }
+  static remote(runner) { const sync = Object.create(ArduinoSync.prototype); return Object.assign(sync, { family: AVR, ng: runner, parallel: true, ahead: null, used: 0, wasted: 0 }); }
+  // A família da placa; quem usa um ESP32 a troca antes de start()
+  family = AVR;
 
   get time() { return this.ng.time; }
   volts(pin) { return this.ng.last?.get(`v(${this.nodes[pin]})`); }
-  cycle(t) { return Math.ceil((t - this.zero) * F - 1e-6); }
-  when(c) { return this.zero + c / F; }
+  cycle(t) { return Math.ceil((t - this.zero) * this.family.clock - 1e-6); }
+  when(c) { return this.zero + c / this.family.clock; }
+  // Nível de um pino, em volts: verdadeiro, falso ou, num DAC, a própria tensão
+  rail(high) { return typeof high === "number" ? high : high ? this.family.vcc : 0; }
 
   /* options: { maxStep, uic, save }, como no LiveRunner, mais arduino: { hex, pins, reset, aref, stuck, fast, eeprom }
      light: { d12: "nó" }: pinos ligados só a peças, que não vão ao ngspice
      parts: [{ id, kind: "lcd1602", pins: { rs: { pin: "d12" }, rw: { node: "0" }, d0: {} }, vdd, vss, v0, lamp: [nó, nó, ohms], set: { distance: 50 } }]
-     board: "uno", "nano" ou "mega" · set: o que a pessoa ajusta na peça, também com setPart
+     board: "uno", "nano", "mega", "esp32" ou "esp32s3" · set: o que a pessoa ajusta na peça, também com setPart
      pins: { d13: "nó do circuito", a0: "outro" } · reset e aref: o nó de cada um, se estiver ligado · stuck: o RESET está no terra */
   start(netlist, options) {
     const circuit = { ...options, netlist };
     const { hex, pins, fast = false, eeprom } = circuit.arduino;
     this.nodes = this.lower(pins);
-    this.chip = globalThis.AvrChips.of(circuit.arduino.board);
+    this.chip = this.family.chip(circuit.arduino.board);
     this.special(circuit.arduino);
     this.attach(circuit.arduino);
     this.held = this.stuck; // o RESET está em baixo: o programa não anda
@@ -120,6 +126,7 @@ export class ArduinoSync {
     const list = this.parts.filter((p) => p.chip.attach);
     uno.gadgets = list.map((p) => p.chip);
     for (const p of list) { const { trig, echo, data } = p.pins; p.chip.attach(uno, (trig || data)?.pin || data?.from || null, p.extra || (echo || data)?.pin || null, p.pins); }
+    uno.watch?.(); // o ESP32 precisa saber que pinos elas escutam
   }
   setPart(id, set) { const chip = this.parts.find((p) => p.id === id)?.chip; if (chip) { Object.assign(chip, set); chip.changed?.(); } }
   // Com o pino do Arduino solto (entrada), vale o que a peça faz
@@ -131,7 +138,7 @@ export class ArduinoSync {
     this.news.sort((a, b) => a.t - b.t); // os fios do I2C são contados no fim de cada byte
     const events = [], light = Object.keys(this.light), owner = (pin) => { for (const p of this.parts) for (const k in p.pins) if (p.pins[k].pin === pin) return [p, k]; };
     if (light.length) {
-      const volts = (pin) => (this.partLevel(this.said[pin], ...owner(pin)) ? VCC : 0);
+      const volts = (pin) => this.rail(this.partLevel(this.said[pin], ...owner(pin)));
       this.waveNow ||= light.map(volts);
       this.waveFrom ||= this.waveNow;
       for (const e of this.news) { this.said[e.pin] = e; const k = light.indexOf(e.pin); if (k < 0) continue; const v = volts(e.pin); if (v !== this.waveNow[k]) { this.waveNow = this.waveNow.with(k, v); this.waves.push({ t: e.t, v: this.waveNow }); } }
@@ -173,7 +180,7 @@ export class ArduinoSync {
 
   // Programa novo, ou o mesmo do começo; o circuito segue de onde está
   boot(hex = this.hex, eeprom = this.uno?.eeprom.memory) {
-    const uno = new Uno(hex, { chip: this.chip.id, wired: Object.keys(this.nodes), heard: this.heard, eeprom });
+    const uno = this.family.make(hex, { chip: this.chip.id, wired: Object.keys(this.nodes), heard: this.heard, eeprom });
     if (this.uno) for (const pin of this.heard) this.hear(this.time, { pin, ...REST }); // reiniciar solta todos os pinos
     this.plug(uno);
     uno.traced = this.uno?.traced || [];
@@ -226,13 +233,14 @@ export class ArduinoSync {
 
   // Bytes na SRAM ou na EEPROM, pela janela de Memória
   write(where, addr, bytes) {
-    if (where === "eeprom") bytes.forEach((b, i) => { if (addr + i < this.chip.eeprom) this.uno.eeprom.memory[addr + i] = b; });
+    if (where === "eeprom") bytes.forEach((b, i) => { if (addr + i < this.chip.eeprom) this.uno.eeprom.memory[addr + i] = b; }), this.uno.flashPoked?.();
     else bytes.forEach((b, i) => { if (addr + i >= this.chip.ram[0] && addr + i < this.chip.ram[1]) this.poke(addr + i, b); });
   }
 
   // Tudo o que as janelas mostram, numa cópia. Com track(true), também a EEPROM e o que foi lido e escrito desde a última vez
   look() {
     const { uno } = this, { cpu } = uno;
+    if (uno.windows) return { ...uno.windows(), time: this.time, held: this.held }; // o ESP32
     return { data: uno.peek(), pc: cpu.pc, op: cpu.progMem[cpu.pc], next: cpu.progMem[cpu.pc + 1], cycles: cpu.cycles, time: this.time, calls: uno.callReturn !== null, held: this.held, low: uno.low, ...this.touched() };
   }
   touched() {
@@ -265,11 +273,11 @@ export class ArduinoSync {
   wire(netlist) {
     this.rise = Math.max(RISE, 1.2 * MERGE * (this.circuit.maxStep || 0));
     this.chain = {}; // pino → { list: cantos da fonte dele, wake: o próximo em que o ngspice relê a lista }
-    const [title, ...rest] = String(netlist).split(/\r?\n/), lines = [HIGH, LOW].map((v, i) => `.model PDPINO${i} SW(VT=${v * GAIN} VH=0 RON=1 ROFF=1e9)`);
+    const [title, ...rest] = String(netlist).split(/\r?\n/), lines = [this.family.high, this.family.low].map((v, i) => `.model PDPINO${i} SW(VT=${v * GAIN} VH=0 RON=1 ROFF=1e9)`);
     for (const [p, node] of Object.entries(this.nodes)) {
-      const { mode, high } = this.at[p], v = high ? VCC : 0;
+      const { mode, high } = this.at[p], v = this.rail(high);
       this.chain[p] = { list: [this.time + AHEAD], wake: this.time };
-      lines.push(`Vpd_${p} pd_${p} 0 PWL(0 ${v} 1e-9 ${v} ${AHEAD} ${v})`, `Rpd_${p} pd_${p} ${node} ${OHMS[mode]}`,
+      lines.push(`Vpd_${p} pd_${p} 0 PWL(0 ${v} 1e-9 ${v} ${AHEAD} ${v})`, `Rpd_${p} pd_${p} ${node} ${this.family.ohms[mode]}`,
         `Cpd_${p} ${node} 0 ${FARADS}`, // sem ela, soltar um pino com corrente pode não convergir
         // Só para o ngspice encurtar o passo perto dos limites: ele faz isso para as chaves, até 0,05 V do controle.
         // Uma por limite: uma só, com histerese, não encurtaria se recomeçasse entre os dois
@@ -279,8 +287,9 @@ export class ArduinoSync {
   }
 
   /* Avança dt segundos de circuito. Devolve { time, names, cols }, com os registradores acompanhados entre as curvas, e mais:
-     serial: bytes enviados · at: instante de cada um · baud · hot: [pino, corrente] acima do que o chip aguenta · stopped: a função pulada voltou, ou uma
+     rgb: a cor do LED RGB da placa, se ela tem um (0xRRGGBB) · serial: bytes enviados · at: instante de cada um · baud · hot: [pino, corrente] acima do que o chip aguenta · stopped: a função pulada voltou, ou uma
      parada valeu: aí hitBy diz qual e por quê
+     over: [pino, tensão] acima do que ele aguenta · fault: o emulador parou, e por quê
      eeprom: o conteúdo dela, só quando mudou · held: o RESET segura o programa · clash: há tensão no AREF e o programa usa outra referência, o que queimaria o chip */
   async advance(dt) {
     const end = this.time + dt, parts = [];
@@ -298,11 +307,12 @@ export class ArduinoSync {
     let eeprom;
     if (!this.known || saved.some((b, i) => b !== this.known[i])) eeprom = this.known = saved.slice();
     const { uno } = this, aref = this.arefNode ? this.voltsOf(this.arefNode) : 0;
-    const extra = { eeprom, held: this.held, clash: uno.reference === "inside" && aref > 0.3 && Math.abs(aref - uno.adc.referenceVoltage) > 0.2, serial: Uint8Array.from(this.sent), at: Float64Array.from(this.sentAt), baud: uno.baud, stopped, hitBy, hot: [] };
+    const extra = { eeprom, rgb: uno.rgb, held: this.held, clash: uno.reference === "inside" && aref > 0.3 && Math.abs(aref - uno.adc.referenceVoltage) > 0.2, serial: Uint8Array.from(this.sent), at: Float64Array.from(this.sentAt), baud: uno.baud, stopped, hitBy, hot: [], over: [], fault: uno.dead || null };
     for (const p in this.nodes) {
       if (p[0] === "s") continue; // a saída de um sensor
-      const { mode, high } = this.at[p], amps = mode === "out" ? ((high ? VCC : 0) - this.volts(p)) / OHMS.out : 0;
-      if (Math.abs(amps) > MAX_AMPS) extra.hot.push([p, amps]);
+      const { mode, high } = this.at[p], amps = mode === "out" ? (this.rail(high) - this.volts(p)) / this.family.ohms.out : 0;
+      if (Math.abs(amps) > this.family.amps) extra.hot.push([p, amps]);
+      if (this.family.most && this.volts(p) > this.family.most) extra.over.push([p, this.volts(p)]);
     }
     if (!parts.length) return { parts: this.parts.length ? this.play({ time: [], names: [], cols: [] }) : undefined, time: new Float64Array(0), names: [], cols: [], ...extra };
     const size = parts.reduce((s, p) => s + p.time.length, 0), join = (pick) => { const all = new Float64Array(size); let k = 0; for (const p of parts) { all.set(pick(p), k); k += pick(p).length; } return all; };
@@ -369,7 +379,7 @@ export class ArduinoSync {
 
   // Canal → o código que a próxima leitura deve dar
   guesses(prior, steady = STEADY, list = prior.map((r) => (r?.times >= steady ? r.code : undefined))) {
-    for (let ch = 0; ch < this.chip.adc; ch++) if (!this.nodes[`a${ch}`]) list[ch] = 0; // solto
+    for (let ch = 0; ch < this.chip.adc; ch++) if (!this.nodes[`a${ch}`]) list[ch] = 0; // solto (no ESP32, adc é 0: o emulador cuida disso)
     return list;
   }
 
@@ -377,7 +387,7 @@ export class ArduinoSync {
     const { uno, ng } = this;
     if (this.goal === null && this.held) { // só o circuito anda
       this.commit();
-      this.goal = this.single ? this.time + 1 / F : Math.max(this.time + 1 / F, Math.min(this.time + CHUNK, end));
+      this.goal = this.single ? this.time + 1 / this.family.clock : Math.max(this.time + 1 / this.family.clock, Math.min(this.time + CHUNK, end));
     } else if (this.goal === null) { // trecho novo: o Arduino vai na frente
       this.commit();
       uno.feed();
@@ -386,11 +396,11 @@ export class ArduinoSync {
       else while (this.when(limit) <= this.time + 2 * GAP) limit++;
       this.reference();
       const steady = this.arefNode && uno.reference === "aref" ? Infinity : STEADY; // com referência de fora, ela também pode mudar
-      uno.guess = this.fast ? Object.keys(this.nodes).filter((p) => p[0] === "a").reduce((g, p) => { const v = this.volts(p); if (v !== undefined) g[+p.slice(1)] = uno.code(v); return g; }, [])
+      uno.guess = this.fast ? Object.keys(this.nodes).filter((p) => this.family.channel(p) >= 0).reduce((g, p) => { const v = this.volts(p); if (v !== undefined) g[this.family.channel(p)] = uno.code(v); return g; }, [])
         : this.guesses(this.prior, steady);
       if (this.fast) this.guesses([], 0, uno.guess);
       uno.maxEdges = uno.edges.length + EDGES;
-      this.back = uno.save();
+      this.back = uno.save(this.back);
       if (!this.take(limit)) uno.run(limit);
       // Um pull-up que acaba de ser ligado leria baixo até o trecho seguinte: esse trecho é preciso também no modo rápido
       this.loose = this.fast && !uno.edges.slice(this.done).some((e, i, all) => e.mode !== (all.slice(0, i).findLast((x) => x.pin === e.pin) || this.at[e.pin] || e).mode);
@@ -402,18 +412,18 @@ export class ArduinoSync {
     const seen = (p) => uno.digital(p), { until, commands } = this.drive(this.goal), level = [], band = [], ref = uno.adc.referenceVoltage;
     for (const p in this.held ? {} : this.nodes) {
       if (p[0] === "s") continue; // a saída de um sensor
-      if (this.at[p].mode !== "out" && uno.pins[p]) level.push([p, uno.level(p)]);
-      const code = p[0] === "a" && !this.fast ? uno.guess[+p.slice(1)] : undefined;
-      if (code !== undefined) band.push([p, code ? (code * ref) / 1024 : -Infinity, code < 1023 ? ((code + 1) * ref) / 1024 : Infinity]);
+      if (this.at[p].mode !== "out" && this.at[p].mode !== "dac" && uno.pins[p] !== undefined) level.push([p, uno.level(p)]);
+      const ch = this.family.channel(p), code = ch >= 0 && !this.fast ? uno.guess[ch] : undefined, { steps } = this.family;
+      if (code !== undefined) band.push([p, code ? (code * ref) / steps : -Infinity, code < steps - 1 ? ((code + 1) * ref) / steps : Infinity]);
     }
     if (!this.loose) {
       const stop = (p, op, v) => { if (Number.isFinite(v)) commands.push(`stop when v(${this.nodes[p]}) ${op} ${num(v)}`); };
-      for (const [p, high] of level) if (seen(p)) stop(p, high ? "<" : ">", high ? LOW : HIGH);
+      for (const [p, high] of level) if (seen(p)) stop(p, high ? "<" : ">", high ? this.family.low : this.family.high);
       for (const [p, lo, hi] of band) { stop(p, "<", lo); stop(p, ">", hi); }
     }
-    if (this.resetNode) commands.push(`stop when v(${this.resetNode}) ${this.held ? ">" : "<"} ${this.held ? HIGH : LOW}`);
+    if (this.resetNode) commands.push(`stop when v(${this.resetNode}) ${this.held ? ">" : "<"} ${this.held ? this.family.high : this.family.low}`);
     const from = this.time, before = ng.last, going = ng.go(commands);
-    if (this.parallel && !this.ahead) { going.catch(() => {}); this.lookAhead(end); }
+    if (this.parallel && this.family.ahead && !this.ahead) { going.catch(() => {}); this.lookAhead(end); }
     const got = await going, n = got.time.length;
     // Se o circuito parou antes, as bordas que viriam depois não aconteceram
     this.chained(got.time);
@@ -425,6 +435,7 @@ export class ArduinoSync {
       return start + (this.time - start) * (a === b ? 0 : Math.min(1, Math.max(0, (limit - a) / (b - a))));
     }, crossed = (p, limit) => crossedNode(this.nodes[p], limit);
     const reset = this.resetNode && this.voltsOf(this.resetNode);
+    const { high: HIGH, low: LOW } = this.family;
     if (this.resetNode && (this.held ? reset > HIGH : reset < LOW)) {
       const t = crossedNode(this.resetNode, this.held ? HIGH : LOW);
       if (!this.held) { // o que o programa fez até ali vale
@@ -447,7 +458,7 @@ export class ArduinoSync {
       return got;
     }
     for (const [p, high] of level) if ((seen(p) || reached) && (high ? this.volts(p) < LOW : this.volts(p) > HIGH)) { if (seen(p)) events.push({ t: crossed(p, high ? LOW : HIGH), pin: p, high: !high }); else quiet.push([p, !high]); }
-    for (const [p, lo, hi] of band) { const v = this.volts(p); if (v < lo || v > hi) events.push({ t: crossed(p, v < lo ? lo : hi), ch: +p.slice(1) }); }
+    for (const [p, lo, hi] of band) { const v = this.volts(p); if (v < lo || v > hi) events.push({ t: crossed(p, v < lo ? lo : hi), ch: this.family.channel(p) }); }
     if (this.loose) {
       if (reached) { for (const [p, high] of [...events.map((e) => [e.pin, e.high]), ...quiet]) uno.setLevel(p, high); this.finish(); }
     } else if (events.length) { // os `quiet` ficam para o próximo trecho
@@ -472,7 +483,7 @@ export class ArduinoSync {
      anterior. Deixa o Uno como estava */
   lookAhead(end) {
     const { uno } = this;
-    if (this.goal === null || this.held || this.single || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.arefNode || (this.fast && Object.keys(this.nodes).some((p) => p[0] === "a"))) return;
+    if (this.goal === null || this.held || this.single || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.arefNode || (this.fast && Object.keys(this.nodes).some((p) => this.family.channel(p) >= 0))) return;
     const waits = uno.request && uno.request.at <= uno.cpu.cycles, prior = waits ? this.prior[uno.request.ch] : null;
     if (waits && !prior) return;
     const chunk = waits ? this.chunk : Math.min(this.fast ? FAST_CHUNK : CHUNK, this.chunk * 2);
@@ -521,7 +532,7 @@ export class ArduinoSync {
     this.goal = null;
     if (!uno.request || uno.request.at > uno.cpu.cycles) { this.chunk = Math.min(this.fast ? FAST_CHUNK : CHUNK, this.chunk * 2); return; }
     this.reference();
-    const { ch } = uno.request, code = uno.code(this.volts(`a${ch}`) ?? 0), last = this.prior[ch];
+    const { ch } = uno.request, code = uno.code(this.volts(this.chip.pinOf?.(ch) ?? `a${ch}`) ?? 0), last = this.prior[ch];
     this.prior[ch] = { code, times: last?.code === code ? last.times + 1 : 1 };
     uno.answer(code);
   }
@@ -547,8 +558,8 @@ export class ArduinoSync {
     this.done = i;
     for (const p in this.nodes) {
       const s = now[p] || this.at[p], list = [];
-      if (s.mode !== this.at[p].mode) commands.push(`alter rpd_${p} = ${OHMS[s.mode]}`);
-      const gain = this.loose || s.mode === "out" || !this.uno.digital(p) ? 0 : GAIN;
+      if (s.mode !== this.at[p].mode) commands.push(`alter rpd_${p} = ${this.family.ohms[s.mode]}`);
+      const gain = this.loose || s.mode === "out" || s.mode === "dac" || !this.uno.digital(p) ? 0 : GAIN;
       if (gain !== (this.gain[p] || 0)) { // em rampa: com um salto, a chave encurtaria o passo sem fim
         commands.push(`alter @vpdg_${p}[pwl] = [ 0 ${this.gain[p] || 0} ${num(T - t0 + 1e-9)} ${this.gain[p] || 0} ${num(T - t0 + this.rise)} ${gain} ]`);
         marks.push(T + this.rise);
@@ -559,14 +570,14 @@ export class ArduinoSync {
       for (const [t, h] of [...(s.high !== high ? [[T, s.high]] : []), ...(points[p] || [])]) {
         const a = Math.max(t, end + 1e-9);
         end = a + this.rise;
-        list.push([a, high ? VCC : 0], [end, h ? VCC : 0]);
+        list.push([a, this.rail(high)], [end, this.rail(h)]);
         steps.push([a, h]);
         high = h;
       }
       const c = this.chain[p];
       if (list.length || c.wake < until + 2 * this.rise) { // sempre com um canto adiante: num pino parado, longe; num que pulsa, no começo do próximo trecho
-        list.push([list.length ? Math.max(until, end) + this.rise : until + AHEAD, high ? VCC : 0]);
-        commands.push(`alter @vpd_${p}[pwl] = [ 0 ${this.at[p].high ? VCC : 0} ${list.map(([t, v]) => `${num(t - t0)} ${v}`).join(" ")} ]`);
+        list.push([list.length ? Math.max(until, end) + this.rise : until + AHEAD, this.rail(high)]);
+        commands.push(`alter @vpd_${p}[pwl] = [ 0 ${this.rail(this.at[p].high)} ${list.map(([t, v]) => `${num(t - t0)} ${v}`).join(" ")} ]`);
         c.list = list.map(([t]) => t);
         for (const t of c.list) if (this.stops || t < c.wake + 0.9 * this.rise) marks.push(t); else trusted.push(t); // perto demais do canto em que ele relê, seria juntado
       }

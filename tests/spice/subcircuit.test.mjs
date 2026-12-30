@@ -38,7 +38,7 @@ test("recusa o que não funcionaria", () => {
   assert.match(error({ components: [rc().components[1]], wires: [] }), /Rótulo de Nó/);
   assert.match(error(rc(), { name: "A", exposedNets: [] }), /pelo menos um pino/);
   assert.match(error(rc(), { name: "A", exposedNets: ["IN", "NADA"] }), /ligado ao rótulo NADA/);
-  assert.match(error(rc([{ id: "U1", kind: "arduino_uno", x: 600, y: 600, rot: 0 }]), { name: "A" }), /Arduino.*U1/);
+  assert.match(error(rc([{ id: "U1", kind: "arduino_uno", x: 600, y: 600, rot: 0 }]), { name: "A" }), /placas com programa.*U1/);
   assert.match(error(rc([{ id: "R1", kind: "resistor", x: 600, y: 600, rot: 0, value: "1" }]), { name: "A" }), /R1/);
 });
 

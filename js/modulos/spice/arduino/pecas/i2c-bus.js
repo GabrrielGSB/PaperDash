@@ -65,7 +65,7 @@ export class I2cBus {
 export class I2cPart {
   static ready = true;
   constructor() { this.levels = {}; this.power = false; this.address = 0; this.onBus = false; this.state = { open: false, last: 0xff }; }
-  attach(uno, trig, out, pins) { if (uno !== this.uno) this.state = { open: false, last: 0xff }; this.uno = uno; this.onBus = pins.sda?.pin === uno.chip.sda && pins.scl?.pin === uno.chip.scl; }
+  attach(uno, trig, out, pins) { this.fio = { sda: pins.sda?.pin, scl: pins.scl?.pin }; if (uno !== this.uno) this.state = { open: false, last: 0xff }; this.uno = uno; this.onBus = pins.sda?.pin === uno.chip.sda && pins.scl?.pin === uno.chip.scl; }
   get inner() { return [this.power, this.onBus, this.address]; } // o que o programa percebe (ArduinoSync.mood)
   receive(value) { this.state.last = value; }
   send() { return this.state.last; }

@@ -41,10 +41,10 @@
     },
     {
       pageId: "arduino",
-      category: "Arduino",
-      label: "Arduino e peças",
-      shortLabel: "Arduino",
-      icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 12c-2-3-3.500-4-5-4a4 4 0 0 0 0 8c1.500 0 3-1 5-4s3.500-4 5-4a4 4 0 0 1 0 8c-1.500 0-3-1-5-4M5.500 12h3M15.500 12h3M17 10.500v3"/>`
+      category: "Microcontroladores",
+      label: "Microcontroladores",
+      shortLabel: "Micro",
+      icon: `<rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="10" y="10" width="4" height="4" rx="0.5"/><path stroke-linecap="round" d="M9 6V3M15 6V3M9 21v-3M15 21v-3M6 9H3M6 15H3M21 9h-3M21 15h-3"/>`
     },
     {
       pageId: "analog",
@@ -80,6 +80,14 @@
     interface: ["Interface", "Interf.", `<path stroke-linecap="round" stroke-linejoin="round" d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>`],
     comerciais: ["CIs comerciais", "CIs", `<rect x="7" y="4" width="10" height="16" rx="1.5"/><path stroke-linecap="round" d="M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/>`]
   };
+  // As pastas da página Microcontroladores, uma por família; as peças que servem a todas ficam ao lado delas
+  const BOARD_FOLDERS = {
+    arduino: ["Placas Arduino", "Arduino", `<path stroke-linecap="round" stroke-linejoin="round" d="M12 12c-2-3-3.500-4-5-4a4 4 0 0 0 0 8c1.500 0 3-1 5-4s3.500-4 5-4a4 4 0 0 1 0 8c-1.500 0-3-1-5-4M5.500 12h3M15.500 12h3M17 10.500v3"/>`],
+    esp32: ["ESP32 e peças", "ESP32", `<rect x="7" y="10" width="10" height="11" rx="1.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 13.5H4M7 17.5H4M20 13.5h-3M20 17.5h-3M9.2 6.3a4.5 4.5 0 0 1 5.6 0M6.5 3.3a9 9 0 0 1 11 0"/>`]
+  };
+  // As placas ESP32 encolhidas ficariam iguais: um chip com antena e o nome dentro
+  const chipIcon = (text) => `<rect x="4.5" y="9.5" width="15" height="12" rx="1.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.2 6.3a4.5 4.5 0 0 1 5.6 0M6.5 3.3a9 9 0 0 1 11 0"/><text x="12" y="18.4" font-size="8" font-weight="800" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">${text}</text>`;
+  const BOARD_ICONS = { esp32_devkit: chipIcon("32"), esp32s3_devkit: chipIcon("S3") };
   const DEFAULT_RADIAL_IDS = [
     ...SPICE_RADIAL_CATEGORIES.map(cat => `page:${cat.pageId}`),
     "__wire__"
@@ -108,6 +116,9 @@
     arduino_uno: "Uno",
     arduino_nano: "Nano",
     arduino_mega: "Mega",
+    esp32_devkit: "ESP32",
+    esp32s3_devkit: "ESP32\u2011S3", // com hífen que não quebra a linha
+    touch_pad: "Toque",
     lcd1602: "LCD",
     servo: "Servo",
     hcsr04: "Ultrassom",
@@ -146,7 +157,7 @@
     }
 
     // Digital: um submenu por grupo. O círculo mostra até 12 ícones; o que passar disso vai para "Mais"
-    const digital = new Map();
+    const digital = new Map(), folders = new Map();
     const pageOf = (pageId, label, shortLabel, icon) => {
       const iconSvg = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${icon}</svg>`;
       const item = { id: `page:${pageId}`, kind: `page:${pageId}`, pageId, label, shortLabel, iconSvg, rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${iconSvg}<span class="spice-radial-name">${escapeAttr(shortLabel)}</span></span>` };
@@ -158,7 +169,7 @@
     const syms = Object.values(S().SYMBOLS || {});
     for (const sym of syms) {
       const shortLabel = RADIAL_SHORT_LABELS[sym.kind] || (sym.category === "Digital" ? sym.label.slice(0, 9) : sym.prefix) || sym.label.slice(0, 4);
-      const iconSvg = `<svg width="20" height="20" viewBox="${S().fitViewBox(sym.pins)}" aria-hidden="true">${sym.svgBody}</svg>`;
+      const own = BOARD_ICONS[sym.kind], iconSvg = own ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${own}</svg>` : `<svg width="20" height="20" viewBox="${S().fitViewBox(sym.pins)}" aria-hidden="true">${sym.svgBody}</svg>`;
       const item = {
         id: sym.kind,
         kind: sym.kind,
@@ -166,6 +177,7 @@
         shortLabel,
         category: sym.category,
         iconSvg,
+        ownIcon: !!own, // no lugar do símbolo encolhido
         rawInnerHtml: `<span class="flex flex-col items-center justify-center gap-[1px] leading-none pointer-events-none">${iconSvg}<span class="spice-radial-name">${escapeAttr(shortLabel)}</span></span>`
       };
       map.set(item.id, item);
@@ -173,6 +185,8 @@
       if (sym.group && DIGITAL_GROUPS[sym.group] && catDef?.pageId === "digital") {
         if (!digital.has(sym.group)) digital.set(sym.group, []);
         digital.get(sym.group).push(item);
+      } else if (BOARD_FOLDERS[sym.folder] && catDef?.pageId === "arduino") {
+        folders.set(sym.folder, [...(folders.get(sym.folder) || []), item]);
       } else if (catDef) {
         byPage.get(catDef.pageId).push(item);
       } else if (sym.isCustom || sym.category === "Subcircuitos") {
@@ -194,6 +208,14 @@
       byPage.get(pageId).push(...rest);
     }
     byPage.get("digital").unshift(...groupPages);
+
+    const boardPages = [];
+    for (const [folder, [label, shortLabel, icon]] of Object.entries(BOARD_FOLDERS)) {
+      if (!folders.get(folder)?.length) continue;
+      boardPages.push(pageOf(`${folder}_placas`, label, shortLabel, icon));
+      byPage.get(`${folder}_placas`).push(...folders.get(folder));
+    }
+    byPage.get("arduino").unshift(...boardPages);
 
     if (byPage.get("subckts").length) {
       const subIcon = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path stroke-linecap="round" d="M8 9h8M8 13h5"/></svg>`;

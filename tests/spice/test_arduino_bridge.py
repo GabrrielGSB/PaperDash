@@ -170,7 +170,7 @@ class Bibliotecas(unittest.TestCase):
     def test_origem_e_falhas(self):
         for path in ("lib_search", "lib_install", "lib_remove"): self.assertEqual(post(path, {"name": "Servo"}, {**ME, "origin": "https://exemplo.com"})[0], 403)
         with mock.patch.object(ab, "_cli_json", side_effect=RuntimeError("sem internet")): self.assertEqual(post("lib_install", {"name": "A", "version": "1", "confirm": True})[1]["error"], "sem internet")
-        with mock.patch.object(ab, "installed", lambda: False): self.assertTrue(post("lib_search", {"query": "x"})[1]["missing"])
+        with mock.patch.object(ab, "installed", lambda: False), mock.patch.object(ab, "esp_installed", lambda: False): self.assertTrue(post("lib_search", {"query": "x"})[1]["missing"])
 
 
 @unittest.skipUnless(ab.installed(), "o compilador do Arduino não está instalado")
@@ -213,6 +213,93 @@ class CompilarDeVerdade(unittest.TestCase):
         with mock.patch.object(ab, "COMPILE_TIMEOUT_S", 0.3):
             res = post("compile", {"files": {"t.ino": BLINK}})[1]
         self.assertFalse(res["ok"]); self.assertIn("interrompida", res["error"])
+
+
+class Esp32(unittest.TestCase):
+    def test_estado_e_pedidos(self):
+        s = ab.route("GET", "/arduino/status", ME, b"")[1]["esp32"]
+        self.assertEqual(sorted(s), ["disk_mb", "download_mb", "installed"])
+        self.assertIn("confirma", post("install", {"pack": "esp32"})[1]["error"])
+        self.assertEqual(post("install", {"pack": "outro", "confirm": True})[1]["error"], "Pacote desconhecido.")
+        self.assertIn("confirma", post("uninstall", {"pack": "esp32"})[1]["error"])
+
+    def test_estilos_e_arquivos(self):
+        self.assertIn("Estilo", post("compile", {"files": {"x.ino": BLINK}, "style": "idf"})[1]["error"])
+        self.assertIn(".c ou .cpp", post("compile", {"files": {"x.h": ""}, "board": "esp32", "style": "idf"})[1]["error"])
+        self.assertIn(".ino", post("compile", {"files": {"main.c": ""}, "board": "esp32"})[1]["error"])
+        with mock.patch.object(ab, "esp_installed", return_value=False):
+            self.assertTrue(post("compile", {"files": {"x.ino": BLINK}, "board": "esp32"})[1]["missing"])
+
+    def test_a_lista_so_leva_o_que_o_esp32_usa(self):
+        tool = lambda name: {"name": name, "version": "1", "systems": []}
+        need = lambda name: {"packager": "esp32", "name": name, "version": "1"}
+        full = {"packages": [{"name": "esp32", "platforms": [{"version": v, "architecture": "esp32", "toolsDependencies": [need(n) for n in (*ab.ESP_TOOLS, "esp-rv32", "esp32c3-libs")]} for v in ("9.9.9", ab.ESP_VERSION)],
+                              "tools": [tool(n) for n in (*ab.ESP_TOOLS, "esp-rv32", "esp32c3-libs")]}]}
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"PAPERDASH_ARDUINO_DIR": d}):
+            ab._write_esp_index(full)
+            pack = json.loads(ab._esp_index().read_text(encoding="utf-8"))["packages"][0]
+            self.assertEqual([p["version"] for p in pack["platforms"]], [ab.ESP_VERSION])
+            self.assertEqual(sorted(t["name"] for t in pack["tools"]), sorted(ab.ESP_TOOLS))
+            self.assertIn("file:///", ab._config().read_text(encoding="utf-8"))
+            full["packages"][0]["platforms"].pop()
+            self.assertRaises(RuntimeError, ab._write_esp_index, full)
+
+    def test_a_parte_do_s3(self):
+        """Baixa só as bibliotecas do chip, confere a soma e a pasta, e um erro não toca no que já funciona."""
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            z.writestr("esp32-libs/flags/defines", "-DX"); z.writestr("esp32-libs/ld/a.ld", "b")
+        data = data.getvalue()
+        url = "https://github.com/espressif/arduino-esp32/releases/download/4.0.0/s3.zip"
+        lista = lambda url, digest: {"packages": [{"name": "esp32", "platforms": [{"version": ab.ESP_VERSION, "architecture": "esp32", "toolsDependencies": [{"name": "esp32s3-libs", "version": "4.0.0"}]}],
+                                                   "tools": [{"name": "esp32s3-libs", "version": "4.0.0", "systems": [{"url": url, "archiveFileName": "s3.zip", "checksum": "SHA-256:" + digest}]}]}]}
+        good = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"PAPERDASH_ARDUINO_DIR": d}):
+            (ab.root() / "download").mkdir(parents=True)
+            place = ab.root() / "data/packages/esp32/tools/esp32s3-libs"
+            for bad in (lista("https://exemplo.com/s3.zip", good), lista(url, "0" * 64)):
+                res = mock.MagicMock(); res.__enter__.return_value = res; res.read = io.BytesIO(data).read; res.headers = {}
+                with mock.patch.object(ab, "_esp_list", return_value=bad), mock.patch.object(ab.urllib.request, "urlopen", return_value=res):
+                    self.assertRaises(RuntimeError, ab._install_extra, "esp32s3")
+                self.assertIsNone(ab._esp_tool("esp32s3-libs"))
+            res = mock.MagicMock(); res.__enter__.return_value = res; res.read = io.BytesIO(data).read; res.headers = {}
+            ab._cancel.clear()
+            with mock.patch.object(ab, "_esp_list", return_value=lista(url, good)), mock.patch.object(ab.urllib.request, "urlopen", return_value=res):
+                ab._install_extra("esp32s3")
+            self.assertEqual((place / "4.0.0/flags/defines").read_text(), "-DX")
+            self.assertEqual([p.name for p in place.iterdir()], ["4.0.0"])
+
+    def test_tamanhos_do_s3(self):
+        with mock.patch.object(ab, "esp_installed", lambda board="esp32": board == "esp32"):
+            s = ab.status()["esp32s3"]; self.assertEqual((s["installed"], s["download_mb"]), (False, 83))
+        with mock.patch.object(ab, "esp_installed", lambda board="esp32": False):
+            self.assertEqual(ab.status()["esp32s3"]["download_mb"], ab.ESP_DOWNLOAD_MB + 83)
+
+    def test_enderecos_oficiais(self):
+        self.assertTrue(ab.ESP_INDEX_URL.startswith("https://espressif.github.io/arduino-esp32/"))
+
+
+@unittest.skipUnless(ab.esp_installed(), "o pacote do ESP32 não está instalado")
+class Esp32DeVerdade(unittest.TestCase):
+    def test_idf(self):
+        code = (HERE.parent / "esp32/blink.c").read_text(encoding="utf-8")
+        res = post("compile", {"files": {"main.c": code}, "board": "esp32", "style": "idf"})[1]
+        self.assertTrue(res["ok"], res.get("output"))
+        data = base64.b64decode(res["bin"])
+        self.assertEqual((data[0], data[12], res["style"]), (0xE9, 0, "idf"))
+        self.assertGreater(res["usage"]["flash"]["used"], 100000)
+        res = post("compile", {"files": {"main.c": "void app_main(void) {\n  int x = ;\n}\n"}, "board": "esp32", "style": "idf"})[1]
+        self.assertFalse(res["ok"]); self.assertEqual((res["errors"][0]["file"], res["errors"][0]["line"]), ("main.c", 2))
+        res = post("compile", {"files": {"main.c": "void outra(void) {}\n"}, "board": "esp32", "style": "idf"})[1]
+        self.assertIn("app_main", res["error"])
+
+    @unittest.skipUnless(ab.esp_installed("esp32s3"), "a parte do ESP32-S3 não está instalada")
+    def test_idf_no_s3(self):
+        code = (HERE.parent / "esp32/s3_blink.c").read_text(encoding="utf-8")
+        res = post("compile", {"files": {"main.c": code}, "board": "esp32s3", "style": "idf"})[1]
+        self.assertTrue(res["ok"], res.get("output"))
+        data = base64.b64decode(res["bin"])
+        self.assertEqual((data[0], data[12], res["board"]), (0xE9, 9, "esp32s3"))
 
 
 if __name__ == "__main__":

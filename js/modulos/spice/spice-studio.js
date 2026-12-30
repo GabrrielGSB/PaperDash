@@ -392,8 +392,8 @@
     if (!isSelection && in3d() && !checkBench(syncNetlistFromSchematic())) return;
     if (!isSelection && liveControl()) return startLive();
     if (!isSelection && arduinoOf()) {
-      setEngineStatus("O Arduino pede o tempo real", "err");
-      return renderStatusErrors([{ message: "O Arduino só roda na análise Tempo real.", hint: "Nas outras, o circuito é calculado sem ele.", action: { type: "use-live", label: "Usar tempo real" } }]);
+      setEngineStatus("A placa pede o tempo real", "err");
+      return renderStatusErrors([{ message: "A placa com programa só roda na análise Tempo real.", hint: "Nas outras, o circuito é calculado sem ele.", action: { type: "use-live", label: "Usar tempo real" } }]);
     }
     const circ = activeCircuit();
     let netlist = "";
@@ -517,11 +517,20 @@
     if (board && !window.ArduinoCode.ready(board)) { // código novo: compila antes
       preparing = true;
       const opened = state.activeCircuitId;
-      setEngineStatus("Compilando o programa do Arduino...", "busy");
+      setEngineStatus("Compilando o programa...", "busy");
       let ok = false;
       try { ok = await arduinoCode?.compile(); } finally { preparing = false; }
-      if (!ok) { setPanelOpen("arduinoCode", true); setEngineStatus("O programa do Arduino não compilou", "err"); }
+      if (!ok) { setPanelOpen("arduinoCode", true); setEngineStatus("O programa não compilou", "err"); }
       if (!ok || opened !== state.activeCircuitId || live) return;
+    }
+    if (board && !board.hex && board.hexFrom) { // exemplo do ESP32: o programa pronto é lido agora
+      preparing = true;
+      const opened = state.activeCircuitId;
+      setEngineStatus("Lendo o programa do exemplo...", "busy");
+      try { const hex = await window.Esp32Chips.sample(board.hexFrom); if (opened === state.activeCircuitId) setArduino({ hex, hexFrom: undefined }); }
+      catch (err) { setEngineStatus("Falta o programa do exemplo", "err"); return renderStatusErrors([{ message: err.message }]); }
+      finally { preparing = false; }
+      if (opened !== state.activeCircuitId || live) return;
     }
     const c = liveCircuit(), circuit = activeCircuit()?.circuit_id;
     if (!c) return;
@@ -613,7 +622,7 @@
     if (live.lamps.length && (force || now - live.lit >= 60)) {
       live.lit = now;
       const recent = live.ctl.recent(0.08 * Math.min(status.speed, status.rate || status.speed)); // 80 ms de relógio
-      sheet().setLamps(live.lamps.map(l => ({ id: l.id, part: l.part, level: l.level(recent) })));
+      sheet().setLamps(live.lamps.map(l => ({ id: l.id, part: l.part, level: l.level(recent), rgb: live.rgb })));
     }
     if (!force && now - live.painted < 125) return;
     live.painted = now;
@@ -743,9 +752,9 @@
      compilado, a linha é a do texto que está rodando (live.source) */
   function sendBreaks() {
     if (!live?.arduino) return;
-    const uno = arduinoOf(), src = uno?.symbols?.src, D = window.ArduinoDwarf;
-    if (live.linesOf !== uno?.hex) { live.linesOf = uno?.hex; live.source = window.ArduinoCode.ready(uno) ? uno.code : null; live.ctl.order({ act: "lines", lines: src ? D.tables(src, window.AvrChips.ofPart(uno).flash / 2) : null }); }
-    const list = (uno?.breaks || []).filter(b => b.on).map(b => (b.type === "line" ? { ...b, line: D.lineWithCode(src, live.source == null || live.source === uno.code ? b.line : window.ArduinoBreaks.shift([b], uno.code, live.source)[0].line) } : b)).filter(b => b.type !== "line" || b.line);
+    const uno = arduinoOf(), src = uno?.symbols?.src, D = window.ArduinoDwarf, built = uno && { ...uno, style: uno.hexStyle }, code = window.ArduinoCode.codeOf(built); // no ESP32, as linhas são as do estilo compilado
+    if (live.linesOf !== uno?.hex) { live.linesOf = uno?.hex; live.source = window.ArduinoCode.ready(built) ? code : null; live.ctl.order({ act: "lines", lines: !src ? null : window.SpiceSymbols.getSymbol(uno.kind).esp ? src.map : D.tables(src, window.AvrChips.ofPart(uno).flash / 2) }); }
+    const list = (uno?.breaks || []).filter(b => b.on && (b.type !== "line" || b.style === uno.hexStyle)).map(b => (b.type === "line" ? { ...b, line: D.lineWithCode(src, live.source == null || live.source === code ? b.line : window.ArduinoBreaks.shift([b], code, live.source)[0].line) } : b)).filter(b => b.type !== "line" || b.line);
     const key = JSON.stringify(list);
     if (key !== live.sentBreaks) { live.sentBreaks = key; live.ctl.order({ act: "breaks", list }); }
   }
@@ -768,7 +777,7 @@
       if (live?.paused) togglePauseLive();
       return;
     }
-    if (!liveControl()) { schematic.useLive(); if (typeof showToast === "function") showToast("A análise passou para Tempo real, a única em que o Arduino roda.", "info"); }
+    if (!liveControl()) { schematic.useLive(); if (typeof showToast === "function") showToast("A análise passou para Tempo real, a única em que a placa roda.", "info"); }
     startLive();
   }
 
@@ -777,7 +786,11 @@
   function refreshArduino(data) {
     const uno = arduinoOf(data);
     document.querySelectorAll('[data-spice-rtoggle="arduinoCode"], [data-spice-rtoggle="registers"], [data-spice-rtoggle="memory"]').forEach(b => b.classList.toggle("hidden", !uno));
-    if (uno) document.querySelectorAll("[data-board]").forEach(b => { b.textContent = window.SpiceSymbols.getSymbol(uno.kind).prefix; });
+    if (uno) {
+      const sym = window.SpiceSymbols.getSymbol(uno.kind), name = window.ArduinoCode.boardName(uno);
+      document.querySelectorAll("[data-board]").forEach(b => { b.textContent = sym.esp ? name : sym.prefix; });
+      document.querySelectorAll("[data-board-title]").forEach(b => { b.textContent = `${b.dataset.boardTitle} do ${name}`; });
+    }
     if (!uno) for (const name of ["arduinoCode", "registers", "memory"]) if (state[PANEL_WINS[name].open]) setPanelOpen(name, false);
     if (arduinoCircuit !== state.activeCircuitId) { arduinoCircuit = state.activeCircuitId; arduinoCode?.clearSerial(); arduinoRegs?.clear(); }
     arduinoCode?.sync();
@@ -795,12 +808,14 @@
   function keepEeprom(bytes) { setArduino({ eeprom: bytes.some(b => b !== 0xff) ? window.ArduinoMemory.toBase64(bytes) : undefined }); }
 
   // O que o chip de verdade não perdoaria, e o RESET apertado
-  function showChipState({ hot, held, clash }) {
+  function showChipState({ hot, held, clash, over = [], fault, rgb }) {
+    if (live) live.rgb = rgb;
     if (live && live.held !== held) { live.held = held; const bar = document.querySelector("#spice-live-bar [data-live-reset]"); if (bar) bar.hidden = !held; }
-    const text = clash ? "AREF" : hot.map(([p, a]) => `${p.toUpperCase().replace(/^D/, "Pino ")}: ${window.SpiceUtils.formatSI(Math.abs(a), "A", 2)}`).join(" · ");
+    const esp = !!window.SpiceSymbols.getSymbol(arduinoOf()?.kind)?.esp, list = (all, unit) => all.map(([p, a]) => `${/^\d/.test(p) ? "GPIO " : ""}${p.toUpperCase()}: ${window.SpiceUtils.formatSI(Math.abs(a), unit, 2)}`).join(" · ");
+    const text = clash ? "AREF" : fault ? "parou" : over.length ? list(over, "V") : esp ? list(hot, "A") : hot.map(([p, a]) => `${p.toUpperCase().replace(/^D/, "Pino ")}: ${window.SpiceUtils.formatSI(Math.abs(a), "A", 2)}`).join(" · ");
     if (!live || (!text && !live.hot) || (text && live.hot && performance.now() - live.hotAt < 1000)) return;
     live.hot = text; live.hotAt = performance.now();
-    renderStatusErrors(clash ? [{ message: "Tensão no AREF com o programa usando a referência de 5 V ou de 1,1 V.", hint: "Na placa de verdade, isso pode queimar o chip. Chame analogReference(EXTERNAL) antes do primeiro analogRead." }] : text ? [{ message: `Corrente demais no Arduino. ${text}.`, hint: "Um pino aguenta 40 mA: na placa de verdade, ele queimaria. Ponha um resistor." }] : []);
+    renderStatusErrors(clash ? [{ message: "Tensão no AREF com o programa usando a referência de 5 V ou de 1,1 V.", hint: "Na placa de verdade, isso pode queimar o chip. Chame analogReference(EXTERNAL) antes do primeiro analogRead." }] : !text ? [] : fault ? [{ message: `O emulador do ESP32 parou: ${fault}`, hint: "O circuito segue sem o programa. Clique em Reiniciar ou compile de novo." }] : over.length ? [{ message: `Tensão demais no ESP32. ${text}.`, hint: "Os pinos dele aguentam 3,3 V: com 5 V, a placa de verdade queimaria. Use um divisor de tensão." }] : text ? [{ message: `Corrente demais no ${esp ? "ESP32" : "Arduino"}. ${text}.`, hint: "Um pino aguenta 40 mA: na placa de verdade, ele queimaria. Ponha um resistor." }] : []);
   }
 
   // Registradores nas Formas de onda: o Worker anota cada mudança deles
@@ -1371,6 +1386,7 @@
     examplesExplorer = window.SpiceExamplesExplorer?.mount(document.getElementById("spice-pane-examples"), {
       onLoadExample: async (file) => {
         if (!file) return;
+        stopLive(""); // é o mesmo circuito com outro desenho: a placa seguiria com o programa antigo
         const schData = file.schematic ? JSON.parse(JSON.stringify(file.schematic)) : { components: [], wires: [] };
         const c = activeCircuit();
         if (c) {
@@ -1396,6 +1412,7 @@
         if (typeof showToast === "function") showToast(`Exemplo "${file.name}" carregado.`, "info");
       },
       onStartNewSimulation: async () => {
+        stopLive("");
         const c = activeCircuit();
         if (c) {
           c.title = "Nova Simulação";

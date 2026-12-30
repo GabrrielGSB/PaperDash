@@ -49,6 +49,33 @@
     ...Array.from({ length: 22 }, (_, i) => ({ name: `D${i < 14 ? 13 - i : i}`, x: 200, y: -220 + i * 20 })),
     ...Array.from({ length: 32 }, (_, i) => ({ name: `D${22 + i}`, x: -160 + (i % 16) * 20, y: i < 16 ? -260 : 240 }))
   ];
+  // ESP32 DevKit V1 de 30 pinos, vista de cima com a antena no alto. VP, VN, D34 e D35 só leem: uma seta depois do nome
+  const ESP32_PINS = [["EN", "VP", "VN", "D34", "D35", "D32", "D33", "D25", "D26", "D27", "D14", "D12", "D13", "GND", "VIN"], ["D23", "D22", "TX0", "RX0", "D21", "D19", "D18", "D5", "TX2", "RX2", "D4", "D2", "D15", "GND", "3V3"]]
+    .flatMap((side, k) => side.map((name, i) => ({ name, x: k ? 100 : -100, y: -140 + i * 20 })));
+  // ESP32-S3-DevKitC-1, com 22 pinos de cada lado. Os nomes são os números dos GPIO, como na placa; os 3V3 e os GND são o mesmo fio
+  const ESP32S3_PINS = ["3V3 3V3 RST 4 5 6 7 15 16 17 18 8 3 46 9 10 11 12 13 14 5V GND", "GND TX RX 1 2 42 41 40 39 38 37 36 35 0 45 48 47 21 20 19 GND GND"]
+    .flatMap((side, k) => side.split(" ").map((name, i) => ({ name, x: k ? 100 : -100, y: -200 + i * 20 })));
+  const ESP32S3_CODE = `// Acende o LED RGB da placa em vermelho, verde e azul
+void setup() {
+}
+
+void loop() {
+  rgbLedWrite(RGB_BUILTIN, 64, 0, 0);
+  delay(1000);
+  rgbLedWrite(RGB_BUILTIN, 0, 64, 0);
+  delay(1000);
+  rgbLedWrite(RGB_BUILTIN, 0, 0, 64);
+  delay(1000);
+}
+`;
+  const boardText = (y, size, text) => `<text x="0" y="${y}" font-size="${size}" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif">${text}</text>`;
+  const boardLegs = (pins) => `<path d="${pins.map(p => `M${p.x} ${p.y} H${Math.sign(p.x) * 80}`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>${pins.map(p => `<text x="${Math.sign(p.x) * 75}" y="${p.y + 3}" font-size="9" text-anchor="${p.x > 0 ? "end" : "start"}" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`;
+  const gpioRange = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
+  const ESP32_LAMP = "M40 80 H48", ESP32_INPUTS = ["VP", "VN", "D34", "D35"];
+  // Sensor de toque: solto, um alvo; tocado, o alvo enche e abre anéis
+  const drawTouch = (on) => `<path d="M0 40 V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><g class="pad-key${on ? " is-down" : ""}"><rect x="-30" y="-34" width="60" height="54" rx="8" fill="currentColor" fill-opacity="${on ? 0.3 : 0.08}" stroke="currentColor" stroke-width="2"/>${on
+    ? '<circle cx="0" cy="-7" r="8" fill="currentColor"/><circle cx="0" cy="-7" r="14" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="0" cy="-7" r="21" fill="none" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.6"/>'
+    : '<circle cx="0" cy="-7" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="0" cy="-7" r="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.35"/>'}</g>`;
   const MEGA_LAMP = "M126 -220 H134";
   const NANO_LAMP = "M-4 -96 H4";
   // LCD 16×2, com os 16 pinos na ordem da placa de verdade
@@ -65,6 +92,18 @@
   // A troca de endereço, que na placa é uma solda, deixa pôr dois displays iguais no mesmo barramento
   const address = (usual, other) => ({ knobs: [], check: { key: "other", label: `Endereço 0x${other.toString(16).toUpperCase()}` }, addressOf: (c) => (c.other ? other : usual), summary: (k) => `0x${(k.other ? other : usual).toString(16).toUpperCase()}` });
   const drawLegs = (pins, to) => `<path d="${pins.map(p => `M${p.x} ${p.y} H${to}`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>${pins.map(p => `<text x="${to + 5}" y="${p.y + 3}" font-size="8.5" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`;
+  const ESP32_CODE = `// Pisca o LED da placa, no D2
+void setup() {
+  pinMode(2, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(2, HIGH);
+  delay(500);
+  digitalWrite(2, LOW);
+  delay(500);
+}
+`;
   const UNO_LAMP = "M26 -140 H34";
   const UNO_CODE = `// Pisca o LED do pino 13
 void setup() {
@@ -256,8 +295,8 @@ void loop() {
     },
     // O programa roda num processador emulado (js/modulos/spice/arduino). Um por esquemático, e só na análise em tempo real
     arduino_uno: {
-      kind: "arduino_uno", label: "Arduino Uno", prefix: "UNO", category: "Arduino",
-      board: "uno", // a placa, para o compilador (server/arduino_bridge.py) e o emulador (arduino/avr-chips.js)
+      kind: "arduino_uno", label: "Arduino Uno", prefix: "UNO", category: "Microcontroladores",
+      board: "uno", folder: "arduino", // a placa, para o compilador (server/arduino_bridge.py) e o emulador (arduino/avr-chips.js)
       i2c: ["a4", "a5"],
       pins: UNO_PINS,
       defaults: { code: UNO_CODE },
@@ -269,8 +308,8 @@ void loop() {
     },
     // O mesmo chip do Uno, numa placa menor, com as entradas A6 e A7 a mais
     arduino_nano: {
-      kind: "arduino_nano", label: "Arduino Nano", prefix: "NANO", category: "Arduino",
-      board: "nano",
+      kind: "arduino_nano", label: "Arduino Nano", prefix: "NANO", category: "Microcontroladores",
+      board: "nano", folder: "arduino",
       i2c: ["a4", "a5"],
       analogOnly: ["A6", "A7"],
       pins: NANO_PINS,
@@ -284,8 +323,8 @@ void loop() {
     },
     // Outro chip, o ATmega2560: 54 pinos digitais, 16 analógicos e mais memória
     arduino_mega: {
-      kind: "arduino_mega", label: "Arduino Mega 2560", prefix: "MEGA", category: "Arduino",
-      board: "mega",
+      kind: "arduino_mega", label: "Arduino Mega 2560", prefix: "MEGA", category: "Microcontroladores",
+      board: "mega", folder: "arduino",
       i2c: ["d20", "d21"],
       pins: MEGA_PINS,
       defaults: { code: UNO_CODE },
@@ -295,9 +334,61 @@ void loop() {
       lamp: MEGA_LAMP,
       svgBody: `<rect x="-180" y="-240" width="360" height="460" rx="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="${MEGA_PINS.map(p => (Math.abs(p.x) === 200 ? `M${p.x} ${p.y} H${Math.sign(p.x) * 180}` : `M${p.x} ${p.y} V${p.y < 0 ? -240 : 220}`)).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="-46" y="-66" width="92" height="92" rx="4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/><path d="${MEGA_LAMP}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/><text x="0" y="66" font-size="15" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif">MEGA 2560</text>${MEGA_PINS.map(p => (Math.abs(p.x) === 200 ? `<text x="${Math.sign(p.x) * 174}" y="${p.y + 3}" font-size="9" text-anchor="${p.x > 0 ? "end" : "start"}" fill="currentColor" font-family="monospace">${p.name}</text>` : `<text x="${p.x}" y="${p.y < 0 ? -228 : 213}" font-size="8.5" text-anchor="middle" fill="currentColor" font-family="monospace">${p.name}</text>`)).join("")}`
     },
+    /* Outra família, com o emulador em vendor/esp32 e as mesmas janelas do Arduino. esp: usa js/modulos/spice/esp32 · io: os pinos que o
+       programa comanda · led: a luz da placa · lampRgb: o LED colorido dela · usb, reset, serial: que pinos são · straps: [pino, em alto?, aviso]
+       dos que decidem como a placa começa · wire: exemplo de pinos para o I2C. inputOnly e touch são os de esp32/esp32-chips.js */
+    esp32_devkit: {
+      kind: "esp32_devkit", label: "ESP32 DevKit V1 (30 pinos)", prefix: "ESP", category: "Microcontroladores", folder: "esp32",
+      board: "esp32", esp: true,
+      io: /^(D\d+|VP|VN|[TR]X\d)$/,
+      led: "d2", lampColor: "#3b82f6",
+      inputOnly: ["vp", "vn", "d34", "d35"],
+      touch: ["d2", "d4", "d12", "d13", "d14", "d15", "d27", "d32", "d33"],
+      usb: "VIN", reset: "EN", serial: ["TX0", "RX0"], wire: "D21 e o D22",
+      straps: [["D12", true, "O D12 está ligado direto aos 3,3 V: em alto ao ligar, a placa não começa."], ["D2", true, "O D2 está ligado direto aos 3,3 V: assim a placa não pode ser gravada."], ["D15", false, "O D15 está ligado direto ao terra: as mensagens de início somem."]],
+      pins: ESP32_PINS,
+      defaults: { code: ESP32_CODE },
+      fields: [],
+      currentHint: null,
+      labelOffset: { x: 0, y: -180, anchor: "middle" },
+      bounds: { minX: -100, minY: -172, maxX: 100, maxY: 168 },
+      lamp: ESP32_LAMP,
+      svgBody: `<path d="M-40 -156 H-74 A6 6 0 0 0 -80 -150 V150 A6 6 0 0 0 -74 156 H74 A6 6 0 0 0 80 150 V-150 A6 6 0 0 0 74 -156 H40" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-40" y="-172" width="80" height="116" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5"/><path d="M-30 -146 V-162 H-18 V-150 H-6 V-162 H6 V-150 H18 V-162 H30 V-150" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="-34" y="-138" width="68" height="76" rx="2" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/>${[[-98, 15, "ESP32"], [-84, 8.5, "WROOM-32"], [20, 12, "DEVKIT V1"]].map(([y, size, text]) => `<text x="0" y="${y}" font-size="${size}" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif">${text}</text>`).join("")}<rect x="-15" y="136" width="30" height="32" rx="3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/><path d="${ESP32_PINS.map(p => `M${p.x} ${p.y} H${Math.sign(p.x) * 80}`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="${ESP32_PINS.filter(p => ESP32_INPUTS.includes(p.name)).map(p => `M-54 ${p.y - 3.5} L-47 ${p.y} L-54 ${p.y + 3.5} Z`).join(" ")}" fill="currentColor" fill-opacity="0.7"/><path d="${ESP32_LAMP}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>${ESP32_PINS.map(p => `<text x="${Math.sign(p.x) * 75}" y="${p.y + 3}" font-size="9" text-anchor="${p.x > 0 ? "end" : "start"}" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`
+    },
+    esp32s3_devkit: {
+      kind: "esp32s3_devkit", label: "ESP32-S3-DevKitC-1 (44 pinos)", prefix: "ESP", category: "Microcontroladores", folder: "esp32",
+      board: "esp32s3", esp: true,
+      io: /^(\d+|[TR]X)$/,
+      inputOnly: [],
+      touch: gpioRange(1, 14),
+      usb: "5V", reset: "RST", serial: ["TX", "RX"], wire: "8 e o 9",
+      straps: [["0", false, "O GPIO 0 está ligado direto ao terra: ao ligar, a placa espera uma gravação e o programa não roda."], ["45", true, "O GPIO 45 está ligado direto aos 3,3 V: em alto ao ligar, a memória fica com 1,8 V e a placa não começa."]],
+      pins: ESP32S3_PINS,
+      defaults: { code: ESP32S3_CODE },
+      fields: [],
+      currentHint: null,
+      labelOffset: { x: 0, y: -240, anchor: "middle" },
+      bounds: { minX: -100, minY: -232, maxX: 100, maxY: 248 },
+      lampRgb: "M32 100 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z",
+      svgBody: `<path d="M-40 -216 H-74 A6 6 0 0 0 -80 -210 V230 A6 6 0 0 0 -74 236 H74 A6 6 0 0 0 80 230 V-210 A6 6 0 0 0 74 -216 H40" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-40" y="-232" width="80" height="116" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5"/><path d="M-30 -206 V-222 H-18 V-210 H-6 V-222 H6 V-210 H18 V-222 H30 V-210" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="-34" y="-198" width="68" height="76" rx="2" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/>${boardText(-158, 13, "ESP32-S3")}${boardText(-144, 8.5, "WROOM-1")}${boardText(12, 12, "DEVKITC-1")}${[-38, 12].map((x) => `<rect x="${x}" y="216" width="26" height="32" rx="3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/>`).join("")}<rect x="28" y="90" width="20" height="20" rx="3" fill="#0f172a" stroke="currentColor" stroke-width="1.5"/><circle cx="38" cy="100" r="6" fill="none" stroke="#94a3b8" stroke-width="1.5"/><text x="38" y="121" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif">RGB</text>${boardLegs(ESP32S3_PINS)}`
+    },
+    // Uma placa de metal num pino do ESP32 que sente o toque. down: há um dedo nela, só com a simulação rodando
+    touch_pad: {
+      kind: "touch_pad", label: "Sensor de toque", prefix: "TOQUE", category: "Microcontroladores", folder: "esp32",
+      pins: [{ name: "T", x: 0, y: 40 }],
+      defaults: {},
+      fields: [],
+      currentHint: null,
+      part: true,
+      keys: [{ text: "", x: -30, y: -34, size: 60 }],
+      labelOffset: { x: 0, y: -44, anchor: "middle" },
+      bounds: { minX: -30, minY: -34, maxX: 30, maxY: 40 },
+      draw: (c) => drawTouch(!!c.down?.length),
+      svgBody: drawTouch(false)
+    },
     // Os pontos são desenhados por js/modulos/spice/arduino/pecas/lcd-view.js, com o Arduino rodando
     lcd1602: {
-      kind: "lcd1602", label: "LCD 16×2", prefix: "LCD", category: "Arduino",
+      kind: "lcd1602", label: "LCD 16×2", prefix: "LCD", category: "Microcontroladores",
       pins: LCD_PINS,
       defaults: {},
       fields: [],
@@ -309,7 +400,7 @@ void loop() {
     },
     // O braço é desenhado por js/modulos/spice/arduino/pecas/servo-view.js; o tracejado é o do símbolo parado
     servo: {
-      kind: "servo", label: "Servo", prefix: "SERVO", category: "Arduino",
+      kind: "servo", label: "Servo", prefix: "SERVO", category: "Microcontroladores",
       pins: SERVO_PINS,
       defaults: {},
       fields: [],
@@ -321,7 +412,7 @@ void loop() {
     },
     // distance: em cm; clear: nada na frente
     hcsr04: {
-      kind: "hcsr04", label: "Ultrassônico HC-SR04", prefix: "SONAR", category: "Arduino",
+      kind: "hcsr04", label: "Ultrassônico HC-SR04", prefix: "SONAR", category: "Microcontroladores",
       pins: SONAR_PINS,
       defaults: { distance: 50, clear: false },
       // O que se ajusta com a simulação rodando, e como aparece embaixo da peça
@@ -337,7 +428,7 @@ void loop() {
       svgBody: `<rect x="-60" y="-34" width="160" height="88" rx="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="${SONAR_PINS.map(p => `M-80 ${p.y} H-60`).join(" ")}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>${[["T", 14], ["R", 66]].map(([name, x]) => `<circle cx="${x}" cy="6" r="22" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="2"/><circle cx="${x}" cy="6" r="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2.5"/><text x="${x}" y="45" font-size="10" font-weight="700" text-anchor="middle" fill="currentColor" font-family="monospace">${name}</text>`).join("")}${SONAR_PINS.map(p => `<text x="-55" y="${p.y + 3}" font-size="8.5" fill="currentColor" font-family="monospace">${p.name}</text>`).join("")}`
     },
     dht11: {
-      kind: "dht11", label: "Temperatura e umidade DHT11", prefix: "DHT", category: "Arduino",
+      kind: "dht11", label: "Temperatura e umidade DHT11", prefix: "DHT", category: "Microcontroladores",
       pins: DHT_PINS,
       defaults: { temperature: 25, humidity: 60 },
       knobs: [{ key: "temperature", label: "Temperatura", unit: "°C", min: 0, max: 50, value: 25 }, { key: "humidity", label: "Umidade", unit: "%", min: 20, max: 90, value: 60 }],
@@ -352,7 +443,7 @@ void loop() {
     },
     // down: teclas apertadas com o mouse, só com a simulação rodando
     keypad4x4: {
-      kind: "keypad4x4", label: "Teclado 4×4", prefix: "KB", category: "Arduino",
+      kind: "keypad4x4", label: "Teclado 4×4", prefix: "KB", category: "Microcontroladores",
       pins: PAD_PINS,
       defaults: {},
       fields: [],
@@ -366,7 +457,7 @@ void loop() {
     },
     // As telas são desenhadas por js/modulos/spice/arduino/pecas/lcd-view.js e oled-view.js, com o Arduino rodando
     lcd_i2c: {
-      kind: "lcd_i2c", label: "LCD 16×2 I2C", prefix: "LCD", category: "Arduino",
+      kind: "lcd_i2c", label: "LCD 16×2 I2C", prefix: "LCD", category: "Microcontroladores",
       pins: LCD_I2C_PINS,
       defaults: { other: false },
       ...address(0x27, 0x3f),
@@ -379,7 +470,7 @@ void loop() {
       svgBody: `<rect x="-212" y="-52" width="378" height="120" rx="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="-168" y="-34" width="316" height="84" rx="5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/>${drawLegs(LCD_I2C_PINS, -212)}`
     },
     oled: {
-      kind: "oled", label: "Tela OLED 128×64", prefix: "OLED", category: "Arduino",
+      kind: "oled", label: "Tela OLED 128×64", prefix: "OLED", category: "Microcontroladores",
       pins: OLED_PINS,
       defaults: { other: false },
       ...address(0x3c, 0x3d),
@@ -425,7 +516,7 @@ void loop() {
     }
   };
 
-  // É uma placa com programa (Uno, Nano ou Mega)? Só cabe uma por esquemático
+  // É uma placa com programa (um Arduino ou um ESP32)? Só cabe uma por esquemático
   const isBoard = (comp) => !!SYMBOLS[comp?.kind]?.board;
 
   function getSymbol(kind) {

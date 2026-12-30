@@ -1,7 +1,8 @@
 /* =========================================================================
    SPICE Studio — arduino/arduino-memory.js
-   Janela de Memória do Arduino: SRAM com mapa de uso, Flash em assembly e em bytes, EEPROM e variáveis pelo nome.
+   Janela de Memória do Arduino e do ESP32: SRAM com mapa de uso, Flash em assembly e em bytes, EEPROM e variáveis pelo nome.
    O estado vem do Worker, numa cópia; os nomes, do .elf (arduino-elf.js). Só as linhas visíveis são desenhadas.
+   No ESP32, os endereços daqui contam a partir de chip.shift, e a "EEPROM" é a partição nvs da Flash. A Flash dele só se vê em bytes.
    Exposto em window.ArduinoMemory (as funções sem tela também em module.exports, para testes).
 ========================================================================= */
 (function (root) {
@@ -57,12 +58,12 @@
 
   /* Para onde ir: o nome de uma variável, um endereço (0x0106), um "texto", bytes (48 65 6C) ou um número, procurado como
      byte ou int. from: começa a procurar daqui. Devolve { addr, size } ou null */
-  function find(text, data, { names = [], from = 0, base = 0 } = {}) {
+  function find(text, data, { names = [], from = 0, base = 0, shift = 0 } = {}) {
     const t = String(text).trim();
     if (!t) return null;
     const known = names.find((v) => v[0] === t) || names.find((v) => v[0].toLowerCase() === t.toLowerCase()) || (/^[a-z_]\w+$/i.test(t) && !/^[\da-f]{2}$/i.test(t) ? names.find((v) => v[0].toLowerCase().startsWith(t.toLowerCase())) : null);
     if (known) return { addr: known[1], size: known[2] || 1 };
-    if (/^0x[\da-f]{3,}$/i.test(t)) { const a = Number(t); return a >= base && a < data.length ? { addr: a, size: 1 } : null; }
+    if (/^0x[\da-f]{3,}$/i.test(t)) { const a = Number(t) - (Number(t) >= shift ? shift : 0); return a >= base && a < data.length ? { addr: a, size: 1 } : null; }
     const quoted = /^"(.*)"$/s.exec(t);
     let wanted;
     if (quoted) wanted = [[...new TextEncoder().encode(quoted[1])]];
@@ -77,7 +78,11 @@
 
   /* Uso da SRAM. low: o ponto mais fundo da pilha. Devolve { parts: [[nome, de, até]], free, reserve }: livre agora, e o que
      sobrou entre o heap e a pilha no pior momento. Sem símbolos, só a pilha */
-  function usage(data, symbols, low, RAM = RAM328) {
+  function usage(data, symbols, low, RAM = RAM328, esp = false) {
+    if (esp) { // cada tarefa tem a própria pilha, dentro do heap: não há um "livre" para medir de fora
+      const [a, b] = symbols?.data || [0, 0], [c, d] = symbols?.bss || [0, 0], heap = symbols?.heap || 0;
+      return { parts: (heap ? [[".data", a, b], [".bss", c, d], ["heap", heap, RAM[1]]] : [["?", RAM[0], RAM[1]]]).filter(([, x, y]) => y > x), free: null, reserve: null };
+    }
     const sp = data[0x5d] | (data[0x5e] << 8), stack = Math.min(RAM[1], Math.max(RAM[0], sp + 1));
     if (!symbols) return { parts: [["?", RAM[0], stack], ["pilha", stack, RAM[1]]], free: null, reserve: null };
     const brk = symbols.brk ? data[symbols.brk] | (data[symbols.brk + 1] << 8) : 0, top = symbols.bss[1], heap = brk > top && brk < RAM[1] ? brk : top;
@@ -119,9 +124,10 @@
   function mount(container, host) {
     let tab = "sram", base = "hex", cols = 16, heat = "written", asm = true, follow = true, state = null, owner = null, hexText = null;
     let chip = root.AvrChips.of("uno"), RAM = chip.ram;
+    const esp = () => chip.family === "esp32", at4 = (a) => (esp() ? hexN(a + (tab === "sram" ? chip.shift : tab === "flash" ? 0x10000 : 0x9000), 8) : hexN(a, 4)), place = (a) => (esp() ? `0x${at4(a)}` : addrText(a)); // o endereço de verdade
     let selected = { sram: RAM[0], eeprom: 0, flash: 0 }, half = "", copy = null, asmRows = [], asmIndex = new Map(), lastFind = { text: "", addr: -1 };
     let flash = new Uint8Array(0), eeprom = new Uint8Array(chip.eeprom).fill(0xff), symbols = null;
-    const heats = { written: new Float64Array(0x2200), read: new Float64Array(0x2200) };
+    const heats = { written: new Float64Array(0x60000), read: new Float64Array(0x2200) };
 
     container.innerHTML = `
       <div class="ard-bar">
@@ -131,7 +137,7 @@
       <div class="ard-bar mem-tools">
         <span class="mem-group" data-for="sram eeprom flashhex"><select data-role="cols" title="Colunas" aria-label="Colunas"><option>8</option><option selected>16</option><option>32</option></select>
           <select data-role="base" title="Como mostrar os bytes" aria-label="Base"><option value="hex">Hex</option><option value="dec">Dec</option><option value="bin">Bin</option></select></span>
-        <span class="mem-group" data-for="sram"><select data-role="heat" title="O que fica colorido por alguns instantes" aria-label="Colorir"><option value="written">Escritas</option><option value="read">Leituras</option></select></span>
+        <span class="mem-group" data-for="sram" data-role="heatbox"><select data-role="heat" title="O que fica colorido por alguns instantes" aria-label="Colorir"><option value="written">Escritas</option><option value="read">Leituras</option></select></span>
         <span class="mem-group" data-for="sram eeprom"><button type="button" class="spice-btn" data-do="compare" aria-pressed="false" title="Guarda uma cópia agora e marca os bytes que ficarem diferentes dela">Comparar</button><button type="button" class="spice-btn" data-do="next" hidden></button></span>
         <span class="mem-group" data-for="flash"><button type="button" class="spice-btn" data-do="asm" aria-pressed="true">Assembly</button><button type="button" class="spice-btn" data-do="bytes" aria-pressed="false">Bytes</button><button type="button" class="spice-btn" data-do="follow" aria-pressed="true" title="Rola a lista até a instrução atual, menos com o mouse sobre ela">Acompanhar</button></span>
         <span class="mem-group" data-for="eeprom"><button type="button" class="spice-btn" data-do="save">Salvar em arquivo</button><button type="button" class="spice-btn" data-do="load">Carregar</button><input type="file" accept=".bin,.eep,.hex" data-role="file" hidden></span>
@@ -162,9 +168,11 @@
         hexText = c.hex || "";
         symbols = c.symbols || null;
         lastHit = null;
-        flash = hexBytes(hexText, chip.flash);
+        dress();
+        flash = esp() ? new Uint8Array(0) : hexBytes(hexText, chip.flash);
+        if (esp() && hexText) { const mine = hexText; root.Esp32Chips.decode(mine, chip.id).then((bin) => { if (hexText === mine) { flash = bin; resize(); } }, () => {}); }
         asmRows = []; asmIndex = new Map();
-        for (const r of hexText ? root.AvrDisasm.listing(flash, symbols) : []) {
+        for (const r of hexText && !esp() ? root.AvrDisasm.listing(flash, symbols) : []) {
           const name = nameOf(symbols?.funcs, r.at) || nameOf(symbols?.tables, r.at);
           if (name) asmRows.push({ label: name, at: r.at });
           asmIndex.set(r.at, asmRows.length);
@@ -172,6 +180,17 @@
         }
         setTab(tab);
       }
+    }
+
+    // O que a janela oferece para cada família
+    function dress() {
+      const on = esp(), tab = (id) => container.querySelector(`[data-tab="${id}"]`);
+      tab("eeprom").textContent = on ? "NVS" : "EEPROM";
+      tab("eeprom").title = on ? "A parte da Flash em que o programa guarda dados: Preferences, EEPROM e nvs" : "";
+      for (const k of ["asm", "bytes", "follow"]) container.querySelector(`[data-do="${k}"]`).hidden = on;
+      el("heatbox").style.display = on ? "none" : ""; // o emulador do ESP32 não anota as leituras, só as escritas
+      if (on) { asm = false; heat = "written"; } else if (dress.was) asm = true;
+      dress.was = on;
     }
 
     /* ---------- desenho ---------- */
@@ -185,7 +204,7 @@
         cells += `<i data-a="${a}"${cls ? ` class="${cls.slice(1)}"` : ""}${copy && copy.key === key && copy.data[a] !== b ? ` title="Antes: 0x${hexN(copy.data[a], 2)}"` : ""}>${a === sel && half ? `${half}_` : cell(b)}</i>`;
         text += esc(printable(b));
       }
-      return `<div class="mem-row" data-base="${base}"><b>${hexN(at, 4)}</b><span>${cells}</span><code>${text}</code></div>`;
+      return `<div class="mem-row" data-base="${base}"><b>${at4(at)}</b><span>${cells}</span><code>${text}</code></div>`;
     }
     function asmLine(i) {
       const r = asmRows[i], M = root[chip.name];
@@ -209,9 +228,9 @@
       const map = el("map");
       map.hidden = tab !== "sram" || !state;
       if (map.hidden) return;
-      const u = usage(state.data, symbols, state.low, RAM), tip = { ".data": "variáveis com valor inicial", ".bss": "variáveis que começam em zero", heap: "memória pedida com new, malloc ou String", livre: "livre", pilha: "chamadas e variáveis locais", "?": "sem nomes: não dá para dizer o que há aqui" };
+      const u = usage(state.data, symbols, state.low, RAM, esp()), tip = { ".data": "variáveis com valor inicial", ".bss": "variáveis que começam em zero", heap: "memória pedida com new, malloc ou String", livre: "livre", pilha: "chamadas e variáveis locais", "?": "sem nomes: não dá para dizer o que há aqui" };
       const deep = symbols && state.low < RAM[1] ? `<s style="left:${((100 * (state.low + 1 - RAM[0])) / (RAM[1] - RAM[0])).toFixed(2)}%" title="Até aqui a pilha já chegou"></s>` : "";
-      const html = `<div class="mem-bar">${u.parts.map(([n, a, b]) => `<i data-part="${n}" style="flex:${b - a} 0 0" title="${n}: ${tip[n]}, ${b - a} bytes, de ${addrText(a)} a ${addrText(b - 1)}"></i>`).join("")}${deep}</div><div class="mem-legend">${u.parts.map(([n, a, b]) => `<span data-part="${n}">${n} ${b - a}</span>`).join("")}${u.reserve === null ? "" : `<span>menor folga até agora: ${u.reserve} bytes</span>`}</div>`;
+      const html = `<div class="mem-bar">${u.parts.map(([n, a, b]) => `<i data-part="${n}" style="flex:${b - a} 0 0" title="${n}: ${tip[n]}, ${b - a} bytes, de ${place(a)} a ${place(b - 1)}"></i>`).join("")}${deep}</div><div class="mem-legend">${u.parts.map(([n, a, b]) => `<span data-part="${n}">${n} ${b - a}</span>`).join("")}${u.reserve === null ? "" : `<span>menor folga até agora: ${u.reserve} bytes</span>`}</div>`;
       if (map.dataset.html !== html) { map.dataset.html = html; map.innerHTML = html; }
       const tight = u.reserve !== null && u.reserve < 128;
       say(tight ? `A pilha chegou ${u.reserve <= 0 ? "a entrar nas variáveis" : `a ${u.reserve} bytes das variáveis`}. É uma causa comum de travamentos no Arduino: use menos variáveis grandes, ou guarde textos na Flash com F("...").` : "", u.reserve <= 0);
@@ -224,7 +243,7 @@
       const { data, key } = view(), a = selected[key], b = data[a], v = key === "sram" ? varAt(a) : null, fixed = key === "flash" || (key === "sram" && !host.live());
       foot.hidden = false;
       const as = (k) => show(valueAt(data, a, k), k);
-      foot.innerHTML = `<div><b>${addrText(a)}</b>${v ? `<span class="mem-name">${esc(v[0])}${a > v[1] ? ` + ${a - v[1]}` : ""}</span>` : ""}<span>${b} · 0x${hexN(b, 2)}${b >= 32 && b < 127 ? ` · ${esc(show(b, "char"))}` : ""}</span>
+      foot.innerHTML = `<div><b>${place(a)}</b>${v ? `<span class="mem-name">${esc(v[0])}${a > v[1] ? ` + ${a - v[1]}` : ""}</span>` : ""}<span>${b} · 0x${hexN(b, 2)}${b >= 32 && b < 127 ? ` · ${esc(show(b, "char"))}` : ""}</span>
         <span class="reg-bits">${Array.from({ length: 8 }, (_, i) => `<button type="button" class="reg-bit${fixed ? " is-fixed" : ""}" data-bit="${7 - i}" data-on="${(b >> (7 - i)) & 1}" title="Bit ${7 - i}"${fixed ? " disabled" : ""}>${(b >> (7 - i)) & 1}</button>`).join("")}</span></div>
         <div><span>int <b>${as("int")}</b></span><span>long <b>${as("long")}</b></span><span>float <b>${as("float")}</b></span>${key === "sram" ? `<button type="button" class="spice-btn" data-do="stop">Parar quando…</button>` : ""}${fixed ? "" : "<small>Clique em um byte e digite em hexadecimal para mudar</small>"}</div>`;
     }
@@ -243,7 +262,7 @@
       if (name === "char") return "char";
       return s[1] === "f" ? "float" : { 1: ["byte", "int8"], 2: ["unsigned int", "int"], 4: ["unsigned long", "long"] }[s[0]]?.[s[1] === "i" ? 1 : 0] || null;
     }
-    const nameAt = (a) => { const v = varAt(a); return v ? `${v[0]}${a > v[1] ? ` + ${a - v[1]}` : ""}` : null; };
+    const nameAt = (real) => { const a = real - (chip.shift || 0), v = varAt(a); return v ? `${v[0]}${a > v[1] ? ` + ${a - v[1]}` : ""}` : null; };
     // Uma variável ou parte dela: { path, label, addr, type (do código) ou v (só o tamanho), depth, bits?, bytes? (local sem endereço) }
     function nodeOf(v) { const t = src()?.vars.find((x) => x[0] === v[1]); return { path: v[0], label: v[0], addr: v[1], size: v[2], v, depth: 0, type: t && D.sizeOf(src().types, t[1]) ? t[1] : undefined }; }
     function kidsOf(n) {
@@ -252,7 +271,7 @@
       let t = types[n.type];
       while (t.k === "d") t = types[t.t];
       if (t.k === "p" || t.k === "r") { // aponta para a SRAM: mostra o que há lá
-        const to = textOf(n) && bytesAt(n) ? D.number(bytesAt(n), 0, 2, "u") : 0, size = D.sizeOf(types, t.t);
+        const to = textOf(n) && bytesAt(n) ? D.number(bytesAt(n), 0, t.s || 2, "u") - (chip.shift || 0) : 0, size = D.sizeOf(types, t.t);
         return size && to >= RAM[0] && to + size <= RAM[1] ? [{ path: `*${n.path}`, label: `*${n.label}`, addr: to, size, type: t.t, depth: n.depth + 1 }] : [];
       }
       return D.children(types, n.type).map((k) => ({ path: name(k.name), label: k.name, addr: n.addr === undefined ? undefined : n.addr + k.at, bytes: n.bytes && n.bytes.slice(k.at), size: D.sizeOf(types, k.type), type: k.type, bits: k.bits, depth: n.depth + 1 }));
@@ -280,7 +299,7 @@
     }
     // As funções do código em que o programa está parado
     function findScope() {
-      const c = host.get(), at = host.live()?.paused && state && src() ? D.here(src(), state, flash) : null;
+      const c = host.get(), at = host.live()?.paused && state && src() && !esp() ? D.here(src(), state, flash) : null;
       return at && c ? D.scopes(src(), state, at.at).map((f) => ({ fn: f.fn, line: at.line, vars: f.vars.map((v) => ({ path: v.name, label: v.name, type: v.type, size: D.sizeOf(src().types, v.type), addr: v.addr >= 0x20 ? v.addr : undefined, bytes: v.bytes, depth: 0 })) })) : [];
     }
     function buildVars() {
@@ -352,8 +371,9 @@
     });
     function askStop(anchor, n, a) { // n: variável ou parte dela; a: ou só um byte
       const v = n && { 0: n.path, 1: n.addr, 2: n.size }, kind = n && editKind(n), [size, t] = kind ? TYPE[kind] : [], add = (b) => { host.breaks.add(b); host.toast("Parada criada.", "success"); };
+      if (v && !kind && esp()) return host.toast("Abra a variável e escolha uma parte dela: no ESP32, a parada é por valor, de até 4 bytes.", "info");
       if (v && !kind) return root.ArduinoBreaks.ask(anchor, { label: v[0], addr: v[1], bytes: v[2], var: n.v ? v[0] : undefined, access: true }, add); // vigia o conjunto; os valores são do primeiro byte
-      root.ArduinoBreaks.ask(anchor, v ? { label: v[0], addr: v[1], size, kind: t, var: n.v ? v[0] : undefined, access: true } : { label: `o byte ${addrText(a)}`, addr: a, access: true }, add);
+      root.ArduinoBreaks.ask(anchor, v ? { label: v[0], addr: v[1], size, kind: t, var: n.v ? v[0] : undefined, access: !esp() } : { label: `o byte ${place(a)}`, addr: a, access: !esp() }, add);
     }
 
     function draw() {
@@ -434,7 +454,7 @@
       if (act === "next") { const d = diffs(), a = selected[view().key]; if (d.length) select(d.find((y) => y > a) ?? d[0]); return; }
       if (act === "save") {
         const url = URL.createObjectURL(new Blob([eeprom], { type: "application/octet-stream" }));
-        Object.assign(document.createElement("a"), { href: url, download: "eeprom.bin" }).click();
+        Object.assign(document.createElement("a"), { href: url, download: esp() ? "nvs.bin" : "eeprom.bin" }).click();
         return setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
       if (act === "load") el("file").click();
@@ -444,11 +464,11 @@
       e.target.value = "";
       if (!f) return;
       const bytes = new Uint8Array(await f.arrayBuffer()), text = bytes[0] === 58 ? new TextDecoder("latin1").decode(bytes) : null; // ":" é um .eep, em texto
-      if (!text && bytes.length > eeprom.length) return host.toast("Este arquivo é maior que a EEPROM: não é uma EEPROM deste Arduino.", "error");
+      if (!text && bytes.length > eeprom.length) return host.toast(`Este arquivo é maior que a ${esp() ? "partição nvs" : "EEPROM"}: não é desta placa.`, "error");
       const all = text ? hexBytes(text, eeprom.length) : new Uint8Array(eeprom.length).fill(0xff);
       if (!text) all.set(bytes);
       write("eeprom", 0, [...all]);
-      host.toast(`${f.name} carregado na EEPROM.`, "success");
+      host.toast(`${f.name} carregado na ${esp() ? "NVS" : "EEPROM"}.`, "success");
     };
     varsBox.addEventListener("change", (e) => {
       const node = e.target.closest(".mem-var"), x = node && varRows.find((r) => r.node === node);
@@ -474,7 +494,7 @@
         follow = false; container.querySelector('[data-do="follow"]').setAttribute("aria-pressed", "false");
         return list.reveal(i);
       }
-      const again = lastFind.text === text && lastFind.key === key, hit = find(text, data.subarray(0, to), { names: key === "sram" ? symbols?.vars : key === "flash" ? symbols?.funcs : [], from: again ? selected[key] + 1 : from, base: from });
+      const again = lastFind.text === text && lastFind.key === key, hit = find(text, data.subarray(0, to), { names: key === "sram" ? symbols?.vars : key === "flash" && !esp() ? symbols?.funcs : [], shift: esp() ? (key === "sram" ? chip.shift : key === "flash" ? 0x10000 : 0x9000) : 0, from: again ? selected[key] + 1 : from, base: from });
       lastFind = { text, key };
       if (!hit) return host.toast("Não encontrei nesta memória.", "info");
       select(hit.addr);
@@ -501,7 +521,7 @@
       sync,
       setState(s) {
         const now = performance.now(), still = host.live()?.paused, first = !state;
-        if (s.written) for (const k of ["written", "read"]) { if (still) heats[k].fill(0); s[k].forEach((on, a) => { if (on) heats[k][a] = now; }); }
+        if (s.written) for (const k of s.read ? ["written", "read"] : ["written"]) { if (still) heats[k].fill(0); s[k].forEach((on, a) => { if (on) heats[k][a] = now; }); }
         state = s;
         if (s.eeprom) eeprom = s.eeprom;
         if (first) resize(); else draw();

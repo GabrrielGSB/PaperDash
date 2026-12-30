@@ -1,16 +1,18 @@
-"""Compilação para Arduino Uno, Nano e Mega no PaperDash (plugado em cpp_bridge.py). Somente stdlib.
+"""Compilação para Arduino Uno, Nano e Mega, e para ESP32, no PaperDash (plugado em cpp_bridge.py). Somente stdlib.
 
 Baixa o arduino-cli e o pacote do Uno das fontes oficiais, só depois que o usuário confirma, numa pasta própria:
 ~/.paperdash-arduino, ou PAPERDASH_ARDUINO_DIR. Nada vai para o PATH, e nenhum driver é instalado.
+O ESP32 é um pacote à parte, da Espressif, e compila em dois estilos: "arduino" (setup e loop, pelo arduino-cli) e "idf" (app_main,
+com o compilador e as bibliotecas prontas do ESP-IDF que vêm no mesmo pacote, sem o arduino-cli e sem o código do Arduino).
 
 Rotas (todas por route()):
-  GET  /arduino/status     { installed, supported, install: { state, phase, done, total, error }, download_mb, disk_mb, dir }
-  POST /arduino/install    { confirm: true }   começa em segundo plano; acompanhar por /arduino/status
+  GET  /arduino/status     { installed, supported, install: { state, phase, done, total, error }, download_mb, disk_mb, dir, esp32: { installed, download_mb, disk_mb } }
+  POST /arduino/install    { confirm: true, pack?: "esp32" | "esp32s3" }   começa em segundo plano; acompanhar por /arduino/status
   POST /arduino/cancel     interrompe a instalação
-  POST /arduino/uninstall  { confirm: true }
-  POST /arduino/compile    { files: { "nome.ino": "..." }, board?: "uno" | "nano" | "mega" }  →  { ok, board, hex, elf (base64), errors, usage, output }
+  POST /arduino/uninstall  { confirm: true, pack?: "esp32" }   sem pack, remove tudo
+  POST /arduino/compile    { files: { "nome.ino": "..." }, board?: "uno" | "nano" | "mega" | "esp32" | "esp32s3", style?: "arduino" | "idf" }  →  { ok, board, hex ou bin (base64), elf (base64), errors, usage, output }
   GET  /arduino/libraries  { libraries: [{ name, version, author, sentence, builtin }] }
-  POST /arduino/lib_search { query } ou { header: "Servo.h" }  →  { libraries: [{ name, version, author, sentence, depends, installed }] }
+  POST /arduino/lib_search { query } ou { header: "Servo.h" }, board?  →  { libraries: [{ name, version, author, sentence, depends, installed }] }
   POST /arduino/lib_install { name, version, confirm: true }   baixa a biblioteca e as de que ela depende
   POST /arduino/lib_remove { name, confirm: true }
 """
@@ -28,6 +30,7 @@ import threading
 import time
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
@@ -46,6 +49,17 @@ CLI_FILES = {
     ("macos", "x64"): ("arduino-cli_1.6.1_macOS_64bit.tar.gz", "b8573ef13a7bac853028d70dcb286df98ca925f5f747c03f3f3adebf012c8271"),
     ("macos", "arm64"): ("arduino-cli_1.6.1_macOS_ARM64.tar.gz", "cd697d98d9ae4453e20d3858cb10526180a6cf1d56bf410894ffaee74a8e1c72"),
 }
+# O pacote da Espressif. O completo passa de 2,4 GB porque traz o compilador e as bibliotecas de todos os chips; daqui só vem o que o ESP32 usa
+ESP_INDEX_URL = "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+ESP_VERSION = "4.0.0"
+ESP_TOOLS = ("esp-x32", "esptool_py", "esp32-libs")
+ESP_FQBN = {"esp32": "esp32:esp32:esp32doit-devkit-v1", "esp32s3": "esp32:esp32:esp32s3"}
+ESP_DOWNLOAD_MB, ESP_DISK_MB = 585, 1700
+# As outras placas da família só precisam, além do pacote, das bibliotecas do chip delas: (download, disco) em MB
+ESP_EXTRA = {"esp32s3": ("esp32s3-libs", 83, 290)}
+ESP_FLASH_HZ = {"esp32": "40m", "esp32s3": "80m"}
+ESP_TIMEOUT_S = 900  # a primeira compilação no estilo Arduino compila também o código do pacote
+ESP_FLASH, ESP_RAM = 1310720, 327680
 DOWNLOAD_MB, DISK_MB = 95, 380  # medidos no Windows, sem os arquivos baixados, que são apagados no fim
 MAX_CLI_BYTES = 80 * 1024 * 1024
 
@@ -54,7 +68,7 @@ MAX_SOURCE_BYTES = 1024 * 1024
 MAX_FILES = 40
 FILE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,60}\.(ino|h|hpp|c|cpp|S)")
 RESERVED_RE = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)\.", re.I)
-OWNED = ("cli", "data", "download", "user", "work", "arduino-cli.yaml")  # o que esta ponte cria na pasta
+OWNED = ("cli", "data", "download", "user", "work", "esp32", "arduino-cli.yaml")  # o que esta ponte cria na pasta
 
 IS_WINDOWS = sys.platform.startswith("win")
 EXE = "arduino-cli.exe" if IS_WINDOWS else "arduino-cli"
@@ -90,6 +104,15 @@ def installed() -> bool:
     return cli_path().is_file() and (root() / "arduino-cli.yaml").is_file() and any(platform_dir.glob("*/platform.txt"))
 
 
+def _esp_tool(name: str) -> Optional[Path]:
+    return next((p for p in (root() / "data/packages/esp32/tools" / name).glob("*") if not p.name.endswith(".part")), None)
+
+
+def esp_installed(board: str = "esp32") -> bool:
+    platform_dir = root() / "data/packages/esp32/hardware/esp32" / ESP_VERSION
+    return cli_path().is_file() and (platform_dir / "platform.txt").is_file() and all(_esp_tool(t) for t in (*ESP_TOOLS, *ESP_EXTRA.get(board, ())[:1]))
+
+
 # ---------------------------------------------------------------- quem pode pedir
 
 def allowed(headers: Dict[str, str]) -> bool:
@@ -113,8 +136,25 @@ def allowed(headers: Dict[str, str]) -> bool:
 def _config() -> Path:
     path, base = root() / "arduino-cli.yaml", root().as_posix()
     quoted = {k: json.dumps("%s/%s" % (base, v), ensure_ascii=False) for k, v in (("data", "data"), ("downloads", "download/staging"), ("user", "user"))}
-    path.write_text("directories:\n" + "".join("  %s: %s\n" % kv for kv in quoted.items()) + "updater:\n  enable_notification: false\n", encoding="utf-8")
+    urls = "board_manager:\n  additional_urls:\n    - %s\n" % json.dumps(_esp_index().as_uri()) if _esp_index().is_file() else ""
+    path.write_text("directories:\n" + "".join("  %s: %s\n" % kv for kv in quoted.items()) + urls + "updater:\n  enable_notification: false\n", encoding="utf-8")
     return path
+
+
+def _esp_index() -> Path:
+    return root() / "esp32" / "package_esp32_index.json"
+
+
+def _write_esp_index(full: Dict[str, object]) -> None:
+    """A lista oficial, só com esta versão e com as ferramentas do ESP32. As somas são as dela: o arduino-cli confere cada arquivo."""
+    pack = next(p for p in full["packages"] if p["name"] == "esp32")
+    release = next((p for p in pack["platforms"] if p["version"] == ESP_VERSION and p["architecture"] == "esp32"), None)
+    if release is None:
+        raise RuntimeError("A Espressif não oferece mais a versão %s do pacote." % ESP_VERSION)
+    needs = [d for d in release["toolsDependencies"] if d["name"] in ESP_TOOLS]
+    tools = [t for t in pack["tools"] if any(t["name"] == d["name"] and t["version"] == d["version"] for d in needs)]
+    _esp_index().parent.mkdir(parents=True, exist_ok=True)
+    _esp_index().write_text(json.dumps({"packages": [{**pack, "platforms": [{**release, "toolsDependencies": needs}], "tools": tools}]}), encoding="utf-8")
 
 
 def _sha256(path: Path) -> str:
@@ -127,11 +167,15 @@ def _sha256(path: Path) -> str:
 
 def _download_cli() -> Path:
     name, digest = CLI_FILES[_platform()]
+    return _download(CLI_URL + name, name, digest, MAX_CLI_BYTES)
+
+
+def _download(url: str, name: str, digest: str, most: int) -> Path:
     target = root() / "download" / name
     if target.is_file() and _sha256(target) == digest:
         return target
     part = target.with_suffix(target.suffix + ".part")
-    request = urllib.request.Request(CLI_URL + name, headers={"User-Agent": "Mozilla/5.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(request, timeout=30) as res, open(part, "wb") as out:
         _install.update(total=int(res.headers.get("Content-Length") or 0), done=0)
         while True:
@@ -142,11 +186,11 @@ def _download_cli() -> Path:
                 raise Cancelled()
             out.write(block)
             _install["done"] = out.tell()
-            if out.tell() > MAX_CLI_BYTES:
-                raise RuntimeError("O arquivo do arduino-cli é maior do que deveria.")
+            if out.tell() > most:
+                raise RuntimeError("O arquivo %s é maior do que deveria." % name)
     if _sha256(part) != digest:
         part.unlink()
-        raise RuntimeError("O arduino-cli baixado não confere com a soma oficial. Tente de novo.")
+        raise RuntimeError("O arquivo %s não confere com a soma oficial. Tente de novo." % name)
     part.replace(target)
     return target
 
@@ -195,12 +239,21 @@ def _run_step(args: List[str]) -> None:
         raise RuntimeError("O arduino-cli falhou: " + " ".join(lines[-3:])[-500:])
 
 
-def _install_all() -> None:
+def _install_all(pack: str = "") -> None:
     try:
         (root() / "download").mkdir(parents=True, exist_ok=True)
         _config()
-        _install.update(phase="Baixando o arduino-cli")
-        _extract_cli(_download_cli())
+        if not cli_path().is_file():
+            _install.update(phase="Baixando o arduino-cli")
+            _extract_cli(_download_cli())
+        if pack in ESP_FQBN:
+            if not esp_installed():
+                _install_esp()
+            if pack in ESP_EXTRA:
+                _install_extra(pack)
+            shutil.rmtree(root() / "download", ignore_errors=True)
+            _install.update(state="done", phase="")
+            return
         _install.update(phase="Baixando a lista de placas", done=0, total=0)
         _run_step(["core", "update-index"])
         _install.update(phase="Baixando e instalando o compilador do Uno", done=0, total=(DOWNLOAD_MB - 21) * 1000 * 1000)
@@ -216,22 +269,87 @@ def _install_all() -> None:
         _install.update(state="error", error=str(exc) or type(exc).__name__)
 
 
+def _esp_list() -> Dict[str, object]:
+    _install.update(phase="Baixando a lista de placas", done=0, total=0)
+    with urllib.request.urlopen(urllib.request.Request(ESP_INDEX_URL, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as res:
+        return json.loads(res.read(32 * 1024 * 1024))
+
+
+def _extra_file(full: Dict[str, object], tool: str) -> Tuple[str, str, str, str]:
+    """(endereço, nome, SHA-256, versão) das bibliotecas de um chip: as mesmas para qualquer sistema."""
+    pack = next(p for p in full["packages"] if p["name"] == "esp32")
+    release = next((p for p in pack["platforms"] if p["version"] == ESP_VERSION and p["architecture"] == "esp32"), {})
+    version = next((d["version"] for d in release.get("toolsDependencies", []) if d["name"] == tool), None)
+    found = next((t for t in pack["tools"] if t["name"] == tool and t["version"] == version), None)
+    if not found:
+        raise RuntimeError("A Espressif não oferece mais a versão %s do pacote." % ESP_VERSION)
+    file = found["systems"][0]
+    name, digest = str(file["archiveFileName"]), str(file["checksum"])
+    if not str(file["url"]).startswith("https://github.com/espressif/") or not re.fullmatch(r"[\w.-]+\.zip", name) or not re.fullmatch(r"SHA-256:[0-9a-f]{64}", digest) or not re.fullmatch(r"[\w.-]+", str(version)):
+        raise RuntimeError("A lista da Espressif veio com um endereço ou uma soma que não é a esperada.")
+    return str(file["url"]), name, digest[8:], str(version)
+
+
+def _install_extra(board: str) -> None:
+    """O arduino-cli não acrescenta uma ferramenta a um pacote já instalado: as bibliotecas do chip são postas ao lado das outras."""
+    tool, download, _ = ESP_EXTRA[board]
+    if _esp_tool(tool):
+        return
+    url, name, digest, version = _extra_file(_esp_list(), tool)
+    _install.update(phase="Baixando a parte do ESP32-S3", done=0, total=download * 1000 * 1000)
+    archive = _download(url, name, digest, download * 2 * 1000 * 1000)
+    target = root() / "data/packages/esp32/tools" / tool / version
+    part = target.with_name(version + ".part")
+    long = (lambda p: "\\\\?\\" + os.path.abspath(p)) if IS_WINDOWS else os.path.abspath  # há caminhos com mais de 260 letras
+    shutil.rmtree(long(part), ignore_errors=True)
+    with zipfile.ZipFile(archive) as z:
+        files = [i for i in z.infolist() if not i.is_dir()]
+        _install.update(phase="Instalando a parte do ESP32-S3", done=0, total=sum(i.file_size for i in files))
+        for item in files:  # tudo está numa pasta só, que fica de fora
+            if _cancel.is_set():
+                shutil.rmtree(long(part), ignore_errors=True)
+                raise Cancelled()
+            names = item.filename.split("/")[1:]
+            if not names or any(n in ("", ".", "..") or "\\" in n or ":" in n for n in names):
+                raise RuntimeError("O arquivo %s tem um caminho estranho." % name)
+            place = Path(long(part), *names)
+            place.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(item) as src, open(place, "wb") as out:
+                shutil.copyfileobj(src, out, 1 << 20)
+            _install["done"] += item.file_size
+    os.replace(long(part), long(target))
+
+
+def _install_esp() -> None:
+    _write_esp_index(_esp_list())
+    _config()
+    _run_step(["core", "update-index"])
+    _install.update(phase="Baixando e instalando o compilador do ESP32", done=0, total=ESP_DOWNLOAD_MB * 1000 * 1000)
+    _run_step(["core", "install", "esp32:esp32@%s" % ESP_VERSION, "--skip-post-install"])
+    if not esp_installed():
+        raise RuntimeError("A instalação terminou, mas o pacote do ESP32 não apareceu.")
+
+
 def install(req: Dict[str, object]) -> Dict[str, object]:
     if req.get("confirm") is not True:
         return {"ok": False, "error": "A instalação precisa da confirmação do usuário."}
     if _platform() not in CLI_FILES:
         return {"ok": False, "error": "Não há instalação automática para este sistema."}
+    pack = str(req.get("pack") or "")
+    if pack and pack not in ESP_FQBN:
+        return {"ok": False, "error": "Pacote desconhecido."}
+    need, words = (700, "700 MB") if not pack else (1000, "1 GB") if esp_installed() else (5000, "5 GB")
     with _install_lock:
         if _install["state"] == "running":
             return {"ok": True}
-        if installed():
+        if esp_installed(pack) if pack else installed():
             return {"ok": True, "installed": True}
         free = shutil.disk_usage(next(p for p in (root(), *root().parents) if p.exists())).free
-        if free < 700 * 1000 * 1000:
-            return {"ok": False, "error": "Falta espaço em disco: a instalação precisa de cerca de 700 MB livres enquanto acontece."}
+        if free < need * 1000 * 1000:
+            return {"ok": False, "error": "Falta espaço em disco: a instalação precisa de cerca de %s livres enquanto acontece." % words}
         _cancel.clear()
         _install.update(state="running", phase="Começando", done=0, total=0, error="")
-        threading.Thread(target=_install_all, daemon=True).start()
+        threading.Thread(target=_install_all, args=(pack,), daemon=True).start()
     return {"ok": True}
 
 
@@ -248,6 +366,14 @@ def uninstall(req: Dict[str, object]) -> Dict[str, object]:
             return {"ok": False, "error": "Cancele a instalação antes de remover."}
         if not (root() / "arduino-cli.yaml").is_file():
             return {"ok": False, "error": "Nada para remover."}
+        if req.get("pack") == "esp32":
+            with _compile_lock:
+                for path in (root() / "data/packages/esp32", root() / "esp32", *(root() / "work").glob(".build-esp32*")):
+                    shutil.rmtree(path, ignore_errors=True)
+                (root() / "data/package_esp32_index.json").unlink(missing_ok=True)
+                _config()
+            _install.update(state="idle", phase="", done=0, total=0, error="")
+            return {"ok": True} if not (root() / "data/packages/esp32").exists() else {"ok": False, "error": "Ficaram arquivos em uso: data/packages/esp32"}
         with _compile_lock:
             for name in OWNED:  # só o que é daqui: a pasta pode ter sido escolhida pelo usuário
                 path = root() / name
@@ -264,12 +390,15 @@ def uninstall(req: Dict[str, object]) -> Dict[str, object]:
 
 def status() -> Dict[str, object]:
     return {"ok": True, "installed": installed(), "supported": _platform() in CLI_FILES, "install": dict(_install),
-            "download_mb": DOWNLOAD_MB, "disk_mb": DISK_MB, "dir": str(root())}
+            "download_mb": DOWNLOAD_MB, "disk_mb": DISK_MB, "dir": str(root()),
+            "esp32": {"installed": esp_installed(), "download_mb": ESP_DOWNLOAD_MB, "disk_mb": ESP_DISK_MB},
+            **{board: {"installed": esp_installed(board), "download_mb": down + (0 if esp_installed() else ESP_DOWNLOAD_MB), "disk_mb": disk + (0 if esp_installed() else ESP_DISK_MB)}
+               for board, (_, down, disk) in ESP_EXTRA.items()}}
 
 
 # ---------------------------------------------------------------- compilação
 
-def _check_files(files: object) -> Dict[str, str]:
+def _check_files(files: object, main: str = ".ino") -> Dict[str, str]:
     if not isinstance(files, dict) or not files:
         raise ValueError("Nenhum arquivo para compilar.")
     if len(files) > MAX_FILES:
@@ -286,8 +415,10 @@ def _check_files(files: object) -> Dict[str, str]:
         size += len(text.encode("utf-8", "replace"))
     if size > MAX_SOURCE_BYTES:
         raise ValueError("O código passa de 1 MB.")
-    if not any(n.endswith(".ino") for n in files):
-        raise ValueError("Falta o arquivo .ino.")
+    if main and not any(n.endswith(main) for n in files):
+        raise ValueError("Falta o arquivo %s." % main)
+    if not main and not any(n.endswith((".c", ".cpp")) for n in files):
+        raise ValueError("Falta um arquivo .c ou .cpp.")
     return files  # type: ignore[return-value]
 
 
@@ -332,14 +463,14 @@ def _installed_libraries() -> List[Dict[str, object]]:
 
 
 def libraries() -> Dict[str, object]:
-    if not installed():
+    if not (installed() or esp_installed()):
         return {"ok": False, "missing": True, "error": "O compilador do Arduino não está instalado."}
     return {"ok": True, "libraries": _installed_libraries()}
 
 
-def _fits_uno(release: Dict[str, object]) -> bool:
-    arch = release.get("architectures") or ["*"]
-    return "*" in arch or "avr" in arch
+def _fits(release: Dict[str, object], arch: str) -> bool:
+    every = release.get("architectures") or ["*"]
+    return "*" in every or arch in every
 
 
 def lib_search(req: Dict[str, object]) -> Dict[str, object]:
@@ -360,11 +491,12 @@ def lib_search(req: Dict[str, object]) -> Dict[str, object]:
     # Metade das bibliotecas não diz que cabeçalhos traz (nem a Servo): vale também o nome
     terms = [["provides:" + header], ["name:" + _stem(header)]] if header else [words]
     found = list({str(x.get("name")): x for t in terms for x in _cli_json("lib", "search", "--", *t).get("libraries") or []}.values())
+    arch = "esp32" if req.get("board") in ESP_FQBN else "avr"
     have = {x["name"]: x["version"] for x in _installed_libraries()}
     out = []
     for lib in found:
         last, name = lib.get("latest") or {}, str(lib.get("name") or "")
-        if not LIB_NAME_RE.fullmatch(name) or not _fits_uno(last):
+        if not LIB_NAME_RE.fullmatch(name) or not _fits(last, arch):
             continue
         gives = [str(h).lower() for h in last.get("provides_includes") or []]
         out.append({"name": name, "version": last.get("version", ""), "author": last.get("author", ""), "sentence": last.get("sentence", ""),
@@ -457,14 +589,23 @@ def _clean(text: str, folder: Path) -> str:
 
 
 def compile_sketch(req: Dict[str, object]) -> Dict[str, object]:
+    board, style = req.get("board", "uno"), req.get("style", "arduino")
+    esp = isinstance(board, str) and board in ESP_FQBN
     try:
-        files = _check_files(req.get("files"))
+        files = _check_files(req.get("files"), "" if esp and style == "idf" else ".ino")
     except ValueError as exc:
         return {"ok": False, "error": str(exc), "errors": []}
-    board = req.get("board", "uno")
-    if not isinstance(board, str) or board not in FQBN:
+    if not isinstance(board, str) or not (esp or board in FQBN):
         return {"ok": False, "error": "Placa desconhecida.", "errors": []}
-    if not installed():
+    if style not in ("arduino", "idf") or (style == "idf" and not esp):
+        return {"ok": False, "error": "Estilo de programa desconhecido.", "errors": []}
+    if esp:
+        if not esp_installed(board):
+            return {"ok": False, "error": "O compilador do %s não está instalado." % ("ESP32-S3" if board == "esp32s3" else "ESP32"), "missing": True, "errors": []}
+        if style == "idf":
+            with _compile_lock:
+                return _compile_idf(files, board)
+    elif not installed():
         return {"ok": False, "error": "O compilador do Arduino não está instalado.", "missing": True, "errors": []}
     # O arduino-cli exige que o .ino principal tenha o nome da pasta. Com vários, é o primeiro
     main = next(n for n in files if n.endswith(".ino"))
@@ -481,13 +622,14 @@ def compile_sketch(req: Dict[str, object]) -> Dict[str, object]:
             (folder / name).write_text(text, encoding="utf-8", errors="replace", newline="\n")
         for old in build.glob("*.ino.*") if build.is_dir() else []:
             old.unlink()
-        proc = subprocess.Popen(_cli("--json", "compile", "-b", FQBN[board], "--warnings", "default", "--build-path", str(build), str(folder)),
+        proc = subprocess.Popen(_cli("--json", "compile", "-b", (ESP_FQBN if esp else FQBN)[board], "--warnings", "default", *(_esp_fixes(board) if esp else []), "--build-path", str(build), str(folder)),
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **NO_WINDOW)
         try:
-            raw, err = proc.communicate(timeout=COMPILE_TIMEOUT_S)
+            limit = ESP_TIMEOUT_S if esp else COMPILE_TIMEOUT_S
+            raw, err = proc.communicate(timeout=limit)
         except subprocess.TimeoutExpired:
             _kill_tree(proc)
-            return {"ok": False, "error": "A compilação passou de %d segundos e foi interrompida." % COMPILE_TIMEOUT_S, "errors": []}
+            return {"ok": False, "error": "A compilação passou de %d segundos e foi interrompida." % limit, "errors": []}
         try:
             result = json.loads(raw.decode("utf-8", "replace"))
         except ValueError:
@@ -506,11 +648,103 @@ def compile_sketch(req: Dict[str, object]) -> Dict[str, object]:
             out["error"] = first["message"] if first else _clean(str(result.get("error") or "") or text, folder)[-1500:] or "A compilação falhou."
             return out
         try:
-            out["hex"] = (build / (main + ".hex")).read_text(encoding="ascii")
+            if esp:
+                out["style"] = style
+                out["bin"] = base64.b64encode((build / (main + ".bin")).read_bytes()).decode("ascii")
+            else:
+                out["hex"] = (build / (main + ".hex")).read_text(encoding="ascii")
             out["elf"] = base64.b64encode((build / (main + ".elf")).read_bytes()).decode("ascii")
         except OSError:
             return {**out, "ok": False, "error": "O compilador terminou sem entregar o programa."}
         return out
+
+
+def _esp_fixes(board: str) -> List[str]:
+    """O Arduino-ESP32 4.0.0 pergunta por SOC_TOUCH_SENSOR_NUM e por soc/touch_sensor_periph.h, que o ESP-IDF 6 deixou de ter: sem eles,
+    touchRead devolve sempre 0, também na placa. São 10 canais de toque no ESP32 e, no S3, de 1 a 14; a tabela deles está em hal/. O pacote fica como veio."""
+    include = root() / "esp32" / "include"
+    (include / "soc").mkdir(parents=True, exist_ok=True)
+    (include / "soc" / "touch_sensor_periph.h").write_text('#pragma once\n#include "hal/touch_sensor_periph.h"\n', encoding="utf-8")
+    flags = '-DSOC_TOUCH_SENSOR_NUM=%d "-I%s"' % ({"esp32": 10, "esp32s3": 15}[board], include.as_posix())
+    return [arg for lang in ("c", "cpp") for arg in ("--build-property", "compiler.%s.extra_flags=%s" % (lang, flags))]
+
+
+def _compile_idf(files: Dict[str, str], board: str) -> Dict[str, object]:
+    """O ESP-IDF enxuto: o compilador da Espressif com as bibliotecas do ESP-IDF já compiladas. Só o código da pessoa é compilado."""
+    started = time.time()
+    folder, build = root() / "work" / "idf", root() / "work" / (".build-%s-idf" % board)
+    for old in (root() / "work").glob("*") if (root() / "work").is_dir() else []:
+        if not old.name.startswith(".build"):
+            shutil.rmtree(old, ignore_errors=True) if old.is_dir() and not old.is_symlink() else old.unlink()
+    folder.mkdir(parents=True, exist_ok=True)
+    build.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8", errors="replace", newline="\n")
+    exe = ".exe" if IS_WINDOWS else ""
+    sdk = _esp_tool(board + "-libs").as_posix()
+    tools = next(p for p in (_esp_tool("esp-x32") / "bin", _esp_tool("esp-x32") / "xtensa-esp-elf" / "bin") if p.is_dir())
+    gcc, gpp, size = ((tools / ("xtensa-%s-elf-%s%s" % (board, n, exe))).as_posix() for n in ("gcc", "g++", "size"))
+    esptool = next(p for p in _esp_tool("esptool_py").rglob("esptool" + exe) if p.is_file()).as_posix()
+    include = ["@%s/flags/defines" % sdk, "-I" + folder.as_posix(), "-iprefix", sdk + "/include/", "@%s/flags/includes" % sdk, "-I%s/dio_qspi/include" % sdk]
+    headers = "".join(sorted(n + t for n, t in files.items() if n.endswith((".h", ".hpp"))))
+    texts: List[str] = []
+
+    def run(cmd: List[str]) -> bool:
+        proc = subprocess.Popen(cmd, cwd=str(folder), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **NO_WINDOW)
+        try:
+            out, err = proc.communicate(timeout=COMPILE_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            _kill_tree(proc)
+            raise RuntimeError("A compilação passou de %d segundos e foi interrompida." % COMPILE_TIMEOUT_S)
+        texts.append((err or (out if proc.returncode else b"")).decode("utf-8", "replace"))
+        return proc.returncode == 0
+
+    def one(name: str) -> bool:
+        key = hashlib.sha256((ESP_VERSION + name + "\0" + files[name] + "\0" + headers).encode("utf-8", "replace")).hexdigest()
+        target, stamp = build / (name + ".o"), build / (name + ".key")
+        if target.is_file() and stamp.is_file() and stamp.read_text(encoding="utf-8") == key:
+            return True  # não mudou, e da outra vez não houve aviso nenhum
+        stamp.unlink(missing_ok=True)
+        lang = "S_flags" if name.endswith(".S") else "c_flags" if name.endswith(".c") else "cpp_flags"
+        before = len(texts)
+        done = run([gpp if lang == "cpp_flags" else gcc, "-c", *(["-x", "assembler-with-cpp"] if lang == "S_flags" else []), "@%s/flags/%s" % (sdk, lang), "-Og", *include,
+                    (folder / name).as_posix(), "-o", target.as_posix()])
+        if done and not any(t.strip() for t in texts[before:]):
+            stamp.write_text(key, encoding="utf-8")
+        return done
+
+    units = sorted(n for n in files if n.endswith((".c", ".cpp", ".S")))
+    for old in build.glob("app.*"):
+        old.unlink()
+    out: Dict[str, object] = {"board": board, "style": "idf", "ok": False, "usage": {}}
+    try:
+        with ThreadPoolExecutor(4) as pool:
+            done = all(list(pool.map(one, units)))
+        elf = (build / "app.elf").as_posix()
+        done = done and run([gpp, *("-L%s/%s" % (sdk, d) for d in ("lib", "ld", "dio_qspi")), "@%s/flags/ld_flags" % sdk, "@%s/flags/ld_scripts" % sdk,
+                             "-Wl,--start-group", *((build / (n + ".o")).as_posix() for n in units), "@%s/flags/ld_libs" % sdk, "-Wl,--end-group", "-Wl,-EL", "-o", elf])
+        done = done and run([esptool, "--chip", board, "elf2image", "--flash-mode", "dio", "--flash-freq", ESP_FLASH_HZ[board], "--flash-size", "4MB", "--elf-sha256-offset", "0xb0",
+                             "-o", (build / "app.bin").as_posix(), elf])
+    except RuntimeError as exc:
+        return {**out, "error": str(exc), "errors": []}
+    text = "\n".join(t for t in texts if t.strip())
+    errors = parse_errors(text, str(folder))
+    for e in errors:
+        if e["message"].startswith("app_main foi usado"):
+            e["message"] = "Falta a função app_main: é por ela que um programa do ESP-IDF começa"
+    out.update(ok=done, errors=errors, output=_clean(text, folder))
+    if done:
+        sizes = subprocess.run([size, "-A", elf], capture_output=True, text=True, **NO_WINDOW).stdout
+        total = lambda names: sum(int(m[2]) for m in re.finditer(r"^(\.\S+)\s+(\d+)", sizes, re.M) if m[1] in names)
+        out["usage"] = {"flash": {"used": total((".iram0.text", ".iram0.vectors", ".dram0.data", ".dram1.data", ".flash.text", ".flash.rodata", ".flash.appdesc", ".flash.init_array", ".eh_frame")), "max": ESP_FLASH},
+                        "sram": {"used": total((".dram0.data", ".dram0.bss", ".dram1.data", ".dram1.bss", ".noinit")), "max": ESP_RAM}}
+        out["bin"] = base64.b64encode((build / "app.bin").read_bytes()).decode("ascii")
+        out["elf"] = base64.b64encode((build / "app.elf").read_bytes()).decode("ascii")
+    else:
+        first = next((e for e in errors if e["severity"] == "error"), None)
+        out["error"] = first["message"] if first else _clean(text, folder)[-1500:] or "A compilação falhou."
+    out["ms"] = round((time.time() - started) * 1000)
+    return out
 
 
 def _kill_tree(proc: subprocess.Popen) -> None:
@@ -550,7 +784,7 @@ def route(method: str, path: str, headers: Dict[str, str], body: bytes) -> Tuple
 
 def _guarded(action, req: Dict[str, object]) -> Dict[str, object]:
     """Para as bibliotecas: sem o compilador, ou com uma falha dele, a resposta diz o que houve."""
-    if not installed():
+    if not (installed() or esp_installed()):
         return {"ok": False, "missing": True, "error": "O compilador do Arduino não está instalado."}
     try:
         return action(req)

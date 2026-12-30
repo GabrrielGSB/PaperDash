@@ -36,6 +36,7 @@
     "resultados/spice-waveforms.js",
     "resultados/spice-report.js",
     "spice-json-io.js",
+    "esp32/esp32-chips.js",
     "esquematico/spice-symbols.js",
     "esquematico/spice-schematic-helpers.js",
     "esquematico/spice-schematic-html.js",
@@ -61,12 +62,16 @@
     "arduino/pecas/oled-view.js",
     "arduino/arduino-programs.js",
     "arduino/arduino-examples.js",
+    "esp32/esp32-programs.js",
+    "esp32/esp32-examples.js",
     "arduino/arduino-code.js",
     "arduino/arduino-registers.js",
     "arduino/arduino-breaks.js",
     "arduino/arduino-elf.js",
     "arduino/arduino-dwarf.js",
     "arduino/avr-disasm.js",
+    "esp32/esp32-map.js",
+    "esp32/esp32-symbols.js",
     "arduino/arduino-memory.js",
     "spice-studio-data.js",
     "spice-studio-ui.js",
@@ -82,7 +87,10 @@
     "vendor/avr8js/peripherals/*.js",
     "vendor/avr8js/cpu/cpu.js",
     "vendor/avr8js/cpu/instruction-table.js",
-    "vendor/avr8js/cpu/interrupt.js"
+    "vendor/avr8js/cpu/interrupt.js",
+    "vendor/esp32/*.wasm",
+    "vendor/esp32/*.bin",
+    "vendor/esp32/exemplos/*.bin"
   ],
   "subitens": [
     {

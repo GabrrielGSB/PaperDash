@@ -21,7 +21,7 @@
     m2560: { id: "m2560", name: "ATmega2560", flash: 0x40000, ram: [0x200, 0x2200], eeprom: 4096, adc: 16, sda: "d20", scl: "d21", pins: pins2560 }
   };
   // board: "uno", "nano" ou "mega", como nos símbolos (spice-symbols.js)
-  const of = (board) => CHIPS[board === "mega" ? "m2560" : "m328"];
+  const of = (board) => root.Esp32Chips?.of(board) || CHIPS[board === "mega" ? "m2560" : "m328"]; // as janelas pedem a ficha aqui, também do ESP32
   const ofPart = (comp) => of(root.SpiceSymbols?.getSymbol(comp?.kind)?.board);
 
   root.AvrChips = { ...CHIPS, of, ofPart };

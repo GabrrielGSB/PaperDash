@@ -30,7 +30,7 @@ Um app de estudo e engenharia que roda inteiro no navegador e **funciona sem int
 
 1. **Não perder dados de quem usa.** Mudou o formato de algo guardado? Leia também o formato antigo.
 2. **Funcionar sem internet.** Nada de CDN, fonte ou biblioteca buscada na rede: tudo fica em `vendor/`.
-3. **Não editar arquivo gerado.** São três: `js/module-manifest.js`, `js/modulos/spice/arduino/arduino-programs.js` e `vendor/avr8js/cpu/instruction-table.js`.
+3. **Não editar arquivo gerado.** São cinco: `js/module-manifest.js`, `js/modulos/spice/arduino/arduino-programs.js`, `js/modulos/spice/esp32/esp32-programs.js`, `vendor/avr8js/cpu/instruction-table.js` e o que há em `vendor/esp32/` fora de `fonte/`.
 4. **Criou, removeu, renomeou ou moveu um arquivo do app? Rode o gerador** (`py ferramentas/gerar_manifesto.py`).
 5. **`base/` e `componentes/` não conhecem nenhum módulo baixável.** Um módulo só usa outro se isso estiver em `usa`, na ficha.
 6. **Nomes de pastas e arquivos do app em minúsculas e sem acento.** Exceções: `Tutoriais/`, `Skill/` e `Planos/`. O Windows não diferencia maiúsculas; o GitHub Pages diferencia.
@@ -198,7 +198,7 @@ São opcionais: o app abre sem eles. Só atendem o próprio computador, menos a 
 | Programa | Porta | Para que serve |
 |---|---|---|
 | `server/paperdash_server.py` | 8123 | Entrega o app, liga a ponte do LaTeX e grava os tutoriais |
-| `server/cpp_bridge.py` | 8765 | Compila e roda C/C++; inclui o ngspice nativo e a compilação para Arduino |
+| `server/cpp_bridge.py` | 8765 | Compila e roda C/C++; inclui o ngspice nativo e a compilação para Arduino e ESP32 |
 | `server/latex_bridge.py` | 8766 | Compila LaTeX em PDF |
 | `server/paperdash_room.py` | 8124 | Salas de colaboração da Lousa e da Modelagem 3D, na rede local |
 
@@ -294,7 +294,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 | Algo que precisa de um programa no computador | 7.19 Servidor |
 | Edição por várias pessoas | 7.20 Colaboração |
 | Elemento, bloco C++, caneta ou fundo na Lousa | 7.21 |
-| Componente, modelo, exemplo ou peça do Arduino no SPICE | 7.22 |
+| Componente, modelo, exemplo, placa ou peça do Arduino e do ESP32 no SPICE | 7.22 |
 | Forma, operação, peça ou ferramenta no 3D | 7.23 |
 | Algo em PDF, LaTeX, Gráficos, Markdown, Quadro, Música ou Tutoriais | 7.24 |
 | Um teste | 7.25 |
@@ -632,10 +632,26 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 
 1. O comportamento em `js/modulos/spice/arduino/pecas/<nome>.js`, com `export class` e sem tela.
 2. `import` e `CHIPS`, em `js/modulos/spice/arduino/arduino-sync.js`. O que a classe precisa ter está no comentário acima de `CHIPS`.
-3. O símbolo em `spice-symbols.js`, com `category: "Arduino"` e `part: true`. O que se ajusta com a simulação rodando vai em `knobs`.
+3. O símbolo em `spice-symbols.js`, com `category: "Microcontroladores"` e `part: true`. O que se ajusta com a simulação rodando vai em `knobs`.
 4. A parte elétrica em `spice-netlist-gen.js`: `PART_LOGIC`, a função `<nome>Part` e o mapa que a chama. Avise quando faltar alimentação ou um fio.
 5. Tem tela ou parte móvel? `pecas/<nome>-view.js`, em `scripts`, e a chamada em `spice-schematic.js`.
 6. O nome curto do menu, um exemplo e um teste `tests/spice/arduino-<nome>.test.mjs`, com a biblioteca de verdade.
+7. A mesma peça serve ao ESP32. Conte o tempo em microssegundos, com `uno.us`, e não em ciclos. Só para uma família? Ponha `folder`, com o nome da pasta de `BOARD_FOLDERS`, em `spice-schematic-menu.js`.
+
+**Uma placa com programa** (vizinho: `esp32_devkit`)
+
+1. O símbolo, com `board` e `folder`. No ESP32, também `esp: true`, `io`, `led` ou `lampRgb`, `inputOnly`, `touch`, `usb`, `reset`, `serial`, `straps` e `wire`.
+2. A ficha do chip: `avr-chips.js` ou `esp32/esp32-chips.js`.
+3. O emulador, com os métodos do `Uno` (`arduino-core.js`), e a família dele, como `AVR`, em `arduino-sync.js`, e `FAMILIES`, em `esp32-core.js`: relógio, tensões, resistência dos pinos e ADC. Outro ESP32 usa o mesmo núcleo: faltam o `.wasm` e a ROM dele em `vendor/esp32/`, e o mapa em `esp32-map.js`.
+4. A parte elétrica, na netlist (`espBoard`), e a compilação, em `server/arduino_bridge.py`.
+
+**Um exemplo de ESP32**
+
+1. O código em `tests/spice/esp32/exemplos/`: `.ino` no estilo Arduino, `.c` no estilo ESP-IDF. Com o nome começando por `s3_`, é do ESP32-S3.
+2. `node tests/spice/build_esp32.mjs <nome>`, com o pacote do ESP32 instalado pela ponte. Ele gera o `esp32-programs.js` e o programa em `vendor/esp32/exemplos/`.
+3. O circuito em `js/modulos/spice/esp32/esp32-examples.js`.
+
+**O emulador do ESP32** é um projeto de terceiros com mudanças nossas. Como refazê-lo está em `vendor/esp32/LEIA-ME.md`.
 
 ### 7.23 Modelagem 3D
 
@@ -707,7 +723,7 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 1. `tests/<pasta>/<nome>.test.mjs`, com `node:test` e `node:assert/strict`. O `testar.mjs` o acha sozinho.
 2. Comece com um comentário dizendo o que ele garante e como rodá-lo.
 3. Teste o comportamento, com números conferidos por outro caminho.
-4. Precisa da base e do banco? `openApp()`, em `tests/base/app.mjs`. De um circuito com Arduino? `tests/spice/arduino/board.mjs`.
+4. Precisa da base e do banco? `openApp()`, em `tests/base/app.mjs`. De um circuito com Arduino? `tests/spice/arduino/board.mjs`. Com ESP32? `tests/spice/esp32/placa.mjs`.
 5. Não acesse a internet nem dependa da ordem dos testes.
 6. Demora mais de 20 segundos? Ponha o nome em `SLOW`, em `ferramentas/testar.mjs`.
 7. Da Lousa? `abrirLousa()` e `montar(tipo, n)`, em `tests/board/carga.mjs`.
@@ -1201,7 +1217,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | Arquivo | O que faz |
 |---|---|
 | `arduino-core.js` | O Arduino emulado |
-| `arduino-sync.js` | O Arduino e o ngspice no mesmo tempo |
+| `arduino-sync.js` | A placa e o ngspice no mesmo tempo. Serve ao Arduino e ao ESP32 |
 | `arduino-code.js` | A janela de código, a compilação e o Monitor Serial |
 | `arduino-registers.js` | A janela de registradores |
 | `arduino-memory.js` | A janela de memória |
@@ -1224,6 +1240,19 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `pecas/ssd1306.js` | A tela OLED |
 | `pecas/oled-view.js` | O desenho da OLED |
 | `pecas/i2c-bus.js` | O barramento I2C |
+| `pecas/touch-pad.js` | O sensor de toque, só para o ESP32 |
+
+**`esp32/`**: as janelas são as de `arduino/`
+
+| Arquivo | O que faz |
+|---|---|
+| `esp32-core.js` | O ESP32 e o ESP32-S3 emulados: pinos, PWM, UART, SPI, paradas e cópia do estado |
+| `esp32-i2c.js` | Os dois barramentos I2C |
+| `esp32-chips.js` | A ficha de cada placa e o programa guardado no circuito |
+| `esp32-map.js` | Os registradores de cada chip e o que cada um faz |
+| `esp32-symbols.js` | Do `.elf`, os nomes e as linhas do código da pessoa |
+| `esp32-examples.js` | Circuitos de exemplo |
+| `esp32-programs.js` | Gerado. O código dos exemplos |
 
 **`3d/`**: a bancada 3D. São módulos com `import`, fora de `scripts`: o Studio importa o `spice-3d-editor.js` ao abrir a vista 3D. Cada circuito guarda `schematic` (2D) e `scene3d` (3D), e `view: "3d"` diz que a bancada está aberta
 
@@ -1465,7 +1494,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `paperdash_server.py` | Entrega o app e recebe os pedidos dele |
 | `cpp_bridge.py` | Compila, roda e depura C/C++ |
 | `spice_bridge.py` | O ngspice nativo. Usado pelo `cpp_bridge.py` |
-| `arduino_bridge.py` | Compila para Arduino. Usado pelo `cpp_bridge.py` |
+| `arduino_bridge.py` | Compila para Arduino e ESP32, este nos estilos Arduino e ESP-IDF. Usado pelo `cpp_bridge.py` |
 | `latex_bridge.py` | Compila LaTeX |
 | `paperdash_room.py` | As salas de colaboração |
 | `tutorial_store.py` | Lê e grava os tutoriais em disco |
@@ -1542,6 +1571,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `spice/arduino/` | Programas compilados e apoio dos testes do Arduino |
 | `spice/build_arduino_examples.mjs` | Gera o `arduino-programs.js` |
 | `spice/build_avr_instructions.py` | Gera a tabela de instruções do `vendor/avr8js` |
+| `spice/build_esp32.mjs` | Compila os programas de teste e os exemplos do ESP32 |
 
 ### 10.16 `vendor/`
 
@@ -1560,6 +1590,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `ngspice-wasm/` | ngspice no navegador; a pessoa baixa à parte | SPICE |
 | `onnxruntime-web/` | Roda modelos de IA no navegador; a pessoa baixa à parte | Lousa, para tirar o fundo de imagens |
 | `avr8js/` | Emulador do Arduino | SPICE |
+| `esp32/` | Emuladores do ESP32 e do ESP32-S3, a ROM de cada chip e os exemplos compilados | SPICE |
 
 Não edite arquivos de `vendor/`. Exceção: `vendor/avr8js/cpu/instruction-table.js`, que é gerado.
 

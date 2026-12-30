@@ -130,7 +130,7 @@
     function secondSimControl(kind) {
       const c = kind === "sim_control" ? simControl() : isBoard(kind) ? arduino() : null;
       if (!c) return false;
-      if (typeof root.showToast === "function") root.showToast(isBoard(kind) ? "Este esquemático já tem um Arduino. Só é permitido um." : "Este esquemático já tem um controle de simulação (SIM). Só é permitido um.", "error");
+      if (typeof root.showToast === "function") root.showToast(isBoard(kind) ? "Este esquemático já tem uma placa com programa. Só é permitida uma." : "Este esquemático já tem um controle de simulação (SIM). Só é permitido um.", "error");
       clearSelection();
       state.selectedCompIds.add(c.id);
       syncPrimarySelection();
@@ -627,21 +627,28 @@
     }
     document.addEventListener("pointerdown", onDocPointerDown, true);
 
-    /* Luzes do tempo real: { id, part, level } de cada LED (part -1) e segmento de display (0 a 7), desenhadas por cima
+    /* Luzes do tempo real: { id, part, level } de cada LED (part -1), luz de placa (-2), LED RGB (-3, com rgb: 0xRRGGBB) e segmento (0 a 7), por cima
        dos símbolos. Os segmentos apagados ficam da cor do fundo, para os acesos se destacarem */
     const SEGMENTS = ["M-6 -40 H22", "M24 -38 V-2", "M24 2 V38", "M-6 40 H22", "M-8 2 V38", "M-8 -38 V-2", "M-6 0 H22", "M32 40 h0.01"];
     let lamps = [];
     function drawLamps() {
       if (layerLamps.childElementCount !== lamps.length) layerLamps.replaceChildren(...lamps.map(({ id, part }) => {
-        const g = svgEl("g", { class: `spice-lamp ${part === -1 ? "is-led" : part === -2 ? "is-board" : "is-seg"}` }), d = part === -2 ? S().getSymbol(state.components.find(x => x.id === id)?.kind)?.lamp || "" : part < 0 ? "M-12 -10 H12 L0 10 Z" : SEGMENTS[part];
+        const g = svgEl("g", { class: `spice-lamp ${part === -1 ? "is-led" : part === -2 ? "is-board" : part === -3 ? "is-rgb" : "is-seg"}` }), d = part === -3 ? S().getSymbol(state.components.find(x => x.id === id)?.kind)?.lampRgb || "" : part === -2 ? S().getSymbol(state.components.find(x => x.id === id)?.kind)?.lamp || "" : part < 0 ? "M-12 -10 H12 L0 10 Z" : SEGMENTS[part];
         g.append(svgEl("path", { d, class: "is-dark" }), svgEl("path", { d, class: "is-lit" }));
         return g;
       }));
-      lamps.forEach(({ id, level }, i) => {
+      lamps.forEach(({ id, part, level, rgb = 0 }, i) => {
         const g = layerLamps.children[i], c = state.components.find(x => x.id === id);
         g.style.display = c ? "" : "none"; // apagado do esquemático agora mesmo
         if (!c) return;
-        const at = `translate(${c.x},${c.y}) rotate(${c.rot || 0}) scale(${c.flipX ? -1 : 1},${c.flipY ? -1 : 1})`, color = (c.color && c.color !== "ink" && itemColorHex(c.color)) || (isBoard(c.kind) ? "#ffb020" : "#ff2d2d");
+        const at = `translate(${c.x},${c.y}) rotate(${c.rot || 0}) scale(${c.flipX ? -1 : 1},${c.flipY ? -1 : 1})`;
+        let color = (c.color && c.color !== "ink" && itemColorHex(c.color)) || (isBoard(c.kind) ? S().getSymbol(c.kind).lampColor || "#ffb020" : "#ff2d2d");
+        if (part === -3) { // o matiz no máximo, e o brilho na opacidade: programas usam valores baixos, porque o LED de verdade é forte
+          const parts = [rgb >> 16, (rgb >> 8) & 255, rgb & 255], max = Math.max(...parts);
+          level = (max / 255) ** (1 / 2.2);
+          color = parts[0] || parts[1] ? `rgb(${parts.map((v) => Math.round((255 * v) / max)).join(",")})` : "rgb(48,80,255)"; // o azul puro some no fundo escuro
+          g.dataset.rgb = parts.join(", ");
+        }
         if (g.getAttribute("transform") !== at) g.setAttribute("transform", at);
         g.style.setProperty("--lamp", color);
         g.lastChild.style.opacity = level < 0.02 ? 0 : (0.25 + 0.75 * level).toFixed(2);
@@ -1126,7 +1133,7 @@
     // Desfazer um movimento não pode trazer de volta um código antigo: ele tem o próprio desfazer, no editor
     function keepProgram(components) {
       const now = arduino(), was = now && components.find(c => c.id === now.id && c.kind === now.kind);
-      if (was) for (const k of ["code", "hex", "hexOf", "hexFile", "usage", "favorites", "fast", "symbols", "kinds", "eeprom", "breaks"]) if (now[k] === undefined) delete was[k]; else was[k] = clone(now[k]);
+      if (was) for (const k of ["code", "codeIdf", "style", "hex", "hexFrom", "hexOf", "hexFile", "hexStyle", "usage", "favorites", "fast", "symbols", "kinds", "eeprom", "breaks"]) if (now[k] === undefined) delete was[k]; else was[k] = clone(now[k]);
       return components;
     }
 
@@ -1217,6 +1224,7 @@
         ids.push("page:subckts");
       }
       for (const page of ["digital", "arduino"]) if (pageId === "main" && cat.byPage.get(page)?.length && !ids.includes(`page:${page}`)) ids.push(`page:${page}`); // menus personalizados antes de elas existirem
+      if (pageId === "arduino" && !ids.includes("page:esp32_placas")) ids.push("page:esp32_placas"); // e antes do ESP32
       if (pageId !== "main") {
         for (const def of defaults) {
           if (def.id && !ids.includes(def.id)) {
@@ -1467,7 +1475,7 @@
         const label = isPage ? item.label : (sym ? sym.label : "Desenhar fio (W)");
         btn.title = label;
         btn.setAttribute("aria-label", label);
-        const iconSvg = isPage
+        const iconSvg = isPage || item.ownIcon
           ? item.iconSvg
           : (sym
             ? `<svg width="24" height="24" viewBox="${S().fitViewBox(sym.pins)}" aria-hidden="true">${sym.svgBody}</svg>`

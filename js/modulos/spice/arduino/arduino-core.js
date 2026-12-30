@@ -115,6 +115,7 @@ export class Uno {
     this.parts = [cpu, ...Object.values(this.ports), ...this.timers, this.adc, ...serials, clock, new AVRWatchdog(cpu, conf.watchdog, clock),
       new AVREEPROM(cpu, this.eeprom, conf.eeprom), new AVRSPI(cpu, conf.spi, F), twi];
     twi.eventHandler = new I2cBus(this, twi);
+    this.us = F / 1e6;         // ciclos por microssegundo, para as peças
     this.mail = [];            // bytes que chegaram pelo I2C: { c, to: peça, value }
     this.wired = new Set(wired);
     this.heard = new Set(heard);

@@ -18,7 +18,7 @@ export const net = (circuit) => `* teste\n${circuit}\n.end`;
 
 /* pins: lista (o nó tem o nome do pino) ou { pino: nó }. b.go(dt) avança e junta: b.text, b.edges ({ t, c, pin, high, mode }),
    b.reads ({ t, ch, code }) e, com keep, b.time e b.curve("nó") */
-export async function board(name, { pins, circuit, netlist, save, maxStep = 1e-4, keep = true, maxStored, maxLost, threads = process.env.ARDUINO_THREADS === "2" ? 2 : 1, ...arduino }) {
+export async function board(name, { family, program, pins, circuit, netlist, save, maxStep = 1e-4, keep = true, maxStored, maxLost, threads = process.env.ARDUINO_THREADS === "2" ? 2 : 1, ...arduino }) {
   const engine = async () => { b.engines++; const sim = new Simulation(); await sim.start(); return sim; };
   const b = { engines: 0, text: "", edges: [], reads: [], time: [], cols: new Map(), restarts: 0, points: 0 };
   let sync;
@@ -29,6 +29,7 @@ export async function board(name, { pins, circuit, netlist, save, maxStep = 1e-4
     sync = ArduinoSync.remote(runner);
   } else sync = new ArduinoSync(await engine(), globalThis.SpiceRawParser.parseNgspiceRaw, engine);
   b.sync = sync;
+  if (family) sync.family = family;
   if (maxLost) sync.ng.maxLost = maxLost;
   if (maxStored) sync.ng.maxStored = maxStored;
   sync.log = (uno, s) => {
@@ -36,7 +37,7 @@ export async function board(name, { pins, circuit, netlist, save, maxStep = 1e-4
     for (const r of uno.reads) b.reads.push({ ...r, t: s.when(r.at) });
   };
   const nodes = Array.isArray(pins) ? Object.fromEntries(pins.map((p) => [p, p])) : pins;
-  sync.start(netlist || net(circuit), { maxStep, uic: true, save: save || Object.values(nodes).map((n) => `v(${n})`), arduino: { hex: name && hex(name), pins: nodes, ...arduino } });
+  sync.start(netlist || net(circuit), { maxStep, uic: true, save: save || Object.values(nodes).map((n) => `v(${n})`), arduino: { hex: program || (name && hex(name)), pins: nodes, ...arduino } });
   const restart = sync.ng.restart.bind(sync.ng);
   sync.ng.restart = (c) => { b.restarts++; return restart(c); };
   b.curve = (node) => b.cols.get(`v(${node})`);

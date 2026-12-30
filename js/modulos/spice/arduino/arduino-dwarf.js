@@ -31,7 +31,9 @@
   const hexText = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
   /* ---------- leitura ---------- */
-  function read(elf, isSketch = (name) => /\.ino$/i.test(name)) {
+  /* chip: onde a RAM começa, o tamanho de um ponteiro, o passo de uma instrução e, num .elf com muita coisa de fora, unit(nome): os
+     arquivos que interessam; os outros nem são lidos */
+  function read(elf, isSketch = (name) => /\.ino$/i.test(name), { ram = RAM, pointer = 2, unit: wanted = null, step: grain = 2 } = {}) {
     const E = need("ArduinoElf", "./arduino-elf.js"), sec = (n) => E.section(elf, `.debug_${n}`), info = sec("info");
     if (!info.length) return null;
     const abbrevs = sec("abbrev"), strings = sec("str"), locs = sec("loc"), ranges = sec("ranges"), lines = sec("line"), dies = new Map(), units = [];
@@ -68,10 +70,16 @@
     }
     for (let at = 0; at < info.length; ) {
       const r = new Reader(info, at), end = at + 4 + r.u32(), version = r.u16();
-      if (version > 4) return null;
+      if (version > 4) { if (!wanted) return null; at = end; continue; } // de uma biblioteca, em outro formato
       const abbrev = table(r.u32());
       r.u8(); // tamanho de um endereço: 4 no AVR
       const top = { tag: 0, kids: [] }, stack = [top], unit = { at, die: null, files: [] };
+      if (wanted) { // só o nome da unidade, para saber se ela interessa
+        const p = new Reader(info, r.at), a = abbrev.get(p.uleb());
+        let name = "";
+        for (const [n, f] of a?.list || []) { const x = value(p, f, at); if (n === A.name) name = x; }
+        if (!wanted(name)) { at = end; continue; }
+      }
       while (r.at < end) {
         const offset = r.at, code = r.uleb();
         if (!code) { stack.pop(); if (!stack.length) break; continue; }
@@ -147,8 +155,8 @@
       let t = { k: "x", n: name || "?", s: size };
       if (d) switch (d.tag) {
         case T.base: t = { k: "b", n: name, s: size, e: d.attrs[A.encoding] }; break;
-        case T.pointer: { const to = dies.get(d.attrs[A.type]); t = to?.tag === T.subroutine ? { k: "x", n: "função", s: 2 } : { k: "p", t: type(d.attrs[A.type]) }; break; }
-        case T.reference: case T.rvalue: t = { k: "r", t: type(d.attrs[A.type]) }; break;
+        case T.pointer: { const to = dies.get(d.attrs[A.type]); t = to?.tag === T.subroutine ? { k: "x", n: "função", s: pointer } : { k: "p", t: type(d.attrs[A.type]), ...(pointer === 2 ? {} : { s: pointer }) }; break; }
+        case T.reference: case T.rvalue: t = { k: "r", t: type(d.attrs[A.type]), ...(pointer === 2 ? {} : { s: pointer }) }; break;
         case T.typedef: t = { k: "d", n: name, t: type(d.attrs[A.type]) }; break;
         case T.enumeration: t = { k: "e", n: name || "enum", s: size, v: d.kids.filter((x) => x.tag === T.enumerator).map((x) => [x.attrs[A.name], x.attrs[A.value]]) }; break;
         case T.array: t = { k: "a", t: type(d.attrs[A.type]), d: d.kids.filter((x) => x.tag === T.subrange).map((x) => x.attrs[A.count] ?? (typeof x.attrs[A.upper] === "number" ? x.attrs[A.upper] + 1 : 0)) }; break;
@@ -200,8 +208,14 @@
     function placeOfAttr(d, n) { const save = d.attrs[A.location]; d.attrs[A.location] = d.attrs[n]; const p = placeOf(d); if (save === undefined) delete d.attrs[A.location]; else d.attrs[A.location] = save; return p; }
     for (const u of units) {
       walk(u.die, 0, null);
-      const globals = (d) => { for (const x of d.kids) { const at = x.attrs[A.location]; if (x.tag === T.variable && at?.length === 5 && at[0] === 3) vars.push([new Reader(at, 1).u32() - RAM, type(attr(x, A.type))]); if (x.kids.length && x.tag !== T.inlined) globals(x); } };
+      const globals = (d) => { for (const x of d.kids) { const at = x.attrs[A.location]; if (x.tag === T.variable && at?.length === 5 && at[0] === 3) vars.push([new Reader(at, 1).u32() - ram, type(attr(x, A.type))]); if (x.kids.length && x.tag !== T.inlined) globals(x); } };
       globals(u.die);
+    }
+
+    const known = new Map(vars.map((v) => [v[0], v[1]]));
+    if (grain === 1) { // endereços grandes demais para uma tabela por palavra: só as linhas do arquivo, sem as variáveis locais
+      const map = own.map(([from, to, n]) => [from, to, n, 1]).sort((a, b) => a[0] - b[0]);
+      return { map, code: [...new Set(map.map((r) => r[2]))].filter(Boolean).sort((a, b) => a - b), types, vars: [...known], frames: [] };
     }
 
     /* De cada instrução para a linha. O código de uma função de biblioteca embutida fica com a linha que a chamou; a tabela
@@ -226,7 +240,6 @@
     const map = [];
     for (let i = 0; i < line.length; i++) { const last = map[map.length - 1]; if (last && last[1] === i * 2 && last[2] === line[i] && last[3] === level[i]) last[1] += 2; else if (line[i] || level[i]) map.push([i * 2, i * 2 + 2, line[i], level[i]]); }
     const code = [...new Set(line)].filter(Boolean).sort((a, b) => a - b);
-    const known = new Map(vars.map((v) => [v[0], v[1]]));
     return { map, code, types, vars: [...known], frames };
   }
 
@@ -257,7 +270,7 @@
   }
 
   const plain = (types, i) => { while (types[i].k === "d") i = types[i].t; return i; };
-  function sizeOf(types, i) { const t = types[plain(types, i)]; return t.k === "a" ? t.d.reduce((n, d) => n * d, sizeOf(types, t.t)) : t.k === "p" || t.k === "r" ? 2 : t.s; }
+  function sizeOf(types, i) { const t = types[plain(types, i)]; return t.k === "a" ? t.d.reduce((n, d) => n * d, sizeOf(types, t.t)) : t.k === "p" || t.k === "r" ? t.s || 2 : t.s; }
   function typeName(types, i) {
     const t = types[i];
     if (t.k === "p") return `${typeName(types, t.t)} *`;
@@ -270,7 +283,7 @@
     const t = types[plain(types, i)];
     if (t.k === "b" && t.s <= 4) return [t.s, t.e === 4 ? "f" : t.e === 5 || t.e === 6 ? "i" : "u"];
     if (t.k === "e") return [t.s, t.v.some((v) => v[1] < 0) ? "i" : "u"];
-    return t.k === "p" || t.k === "r" ? [2, "u"] : null;
+    return t.k === "p" || t.k === "r" ? [t.s || 2, "u"] : null;
   }
   function number(b, at, size, sign) {
     if (sign === "f") return new DataView(b.buffer, b.byteOffset + at, 4).getFloat32(0, true);
@@ -290,7 +303,7 @@
       return String(number(b, at, t.s, t.e === 5 || t.e === 6 ? "i" : "u"));
     }
     if (t.k === "e") { const n = number(b, at, t.s, t.v.some((v) => v[1] < 0) ? "i" : "u"); return t.v.find((v) => v[1] === n)?.[0] || String(n); }
-    if (t.k === "p" || t.k === "r") { const to = number(b, at, 2, "u"); return to ? `0x${to.toString(16).toUpperCase().padStart(4, "0")}${nameAt(to) ? ` → ${nameAt(to)}` : ""}` : "nulo"; }
+    if (t.k === "p" || t.k === "r") { const to = number(b, at, t.s || 2, "u"); return to ? `0x${to.toString(16).toUpperCase().padStart(4, "0")}${nameAt(to) ? ` → ${nameAt(to)}` : ""}` : "nulo"; }
     if (t.k === "a") {
       const one = types[plain(types, t.t)], total = t.d.reduce((n, d) => n * d, 1), size = sizeOf(types, t.t);
       if (one.k === "b" && one.n === "char" && t.d.length === 1) { const end = b.indexOf(0, at), stop = end < 0 || end > at + total ? at + total : end; return `"${Array.from(b.subarray(at, stop), (c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : "·")).join("")}"`; }
