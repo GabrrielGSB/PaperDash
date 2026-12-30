@@ -11,27 +11,37 @@ import { createSceneStore, isWired } from "./spice-3d-scene.js";
 import { packageOf } from "./spice-3d-packages.js";
 import { fitPart, hasSoftLegs, toBoard } from "./spice-3d-fit.js";
 import { PITCH } from "./spice-breadboard-model.js";
-import { generateFrom3D } from "./spice-netlist-3d.js";
+import { generateFrom3D, holeName } from "./spice-netlist-3d.js";
 import { createOutline, createRings, createGhost } from "./spice-3d-marks.js";
 import { createDrawer } from "./spice-3d-drawer.js";
+import { createStrainWatch, nodeSpots, readNode, readPart, stackLabels, strainOf, strainText } from "./spice-3d-live.js";
+import { createGlow } from "./spice-3d-glow.js";
+import { causeOf, compareWith2D, namesFrom2D, planFrom2D, wireFor } from "./spice-3d-guide.js";
+import { createLinks } from "./spice-3d-links.js";
+import { createReadout } from "./spice-3d-readout.js";
 import { lightMaterial } from "./spice-3d-batch.js";
-import { drawingOf, jumperForms, jumperColor, batteryPose, batterySpot, batteryWire, freeSlot } from "./spice-3d-layout.js";
+import { createMini, wiresFrom } from "./spice-3d-mini.js";
+import { nextValue, shortValue, shownValue, spiceValue } from "./spice-3d-values.js";
+import { CATALOG, archHeight, archLifts, drawingOf, jumperForms, jumperColor, batteryPose, batterySpot, batteryWire, freeSlot } from "./spice-3d-layout.js";
 
-const DROP_MS = 160, TIP_MS = 150, HOLD_MS = 500, CLICK_PX = 6;
+const DROP_MS = 160, PRESS_MS = 80, TIP_MS = 150, HOLD_MS = 500, CLICK_PX = 6;
 const ICONS = {
   parts: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13.500v6M13.500 16.500h6"/>',
   select: '<path d="M6 3l12 9-5.500 1L9 19z"/>',
   jumper: '<path d="M5 19v-6a7 7 0 0 1 14 0v6M5 19h.01M19 19h.01"/>',
+  probe: '<path d="M20 4l-9 9M13 6l5 5M11 11l-5 5v3h3l5-5M6 19l-3 2"/>',
   undo: '<path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>',
   redo: '<g transform="matrix(-1 0 0 1 24 0)"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></g>',
   persp: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12v9M12 12L4 7.500"/>',
   top: '<path d="M4 4h16v16H4zM4 12h16M12 4v16"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M9 12h6M12 9v6"/>',
   board: '<path d="M3 6h18v12H3zM3 12h18M7 9h.01M12 9h.01M17 9h.01M7 15h.01M12 15h.01M17 15h.01"/>',
+  guide: '<path d="M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17M12 6h8M12 12h8M12 18h8"/>',
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>'
 };
 const svg = (body) => `<svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 const button = (act, label, icon, more = "") => `<button type="button" data-act="${act}" class="nav-icon-3d header-action-3d spice-top-btn is-small" title="${label}" aria-label="${label.replace(/ \(.*\)$/, "")}" ${more}>${svg(ICONS[icon])}</button>`;
+const ANALYSIS_NAMES = { live: "Tempo real", tran: "Transiente", ac: "Frequência", dc: "Varredura DC", op: "Ponto de operação" };
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // A letra de cada terminal, só onde a ordem importa
 const letterOf = (comp, terminal) => (/^[AKCBE+]$/.test(terminal) ? terminal : terminal === "-" ? "−" : packageOf(comp)?.id === "electrolytic_radial" ? (terminal === "1" ? "+" : "−") : "");
@@ -39,10 +49,13 @@ const letterOf = (comp, terminal) => (/^[AKCBE+]$/.test(terminal) ? terminal : t
 /**
  * createEditor(host, { scene, dark, corner, drawer, probe, onChange, onDrawer, toast })
  * scene: a bancada guardada no circuito, ou null. corner: o HTML dos botões do canto. drawer: a gaveta começa aberta?
- * probe: as curvas do que foi simulado: { ready(), describe(alvo, "v" | "i"), toggle(curva) }.
+ * probe: as curvas do que foi simulado: { ready(), describe(alvo, "v" | "i" | "p") → { label, compute, on, color }, toggle(curva) }.
+ * live(): a simulação em tempo real, { paused }, ou null. onStrain([{ id, text }]): quem passou do limite mudou.
+ * schematic(): o esquemático 2D do circuito, para o guia de montagem. onSimulate() e onFlat(): os botões dele, Simular e Ir para o 2D.
+ * onAnalysis(controle, guardar): abre a janela da análise. miniature(): o desenho do esquema, { html, box }, para o canto da bancada; miniOpen e onMini(aberta): se ela está recolhida.
  * onChange(): o circuito mudou. onDrawer(aberta): para lembrar. toast(texto, tom): avisos.
  */
-export function createEditor(host, { scene = null, dark = false, corner = "", drawer: drawerOpen = true, probe = null, onChange = () => {}, onDrawer = () => {}, toast = () => {} } = {}) {
+export function createEditor(host, { scene = null, dark = false, corner = "", drawer: drawerOpen = true, probe = null, live = () => null, onStrain = () => {}, schematic = () => null, onSimulate = () => {}, onFlat = () => {}, onAnalysis = null, miniature = () => null, miniOpen = true, onMini = () => {}, onChange = () => {}, onDrawer = () => {}, toast = () => {} } = {}) {
   /* ---------- Peças desenhadas ---------- */
   const pinCache = new Map();
   const pinsOf = (comp) => {
@@ -50,11 +63,12 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     if (!pinCache.has(key)) pinCache.set(key, createComponent3D(drawingOf({ ...comp, span: undefined, legs: undefined })).userData.pins);
     return pinCache.get(key);
   };
+  const pressedLook = new THREE.MeshBasicMaterial({ color: 0x22c55e, toneMapped: false });
   let view3d = null; // a cena por dentro, quando está aberta
   let gen = null; // o circuito equivalente, refeito só quando algo muda
   const store = createSceneStore(scene, { pinsOf, onChange: (what) => { gen = null; sync(what); onChange(); } });
   const objects = new Map(); // id → o desenho, no lugar; não está na cena: serve para achar o que está sob o mouse
-  let forms = new Map();
+  let forms = new Map(), arcs = new Map(); // de cada jumper: a forma, e quanto o arco sobe para não cruzar outro
 
   const seat = (object, fit, y = 0) => { object.position.set(fit.x, y, fit.z); object.rotation.y = fit.turn; return object; };
   const holesOf = (comp) => Object.fromEntries(Object.entries(comp.pinHoles || {}).map(([t, id]) => [t, store.board.hole(id)]));
@@ -79,7 +93,9 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     if (!packageOf(comp)) return null;
     if (isWired(comp)) return drawBattery(comp);
     fit ||= fitPart(comp, holesOf(comp), pinsOf(comp));
-    return fit.ok ? seat(createComponent3D({ ...drawingOf(comp), ...fit.build }), fit) : null;
+    if (!fit.ok) return null;
+    const part = seat(createComponent3D({ ...drawingOf(comp), ...fit.build }), fit);
+    return comp.kind === "sw_man" ? dressButton(part, !!comp.closed) : part;
   }
   // A forma de fábrica com o primeiro terminal em um ponto: é o fantasma do que não cabe
   function drawLoose(comp, at, turns) {
@@ -89,28 +105,32 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
   }
   const drawJumper = (j, variant) => {
     const from = store.board.hole(j.from), to = j.at || store.board.hole(j.to);
-    return from && to ? createJumper3D({ from, to, color: j.color || "#eab308", variant }) : null;
+    const extra = variant === "arch" && arcs.get(j.id);
+    return from && to ? createJumper3D({ from, to, color: j.color || "#eab308", variant, lift: extra ? archHeight(from, to) + extra : null }) : null;
   };
 
   /* ---------- Da lista para a cena ---------- */
-  const dropping = new Map(); // id → { group, begin }: peças que ainda estão descendo
+  const dropping = new Map(); // id → { group, begin, ms, step }: peças fora da junção de malhas enquanto se mexem
   let lifted = null; // a peça que está sendo arrastada: some da placa enquanto o fantasma a representa
   function put(id) {
     const comp = store.part(id), j = store.jumper(id), object = comp ? drawPart(comp) : j ? drawJumper(j, forms.get(id)) : null;
-    if (object) { object.updateMatrixWorld(true); object.userData.sceneId = id; objects.set(id, object); } else objects.delete(id);
+    tops.delete(id);
+    if (object) { object.updateMatrixWorld(true); object.userData.sceneId = id; objects.set(id, object); if (levels.has(id)) object.userData.setLevel?.(levels.get(id)); } else objects.delete(id);
+    shine(id);
     if (!view3d) return;
     if (object && id !== lifted && !dropping.has(id)) view3d.batch.set(id, object); else view3d.batch.remove(id);
   }
   function sync({ parts = [], all = false }) {
-    const before = forms;
+    const before = forms, raised = arcs;
     forms = jumperForms(store.scene, store.board);
+    arcs = archLifts(store.scene, store.board, forms);
     if (all) {
       const live = new Set([...store.scene.components, ...store.scene.jumpers].map((x) => x.id));
       endDrops();
       if (view3d && (view3d.model.kind !== store.board.kind || view3d.model.splitRails !== store.board.splitRails)) view3d.setBoard({ kind: store.board.kind, splitRails: store.board.splitRails });
-      for (const id of [...objects.keys()]) if (!live.has(id)) { objects.delete(id); view3d?.batch.remove(id); }
+      for (const id of [...objects.keys()]) if (!live.has(id)) { objects.delete(id); glow.remove(id); view3d?.batch.remove(id); }
       parts = [...live];
-    } else parts = [...new Set([...parts, ...store.scene.jumpers.filter((j) => before.get(j.id) !== forms.get(j.id)).map((j) => j.id)])];
+    } else parts = [...new Set([...parts, ...store.scene.jumpers.filter((j) => before.get(j.id) !== forms.get(j.id) || (raised.get(j.id) || 0) !== (arcs.get(j.id) || 0)).map((j) => j.id)])];
     parts.forEach(put);
     if (selected && !objects.has(selected)) selected = null;
     if (hovered && !objects.has(hovered)) hovered = null;
@@ -123,16 +143,38 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     for (const c of store.scene.components) if (isWired(c) && objects.has(c.id)) extra.expandByObject(objects.get(c.id));
     view3d.setExtra(extra);
     outline();
+    paintWarnings();
+    updateGuide();
     paintTools();
+    chooseSpots();
     view3d.render();
   }
-  function drop(id) {
+  const leaving = new Set(); // peças apagadas que ainda estão sumindo: { group, begin, mats }
+  // A peça apagada encolhe e some; ela já não está no circuito
+  function fadeOut(id) {
     const object = objects.get(id);
     if (!view3d || !object || reduced()) return;
+    const top = topOf(id), group = new THREE.Group(), body = object.clone(), mats = [];
+    group.position.set(top.x, 0, top.z);
+    body.position.x -= top.x;
+    body.position.z -= top.z;
+    body.traverse((m) => { if (m.isMesh) { const mine = lightMaterial(m.material).clone(); mine.userData = { full: mine.transparent ? mine.opacity : 1 }; mine.transparent = true; m.material = mine; mats.push(mine); } });
+    group.add(body);
+    view3d.scene.add(group);
+    leaving.add({ group, mats, begin: null });
+  }
+  // A peça que acaba de encaixar desce até o lugar
+  const drop = (id) => loosen(id, DROP_MS, (group, t) => { group.position.y = 6 * (1 - t) ** 3; });
+  /** Tira a peça da junção de malhas e a anima: step(grupo, t), com t de 0 a 1. No fim ela volta. */
+  function loosen(id, ms, step) {
+    const object = objects.get(id);
+    if (!view3d || !object || reduced()) return;
+    endDrops();
     const group = new THREE.Group();
     group.add(object.clone());
     group.traverse((m) => { if (m.isMesh) m.material = lightMaterial(m.material); });
-    dropping.set(id, { group, begin: null });
+    step(group, 0);
+    dropping.set(id, { group, begin: null, ms, step });
     view3d.batch.remove(id);
     view3d.batch.flush();
     view3d.scene.add(group);
@@ -146,22 +188,25 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     dropping.clear();
     for (const id of ids) if (objects.has(id)) view3d?.batch.set(id, objects.get(id));
     view3d?.batch.flush();
+    ids.forEach(shine);
     outline();
   }
 
   /* ---------- Marcas ---------- */
-  const hoverLine = createOutline(48, 0x818cf8, 1.5), pickLine = createOutline(50, 0x6366f1, 2.5), rings = createRings(), ghost = createGhost();
+  const hoverLine = createOutline(48, 0x818cf8, 1.5), pickLine = createOutline(50, 0x6366f1, 2.5), hotLine = createOutline(46, 0xdc2626, 1.5), rings = createRings(), ghost = createGhost();
   let hovered = null, selected = null;
-  let outlined = ["", ""];
   function outline() {
     if (!view3d) return;
     const show = (line, id) => { const o = id && id !== lifted && !dropping.has(id) ? objects.get(id) : null; if (o) line.show([o]); else line.clear(); };
     show(hoverLine, hovered !== selected ? hovered : null);
     show(pickLine, selected);
+    const hot = hotIds.split(",").filter((id) => id && id !== selected && id !== lifted && !dropping.has(id) && objects.has(id)).map((id) => objects.get(id));
+    if (hot.length) hotLine.show(hot); else hotLine.clear();
+    paintMini();
   }
-  const hover = (id) => { if (hovered === id) return; hovered = id; if (hovered !== selected) outline(); canvasCursor(); view3d?.render(); };
-  const select = (id) => { if (selected === id) return; selected = id; closeValue(false); outline(); paintTools(); view3d?.render(); };
-  const canvasCursor = () => { if (view3d) view3d.canvas.style.cursor = hand ? "grabbing" : tool === "jumper" ? "crosshair" : hovered ? "grab" : ""; };
+  const hover = (id) => { if (hovered === id) return; hovered = id; outline(); links.focus(id || selected); canvasCursor(); view3d?.render(); };
+  const select = (id) => { if (selected === id) return; selected = id; closeValue(false); outline(); links.focus(id); paintTools(); if (spots.length) chooseSpots(); view3d?.render(); };
+  const canvasCursor = () => { if (view3d) view3d.canvas.style.cursor = hand ? "grabbing" : tool !== "select" ? "crosshair" : hovered ? (live() && store.part(hovered)?.kind === "sw_man" ? "pointer" : "grab") : ""; };
 
   /** O que está sob um ponto da tela: o id, ou null. Um fio é fino, então vale também passar perto. */
   function pick(x, y, near = 5) {
@@ -198,6 +243,8 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     hand = { turns: 0, key: "", result: null, ...next };
     if (hand.id) { lifted = hand.id; view3d?.batch.remove(lifted); view3d?.batch.flush(); }
     hovered = null;
+    lookAt(null);
+    if (lifted) glow.remove(lifted);
     view3d?.light(null);
     outline();
     paintTools();
@@ -213,7 +260,7 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     ghost.clear();
     rings.clear();
     tip(null);
-    if (back && objects.has(back)) { view3d?.batch.set(back, objects.get(back)); view3d?.batch.flush(); }
+    if (back && objects.has(back)) { view3d?.batch.set(back, objects.get(back)); view3d?.batch.flush(); shine(back); }
     drawer.held(null);
     outline();
     paintTools();
@@ -224,8 +271,9 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
 
   // Confere o lugar de agora e refaz o fantasma, só se mudou alguma coisa
   function aimHand() {
+    if (hand?.suggest && view3d && !pointer) pointer = { x: 0, y: 0 };
     if (!hand || !view3d || !pointer) return;
-    const p = view3d.groundAt(pointer.x, pointer.y - (hand.touch && hand.grab ? 48 : 0), hand.type === "body" ? -8.5 : 0);
+    const p = hand.suggest ? store.board.hole(hand.suggest) : view3d.groundAt(pointer.x, pointer.y - (hand.touch && hand.grab ? 48 : 0), hand.type === "body" ? -8.5 : 0);
     if (!p) return;
     if (hand.type === "body") {
       const at = batterySpot({ x: hand.origin.x + p.x - hand.grab.x, z: hand.origin.z + p.z - hand.grab.z }, store.board);
@@ -247,7 +295,7 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
         return { result, object };
       });
     }
-    const hole = store.board.nearest(p.x, p.z, PITCH), key = hole ? hole.id : `x${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+    const hole = (hand.suggest && store.board.hole(hand.suggest)) || store.board.nearest(p.x, p.z, PITCH), key = hole ? hole.id : `x${p.x.toFixed(1)},${p.z.toFixed(1)}`;
     if (hand.type === "leg") return showHand(key, () => {
       const result = hole ? store.proposeLeg(hand.id, hand.terminal, hole.id) : { ok: false, out: true, text: "Fora da placa.", pinHoles: {} };
       if (isWired(hand.comp)) return { result, object: drawBattery({ ...hand.comp, pinHoles: { ...hand.comp.pinHoles, [hand.terminal]: hole?.id }, loose: { [hand.terminal]: p } }) };
@@ -261,7 +309,7 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
       const color = hand.type === "end" ? store.jumper(hand.id).color : jumperColor(fixed, hole?.id || "", store.scene.jumpers), id = hand.id || "novo";
       const others = store.scene.jumpers.filter((j) => j.id !== id), mine = { ...(store.jumper(id) || {}), id, from: fixed, to: hole?.id, color };
       const form = result.ok ? jumperForms({ components: store.scene.components, jumpers: [...others, mine] }, store.board).get(id) : "arch";
-      return { result: { ...result, warn: result.joined ? "Estes furos já são ligados pela placa." : "" }, object: hole?.id === fixed ? null : drawJumper({ ...mine, at: hole || p }, form), from: fixed, hole };
+      return { result: { ...result, warn: result.joined ? "Estes furos já são ligados pela placa." : hand.guided && hole && !hand.guided.has(hole.net) ? "Esta ligação não está no esquema." : "" }, object: hole?.id === fixed ? null : drawJumper({ ...mine, at: hole || p }, form), from: fixed, hole };
     });
   }
   function placeNew(hole, at, inside) {
@@ -280,7 +328,7 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     const { result, object, from, hole } = make();
     hand.result = result;
     if (object) ghost.show(object, result.ok ? "ok" : result.out ? "out" : "bad"); else ghost.clear();
-    if (from !== undefined) rings.show([{ hole: store.board.hole(from), tone: "start" }, ...(hole && hole.id !== from ? [{ hole, tone: result.ok ? "ok" : "bad" }] : [])], hole ? [store.board.connected(hole.id)] : []);
+    if (from !== undefined) rings.show([{ hole: store.board.hole(from), tone: "start" }, ...(hole && hole.id !== from ? [{ hole, tone: !result.ok ? "bad" : hand.guided && !hand.guided.has(hole.net) ? "warn" : "ok" }] : [])], hand.guided ? [...hand.guided].slice(0, 3).map((s) => store.board.nets.get(s)) : hole ? [store.board.connected(hole.id)] : []);
     else if (result.out) rings.clear();
     else {
       const names = Object.entries(result.pinHoles || {}).map(([t, id]) => [t, store.board.hole(id)]).filter(([, h]) => h);
@@ -302,15 +350,18 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
       return false;
     }
     if (type === "wire") {
-      const from = hand.from;
+      const { from, back } = hand;
       letGo();
       store.addJumper(from, result.to);
+      if (back) setTool(back); // o fio veio do guia: a ferramenta volta à de antes
       return true;
     }
     letGo();
     let done = result, moved = id;
     if (type === "new") {
-      done = store.add(comp, Object.values(result.pinHoles)[0], clampTurn(comp, turns));
+      // Com o guia, uma peça igual a uma que falta já entra com o nome dela
+      const named = guideMode === "on" && !comp.id ? namesFrom2D(plan, { components: [...store.scene.components, { ...comp, id: "\u0000" }], jumpers: store.scene.jumpers }).get("\u0000") : null;
+      done = store.add(named ? { ...comp, id: named } : comp, Object.values(result.pinHoles)[0], clampTurn(comp, turns));
       moved = done.id;
     } else if (type === "move") done = store.move(id, packageOf(comp).terminals[0], result.pinHoles[packageOf(comp).terminals[0]]);
     else if (type === "leg") done = store.moveLeg(id, terminal, result.pinHoles[terminal]);
@@ -329,20 +380,22 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     hooks: { fill, tick, painted, point }
   });
   const stage = bench.stage;
-  const drawer = createDrawer({ onPick: pickFromDrawer, onClose: () => openDrawer(false) });
+  const drawer = createDrawer({ onPick: pickFromDrawer, onClose: () => openDrawer(false), onTask: guideTask });
   const ui = document.createElement("div");
   ui.className = "spice-3d-ui";
   ui.innerHTML = `
     <div class="spice-3d-panel spice-3d-bar spice-3d-tools" role="toolbar" aria-label="Ferramentas da bancada">
       <span data-group="hand" hidden><button type="button" data-act="cancel" class="spice-btn">Cancelar</button><button type="button" data-act="turn" class="spice-btn">Girar</button><button type="button" data-act="commit" class="spice-btn spice-btn-primary">Encaixar</button></span>
-      <span data-group="tools">${button("parts", "Peças", "parts", 'aria-pressed="false"')}<hr>${button("select", "Selecionar", "select", 'aria-pressed="true"')}${button("jumper", "Jumper (W)", "jumper", 'aria-pressed="false"')}<hr>${button("undo", "Desfazer (Ctrl+Z)", "undo")}${button("redo", "Refazer (Ctrl+Y)", "redo")}${button("more", "Opções da peça", "more", "hidden")}</span>
+      <span data-group="tools">${button("parts", "Peças", "parts", 'aria-pressed="false"')}<hr>${button("select", "Selecionar", "select", 'aria-pressed="true"')}${button("jumper", "Jumper (W)", "jumper", 'aria-pressed="false"')}${button("probe", "Ponta de prova (P)", "probe", 'aria-pressed="false"')}<hr>${button("undo", "Desfazer (Ctrl+Z)", "undo")}${button("redo", "Refazer (Ctrl+Y)", "redo")}${button("more", "Opções da peça", "more", "hidden")}</span>
     </div>
     <div class="spice-3d-panel spice-3d-bar spice-3d-view" role="toolbar" aria-label="Vista da bancada">
-      ${button("perspectiva", "Perspectiva", "persp")}${button("topo", "Vista de cima", "top")}${button("enquadrar", "Enquadrar", "fit")}${button("board", "Placa", "board", 'aria-haspopup="menu" aria-expanded="false"')}
+      ${button("perspectiva", "Perspectiva", "persp")}${button("topo", "Vista de cima", "top")}${button("enquadrar", "Enquadrar", "fit")}${button("board", "Placa", "board", 'aria-haspopup="menu" aria-expanded="false"')}<hr>${button("guide", "Guia de montagem", "guide", 'aria-pressed="false"')}
       <div class="spice-dropdown-menu spice-3d-boards hidden" role="menu"></div>
     </div>
     <div class="spice-3d-corner">${corner}</div>
     <div class="spice-3d-hint" role="status" hidden></div>
+    <div class="spice-3d-panel spice-3d-invite" hidden><span></span><button type="button" data-act="guideOn" class="spice-btn spice-btn-primary">Montar com o guia</button><button type="button" data-act="guideNo" class="spice-btn">Montar livre</button></div>
+    <div class="spice-3d-panel spice-3d-guide" hidden><button type="button" class="is-text" data-act="guideList"></button><button type="button" data-act="guideRun" class="spice-btn spice-btn-primary" hidden>Simular</button><button type="button" data-act="guideFlat" class="spice-btn" hidden>Ir para o 2D</button><button type="button" data-act="guideOff" class="spice-3d-x" title="Sair do guia" aria-label="Sair do guia">×</button><span role="status"></span></div>
     <div class="spice-probe-tip spice-3d-tip hidden" role="status"><i>!</i><span></span></div>
     <div class="spice-3d-handles"></div>`;
   stage.append(drawer.el, ui);
@@ -362,34 +415,447 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     tipEl.style.left = `${x + 16 + w > r.width - 6 ? Math.max(6, x - 16 - w) : x + 16}px`;
     tipEl.style.top = `${y + 16 + h > r.height - 6 ? Math.max(6, y - 16 - h) : y + 16}px`;
   }
+  /* ---------- A simulação rodando ---------- */
+  const levels = new Map(); // id do LED → brilho de agora
+  const glow = createGlow(), watch = createStrainWatch();
+  let readings = null; // { probes, nets, now, recent, mode, paused }: o que o Studio mediu por último
+  let strains = new Map(); // id → a peça que está no limite, ou passou dele
+  let hotIds = ""; // as que passaram do limite, com o contorno vermelho
+  let markedBefore = ""; // quem tinha marca na leitura anterior
+  let said = ""; // os avisos que estão na barra de estado
+  const format = (v, unit) => window.SpiceUtils.formatSI(Math.abs(v) < 1e-9 ? 0 : v, unit, 3).replace(".", ",");
+
+  const tops = new Map(); // id → o alto da peça, refeito quando ela muda
+  function topOf(id) {
+    if (!objects.has(id)) return null;
+    if (!tops.has(id)) { const b = new THREE.Box3().setFromObject(objects.get(id)); tops.set(id, { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 }); }
+    return tops.get(id);
+  }
+  // O centro da lente fica 4,1 mm abaixo do alto do LED, qualquer que seja a altura do corpo
+  function shine(id) {
+    const level = levels.get(id), comp = store.part(id), top = topOf(id);
+    if (!level || !comp || !top || id === lifted || dropping.has(id)) return glow.remove(id);
+    const { x, z } = objects.get(id).position;
+    glow.set(id, { x, y: top.y - 4.1, z }, comp.color || "#ef4444", level);
+  }
+  // Quem pediu menos movimento vê a média de um terço de segundo: um LED piscando rápido pode fazer mal
+  let calm = { at: 0, sums: new Map(), n: 0 };
+  function setLamps(list) {
+    if (list.length && reduced()) {
+      const now = performance.now();
+      for (const l of list) calm.sums.set(l.id, (calm.sums.get(l.id) || 0) + l.level);
+      calm.n++;
+      if (now - calm.at < 333) return;
+      list = list.map((l) => ({ ...l, level: calm.sums.get(l.id) / calm.n }));
+      calm = { at: now, sums: new Map(), n: 0 };
+    }
+    const next = new Map(list.map((l) => [l.id, l.level < 0.02 ? 0 : l.level]));
+    let changed = false;
+    for (const id of new Set([...levels.keys(), ...next.keys()])) {
+      const level = next.get(id) || 0, was = levels.get(id) || 0;
+      if (level === was || (level && was && Math.abs(level - was) < 0.03)) continue;
+      objects.get(id)?.userData.setLevel?.(level);
+      if (level) levels.set(id, level); else levels.delete(id);
+      shine(id);
+      changed = true;
+    }
+    if (changed) view3d?.render();
+  }
+  function setReadings(next) {
+    const mode = readings?.mode, turned = !readings !== !next;
+    readings = next;
+    if (turned && review) updateGuide(); // com tudo rodando, as linhas somem
+    ui.classList.toggle("is-paused", !!next?.paused);
+    if (!next) watch.clear();
+    strains = next ? watch.update(new Map(store.scene.components.map((c) => [c.id, strainOf(next, c, next.recent)]).filter(([, s]) => s)), performance.now()) : new Map();
+    const marked = [...strains.keys()].join();
+    readout.setMarks(strains);
+    const hot = [...strains].filter(([, s]) => s.level === "over").map(([id]) => id).join();
+    if (hot !== hotIds) { hotIds = hot; outline(); }
+    paintPins();
+    // De 8 a 20 mA o LED já está no brilho cheio: só o halo cresce
+    for (const id of levels.keys()) { const comp = store.part(id), amps = next && comp && readPart(next, comp, next.recent).find((r) => r.unit === "A")?.value; if (Number.isFinite(amps)) glow.grow(id, Math.min(1, Math.max(0, (amps - 0.008) / 0.012))); }
+    const over = [...strains].filter(([id, s]) => s.level === "over" && store.part(id)).map(([id, s]) => ({ id, text: strainText(store.part(id), s, format) }));
+    // Só quem entrou ou saiu refaz a barra: os números mudam sem parar
+    const key = over.map((o) => o.id).join();
+    if (key !== said) { said = key; onStrain(over); }
+    if (!next || mode !== next.mode || !spots.length) chooseSpots(); else { writeLabels(); if (marked !== markedBefore) layoutLabels(); }
+    markedBefore = marked;
+    showAim();
+    view3d?.render();
+  }
+
+  /* O botão táctil: na bancada ele afunda mais que o de verdade, e apertado ganha um anel verde, para se ver de longe */
+  const CAP_UP = 4.15, CAP_DOWN = 3.25;
+  const capOf = (object) => object.children.find((c) => c.isGroup);
+  function dressButton(object, closed) {
+    capOf(object).position.y = closed ? CAP_DOWN : CAP_UP;
+    if (!closed) return object;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.85, 2.45, 24).rotateX(-Math.PI / 2), pressedLook);
+    ring.position.y = 3.95;
+    object.add(ring);
+    return object;
+  }
+  // Com tudo rodando, um clique no botão aperta ou solta; parado, só o escolhe, como qualquer peça
+  function pushButton(id) {
+    const comp = live() && store.part(id);
+    if (comp?.kind !== "sw_man") return false;
+    const closed = !comp.closed;
+    store.setProps(id, { closed });
+    loosen(id, PRESS_MS, (group, t) => { const k = 1 - (1 - t) ** 3; capOf(group.children[0]).position.y = CAP_UP + (CAP_DOWN - CAP_UP) * (closed ? k : 1 - k); });
+    showAim();
+    return true;
+  }
+
+  /* ---------- Avisos de montagem na peça ---------- */
+  let warned = new Set(); // os problemas que já foram contados à pessoa, ao simular; montando, quase todo pino está solto
+  const AMBER_CODES = new Set(["FLOATING_PIN", "PIN_LOOSE", "PART_SHORTED", "SAME_STRIP"]);
+  const keyOf = (e) => `${e.code} ${e.refDes} ${(e.holes || []).join()} ${e.message}`;
+  const problems = () => (store.scene.components.length ? (gen || generate()).erc : []).filter((e) => e.refDes && objects.has(e.refDes) && (e.code === "SOURCE_SHORT" || AMBER_CODES.has(e.code)));
+  function paintWarnings(all = false) {
+    const list = problems();
+    if (all) warned = new Set(list.map(keyOf));
+    // O curto na fonte aparece na hora; o resto, só depois de simular, e some quando é resolvido
+    const shown = list.filter((e) => e.code === "SOURCE_SHORT" || warned.has(keyOf(e)));
+    warned = new Set(shown.map(keyOf));
+    readout.setWarnings(shown.slice(0, 8).map((e) => ({ key: keyOf(e), id: e.refDes, title: e.message, level: e.code === "SOURCE_SHORT" ? "bad" : "warn", hole: store.board.hole(e.holes?.[0]) })));
+  }
+  /** Escolhe uma peça e, se ela está fora da vista, enquadra. */
+  function focusPart(id) {
+    if (!objects.has(id)) return false;
+    setTool("select");
+    select(id);
+    const top = topOf(id), p = top && view3d?.toScreen(top.x, top.y, top.z);
+    if (!p || p.x < 0 || p.y < 0 || p.x > stage.clientWidth || p.y > stage.clientHeight) bench.view("enquadrar");
+    return true;
+  }
+
+  /* ---------- Curvas no gráfico, marcadas na placa ---------- */
+  let pinKeys = "";
+  const pinned = new Map(); // "R1 i" ou "c5_a v" → { comp?, hole?, mode }
+  function pinCurve(comp, hole, mode) { pinned.set(`${comp ? comp.id : hole.id} ${mode}`, { id: comp?.id, hole: hole?.id, mode }); paintPins(); }
+  function paintPins() {
+    const list = [];
+    for (const [key, p] of pinned) {
+      const comp = p.id && store.part(p.id), hole = p.hole && store.board.hole(p.hole), found = (comp || hole) && curveOf(comp, hole, p.mode);
+      if (probe?.ready() && !found?.on) { pinned.delete(key); continue; } // saiu do gráfico, ou a peça não existe mais
+      if (found?.on) list.push({ key, id: p.id, hole, sign: UNIT[p.mode], color: found.color });
+    }
+    readout.setPins(list);
+    // As leituras chegam sem parar: só redesenha quando uma marca entra ou sai
+    const keys = list.map((p) => p.key).join();
+    if (keys !== pinKeys) { pinKeys = keys; view3d?.render(); }
+  }
+
+  /* ---------- O valor do que se aponta ---------- */
+  let aimed = null, aimTimer = 0, keys = "v"; // aimed: { id } ou { hole }; keys: a grandeza que Shift e Ctrl escolhem
+  function lookAt(target, wait = 80) {
+    const same = target && aimed && target.id === aimed.id && target.hole === aimed.hole;
+    if (same) return;
+    clearTimeout(aimTimer);
+    aimed = null;
+    readout.hide();
+    if (target) aimTimer = setTimeout(() => { aimed = target; showAim(); view3d?.render(); }, wait);
+  }
+  const netOf = (holeId) => gen?.holeNets?.[holeId];
+  function showAim() {
+    const comp = aimed?.id && store.part(aimed.id), hole = aimed?.hole && store.board.hole(aimed.hole), top = comp && topOf(comp.id), at = top || (hole && { x: hole.x, y: 0, z: hole.z });
+    if (!at || hand || !view3d) return readout.hide();
+    // O sentido da corrente, em peça com polaridade: do terminal por onde ela entra para o outro
+    const flow = (amps) => { const [a, b] = Object.keys(comp.pinHoles).length === 2 ? packageOf(comp).terminals.map((t) => letterOf(comp, t)) : []; return a && b && comp.kind !== "vsource" && Math.abs(amps) > 1e-9 ? `${amps > 0 ? `${a} → ${b}` : `${b} → ${a}`} ${format(Math.abs(amps), "A")}` : null; };
+    const target = { key: aimed.id || aimed.hole, ...at };
+    if (tool === "probe") return showProbeRows(target, comp, hole);
+    if (!readings) return readout.hide();
+    if (hole) {
+      const net = netOf(hole.id), volts = readNode(readings.now, net);
+      if (!Number.isFinite(volts)) return readout.hide();
+      return readout.show(target, [net === "0" ? { text: "Terra: 0 V" } : { text: format(volts, "V"), unit: "V" }]);
+    }
+    const parts = [{ text: comp.id }, ...readPart(readings, comp, readings.now).map((r) => ({ text: (r.unit === "A" && flow(r.value)) || `${r.name ? `${r.name} ` : ""}${format(r.value, r.unit)}`, unit: r.unit }))], s = strains.get(comp.id);
+    if (s) parts.push({ text: s.what === "invertido" ? "Invertido" : `Limite: ${format(s.limit, { corrente: "A", "potência": "W" }[s.what] || "V")}`, limit: s.level });
+    if (comp.kind === "sw_man") parts.push({ text: readings.paused ? `Botão ${comp.closed ? "apertado" : "solto"} · vale ao continuar` : `Botão ${comp.closed ? "apertado" : "solto"}${finger ? "" : comp.closed ? " · clique para soltar" : " · clique para apertar"}` });
+    readout.show(target, parts);
+  }
+  const UNIT = { v: "V", i: "A", p: "W" };
+  const curveOf = (comp, hole, mode) => {
+    const target = comp ? { comp } : hole && mode === "v" ? nodeOf(hole.id) : null, found = target && probe?.ready() && probe.describe(target, mode);
+    // Em peça de três terminais, a tensão seria a de um deles, sem dizer qual: ela se mede no furo
+    return found && !found.reason && !(comp && mode === "v" && Object.keys(comp.pinHoles).length !== 2) ? found : null;
+  };
+  function showProbeRows(target, comp, hole) {
+    const rows = ["v", "i", "p"].map((mode) => ({ mode, found: curveOf(comp, hole, mode) })).filter((r) => r.found);
+    if (!rows.length) return readout.hide();
+    const next = rows.some((r) => r.mode === keys) ? keys : rows[0].mode;
+    readout.showProbe(target, comp ? comp.id : holeName(hole.id), rows.map(({ mode, found }) => {
+      const wave = readings && found.compute(readings.now), v = wave?.re?.length ? wave.re[wave.re.length - 1] : NaN;
+      return { mode, text: Number.isFinite(v) ? format(v, UNIT[mode]) : found.label, on: found.on, color: found.color, next: !finger && mode === next };
+    }));
+  }
+  function toggleCurve(mode) {
+    const comp = aimed?.id && store.part(aimed.id), hole = aimed?.hole && store.board.hole(aimed.hole);
+    if (!comp && !hole) return;
+    if (!probe?.ready()) return say("Simule para medir.");
+    const found = curveOf(comp, hole, mode) || curveOf(comp, hole, "v") || curveOf(comp, hole, "i");
+    if (!found) return say("Nada para medir aqui.");
+    probe.toggle(found);
+    pinCurve(comp, hole, curveOf(comp, hole, mode) ? mode : curveOf(comp, hole, "v") ? "v" : "i");
+    showAim();
+  }
+  const readout = createReadout(ui, { onCurve: toggleCurve, onPart: focusPart });
+
+  /* ---------- Etiquetas fixas ---------- */
+  let spots = [], lifts = [], layoutTimer = 0, seenCamera = "";
+  // Onde escrever: refeito quando o circuito, a escolha ou o modo muda, e não a cada quadro
+  function chooseSpots() {
+    spots = [];
+    if (readings && readings.mode !== "off" && gen?.holeNets) {
+      spots = nodeSpots(store.scene, store.board, gen.holeNets, selected).map((s) => ({ ...s, unit: "V" }));
+      if (readings.mode === "vi") for (const c of store.scene.components) if (packageOf(c) && Object.keys(packageOf(c).pins).length === 2) spots.push({ id: c.id, unit: "A", rank: c.id === selected ? 0 : 3.5 });
+      spots.sort((a, b) => a.rank - b.rank);
+    }
+    writeLabels();
+    layoutLabels();
+  }
+  function writeLabels() {
+    readout.setLabels(spots.map((s) => {
+      const v = s.unit === "V" ? readNode(readings.now, s.net) : (store.part(s.id) ? readPart(readings, store.part(s.id), readings.now).find((r) => r.unit === "A")?.value : NaN);
+      return { text: Number.isFinite(v) ? format(v, s.unit) : "", unit: s.unit };
+    }));
+  }
+  // O centro de uma etiqueta na tela, antes de subir um andar
+  function spotAt(s) {
+    if (s.id) { const top = topOf(s.id), p = top && view3d.toScreen(top.x, top.y, top.z); return p && { x: p.x, y: p.y - 18 }; }
+    const { x, z } = s.hole;
+    if (s.rail) return view3d.toScreen(x - 7, 0, z);
+    // Para fora da placa: na direção contrária à do furo vizinho de dentro
+    const p = view3d.toScreen(x, 0, z), q = view3d.toScreen(x, 0, z - Math.sign(z) * PITCH), d = p && q && Math.hypot(p.x - q.x, p.y - q.y);
+    return d ? { x: p.x + ((p.x - q.x) / d) * 17, y: p.y + ((p.y - q.y) / d) * 17 } : p;
+  }
+  function layoutLabels() {
+    if (!view3d || !spots.length) return;
+    const w = stage.clientWidth, h = stage.clientHeight, at = spots.map(spotAt), fits = spots.map((_, i) => i).filter((i) => at[i] && at[i].x > 0 && at[i].x < w && at[i].y > 0 && at[i].y < h && readout.sizeOf(i).w > 12);
+    lifts = spots.map(() => null);
+    // As marcas de limite já têm lugar: as etiquetas desviam delas
+    const marks = [...strains.keys()].map((id) => { const top = topOf(id), p = top && view3d.toScreen(top.x, top.y, top.z); return p && { x: p.x, y: p.y - 22, w: 20, h: 20 }; }).filter(Boolean);
+    stackLabels(fits.map((i) => ({ ...at[i], ...readout.sizeOf(i) })), w < 640 ? 5 : 10, marks).forEach((lift, k) => { lifts[fits[k]] = lift; });
+    placeLabels();
+  }
+  function placeLabels() {
+    spots.forEach((s, i) => { const at = lifts[i] === null || lifts[i] === undefined || hand ? null : spotAt(s); readout.placeLabel(i, at && { x: at.x, y: at.y - lifts[i] }); });
+  }
+  function paintReadings() {
+    readout.painted(view3d.toScreen, (id) => (id === lifted || dropping.has(id) ? null : topOf(id)), { w: stage.clientWidth, h: stage.clientHeight });
+    if (!spots.length) return;
+    placeLabels();
+    // A câmera mudou: ao parar, decide de novo quais cabem
+    const camera = view3d.camera.position.toArray().concat(view3d.camera.quaternion.toArray()).map((v) => v.toFixed(3)).join();
+    if (camera !== seenCamera) { seenCamera = camera; clearTimeout(layoutTimer); layoutTimer = setTimeout(layoutLabels, 120); }
+  }
+
   // Um recado que não segue o ponteiro e some sozinho
   function say(text) { tip(text); tipTimer = setTimeout(() => tip(null), 2200); }
 
   function paintTools() {
     const press = (name, on) => { act(name).dataset.active = on; act(name).setAttribute("aria-pressed", String(on)); };
-    const touching = !!hand?.touch && hand.type === "new", empty = !store.scene.components.length && !store.scene.jumpers.length;
+    const guided = !!hand?.touch && !!hand.guided, touching = guided || (!!hand?.touch && hand.type === "new"), empty = !store.scene.components.length && !store.scene.jumpers.length;
     q('[data-group="hand"]').hidden = !touching;
     q('[data-group="tools"]').hidden = touching;
     act("commit").disabled = !hand?.result?.ok;
+    act("turn").hidden = guided;
+    press("guide", guideMode === "on");
+    // O esquema mudou depois de montado, e o guia está desligado
+    const news = guideMode === "off" && !!guideSeen && plan.parts.length > 0 && guideSeen !== plan.signature;
+    act("guide").classList.toggle("has-news", news);
+    act("guide").title = news ? "Guia de montagem: o esquema mudou" : "Guia de montagem";
+    const invite = empty && !hand && !guideMode && plan.parts.length > 0;
+    q(".spice-3d-invite").hidden = !invite;
+    if (invite) q(".spice-3d-invite span").textContent = `O esquema tem ${plan.parts.length} ${plan.parts.length === 1 ? "peça" : "peças"}.`;
     press("parts", drawer.isOpen);
     press("select", tool === "select");
     press("jumper", tool === "jumper");
+    press("probe", tool === "probe");
     act("undo").disabled = !store.canUndo;
     act("redo").disabled = !store.canRedo;
     act("more").hidden = !selected || !coarse();
     act("parts").classList.toggle("is-named", empty && narrow());
-    const hint = touching ? "Toque no furo onde a peça vai" : tool === "jumper" && coarse() ? (hand ? "Toque no segundo furo" : "Toque no primeiro furo") : empty && !hand && !(narrow() && drawer.isOpen) ? (narrow() ? "Toque em Peças para começar" : "Arraste uma peça para a placa") : "";
+    const hint = invite ? "" : guided ? "Toque em outro furo verde para mudar" : touching ? "Toque no furo onde a peça vai" : tool === "jumper" && coarse() ? (hand ? "Toque no segundo furo" : "Toque no primeiro furo") : tool === "probe" && !probe?.ready() ? "Simule para medir." : empty && !hand && !(narrow() && drawer.isOpen) ? (narrow() ? "Toque em Peças para começar" : "Arraste uma peça para a placa") : "";
     hintEl.hidden = !hint;
-    hintEl.classList.toggle("is-top", touching || tool === "jumper");
+    hintEl.classList.toggle("is-top", touching || tool !== "select");
     if (hint) hintEl.textContent = hint;
   }
-  function setTool(next) { if (hand) letGo(); tool = next; if (next === "jumper") select(null); canvasCursor(); paintTools(); }
+  function setTool(next) { if (hand) letGo(); tool = next; if (next !== "select") select(null); lookAt(null); canvasCursor(); paintTools(); }
   function openDrawer(on, remember = true) {
     drawer.open(on);
+    if (!on && fresh.size) { fresh.clear(); updateGuide(); }
     makeRoom();
     if (remember && !narrow()) onDrawer(on);
     paintTools();
   }
+
+  /* ---------- Guia de montagem ---------- */
+  let guideMode = store.scene.guide || null; // "on", "off" (a pessoa já escolheu montar livre) ou null
+  let plan = { parts: [], without: [], nets: new Map(), signature: "" }, review = null, guideSeen = store.scene.guideSeen || "";
+  let changedUntil = 0, changedTimer = 0, emptyPlan = false, linkList = [], taught = false;
+  const guideBar = q(".spice-3d-guide"), links = createLinks(ui);
+  const nameOf = ({ id, terminal }) => { const comp = store.part(id), letter = comp && letterOf(comp, terminal); return letter ? `${id} (${letter})` : id; };
+  const UNITS = { resistor: "Ω", capacitor: "F", inductor: "H", vsource: "V" };
+  function valueText(comp, value = comp.value ?? comp.model ?? comp.subckt) {
+    const n = UNITS[comp.kind] ? window.SpiceUtils.parseSpiceNumber(String(value).replace(/^\s*dc\s+/i, "")) : NaN;
+    return Number.isFinite(n) ? format(n, UNITS[comp.kind]) : comp.kind === "sw_man" ? "Botão" : String(value ?? "");
+  }
+  const cardOf = ({ id, comp }) => { const item = CATALOG.find((it) => it.comp.kind === comp.kind && it.comp.package === comp.package) || CATALOG.find((it) => it.comp.kind === comp.kind); return { id, name: item.name, comp: comp.color ? { ...comp, color: window.SpiceRadial.colorHex(comp.color) || comp.color } : comp, title: id, note: valueText(comp) }; };
+
+  const fresh = new Set(); // as peças que entraram no esquema, ou mudaram nele, desde a última vez; até a gaveta fechar
+  function markFresh(seen) {
+    let old = [];
+    try { old = JSON.parse(seen)[0].map(String); } catch (_) { return; } // guardado por outra versão
+    const now = JSON.parse(plan.signature)[0];
+    for (const p of now) if (!old.includes(String(p))) fresh.add(p[0]);
+  }
+
+  /* A miniatura do esquema */
+  let litLink = null;
+  const mini = createMini(ui, {
+    open: miniOpen, onOpen: onMini, onFlat: () => onFlat(),
+    onPart(id, e) {
+      const part = review?.missing.find((p) => p.id === id), touch = e.pointerType === "touch";
+      if (part) pickFromDrawer(cardOf(part), e, { finger: touch, placed: touch }); else focusPart(id);
+    }
+  });
+  function paintMini() {
+    const on = !!review && stage.clientWidth >= 900 && stage.clientHeight >= 520;
+    mini.show(on);
+    if (!on) return;
+    const link = linkList.find((l) => l.key === litLink && !l.wrong)?.link, { components = [], wires = [] } = (link && schematic()) || {};
+    const points = components.flatMap((c) => window.SpiceSymbols.getPinsWorld(c).filter((p) => plan.nets.get(`${c.id}:${p.index}`) === link.net).map((p) => [p.x, p.y]));
+    mini.paint({ missing: new Set(review.missing.map((p) => p.id)), wrong: new Set(linkList.filter((l) => l.wrong).flatMap((l) => l.ids)), lit: [selected, hovered], wires: link ? wiresFrom(wires, points) : new Set() });
+  }
+  // Acende uma linha na cena e o fio dela na miniatura
+  function lightLink(key) { links.light(key); if (litLink !== key) { litLink = key; paintMini(); } }
+
+  // O esquema é relido ao abrir a vista e ao ligar o guia: aqui dentro ele não muda
+  function readPlan() {
+    plan = planFrom2D(schematic());
+    mini.draw(plan.parts.length ? miniature() : null);
+    if (guideMode !== "on") return;
+    if (!plan.parts.length) guideMode = null;
+    else if (guideSeen && guideSeen !== plan.signature) { markFresh(guideSeen); changedUntil = performance.now() + 5000; clearTimeout(changedTimer); changedTimer = setTimeout(paintGuide, 5050); }
+    guideSeen = plan.signature;
+  }
+  function setGuide(on) {
+    emptyPlan = false;
+    if (on) {
+      const seen = guideSeen;
+      guideMode = "on";
+      guideSeen = "";
+      readPlan();
+      if (seen && seen !== plan.signature) markFresh(seen);
+      if (guideMode !== "on") { emptyPlan = true; paintGuide(); paintTools(); return; }
+      const names = namesFrom2D(plan, store.scene);
+      if (names.size) store.rename(names);
+      drawer.el.classList.remove("is-sheet");
+    } else guideMode = "off";
+    updateGuide();
+    if (on) { drawer.showPlan(); openDrawer(true); }
+    paintTools();
+    onChange();
+  }
+  // Compara de novo e refaz as listas, as linhas e a faixa
+  function updateGuide() {
+    const before = review;
+    review = guideMode === "on" ? compareWith2D(plan, store.scene) : null;
+    if (!review) { linkList = []; links.set([]); drawer.setGuide(null); paintGuide(); paintMini(); return; }
+    const key = (l) => [`${l.from.id}.${l.from.terminal}`, `${l.to.id}.${l.to.terminal}`].sort().join("|"), hole = (e) => store.board.hole(e.hole);
+    linkList = [
+      ...review.links.map((l) => ({ key: key(l), link: l, ids: [l.from.id, l.to.id], ends: [l.from, l.to], a: hole(l.from), b: hole(l.to), text: `${nameOf(l.from)} → ${nameOf(l.to)}` })),
+      ...review.wrong.filter((w) => !w.ends.every((e) => e.id === w.ends[0].id && store.part(e.id).kind === "vsource")).map((w) => {
+        const [x, y] = w.ends, why = causeOf(store.scene, w), j = why.jumper && store.jumper(why.jumper), strip = /^col_\w+_(\d+)$/.exec(why.strip || "");
+        return { key: `x${key({ from: x, to: y })}`, wrong: true, why, ids: [x.id, y.id], ends: [x, y], a: hole(x), b: hole(y),
+          text: j ? `O fio do ${holeName(j.from)} ao ${holeName(j.to)} junta ${nameOf(x)} e ${nameOf(y)}.` : `${nameOf(x)} e ${nameOf(y)} não deviam estar ligados.${strip ? ` Os dois estão na coluna ${strip[1]}.` : ""}` };
+      }).filter((w) => w.a && w.b)
+    ];
+    // As linhas mais curtas, e as erradas antes; o resto fica só na lista
+    const far = (l) => Math.hypot(l.a.x - l.b.x, l.a.z - l.b.z), wrong = linkList.filter((l) => l.wrong), missing = linkList.filter((l) => !l.wrong);
+    const drawn = live() ? [] : [...missing].sort((p, r) => far(p) - far(r)).slice(0, narrow() ? 6 : 12).concat(wrong.slice(0, 4)), left = new Set(linkList.map((l) => l.key));
+    const placed = new Set(review.placed), made = new Set((before?.links || []).filter((l) => !left.has(key(l)) && placed.has(l.from.id) && placed.has(l.to.id)).map(key));
+    links.set(drawn, made);
+    drawer.setGuide({
+      left: review.missing.length + (plan.parts.length ? review.total.links - review.made : 0),
+      wrong: wrong.map(({ key: k, text }) => ({ key: k, text })), links: missing.map(({ key: k, text }) => ({ key: k, text })),
+      missing: review.missing.map((p) => ({ ...cardOf(p), fresh: fresh.has(p.id) })), placed: plan.parts.filter((p) => placed.has(p.id)).map((p) => ({ ...cardOf({ id: p.id, comp: store.part(p.id) }), done: true, fresh: fresh.has(p.id) })),
+      values: review.values.map((v) => { const c = store.part(v.id), want = valueText(c, v.want); return { key: v.id, text: `${v.id}: ${valueText(c)}`, note: `No esquema: ${want}`, button: `Usar ${want}` }; }),
+      extra: review.extra.map((id) => ({ key: id, text: id })),
+      without: plan.without.map((w) => ({ key: w.id, text: w.id, note: `${w.reason} As ligações dela não entram na conta.` }))
+    });
+    paintGuide();
+    paintMini();
+  }
+  function paintGuide() {
+    const text = act("guideList"), run = act("guideRun"), flat = act("guideFlat"), many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+    guideBar.hidden = !review && !emptyPlan;
+    ui.classList.toggle("has-guide", !guideBar.hidden);
+    flat.hidden = !emptyPlan;
+    run.hidden = true;
+    if (guideBar.hidden) return;
+    let line = "O esquema está vazio.", tone = "";
+    if (review) {
+      const { missing, wrong, values, extra, total, made, done } = review, links = total.links - made, all = total.parts + total.links;
+      guideBar.style.setProperty("--done", `${all ? Math.round(((total.parts - missing.length + made) / all) * 100) : 0}%`);
+      if (performance.now() < changedUntil) { line = "● O esquema mudou"; tone = "warn"; }
+      else if (wrong.length) { line = many(wrong.length, "ligação errada", "ligações erradas"); tone = "bad"; }
+      else if (missing.length) line = `${total.parts - missing.length} de ${many(total.parts, "peça", "peças")}${links ? ` · ${links === 1 ? "falta" : "faltam"} ${many(links, "ligação", "ligações")}` : ""}`;
+      else if (links) line = `${links === 1 ? "Falta" : "Faltam"} ${many(links, "ligação", "ligações")}`;
+      else if (values.length) { line = `${many(values.length, "valor diferente", "valores diferentes")} do esquema`; tone = "warn"; }
+      else if (extra.length) { line = `${many(extra.length, "peça", "peças")} a mais`; tone = "warn"; }
+      else if (done) {
+        const without = plan.without.map((w) => w.id).join(", "), source = plan.parts.some((p) => p.comp.kind === "vsource");
+        tone = "ok";
+        line = `✓ Igual ao esquema${without ? `, menos ${without}` : ""}${source ? "" : ". Sem fonte, a bancada não simula."}`;
+        run.hidden = !source || !!live();
+      }
+    }
+    guideBar.dataset.tone = tone;
+    if (text.textContent !== line) { text.textContent = text.title = line; guideBar.querySelector("[role=status]").textContent = line; }
+  }
+  // Uma linha da lista, ou da cena, foi escolhida. over: o mouse só entrou (true) ou saiu (false)
+  function guideTask(kind, key, over) {
+    if (over !== undefined) { lightLink(over ? key : null); return; }
+    const item = linkList.find((l) => l.key === key);
+    if (kind === "link" && item) return startGuided(item);
+    if (kind === "wrong" && item) { setTool("select"); return select(item.why.jumper || item.ids.at(-1)); }
+    if (kind === "extra") return remove(key);
+    if (kind === "value") { const v = review?.values.find((x) => x.id === key), comp = store.part(key); if (!v || !comp) return; const r = store.setProps(key, { [comp.value !== undefined ? "value" : fieldOf(comp)]: v.want }); if (!r.ok) toast(r.text, "warning"); return; }
+    if (kind === "placed") focusPart(key);
+  }
+  // Clicar em uma linha tracejada já começa o fio, com um furo sugerido de cada lado
+  function startGuided(item) {
+    const wire = wireFor(store.scene, item.link), before = tool;
+    if (!wire) return toast("Não há furo livre aqui. Leve um terminal a outra coluna ou use um trilho.", "warning");
+    taught = true;
+    if (narrow()) openDrawer(false, false);
+    setTool("jumper");
+    take({ type: "wire", from: wire.from, touch: finger, guided: wire.strips, suggest: wire.to, back: before });
+    aimHand();
+    stage.focus({ preventScroll: true });
+  }
+  // Com uma peça na mão, ficam só as linhas dela, que acompanham o fantasma
+  function linkEnds(link) {
+    if (live()) return null;
+    if (!hand) return link;
+    if (!hand.id || !link.ids.includes(hand.id) || link.wrong) return null;
+    const at = (e, i) => { const id = e.id === hand.id && hand.result?.pinHoles?.[e.terminal]; return (id && store.board.hole(id)) || (i ? link.b : link.a); };
+    return { a: at(link.ends[0], 0), b: at(link.ends[1], 1) };
+  }
+  function hoverLink(x, y) {
+    const r = stage.getBoundingClientRect(), found = !hand && tool !== "probe" && review ? links.at(x - r.left, y - r.top, finger ? 14 : 7) : null;
+    lightLink(found?.key || null);
+    if (found) { const m = links.middle(found.key); linkTip.textContent = found.wrong ? found.text : `Falta ligar ${nameOf(found.ends[0])} a ${nameOf(found.ends[1])}${taught ? "" : ". Clique para ligar"}`; linkTip.hidden = false; linkTip.style.transform = `translate(${Math.max(6, Math.min(r.width - linkTip.offsetWidth - 6, m.x - linkTip.offsetWidth / 2)).toFixed(1)}px, ${Math.max(6, m.y - 38).toFixed(1)}px)`; } else linkTip.hidden = true;
+    return found;
+  }
+  const linkTip = document.createElement("div");
+  linkTip.className = "spice-3d-read is-link";
+  linkTip.hidden = true;
+  ui.append(linkTip);
 
   // A gaveta aberta cobre um lado da cena: as ferramentas e a câmera ficam no espaço que sobra
   function makeRoom() {
@@ -421,12 +887,15 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     if (!name) return;
     if (name !== "board") openBoards(false);
     ({
-      parts: () => openDrawer(!drawer.isOpen), select: () => setTool("select"), jumper: () => setTool(tool === "jumper" ? "select" : "jumper"),
+      parts: () => openDrawer(!drawer.isOpen), select: () => setTool("select"), jumper: () => setTool(tool === "jumper" ? "select" : "jumper"), probe: () => setTool(tool === "probe" ? "select" : "probe"),
       undo: () => { letGo(); store.undo(); }, redo: () => { letGo(); store.redo(); },
       more: () => { const r = act("more").getBoundingClientRect(); openMenu(r.left + r.width / 2, r.top - 120, selected); },
       board: () => openBoards(boards.classList.contains("hidden")),
       perspectiva: () => bench.view("perspectiva"), topo: () => bench.view("topo"), enquadrar: () => bench.view("enquadrar"),
-      cancel: letGo, turn: turnHand, commit: () => commit()
+      cancel: letGo, turn: turnHand, commit: () => commit(),
+      guide: () => setGuide(guideMode !== "on"), guideOn: () => setGuide(true), guideNo: () => { guideMode = "off"; paintTools(); onChange(); }, guideOff: () => setGuide(false),
+      guideList: () => { drawer.showPlan(); if (narrow()) drawer.el.classList.toggle("is-sheet", !(drawer.isOpen && drawer.el.classList.contains("is-sheet"))); openDrawer(!narrow() || drawer.el.classList.contains("is-sheet")); },
+      guideRun: () => onSimulate(), guideFlat: () => onFlat()
     })[name]?.();
   });
 
@@ -493,7 +962,7 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
       if (!hand) startWire(e.clientX, e.clientY);
       return;
     }
-    if (hand) return;
+    if (hand || tool === "probe") return;
     press.id = pick(e.clientX, e.clientY);
     if (press.id) view3d.controls.enabled = false;
   }, true);
@@ -513,12 +982,14 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     const went = press && Math.hypot(e.clientX - press.x, e.clientY - press.y);
     if (press && !press.moved && went > (finger ? 8 : 4)) {
       press.moved = true;
+      lookAt(null);
       clearTimeout(holdTimer);
       if (press.id && !hand && store.part(press.id)) lift(press.id, press.x, press.y, finger);
       if (press.ghost) hand.grab = { x: 0, z: 0 };
     }
     if (!hand) return;
     if (finger && !(press?.moved && (press.id || press.ghost))) return;
+    if (hand.suggest && !finger) { hand.start ||= { x: e.clientX, y: e.clientY }; if (Math.hypot(e.clientX - hand.start.x, e.clientY - hand.start.y) <= CLICK_PX) return; hand.suggest = null; }
     pointer = { x: e.clientX, y: e.clientY };
     dirty = true;
     view3d.render();
@@ -544,10 +1015,13 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
       if (still || was.started) { if (hand.result && !hand.result.ok && !hand.result.out) say(hand.result.text); else if (commit() && tool === "jumper") paintTools(); }
       return;
     }
-    if (hand && hand.type !== "new") { commit(); return; }
+    // Um clique em uma alça, sem arrastar, não muda nada: a alça fica acima do furo, e o ponteiro aponta para outro
+    if (hand && hand.type !== "new") { if (still) letGo(); else commit(); return; }
     if (hand) { if (still && !finger && onCanvas(e)) commit(e.shiftKey); return; }
     if (finger) return; // o toque simples chega por point()
-    if (still && tool === "select") select(was.id || null);
+    if (still && !hand && onCanvas(e)) { const link = hoverLink(e.clientX, e.clientY); if (link) { linkTip.hidden = true; guideTask(link.wrong ? "wrong" : "link", link.key); return; } }
+    if (tool === "probe") { if (still && onCanvas(e)) { aimed = aimAt(e.clientX, e.clientY); toggleCurve(modeOf(e)); } return; }
+    if (still && tool === "select" && !(was.id && pushButton(was.id))) select(was.id || null);
   }
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
@@ -556,14 +1030,32 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
 
   /* A cena pergunta o que acende sob o ponteiro. Com o mouse, é a cada quadro; com o dedo, a cada toque */
   function point(x, y) {
-    if (x === null) { hover(null); return undefined; }
+    if (x === null) { hover(null); lookAt(null); lightLink(null); linkTip.hidden = true; return undefined; }
     if (finger) return tap(x, y);
     if (hand) return hand.type === "wire" && !hand.result ? undefined : null;
+    if (!hand && hoverLink(x, y)) { hover(null); lookAt(null); view3d.canvas.style.cursor = "pointer"; return null; }
+    if (view3d.canvas.style.cursor === "pointer") canvasCursor();
+    const target = aimAt(x, y), id = target?.id || null;
+    lookAt(target);
     if (tool === "jumper") return undefined;
-    const id = pick(x, y);
     hover(id);
     return id ? null : undefined;
   }
+  // A peça ou o furo sob um ponto da tela
+  function aimAt(x, y, near) {
+    const id = pick(x, y, near), hole = !id && view3d.holeAt(x, y, near ? PITCH * 0.71 : undefined);
+    return id ? { id } : hole ? { hole: hole.id } : null; // um jumper também é um id, mas não tem o que medir
+  }
+  const modeOf = (e) => (e.ctrlKey || e.metaKey ? "p" : e.shiftKey ? "i" : "v");
+  function onModifier(e) {
+    const next = modeOf(e);
+    if (next === keys) return;
+    keys = next;
+    if (tool === "probe" && aimed) showAim();
+  }
+  window.addEventListener("keydown", onModifier);
+  window.addEventListener("keyup", onModifier);
+
   function tap(x, y) {
     if (hand?.type === "new") {
       const hole = view3d.holeAt(x, y, PITCH * 0.71);
@@ -572,15 +1064,23 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     }
     if (tool === "jumper") {
       if (!hand) { startWire(x, y); paintTools(); return null; }
+      const guided = hand.guided;
+      if (guided && !view3d.holeAt(x, y, PITCH * 0.71)) return null;
       pointer = { x, y };
       hand.key = "";
-      hand.grab = null;
+      hand.grab = hand.suggest = null;
       aimHand();
+      if (guided) { paintTools(); return null; } // confirma no botão Encaixar
       if (hand.result?.ok) commit(); else if (hand.result) say(hand.result.text);
       paintTools();
       return null;
     }
-    const id = pick(x, y, 12);
+    const link = hoverLink(x, y);
+    if (link) { linkTip.hidden = true; guideTask(link.wrong ? "wrong" : "link", link.key); return null; }
+    const target = aimAt(x, y, 12), id = target?.id || pick(x, y, 12);
+    lookAt(target, 0);
+    if (tool === "probe") return id ? null : undefined;
+    if (id && pushButton(id)) return null;
     select(id);
     return id ? null : undefined;
   }
@@ -590,10 +1090,11 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     const active = document.activeElement;
     if (active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable)) return;
     const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, use = (run) => { e.preventDefault(); run(); };
+    if (k === "enter" && hand?.guided && e.target.closest?.(".spice-3d-stage") && !e.target.closest("button")) return use(() => commit());
     if (k === "escape") {
       if (!boards.classList.contains("hidden")) return openBoards(false);
       if (hand) return letGo();
-      if (tool === "jumper") return setTool("select");
+      if (tool !== "select") return setTool("select");
       if (selected) return select(null);
       if (document.getElementById("spice-studio-shell")?.classList.contains("is-spice-fullscreen")) q("[data-full]")?.click();
       return;
@@ -604,7 +1105,9 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     if (ctrl && k === "v") return copied && use(paste);
     if (ctrl) return;
     if (k === "w") return use(() => setTool(tool === "jumper" ? "select" : "jumper"));
+    if (k === "p") return use(() => setTool(tool === "probe" ? "select" : "probe"));
     if (k === "r") return use(() => { if (hand) turnHand(); else if (selected) rotate(selected); });
+    if (k === " " && selected && !e.target.closest?.("button") && live() && store.part(selected)?.kind === "sw_man") return use(() => pushButton(selected));
     if ((k === "delete" || k === "backspace") && selected) return use(() => remove(selected));
   }
   window.addEventListener("keydown", onKey);
@@ -618,14 +1121,27 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     take({ type: "new", comp: { ...copied }, touch: finger });
     if (finger || !pointer) nearCenter(); else aimHand();
   }
-  function rotate(id) { const r = store.rotate(id); if (!r.ok) say(store.part(id) && isWired(store.part(id)) ? r.text : "Não cabe girada aqui."); }
-  function remove(id) { select(null); store.remove(id); }
+  // Para que lado da placa a peça aponta: do primeiro terminal ao último
+  function headingOf(comp) {
+    const ts = packageOf(comp).terminals, a = store.board.hole(comp.pinHoles?.[ts[0]]), b = store.board.hole(comp.pinHoles?.[ts.at(-1)]);
+    return a && b && a !== b ? Math.atan2(a.z - b.z, b.x - a.x) : null;
+  }
+  function rotate(id) {
+    const was = headingOf(store.part(id)), r = store.rotate(id);
+    if (!r.ok) return say(store.part(id) && isWired(store.part(id)) ? r.text : "Não cabe girada aqui.");
+    const comp = store.part(id), now = headingOf(comp);
+    if (was === null || now === null) return;
+    // Gira rígida em volta do primeiro terminal, do lado em que estava até o de agora, pelo caminho mais curto
+    const turn = Math.atan2(Math.sin(was - now), Math.cos(was - now)), { x, z } = store.board.hole(comp.pinHoles[packageOf(comp).terminals[0]]);
+    loosen(id, 180, (group, t) => { const a = turn * (1 - t) ** 3, c = Math.cos(a), k = Math.sin(a); group.rotation.y = a; group.position.set(x - x * c - z * k, 0, z + x * k - z * c); });
+  }
+  function remove(id) { fadeOut(id); select(null); store.remove(id); }
 
   // Pôr no gráfico, ou tirar dele, a curva de uma peça ou de um furo
   const CURVES = { v: ["Tensão", '<path d="M2 12h4l3-7 4 14 3-7h6"/>'], i: ["Corrente", '<path d="M3 12h16M14 7l5 5-5 5"/>'] };
-  function curveAction(target, mode) {
+  function curveAction(target, mode, hole = null) {
     const found = target && probe?.ready() && probe.describe(target, mode);
-    return !!found && !found.reason && [`curve-${mode}`, found.on ? `Tirar do gráfico: ${found.label}` : `${CURVES[mode][0]} no gráfico: ${found.label}`, CURVES[mode][1], () => probe.toggle(found)];
+    return !!found && !found.reason && [`curve-${mode}`, found.on ? `Tirar do gráfico: ${found.label}` : `${CURVES[mode][0]} no gráfico: ${found.label}`, CURVES[mode][1], () => { probe.toggle(found); pinCurve(target.comp, hole, mode); }];
   }
   // O ponto do esquema equivalente que é o mesmo nó do furo
   function nodeOf(holeId) {
@@ -634,6 +1150,19 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     return null;
   }
 
+  // O valor no menu: clicar abre o campo; girar a roda anda na série E12 (com Shift, uma década por vez), e tudo é um desfazer só
+  function valueAction({ id, kind }) {
+    const field = fieldOf(store.part(id)), read = () => window.SpiceUtils.parseSpiceNumber(String(store.part(id).value)), rolls = UNITS[kind] && kind !== "vsource" && read() > 0;
+    if (!rolls) return ["edit", `${field === "value" ? "Valor" : "Modelo"}: ${store.part(id)[field] || ""}`, icons.edit, () => editValue(id)];
+    const run = `roda ${id} ${Date.now()}`, label = () => `Valor: ${shownValue(read(), kind)} · role para mudar`;
+    return ["edit", label(), { html: `${svg(icons.edit)}<span class="spice-radial-badge">${shortValue(read())}</span>` }, () => editValue(id), false, false, (step, e) => {
+      const next = nextValue(kind, packageOf(store.part(id)).id, read(), step, e.shiftKey);
+      if (next === null) return null;
+      const r = store.setProps(id, { value: spiceValue(next) }, run);
+      if (!r.ok) { say(r.text); return null; }
+      return { label: label(), badge: shortValue(next) };
+    }];
+  }
   const icons = window.SpiceSchematicHtml?.COMP_ICONS || {};
   function openMenu(x, y, id = null) {
     if (!view3d) return;
@@ -643,7 +1172,8 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
       const color = (item, pickColor) => window.SpiceRadial.colorAction(item.color, () => window.SpiceRadial.colorPage(menu, { current: item.color, close, back: () => show(list()), pick: (c) => { close(); pickColor(window.SpiceRadial.colorHex(c) || c); } }));
       const list = () => {
         if (comp) return [
-          comp.kind !== "sw_man" && ["edit", `${fieldOf(comp) === "value" ? "Valor" : "Modelo"}: ${comp[fieldOf(comp)] || ""}`, icons.edit, () => editValue(id)],
+          comp.kind !== "sw_man" && valueAction(comp),
+          ["rename", `Nome: ${id}`, icons.rename, () => editValue(id, "id")],
           comp.kind === "sw_man" && ["switch", comp.closed ? "Soltar o botão" : "Apertar o botão", '<path d="M12 3v10M8 9l4 4 4-4M5 19h14"/>', () => store.setProps(id, { closed: !comp.closed })],
           Object.keys(comp.pinHoles).length === 2 && curveAction({ comp }, "v"), curveAction({ comp }, "i"),
           comp.kind === "led" && color(comp, (c) => store.setProps(id, { color: c })),
@@ -660,8 +1190,9 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
         return [
           ["parts", "Peças", ICONS.parts, () => openDrawer(true)],
           ["jumper", free ? "Jumper daqui" : "Jumper", ICONS.jumper, () => { setTool("jumper"); if (free) { take({ type: "wire", from: hole.id, touch: finger }); rings.show([{ hole, tone: "start" }]); } }],
-          hole && curveAction(nodeOf(hole.id), "v"),
+          hole && curveAction(nodeOf(hole.id), "v", hole),
           copied && ["paste", "Colar (Ctrl+V)", icons.copy, () => { pointer = { x, y }; paste(); }],
+          onAnalysis && ["sim", `Simulação: ${ANALYSIS_NAMES[store.scene.sim?.analysisType] || "Tempo real"}`, icons.sim, () => onAnalysis({ id: "SIM", ...window.SpiceSymbols.SYMBOLS.sim_control.defaults, analysisType: "live", ...store.scene.sim }, (fields) => store.setSim(fields))],
           ["fit", "Enquadrar", ICONS.fit, () => bench.view("enquadrar")]
         ].filter(Boolean);
       };
@@ -672,15 +1203,16 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
   /* ---------- Valor ---------- */
   let input = null;
   const fieldOf = (comp) => (["resistor", "capacitor", "inductor", "vsource"].includes(comp.kind) ? "value" : comp.kind === "opamp_ideal" ? "subckt" : "model");
-  function editValue(id) {
+  function editValue(id, field = null) {
     closeValue(false);
     const comp = store.part(id), box = new THREE.Box3().setFromObject(objects.get(id)), at = view3d.toScreen((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
     if (!at) return;
-    const field = fieldOf(comp), el = document.createElement("input");
+    field ||= fieldOf(comp);
+    const el = document.createElement("input");
     input = { el, id, field };
     el.className = "spice-3d-value";
     el.value = comp[field] || "";
-    el.setAttribute("aria-label", `${field === "value" ? "Valor" : "Modelo"} de ${id}`);
+    el.setAttribute("aria-label", `${field === "id" ? "Nome" : field === "value" ? "Valor" : "Modelo"} de ${id}`);
     el.autocomplete = "off";
     el.spellcheck = false;
     el.style.left = `${Math.min(stage.clientWidth - 60, Math.max(60, at.x))}px`;
@@ -696,7 +1228,12 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
     if (!input) return;
     const { el, id, field } = input, comp = store.part(id), text = el.value.trim().replace(/(\d),(\d)/, "$1.$2");
     let problem = "";
-    if (save && comp && text !== String(comp[field] || "")) {
+    if (save && comp && field === "id" && text !== id) {
+      // A letra do começo diz ao SPICE que peça é
+      if (!/^[a-z]\w{0,15}$/i.test(text) || text[0].toUpperCase() !== id[0].toUpperCase()) problem = `O nome começa com ${id[0]} e só tem letras e números, como ${id[0]}7.`;
+      else if ([...store.scene.components, ...store.scene.jumpers].some((c) => c.id !== id && c.id.toUpperCase() === text.toUpperCase())) problem = `Já existe ${text}.`;
+      else { tip(null); input = null; el.remove(); selected = text; store.rename(new Map([[id, text]])); stage.focus({ preventScroll: true }); return; }
+    } else if (save && comp && text !== String(comp[field] || "")) {
       const number = field === "value" && comp.kind !== "vsource" ? window.SpiceUtils.parseSpiceNumber(text) : 1;
       if (!text || /[\r\n]/.test(text) || !(number > 0)) problem = "Valor inválido. Exemplos: 470, 4.7k, 100n.";
       else { const r = store.setProps(id, { [field]: text }); if (!r.ok) problem = r.text; }
@@ -715,6 +1252,8 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
   /* ---------- Alças dos terminais ---------- */
   function painted() {
     if (!view3d) return;
+    links.place(view3d.toScreen, linkEnds);
+    paintReadings();
     const comp = !hand && selected && store.part(selected), j = !hand && selected && store.jumper(selected), list = [];
     if (comp && hasSoftLegs(comp) && !dropping.has(selected)) for (const t of packageOf(comp).terminals) list.push({ hole: store.board.hole(comp.pinHoles[t]), letter: letterOf(comp, t), name: t, label: `Levar o terminal ${letterOf(comp, t) || t} de ${comp.id} a outro furo` });
     if (j) for (const end of ["from", "to"]) list.push({ hole: store.board.hole(j[end]), letter: "", name: end, label: `Levar uma ponta de ${j.id} a outro furo` });
@@ -756,33 +1295,44 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
   /* ---------- Quadros ---------- */
   function tick(now) {
     if (dirty) { dirty = false; aimHand(); }
-    if (!dropping.size) return false;
     let more = false;
+    for (const l of leaving) {
+      l.begin ??= now;
+      const t = Math.min(1, (now - l.begin) / 130);
+      for (const m of l.mats) m.opacity = m.userData.full * (1 - t);
+      l.group.scale.setScalar(1 - 0.08 * t);
+      if (t < 1) more = true; else { view3d.scene.remove(l.group); l.mats.forEach((m) => m.dispose()); leaving.delete(l); more = true; }
+    }
+    if (!dropping.size) return more;
+    let falling = false;
     for (const d of dropping.values()) {
       d.begin ??= now;
-      const t = Math.min(1, (now - d.begin) / DROP_MS);
-      d.group.position.y = 6 * (1 - t) ** 3;
-      if (t < 1) more = true;
+      const t = Math.min(1, (now - d.begin) / d.ms);
+      d.step(d.group, t);
+      if (t < 1) falling = true;
     }
-    if (!more) endDrops();
-    return more;
+    if (!falling) endDrops();
+    return more || falling;
   }
   // Uma cena nova: na abertura, ou depois de a placa de vídeo falhar
   function fill(scene3) {
     view3d = scene3;
-    view3d.scene.add(hoverLine.group, pickLine.group, rings.group, ghost.group);
+    view3d.scene.add(hoverLine.group, pickLine.group, hotLine.group, rings.group, ghost.group, glow.group);
     dropping.clear();
+    leaving.clear();
     sync({ all: true });
     fitUi();
   }
   function fitUi() {
-    for (const line of [hoverLine, pickLine]) line.resize(stage.clientWidth || 1, stage.clientHeight || 1);
+    for (const line of [hoverLine, pickLine, hotLine]) line.resize(stage.clientWidth || 1, stage.clientHeight || 1);
     makeRoom();
     paintTools();
+    paintMini();
   }
   const watcher = new ResizeObserver(fitUi);
   watcher.observe(stage);
-  const theme = new MutationObserver(() => bench.setDark(document.documentElement.classList.contains("dark")));
+  const theme = new MutationObserver(() => { const on = document.documentElement.classList.contains("dark"); glow.setDark(on); bench.setDark(on); });
+  glow.setDark(dark);
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   stage.tabIndex = -1;
   openDrawer(drawerOpen && !narrow(), false);
@@ -794,12 +1344,15 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
   return {
     bench, store, stage, generate,
     area: stage,
-    getScene: () => JSON.parse(JSON.stringify(store.scene)),
-    setScene(next) { letGo(); setTool("select"); selected = hovered = null; pinCache.clear(); store.load(next); bench.view("perspectiva"); },
+    getScene: () => ({ ...JSON.parse(JSON.stringify(store.scene)), guide: guideMode || undefined, guideSeen: guideSeen || undefined }),
+    setScene(next) { letGo(); setTool("select"); selected = hovered = null; pinCache.clear(); guideMode = next?.guide || null; guideSeen = next?.guideSeen || ""; review = null; emptyPlan = false; fresh.clear(); pinned.clear(); warned.clear(); readPlan(); store.load(next); bench.view("perspectiva"); },
     /** A vista entra por cima da outra; a câmera não se mexe. */
-    appear() { if (!reduced()) stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }); fitUi(); },
+    appear() { if (!reduced()) stage.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" }); emptyPlan = false; readPlan(); updateGuide(); fitUi(); },
     /** O esquema 2D equivalente, para as pontas de prova e o tempo real. */
     getData: () => (gen || generate()).data,
+    /** Mostra na placa os avisos de montagem: a pessoa mandou simular. */
+    showWarnings: () => paintWarnings(true),
+    focusPart,
     openMenu: (x, y) => openMenu(x, y, pick(x, y)),
     isEmptyAt: (x, y) => !pick(x, y),
     // Peças e fios para os comandos de voz (o contrato está em js/modulos/_modelo/LEIA-ME.md)
@@ -818,13 +1371,19 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
       selected: () => selected,
       select(id) { if (!objects.has(id)) return false; setTool("select"); select(id); stage.focus({ preventScroll: true }); return true; }
     },
-    // O resto do que o Studio pede a quem desenha o circuito. O brilho e os valores na bancada são da Etapa 5
+    // O resto do que o Studio pede a quem desenha o circuito. Os valores escritos no esquema não se aplicam aqui
     setSimControl: (_, props) => store.setSim(props),
     useLive: () => store.setSim({ analysisType: "live" }),
-    setLiveValues() {}, setLamps() {}, setDisplays() {}, setArduino: () => false, refreshPalette() {},
+    setLamps, setReadings,
+    setLiveValues() {}, setDisplays() {}, setArduino: () => false, refreshPalette() {},
     dispose() {
       clearTimeout(tipTimer);
       clearTimeout(holdTimer);
+      clearTimeout(aimTimer);
+      clearTimeout(layoutTimer);
+      clearTimeout(changedTimer);
+      window.removeEventListener("keydown", onModifier);
+      window.removeEventListener("keyup", onModifier);
       watcher.disconnect();
       theme.disconnect();
       window.removeEventListener("pointermove", onMove);
@@ -832,7 +1391,7 @@ export function createEditor(host, { scene = null, dark = false, corner = "", dr
       window.removeEventListener("pointercancel", onUp);
       window.removeEventListener("keydown", onKey);
       document.getElementById("spice-3d-menu")?.remove();
-      for (const x of [hoverLine, pickLine, rings, ghost, drawer]) x.dispose();
+      for (const x of [hoverLine, pickLine, hotLine, rings, ghost, glow, pressedLook, drawer]) x.dispose();
       view3d = null;
       bench.dispose();
     }

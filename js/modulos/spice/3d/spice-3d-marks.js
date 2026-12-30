@@ -6,7 +6,7 @@
 import * as THREE from "../../../../vendor/three/three.module.js";
 import { join, lightMaterial } from "./spice-3d-batch.js";
 
-const RED = 0xdc2626, GREEN = 0x15803d, BAND = 0x22c55e, PURPLE = 0x6366f1;
+const RED = 0xdc2626, GREEN = 0x15803d, BAND = 0x22c55e, PURPLE = 0x6366f1, AMBER = 0xd97706;
 const MAX_RINGS = 48;
 
 const eachMesh = (objects, use) => { for (const o of objects) { o.updateMatrixWorld(true); o.traverseVisible((m) => { if (m.isMesh && !m.isInstancedMesh && m.geometry.attributes.normal) use(m); }); } };
@@ -56,10 +56,10 @@ export function createRings() {
   const m = new THREE.Matrix4(), color = new THREE.Color();
   return {
     group,
-    /** list: [{ hole, tone: "ok" | "bad" | "start" }]; strips: os grupos de furos com faixa, até três. */
+    /** list: [{ hole, tone: "ok" | "bad" | "warn" | "start" }]; strips: os grupos de furos com faixa, até três. */
     show(list, strips = []) {
       rings.count = Math.min(MAX_RINGS, list.length);
-      list.slice(0, MAX_RINGS).forEach(({ hole, tone }, i) => { rings.setMatrixAt(i, m.makeTranslation(hole.x, 0.13, hole.z)); rings.setColorAt(i, color.setHex(tone === "bad" ? RED : tone === "start" ? PURPLE : GREEN)); });
+      list.slice(0, MAX_RINGS).forEach(({ hole, tone }, i) => { rings.setMatrixAt(i, m.makeTranslation(hole.x, 0.13, hole.z)); rings.setColorAt(i, color.setHex(tone === "bad" ? RED : tone === "warn" ? AMBER : tone === "start" ? PURPLE : GREEN)); });
       rings.instanceMatrix.needsUpdate = true;
       if (rings.instanceColor) rings.instanceColor.needsUpdate = true;
       bands.count = Math.min(3, strips.length);

@@ -131,3 +131,48 @@ test("simulação salva nos Arquivos leva a bancada, e salvar por cima sem ela a
   Files.saveExampleToRoot({ name: "Com bancada", schematic: empty });
   assert.ok(!("scene3d" in read()) && !("view" in read()));
 });
+
+test("série E12: um passo, o vizinho de quem está fora dela, a década e os limites", async () => {
+  const { nextValue, spiceValue, shownValue, shortValue } = await import("../../js/modulos/spice/3d/spice-3d-values.js"), near = (a, b) => assert.ok(Math.abs(a - b) < b * 1e-6, `${a} x ${b}`);
+  near(nextValue("resistor", "axial_carbon", 470, 1), 560);
+  near(nextValue("resistor", "axial_carbon", 470, -1), 390);
+  near(nextValue("resistor", "axial_carbon", 820, 1), 1000);
+  near(nextValue("resistor", "axial_carbon", 1000, -1), 820);
+  near(nextValue("resistor", "axial_carbon", 500, 1), 560);
+  near(nextValue("resistor", "axial_carbon", 500, -1), 470);
+  near(nextValue("resistor", "axial_carbon", 4700, 1, true), 47000);
+  near(nextValue("capacitor", "ceramic_disc", 100e-9, -1), 82e-9);
+  assert.equal(nextValue("resistor", "axial_carbon", 10e6, 1), null);
+  assert.equal(nextValue("capacitor", "ceramic_disc", 1e-12, -1), null);
+  assert.equal(nextValue("vsource", "battery_9v", 9, 1), null);
+  let v = 1, n = 0;
+  while ((v = nextValue("resistor", "", v, 1))) n++;
+  assert.equal(n, 84, "sete décadas de doze");
+  for (const x of [1, 4.7, 470, 4700, 1e4, 10e6, 100e-9, 2.2e-9, 1e-6, 22e-12]) near(SpiceUtils.parseSpiceNumber(spiceValue(x)), x);
+  assert.deepEqual([shownValue(4700, "resistor"), shownValue(100e-9, "capacitor"), shortValue(4700), shortValue(470), shortValue(2.2e-9), shortValue(4.7)], ["4,7 kΩ", "100 nF", "4k7", "470", "2n2", "4R7"]);
+});
+
+test("girar a roda é um passo só de desfazer", () => {
+  const store = open();
+  store.add({ kind: "resistor", value: "470" }, "c5_a");
+  for (const value of ["560", "680", "820"]) store.setProps("R1", { value }, "roda");
+  store.undo();
+  assert.equal(store.part("R1").value, "470");
+  store.setProps("R1", { value: "1k" }, "roda 1");
+  store.setProps("R1", { value: "2k" }, "roda 2"); // outro menu, outro passo
+  store.undo();
+  assert.equal(store.part("R1").value, "1k");
+});
+
+test("cada cor de LED tem a tensão dela, e o modelo escolhido pela pessoa fica", async () => {
+  const { ledModel } = await import("../../js/modulos/spice/3d/spice-3d-values.js"), of = (color, model) => ledModel({ color, model });
+  assert.deepEqual(["#ef4444", "#eab308", "#22c55e", "#3b82f6", "#ffffff", "#a855f7", undefined].map((c) => of(c)), ["LED_GEN", "LED_AMARELO", "LED_VERDE", "LED_AZUL_BRANCO", "LED_AZUL_BRANCO", "LED_AZUL_BRANCO", "LED_GEN"]);
+  assert.equal(of("#3b82f6", "MEU"), "MEU");
+  const drop = (name) => { const [, is, n] = new RegExp(`\\.model ${name} D\\(IS=(\\S+) N=(\\S+) RS=5`).exec(generateFrom3D({ components: [{ id: "D1", kind: "led", color: { LED_AMARELO: "#eab308", LED_VERDE: "#22c55e", LED_AZUL_BRANCO: "#3b82f6" }[name], pinHoles: { A: "c1_a", K: "c2_a" } }] }).netlist); return n * 0.02585 * Math.log(0.02 / is) + 0.1; };
+  for (const [name, volts] of [["LED_AMARELO", 2.05], ["LED_VERDE", 2.15], ["LED_AZUL_BRANCO", 3.1]]) assert.ok(Math.abs(drop(name) - volts) < 0.03, `${name}: ${drop(name)}`);
+});
+
+test("arcos que se cruzam: o mais novo passa por cima, até 6 mm", () => {
+  const jumpers = [["c5_a", "c15_e"], ["c5_e", "c15_a"], ["c20_a", "c30_c"], ["c10_a", "c10_j"]].map(([from, to], i) => ({ id: `J${i}`, from, to, variant: "arch" })), scene = { components: [], jumpers };
+  assert.deepEqual([...L.archLifts(scene, board, L.jumperForms(scene, board)).values()], [0, 1.5, 0, 3]);
+});

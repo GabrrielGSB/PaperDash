@@ -843,6 +843,8 @@
     }
 
     const hasProbe = (key) => state.probes.some(p => p.key === key);
+    // A cor em que a curva está desenhada, para quem marca o ponto medido fora do gráfico
+    const probeColor = (key) => state.series.find(s => s.probe === key)?.color || state.probes.find(p => p.key === key)?.color || null;
 
     // Em .ac e .dc, a primeira curva puxada toma o lugar das automáticas. Devolve se ela ficou no gráfico
     function toggleProbe(probe) {
@@ -1309,7 +1311,7 @@
     resize();
 
     return {
-      setResult, setLive, toggleProbe, hasProbe, clearProbes, resize, autoFit, exportCSV, exportPNG, getPngDataUrl, getActiveMetrics, getSnapshot,
+      setResult, setLive, toggleProbe, hasProbe, probeColor, clearProbes, resize, autoFit, exportCSV, exportPNG, getPngDataUrl, getActiveMetrics, getSnapshot,
       // O gráfico é refeito a cada abertura do módulo: as curvas escolhidas passam para o próximo
       keep: () => ({ probes: state.probes, pulled: state.pulled, hidden: state.hidden, removed: state.removed, styles: state.styles }),
       destroy: () => { ro.disconnect(); themeWatch.disconnect(); }

@@ -6,6 +6,7 @@
    ========================================================================= */
 import { createBreadboardModel } from "./spice-breadboard-model.js";
 import { packageOf } from "./spice-3d-packages.js";
+import { ledModel } from "./spice-3d-values.js";
 
 const TERRA = "__terra"; // a referência posta por conta própria quando não há terra na placa
 
@@ -106,6 +107,7 @@ export function generateFrom3D(scene3d, options = {}) {
   const hub = (node) => { const root = uf.find(node); if (!hubs.has(root)) hubs.set(root, [hubs.size * 20 + 7, -99993]); return hubs.get(root); };
   const add = (comp, nodes) => {
     const { pinHoles, package: _, rot, flipX, flipY, ...rest } = comp, spot = { ...rest, x: components.length * 1000, y: 0, rot: 0 };
+    if (comp.kind === "led") spot.model = ledModel(comp);
     components.push(spot);
     Symbols.getPinsWorld(spot).forEach((p, i) => wires.push({ points: [[p.x, p.y], hub(nodes[i])] }));
   };

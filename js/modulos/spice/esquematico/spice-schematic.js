@@ -887,7 +887,8 @@
     }
 
     // Janela em vidro, com o design do editor do menu circular (.radial-ed-win) e os botões da barra de cima
-    function openSimControlModal(c) {
+    // save(campos): quem não é deste esquema, como a bancada 3D, guarda por conta própria
+    function openSimControlModal(c, save = null) {
       document.querySelector(".spice-sim-modal")?.remove();
 
       const overlay = document.createElement("div");
@@ -941,16 +942,18 @@
       win.onsubmit = (e) => {
         e.preventDefault();
         if (overlay.style.pointerEvents) return;
-        pushUndo();
         const text = (k) => get(k).value.trim();
-        Object.assign(c, {
+        const fields = {
           analysisType: type,
           tstep: text("tstep") || "10u", tstop: text("tstop") || "5m", tstart: text("tstart"), tmax: text("tmax"), uic: get("uic").checked,
           liveSpeed: Number(text("liveSpeed")) || 1, liveStep: text("liveStep"), liveUic: get("liveUic").checked,
           acSweep: text("acSweep"), acPoints: text("acPoints") || "40", fstart: text("fstart") || "1", fstop: text("fstop") || "100k",
           dcSource: text("dcSource") || "V1", dcStart: text("dcStart"), dcStop: text("dcStop"), dcStep: text("dcStep") || "0.1",
           convergence: text("convergence"), customOptions: text("customOptions"), extraDirectives: text("extraDirectives")
-        });
+        };
+        if (save) { close(); return save(fields); }
+        pushUndo();
+        Object.assign(c, fields);
         close();
         renderAll();
         notify();
@@ -2251,6 +2254,16 @@
         }
       },
       getSvgString: () => svg.outerHTML,
+      // O desenho parado, sem valores ao vivo: { html, box }. Serve também com o esquema escondido, sem tamanho na tela
+      snapshot: () => {
+        const xs = [], ys = [], add = (x, y) => { xs.push(x); ys.push(y); };
+        for (const c of state.components) { const b = getComponentBounds(c); add(b.minX, b.minY); add(b.maxX, b.maxY); }
+        for (const w of state.wires) for (const [x, y] of w.points || []) add(x, y);
+        if (!xs.length) return null;
+        const x = Math.min(...xs), y = Math.min(...ys);
+        return { html: layerWires.innerHTML + layerJunctions.innerHTML + layerComps.innerHTML, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y } };
+      },
+      editSim: (c, save) => openSimControlModal(c, save),
       area: svg,
       // Peças e fios para os comandos de voz (o contrato está em js/modulos/_modelo/LEIA-ME.md)
       elementos: {

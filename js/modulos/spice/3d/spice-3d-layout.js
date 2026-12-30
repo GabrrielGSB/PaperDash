@@ -90,6 +90,25 @@ export function jumperForms(scene, board) {
   return forms;
 }
 
+// Dois segmentos se cruzam no meio, vistos de cima?
+const crosses = ([a, b], [c, d]) => {
+  const side = (o, p, q) => (p.x - o.x) * (q.z - o.z) - (p.z - o.z) * (q.x - o.x);
+  return side(a, b, c) * side(a, b, d) < -1e-6 && side(c, d, a) * side(c, d, b) < -1e-6;
+};
+/** Quanto cada arco sobe, em mm, para passar por cima dos mais antigos que cruza: Map id → 0 a 6. */
+export function archLifts(scene, board, forms) {
+  const lifts = new Map(), older = [];
+  for (const j of scene.jumpers) {
+    const a = board.hole(j.from), b = board.hole(j.to);
+    if (!a || !b || forms.get(j.id) !== "arch") continue;
+    lifts.set(j.id, Math.min(6, older.filter((o) => crosses(o, [a, b])).length * 1.5));
+    older.push([a, b]);
+  }
+  return lifts;
+}
+/** A altura de um arco de fábrica, a mesma de createJumper3D. */
+export const archHeight = (a, b) => Math.min(22, Math.max(6.5, Math.hypot(a.x - b.x, a.z - b.z) * 0.32 + 4));
+
 /* ---------- Bateria ---------- */
 export const BENCH = -8.5; // o tampo, onde a bateria se apoia
 const CLIP = 29.8, BODY_Z = 14, GAP = 22, REACH = 180, STEP = 32;

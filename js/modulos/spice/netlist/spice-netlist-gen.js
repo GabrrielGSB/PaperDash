@@ -56,6 +56,8 @@
   /* Peças simuladas junto do Arduino (LCD, servo, ultrassônico, DHT11, teclado e displays I2C). Aqui, só a parte elétrica; o que elas fazem sai dos pinos do Arduino, no
      tempo real. Devolve o que o arduino-sync.js precisa: { parts, light } */
   const PART_LOGIC = { lcd1602: /^(RS|RW|E|D[0-7])$/, servo: /^SIG$/, hcsr04: /^(TRIG|ECHO)$/, dht11: /^DATA$/, keypad4x4: /^[RC][1-4]$/, lcd_i2c: /^(SDA|SCL)$/, oled: /^(SDA|SCL)$/ };
+  // LEDs de outras cores, a 20 mA: 2,05 V, 2,15 V e 3,1 V. O vermelho é o LED_GEN
+  const LED_COLORS = { LED_AMARELO: "D(IS=1.2e-19 N=1.9 RS=5 CJO=5p)", LED_VERDE: "D(IS=1.3e-19 N=2 RS=5 CJO=5p)", LED_AZUL_BRANCO: "D(IS=3.3e-19 N=3 RS=5 CJO=5p)" };
   const LCD_OHMS = 100; // o resistor que vem na placa da luz de fundo
   function lcdPart({ c, at, on, node, addErc, neededModels, bodyLines }) {
     const part = { id: c.id, kind: "lcd1602", pins: {}, vdd: node("VDD"), vss: node("VSS"), v0: node("V0"), lamp: null };
@@ -395,7 +397,7 @@
         case "zener": {
           const m = c.model || (c.kind === "zener" ? "DZ_5V1" : c.kind === "led" ? "LED_GEN" : "D_IDEAL");
           bodyLines.push(`${c.id} ${nodes[0]} ${nodes[1]} ${m}`);
-          if (!tryInjectExplorerModel(m) && (m === "D_IDEAL" || m === "DZ_5V1" || m === "LED_GEN")) neededModels.add(m);
+          if (!tryInjectExplorerModel(m) && (m === "D_IDEAL" || m === "DZ_5V1" || m === "LED_GEN" || LED_COLORS[m])) neededModels.add(m);
           break;
         }
         case "bjt_npn":
@@ -515,6 +517,7 @@
     const modelLines = [];
     if (neededModels.has("D_IDEAL")) modelLines.push(".model D_IDEAL D(IS=1e-14 N=1.0 RS=0.05 CJO=5p)");
     if (neededModels.has("LED_GEN")) modelLines.push(".model LED_GEN D(IS=1e-19 N=1.8 RS=5 CJO=5p)");
+    for (const [name, line] of Object.entries(LED_COLORS)) if (neededModels.has(name)) modelLines.push(`.model ${name} ${line}`);
     if (neededModels.has("LCD_LUZ")) modelLines.push(".model LCD_LUZ D(IS=1e-20 N=2.75 RS=5 CJO=5p)");
     if (neededModels.has("DZ_5V1")) modelLines.push(".model DZ_5V1 D(IS=1e-14 N=1.0 BV=5.1 IBV=1m)");
     if (neededModels.has("NPN_GEN")) modelLines.push(".model NPN_GEN NPN(BF=100 IS=1e-14)");

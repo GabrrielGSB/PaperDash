@@ -1006,8 +1006,8 @@ html.dark .spice-3d-value { background: #0f172a; color: #f8fafc; }
 @container (max-width: 639px) {
   .spice-3d-tools { left: 10px; transform: none; }
   .spice-3d-hint:not(.is-top) { left: 10px; transform: none; }
+  .spice-3d-hint.is-top { left: 10px; right: 62px; max-width: none; transform: none; white-space: normal; text-align: center; }
   .spice-3d-drawer { top: auto !important; right: 10px; bottom: 72px; width: auto; height: 112px; --from: translateY(16px); }
-  .spice-3d-search { display: none; }
   .spice-3d-parts { display: flex; gap: 6px; padding: 8px; overflow: auto hidden; }
   .spice-3d-parts > h3 { display: none; }
   .spice-3d-part { flex: 0 0 84px; touch-action: pan-x; }
@@ -1022,3 +1022,146 @@ html.dark .spice-3d-value { background: #0f172a; color: #f8fafc; }
   .spice-3d-handle { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
 }
 @media (prefers-reduced-motion: reduce) { .spice-3d-drawer, .spice-3d-drawer.is-leaving, .spice-3d-part img { animation: none; transition: none; } }
+
+/* A simulação rodando na bancada: valor do que se aponta, etiquetas dos nós e marca de quem passou do limite */
+.spice-3d-labels { position: absolute; inset: 0; z-index: 11; overflow: hidden; pointer-events: none; }
+.spice-3d-read, .spice-3d-live { position: absolute; left: 0; top: 0; white-space: nowrap; font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; pointer-events: none; }
+.spice-3d-read { z-index: 25; display: flex; align-items: center; gap: 9px; padding: 4px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; color: #0f172a; background: rgba(255, 255, 255, 0.96); border: 1px solid rgba(100, 116, 139, 0.35); box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22); }
+.spice-3d-live { padding: 1px 5px; border-radius: 6px; font-size: 10.5px; font-weight: 700; line-height: 1.35; background: rgba(255, 255, 255, 0.92); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3); }
+.spice-3d-live:empty { visibility: hidden; }
+:is(.spice-3d-read, .spice-3d-live) [data-unit="V"], .spice-3d-live[data-unit="V"] { color: #b91c1c; }
+:is(.spice-3d-read, .spice-3d-live) [data-unit="A"], .spice-3d-live[data-unit="A"] { color: #1d4ed8; }
+.spice-3d-read [data-limit="near"] { color: #b45309; } .spice-3d-read [data-limit="over"] { color: #dc2626; }
+.spice-3d-ui.is-paused .spice-3d-live { opacity: 0.7; }
+html.dark .spice-3d-read { color: #f1f5f9; background: rgba(15, 23, 42, 0.96); border-color: rgba(148, 163, 184, 0.3); }
+html.dark .spice-3d-live { background: rgba(15, 23, 42, 0.92); }
+html.dark :is(.spice-3d-read, .spice-3d-live) [data-unit="V"], html.dark .spice-3d-live[data-unit="V"] { color: #fca5a5; }
+html.dark :is(.spice-3d-read, .spice-3d-live) [data-unit="A"], html.dark .spice-3d-live[data-unit="A"] { color: #93c5fd; }
+html.dark .spice-3d-read [data-limit="near"] { color: #fbbf24; } html.dark .spice-3d-read [data-limit="over"] { color: #f87171; }
+/* Ponta de prova: uma linha por grandeza; no toque, cada uma é um botão */
+.spice-3d-read.is-probe { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px; }
+.spice-3d-read.is-probe > b { padding: 1px 8px; font-size: 11px; opacity: 0.75; }
+.spice-3d-read.is-probe > button { display: flex; align-items: center; gap: 8px; padding: 3px 8px 3px 3px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; text-align: left; }
+.spice-3d-read.is-probe > button[data-next="true"] { background: rgba(99, 102, 241, 0.14); }
+.spice-3d-read.is-probe > button > i { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; font: 800 10px/1 system-ui, sans-serif; color: #fff; }
+.spice-3d-read.is-probe > button > em { width: 10px; height: 10px; margin-left: auto; border-radius: 50%; background: var(--curve); box-shadow: 0 0 0 1.5px #fff; }
+.spice-3d-read.is-probe > button > small { font: 500 10.5px/1 system-ui, sans-serif; opacity: 0.8; }
+.spice-3d-read.is-probe > button > small:empty { display: none; }
+@media (pointer: coarse) { .spice-3d-read.is-probe { pointer-events: auto; } .spice-3d-read.is-probe > button { min-height: 40px; min-width: 170px; padding-right: 12px; } }
+.spice-3d-mark { position: absolute; left: 0; top: 0; z-index: 2; display: grid; place-items: center; box-sizing: border-box; border-radius: 50%; font: 800 10px/1 system-ui, sans-serif; }
+.spice-3d-mark[data-limit="near"] { width: 16px; height: 16px; border: 2px solid #d97706; background: #fff; color: #b45309; }
+.spice-3d-mark[data-limit="over"] { width: 20px; height: 20px; border: 1.5px solid #fff; background: #dc2626; color: #fff; font-size: 13px; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.4); }
+@keyframes spice-3d-fade { from { opacity: 0; } }
+:is(.spice-3d-mark, .spice-3d-curve, .spice-3d-live, .spice-3d-read) { animation: spice-3d-fade 120ms ease-out; }
+.spice-3d-mark { pointer-events: auto; cursor: pointer; }
+.spice-3d-mark.is-warning { width: 16px; height: 16px; background: #d97706; color: #fff; font-size: 11px; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.4); }
+.spice-3d-mark.is-warning[data-level="bad"] { background: #dc2626; }
+.spice-3d-curve { position: absolute; left: 0; top: 0; z-index: 1; display: grid; place-items: center; box-sizing: border-box; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; color: #fff; font: 800 7px/1 system-ui, sans-serif; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.4); }
+/* Miniatura do esquema */
+.spice-3d-mini { right: 10px; bottom: 84px; width: 250px; height: 165px; display: flex; flex-direction: column; overflow: hidden; }
+.spice-3d-mini.is-folded { width: 104px; height: 30px; }
+.spice-3d-mini.is-folded > svg { display: none; }
+.spice-3d-mini-top { flex: 0 0 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; border: 0; background: none; color: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.spice-3d-mini-top:focus-visible { outline: 2px solid #6366f1; outline-offset: -2px; border-radius: 12px; }
+.spice-3d-mini-top > i { width: 7px; height: 7px; margin-top: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.spice-3d-mini.is-folded .spice-3d-mini-top > i { margin-top: 3px; transform: rotate(-135deg); }
+.spice-3d-mini > svg { flex: 1; min-height: 0; width: 100%; }
+.spice-3d-mini-part { cursor: pointer; }
+.spice-3d-mini-part[data-state="missing"] { opacity: 0.4; }
+.spice-3d-mini-part[data-state="lit"] { color: #6366f1 !important; }
+.spice-3d-mini-part[data-state="wrong"] { color: #dc2626 !important; }
+.spice-3d-mini line[data-wire] { pointer-events: none; }
+.spice-3d-mini line[data-wire].is-lit { stroke: #06b6d4; stroke-width: 5; }
+/* O que mudou no esquema depois de montado */
+.spice-3d-part.is-new::before, .spice-3d-bar .has-news::after { content: ""; position: absolute; left: 8px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background: #d97706; }
+.spice-3d-bar .has-news { position: relative; }
+.spice-3d-bar .has-news::after { left: auto; right: 3px; top: 3px; }
+.spice-3d-chips { display: none; }
+/* Tocar na ferramenta em uso volta a Selecionar, então ela pode dar o lugar à ponta de prova */
+@container (max-width: 379px) { .spice-3d-tools [data-act="select"] { display: none; } }
+
+/* Guia de montagem: ciano tracejado falta, vermelho contínuo está errado, verde está certo */
+.spice-3d-links { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 9; overflow: hidden; pointer-events: none; --miss: #0891b2; --edge: rgba(255, 255, 255, 0.75); }
+html.dark .spice-3d-links { --miss: #06b6d4; --edge: rgba(7, 13, 26, 0.65); }
+.spice-3d-links g { transition: opacity 0.14s ease; }
+.spice-3d-links g.is-behind { opacity: 0.45; }
+.spice-3d-links g.is-dim { opacity: 0.2; }
+.spice-3d-links line { stroke: var(--miss); stroke-width: 2.5; stroke-dasharray: 7 6; stroke-linecap: round; }
+.spice-3d-links line.is-edge { stroke: var(--edge); stroke-width: 5; stroke-dasharray: none; }
+.spice-3d-links circle { fill: var(--miss); }
+.spice-3d-links g.is-lit line:not(.is-edge) { stroke-width: 3.5; }
+.spice-3d-links g.is-wrong line:not(.is-edge) { stroke: #dc2626; stroke-dasharray: none; }
+.spice-3d-links g.is-wrong circle.is-end { fill: none; stroke: #dc2626; stroke-width: 2.5; }
+.spice-3d-links g.is-wrong circle.is-x { fill: #dc2626; stroke: #fff; stroke-width: 1.5; }
+.spice-3d-links .is-cross { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+.spice-3d-links g.is-done { opacity: 0; transition: opacity 0.2s ease 0.15s; }
+.spice-3d-links g.is-done line:not(.is-edge) { stroke: #16a34a; stroke-dasharray: none; }
+.spice-3d-read.is-link { font-family: inherit; font-weight: 600; white-space: normal; max-width: min(300px, calc(100% - 12px)); }
+.spice-3d-guide { top: 10px; left: calc(50% + var(--drawer, 0px) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; height: 34px; max-width: calc(100% - var(--drawer, 0px) - 140px); padding: 0 5px 0 13px; overflow: hidden; font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: border-color 0.2s ease; }
+.spice-3d-guide > button.is-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.spice-3d-guide > .spice-btn { flex-shrink: 0; height: 25px; padding: 0 10px; }
+.spice-3d-x { flex-shrink: 0; width: 24px; height: 24px; border: 0; border-radius: 7px; background: none; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.spice-3d-x:hover { background: rgba(100, 116, 139, 0.2); }
+.spice-3d-guide > button:focus-visible { outline: 2px solid #6366f1; outline-offset: -2px; }
+.spice-3d-guide::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--done, 0%); background: #0891b2; transition: width 0.24s ease-out, background-color 0.2s ease; }
+.spice-3d-guide[data-tone="bad"] > .is-text { color: #b91c1c; } html.dark .spice-3d-guide[data-tone="bad"] > .is-text { color: #f87171; }
+.spice-3d-guide[data-tone="warn"] > .is-text { color: #b45309; } html.dark .spice-3d-guide[data-tone="warn"] > .is-text { color: #fbbf24; }
+.spice-3d-guide[data-tone="ok"] { border-color: #16a34a; } .spice-3d-guide[data-tone="ok"]::after { background: #16a34a; }
+.spice-3d-guide[data-tone="ok"] > .is-text { color: #15803d; } html.dark .spice-3d-guide[data-tone="ok"] > .is-text { color: #4ade80; }
+.spice-left-pane:has(> .spice-live-bar:not(.hidden)) .spice-3d-guide { top: 58px; }
+.spice-3d-ui.has-guide .spice-3d-hint.is-top { top: 102px; }
+.spice-3d-invite { left: calc(50% + var(--drawer, 0px) / 2); bottom: 72px; transform: translateX(-50%); display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px; width: max-content; max-width: calc(100% - var(--drawer, 0px) - 20px); padding: 7px 8px 7px 14px; font-size: 12.5px; font-weight: 600; }
+.spice-3d-view hr { width: 20px; height: 1px; margin: 3px 0; }
+.spice-3d-tabs { display: flex; height: 32px; margin: 8px 8px 0; }
+.spice-3d-tabs button { flex: 1 1 auto; width: auto; padding: 0 8px; font-size: 11.5px; white-space: nowrap; }
+.spice-3d-drawer [data-close] { position: absolute; right: 6px; top: 8px; }
+.spice-3d-search { padding-right: 44px; }
+.spice-3d-drawer.has-guide .spice-3d-tabs { margin-right: 44px; }
+.spice-3d-drawer.has-guide .spice-3d-search { padding-right: 8px; }
+.spice-3d-drawer [hidden] { display: none !important; }
+.spice-3d-search:has(input[hidden]) { display: contents; }
+.spice-3d-guide > [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.spice-3d-part { position: relative; }
+.spice-3d-part.is-done { opacity: 0.55; cursor: pointer; }
+.spice-3d-part.is-done::after { content: "✓"; position: absolute; right: 8px; top: 8px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: #16a34a; color: #fff; font-size: 10px; font-weight: 800; }
+.spice-3d-part b { display: block; font-size: 12px; font-weight: 800; }
+.spice-3d-part small { font-size: 11px; font-weight: 500; }
+.spice-3d-task { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 9px; background: none; color: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+.spice-3d-task::before { content: ""; flex: 0 0 14px; border-top: 2.5px dashed #0891b2; }
+.spice-3d-task.is-wrong { color: #b91c1c; } .spice-3d-task.is-wrong::before { border-top: 2.5px solid #dc2626; }
+html.dark .spice-3d-task.is-wrong { color: #f87171; }
+.spice-3d-task:is(:hover, :focus-visible) { background: rgba(8, 145, 178, 0.12); outline: none; }
+.spice-3d-task:focus-visible { box-shadow: inset 0 0 0 2px #6366f1; }
+.spice-3d-row { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
+.spice-3d-row small { display: block; font-size: 10.5px; font-weight: 500; color: #64748b; } html.dark .spice-3d-row small { color: #94a3b8; }
+.spice-3d-row .spice-btn { flex-shrink: 0; }
+@container (max-width: 639px) {
+  .spice-3d-guide { left: 10px; right: 62px; max-width: none; transform: none; }
+  .spice-3d-guide > .is-text { flex: 1; text-align: left; }
+  .spice-3d-invite { left: 10px; right: 10px; width: auto; max-width: none; transform: none; }
+  .spice-3d-drawer.has-guide { height: 152px; }
+  .spice-3d-drawer.has-guide .spice-3d-tabs { margin: 6px 44px 0 8px; flex-shrink: 0; }
+  .spice-3d-drawer:not(.is-sheet) :is(.spice-3d-task, .spice-3d-row) { display: none; }
+  .spice-3d-drawer.is-sheet { height: 60%; }
+  .spice-3d-drawer.is-sheet .spice-3d-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); overflow: hidden auto; }
+  .spice-3d-drawer.is-sheet .spice-3d-parts > h3 { display: block; }
+}
+/* Prateleira do celular: categorias em cima da fila */
+@container (max-width: 639px) {
+  .spice-3d-drawer.has-chips { height: 148px; }
+  .spice-3d-drawer.has-guide.has-chips:not(.is-sheet) { height: 188px; }
+  .spice-3d-drawer.is-sheet.has-chips { height: 60%; }
+  .spice-3d-chips { flex: 0 0 32px; display: flex; align-items: center; gap: 6px; margin: 6px 44px 0 8px; overflow: auto hidden; scrollbar-width: none; touch-action: pan-x; }
+  .has-guide .spice-3d-chips { margin-right: 8px; }
+  .spice-3d-chips > button { flex-shrink: 0; height: 30px; padding: 0 11px; border: 1px solid rgba(100, 116, 139, 0.35); border-radius: 999px; background: none; color: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .spice-3d-chips > button:focus-visible { outline: 2px solid #6366f1; outline-offset: -2px; }
+  .spice-3d-chips > [data-find] { padding: 0 7px; }
+  .spice-3d-chips svg { width: 16px; height: 16px; display: block; }
+  .spice-3d-search { display: contents; }
+  .spice-3d-drawer:not(.is-searching) .spice-3d-search input { display: none; }
+  .spice-3d-drawer.is-searching .spice-3d-search:not(:has(input[hidden])) { display: flex; }
+  .spice-3d-drawer.is-searching .spice-3d-chips { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { :is(.spice-3d-mark, .spice-3d-curve, .spice-3d-live, .spice-3d-read) { animation: none; } }
+@media (pointer: coarse) { .spice-3d-guide { height: 40px; } .spice-3d-task { min-height: 40px; } }
+@media (prefers-reduced-motion: reduce) { .spice-3d-links g, .spice-3d-guide, .spice-3d-guide::after { transition: none; } .spice-3d-links g.is-done { display: none; } }

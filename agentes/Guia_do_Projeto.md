@@ -1223,6 +1223,13 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `spice-3d-editor.js` | Montar com o mouse e o dedo: ferramentas, peça na mão, seleção, alças, menu e valor |
 | `spice-3d-drawer.js` | A gaveta de peças, com busca e miniaturas |
 | `spice-3d-layout.js` | As peças da gaveta, a cor e a forma dos jumpers e o lugar da bateria, sem tela |
+| `spice-3d-live.js` | A simulação rodando: valor de cada peça e nó, limites e onde escrever as etiquetas, sem tela |
+| `spice-3d-guide.js` | O guia de montagem: do esquemático para as peças, e o que falta ou está errado, sem tela |
+| `spice-3d-links.js` | As linhas do guia, por cima da cena |
+| `spice-3d-mini.js` | A miniatura do esquema no canto, com o guia ligado |
+| `spice-3d-values.js` | O próximo valor da série E12, como escrever os valores e o modelo de LED de cada cor, sem tela |
+| `spice-3d-glow.js` | A luz do LED aceso |
+| `spice-3d-readout.js` | A etiqueta do que se aponta, a ponta de prova, as etiquetas dos nós, as marcas de limite e de aviso e as curvas marcadas na placa |
 | `spice-3d-marks.js` | O contorno, os anéis dos furos de destino e o fantasma da peça na mão |
 | `spice-breadboard-model.js` | A protoboard como conta: furos, nós internos, furo mais próximo e furos em uso, sem tela |
 | `spice-netlist-3d.js` | Do que está encaixado na placa para a netlist, com os avisos de montagem, sem tela |

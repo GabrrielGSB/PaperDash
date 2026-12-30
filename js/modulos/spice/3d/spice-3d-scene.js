@@ -49,9 +49,11 @@ export function createSceneStore(initial, { pinsOf, onChange = () => {} }) {
     return `${prefix}${n}`;
   };
 
-  // Guarda como estava, muda e avisa
-  function change(what, mutate) {
-    undo.push(copy(scene));
+  // Guarda como estava, muda e avisa. run: mudanças seguidas com o mesmo nome, como girar a roda, são um passo só
+  let running = null;
+  function change(what, mutate, run = null) {
+    if (!run || run !== running) undo.push(copy(scene));
+    running = run;
     if (undo.length > UNDO_MAX) undo.shift();
     redo.length = 0;
     mutate();
@@ -59,6 +61,7 @@ export function createSceneStore(initial, { pinsOf, onChange = () => {} }) {
   }
   function restore(from, to) {
     if (!from.length) return false;
+    running = null;
     to.push(copy(scene));
     scene = from.pop();
     board = createBreadboardModel(scene.board.kind, scene.board);
@@ -121,11 +124,12 @@ export function createSceneStore(initial, { pinsOf, onChange = () => {} }) {
     undo: () => restore(undo, redo),
     redo: () => restore(redo, undo),
 
-    /** Põe uma peça nova. comp: { kind, package, value… }, sem id. Devolve o resultado de propose(), com o id. */
+    /** Põe uma peça nova. comp: { kind, package, value… }; o id só é usado se estiver livre. Devolve o resultado de propose(), com o id. */
     add(comp, holeId, turns = 0) {
       const result = propose(comp, holeId, turns);
       if (!result.ok) return result;
-      const id = nextId(PREFIX[comp.kind] || "U");
+      // A peça que vem do esquema 2D traz o nome dela
+      const id = comp.id && !part(comp.id) && !jumper(comp.id) ? comp.id : nextId(PREFIX[comp.kind] || "U");
       const slot = isWired(comp) ? { slot: freeSlot(scene.components) } : {};
       change({ parts: [id] }, () => { scene.components.push({ ...slot, ...copy(comp), id, package: packageOf(comp).id, pinHoles: result.pinHoles }); });
       return { ...result, id };
@@ -158,13 +162,13 @@ export function createSceneStore(initial, { pinsOf, onChange = () => {} }) {
     },
 
     /** Muda valor, modelo, cor, chave fechada… Trocar o encapsulamento ou o valor pode mudar o corpo: aí confere de novo se cabe. */
-    setProps(id, props) {
+    setProps(id, props, run = null) {
       const comp = part(id);
       if (!comp) return { ok: false, text: "Peça não encontrada." };
       const next = { ...comp, ...props, id }, result = check(next, comp.pinHoles);
       if (!result.ok) return result;
       if (Object.keys(props).every((k) => JSON.stringify(comp[k]) === JSON.stringify(props[k]))) return { ...result, same: true };
-      change({ parts: [id] }, () => { scene.components[scene.components.indexOf(comp)] = next; });
+      change({ parts: [id] }, () => { scene.components[scene.components.indexOf(comp)] = next; }, run);
       return result;
     },
 
@@ -189,6 +193,12 @@ export function createSceneStore(initial, { pinsOf, onChange = () => {} }) {
       return { ok: true, id };
     },
     setJumper(id, props) { const j = jumper(id); if (j) change({ parts: [id] }, () => { Object.assign(jumper(id), props, { id, from: j.from, to: j.to }); }); },
+
+    /** Muda os nomes, todos de uma vez. names: Map nome de agora → nome novo. */
+    rename(names) {
+      if (!names.size) return;
+      change({ all: true }, () => { scene.components = scene.components.map((c) => (names.has(c.id) ? { ...c, id: names.get(c.id) } : c)); });
+    },
 
     /** Troca os dois terminais de lugar, em peça de duas pernas. */
     flip(id) {

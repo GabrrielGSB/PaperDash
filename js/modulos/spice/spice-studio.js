@@ -245,6 +245,8 @@
     statusErrs.classList.remove("hidden");
     statusErrs.classList.toggle("is-long", totalLen > 110);
     statusErrs.innerHTML = statusErrorsHtml(list);
+    // Na bancada, clicar no aviso mostra a peça
+    if (in3d()) statusErrs.querySelectorAll(".spice-status-err-item").forEach((el, i) => { if (list[i]?.refDes) { el.style.cursor = "pointer"; el.onclick = () => bench.focusPart(list[i].refDes); } });
     statusErrs.querySelectorAll(".spice-err-action").forEach(btn => {
       btn.onclick = () => {
         const err = list[parseInt(btn.dataset.errIdx, 10)];
@@ -370,9 +372,10 @@
   function checkBench(res) {
     if (!in3d() || !res) return true;
     if (!res.netlist) { setEngineStatus("Bancada vazia", "err"); renderStatusErrors([{ message: "A placa está vazia.", hint: "Ponha uma fonte e um componente antes de simular." }]); return false; }
-    if (res.errors.length) { setEngineStatus("Há um problema na montagem", "err"); renderStatusErrors(res.errors); return false; }
+    if (res.errors.length) { setEngineStatus("Há um problema na montagem", "err"); renderStatusErrors(res.errors); bench.showWarnings(); return false; }
     const loose = res.warnings.filter((e) => e.code !== "GROUND_ASSUMED"), ground = res.warnings.find((e) => e.code === "GROUND_ASSUMED");
     renderStatusErrors(loose);
+    bench.showWarnings();
     if (!loose.length && ground && !state.groundTold) { state.groundTold = true; if (typeof showToast === "function") showToast(`O − de ${ground.refDes} é o terra (0 V).`, "info"); }
     return true;
   }
@@ -570,6 +573,7 @@
     live = null;
     state.running = false;
     for (const place of [schematic, bench]) { place?.setLiveValues([]); place?.setLamps([]); place?.setDisplays([]); }
+    bench?.setReadings(null);
     syncLiveUI();
     if (message) setEngineStatus(message, "idle");
   }
@@ -621,6 +625,7 @@
       // A seta diz o sentido, então o número vai sem sinal; abaixo de 1 nA é só ruído do cálculo
       return { ...a, text: Math.abs(v) < 1e-9 ? "0 A" : `${a.arrows[v > 0 ? 0 : 1]} ${fmt(Math.abs(v), "A")}` };
     }));
+    if (in3d()) bench.setReadings({ probes: live.probes, nets: live.nets, mode: readPrefs().liveValues || "v", paused: !!live.paused, now: tail, recent: live.ctl.recent(0.25 * Math.min(status.speed, status.rate || status.speed)) }); // um quarto de segundo de relógio, para a média
     const bar = document.getElementById("spice-live-bar");
     if (!bar) return;
     bar.querySelector("[data-live-time]").textContent = `${status.time < 1 ? fmt(status.time, "s") : `${status.time.toFixed(1)} s`}`;
@@ -638,6 +643,7 @@
     const mode = readPrefs().liveValues || "v", probes = window.SpiceProbe.create(data, live.nets);
     live.anchors = mode === "off" ? [] : probes.anchors(mode === "vi");
     live.lamps = probes.lamps();
+    live.probes = probes;
     if (!live.lamps.length) sheet().setLamps([]);
   }
 
@@ -658,7 +664,7 @@
     const speed = Number(c.control.liveSpeed) || 1;
     if (speed !== live.ctl.status().speed) live.ctl.setSpeed(speed);
     syncLiveUI();
-    if (c.res.errors.length) renderStatusErrors(c.res.errors.map(e => ({ message: e.message }))); else renderStatusErrors([]);
+    if (c.res.errors.length) renderStatusErrors(c.res.errors.map(e => ({ message: e.message }))); else renderStatusErrors(in3d() && state.strains || []); // quem passou do limite continua avisado
     if (changed) live.ctl.update(c.run);
     const sets = partSets(c.res.arduino);
     for (const [part, set] of Object.entries(sets)) if (!changed && JSON.stringify(set) !== JSON.stringify(live.sets[part])) live.ctl.order({ act: "part", part, set });
@@ -980,7 +986,7 @@
       const found = probeMap.describe(target, mode, point);
       if (!found || found.reason) return found;
       if (!found.compute(state.lastResult.plots[0])) return { reason: mode === "p" && state.lastResult.plots[0].isComplex ? "Potência só na análise no tempo" : `O motor não entregou esta ${{ v: "tensão", i: "corrente", p: "potência" }[mode]}` };
-      return { ...found, on: waveforms.hasProbe(found.key) };
+      return { ...found, on: waveforms.hasProbe(found.key), color: waveforms.probeColor(found.key) };
     },
     toggle(found) {
       waveforms.toggleProbe({ key: found.key, label: found.label, unit: found.unit, compute: found.compute });
@@ -1112,6 +1118,15 @@
           scene: circuit.scene3d, dark: document.documentElement.classList.contains("dark"), corner: benchCorner(), drawer: readPrefs().benchDrawer !== false,
           toast: (text, tone) => { if (typeof showToast === "function") showToast(text, tone); },
           probe: benchProbe,
+          live: () => (live ? { paused: !!live.paused } : null),
+          schematic: () => schematic?.getData?.() || null,
+          onSimulate: () => runSimulation(),
+          onFlat: () => setView("2d"),
+          onAnalysis: (control, save) => schematic?.editSim(control, save),
+          miniature: () => schematic?.snapshot?.() || null,
+          miniOpen: readPrefs().benchMini !== false,
+          onMini: (open) => writePrefs({ benchMini: open }),
+          onStrain: (over) => { state.strains = over.map(({ id, text }) => ({ message: text, refDes: id })); if (in3d()) renderStatusErrors(state.strains); },
           onDrawer: (open) => writePrefs({ benchDrawer: open }),
           onChange: () => {
             if (!in3d()) return;
