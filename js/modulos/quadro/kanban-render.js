@@ -413,7 +413,7 @@ Object.assign(KanbanBoard, {
           ? `<div class="kanban-card-cover ${coverCls}"${coverHex ? ` style="background-color:${escapeHtml(coverHex)}"` : ""}></div>`
           : ""}
         <div class="kanban-card-body">
-          ${!this.compactMode && labels.length ? `
+          ${labels.length ? `
             <div class="flex flex-wrap gap-1 mb-1.5">
               ${labels.map(l => {
                 const la = this.labelColorAttrs(l.color || "indigo");
@@ -426,7 +426,7 @@ Object.assign(KanbanBoard, {
             ${escapeHtml(card.title)}
           </div>
 
-          ${!this.compactMode && (hasDesc || checklist.length || due || prio || refInfo) ? `
+          ${hasDesc || checklist.length || due || prio || refInfo ? `
             <div class="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
               ${prio ? `
                 <span class="kanban-meta-chip kanban-prio-${escapeHtml(prio)}">

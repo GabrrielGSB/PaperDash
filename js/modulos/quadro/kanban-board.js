@@ -14,8 +14,7 @@ const KanbanBoard = {
   filterLabelId: "all",
   filterPriority: "all",
   openFilterMenu: null,
-  compactMode: false,
-  showPaperRef: true,
+  showPaperRef: false,
   effect3d: true,
   newCardsOnTop: false, // onde entram os cartões novos: no fim da lista ou na primeira posição
   settingsOpen: false,
@@ -24,7 +23,7 @@ const KanbanBoard = {
   addingListOpen: false,
   editingListTitleId: null,
   selectedListIds: new Set(),
-  listFilters: {}, // id da lista → { label, priority }
+  listFilters: {}, // id da lista → { label: [ids], priority }
   groupColors: null, // as cores da roda dos grupos de listas; nulo enquanto forem as padrões
 
   editingCardId: null,
@@ -41,6 +40,11 @@ const KanbanBoard = {
   _descFsSyncingScroll: false,
   modalChecklist: [],
   modalLabelIds: new Set(),
+  shownLabelIds: new Set(), // as que ficam à vista com o grupo de etiquetas recolhido
+  labelsCollapsed: true,
+  borrowedLabels: [],
+  otherLabelBoards: [], // os outros quadros do documento: { id, name, all, labels }
+  openLabelBoardId: null,
   modalCoverColor: "",
   modalCoverImage: "",
   modalPriority: "none",
@@ -68,8 +72,8 @@ const KanbanBoard = {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
-          this.compactMode = !!parsed.compactMode;
-          this.showPaperRef = parsed.showPaperRef !== undefined ? !!parsed.showPaperRef : true;
+          // "showPaperRef", o nome antigo, era gravado como ligado sem a pessoa escolher: não vale mais
+          this.showPaperRef = !!parsed.paperRefOn;
           this.effect3d = parsed.effect3d !== undefined ? !!parsed.effect3d : true;
           this.newCardsOnTop = !!parsed.newCardsOnTop;
           this.groupColors = Array.isArray(parsed.groupColors) ? parsed.groupColors.filter(c => this.isHexColor(c)) : null;
@@ -83,8 +87,7 @@ const KanbanBoard = {
   savePrefs() {
     try {
       localStorage.setItem(KANBAN_PREFS_KEY, JSON.stringify({
-        compactMode: !!this.compactMode,
-        showPaperRef: !!this.showPaperRef,
+        paperRefOn: !!this.showPaperRef,
         effect3d: !!this.effect3d,
         newCardsOnTop: !!this.newCardsOnTop,
         ...(this.groupColors ? { groupColors: this.groupColors } : {})
@@ -167,17 +170,20 @@ const KanbanBoard = {
     return KanbanIndex.read().current; // o arquivo aberto (kanban-file-manager.js)
   },
 
+  // Até a versão 1.17.0 todo quadro nascia com estas etiquetas. Os dessa época continuam com elas
+  OLD_DEFAULT_LABELS: [
+    { id: "lbl_prioridade", name: "Prioridade", color: "rose" },
+    { id: "lbl_teoria", name: "Teoria", color: "indigo" },
+    { id: "lbl_revisar", name: "Revisar", color: "amber" },
+    { id: "lbl_concluido", name: "Concluído", color: "emerald" }
+  ],
+
   createDefaultKanban(kanbanId) {
     return {
       kanban_id: kanbanId || this.getKanbanId(),
       updated_at: new Date().toISOString(),
       coverPalette: this.defaultCoverPalette(),
-      labels: [
-        { id: "lbl_prioridade", name: "Prioridade", color: "rose" },
-        { id: "lbl_teoria", name: "Teoria", color: "indigo" },
-        { id: "lbl_revisar", name: "Revisar", color: "amber" },
-        { id: "lbl_concluido", name: "Concluído", color: "emerald" }
-      ],
+      labels: [],
       lists: [],
       listGroups: [],
       archived: [],
@@ -236,7 +242,7 @@ const KanbanBoard = {
       kanban_id: kanbanId,
       updated_at: rec.updated_at || new Date().toISOString(),
       coverPalette,
-      labels: Array.isArray(rec.labels) ? rec.labels : def.labels,
+      labels: Array.isArray(rec.labels) ? rec.labels : this.OLD_DEFAULT_LABELS.map(l => ({ ...l })),
       lists: Array.isArray(rec.lists) && rec.lists.length ? rec.lists : def.lists,
       listGroups: rec.listGroups,
       archived: this.cleanArchive(rec.archived),

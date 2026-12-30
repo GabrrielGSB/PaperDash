@@ -142,12 +142,6 @@ Object.assign(KanbanBoard, {
       </div>
 
       <div class="board-settings-list p-3.5 space-y-3">
-        <button type="button" role="switch" aria-checked="${this.compactMode}"
-          onclick="KanbanBoard.toggleCompactMode()" class="opt-toggle">
-          <b>Modo compacto</b>
-          <span>Esconde etiquetas e detalhes dos cartões.</span>
-        </button>
-
         <button type="button" role="switch" aria-checked="${this.showPaperRef}"
           onclick="KanbanBoard.toggleShowPaperRef()" class="opt-toggle">
           <b>Vínculo com o artigo</b>
@@ -181,13 +175,6 @@ Object.assign(KanbanBoard, {
       void b.offsetWidth;
       b.setAttribute("aria-checked", now);
     }
-  },
-
-  toggleCompactMode() {
-    this.compactMode = !this.compactMode;
-    this.savePrefs();
-    this.renderBoardColumns();
-    this.renderSettingsPopover();
   },
 
   toggleShowPaperRef() {

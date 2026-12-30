@@ -12,7 +12,6 @@ Object.assign(KanbanBoard, {
     const body = document.getElementById("kanban-card-desc-body");
     const hint = document.getElementById("kanban-card-desc-hint");
     const btn = document.getElementById("kanban-card-desc-collapse-btn");
-    const icon = document.getElementById("kanban-card-desc-collapse-icon");
 
     if (body) body.classList.toggle("hidden", this.cardDescCollapsed);
     if (hint) hint.classList.toggle("hidden", this.cardDescCollapsed);
@@ -20,7 +19,6 @@ Object.assign(KanbanBoard, {
       btn.setAttribute("aria-expanded", String(!this.cardDescCollapsed));
       btn.title = this.cardDescCollapsed ? "Expandir descrição" : "Recolher descrição";
     }
-    if (icon) icon.classList.toggle("-rotate-90", this.cardDescCollapsed);
   },
 
   setCardDescEditMode(editing, caretPos = null) {

@@ -96,7 +96,7 @@ Object.assign(KanbanBoard, {
     this.openModalMetaMenu = null;
     this.coverDeleteArmedId = null;
     this.newLabelOpen = false;
-    this.modalLabelIds = new Set(Array.isArray(card.labelIds) ? card.labelIds : []);
+    this.resetModalLabels(card);
     this.modalChecklist = Array.isArray(card.checklist)
       ? card.checklist.map(i => ({ id: i.id || this.genId("chk"), text: i.text || "", done: !!i.done }))
       : [];
@@ -385,8 +385,7 @@ Object.assign(KanbanBoard, {
       card.coverImage = "";
       card.coverColor = this.modalCoverColor || "";
     }
-    const validLabels = new Set((this.kanban.labels || []).map(l => l.id));
-    card.labelIds = Array.from(this.modalLabelIds).filter(id => validLabels.has(id));
+    this.saveModalLabels(card);
     card.checklist = this.modalChecklist
       .map(i => ({ id: i.id || this.genId("chk"), text: (i.text || "").trim(), done: !!i.done }))
       .filter(i => i.text);

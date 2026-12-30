@@ -1,4 +1,4 @@
-// Os arquivos do Quadro: vários quadros por documento, trocar, salvar, excluir, backup e importação.
+// Os arquivos do Quadro: vários quadros por documento, trocar, salvar, excluir, backup, importação e as etiquetas de cada um.
 //   node tests/quadro/arquivos.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -159,4 +159,111 @@ test("todo quadro novo começa sem listas, e os antigos ficam como estavam", asy
   await board.openKanbanFile("paper:p2");
   await board.openKanbanFile(await board.addKanbanFile("Cópia", null, board.readBoardFiles(JSON.stringify(board.buildBoardFile(await board.readKanbanFile("nada")))).files[0].board));
   assert.equal(board.kanban.lists.length, 0, "exportar e importar um quadro vazio não cria listas");
+});
+
+/* ---- etiquetas do cartão ---- */
+const ficha = JSON.parse(readFileSync(new URL("js/modulos/quadro/modulo.json", root), "utf8"));
+
+// Três quadros no mesmo documento: o aberto, "Provas" (com etiquetas) e "Vazio" (só as de fábrica)
+async function openBoards() {
+  const memory = new Map([["paperdash-quadro-files:global", JSON.stringify({ files: [{ id: "global", name: "Quadro" }, { id: "global#p", name: "Provas" }, { id: "global#v", name: "Vazio" }], folders: [], current: "global" })]]);
+  const ctx = vm.createContext({
+    console, setTimeout, clearTimeout, Date, matchMedia: () => ({ matches: true }), CSS: { escape: (s) => s }, showToast() {},
+    localStorage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v) },
+    ProjectContent: { register() {} }, document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, documentElement: { classList: { contains: () => false } } },
+    APP: { kanbanMemory: {}, activeTab: "" }, DB: { available: false },
+    escapeHtml: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+  });
+  ctx.window = ctx;
+  for (const file of ["js/componentes/seletor-de-cor.js", "js/modulos/quadro/projeto.js", ...ficha.scripts.map((s) => `js/modulos/quadro/${s}`)]) vm.runInContext(readFileSync(new URL(file, root), "utf8"), ctx, { filename: file });
+  const board = ctx.KanbanBoard;
+  board.renderBoardColumns = () => {};
+  const make = (id, labels, cards = []) => (ctx.APP.kanbanMemory[id] = board.normalizeRecord({ labels, lists: [{ id: "a", title: "A" }], cards }, id));
+  make("global#p", [{ id: "x1", name: "Cálculo", color: "rose" }, { id: "x2", name: "teoria", color: "indigo" }]);
+  make("global#v"); // quadro antigo, sem o campo: fica com as etiquetas de fábrica
+  board.kanban = make("global", [{ id: "l1", name: "Teoria", color: "indigo" }, { id: "l2", name: "Lab", color: "amber" }], [{ id: "c1", listId: "a", order: 0, title: "1", labelIds: ["l1"] }, { id: "c2", listId: "a", order: 1, title: "2" }]);
+  const open = async (id) => {
+    const card = board.kanban.cards.find((c) => c.id === id);
+    board.resetModalLabels(card);
+    await board.loadOtherLabelBoards();
+    return card;
+  };
+  return { board, ctx, open };
+}
+const names = (labels) => labels.map((l) => l.name).join(" ");
+
+test("o grupo abre recolhido, só com as marcadas, e a desmarcada fica até recolher de novo", async () => {
+  const { board, open } = await openBoards();
+  await open("c1");
+  assert.equal(names(board.visibleModalLabels()), "Teoria");
+  board.toggleModalLabel("l1");
+  assert.equal(names(board.visibleModalLabels()), "Teoria");
+  board.toggleLabelsCollapsed();
+  assert.equal(names(board.visibleModalLabels()), "Teoria Lab");
+  board.toggleLabelsCollapsed();
+  assert.equal(names(board.visibleModalLabels()), "");
+});
+
+test("quadro novo nasce sem etiquetas; o antigo mantém as dele", async () => {
+  const { board, ctx } = await openBoards();
+  assert.equal(board.normalizeRecord(null, "global#n").labels.length, 0);
+  assert.equal(ctx.APP.kanbanMemory["global#v"].labels.length, 4);
+});
+
+test("só ganha botão o quadro que tem etiquetas próprias", async () => {
+  const { board, open } = await openBoards();
+  await open("c1");
+  assert.deepEqual([...board.otherLabelBoards.filter((b) => board.hasOwnLabels(b.labels)).map((b) => b.name)], ["Provas"]);
+});
+
+test("a etiqueta de outro quadro só entra neste ao salvar, sem duplicar, e continua sendo do outro", async () => {
+  const { board, ctx, open } = await openBoards();
+  await open("c2");
+  board.toggleOtherLabel("#p", "x1");
+  assert.equal(names(board.visibleModalLabels()), "Cálculo");
+  assert.equal(board.kanban.labels.length, 2, "fechar sem salvar não deixa sobra");
+
+  const card = await open("c2");
+  board.toggleOtherLabel("#p", "x1");
+  board.toggleOtherLabel("#p", "x2"); // mesmo nome e cor de uma daqui
+  board.saveModalLabels(card);
+  assert.equal(names(board.kanban.labels), "Teoria Lab Cálculo");
+  assert.equal(card.labelIds.length, 2);
+  assert.ok(card.labelIds.includes("l1"));
+  assert.equal(ctx.APP.kanbanMemory["global#p"].labels.length, 2);
+
+  // Em outro cartão, ela não aparece no grupo deste quadro
+  const other = await open("c1");
+  board.toggleLabelsCollapsed();
+  assert.equal(names(board.visibleModalLabels()), "Teoria Lab");
+  board.toggleOtherLabel("#p", "x1");
+  board.saveModalLabels(other);
+  assert.equal(board.kanban.labels.length, 3, "a cópia é aproveitada");
+});
+
+test("a cópia sem uso sai, menos a de um cartão arquivado; sem a original, vira deste quadro", async () => {
+  const { board, ctx, open } = await openBoards();
+  const card = await open("c2");
+  board.toggleOtherLabel("#p", "x1");
+  board.saveModalLabels(card);
+  const id = card.labelIds[0];
+
+  board.kanban.archived = [{ list: { id: "z" }, cards: [{ id: "c9", labelIds: [id] }] }];
+  await open("c2");
+  board.toggleModalLabel(id);
+  board.saveModalLabels(card);
+  assert.equal(names(board.kanban.labels), "Teoria Lab Cálculo");
+
+  ctx.APP.kanbanMemory["global#p"].labels = [];
+  await open("c2");
+  board.toggleLabelsCollapsed();
+  assert.equal(names(board.visibleModalLabels()), "Teoria Lab Cálculo");
+
+  ctx.APP.kanbanMemory["global#p"].labels = [{ id: "x1", name: "Cálculo", color: "rose" }];
+  board.kanban.archived = [];
+  card.labelIds = [id];
+  await open("c2");
+  board.toggleModalLabel(id);
+  board.saveModalLabels(card);
+  assert.equal(names(board.kanban.labels), "Teoria Lab");
 });

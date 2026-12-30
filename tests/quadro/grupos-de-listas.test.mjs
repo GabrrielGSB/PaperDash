@@ -418,6 +418,32 @@ test("cada lista filtra os próprios cartões por etiqueta e prioridade", () => 
   assert.equal(seen("a"), "a1 a2 a3", "etiqueta excluída deixa de filtrar");
 });
 
+test("com Ctrl, a lista filtra por várias etiquetas ao mesmo tempo", () => {
+  const cards = [["a1", ["l1"]], ["a2", ["l1", "l2"]], ["a3", ["l2"]], ["a4", []]].map(([id, labelIds], order) => ({ id, listId: "a", labelIds, order, title: id }));
+  const { board } = openBoard(["a"], { cards, labels: [{ id: "l1", name: "Teoria", color: "indigo" }, { id: "l2", name: "Prova", color: "rose" }] });
+  const seen = () => board.getListCards("a").map((c) => c.id).join(" ");
+  let onClick;
+  const options = [0, 1, 2].map((index) => ({ dataset: { index }, on: false, classList: { toggle(_, on) { options[index].on = on; } }, setAttribute() {} }));
+  board.openAnchoredMenu = () => ({ addEventListener: (_, fn) => { onClick = fn; }, querySelectorAll: () => options });
+  const click = (index, ctrlKey) => onClick({ ctrlKey, stopPropagation() {}, target: { closest: () => options[index] } });
+  const marked = () => options.filter((o) => o.on).map((o) => o.dataset.index).join(" ");
+  board.openListFilterMenu("a", "label", {});
+  click(1, true);
+  assert.deepEqual([seen(), marked()], ["a1 a2", "1"]);
+  click(2, true);
+  assert.deepEqual([seen(), marked()], ["a2", "1 2"], "só o cartão que tem as duas");
+  assert.match(board.buildColumnsHTML(), /Etiquetas: Teoria, Prova/);
+  click(1, true);
+  assert.deepEqual([seen(), marked()], ["a2 a3", "2"], "Ctrl de novo tira a etiqueta");
+  click(2, true);
+  assert.deepEqual([seen(), marked()], ["a1 a2 a3 a4", "0"], "sem nenhuma, volta a Todas");
+  click(1, true);
+  click(2, false);
+  assert.equal(seen(), "a2 a3", "sem Ctrl, fica só a clicada");
+  click(0, false);
+  assert.equal(seen(), "a1 a2 a3 a4");
+});
+
 test("com a lista filtrada, soltar um cartão respeita os que estão escondidos", () => {
   const cards = ["a1", "a2", "a3"].map((id, order) => ({ id, listId: "a", order, priority: id === "a2" ? "none" : "high", title: id })).concat({ id: "x", listId: "b", order: 0, priority: "high", title: "x" });
   const { board } = openBoard(["a", "b"], { cards });
@@ -595,4 +621,17 @@ test("Ctrl+Enter e Shift+Enter salvam o cartão, só com a janela dele aberta e 
   assert.equal(press({ ctrlKey: true }), 0);
   hidden["confirm-modal"] = hidden["kanban-card-modal"] = true;
   assert.equal(press({ ctrlKey: true }), 0);
+});
+
+test("o vínculo com o artigo vem desligado, e a escolha da pessoa é lembrada", () => {
+  const { board, memory } = openBoard(["a"]);
+  assert.equal(board.showPaperRef, false);
+  memory.set("paperdash-quadro-prefs-v1", JSON.stringify({ showPaperRef: true, newCardsOnTop: true }));
+  board.loadPrefs();
+  assert.deepEqual([board.showPaperRef, board.newCardsOnTop], [false, true], "o ligado antigo era só o padrão");
+  board.showPaperRef = true;
+  board.savePrefs();
+  board.showPaperRef = false;
+  board.loadPrefs();
+  assert.equal(board.showPaperRef, true);
 });
