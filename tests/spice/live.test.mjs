@@ -101,7 +101,7 @@ test("contador digital: a contagem segue depois de recomeçar", async () => {
   for (const c of data.components) { if (/FREQ=/.test(c.subckt || c.value || "")) for (const k of ["subckt", "value"]) if (c[k]) c[k] = c[k].replace(/FREQ=\S+/, "FREQ=5"); }
   data.components = data.components.filter((c) => c.kind !== "sim_control").concat({ id: "SIM", kind: "sim_control", x: 0, y: 0, analysisType: "live" });
   const net = Net.generate(data, { title: "c" }).netlist;
-  assert.match(net, /FREQ=5\b/); assert.match(net, /\n\.tran 0\.005 5 uic\n/); assert.match(net, /^Cs_0 s_0 0 25p$/m);
+  assert.match(net, /FREQ=5\b/); assert.match(net, /\n\.tran 0\.004 4 uic\n/); assert.match(net, /^Cs_0 s_0 0 20p$/m); // teto adaptativo: 50 passos por ciclo do relógio de 5 Hz
   const r = await runner(net, { maxStep: 5e-3, save: ["v(q0)", "v(q1)", "v(q2)", "v(q3)"] });
   const count = () => [0, 1, 2, 3].reduce((s, k) => s + (r.last.get(`v(q${k})`) > 2.5 ? 2 ** k : 0), 0);
   // Clock de 5 Hz, com a primeira subida em 0,1 s

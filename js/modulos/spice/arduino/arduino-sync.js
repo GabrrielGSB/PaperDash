@@ -285,7 +285,9 @@ export class ArduinoSync {
      preciso, e mesmo desligadas custam em cada iteração. Saída, DAC, pino só analógico e modo rápido ficam
      enxutos, sem elas. Quem volta a precisar ganha as chaves de volta antes de o trecho ser resolvido (prepareWatch) */
   wire(netlist) {
-    this.rise = Math.max(RISE, 1.2 * MERGE * (this.circuit.maxStep || 0));
+    // A borda não engrossa junto com o teto adaptativo: acima de 2 ms de teto ela fica em 120 ns, senão um
+    // PWM rápido perderia ciclo útil para a rampa artificial. Os "stop when" dos cantos seguram cada borda
+    this.rise = Math.max(RISE, 1.2 * MERGE * Math.min(this.circuit.maxStep || 0, 2e-3));
     this.chain = {}; // pino → { list: cantos da fonte dele, wake: o próximo em que o ngspice relê a lista }
     const [title, ...rest] = String(netlist).split(/\r?\n/),
       lines = this.watched.size ? [this.family.high, this.family.low].map((v, i) => `.model PDPINO${i} SW(VT=${v * GAIN} VH=0 RON=1 ROFF=1e9)`) : [];

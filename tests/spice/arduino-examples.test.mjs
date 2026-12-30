@@ -15,7 +15,7 @@ async function run(id, seconds, change) {
   const data = structuredClone(Templates.getById(id).schematic), g = Net.generate(data, { title: id });
   assert.deepEqual(g.erc, [], "avisos do esquemático");
   const uno = data.components.find((c) => c.kind === "arduino_uno"), step = Number(/^\.tran (\S+)/m.exec(g.netlist)[1]);
-  assert.equal(step, 1e-3);
+  assert.equal(step, 5e-3); // teto adaptativo com placa, sem fonte rápida no circuito
   assert.equal(uno.hexOf, globalThis.ArduinoExamples.hash(uno.code));
   const b = await board(null, { hex: uno.hex, pins: g.arduino.pins, netlist: g.netlist, maxStep: step, save: Probe.liveSaves(g.netlist, data.components, g.pinNets) });
   await b.run(change ? seconds / 2 : seconds);
