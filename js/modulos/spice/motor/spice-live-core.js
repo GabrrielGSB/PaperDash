@@ -93,6 +93,20 @@
     return node ? `v("${node[1]}")` : name;
   }
 
+  /* O estado sem a tensão dos nós que não guardam nada: só um capacitor lembra a dele. Um nó que estava solto pode ter
+     ficado em 9 V, e recomeçar com isso direto num LED não converge. Os de dentro dos blocos ficam, por não se saber */
+  function onlyStored(netlist, state) {
+    const kept = new Set();
+    let depth = 0;
+    for (const line of String(netlist).split(/\r?\n/)) {
+      if (/^\s*\.subckt\b/i.test(line)) depth++;
+      if (/^\s*\.ends\b/i.test(line)) depth--;
+      const c = depth === 0 && /^\s*[cx]\S*\s+(.+)$/i.exec(line); // no X, os pinos podem ter um capacitor por dentro
+      if (c) for (const word of c[1].toLowerCase().split(/\s+/)) kept.add(word);
+    }
+    return { ...state, ic: new Map([...state.ic].filter(([node]) => kept.has(node) || node.includes("."))) };
+  }
+
   class LiveRunner {
     // sim: Simulation do eecircuit-engine já iniciada; parse: SpiceRawParser.parseNgspiceRaw; renew: função que devolve outra, no lugar dela
     constructor(sim, parse, renew = null) {
@@ -124,6 +138,7 @@
       this.sim.netList = text.normalize("NFD").replace(/[^\x00-\x7f]/g, "");
       this.t0 = state ? state.t0 : 0;
       this.fresh = true;
+      this.resumed = state; // até o primeiro pedaço dar certo
       this.count = 0;
       this.names = null;
     }
@@ -149,8 +164,23 @@
     get worn() { return !!this.renew && this.lost > this.maxLost; }
     get full() { return this.worn || this.count * (this.names.length + 1) > this.maxStored; }
 
-    // Roda até uma das paradas; `before` são comandos dados com o circuito parado (os tempos são desta execução, sem t0)
+    // Se o recomeço falha, tenta uma vez sem as tensões que só estavam ali por acaso
     async go(before) {
+      try {
+        const got = await this.run(before);
+        this.resumed = null;
+        return got;
+      } catch (error) {
+        if (!this.resumed) throw error;
+        const state = onlyStored(this.netlist, this.resumed);
+        this.load(state);
+        this.resumed = null;
+        return this.run(before);
+      }
+    }
+
+    // Roda até uma das paradas; `before` são comandos dados com o circuito parado (os tempos são desta execução, sem t0)
+    async run(before) {
       const FS = this.FS;
       try { FS.unlink("live.raw"); } catch (e) { /* ainda não existia */ }
       try { FS.unlink("out.raw"); } catch (e) { /* o motor o leria a cada pedaço */ }

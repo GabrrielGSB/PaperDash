@@ -32,6 +32,25 @@
     };
   }
 
+  /* A bancada 3D do circuito. Só passa o que tem a forma certa: o arquivo pode ter vindo de fora. O que esta versão não
+     conhece (uma placa ou uma peça nova) fica guardado, e a bancada avisa. Sem nada montado, devolve null */
+  function normalizeScene3d(raw, warnings = []) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const plain = (v) => !!v && typeof v === "object" && !Array.isArray(v), text = (v) => (typeof v === "string" && v ? v : null);
+    const scene = clone(raw), used = new Set();
+    const fresh = (id, prefix) => { let name = text(id), n = 1; while (!name || used.has(name)) name = `${prefix}${n++}`; used.add(name); return name; };
+    const list = (v) => (Array.isArray(v) ? v.filter(plain) : []);
+    const components = list(scene.components).filter((c) => text(c.kind)).map((c) => ({
+      ...c, id: fresh(c.id, "U"), pinHoles: Object.fromEntries(Object.entries(plain(c.pinHoles) ? c.pinHoles : {}).filter(([, hole]) => text(hole)))
+    }));
+    const jumpers = list(scene.jumpers).filter((j) => text(j.from) && text(j.to)).map((j) => ({ ...j, id: fresh(j.id, "J") }));
+    const lost = (Array.isArray(scene.components) ? scene.components.length : 0) + (Array.isArray(scene.jumpers) ? scene.jumpers.length : 0) - components.length - jumpers.length;
+    if (lost > 0) warnings.push(`Bancada 3D: ${lost} ${lost === 1 ? "item incompleto ficou" : "itens incompletos ficaram"} de fora.`);
+    if (!components.length && !jumpers.length && !plain(scene.board)) return null;
+    const board = plain(scene.board) ? scene.board : {};
+    return { ...scene, board: { ...board, kind: text(board.kind) || "breadboard_830", splitRails: !!board.splitRails }, components, jumpers };
+  }
+
   function validateAndNormalizeCircuitJson(raw) {
     const errors = [];
     const warnings = [];
@@ -69,7 +88,8 @@
     }
 
     let netlist = typeof obj.netlist === "string" ? obj.netlist.trim() : "";
-    if (!components.length && !netlist) {
+    const scene3d = normalizeScene3d(obj.scene3d, warnings);
+    if (!components.length && !netlist && !scene3d) {
       errors.push("Informe pelo menos 'components' ou 'netlist'.");
     }
 
@@ -146,7 +166,9 @@
       modelIds: Array.isArray(obj.modelIds) ? clone(obj.modelIds) : [],
       probes,
       thumbnailSvg: typeof obj.thumbnailSvg === "string" ? obj.thumbnailSvg : "",
-      savedSnapshot: obj.savedSnapshot || null
+      savedSnapshot: obj.savedSnapshot || null,
+      ...(scene3d ? { scene3d } : {}),
+      ...(scene3d && obj.view === "3d" ? { view: "3d" } : {})
     };
 
     return { ok: true, circuit, warnings, errors };
@@ -181,11 +203,14 @@
       modelIds: Array.isArray(circuit.modelIds) ? clone(circuit.modelIds) : [],
       probes: Array.isArray(circuit.probes) ? clone(circuit.probes) : [],
       thumbnailSvg: typeof circuit.thumbnailSvg === "string" ? circuit.thumbnailSvg : "",
-      savedSnapshot: circuit.savedSnapshot ? clone(circuit.savedSnapshot) : null
+      savedSnapshot: circuit.savedSnapshot ? clone(circuit.savedSnapshot) : null,
+      // Só nos circuitos que têm uma bancada: os outros saem como sempre saíram
+      ...(circuit.scene3d ? { scene3d: clone(circuit.scene3d) } : {}),
+      ...(circuit.scene3d && circuit.view === "3d" ? { view: "3d" } : {})
     };
   }
 
-  const api = { validateAndNormalizeCircuitJson, exportCircuitJson };
+  const api = { validateAndNormalizeCircuitJson, exportCircuitJson, normalizeScene3d };
   root.SpiceJsonIO = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

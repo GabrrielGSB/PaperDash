@@ -188,6 +188,104 @@ export function buildAxialFormedLead(side, bodyHalfLen, bodyY, holeX, leadR = 0.
   return g;
 }
 
+/* -------------------- Pernas que dobram até qualquer furo -------------------- */
+const SLOPE = Math.tan((25 * Math.PI) / 180); // a diagonal nunca fica mais deitada que isto
+
+/** O vão pedido (em passos) abre as pernas? Sem pedido, ou no vão de fábrica, a peça é a de sempre. */
+export const opensLegs = (span, nativeMm) => span != null && span * PITCH > nativeMm + 0.05;
+
+/** Quanto o corpo sobe para a diagonal de `reach` mm caber entre a dobra do corpo (base - a) e a do furo (h). */
+export const legLift = (base, a, h, reach) => Math.max(0, h + a + SLOPE * reach - base);
+
+/**
+ * O caminho de uma perna, no plano vertical que passa pela saída e pelo furo: desce reto até `bend`, vai na diagonal
+ * até `h` acima do furo e desce reto. Os cantos são curvas curtas. from: { x, y, z }; hole: { x, z }.
+ */
+export function legPath(from, hole, { bend, h, depth }) {
+  const at = (p, y) => new THREE.Vector3(p.x, y, p.z), top = at(from, from.y), tip = at(hole, -depth);
+  if (Math.hypot(hole.x - from.x, hole.z - from.z) < 0.05) return [top, tip];
+  const knees = [top, at(from, bend), at(hole, h), tip], path = [top];
+  for (let i = 1; i < 3; i++) {
+    const [a, b, c] = [knees[i - 1], knees[i], knees[i + 1]], cut = Math.min(0.6, 0.4 * Math.min(a.distanceTo(b), b.distanceTo(c)));
+    const start = b.clone().lerp(a, cut / a.distanceTo(b)), end = b.clone().lerp(c, cut / b.distanceTo(c));
+    path.push(...new THREE.QuadraticBezierCurve3(start, b, end).getPoints(6));
+  }
+  path.push(tip);
+  return path;
+}
+
+/**
+ * Um tubo que passa pelos pontos de um caminho plano. radius: seção redonda; ou width (no plano da dobra) e thick
+ * (na perpendicular): seção chata. O caminho não sai do plano, então a seção não torce.
+ */
+export function sweepLead(path, { radius = null, width = 0, thick = 0 }) {
+  const bent = path.find((p) => Math.hypot(p.x - path[0].x, p.z - path[0].z) > 1e-4);
+  const out = bent ? new THREE.Vector3(bent.x - path[0].x, 0, bent.z - path[0].z).normalize() : new THREE.Vector3(1, 0, 0);
+  const side = new THREE.Vector3(-out.z, 0, out.x), n = radius ? 8 : 4;
+  // Na seção chata cada canto aparece duas vezes, uma para cada face, senão a luz arredonda a quina
+  const ring = radius
+    ? Array.from({ length: n + 1 }, (_, i) => { const t = (i / n) * Math.PI * 2; return [Math.cos(t) * radius, Math.sin(t) * radius, Math.cos(t), Math.sin(t)]; })
+    : [[1, -1, 1, 0], [1, 1, 1, 0], [1, 1, 0, 1], [-1, 1, 0, 1], [-1, 1, -1, 0], [-1, -1, -1, 0], [-1, -1, 0, -1], [1, -1, 0, -1]].map(([a, b, c, e]) => [(a * width) / 2, (b * thick) / 2, c, e]);
+  const position = [], normal = [], index = [], v = new THREE.Vector3();
+  path.forEach((p, i) => {
+    const along = path[Math.min(i + 1, path.length - 1)].clone().sub(path[Math.max(i - 1, 0)]).normalize();
+    const across = side.clone().cross(along).normalize();
+    for (const [a, b, c, e] of ring) {
+      position.push(...v.copy(p).addScaledVector(across, a).addScaledVector(side, b));
+      normal.push(...v.set(0, 0, 0).addScaledVector(across, c).addScaledVector(side, e));
+    }
+  });
+  const size = ring.length, step = radius ? 1 : 2;
+  for (let i = 0; i < path.length - 1; i++) {
+    for (let k = 0; k + 1 < size; k += step) {
+      const a = i * size + k, b = a + 1, c = a + size, e = c + 1;
+      index.push(a, b, c, b, e, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((position.length / 3) * 2), 2));
+  geo.setIndex(index);
+  const mesh = new THREE.Mesh(geo, matLeadMetal());
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/**
+ * Abre as duas pernas de uma peça que já tem o corpo pronto em `group`: sobe o corpo o que for preciso e põe as pernas.
+ * exitX: onde cada perna sai, a partir do centro; top: a altura de que ela sai. Devolve a distância do centro ao furo.
+ */
+export function openLegs(group, { span, exitX, top, base, a, h, radius, depths = [4.2, 4.2] }) {
+  const half = (span * PITCH) / 2, lift = legLift(base, a, h, half - exitX);
+  for (const part of group.children) part.position.y += lift;
+  [-1, 1].forEach((side, i) => {
+    group.add(sweepLead(legPath({ x: side * exitX, y: top + lift, z: 0 }, { x: side * half, z: 0 }, { bend: base + lift - a, h, depth: depths[i] }), { radius }));
+  });
+  return half;
+}
+
+/**
+ * Põe em pé uma peça axial que já tem o corpo pronto em `group`, deitado na altura bodyY: o terminal 1 fica embaixo,
+ * sobre o furo dele, e o 2 sai por cima, dá a volta e desce. Devolve a distância do centro ao furo.
+ */
+export function standAxial(group, { span, bodyHalf, bodyY, radius, depth = 4.2 }) {
+  const width = span * PITCH, half = width / 2, middle = 1.5 + bodyHalf, body = new THREE.Group();
+  body.add(...group.children);
+  body.rotation.z = Math.PI / 2;
+  body.position.set(-half + bodyY, middle, 0);
+  group.add(body);
+  const top = middle + bodyHalf, r = Math.min(half, 1.6), over = top + 0.8, down = { x: -half + 2 * r, y: over, z: 0 };
+  group.add(sweepLead([new THREE.Vector3(-half, 1.7, 0), new THREE.Vector3(-half, -depth, 0)], { radius }));
+  const loop = [new THREE.Vector3(-half, top - 0.2, 0)];
+  for (let i = 0; i <= 14; i++) {
+    const t = Math.PI * (1 - i / 14);
+    loop.push(new THREE.Vector3(down.x - r + Math.cos(t) * r, over + Math.sin(t) * r, 0));
+  }
+  group.add(sweepLead([...loop, ...legPath(down, { x: half, z: 0 }, { bend: over - 0.4, h: 1.2, depth }).slice(1)], { radius }));
+  return half;
+}
+
 /** Cria um par de pernas metálicas dobráveis de (x0, y0, z0) até o furo (x1, -depth, z1). */
 export function buildBentLead(pTop, pHole, radius = 0.28, holeDepth = 4.2) {
   const elbowY = Math.max(0.8, pTop.y);

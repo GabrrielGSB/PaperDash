@@ -1007,10 +1007,10 @@ export function createPowerSupplyModule3D({ voltage = "5V" } = {}) {
 
   // 11) Pinos inferiores que encaixam nos barramentos superior e inferior da protoboard (4 pares duplos)
   const pins = [
-    { name: "+top", x: 0, z: -22.86 },
-    { name: "-top", x: 0, z: -20.32 },
-    { name: "+bot", x: 0, z: 20.32 },
-    { name: "-bot", x: 0, z: 22.86 }
+    { name: "+top", x: 0, z: -8.8 * PITCH },
+    { name: "-top", x: 0, z: -7.8 * PITCH },
+    { name: "+bot", x: 0, z: 7.8 * PITCH },
+    { name: "-bot", x: 0, z: 8.8 * PITCH }
   ];
   for (const p of pins) {
     group.add(buildStraightPin(p.x, p.z, 2.6, 4.4, 0.30));
@@ -1355,7 +1355,8 @@ export function createArduinoUno3D() {
 }
 
 /* -------------------- 8. PROTOBOARDS 830 / 400 / 170 PONTOS (InstancedMesh) -------------------- */
-export function createBreadboard3D({ cols = 63 } = {}) {
+// splitRails: a de 830 com os trilhos cortados no meio, o que a linha impressa mostra com uma falha
+export function createBreadboard3D({ cols = 63, splitRails = false } = {}) {
   const group = new THREE.Group();
   const isMini = cols <= 20;
   const isFull = cols >= 50;
@@ -1379,7 +1380,7 @@ export function createBreadboard3D({ cols = 63 } = {}) {
     roughness: 0.58,
     metalness: 0.02
   });
-  const topTex = createBreadboardTopTexture(totalCols, boardW, boardD);
+  const topTex = createBreadboardTopTexture(totalCols, boardW, boardD, splitRails);
   const topMat = new THREE.MeshStandardMaterial({
     map: topTex,
     roughness: 0.46,

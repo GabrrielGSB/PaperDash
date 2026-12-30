@@ -18,7 +18,10 @@ import {
   matGlossPlastic,
   matWireInsulation,
   buildAxialFormedLead,
-  buildStraightPin
+  buildStraightPin,
+  opensLegs,
+  openLegs,
+  standAxial
 } from "./materials.js";
 import {
   parseSpiceValue,
@@ -83,11 +86,12 @@ export function createResistor3D({
   value = "1k",
   type = "carbon", // "carbon" (1/4W bege 4 faixas) | "metal" (1/4W azul 5 faixas) | "power" (2W cinza)
   tolerance = null,
-  span = 4 // distância entre furos em passos de 2.54 mm (4× = 10.16 mm padrão 1/4W)
+  span = 4, // distância entre furos em passos de 2.54 mm (4× = 10.16 mm padrão 1/4W)
+  standing = false // em pé, para furos mais próximos do que o corpo deitado permite
 } = {}) {
   const group = new THREE.Group();
   const isPower = type === "power";
-  const minSpan = isPower ? 6 : 3;
+  const minSpan = standing ? 1 : isPower ? 6 : 3;
   const halfSpan = (Math.max(minSpan, span) * PITCH) / 2;
 
   // Dimensões reais em mm (1/4W: 6.3 × 2.35 mm | 2W: 12.0 × 4.4 mm)
@@ -171,8 +175,10 @@ export function createResistor3D({
     collar.rotation.z = Math.PI / 2;
     collar.position.set(side * (bodyLen / 2 + 0.05), bodyY, 0);
     group.add(collar);
-    group.add(buildAxialFormedLead(side, bodyLen / 2, bodyY, side * halfSpan, leadR));
+    if (!standing) group.add(buildAxialFormedLead(side, bodyLen / 2, bodyY, side * halfSpan, leadR));
   }
+
+  if (standing) standAxial(group, { span: (halfSpan * 2) / PITCH, bodyHalf: bodyLen / 2, bodyY, radius: leadR });
 
   const bandNames = bandSpecs.map((b) => b.name).join(" · ");
   group.userData = {
@@ -194,7 +200,8 @@ export function createCapacitor3D({
   value = "100u",
   variant = "auto", // "auto" | "electrolytic" | "ceramic" | "film" | "tantalum"
   voltage = "25V",
-  sleeveColor = null
+  sleeveColor = null,
+  span = null // distância entre furos, em passos; sem ela, a de fábrica
 } = {}) {
   const f = parseSpiceValue(value, 1e-6);
   let chosen = variant;
@@ -204,13 +211,13 @@ export function createCapacitor3D({
     else chosen = "ceramic";
   }
 
-  if (chosen === "ceramic") return createCeramicCapacitor3D({ value });
-  if (chosen === "film") return createFilmCapacitor3D({ value, voltage, color: sleeveColor || "#1f75be" });
-  if (chosen === "tantalum") return createTantalumCapacitor3D({ value, voltage });
-  return createElectrolyticCapacitor3D({ value, voltage, sleeveColor: sleeveColor || "#1e3a8a" });
+  if (chosen === "ceramic") return createCeramicCapacitor3D({ value, span });
+  if (chosen === "film") return createFilmCapacitor3D({ value, voltage, color: sleeveColor || "#1f75be", span });
+  if (chosen === "tantalum") return createTantalumCapacitor3D({ value, voltage, span });
+  return createElectrolyticCapacitor3D({ value, voltage, sleeveColor: sleeveColor || "#1e3a8a", span });
 }
 
-function createElectrolyticCapacitor3D({ value = "100u", voltage = "25V", sleeveColor = "#1e3a8a" } = {}) {
+function createElectrolyticCapacitor3D({ value = "100u", voltage = "25V", sleeveColor = "#1e3a8a", span = null } = {}) {
   const group = new THREE.Group();
   const f = parseSpiceValue(value, 1e-4);
   // Escala física realista conforme capacitância
@@ -332,22 +339,27 @@ function createElectrolyticCapacitor3D({ value = "100u", voltage = "25V", sleeve
   }
 
   // 4) Pinos radiais (+ à esquerda mais comprido, − à direita mais curto)
-  group.add(buildStraightPin(-px, 0, baseLift + 0.15, 4.5, 0.28)); // Ânodo (+)
-  group.add(buildStraightPin(px, 0, baseLift + 0.15, 4.0, 0.28));  // Cátodo (−)
+  let half = px;
+  if (opensLegs(span, px * 2)) {
+    half = openLegs(group, { span, exitX: px, top: baseLift + 0.15, base: baseLift, a: 0.5, h: 0.9, radius: 0.28, depths: [4.5, 4.0] });
+  } else {
+    group.add(buildStraightPin(-px, 0, baseLift + 0.15, 4.5, 0.28)); // Ânodo (+)
+    group.add(buildStraightPin(px, 0, baseLift + 0.15, 4.0, 0.28));  // Cátodo (−)
+  }
 
   group.userData = {
     kind: "capacitor",
     package: "electrolytic_radial",
     label: `Capacitor Eletrolítico ${formatCapLabel(value)} ${voltage}`,
     pins: [
-      { name: "1", x: -px, z: 0 },
-      { name: "2", x: px, z: 0 }
+      { name: "1", x: -half, z: 0 },
+      { name: "2", x: half, z: 0 }
     ]
   };
   return group;
 }
 
-function createCeramicCapacitor3D({ value = "100n" } = {}) {
+function createCeramicCapacitor3D({ value = "100n", span = null } = {}) {
   const group = new THREE.Group();
   const f = parseSpiceValue(value, 1e-7);
   // Diâmetro realista conforme capacitância (100nF ≈ 6.2 mm; 22pF ≈ 5.3 mm)
@@ -413,6 +425,7 @@ function createCeramicCapacitor3D({ value = "100n" } = {}) {
 
   const leadMat = matLeadMetal();
   const leadR = 0.21;
+  const open = opensLegs(span, px * 2);
   for (const side of [-1, 1]) {
     const xTop = side * 0.88;
     const xBoot = side * 0.95;
@@ -423,6 +436,7 @@ function createCeramicCapacitor3D({ value = "100n" } = {}) {
     boot.rotation.z = side * 0.06;
     boot.castShadow = true;
     group.add(boot);
+    if (open) continue;
 
     // 4) Pernas radiais finas estanhadas saindo levemente abertas em "A" até o passo de 2.54 mm em y = 0
     const leadCurve = new THREE.CatmullRomCurve3([
@@ -441,20 +455,21 @@ function createCeramicCapacitor3D({ value = "100n" } = {}) {
     tip.position.set(side * px, -2.6, 0);
     group.add(tip);
   }
+  const half = open ? openLegs(group, { span, exitX: 0.95, top: bootTopY - 0.2, base: bootBotY, a: 0.3, h: 1.2, radius: leadR }) : px;
 
   group.userData = {
     kind: "capacitor",
     package: "ceramic_disc",
     label: `Capacitor Cerâmico ${formatCapLabel(value)}`,
     pins: [
-      { name: "1", x: -px, z: 0 },
-      { name: "2", x: px, z: 0 }
+      { name: "1", x: -half, z: 0 },
+      { name: "2", x: half, z: 0 }
     ]
   };
   return group;
 }
 
-function createFilmCapacitor3D({ value = "470n", voltage = "63V", color = "#1f75be" } = {}) {
+function createFilmCapacitor3D({ value = "470n", voltage = "63V", color = "#1f75be", span = null } = {}) {
   const group = new THREE.Group();
   const f = parseSpiceValue(value, 4.7e-7);
   // Escala física realista de caixa MKT/MKP (EPCOS B32529 passo 5 mm)
@@ -573,7 +588,9 @@ function createFilmCapacitor3D({ value = "470n", voltage = "63V", color = "#1f75
   const leadTop = baseY + cavityH - 0.15;
   const leadBot = -2.6;
   const leadLen = leadTop - leadBot;
-  for (const sx of [-1, 1]) {
+  const open = opensLegs(span, px * 2);
+  const half = open ? openLegs(group, { span, exitX: px, top: leadTop, base: baseY, a: 0.5, h: 0.9, radius: 0.24 }) : px;
+  for (const sx of open ? [] : [-1, 1]) {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, leadLen, 14), leadMat);
     pin.position.set(sx * px, leadBot + leadLen / 2, 0);
     pin.castShadow = true;
@@ -587,14 +604,14 @@ function createFilmCapacitor3D({ value = "470n", voltage = "63V", color = "#1f75
     package: "film_box",
     label: `Capacitor Filme ${formatCapLabel(value)} ${voltage}`,
     pins: [
-      { name: "1", x: -px, z: 0 },
-      { name: "2", x: px, z: 0 }
+      { name: "1", x: -half, z: 0 },
+      { name: "2", x: half, z: 0 }
     ]
   };
   return group;
 }
 
-function createTantalumCapacitor3D({ value = "10u", voltage = "16V" } = {}) {
+function createTantalumCapacitor3D({ value = "10u", voltage = "16V", span = null } = {}) {
   const group = new THREE.Group();
   const bodyHex = "#e59a16"; // amarelo-âmbar clássico de tântalo radial (KEMET T350 / CA42)
   const baseY = 2.0;
@@ -660,16 +677,21 @@ function createTantalumCapacitor3D({ value = "10u", voltage = "16V" } = {}) {
   }
 
   // Terminais radiais finos (Ânodo '+' à esquerda ligeiramente mais comprido)
-  group.add(buildStraightPin(-px, 0, baseY - 0.55, 4.5, 0.22)); // Ânodo (+)
-  group.add(buildStraightPin(px, 0, baseY - 0.55, 4.0, 0.22));  // Cátodo (−)
+  let half = px;
+  if (opensLegs(span, px * 2)) {
+    half = openLegs(group, { span, exitX: px, top: baseY - 0.55, base: baseY, a: 1.03, h: 0.9, radius: 0.22, depths: [4.5, 4.0] });
+  } else {
+    group.add(buildStraightPin(-px, 0, baseY - 0.55, 4.5, 0.22)); // Ânodo (+)
+    group.add(buildStraightPin(px, 0, baseY - 0.55, 4.0, 0.22));  // Cátodo (−)
+  }
 
   group.userData = {
     kind: "capacitor",
     package: "tantalum_dip",
     label: `Capacitor Tântalo ${formatCapLabel(value)} ${voltage}`,
     pins: [
-      { name: "+", x: -px, z: 0 },
-      { name: "-", x: px, z: 0 }
+      { name: "+", x: -half, z: 0 },
+      { name: "-", x: half, z: 0 }
     ]
   };
   return group;
@@ -696,7 +718,7 @@ function formatIndLabel(value = "10u") {
   return `${+(h * 1e9).toPrecision(3)} nH`;
 }
 
-export function createInductor3D({ value = "100u", variant = "toroid", span = 4, tolerance = "10%" } = {}) {
+export function createInductor3D({ value = "100u", variant = "toroid", span = 4, standing = false, tolerance = "10%" } = {}) {
   if (variant === "axial") {
     const group = new THREE.Group();
     const hVal = parseSpiceValue(value, 10e-6);
@@ -704,7 +726,7 @@ export function createInductor3D({ value = "100u", variant = "toroid", span = 4,
     const bodyLen = isLarge ? 8.2 : 7.2;
     const rMid = isLarge ? 1.62 : 1.42;
     const rEnd = isLarge ? 1.72 : 1.52;
-    const halfSpan = (Math.max(span, isLarge ? 5 : 4) * PITCH) / 2;
+    const halfSpan = (Math.max(span, standing ? 1 : isLarge ? 5 : 4) * PITCH) / 2;
     const bodyY = rEnd + 1.15;
 
     // 1. Corpo de resina epóxi verde-menta/esmeralda clássico de choque RF axial (EC24 / AL0307)
@@ -758,8 +780,9 @@ export function createInductor3D({ value = "100u", variant = "toroid", span = 4,
       cone.rotation.z = side * (Math.PI / 2);
       cone.position.set(side * (bodyLen / 2 + 0.14), bodyY, 0);
       group.add(cone);
-      group.add(buildAxialFormedLead(side, bodyLen / 2 + 0.2, bodyY, side * halfSpan, leadR));
+      if (!standing) group.add(buildAxialFormedLead(side, bodyLen / 2 + 0.2, bodyY, side * halfSpan, leadR));
     }
+    if (standing) standAxial(group, { span: (halfSpan * 2) / PITCH, bodyHalf: bodyLen / 2 + 0.2, bodyY, radius: leadR });
 
     const bandNames = bandSpecs.map((b) => b.name).join(" · ");
     group.userData = {

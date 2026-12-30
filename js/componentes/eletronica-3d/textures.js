@@ -886,7 +886,7 @@ export function createArduinoUnoPcbTexture() {
 }
 
 /* -------------------- Serigrafia da Protoboard (830 / 400 / 170 pontos) -------------------- */
-export function createBreadboardTopTexture(cols = 63, boardW = null, boardD = 54.5) {
+export function createBreadboardTopTexture(cols = 63, boardW = null, boardD = 54.5, splitRails = false) {
   const isMini = cols <= 20;
   const isFull = cols >= 50;
   const PITCH = 2.54;
@@ -931,8 +931,8 @@ export function createBreadboardTopTexture(cols = 63, boardW = null, boardD = 54
 
       const drawLine = (color, y) => {
         ctx.strokeStyle = color;
-        if (isFull) {
-          // Protoboard 830 tem divisão central nos barramentos (2 metades de 5 blocos)
+        if (isFull && splitRails) {
+          // A falha no meio da linha é como as placas de verdade avisam que o trilho está cortado ali
           const gap = 3.2;
           ctx.beginPath();
           ctx.moveTo(toX(railLeft), y);

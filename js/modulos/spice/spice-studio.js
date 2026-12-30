@@ -47,6 +47,8 @@
 
   let editor = null;
   let schematic = null;
+  let bench = null; // a bancada 3D (js/modulos/spice/3d), criada no primeiro uso
+  let benchCircuit = null; // o circuito que está nela
   let waveforms = null;
   let arduinoCode = null, arduinoRegs = null, arduinoMem = null; // janelas do Arduino (js/modulos/spice/arduino)
   let regWatch = []; // registradores e variáveis postos nas Formas de onda
@@ -101,13 +103,17 @@
 
   /* ---------------- Persistência de circuitos ---------------- */
 
+  // O circuito aberto está na bancada 3D? E quem desenha o circuito agora: a bancada ou o esquemático
+  const in3d = () => !!bench && activeCircuit()?.view === "3d" && benchCircuit === state.activeCircuitId;
+  const sheet = () => (in3d() ? bench : schematic);
+
   function flushSaveCircuit() {
     clearTimeout(state.saveTimer);
     state.saveTimer = null;
     const c = activeCircuit();
     if (!c) return;
     if (editor) c.netlist = editor.getValue();
-    if (schematic) c.schematic = schematic.getData();
+    keepDrawing(c);
     if (isUntouched(c)) return;
     c.updated_at = new Date().toISOString();
     saveActiveToLocalStorage(c);
@@ -116,10 +122,16 @@
     }
   }
 
+  // O que está desenhado, nas duas vistas, passa para o registro do circuito
+  function keepDrawing(c) {
+    if (schematic) c.schematic = schematic.getData();
+    if (bench && benchCircuit === c.circuit_id) c.scene3d = bench.getScene();
+  }
+
   // O circuito vazio da abertura só é gravado depois de receber alguma coisa
   function isUntouched(c) {
     if (c.circuit_id !== state.blankId) return false;
-    if (!c.schematic?.components?.length && !c.schematic?.wires?.length && c.title === "Novo Circuito") return true;
+    if (!c.schematic?.components?.length && !c.schematic?.wires?.length && !c.scene3d?.components?.length && !c.scene3d?.jumpers?.length && c.title === "Novo Circuito") return true;
     state.blankId = null;
     return false;
   }
@@ -184,7 +196,7 @@
     const cNow = activeCircuit();
     if (cNow) {
       if (editor) cNow.netlist = editor.getValue();
-      if (schematic) cNow.schematic = schematic.getData();
+      keepDrawing(cNow);
       if (isUntouched(cNow)) return;
       cNow.updated_at = new Date().toISOString();
       saveActiveToLocalStorage(cNow);
@@ -194,7 +206,7 @@
       const c = activeCircuit();
       if (!c || typeof window.DB?.saveCircuit !== "function") return;
       if (editor) c.netlist = editor.getValue();
-      if (schematic) c.schematic = schematic.getData();
+      keepDrawing(c);
       c.updated_at = new Date().toISOString();
       saveActiveToLocalStorage(c);
       try { await window.DB.saveCircuit(c); } catch (e) { console.warn(e); }
@@ -237,7 +249,7 @@
       btn.onclick = () => {
         const err = list[parseInt(btn.dataset.errIdx, 10)];
         if (err?.action?.type === "open-models") setModelsOpen(true);
-        else if (err?.action?.type === "use-live") { schematic?.useLive(); startLive(); }
+        else if (err?.action?.type === "use-live") { sheet()?.useLive(); startLive(); }
         else if (err?.action?.preset && editor) editor.applyPreset(err.action.preset);
       };
     });
@@ -314,6 +326,7 @@
   function syncNetlistFromSchematic(opts = {}) {
     if (!schematic || !editor) return null;
     const c = activeCircuit();
+    if (in3d()) return syncNetlistFrom3D(c);
     const data = schematic.getData();
     const comps = Array.isArray(data?.components) ? data.components : [];
     refreshArduino(data);
@@ -339,6 +352,31 @@
     return res;
   }
 
+  // Na bancada, quem gera é ela: os nós saem dos furos, e o resto é o mesmo do esquemático
+  function syncNetlistFrom3D(c) {
+    refreshArduino(null);
+    const empty = !bench.store.scene.components.length;
+    const res = empty ? { netlist: "", errors: [], warnings: [], erc: [], pinNets: {} } : bench.generate({ title: c?.title || "Bancada PaperDash", netHints: live?.nets });
+    editor.setValue(res.netlist);
+    c.netlist = res.netlist;
+    // Montando, quase todo pino está solto: só o curto na fonte é avisado na hora
+    const short = res.erc.filter((e) => e.code === "SOURCE_SHORT");
+    if (short.length || state.shortShown) renderStatusErrors(short);
+    state.shortShown = short.length > 0;
+    return res;
+  }
+
+  // Avisos de montagem ao simular. Devolve falso se algo impede a simulação
+  function checkBench(res) {
+    if (!in3d() || !res) return true;
+    if (!res.netlist) { setEngineStatus("Bancada vazia", "err"); renderStatusErrors([{ message: "A placa está vazia.", hint: "Ponha uma fonte e um componente antes de simular." }]); return false; }
+    if (res.errors.length) { setEngineStatus("Há um problema na montagem", "err"); renderStatusErrors(res.errors); return false; }
+    const loose = res.warnings.filter((e) => e.code !== "GROUND_ASSUMED"), ground = res.warnings.find((e) => e.code === "GROUND_ASSUMED");
+    renderStatusErrors(loose);
+    if (!loose.length && ground && !state.groundTold) { state.groundTold = true; if (typeof showToast === "function") showToast(`O − de ${ground.refDes} é o terra (0 V).`, "info"); }
+    return true;
+  }
+
   async function runSimulation(runOpts = {}) {
     if (!editor) return;
     const isSelection = !!(runOpts && runOpts.schematicData);
@@ -348,6 +386,7 @@
       return;
     }
     if (state.running) return;
+    if (!isSelection && in3d() && !checkBench(syncNetlistFromSchematic())) return;
     if (!isSelection && liveControl()) return startLive();
     if (!isSelection && arduinoOf()) {
       setEngineStatus("O Arduino pede o tempo real", "err");
@@ -401,7 +440,7 @@
       const timeoutMs = timeoutSec === 0 ? 0 : Math.max(1000, Math.round(timeoutSec * 1000));
       const simOptions = { timeoutMs };
       if (circ?.stepSweep) simOptions.stepSweep = circ.stepSweep;
-      const data = isSelection ? runOpts.schematicData : schematic?.getData?.() || { components: [], wires: [] };
+      const data = isSelection ? runOpts.schematicData : sheet()?.getData?.() || { components: [], wires: [] };
       // Só o ngspice entende o pedido das correntes; os outros motores já as entregam
       const ngspice = ["auto", "wasm", "bridge-ngspice"].includes(state.engineMode);
       const result = await window.SpiceEngineAdapter.run({
@@ -448,13 +487,13 @@
      O controle de simulação em "Tempo real" roda até pausar. O circuito pode mudar no meio: o motor continua do
      estado em que estava (js/modulos/spice/motor/spice-live.js) */
 
-  const liveControl = (data = schematic?.getData?.()) => (data?.components || []).find(c => c.kind === "sim_control" && c.analysisType === "live");
+  const liveControl = (data = sheet()?.getData?.()) => (data?.components || []).find(c => c.kind === "sim_control" && c.analysisType === "live");
 
-  const arduinoOf = (data = schematic?.getData?.()) => (data?.components || []).find(c => window.SpiceSymbols.isBoard(c)) || null;
+  const arduinoOf = (data = sheet()?.getData?.()) => (data?.components || []).find(c => window.SpiceSymbols.isBoard(c)) || null;
 
   // O que vai para o motor, a partir do esquemático de agora
   function liveCircuit() {
-    const res = syncNetlistFromSchematic(), data = schematic.getData(), control = liveControl(data);
+    const res = syncNetlistFromSchematic(), data = sheet().getData(), control = liveControl(data);
     if (!res?.netlist || !control) return null;
     const from = {};
     if (live) {
@@ -497,7 +536,7 @@
         paintLive(ctl.status(), true);
       },
       onChip: showChipState,
-      onParts: (parts) => { if (live) schematic?.setDisplays(parts); },
+      onParts: (parts) => { if (live) sheet()?.setDisplays(parts); },
       onPause: (paused) => { if (!live) return; live.paused = paused; if (!paused) resumedArduino(); paintLive(ctl.status(), true); syncLiveUI(); }
     } });
     live = { arduino: !!c.run.arduino, board: c.res.arduino?.board, pins: pinsKey(c.res.arduino), sets: partSets(c.res.arduino), hex: c.uno?.hex, hot: "", ctl, circuit, nets: c.res.pinNets, netlist: c.res.netlist, shell: document.getElementById("spice-studio-shell"), painted: 0, lit: 0, paused: false, timer: null };
@@ -506,6 +545,7 @@
     state.lastResult = { ok: true, engineUsed: "ngspice (tempo real)", plots: [ctl.plot()], log: "Simulação em tempo real.", errors: [], warnings: [], stats: { totalPoints: 0, elapsedMs: 0 } };
     probeMap = null;
     renderLogAndOp(state.lastResult);
+    checkBench(c.res);
     refreshLiveAnchors(c.data);
     syncLiveUI();
     ctl.setSpeed(Number(c.control.liveSpeed) || 1);
@@ -529,9 +569,7 @@
     ctl.stop();
     live = null;
     state.running = false;
-    schematic?.setLiveValues([]);
-    schematic?.setLamps([]);
-    schematic?.setDisplays([]);
+    for (const place of [schematic, bench]) { place?.setLiveValues([]); place?.setLamps([]); place?.setDisplays([]); }
     syncLiveUI();
     if (message) setEngineStatus(message, "idle");
   }
@@ -571,12 +609,12 @@
     if (live.lamps.length && (force || now - live.lit >= 60)) {
       live.lit = now;
       const recent = live.ctl.recent(0.08 * Math.min(status.speed, status.rate || status.speed)); // 80 ms de relógio
-      schematic.setLamps(live.lamps.map(l => ({ id: l.id, part: l.part, level: l.level(recent) })));
+      sheet().setLamps(live.lamps.map(l => ({ id: l.id, part: l.part, level: l.level(recent) })));
     }
     if (!force && now - live.painted < 125) return;
     live.painted = now;
     const fmt = (v, unit) => window.SpiceUtils.formatSI(Math.abs(v) < 1e-12 ? 0 : v, unit, 3), tail = live.ctl.plot(3);
-    schematic.setLiveValues(live.anchors.map(a => {
+    sheet().setLiveValues(live.anchors.map(a => {
       const w = a.compute(tail), v = w?.re[w.re.length - 1];
       if (!Number.isFinite(v)) return { ...a, text: "" };
       if (!a.arrows) return { ...a, text: fmt(v, a.unit) };
@@ -600,7 +638,7 @@
     const mode = readPrefs().liveValues || "v", probes = window.SpiceProbe.create(data, live.nets);
     live.anchors = mode === "off" ? [] : probes.anchors(mode === "vi");
     live.lamps = probes.lamps();
-    if (!live.lamps.length) schematic.setLamps([]);
+    if (!live.lamps.length) sheet().setLamps([]);
   }
 
   // O esquemático mudou com a simulação andando
@@ -664,7 +702,7 @@
   function bindLiveBar() {
     const bar = document.getElementById("spice-live-bar");
     if (!bar) return;
-    bar.querySelector("[data-live-speed]").onchange = (e) => { const c = liveControl(); if (c) schematic.setSimControl(c.id, { liveSpeed: Number(e.target.value) }); };
+    bar.querySelector("[data-live-speed]").onchange = (e) => { const c = liveControl(); if (c) sheet().setSimControl(c.id, { liveSpeed: Number(e.target.value) }); };
     bar.querySelector("[data-live-mode]").onclick = () => {
       const fast = !arduinoOf()?.fast;
       setArduino({ fast: fast || undefined });
@@ -675,7 +713,7 @@
       const order = Object.keys(LIVE_VALUES), at = order.indexOf(readPrefs().liveValues || "v");
       writePrefs({ liveValues: order[(at + 1) % order.length] });
       if (!live) return;
-      refreshLiveAnchors(schematic.getData());
+      refreshLiveAnchors(sheet().getData());
       paintLive(live.ctl.status(), true);
       syncLiveUI();
     };
@@ -690,7 +728,7 @@
       patch = { ...patch, breaks };
       if (lost) showToast(`O programa mudou: ${lost === 1 ? "uma parada foi desligada" : `${lost} paradas foram desligadas`}. Veja em Memória, Paradas.`, "info");
     }
-    if (!schematic?.setArduino(patch)) return;
+    if (!sheet()?.setArduino(patch)) return;
     scheduleSaveCircuit();
     if (patch.hex && live?.arduino && patch.hex !== live.hex) { live.hex = patch.hex; bootArduino(patch.hex); } // compilado com tudo rodando
     if (patch.hex) breaksChanged();
@@ -938,7 +976,7 @@
       return !!(state.waveformsOpen && waveforms && window.SpiceProbe && plot && plot.kind !== "op" && plot.xData?.length && state.simulated?.netlist === editor?.getValue?.().trim());
     },
     describe(target, mode, point) {
-      probeMap ||= window.SpiceProbe.create(state.simulated.data || schematic.getData(), state.simulated.nets);
+      probeMap ||= window.SpiceProbe.create(state.simulated.data || sheet().getData(), state.simulated.nets);
       const found = probeMap.describe(target, mode, point);
       if (!found || found.reason) return found;
       if (!found.compute(state.lastResult.plots[0])) return { reason: mode === "p" && state.lastResult.plots[0].isComplex ? "Potência só na análise no tempo" : `O motor não entregou esta ${{ v: "tensão", i: "corrente", p: "potência" }[mode]}` };
@@ -947,6 +985,16 @@
     toggle(found) {
       waveforms.toggleProbe({ key: found.key, label: found.label, unit: found.unit, compute: found.compute });
     }
+  };
+
+  // Na bancada, as curvas saem do menu da peça ou do furo, e a janela do gráfico abre sozinha
+  const benchProbe = {
+    ready() {
+      const plot = state.lastResult?.plots?.[0];
+      return !!(waveforms && window.SpiceProbe && plot && plot.kind !== "op" && plot.xData?.length && state.simulated?.netlist === editor?.getValue?.().trim());
+    },
+    describe: (target, mode) => schematicProbe.describe(target, mode, { x: 0, y: 0 }),
+    toggle(found) { if (!state.waveformsOpen) setPanelOpen("waveforms", true); schematicProbe.toggle(found); }
   };
 
   /* ---------------- Formas de onda, Log e Netlist: janelas soltas que saem do botão e voltam para ele ---------------- */
@@ -1022,6 +1070,94 @@
     Object.keys(PANEL_WINS).forEach(name => { if (state[PANEL_WINS[name].open]) setPanelOpen(name, false); });
   }
 
+  const bindCornerButtons = () => document.querySelectorAll("[data-spice-rtoggle]").forEach(b => {
+    b.onclick = () => setPanelOpen(b.dataset.spiceRtoggle, !state[PANEL_WINS[b.dataset.spiceRtoggle].open]);
+  });
+
+  /* ---------------- Vista 2D | 3D ----------------
+     Cada circuito guarda um esquemático e uma bancada, independentes; view diz qual está aberto e é simulado.
+     Os arquivos da bancada (js/modulos/spice/3d) só são carregados no primeiro uso */
+  function closeBench() {
+    bench?.dispose();
+    bench = benchCircuit = null;
+  }
+
+  function setCircuitScene(c, from) {
+    delete c.scene3d;
+    delete c.view;
+    if (from.scene3d) c.scene3d = JSON.parse(JSON.stringify(from.scene3d));
+    if (from.scene3d && from.view === "3d") c.view = "3d";
+    benchCircuit = null;
+  }
+
+  const benchCorner = () => `${cornerHtml()}<button type="button" data-full class="board-fullscreen-btn spice-corner-btn" title="Tela cheia do SPICE Studio" aria-label="Tela cheia do SPICE Studio"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>`;
+
+  // Põe na tela a vista pedida, com o circuito aberto. Não grava nada
+  async function showView(view) {
+    const flat = document.getElementById("spice-pane-sch"), deep = document.getElementById("spice-pane-3d"), circuit = activeCircuit();
+    if (!flat || !deep || !circuit) return;
+    const want3d = view === "3d";
+    if (want3d && (!bench || benchCircuit !== circuit.circuit_id)) {
+      if (!bench) {
+        let make;
+        try { make = (await import("./3d/spice-3d-editor.js")).createEditor; } catch (error) {
+          console.error(error);
+          delete circuit.view;
+          if (typeof showToast === "function") showToast("Não foi possível carregar a bancada 3D. Verifique a internet e tente de novo.", "error");
+          return showView("2d");
+        }
+        if (!deep.isConnected || activeCircuit() !== circuit) return;
+        deep.classList.remove("hidden");
+        bench = make(deep, {
+          scene: circuit.scene3d, dark: document.documentElement.classList.contains("dark"), corner: benchCorner(), drawer: readPrefs().benchDrawer !== false,
+          toast: (text, tone) => { if (typeof showToast === "function") showToast(text, tone); },
+          probe: benchProbe,
+          onDrawer: (open) => writePrefs({ benchDrawer: open }),
+          onChange: () => {
+            if (!in3d()) return;
+            onDrawingChange();
+          }
+        });
+        deep.querySelector("[data-full]").onclick = () => flat.querySelector('[data-role="fullscreen-fab"]')?.click();
+        bindCornerButtons();
+        syncRightToggleButtons();
+      } else {
+        benchCircuit = null; // enquanto troca, nada disto é mudança da pessoa
+        bench.setScene(circuit.scene3d);
+      }
+      benchCircuit = circuit.circuit_id;
+    }
+    flat.classList.toggle("hidden", want3d);
+    deep.classList.toggle("hidden", !want3d);
+    if (want3d) bench.appear();
+    document.querySelectorAll("[data-spice-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.spiceView === (want3d ? "3d" : "2d"))));
+    probeMap = null;
+  }
+
+  // A pessoa trocou de vista
+  async function setView(view) {
+    const c = activeCircuit();
+    if (!c || (c.view === "3d" ? "3d" : "2d") === view) return;
+    stopLive("");
+    keepDrawing(c);
+    if (view === "3d") c.view = "3d"; else delete c.view;
+    await showView(view);
+    renderStatusErrors([]);
+    syncNetlistFromSchematic();
+    setEngineStatus(in3d() ? "Bancada 3D" : "Esquemático 2D", "idle");
+    scheduleSaveCircuit();
+  }
+
+  // O desenho mudou, em qualquer das vistas
+  function onDrawingChange() {
+    probeMap = null;
+    if (live) { // junta as mudanças de um arrasto numa troca só
+      clearTimeout(live.timer);
+      live.timer = setTimeout(updateLive, 120);
+    } else syncNetlistFromSchematic();
+    scheduleSaveCircuit();
+  }
+
   /* ---------------- Renderização principal ---------------- */
   async function renderWorkspace() {
     const main = document.getElementById("main-content");
@@ -1033,6 +1169,7 @@
     const templates = window.SpiceTemplates?.getAll() || [];
     const current = activeCircuit();
 
+    closeBench(); // a tela é refeita: a bancada volta no fim, com o que estava guardado
     main.innerHTML = workspaceHtml(state, current);
 
     renderCircuitSelect();
@@ -1051,6 +1188,7 @@
     document.getElementById("spice-new-btn").onclick = async () => {
       const rec = makeCircuitRecord("Novo Circuito", "");
       rec.schematic = { components: [], wires: [] };
+      if (activeCircuit()?.view === "3d") rec.view = "3d"; // continua na vista em que a pessoa estava
       if (window.DB?.saveCircuit) {
         try { await window.DB.saveCircuit(rec); } catch (e) { console.warn(e); }
       }
@@ -1061,6 +1199,7 @@
       renderCircuitSelect();
       syncTitleInput(rec.title);
       schematic?.setData?.({ components: [], wires: [] });
+      await showView(rec.view);
       syncNetlistFromSchematic();
       saveActiveToLocalStorage(rec);
       renderLogAndOp({ log: "(execute uma simulação para ver o log do ngspice)", errors: [], plots: [] });
@@ -1102,8 +1241,8 @@
     document.getElementById("spice-models-btn").onclick = () => setModelsOpen(!state.modelsOpen);
 
     document.getElementById("spice-save-example-btn").onclick = () => {
-      const schData = schematic?.getData?.() || { components: [], wires: [] };
-      if (!schData.components?.length) {
+      const schData = schematic?.getData?.() || { components: [], wires: [] }, scene3d = bench && benchCircuit === state.activeCircuitId ? bench.getScene() : activeCircuit()?.scene3d;
+      if (!schData.components?.length && !scene3d?.components?.length) {
         if (typeof showToast === "function") showToast("Adicione componentes antes de salvar como exemplo.", "info");
         return;
       }
@@ -1114,6 +1253,7 @@
       const saved = examplesExplorer?.saveExampleToRoot?.({
         name,
         schematic: schData,
+        ...(scene3d?.components?.length ? { scene3d, ...(in3d() ? { view: "3d" } : {}) } : {}),
         netlist,
         stepSweep: c?.stepSweep || null
       });
@@ -1223,11 +1363,13 @@
           c.templateId = file.templateId || null;
           c.netlist = file.netlist || "";
           c.schematic = schData;
+          setCircuitScene(c, file);
           c.stepSweep = file.stepSweep || null;
           c.updated_at = new Date().toISOString();
         }
         syncTitleInput(file.name || "Exemplo");
         schematic?.setData?.(schData);
+        await showView(c?.view);
         syncNetlistFromSchematic({ directives: extractDirectiveLines(file.netlist || "") });
         if (c) {
           saveActiveToLocalStorage(c);
@@ -1238,15 +1380,18 @@
         setEngineStatus(`Exemplo carregado: ${file.name}`, "ok");
         if (typeof showToast === "function") showToast(`Exemplo "${file.name}" carregado.`, "info");
       },
-      onStartNewSimulation: () => {
+      onStartNewSimulation: async () => {
         const c = activeCircuit();
         if (c) {
           c.title = "Nova Simulação";
+          delete c.scene3d;
+          benchCircuit = null;
           c.schematic = { components: [], wires: [] };
           c.stepSweep = null;
         }
         syncTitleInput("Nova Simulação");
         schematic?.setData?.({ components: [], wires: [] });
+        await showView(c?.view);
         syncNetlistFromSchematic();
         renderLogAndOp({ log: "(execute uma simulação para ver o log do ngspice)", errors: [], plots: [] });
         setExamplesOpen(false);
@@ -1279,14 +1424,7 @@
     schematic = window.SpiceSchematic?.mount(document.getElementById("spice-pane-sch"), {
       data: initialSch,
       onPart: touchPart,
-      onChange: () => {
-        probeMap = null;
-        if (live) { // junta as mudanças de um arrasto numa troca só
-          clearTimeout(live.timer);
-          live.timer = setTimeout(updateLive, 120);
-        } else syncNetlistFromSchematic();
-        scheduleSaveCircuit();
-      },
+      onChange: onDrawingChange,
       live: () => !!live && !live.paused,
       onArduino: onArduinoMenu,
       // Ao lado do botão de configurações
@@ -1294,21 +1432,21 @@
       probe: schematicProbe,
       onSimulateSelection: (selData) => runSimulation({ schematicData: selData, isSelection: true })
     });
-    document.querySelectorAll("[data-spice-rtoggle]").forEach(b => {
-      b.onclick = () => setPanelOpen(b.dataset.spiceRtoggle, !state[PANEL_WINS[b.dataset.spiceRtoggle].open]);
-    });
+    bindCornerButtons();
     mountArduino();
     syncRightToggleButtons();
     bindLiveBar();
     makeEditorReadOnly();
     syncNetlistFromSchematic();
 
-    const simulatedProbe = () => (state.simulated && window.SpiceProbe ? (probeMap ||= window.SpiceProbe.create(state.simulated.data || schematic.getData(), state.simulated.nets)) : null);
+    const simulatedProbe = () => (state.simulated && window.SpiceProbe ? (probeMap ||= window.SpiceProbe.create(state.simulated.data || sheet().getData(), state.simulated.nets)) : null);
     waveforms = window.SpiceWaveforms?.mount(document.getElementById("spice-pane-wf"), {
       keep: waveforms?.keep(),
       names: () => simulatedProbe()?.names(),
-      resolve: (plot, ref) => simulatedProbe()?.resolve(plot, ref)
+      resolve: (plot, ref) => simulatedProbe()?.resolve(plot, ref),
+      emptyHint: () => (in3d() ? "Clique com o botão direito em uma peça ou em um furo da bancada e escolha a curva." : "")
     });
+    document.querySelectorAll("[data-spice-view]").forEach((b) => { b.onclick = () => setView(b.dataset.spiceView); });
     Object.keys(PANEL_WINS).forEach(bindPanelWindow);
     if (state.lastResult) {
       waveforms?.setResult(state.lastResult, 0);
@@ -1322,6 +1460,7 @@
         if (document.hidden) flushSaveCircuit();
       });
     }
+    if (current?.view === "3d") showView("3d").then(() => syncNetlistFromSchematic());
     updateOfflineButton();
     refreshWasmStatus().then(updateOfflineButton);
     if (typeof initCustomSelects === "function") initCustomSelects(main);
@@ -1409,6 +1548,7 @@
     syncTitleInput(rec.title);
     if (editor) editor.setValue(rec.netlist || "");
     if (schematic) schematic.setData?.(rec.schematic || { components: [], wires: [] });
+    await showView(rec.view);
     refreshArduino();
     if (res.warnings?.length) setEngineStatus(`Importado com ${res.warnings.length} aviso(s)`, "busy");
     else setEngineStatus(`Circuito "${rec.title}" importado`, "ok");
@@ -1420,7 +1560,8 @@
   function currentCircuitForFile() {
     const c = activeCircuit() || {};
     const schData = schematic?.getData?.() || c.schematic || { components: [], wires: [] };
-    if (schData.components?.length) syncNetlistFromSchematic();
+    if (schData.components?.length || in3d()) syncNetlistFromSchematic();
+    if (bench && benchCircuit === c.circuit_id) c.scene3d = bench.getScene();
     return { ...c, title: getCurrentSimTitle(c.title || "Circuito"), schematic: schData, netlist: editor?.getValue?.() || c.netlist || "" };
   }
 
@@ -1466,6 +1607,7 @@
     syncTitleInput(found.title);
     if (editor) editor.setValue(found.netlist || "");
     if (schematic) schematic.setData?.(found.schematic || { components: [], wires: [] });
+    if (document.getElementById("spice-pane-3d")) await showView(found.view);
     refreshArduino();
     return true;
   }
@@ -1477,14 +1619,14 @@
       current() { return this.item(currentCircuitForFile(), []); },
       all() {
         const fs = SpiceExamplesExplorer.loadFS();
-        return fs.files.map(f => this.item({ circuit_id: f.id, title: f.name, netlist: f.netlist, schematic: f.schematic, stepSweep: f.stepSweep }, DiskFolders.chain(fs.folders, f.parentId)));
+        return fs.files.map(f => this.item({ circuit_id: f.id, title: f.name, netlist: f.netlist, schematic: f.schematic, scene3d: f.scene3d, view: f.view, stepSweep: f.stepSweep }, DiskFolders.chain(fs.folders, f.parentId)));
       },
       async open(file) {
         const errors = await importCircuitText(await file.text());
         if (errors) throw new Error(errors);
       }
     },
-    enterProject() { state.circuits = []; state.activeCircuitId = null; },
+    enterProject() { state.circuits = []; state.activeCircuitId = null; closeBench(); },
     renderWorkspace,
     onLayoutResize,
     openCircuit,
@@ -1493,10 +1635,10 @@
     runSimulation,
     stopSimulation,
     // O botão do menu superior (openModuleRadial, em js/base/cabecalho.js)
-    radialArea: () => schematic?.area || null,
-    openMainRadial: (x, y) => schematic.openMenu(x, y),
-    isEmptyAt: (x, y) => !!schematic?.isEmptyAt(x, y),
-    get elementos() { return schematic?.elementos; },
+    radialArea: () => sheet()?.area || null,
+    openMainRadial: (x, y) => sheet().openMenu(x, y),
+    isEmptyAt: (x, y) => !!sheet()?.isEmptyAt(x, y),
+    get elementos() { return sheet()?.elementos; },
     downloadWasmForOffline,
     clearWasmCache,
     refreshWasmStatus,

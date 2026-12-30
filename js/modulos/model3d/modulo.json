@@ -100,12 +100,15 @@
     "esboco/sketch-text.js",
     "esboco/sketch-edit.js",
     "esboco/constraints.js",
-    "esboco/marquee.js"
+    "esboco/marquee.js",
+    "js/componentes/eletronica-3d/*.js",
+    "vendor/three/OrbitControls.js",
+    "vendor/three/three.core.js",
+    "vendor/three/three.module.js"
   ],
   "arquivos": { "um": "modelo", "muitos": "modelos", "marca": "\"type\"\\s*:\\s*\"paperdash-model3d\"" },
-  "inclui": ["js/componentes/eletronica-3d/*.js"],
   "cacheBibliotecas": "paperdash-3d-v1",
-  "bibliotecas": ["vendor/three/*.js", "vendor/replicad/*.js", "vendor/replicad/*.wasm"],
+  "bibliotecas": ["vendor/three/TransformControls.js", "vendor/replicad/*.js", "vendor/replicad/*.wasm"],
   "cor": "#2dd4bf",
   "dados": {
     "idb": [{ "db": "PaperDashDB", "stores": ["models3d"] }, { "db": "paperdash-m3d-cache", "stores": ["meshes"] }],

@@ -62,7 +62,9 @@ C1 out 0 1u
         updated_at: c.updated_at || new Date().toISOString(),
         netlist: c.netlist || "",
         schematic: c.schematic || { components: [], wires: [] },
-        stepSweep: c.stepSweep || null
+        stepSweep: c.stepSweep || null,
+        ...(c.scene3d ? { scene3d: c.scene3d } : {}),
+        view: c.view || null // sempre presente: por cima do registro antigo, diz também que voltou ao 2D
       }));
     } catch (e) { /* quota/sem storage */ }
   }

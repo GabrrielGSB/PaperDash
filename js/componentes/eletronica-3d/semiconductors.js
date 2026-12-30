@@ -16,7 +16,12 @@ import {
   matCopper,
   matGlassOrange,
   buildAxialFormedLead,
-  buildStraightPin
+  buildStraightPin,
+  opensLegs,
+  openLegs,
+  standAxial,
+  legPath,
+  sweepLead
 } from "./materials.js";
 import {
   createTransistorFaceTexture,
@@ -31,7 +36,8 @@ import {
 export function createLed3D({
   color = "#ef4444",
   diameter = 5.0,
-  level = 0.0 // 0 = apagado, 1 = brilho máximo
+  level = 0.0, // 0 = apagado, 1 = brilho máximo
+  span = null // distância entre furos, em passos; sem ela, a de fábrica
 } = {}) {
   const group = new THREE.Group();
   const r = diameter / 2; // 2.5 mm
@@ -228,8 +234,13 @@ export function createLed3D({
     standoff.position.set(sx * px, baseY - 0.55, 0);
     group.add(standoff);
   }
-  group.add(buildStraightPin(-px, 0, baseY + 0.1, 4.6, 0.25)); // Ânodo (+)
-  group.add(buildStraightPin(px, 0, baseY + 0.1, 4.0, 0.25));  // Cátodo (−)
+  let half = px;
+  if (opensLegs(span, px * 2)) {
+    half = openLegs(group, { span, exitX: px, top: baseY + 0.1, base: baseY, a: 1.2, h: 1.2, radius: 0.25, depths: [4.6, 4.0] });
+  } else {
+    group.add(buildStraightPin(-px, 0, baseY + 0.1, 4.6, 0.25)); // Ânodo (+)
+    group.add(buildStraightPin(px, 0, baseY + 0.1, 4.0, 0.25));  // Cátodo (−)
+  }
 
   function setLevel(v) {
     const lv = Math.max(0, Math.min(1.5, Number(v) || 0));
@@ -249,8 +260,8 @@ export function createLed3D({
     label: "LED 5mm",
     setLevel,
     pins: [
-      { name: "A", x: -px, z: 0 },
-      { name: "K", x: px, z: 0 }
+      { name: "A", x: -half, z: 0 },
+      { name: "K", x: half, z: 0 }
     ]
   };
   return group;
@@ -260,11 +271,13 @@ export function createLed3D({
 export function createDiode3D({
   model = "1N4007",
   variant = "rectifier", // "rectifier" (DO-41 preto) | "signal" (DO-35 vidro) | "zener" (DO-35 vidro)
-  span = 4
+  span = 4,
+  standing = false // em pé, para furos mais próximos do que o corpo deitado permite
 } = {}) {
   const group = new THREE.Group();
-  const halfSpan = (Math.max(2, span) * PITCH) / 2;
   const isGlass = variant === "signal" || variant === "zener";
+  // O corpo do DO-41 (5,2 mm) é maior que 2 passos: a perna sairia de dentro dele
+  const halfSpan = (Math.max(standing ? 1 : isGlass ? 2 : 3, span) * PITCH) / 2;
   const bodyLen = isGlass ? 3.9 : 5.2; // DO-35: 3.9×Ø1.9 mm | DO-41: 5.2×Ø2.7 mm
   const r = isGlass ? 0.95 : 1.35;
   const bodyY = 2.1;
@@ -303,8 +316,12 @@ export function createDiode3D({
   }
 
   const leadR = isGlass ? 0.25 : 0.32;
-  group.add(buildAxialFormedLead(-1, bodyLen / 2, bodyY, -halfSpan, leadR));
-  group.add(buildAxialFormedLead(1, bodyLen / 2, bodyY, halfSpan, leadR));
+  if (standing) {
+    standAxial(group, { span: (halfSpan * 2) / PITCH, bodyHalf: bodyLen / 2, bodyY, radius: leadR });
+  } else {
+    group.add(buildAxialFormedLead(-1, bodyLen / 2, bodyY, -halfSpan, leadR));
+    group.add(buildAxialFormedLead(1, bodyLen / 2, bodyY, halfSpan, leadR));
+  }
 
   group.userData = {
     kind: variant === "zener" ? "zener" : "diode",
@@ -444,7 +461,8 @@ function buildTO220SteppedLead(x, baseY, insertDepth = 4.2) {
 }
 
 /* -------------------- 3. TRANSISTOR TO-92 (BJT NPN / PNP) -------------------- */
-export function createTransistorTO92({ model = "2N2222", kind = "bjt_npn" } = {}) {
+// legs: [{ x, z }], o furo de cada terminal a partir do centro do corpo; sem isso, os três em linha, de fábrica
+export function createTransistorTO92({ model = "2N2222", kind = "bjt_npn", legs = null } = {}) {
   const group = new THREE.Group();
   // Proporções JEDEC TO-92 reais: 4.56 mm largura × 4.6 mm altura × 3.55 mm profundidade
   const baseY = 5.4;
@@ -484,18 +502,26 @@ export function createTransistorTO92({ model = "2N2222", kind = "bjt_npn" } = {}
 
   // 3 terminais retangulares finos: saem no passo nativo 1.27 mm e abrem em dog-leg para 2.54 mm
   const nativePitch = PITCH / 2; // 1.27 mm
-  group.add(buildTO92Lead(-nativePitch, -PITCH, baseY));
-  group.add(buildTO92Lead(0, 0, baseY));
-  group.add(buildTO92Lead(nativePitch, PITCH, baseY));
+  const holes = legs || [-PITCH, 0, PITCH].map((x) => ({ x, z: 0 }));
+  if (legs) {
+    legs.forEach((hole, i) => {
+      const path = legPath({ x: (i - 1) * nativePitch, y: baseY + 0.35, z: 0 }, hole, { bend: baseY - 0.9, h: 1.2, depth: 4.2 });
+      group.add(sweepLead(path, { width: 0.44, thick: 0.36 }));
+    });
+  } else {
+    group.add(buildTO92Lead(-nativePitch, -PITCH, baseY));
+    group.add(buildTO92Lead(0, 0, baseY));
+    group.add(buildTO92Lead(nativePitch, PITCH, baseY));
+  }
 
   group.userData = {
     kind,
     package: "TO-92",
     label: `Transistor ${model} (TO-92)`,
     pins: [
-      { name: "C", x: -PITCH, z: 0 },
-      { name: "B", x: 0, z: 0 },
-      { name: "E", x: PITCH, z: 0 }
+      { name: "C", x: holes[0].x, z: holes[0].z },
+      { name: "B", x: holes[1].x, z: holes[1].z },
+      { name: "E", x: holes[2].x, z: holes[2].z }
     ]
   };
   return group;

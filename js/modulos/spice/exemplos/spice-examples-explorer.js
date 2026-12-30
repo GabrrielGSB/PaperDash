@@ -156,6 +156,9 @@
         existing.parentId = safeParent;
         existing.netlist = String(data.netlist || "");
         existing.schematic = data.schematic ? clone(data.schematic) : { components: [], wires: [] };
+        delete existing.scene3d;
+        delete existing.view;
+        Object.assign(existing, benchOf(data));
         existing.stepSweep = data.stepSweep ? clone(data.stepSweep) : null;
         existing.updatedAt = now;
         saveFS(fs);
@@ -170,6 +173,7 @@
       templateId: data.templateId || null,
       netlist: String(data.netlist || ""),
       schematic: data.schematic ? clone(data.schematic) : { components: [], wires: [] },
+      ...benchOf(data),
       stepSweep: data.stepSweep ? clone(data.stepSweep) : null,
       updatedAt: now
     };
@@ -177,6 +181,9 @@
     saveFS(fs);
     return file;
   }
+
+  // A bancada 3D, só nas simulações que têm uma
+  const benchOf = (data) => (data.scene3d ? { scene3d: clone(data.scene3d), ...(data.view === "3d" ? { view: "3d" } : {}) } : {});
 
   function saveExampleToRoot(data = {}) {
     const fs = loadFS();

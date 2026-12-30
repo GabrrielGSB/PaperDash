@@ -768,7 +768,7 @@
       state.series = (probed.length || state.pulled || p.kind === "tran" ? probed : autoSeries(p)).filter(s => !state.removed.has(s.id));
       for (const s of state.series) s.visible = !state.hidden.has(s.id);
       emptyEl.classList.toggle("hidden", state.series.length > 0);
-      emptyEl.textContent = "Clique num nó, fio ou componente do esquemático para ver a curva. Shift: corrente · Ctrl: potência.";
+      emptyEl.textContent = opts.emptyHint?.() || "Clique num nó, fio ou componente do esquemático para ver a curva. Shift: corrente · Ctrl: potência.";
       spreadAxes();
       renderLegend();
       selectSeries(state.selected);

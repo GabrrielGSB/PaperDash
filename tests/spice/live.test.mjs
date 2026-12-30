@@ -174,3 +174,19 @@ test("luzes: LED pela corrente e segmentos do display pela tensão", async () =>
   assert.deepEqual(leds.filter(([, , v]) => v > 0.5).map(([id]) => id), ["D2"]);
   assert.equal(leds.length, 4);
 });
+
+test("tirar e recolocar um LED com tudo rodando: o nó solto não derruba o motor, e o capacitor não perde a carga", async () => {
+  const base = "* led\n.model LED_GEN D(IS=1e-19 N=1.8 RS=5 CJO=5p)\nV1 in 0 DC 9\nR1 in a 470\nR2 in c 10k\nC1 c 0 10u\n", led = "D1 a 0 LED_GEN\n";
+  const r = await runner(`${base}${led}.end`, { maxStep: 5e-3 });
+  for (let k = 0; k < 5; k++) await r.advance(0.02);
+  const lit = r.last.get("v(a)");
+  assert.ok(lit > 1.5 && lit < 2.2, `aceso: ${lit}`);
+  await r.restart({ netlist: `${base}.end` });
+  await r.advance(0.02);
+  near(r.last.get("v(a)"), 9, 0.01, "sem o LED, o nó sobe a 9 V");
+  const charge = r.last.get("v(c)"), when = r.time;
+  await r.restart({ netlist: `${base}${led}.end` });
+  await r.advance(0.02);
+  near(r.last.get("v(a)"), lit, 0.01, "aceso de novo");
+  near(r.last.get("v(c)"), 9 - (9 - charge) * Math.exp(-(r.time - when) / 0.1), 0.05, "o capacitor segue da carga que tinha");
+});

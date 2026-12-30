@@ -611,6 +611,8 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 5. Curva de corrente: `js/modulos/spice/esquematico/spice-probe.js`.
 6. Teste no ngspice de verdade, comparando com a conta feita à mão.
 
+**Uma peça na bancada 3D:** com o componente e o desenho 3D prontos, ponha o encapsulamento em `PACKAGES`, no `3d/spice-3d-packages.js`, com os terminais pelo nome, e a peça em `CATALOG`, no `3d/spice-3d-layout.js`. O teste `spice-3d-netlist` confere os nomes com os do desenho. Se ela tem duas pernas moles, ponha o vão mínimo e o máximo em `SPANS`, no `3d/spice-3d-fit.js`, e abra as pernas com `openLegs`, de `materials.js`, no desenho.
+
 **Um modelo digital:** `def(grupo, nome, ...)`, em `js/modulos/spice/modelos/spice-digital-models.js`, e **suba o `VERSION` desse arquivo**: é ele que leva o modelo a quem já usa o app. Teste em `tests/spice/digital-models.test.mjs`, com uma referência escrita à parte.
 
 **Um exemplo:** `spice-templates.js` (analógico) ou `spice-digital-templates.js`, em `js/modulos/spice/exemplos/`. Com `id` novo, ele aparece também para quem já usa o app.
@@ -635,7 +637,7 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 **Uma forma básica** (vizinho: `coil`)
 
 1. `SHAPES` e `PARAM_LABELS`, em `js/modulos/model3d/model3d-studio.js`. No mesmo arquivo, `restHeight` e `applyTransform`, se a forma não for uma caixa.
-2. O sólido em `build()`, de `js/modulos/model3d/motor/kernel-worker.js`.
+2. O sólido em `assemble()`, de `js/modulos/model3d/motor/kernel-worker.js`.
 3. O ícone em `studio-radial.js` e em `ICONS`, de `historico/history.js`.
 4. Como ela é esticada pelos cantos: `pecas/tools.js`.
 5. O id em `LATER`, em `radial-config.js`.
@@ -644,7 +646,7 @@ Operação que pode pegar milhares de elementos: um gerador executado por `runSt
 
 1. Uma entrada em `SOLID_OPS` e outra em `SOLID_ICONS`. Operação simples: `pecas/solids.js`. Família nova: arquivo próprio em `pecas/`, com `Object.assign(studio.SOLID_OPS, { ... })`, como `modify.js`.
 2. O cálculo no motor: `kernel-modify.js`, `kernel-sweep.js`, `kernel-surface.js` ou um arquivo novo (receita 7.5).
-3. Ligue o tipo em `kernel-worker.js`: `MODIFY` ou `GROWN` e a lista de acabamentos em `build()`.
+3. Ligue o tipo em `kernel-worker.js`: `MODIFY` ou `GROWN` e a lista de acabamentos em `assemble()`.
 4. O menu em que ela aparece, o ícone em `history.js` e o id em `LATER`.
 5. As medidas ficam no passo, para poder editar depois pelo histórico. Faces e arestas são guardadas por posição relativa.
 6. Teste no Node com o motor de verdade: volume, faces e malha fechada. Exemplo: `tests/model3d/kernel-holes.test.mjs`.
@@ -1113,7 +1115,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 
 | Arquivo | O que faz |
 |---|---|
-| `latex-studio.js` | O objeto principal: abrir, gravar e exportar |
+| `latex-studio.js` | O objeto principal: abrir, gravar, exportar, restaurar o backup `.json` e trazer equações e Glossário do artigo |
 | `latex-workspace.js` | A tela, os menus, a divisão e os atalhos |
 | `documento/latex-files.js` | Caminhos, tipos, o `.zip` e a pasta |
 | `documento/latex-storage.js` | O banco próprio e as preferências |
@@ -1213,6 +1215,25 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `pecas/ssd1306.js` | A tela OLED |
 | `pecas/oled-view.js` | O desenho da OLED |
 | `pecas/i2c-bus.js` | O barramento I2C |
+
+**`3d/`**: a bancada 3D. São módulos com `import`, fora de `scripts`: o Studio importa o `spice-3d-editor.js` ao abrir a vista 3D. Cada circuito guarda `schematic` (2D) e `scene3d` (3D), e `view: "3d"` diz que a bancada está aberta
+
+| Arquivo | O que faz |
+|---|---|
+| `spice-3d-editor.js` | Montar com o mouse e o dedo: ferramentas, peça na mão, seleção, alças, menu e valor |
+| `spice-3d-drawer.js` | A gaveta de peças, com busca e miniaturas |
+| `spice-3d-layout.js` | As peças da gaveta, a cor e a forma dos jumpers e o lugar da bateria, sem tela |
+| `spice-3d-marks.js` | O contorno, os anéis dos furos de destino e o fantasma da peça na mão |
+| `spice-breadboard-model.js` | A protoboard como conta: furos, nós internos, furo mais próximo e furos em uso, sem tela |
+| `spice-netlist-3d.js` | Do que está encaixado na placa para a netlist, com os avisos de montagem, sem tela |
+| `spice-3d-packages.js` | Os terminais de cada peça e os pinos do SPICE que eles são |
+| `spice-3d-scene.js` | O circuito montado e as mudanças nele: pôr, mover, girar, ligar, apagar e desfazer, sem tela |
+| `spice-3d-fit.js` | Dos furos escolhidos para o lugar, o giro e as pernas da peça, ou o motivo da recusa, sem tela |
+| `spice-3d-viewport.js` | A cena: tampo, luz, placa, câmera, furo apontado e os avisos de carregamento e de erro |
+| `spice-3d-camera.js` | As contas da câmera: ângulos, enquadramento e transição, sem tela |
+| `spice-3d-highlight.js` | O destaque dos furos ligados e a animação dele |
+| `spice-3d-batch.js` | Junta as malhas das peças por material e troca o vidro por transparência comum |
+| `preview.html` | Página para ver a bancada sozinha e medir o tempo por quadro |
 
 ### 10.11 `js/modulos/model3d/`
 
@@ -1485,12 +1506,17 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `board/carga.mjs` | Apoio: lousas de teste de qualquer tamanho e a Lousa no Node, sem página |
 | `board/navegador.mjs` | Apoio: abre o app em um Edge ou Chrome à parte para medir o ritmo e conferir a tela |
 | `base/banco-falso.mjs` | Apoio: um IndexedDB na memória, com transações |
+| `latex/backup-e-artigo.test.mjs` | Backup `.json`, Glossário do artigo e a folha `.html` |
 | `latex/parser-and-zip.test.mjs` | Leitura do LaTeX e o `.zip` |
 | `model3d/animation.test.mjs` e `animation-tools.test.mjs` | Animação do 3D |
+| `model3d/arquivo-json.test.mjs` | O JSON de um modelo leva passos, versões e imagens, e abre igual em outro computador |
 | `model3d/collab3d.test.mjs` | Duas pessoas no mesmo modelo |
 | `model3d/electronics-export.test.mjs` | Peças eletrônicas em OBJ e 3MF |
 | `model3d/glb.test.mjs` | O arquivo `.glb` |
+| `model3d/historico-incremental.test.mjs` | O modelo refeito aos poucos pelo histórico é igual ao refeito do começo |
+| `model3d/indice-da-malha.test.mjs` | A busca sob o mouse acha o mesmo que o three.js, olhando poucos triângulos |
 | `model3d/kernel-holes.test.mjs` e `kernel-threads.test.mjs` | Furos e roscas no motor de verdade |
+| `model3d/passos-em-sequencia.test.mjs` | Uma peça feita passo a passo é igual à calculada do começo, no motor de verdade |
 | `spice/arduino-*.test.mjs` | O Arduino: emulador, janelas e cada peça |
 | `spice/test_arduino_bridge.py` | A ponte de compilação |
 | `spice/digital-*.test.mjs` | Modelos e circuitos digitais |

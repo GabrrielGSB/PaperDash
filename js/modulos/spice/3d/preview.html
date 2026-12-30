@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!-- Página para ver a bancada 3D sozinha e medir o tempo por quadro. Fica fora do app.
+     Com o servidor local ligado: http://localhost:8123/js/modulos/spice/3d/preview.html -->
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bancada 3D do SPICE Studio</title>
+  <link rel="stylesheet" href="../../../../vendor/tailwind.min.css" />
+  <link rel="stylesheet" href="../../../../css/modulos/spice/spice.css" />
+  <style>
+    body { margin: 0; height: 100dvh; display: flex; flex-direction: column; font-family: system-ui, sans-serif; background: #fff; color: #0f172a; }
+    .dark body { background: #020617; color: #e2e8f0; }
+    nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; font-size: 12px; }
+    #bench { flex: 1; min-height: 0; }
+  </style>
+</head>
+<body>
+  <nav>
+    <button class="spice-btn" data-view="perspectiva">Perspectiva</button>
+    <button class="spice-btn" data-view="topo">Topo</button>
+    <button class="spice-btn" data-view="enquadrar">Enquadrar</button>
+    <button class="spice-btn" id="kind">Placa de 400</button>
+    <button class="spice-btn" id="split">Dividir trilhos</button>
+    <button class="spice-btn" id="theme">Trocar tema</button>
+    <button class="spice-btn" id="fill">Encher a placa</button>
+    <button class="spice-btn" id="legs">Ver pernas</button>
+    <button class="spice-btn" id="time">Medir</button>
+    <span id="out" role="status"></span>
+  </nav>
+  <div id="bench"></div>
+  <script type="module">
+    import { createBench } from "./spice-3d-viewport.js";
+    import { fitPart } from "./spice-3d-fit.js";
+    import { packageOf } from "./spice-3d-packages.js";
+    import { createComponent3D, createDipIC3D, createJumper3D } from "../../../componentes/eletronica-3d/index.js";
+
+    const $ = (id) => document.getElementById(id), out = $("out"), say = (text) => { out.textContent = text; };
+    const html = document.documentElement;
+    let small = false, split = false;
+    const bench = createBench($("bench"), { dark: true, onHover: (h) => say(h ? `${h.id} · nó ${h.net} · ${bench.scene.model.connected(h.id).length} furos ligados` : "") });
+    window.bench = bench;
+
+    document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => bench.view(b.dataset.view)));
+    $("theme").onclick = () => bench.setDark(html.classList.toggle("dark"));
+    $("kind").onclick = () => { small = !small; empty(); bench.setBoard({ kind: small ? "breadboard_400" : "breadboard_830" }); $("kind").textContent = small ? "Placa de 830" : "Placa de 400"; };
+    $("split").onclick = () => { split = !split; bench.setBoard({ splitRails: split }); $("split").textContent = split ? "Juntar trilhos" : "Dividir trilhos"; };
+
+    const empty = () => { for (let i = 0; i < 68; i++) bench.scene.batch.remove(`t${i}`); };
+
+    // Peças em vãos variados: pernas abertas, em pé e do trilho à coluna
+    $("legs").onclick = () => {
+      const { model, batch, render } = bench.scene, red = "#ef4444", failed = [];
+      empty();
+      [
+        [{ kind: "led", color: red, level: 0.8 }, "c3_a", "top_neg_2"], [{ kind: "led", color: "#22c55e" }, "c6_c", "c8_c"], [{ kind: "led", color: "#3b82f6" }, "c10_d", "c16_d"],
+        [{ kind: "resistor", value: "220" }, "c18_b", "c19_b"], [{ kind: "resistor", value: "4.7k" }, "c21_b", "c23_b"], [{ kind: "resistor", value: "10k" }, "c25_a", "top_pos_21"], [{ kind: "resistor", value: "330", package: "axial_power" }, "c1_h", "c4_h"],
+        [{ kind: "bjt_npn" }, "c6_h", "c7_g", "c8_h"], [{ kind: "bjt_npn" }, "c10_h", "c11_h", "c12_h"], [{ kind: "bjt_npn" }, "c14_g", "c14_h", "c14_i"],
+        [{ kind: "capacitor", value: "10u" }, "c17_h", "c21_h"], [{ kind: "capacitor", value: "1000u" }, "c23_h", "c28_h"],
+        [{ kind: "capacitor", value: "100n", package: "ceramic_disc" }, "c18_d", "c24_d"], [{ kind: "capacitor", value: "10u", package: "tantalum_dip" }, "c26_d", "c29_d"], [{ kind: "capacitor", value: "470n", package: "film_box" }, "c1_e", "c5_e"],
+        [{ kind: "diode" }, "c28_b", "c29_b"]
+      ].forEach(([comp, ...ids], i) => {
+        const fit = fitPart(comp, Object.fromEntries(packageOf(comp).terminals.map((t, k) => [t, model.hole(ids[k])])));
+        if (!fit.ok) return failed.push(`${comp.kind} ${ids}: ${fit.text}`);
+        const part = createComponent3D({ ...comp, ...fit.build });
+        part.position.set(fit.x, 0, fit.z);
+        part.rotation.y = fit.turn;
+        batch.set(`t${i}`, part);
+      });
+      batch.flush();
+      render();
+      say(failed.join(" · ") || "Peças em vãos variados");
+    };
+
+    // A mesma placa cheia medida na Etapa 0: 38 peças e 30 jumpers. Só serve na de 830
+    $("fill").onclick = () => {
+      const { model, batch, render } = bench.scene, colors = ["#ef4444", "#22c55e", "#3b82f6", "#eab308"];
+      if (model.cols < 63) return say("Volte para a placa de 830 pontos.");
+      let n = 0;
+      const put = (part, id, middle = false) => {
+        const h = model.hole(id), pin = part.userData.pins[0];
+        part.position.set(h.x - (middle ? 0 : pin.x), 0, middle ? 0 : h.z - pin.z);
+        batch.set(`t${n++}`, part);
+      };
+      for (const o of [0, 31]) {
+        put(createDipIC3D({ partName: "NE555", pinsCount: 8 }), `c${o + 5}_e`, true);
+        put(createDipIC3D({ partName: "74HC595", pinsCount: 16 }), `c${o + 16}_e`, true);
+        for (let i = 0; i < 6; i++) put(createComponent3D({ kind: "resistor", value: ["220", "4.7k", "10k", "330"][i % 4] }), `c${o + 1 + i * 4}_b`);
+        for (let i = 0; i < 5; i++) put(createComponent3D({ kind: "led", color: colors[i % 4], level: 0.8 }), `c${o + 9 + i * 3}_i`);
+        put(createComponent3D({ kind: "capacitor", value: "100u" }), `c${o + 1}_i`);
+        put(createComponent3D({ kind: "capacitor", value: "100n" }), `c${o + 4}_i`);
+        put(createComponent3D({ kind: "bjt_npn" }), `c${o + 25}_h`);
+        put(createComponent3D({ kind: "diode" }), `c${o + 26}_b`);
+        put(createComponent3D({ kind: "mos_n" }), `c${o + 25}_d`);
+        put(createComponent3D({ kind: "sw_man" }), `c${o + 28}_e`, true);
+        for (let i = 0; i < 15; i++) batch.set(`t${n++}`, createJumper3D({
+          from: model.hole(i % 2 ? `top_pos_${(o ? 25 : 0) + i + 3}` : `c${o + 2 + i}_a`), to: model.hole(`c${o + 3 + i}_${i % 2 ? "a" : "j"}`), color: colors[i % 4], variant: i % 3 ? "arch" : "flat"
+        }));
+      }
+      batch.flush();
+      render();
+      say(`${n} itens na placa`);
+    };
+
+    // Gira a câmera e espera a placa de vídeo terminar cada quadro
+    $("time").onclick = () => {
+      const { canvas, scene, camera, renderer } = bench.scene, gl = canvas.getContext("webgl2"), pixel = new Uint8Array(4), times = [], from = camera.position.clone();
+      for (let i = 0; i < 40; i++) {
+        const begin = performance.now();
+        camera.position.copy(from).applyAxisAngle(camera.up, (i / 40) * Math.PI * 2);
+        camera.lookAt(0, -2, 0);
+        renderer.render(scene, camera);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        times.push(performance.now() - begin);
+      }
+      times.sort((a, b) => a - b);
+      bench.view("enquadrar");
+      say(`mediana ${times[20].toFixed(1)} ms · 95% até ${times[37].toFixed(1)} ms · ${renderer.info.render.calls} chamadas · ${canvas.width}×${canvas.height}`);
+    };
+  </script>
+</body>
+</html>

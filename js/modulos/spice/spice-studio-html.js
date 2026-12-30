@@ -75,6 +75,10 @@
             <button type="button" id="spice-models-btn" class="nav-icon-3d header-action-3d spice-top-btn" data-active="${state.modelsOpen}" title="Abrir modelos e designs" aria-label="Modelos e designs" aria-pressed="${state.modelsOpen ? "true" : "false"}">${topIcon("chip")}</button>
             <button type="button" id="spice-save-example-btn" class="nav-icon-3d header-action-3d spice-top-btn" title="Salvar este esquemático na raiz dos Arquivos" aria-label="Salvar">${topIcon("save")}</button>
             <button type="button" id="spice-netlist-toggle-btn" class="nav-icon-3d header-action-3d spice-top-btn" data-active="${state.netlistOpen}" title="Netlist" aria-label="Netlist" aria-pressed="${state.netlistOpen ? "true" : "false"}">${topIcon("netlist")}</button>
+            <div class="spice-view-switch" role="group" aria-label="Vista do circuito">
+              <button type="button" data-spice-view="2d" aria-pressed="true" title="Esquemático 2D">2D</button>
+              <button type="button" data-spice-view="3d" aria-pressed="false" title="Bancada 3D (circuito próprio)">3D</button>
+            </div>
           </div>
           <div class="spice-sim-title-wrap">
             <input type="text" id="spice-sim-title-inp" class="spice-sim-title-inp"
@@ -125,6 +129,7 @@
               <button type="button" data-live-values title="Valores mostrados no esquemático"></button>
             </div>
             <div id="spice-pane-sch" class="spice-right-content"></div>
+            <div id="spice-pane-3d" class="spice-right-content hidden"></div>
           </section>
         </div>
         <div class="spice-statusbar">

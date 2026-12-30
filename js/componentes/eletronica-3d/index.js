@@ -510,9 +510,9 @@ export function createComponent3D(comp = {}) {
   if (kind === "trimpot" || kind === "potentiometer" || String(comp.package || "").startsWith("trimpot") || String(comp.package || "").startsWith("rm065")) {
     return createTrimpot3D({ value: comp.value || "10k", variant: comp.variant || (comp.package === "trimpot_3362p" ? "3362p" : comp.package === "rm065_horizontal" ? "rm065_horiz" : comp.package === "rm065_vertical" ? "rm065_vert" : "3296w"), position: comp.position ?? 0.5 });
   }
-  if (kind === "resistor") return createResistor3D({ value: comp.value || "1k", type: comp.package === "axial_metal" ? "metal" : (comp.package === "axial_power" ? "power" : "carbon"), span: comp.span || 4 });
-  if (kind === "capacitor") return createCapacitor3D({ value: comp.value || "1u", variant: comp.variant || "auto", voltage: comp.voltage || "25V", sleeveColor: comp.sleeveColor });
-  if (kind === "inductor") return createInductor3D({ value: comp.value || "100u", variant: comp.variant || "toroid" });
+  if (kind === "resistor") return createResistor3D({ value: comp.value || "1k", type: comp.package === "axial_metal" ? "metal" : (comp.package === "axial_power" ? "power" : "carbon"), span: comp.span || 4, standing: !!comp.standing });
+  if (kind === "capacitor") return createCapacitor3D({ value: comp.value || "1u", variant: comp.variant || { electrolytic_radial: "electrolytic", ceramic_disc: "ceramic", film_box: "film", tantalum_dip: "tantalum" }[comp.package] || "auto", voltage: comp.voltage || "25V", sleeveColor: comp.sleeveColor, span: comp.span });
+  if (kind === "inductor") return createInductor3D({ value: comp.value || "100u", variant: comp.variant || (comp.package === "inductor_axial" ? "axial" : "toroid"), span: comp.span, standing: !!comp.standing });
   if (kind === "transformer") {
     const pkgMap = {
       ee13_vertical: "ee13_vertical",
@@ -526,10 +526,10 @@ export function createComponent3D(comp = {}) {
     return createTransformer3D({ label: comp.id || "TRAFO", variant: comp.variant || pkgMap[comp.package] || "ee_ferrite" });
   }
   if (kind === "led_rgb" || comp.package === "led_5mm_rgb") return createLedRgb3D({ r: comp.r ?? 0.9, g: comp.g ?? 0.35, b: comp.b ?? 0.95, commonType: comp.commonType || "cathode" });
-  if (kind === "led") return createLed3D({ color: comp.color || "#ef4444", level: comp.level || 0 });
-  if (kind === "diode") return createDiode3D({ model: comp.model || "1N4007", variant: /4148|signal/i.test(comp.model || "") ? "signal" : "rectifier" });
-  if (kind === "zener") return createDiode3D({ model: comp.model || "DZ_5V1", variant: "zener" });
-  if (kind === "bjt_npn" || kind === "bjt_pnp") return createTransistorTO92({ model: comp.model || (kind === "bjt_pnp" ? "BC557" : "2N2222"), kind });
+  if (kind === "led") return createLed3D({ color: comp.color || "#ef4444", level: comp.level || 0, span: comp.span });
+  if (kind === "diode") return createDiode3D({ model: comp.model || "1N4007", variant: comp.package === "DO-35" || /4148|signal/i.test(comp.model || "") ? "signal" : "rectifier", span: comp.span, standing: !!comp.standing });
+  if (kind === "zener") return createDiode3D({ model: comp.model || "DZ_5V1", variant: "zener", span: comp.span, standing: !!comp.standing });
+  if (kind === "bjt_npn" || kind === "bjt_pnp") return createTransistorTO92({ model: comp.model || (kind === "bjt_pnp" ? "BC557" : "2N2222"), kind, legs: comp.legs });
   if (kind === "mos_n" || kind === "mos_p") return createTransistorTO220({ model: comp.model || (kind === "mos_p" ? "IRF9540" : "IRF540"), kind });
   if (kind === "lm7805" || kind === "lm317" || kind === "regulator" || kind === "vreg") return createVoltageRegulatorTO220({ model: comp.model || (kind === "lm317" ? "LM317" : "LM7805") });
   if (kind === "bridge_rectifier" || kind === "w10m" || kind === "kbp206" || comp.package === "w10m" || comp.package === "kbp206") return createBridgeRectifier3D({ variant: comp.variant || (kind === "kbp206" || comp.package === "kbp206" ? "kbp206" : "w10m"), model: comp.model });
@@ -625,7 +625,7 @@ export function createComponent3D(comp = {}) {
   if (kind === "arduino_uno" || subKey === "arduino_uno") return createArduinoUno3D();
   if (kind === "arduino_nano" || subKey === "arduino_nano") return createArduinoNano3D();
   if (kind === "esp32_devkit" || kind === "esp32" || subKey === "esp32_devkit") return createEsp32DevKit3D();
-  if (kind === "breadboard" || kind.startsWith("breadboard_")) return createBreadboard3D({ cols: comp.cols || (kind.includes("170") ? 17 : kind.includes("400") ? 30 : 63) });
+  if (kind === "breadboard" || kind.startsWith("breadboard_")) return createBreadboard3D({ cols: comp.cols || (kind.includes("170") ? 17 : kind.includes("400") ? 30 : 63), splitRails: !!comp.splitRails });
   if (kind === "jumper") return createJumper3D(comp);
 
   if (COMMERCIAL_DIP_MAP[subKey]) return createDipIC3D(COMMERCIAL_DIP_MAP[subKey]);
