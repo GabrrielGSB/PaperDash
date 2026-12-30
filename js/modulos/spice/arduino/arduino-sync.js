@@ -78,11 +78,18 @@ export class ArduinoSync {
     this.at = {};    // como cada pino está no circuito
     for (const p in this.nodes) this.at[p] = REST;
     this.gain = {};  // ganho de cada pino nas chaves que encurtam o passo; 0: desligadas
+    // Pinos com as chaves de limiar na netlist (ver wire). Todos começam enxutos, sem elas: quem precisa ganha
+    // as chaves antes de o trecho ser resolvido (prepareWatch) e não perde mais, para pinMode alternado não
+    // recomeçar o ngspice sem parar. Recomeçar para tirar as chaves custaria mais que elas custam
+    this.watched = new Set();
+    this.skipped = new Map(); // pino → ciclo em que vira saída sem ganhar as chaves (só estava entrada porque o programa ainda não o tinha configurado)
+    this.pending = new Map(); // pino → trechos esperando as chaves: entram no primeiro cruzamento dele, ou em lote depois de uma espera
     this.fast = fast;
     this.goal = null;
     this.circuit = circuit;
     this.ng.start(this.wire(circuit.netlist), { ...circuit, save: this.saves(circuit.save) });
     this.boot(hex, eeprom);
+    this.peekWatch();
   }
 
   special({ reset, aref, stuck }) {
@@ -206,7 +213,7 @@ export class ArduinoSync {
     if (circuit.arduino?.pins) { this.nodes = this.lower(circuit.arduino.pins); this.special(circuit.arduino); this.attach(circuit.arduino); }
     if (!this.resetNode && this.held !== this.stuck) { this.commit(); this.held = this.stuck; this.boot(); } // o botão de RESET saiu do circuito, ou foi para o terra
     for (const p in this.nodes) if (!before[p]) { this.at[p] = REST; const s = this.uno.pin(p); this.was[p] = s; }
-    for (const p in before) if (!this.nodes[p]) { delete this.at[p]; delete this.gain[p]; if (p[0] !== "s") this.uno.setLevel(p, this.uno.pin(p).mode === "up"); }
+    for (const p in before) if (!this.nodes[p]) { delete this.at[p]; delete this.gain[p]; this.watched.delete(p); this.skipped.delete(p); this.pending.delete(p); if (p[0] !== "s") this.uno.setLevel(p, this.uno.pin(p).mode === "up"); }
     this.uno.wired = new Set(Object.keys(this.nodes));
     await this.restart({ maxStep: circuit.maxStep, save: this.saves(this.circuit.save), from: circuit.from });
   }
@@ -270,21 +277,94 @@ export class ArduinoSync {
   lower(pins) { return Object.fromEntries(Object.entries(pins).map(([p, node]) => [p.toLowerCase(), String(node).toLowerCase()])); }
   saves(save) { const out = new Set(Object.values(this.light).map((n) => `v(${n})`)); return save?.length ? [...new Set([...save.filter((s) => !out.has(s)), ...[...Object.values(this.nodes), ...this.partNodes, this.resetNode, this.arefNode].filter(Boolean).map((n) => `v(${n})`)])] : []; }
 
-  // A netlist com a parte elétrica dos pinos, no estado em que estão
+  /* A netlist com a parte elétrica dos pinos, no estado em que estão. Todo pino tem fonte, resistor e capacitor.
+     As chaves de limiar (fonte de ganho, fonte comportamental, resistor e duas chaves) só existem nos pinos de
+     this.watched: elas só servem para o ngspice encurtar o passo perto dos limites de uma entrada digital no modo
+     preciso, e mesmo desligadas custam em cada iteração. Saída, DAC, pino só analógico e modo rápido ficam
+     enxutos, sem elas. Quem volta a precisar ganha as chaves de volta antes de o trecho ser resolvido (prepareWatch) */
   wire(netlist) {
     this.rise = Math.max(RISE, 1.2 * MERGE * (this.circuit.maxStep || 0));
     this.chain = {}; // pino → { list: cantos da fonte dele, wake: o próximo em que o ngspice relê a lista }
-    const [title, ...rest] = String(netlist).split(/\r?\n/), lines = [this.family.high, this.family.low].map((v, i) => `.model PDPINO${i} SW(VT=${v * GAIN} VH=0 RON=1 ROFF=1e9)`);
+    const [title, ...rest] = String(netlist).split(/\r?\n/),
+      lines = this.watched.size ? [this.family.high, this.family.low].map((v, i) => `.model PDPINO${i} SW(VT=${v * GAIN} VH=0 RON=1 ROFF=1e9)`) : [];
     for (const [p, node] of Object.entries(this.nodes)) {
       const { mode, high } = this.at[p], v = this.rail(high);
       this.chain[p] = { list: [this.time + AHEAD], wake: this.time };
-      lines.push(`Vpd_${p} pd_${p} 0 PWL(0 ${v} 1e-9 ${v} ${AHEAD} ${v})`, `Rpd_${p} pd_${p} ${node} ${this.family.ohms[mode]}`,
-        `Cpd_${p} ${node} 0 ${FARADS}`, // sem ela, soltar um pino com corrente pode não convergir
-        // Só para o ngspice encurtar o passo perto dos limites: ele faz isso para as chaves, até 0,05 V do controle.
-        // Uma por limite: uma só, com histerese, não encurtaria se recomeçasse entre os dois
-        `Vpdg_${p} pdg_${p} 0 PWL(0 ${this.gain[p] || 0} 1e-9 ${this.gain[p] || 0})`, `Bpd_${p} pdw_${p} 0 V=v(${node})*v(pdg_${p})`, `Rpdx_${p} 0 pdx_${p} 1e6`, `Spd0_${p} pdx_${p} 0 pdw_${p} 0 PDPINO0`, `Spd1_${p} pdx_${p} 0 pdw_${p} 0 PDPINO1`);
+      // Tempos do circuito, como os das fontes de quem usa: no recomeço, o motor os desloca junto (moveSource)
+      lines.push(`Vpd_${p} pd_${p} 0 PWL(${num(this.time)} ${v} ${num(this.time + 1e-9)} ${v} ${num(this.time + AHEAD)} ${v})`, `Rpd_${p} pd_${p} ${node} ${this.family.ohms[mode]}`,
+        `Cpd_${p} ${node} 0 ${FARADS}`); // sem ela, soltar um pino com corrente pode não convergir
+      if (!this.watched.has(p)) continue;
+      // Só para o ngspice encurtar o passo perto dos limites: ele faz isso para as chaves, até 0,05 V do controle.
+      // Uma por limite: uma só, com histerese, não encurtaria se recomeçasse entre os dois
+      lines.push(`Vpdg_${p} pdg_${p} 0 PWL(${num(this.time)} ${this.gain[p] || 0} ${num(this.time + 1e-9)} ${this.gain[p] || 0})`, `Bpd_${p} pdw_${p} 0 V=v(${node})*v(pdg_${p})`, `Rpdx_${p} 0 pdx_${p} 1e6`, `Spd0_${p} pdx_${p} 0 pdw_${p} 0 PDPINO0`, `Spd1_${p} pdx_${p} 0 pdw_${p} 0 PDPINO1`);
     }
     return [title, ...lines, ...rest].join("\n");
+  }
+
+  // Como cada pino começa o trecho, para o circuito: o que o Arduino já pôs e o circuito ainda não viu
+  starts() {
+    const { edges } = this.uno, T = this.time, now = {}, first = {};
+    for (let k = edges.length - 1; k >= this.done; k--) first[edges[k].pin] = k;
+    for (const p in this.nodes) {
+      const want = first[p] === undefined ? this.uno.pin(p) : this.before(p, first[p]);
+      if (want.mode !== this.at[p].mode || want.high !== this.at[p].high) now[p] = want;
+    }
+    for (let i = this.done; i < edges.length; i++) {
+      const e = edges[i];
+      if (!(e.pin in this.nodes)) continue;
+      if (this.when(e.c) <= T + 2 * GAP) now[e.pin] = e; else break;
+    }
+    return now;
+  }
+  /* No começo, espia o setup: roda o emulador um pouco, vê quais pinos ficam entrada digital e volta.
+     Esses já nascem com as chaves de limiar, sem recomeço no meio da simulação (que custa caro); os de
+     saída nascem enxutos. O que mudar depois cai no prepareWatch */
+  peekWatch() {
+    const { uno } = this;
+    if (this.fast || this.held || !Object.keys(this.nodes).length || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks) return;
+    const now = uno.save(), kept = LISTS.map((k) => uno[k]), { guess, maxEdges, pincRead, counted } = uno;
+    for (const k of LISTS) uno[k] = [];
+    uno.guess = new Array(64).fill(0); // leitura analógica na espiada responde zero: só o modo dos pinos interessa
+    uno.maxEdges = Infinity;
+    try { uno.run(this.cycle(this.family.heavy ? 0.12 : 0.01)); } catch { /* espiada que falha não impede a simulação */ }
+    for (const p in this.nodes) if (this.chip.pins[p] !== undefined && this.needsWatch(p, uno.pin(p))) this.watched.add(p);
+    LISTS.forEach((k, i) => { uno[k] = kept[i]; });
+    uno.load(now);
+    Object.assign(uno, { guess, maxEdges, pincRead, counted });
+    if (this.watched.size) this.restart(); // o ngspice ainda nem leu a netlist: sai de graça
+  }
+  // O pino precisa das chaves de limiar neste trecho? É a mesma conta do ganho em drive()
+  needsWatch(p, s) { return !this.loose && s.mode !== "out" && s.mode !== "dac" && this.uno.digital(p); }
+  /* Antes de o ngspice resolver o trecho: pino enxuto que é entrada digital precisa das chaves. O ngspice
+     recomeça de onde está, com a netlist nova, e o trecho ainda não foi resolvido: nada se perde. No primeiro
+     trecho o recomeço sai de graça, porque o ngspice ainda nem leu a netlist. Quem ganha as chaves não perde
+     mais, para pinMode alternado não recomeçar o ngspice sem parar.
+     Exceção: pino que só está entrada porque o programa ainda não o configurou e vira saída ou DAC logo no
+     começo do trecho (o pinMode do setup) não ganha as chaves por esse instante: a parada no limite continua
+     valendo, só falta o encurtamento do passo nesses poucos microssegundos. Se acontecer de novo, ganha */
+  async prepareWatch() {
+    const now = this.starts(), missing = [], soon = this.family.heavy ? 0.1 : Math.max(2 * (this.circuit.maxStep || 0), 1e-3); // no ESP, o setup vem depois do boot
+    for (const p in this.nodes) {
+      if (this.watched.has(p) || this.chip.pins[p] === undefined || !this.needsWatch(p, now[p] || this.at[p])) continue;
+      let first = null, last = null;
+      for (let i = this.done; i < this.uno.edges.length; i++) { const e = this.uno.edges[i]; if (e.pin !== p) continue; if (!first && (e.mode === "out" || e.mode === "dac")) first = e; last = e; }
+      const endMode = last ? last.mode : this.uno.pin(p).mode;
+      // A mesma transição aparece em vários subtrechos: a exceção vale para ela, uma vez só
+      if (first && (endMode === "out" || endMode === "dac") && this.when(first.c) - this.time <= soon && (!this.skipped.has(p) || this.skipped.get(p) === first.c)) { this.skipped.set(p, first.c); continue; }
+      missing.push(p);
+    }
+    if (!missing.length) return;
+    // No começo o recomeço sai de graça. No meio, ele custa: o pino espera, enxuto, até cruzar um limite
+    // (a parada no limite continua valendo; só falta o encurtamento do passo) ou juntar espera bastante
+    // para entrar em lote com os outros. Pino que nunca cruza talvez nunca precise das chaves
+    const ready = [];
+    for (const p of missing) {
+      const waited = (this.pending.get(p) || 0) + 1;
+      if (this.time === 0 || waited > 50) { ready.push(p); this.pending.delete(p); } else this.pending.set(p, waited);
+    }
+    if (!ready.length) return;
+    for (const p of ready) this.watched.add(p);
+    await this.restart();
   }
 
   /* Avança dt segundos de circuito. Devolve { time, names, cols }, com os registradores acompanhados entre as curvas, e mais:
@@ -426,6 +506,7 @@ export class ArduinoSync {
       this.goal = this.when(uno.request && uno.request.at <= cycles ? uno.request.at : full ? cycles : limit);
       if (this.goal <= this.time + GAP) { this.finish(); return null; } // a amostragem caiu no passo que o circuito já deu
     }
+    await this.prepareWatch(); // pino enxuto que virou entrada digital ganha as chaves antes de o trecho ser resolvido
     const seen = (p) => uno.digital(p), { until, commands } = this.drive(this.goal), level = [], band = [], ref = uno.adc.referenceVoltage;
     for (const p in this.held ? {} : this.nodes) {
       if (p[0] === "s") continue; // a saída de um sensor
@@ -488,7 +569,10 @@ export class ArduinoSync {
       this.chunk = Math.max(MIN_CHUNK, this.chunk / 2);
       this.goal = null;
     } else if (reached) { for (const [p, high] of quiet) uno.setLevel(p, high); this.finish(); }
-    if (ng.full) await this.restart();
+    // Pino esperando as chaves cruzou um limite: elas entram agora, antes do próximo trecho
+    const urgent = events.map((e) => e.pin).filter((p) => p && this.pending.has(p));
+    if (urgent.length) { for (const p of urgent) { this.watched.add(p); this.pending.delete(p); } await this.restart(); }
+    else if (ng.full) await this.restart();
     return got;
   }
 
@@ -557,13 +641,8 @@ export class ArduinoSync {
   /* Comandos que levam as saídas ao circuito, até `limit` ou até um pino mudar de modo (saída, entrada, pull-up): isso
      troca o resistor dele, e só pode ser feito com o circuito parado */
   drive(limit) {
-    const { edges } = this.uno, T = this.time, t0 = this.ng.t0, commands = [], marks = [T + 3 * GAP], plan = this.plan = [], trusted = [], now = {}, points = {}, first = {};
+    const { edges } = this.uno, T = this.time, t0 = this.ng.t0, commands = [], marks = [T + 3 * GAP], plan = this.plan = [], trusted = [], now = this.starts(), points = {};
     let until = limit, i = this.done;
-    for (let k = edges.length - 1; k >= i; k--) first[edges[k].pin] = k;
-    for (const p in this.nodes) { // depois de refazer um trecho, o circuito pode não ter o que o Arduino pôs
-      const want = first[p] === undefined ? this.uno.pin(p) : this.before(p, first[p]);
-      if (want.mode !== this.at[p].mode || want.high !== this.at[p].high) now[p] = want;
-    }
     for (; i < edges.length; i++) {
       const e = edges[i], t = this.when(e.c);
       if (!(e.pin in this.nodes)) continue;
@@ -576,8 +655,8 @@ export class ArduinoSync {
     for (const p in this.nodes) {
       const s = now[p] || this.at[p], list = [];
       if (s.mode !== this.at[p].mode) commands.push(`alter rpd_${p} = ${this.family.ohms[s.mode]}`);
-      const gain = this.loose || s.mode === "out" || s.mode === "dac" || !this.uno.digital(p) ? 0 : GAIN;
-      if (gain !== (this.gain[p] || 0)) { // em rampa: com um salto, a chave encurtaria o passo sem fim
+      const gain = this.needsWatch(p, s) ? GAIN : 0;
+      if (this.watched.has(p) && gain !== (this.gain[p] || 0)) { // em rampa: com um salto, a chave encurtaria o passo sem fim
         commands.push(`alter @vpdg_${p}[pwl] = [ 0 ${this.gain[p] || 0} ${num(T - t0 + 1e-9)} ${this.gain[p] || 0} ${num(T - t0 + this.rise)} ${gain} ]`);
         marks.push(T + this.rise);
         this.gain[p] = gain;

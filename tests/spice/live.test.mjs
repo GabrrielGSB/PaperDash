@@ -138,6 +138,10 @@ test("texto da netlist", () => {
   assert.equal(moveSource("V1 a 0 SIN(0 5 {F})", 2, 1e-6), "V1 a 0 SIN(0 5 {F} {0-(2)})");
   assert.equal(moveSource("V1 a 0 PULSE(0 5V 1m 0 1us 10u) AC 1", 0, 1e-6), "V1 a 0 PULSE({0} {5} {0.001} {0.000001} {0.000001} {0.00001} {4e6}) AC 1");
   assert.equal(moveSource("R1 a b {X}", 2, 1e-6), "R1 a b {X}");
+  // PWL: os cantos são tempos do circuito e andam para trás no recomeço, com o valor interpolado no corte
+  assert.equal(moveSource("V1 a 0 PWL(0 0 10m 0 10.001m 5 20m 5)", 0.005, 1e-6), "V1 a 0 PWL(0 0 0.005 0 0.005001 5 0.015 5)");
+  assert.equal(moveSource("V1 a 0 PWL(0 0 10m 5)", 0.005, 1e-6), "V1 a 0 PWL(0 2.5 0.005 5)");
+  assert.equal(moveSource("V1 a 0 PWL(0 0 10m 5)", 0.02, 1e-6), "V1 a 0 PWL(0 5)");
   const n = buildNetlist("* t\n.subckt X a\nL1 a 0 1m IC=2\n.ends X\nL1 a 0 1m IC=2\n.ac dec 10 1 1k\n.op\n.end", { maxStep: 1e-3, state: { t0: 1, ic: new Map([["a", 3]]), il: new Map([["l1", 0.5]]) } });
   assert.match(n, /\nL1 a 0 1m\n\.ends X\nL1 a 0 1m IC=0\.5\n\.ic v\(a\)=3\n\.tran 1 1e5 0 0\.001 uic\n\.end$/);
 });

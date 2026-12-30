@@ -33,12 +33,36 @@
      meio do ciclo o ngspice não marcaria, e o passo pularia por cima): em nível alto, ele segue invertido.
      edge: a subida e a descida de quem não as escreveu, que seriam do tamanho do passo de gravação */
   function moveSource(line, t0, edge) {
-    const m = /\b(PULSE|SIN)\s*\(/i.exec(line);
+    const m = /\b(PULSE|SIN|PWL)\s*\(/i.exec(line);
     if (!m) return line;
     const open = m.index + m[0].length - 1, end = closing(line, open);
     if (end < 0) return line;
     const args = line.slice(open + 1, end).match(/\{[^}]*\}|[^\s,{}]+/g) || [];
     const put = (list) => `${line.slice(0, open + 1)}${list.join(" ")}${line.slice(end)}`;
+    if (m[1].toUpperCase() === "PWL") {
+      // Os cantos são tempos do circuito: no recomeço, eles andam para trás junto com o relógio do ngspice.
+      // Sem isso, um botão escrito como PWL apertaria de novo, atrasado pelo tempo já simulado.
+      // Só pares tempo/valor escritos como números; opção (td=, r=) ou expressão fica como está
+      if (!t0 || args.length < 2 || args.length % 2) return line;
+      const points = [];
+      for (let i = 0; i < args.length; i += 2) {
+        const t = Number(term(args[i])), v = Number(term(args[i + 1]));
+        if (!Number.isFinite(t) || !Number.isFinite(v)) return line;
+        points.push([t, v]);
+      }
+      const out = [];
+      for (let i = 0; i < points.length; i++) {
+        const [t, v] = points[i];
+        if (t < t0) continue;
+        if (!out.length && t > t0) { // o valor no instante do recomeço, interpolado entre os cantos vizinhos
+          const [pt, pv] = i ? points[i - 1] : [t, v];
+          out.push([0, t > pt ? pv + (v - pv) * (t0 - pt) / (t - pt) : v]);
+        }
+        out.push([t - t0, v]);
+      }
+      if (!out.length) out.push([0, points[points.length - 1][1]]);
+      return put(out.flatMap(([t, v]) => [num(t), num(v)]));
+    }
     if (m[1].toUpperCase() === "SIN") {
       if (!t0) return line;
       while (args.length < 4) args.push("0");
