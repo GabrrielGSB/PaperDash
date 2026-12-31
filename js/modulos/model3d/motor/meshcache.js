@@ -57,6 +57,11 @@
 
   // Draco (Google): comprime a malha de verdade, 5 a 10 vezes. Carrega sob demanda, da pasta vendor;
   // se falhar, vale a compressão simples acima. Arestas ficam na quantização: são linhas, não malha
+  // AVISO: o WASM do Draco está embutido em base64 no fim de vendor/draco/draco_encoder.js e
+  // draco_decoder.js porque o envio ao GitHub usado na época não aceitava arquivo binário.
+  // Isso custa 33% a mais de espaço (633 KB viram 844 KB). Troca pendente: subir os dois
+  // arquivos .wasm de verdade para vendor/draco/, apagar o base64 dos JS e carregar o WASM
+  // por fetch em loadDraco(), abaixo.
   let draco = null;
   const loadDraco = () => (draco ||= (async () => {
     const load = (name) => new Promise((resolve, reject) => { const el = document.createElement("script"); el.src = `./vendor/draco/${name}.js`; el.onload = resolve; el.onerror = reject; document.head.appendChild(el); });
