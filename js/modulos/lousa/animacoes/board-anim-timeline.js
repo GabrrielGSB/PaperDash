@@ -584,7 +584,7 @@
       const bh = Math.max(10, box.maxY - box.minY);
       const availW = Math.max(40, W - pad * 2);
       const availH = Math.max(40, H - pad * 2);
-      const zoom = clamp(Math.min(availW / bw, availH / bh), 0.1, 4);
+      const zoom = clamp(Math.min(availW / bw, availH / bh), 0.01, 4);
       const panX = (W - bw * zoom) / 2 - box.minX * zoom;
       const panY = (H - bh * zoom) / 2 - box.minY * zoom;
       return { panX: round4(panX), panY: round4(panY), zoom: round4(zoom) };

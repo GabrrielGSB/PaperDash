@@ -147,6 +147,113 @@ Object.assign(BoardEditor, {
     rest.forEach((item, i) => { item.z = i + 1; });
   },
 
+  // Ordem da seleção dentro da camada de cada um. how: "front", "forward", "backward" ou "back". O grupo selecionado inteiro
+  // anda como um bloco; um membro selecionado sozinho (pela janela de camadas) anda só dentro do grupo
+  ORDER_ACTIONS: [
+    { how: "front", label: "Trazer para a frente", keys: "Ctrl+Shift+]", icon: '<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>' },
+    { how: "forward", label: "Avançar uma", keys: "Ctrl+]", icon: '<path d="M12 19V5M6 11l6-6 6 6"/>' },
+    { how: "back", label: "Enviar para trás", keys: "Ctrl+Shift+[", icon: '<path d="M5 20h14M12 4v11M7 11l5 5 5-5"/>' },
+    { how: "backward", label: "Recuar uma", keys: "Ctrl+[", icon: '<path d="M12 5v14M6 13l6 6 6-6"/>' }
+  ],
+
+  // O que há para mexer na ordem: os selecionados soltos e, se for um pedaço de um grupo, o grupo a que ele se limita
+  orderPick() {
+    const items = this.selectedItems.map(r => this.findItem(r.kind, r.id)).filter(i => i && !this.isHidden(i));
+    const free = items.filter(i => !this.isLocked(i));
+    const gid = items[0]?.groupId;
+    const within = gid && items.every(i => i.groupId === gid) && items.length < this.getGroupMembers(gid).length ? gid : null;
+    return { items, free, within };
+  },
+
+  // Os movimentos que a ação faria: [{ refs, id (camada), above }]. Vazio: já está no limite
+  planArrange(how) {
+    if (!this.board || !this.selectedItems.length) return [];
+    const { free, within } = this.orderPick(), moving = new Set(free);
+    if (!moving.size) return [];
+    if (!within) {
+      for (const r of this.expandGroupSelection(this.selectedItems)) {
+        const item = this.findItem(r.kind, r.id);
+        if (item && !this.isHidden(item) && !this.isLocked(item)) moving.add(item);
+      }
+    }
+    this.ensureDepth();
+    const depth = this.depthReader();
+    const order = this.elementLists().flatMap(([kind, list]) => list.map(item => ({ kind, item, z: depth(kind, item) }))).sort((a, b) => a.z - b.z);
+    const box = o => this.getElementBox(o.kind, o.item);
+    const touches = (a, b) => !!a && !!b && a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
+    const up = how === "front" || how === "forward", plans = [];
+    for (const layer of this.layers()) {
+      const inside = order.filter(o => this.layerOf(o.item).id === layer.id), mine = inside.filter(o => moving.has(o.item));
+      if (!mine.length) continue;
+      const scope = within ? inside.filter(o => o.item.groupId === within) : inside;
+      const refs = mine.map(o => ({ kind: o.kind, id: o.item.id }));
+      const under = (o) => inside.slice(0, inside.indexOf(o)).reverse().find(x => !moving.has(x.item))?.item || "bottom";
+      if (how === "front" || how === "back") {
+        const end = how === "front" ? scope.slice(-mine.length) : scope.slice(0, mine.length);
+        if (end.every(o => moving.has(o.item))) continue;
+        plans.push({ refs, id: layer.id, above: how === "front" ? scope.findLast(o => !moving.has(o.item)).item : under(scope[0]) });
+        continue;
+      }
+      // Um passo: passa pelo vizinho que cobre (ou é coberto); sem nenhum, pelo próximo da fila
+      const edge = scope.indexOf(mine[up ? mine.length - 1 : 0]);
+      const beyond = (up ? scope.slice(edge + 1) : scope.slice(0, edge).reverse()).filter(o => !moving.has(o.item));
+      const boxes = mine.map(box);
+      const next = beyond.find(o => boxes.some(b => touches(b, box(o)))) || beyond[0];
+      if (!next) continue;
+      // Um grupo é passado por inteiro
+      const gid = !within && next.item.groupId, group = gid ? inside.filter(o => o.item.groupId === gid && !moving.has(o.item)) : [next];
+      plans.push({ refs, id: layer.id, above: up ? group.at(-1).item : under(group[0]) });
+    }
+    return plans;
+  },
+
+  arrangeSelected(how) {
+    const plans = this.planArrange(how);
+    if (!plans.length) {
+      const { items, free } = this.orderPick();
+      if (items.length && !free.length) this.refuseLocked(items[0]);
+      return;
+    }
+    this.pushHistory();
+    for (const p of plans) this.placeInLayer(p.refs, p.id, p.above);
+    this.commitLayers();
+  },
+
+  // A faixa "Ordem" no pé das janelas que o botão direito abre nos blocos de C/C++, subfluxos e formas próprias
+  addOrderStrip() {
+    const menu = document.body?.lastElementChild;
+    if (!menu?.id?.endsWith("-ctx-menu") || menu.querySelector(".board-order-strip") || !this.orderPick().free.length) return;
+    const strip = document.createElement("div");
+    strip.className = "board-order-strip";
+    strip.setAttribute("role", "group");
+    strip.setAttribute("aria-label", "Ordem");
+    const buttons = [...this.ORDER_ACTIONS].sort((a, b) => ["front", "forward", "backward", "back"].indexOf(a.how) - ["front", "forward", "backward", "back"].indexOf(b.how));
+    strip.innerHTML = `<span>Ordem</span>${buttons.map(a => `<button type="button" data-order="${a.how}" title="${a.label} (${a.keys})" aria-label="${a.label}"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${a.icon}</svg></button>`).join("")}`;
+    const refresh = () => strip.querySelectorAll("button").forEach(b => { b.disabled = !this.planArrange(b.dataset.order).length; });
+    strip.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const how = e.target.closest("button")?.dataset.order;
+      if (!how) return;
+      this.arrangeSelected(how);
+      refresh();
+    });
+    menu.appendChild(strip);
+    refresh();
+    // A janela cresceu: continua dentro da tela
+    const r = menu.getBoundingClientRect();
+    if (r.bottom > window.innerHeight - 8) menu.style.top = `${Math.max(8, window.innerHeight - 8 - r.height)}px`;
+  },
+
+  // O nome do grupo fica nos próprios elementos (groupLabel), para valer também ao salvar, copiar e exportar
+  renameGroup(groupId, name) {
+    const items = this.getGroupMembers(groupId).map(r => this.findItem(r.kind, r.id)).filter(Boolean);
+    const clean = String(name || "").trim().slice(0, 60);
+    if (!items.length || !clean || clean === items.find(i => i.groupLabel)?.groupLabel) return;
+    this.pushHistory();
+    for (const item of items) item.groupLabel = clean;
+    this.commitLayers();
+  },
+
   /* ---------- camadas ---------- */
 
   commitLayers() {

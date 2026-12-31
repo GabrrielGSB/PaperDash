@@ -685,7 +685,7 @@ Object.assign(BoardEditor, {
                 </button>
               ` : `
                 <div data-cpp-drawer="${n.id}" onpointerdown="event.stopPropagation()" onwheel="event.stopPropagation()"
-                  oncontextmenu="event.preventDefault(); event.stopPropagation(); BoardEditor.openCppCodePopup('${n.id}', event.clientX, event.clientY)"
+                  oncontextmenu="event.preventDefault(); event.stopPropagation(); BoardEditor.openCppCodePopup('${n.id}', event.clientX, event.clientY); BoardEditor.addOrderStrip()"
                   style="left:100%; top:0; margin-left:8px; width:${outPanel.w}px; height:${outPanel.h}px; min-width:200px; min-height:110px; background:#0f172a; color:#f8fafc;"
                   class="cpp-side-pop absolute z-30 rounded-2xl border border-slate-700 shadow-2xl flex flex-col overflow-hidden">
                   <div style="background:#020617;" class="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 select-none">

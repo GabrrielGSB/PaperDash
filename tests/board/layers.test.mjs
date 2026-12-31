@@ -117,3 +117,114 @@ test("travado: não apaga, não some ao limpar, e a cópia nasce solta e por cim
   B.toggleLockSelected();
   assert.ok(!B.board.nodes[0].locked);
 });
+
+test("ordem da seleção: um passo, até o fim, com o grupo junto e com Desfazer", (t) => {
+  const { B, order } = setup({ nodes: [node("a"), node("b"), node("c"), node("d")] });
+  t.after(() => B.resetHistory());
+  const pick = (id) => { B.selectedItems = [{ kind: "node", id }]; };
+  pick("a");
+  B.arrangeSelected("forward");
+  assert.equal(order(), "b a c d");
+  B.arrangeSelected("front");
+  assert.equal(order(), "b c d a");
+  B.arrangeSelected("front");
+  assert.equal(B.history.length, 2, "já estava na frente: nada a desfazer");
+  B.arrangeSelected("backward");
+  assert.equal(order(), "b c a d");
+  B.arrangeSelected("back");
+  assert.equal(order(), "a b c d");
+  for (const id of ["c", "d"]) B.board.nodes.find((n) => n.id === id).groupId = "g";
+  pick("a");
+  B.arrangeSelected("forward");
+  B.arrangeSelected("forward");
+  assert.equal(order(), "b c d a", "o grupo é passado por inteiro");
+  B.selectedItems = ["c", "d"].map((id) => ({ kind: "node", id }));
+  B.arrangeSelected("front");
+  assert.equal(order(), "b a c d", "o grupo se move junto");
+  B.undo();
+  assert.equal(order(), "b c d a");
+});
+
+test("um passo passa pelo que está por cima, não por um vizinho distante", (t) => {
+  const { B, order } = setup({ nodes: [node("a"), node("longe", { x: 900 }), node("sobre")] });
+  t.after(() => B.resetHistory());
+  B.selectedItems = [{ kind: "node", id: "a" }];
+  B.arrangeSelected("forward");
+  assert.equal(order(), "longe sobre a");
+});
+
+test("o nome do grupo vale para todos, some ao desagrupar e pode ser desfeito", (t) => {
+  const { B } = setup({ nodes: [node("a", { groupId: "g" }), node("b", { groupId: "g" })] });
+  t.after(() => B.resetHistory());
+  B.renameGroup("g", "  Meu grupo ");
+  assert.deepEqual(plain(B.board.nodes.map((n) => n.groupLabel)), ["Meu grupo", "Meu grupo"]);
+  B.undo();
+  assert.deepEqual(plain(B.board.nodes.map((n) => n.groupLabel ?? null)), [null, null]);
+  B.redo();
+  B.selectedItems = [{ kind: "node", id: "a" }, { kind: "node", id: "b" }];
+  B.ungroupSelected();
+  assert.deepEqual(plain(B.board.nodes.map((n) => [n.groupId ?? null, n.groupLabel ?? null])), [[null, null], [null, null]]);
+});
+
+test("um membro escolhido sozinho anda só dentro do grupo", (t) => {
+  const { B, order } = setup({ nodes: [node("a"), node("g1", { groupId: "g" }), node("g2", { groupId: "g" }), node("z")] });
+  t.after(() => B.resetHistory());
+  B.selectedItems = [{ kind: "node", id: "g1" }];
+  B.arrangeSelected("front");
+  assert.equal(order(), "a g2 g1 z");
+  assert.equal(B.planArrange("front").length, 0, "já está na frente do grupo");
+  B.arrangeSelected("back");
+  assert.equal(order(), "a g1 g2 z");
+});
+
+test("a janela de camadas mostra o grupo, fechado ou aberto, no lugar do membro mais alto", () => {
+  const { B, ctx } = abrirLousa();
+  B.board = { board_id: "b", viewport: { panX: 0, panY: 0, zoom: 1 }, nodes: [node("a", { groupId: "g" }), node("b"), node("c", { groupId: "g" })], arrows: [], strokes: [], cadShapes: [], animations: [] };
+  B.renderNodesAndSvg();
+  const win = ctx.BoardLayers, items = win.itemsTopDown();
+  win.groups = win.groupsOf(items);
+  assert.equal(win.groups.get("g").name, "Grupo 1");
+  const resumo = () => plain(win.rowsOf(items).map((r) => (r.mine ? `[${r.gid}]` : `${r.child ? "-" : ""}${r.item.id}`)));
+  assert.deepEqual(resumo(), ["[g]", "b"]);
+  win.opened.add("g");
+  assert.deepEqual(resumo(), ["[g]", "-c", "-a", "b"]);
+  const html = win.rowsHTML(win.rowsOf(items));
+  assert.ok(html.includes('data-group="g"') && html.includes('data-child="g"'));
+});
+
+test("o item Ordem entra na roda com seleção, também num menu já arrumado, e a página diz o que está no limite", () => {
+  const { B } = setup({ nodes: [node("a"), node("b")] });
+  const ids = (page) => plain(B.getRadialMenuItems(page).map((i) => i.id));
+  assert.ok(!ids("main").includes("page:order"));
+  B.selectedItems = [{ kind: "node", id: "a" }];
+  assert.ok(ids("main").includes("page:order"));
+  B._radialMenuConfigCache = { sections: { main: { items: ["tool:select"], maxItems: 1 } } };
+  assert.deepEqual(ids("main"), ["tool:select", "page:order"]);
+  assert.deepEqual(ids("order"), ["order:front", "order:forward", "order:back", "order:backward"]);
+  assert.deepEqual(plain(B.getRadialMenuItems("order").map((i) => i.disabled)), [false, false, true, true]);
+});
+
+test("conta-gotas: as capturadas entram entre as normais e o +, sem repetir, e podem ser apagadas", () => {
+  const { B, ctx } = abrirLousa();
+  B.board = { board_id: "b", viewport: { panX: 0, panY: 0, zoom: 1 }, nodes: [], arrows: [], strokes: [], cadShapes: [], animations: [] };
+  const ids = () => plain(B.strokeColorItems().map((i) => i.id));
+  assert.ok(!ids().includes("stroke-dropper"), "sem o navegador oferecer, não há item");
+  let list = ["#123456", "#abcdef"];
+  ctx.ColorPicker = { canPick: true, DROPPER: "<path/>", captured: () => list, forget: (hex) => { list = list.filter((c) => c !== hex); } };
+  assert.deepEqual(ids().slice(-4), ["captured:#123456", "captured:#abcdef", "stroke-add", "stroke-dropper"]);
+  assert.deepEqual(plain(B.arcTail()), ["#123456", "#abcdef", "+", "dropper"]);
+  list = [B.colorSwatch(B.elementColors[0]), "#abcdef"];
+  assert.deepEqual(plain(B.arcTail()), ["#abcdef", "+", "dropper"], "igual a uma normal não repete");
+  B.forgetColor("#abcdef");
+  assert.deepEqual(plain(B.arcTail()), ["+", "dropper"]);
+  list = Array.from({ length: 8 }, (_, i) => `#00000${i}`);
+  B.strokeColors = Array.from({ length: 9 }, () => "ink");
+  const { shown, hidden, all } = B.radialCaptured("draw");
+  assert.deepEqual([shown.length, hidden, all.length, shown.at(-1)], [3, true, 8, "#000007"], "na roda cheia, entram as mais novas");
+  assert.equal(ids().length, B.RADIAL_MAX);
+  B.strokeColors = ["ink"];
+  const before = B.strokeColors.length;
+  B.applyPickedColor("draw", "#123456");
+  assert.equal(B.drawColorId, "#123456");
+  assert.equal(B.strokeColors.length, before);
+});

@@ -200,6 +200,7 @@ const BoardEditor = {
       if (typeof parsed.alignGuidesEnabled === "boolean") {
         this.alignGuidesEnabled = parsed.alignGuidesEnabled;
       }
+      this.loadMeasureShow?.(parsed.measureShow);
       if (this.PERF_MODES.some(m => m.id === parsed.perfMode)) this.perfMode = parsed.perfMode;
       if (typeof parsed.boardAnimationsEnabled === "boolean") {
         this.boardAnimationsEnabled = parsed.boardAnimationsEnabled;
@@ -237,6 +238,7 @@ const BoardEditor = {
         drawPen: this.drawPen,
         arrowStyle: this.arrowStyle,
         alignGuidesEnabled: this.alignGuidesEnabled,
+        measureShow: this.measureShow,
         rotateAlignEnabled: this.rotateAlignEnabled,
         boardAnimationsEnabled: this.boardAnimationsEnabled,
         perfMode: this.perfMode,
@@ -677,7 +679,7 @@ const BoardEditor = {
             this.closeRadialMenu();
           }
         }
-        if (!e.target.closest("#board-settings-popover") && !e.target.closest("#board-settings-fab")) {
+        if (!e.target.closest("#board-settings-popover, .pd-font-pop") && !e.target.closest("#board-settings-fab")) {
           this.closeSettingsPopover();
         }
       }
@@ -804,6 +806,13 @@ const BoardEditor = {
       if ((e.key === "Delete" || e.key === "Backspace") && this.selectedItems.length) {
         e.preventDefault();
         this.deleteSelected();
+        return;
+      }
+      // Ordem das camadas: Ctrl+] sobe um passo, Ctrl+[ desce; com Shift, até o fim
+      const arrange = (e.ctrlKey || e.metaKey) && !e.altKey && { "]": "forward", "}": "front", "[": "backward", "{": "back" }[e.key];
+      if (arrange && this.selectedItems.length) {
+        e.preventDefault();
+        this.arrangeSelected(e.shiftKey ? (arrange === "forward" || arrange === "front" ? "front" : "back") : arrange);
         return;
       }
       if (e.key.toLowerCase() === "v") this.setTool("select");

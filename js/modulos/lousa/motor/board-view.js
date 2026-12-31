@@ -179,7 +179,8 @@ Object.assign(BoardEditor, {
   // Põe na página, ou atualiza, os elementos destas fichas. check: false só cria os que faltam
   paintEntries(live, entries, { check = true } = {}) {
     const fresh = [], htmls = [], placed = [], depth = this._depth ||= this.depthReader();
-    for (const entry of entries) {
+    // Uma ficha repetida na lista (a seta arrastada vem também entre as presas) faria dois elementos, e só um sairia da página depois
+    for (const entry of new Set(entries)) {
       const { kind, item, id } = entry, had = live[kind].get(id);
       if (had && !check && had.item === item && !had.ghost) continue;
       const html = this.itemHTML(kind, item), key = kind === "node" ? html.replace(/left:[^;]*;\s*top:[^;]*;/, "") : html;
@@ -417,7 +418,7 @@ Object.assign(BoardEditor, {
       live.defs = defs;
     }
     const html = this.groupOutlinesHTML() + this.arrowHandlesHTML() + (this.cadHandlesMarkup?.() || "")
-      + `<g id="board-anchor-overlay" pointer-events="none">${this.anchorPreviewHtml || ""}</g><g id="board-guides-overlay" pointer-events="none">${this.alignGuidesHtml || ""}</g>`;
+      + `<g id="board-anchor-overlay" pointer-events="none">${this.anchorPreviewHtml || ""}</g><g id="board-guides-overlay" pointer-events="none">${this._measure ? "" : this.alignGuidesHtml || ""}</g>${this.measureHTML?.() || ""}`;
     if (live.overlayEl) {
       if (live.overlay !== html) live.overlayEl.innerHTML = html;
       // A linha de uma seta que estava nascendo e foi interrompida

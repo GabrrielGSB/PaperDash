@@ -452,7 +452,7 @@ Object.assign(BoardEditor, {
         geom = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"${fillOp} stroke="${stroke}" stroke-width="${sw}"${dash} vector-effect="non-scaling-stroke" />`;
       }
       const txt = (!forIcon && n.text && String(n.text).trim())
-        ? `<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central" fill="${pal.text}" font-size="${n.fontSize || 13}" font-weight="600" font-family="system-ui, -apple-system, sans-serif">${escapeHtml(String(n.text).trim().split("\n")[0])}</text>`
+        ? `<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central" fill="${pal.text}" font-size="${n.fontSize || 13}" font-weight="600" style="font-family: var(--pd-font, system-ui, -apple-system, sans-serif)">${escapeHtml(String(n.text).trim().split("\n")[0])}</text>`
         : "";
       if (n.effect3d && !forIcon) geom = `<g style="filter:${this.FILTER_3D}">${this.sideShapes3d(n, geom)}${geom}</g>`;
       return n.angle ? `<g transform="rotate(${n.angle} ${x + w / 2} ${y + h / 2})">${geom}${txt}</g>` : geom + txt;

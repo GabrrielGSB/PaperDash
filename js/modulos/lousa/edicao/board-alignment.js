@@ -97,7 +97,7 @@ Object.assign(BoardEditor, {
     if ((html || "") === this.alignGuidesHtml) return;
     this.alignGuidesHtml = html || "";
     const overlay = document.getElementById("board-guides-overlay");
-    if (overlay) overlay.innerHTML = this.alignGuidesHtml;
+    if (overlay) overlay.innerHTML = this._measure ? "" : this.alignGuidesHtml; // com o Alt, só as medidas
     if (this._live) this._live.overlay = null;
   },
 

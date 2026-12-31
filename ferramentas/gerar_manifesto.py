@@ -8,7 +8,7 @@ Com --tela, mostra o manifesto em vez de gravar; com --modelo também, inclui o 
 import json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VERSION = "1.18.8"  # versão do app; mude a cada release
+VERSION = "1.18.9"  # versão do app; mude a cada release
 TO_SCREEN = "--tela" in sys.argv
 WITH_MODEL = TO_SCREEN and "--modelo" in sys.argv
 

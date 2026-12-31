@@ -33,7 +33,7 @@ Object.assign(BoardEditor, {
     if (this.zoomLocked) return;
     const vp = document.getElementById("board-viewport");
     if (!vp || !this.board) return;
-    const clamped = Math.min(10, Math.max(0.2, newZoom));
+    const clamped = Math.min(10, Math.max(0.01, newZoom));
     const rect = vp.getBoundingClientRect();
     const cx = clientX - rect.left;
     const cy = clientY - rect.top;
@@ -75,7 +75,7 @@ Object.assign(BoardEditor, {
       const reachX = boxes.reduce((far, b) => Math.max(far, cx - b.minX, b.maxX - cx), 1), reachY = boxes.reduce((far, b) => Math.max(far, cy - b.minY, b.maxY - cy), 1);
       const halfW = vp.clientWidth / 2, halfH = vp.clientHeight / 2, room = 48;
       const fit = Math.min(1, (halfW - room) / reachX, (halfH - room) / reachY);
-      const zoom = this.zoomLocked ? currentZoom : Math.max(0.2, fit);
+      const zoom = this.zoomLocked ? currentZoom : Math.max(0.01, fit);
       this.board.viewport = { panX: halfW - cx * zoom, panY: halfH - cy * zoom, zoom };
     }
     this.applyViewportTransform();

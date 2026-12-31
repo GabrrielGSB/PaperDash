@@ -154,6 +154,7 @@ Object.assign(BoardEditor, {
     const left = Math.max(8, Math.min(vw - bw - 8, pt.x - bw / 2));
     const top = stacked ? stacked.barTop : pt.y - bh - 12 < 8 ? Math.min(vh - bh - 8, pt.y + 18) : pt.y - bh - 12;
     bar.style.left = `${Math.round(left)}px`;
-    bar.style.top = `${Math.round(top)}px`;
+    // A seleção pode passar das bordas da tela (a amarela pega o que só toca): a barra continua à vista
+    bar.style.top = `${Math.round(Math.max(8, Math.min(vh - bh - 8, top)))}px`;
   }
 });

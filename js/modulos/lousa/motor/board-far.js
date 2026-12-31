@@ -359,7 +359,7 @@ Object.assign(BoardEditor, {
   flyToItem(kind, id) {
     const e = this.entryOf(kind, id), [vw, vh] = this.viewSize();
     if (!e || !vw) return;
-    const w = e.x1 - e.x0, h = e.y1 - e.y0, zoom = Math.min(1, Math.max(0.2, Math.min(vw * 0.6 / Math.max(1, w), vh * 0.6 / Math.max(1, h))));
+    const w = e.x1 - e.x0, h = e.y1 - e.y0, zoom = Math.min(1, Math.max(0.01, Math.min(vw * 0.6 / Math.max(1, w), vh * 0.6 / Math.max(1, h))));
     this.animateCamera({ zoom, panX: vw / 2 - (e.x0 + e.x1) / 2 * zoom, panY: vh / 2 - (e.y0 + e.y1) / 2 * zoom });
   },
 

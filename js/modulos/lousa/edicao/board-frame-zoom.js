@@ -94,7 +94,7 @@
       const vp = document.getElementById("board-viewport");
       if (!vp?.clientWidth) return;
       const room = 40, title = 34; // o nome da região fica em cima dela
-      const zoom = Math.max(0.2, Math.min(1, (vp.clientWidth - room * 2) / node.w, (vp.clientHeight - room * 2 - title) / node.h));
+      const zoom = Math.max(0.01, Math.min(1, (vp.clientWidth - room * 2) / node.w, (vp.clientHeight - room * 2 - title) / node.h));
       const from = { ...this.board.viewport }, board = this.board;
       const to = { panX: vp.clientWidth / 2 - (node.x + node.w / 2) * zoom, panY: (vp.clientHeight + title) / 2 - (node.y + node.h / 2) * zoom, zoom };
       const set = (view) => { Object.assign(board.viewport, view); this.applyViewportTransform(); };

@@ -195,7 +195,7 @@ Object.assign(BoardEditor, {
     const gid = this.genId("grp");
     for (const sel of this.selectedItems) {
       const item = this.findItem(sel.kind, sel.id);
-      if (item) item.groupId = gid;
+      if (item) { item.groupId = gid; delete item.groupLabel; }
     }
     this.scheduleSave();
     this.renderNodesAndSvg();
@@ -211,7 +211,7 @@ Object.assign(BoardEditor, {
     for (const gid of groupIds) {
       for (const m of this.getGroupMembers(gid)) {
         const item = this.findItem(m.kind, m.id);
-        if (item) delete item.groupId;
+        if (item) { delete item.groupId; delete item.groupLabel; }
       }
     }
     this.scheduleSave();

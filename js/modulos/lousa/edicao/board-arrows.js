@@ -637,7 +637,7 @@ Object.assign(BoardEditor, {
         <text x="${tailG.tx}" y="${tailG.ty}" text-anchor="middle" dominant-baseline="central"
           fill="${tailTextColor}" font-size="12" font-weight="${tailG.hasText ? '600' : '500'}"
           font-style="${tailG.hasText ? 'normal' : 'italic'}"
-          font-family="system-ui, -apple-system, sans-serif">${this._tailEdit?.id === a.id ? "" : escapeHtml(tailG.displayText)}</text>
+          style="font-family: var(--pd-font, system-ui, -apple-system, sans-serif)">${this._tailEdit?.id === a.id ? "" : escapeHtml(tailG.displayText)}</text>
       </g>` : "";
     if (a.style === "elbow") {
       const pts = this.getElbowPoints(a);

@@ -259,6 +259,8 @@ Object.assign(BoardEditor, {
         isRightClick: e.button === 2,
         rightClickArrowId: e.button === 2 ? (hitArrowEl?.dataset.arrowId || null) : null,
         rightClickNodeId: e.button === 2 ? (hitNodeEl?.dataset.nodeId || null) : null,
+        rightClickStrokeId: e.button === 2 ? (hitStrokeEl?.dataset.strokeId || null) : null,
+        rightClickCadId: e.button === 2 ? (hitCadEl?.dataset.cadId || null) : null,
         tempPanArmedOnDown,
         moved: false
       };
@@ -522,9 +524,15 @@ Object.assign(BoardEditor, {
       return;
     }
 
-    // Clique em área vazia com ferramenta Selecionar: região de seleção (azul da direita->esquerda, amarela da esquerda->direita)
+    this.startMarquee(e);
+    this.startImageHold(e); // parado por 2 s: o menu da imagem copiada (board-image-hold.js)
+  },
+
+  // Região de seleção (azul da direita->esquerda, amarela da esquerda->direita), a partir de uma área vazia ou de um elemento
+  // travado (locked: { kind, id }), que assim não atrapalha. Sem arrastar, o clique no travado o seleciona
+  startMarquee(e, locked = null) {
     const additive = e.shiftKey && !this._shiftPrevTool;
-    if (!additive && this.selectedItems.length) {
+    if (!locked && !additive && this.selectedItems.length) {
       this.clearSelection();
       this.syncSelectionDOMClasses();
     }
@@ -540,14 +548,15 @@ Object.assign(BoardEditor, {
       endWy: wp.y,
       additive,
       baseSelection: additive ? [...this.selectedItems] : [],
+      locked,
       moved: false
     };
-    this.startImageHold(e); // parado por 2 s: o menu da imagem copiada (board-image-hold.js)
   },
 
-  beginSelectionDrag(e, kind, id) {
+  // O que um clique em um elemento seleciona (com o grupo dele); com Shift, põe ou tira da seleção. false: saiu da seleção
+  selectByClick(kind, id, additive) {
     const unit = this.expandGroupSelection([{ kind, id }]);
-    if (e.shiftKey && !this._shiftPrevTool) {
+    if (additive) {
       const unitKeys = new Set(unit.map(u => `${u.kind}:${u.id}`));
       if (this.isItemSelected(kind, id)) {
         this.selectedItems = this.selectedItems.filter(it => !unitKeys.has(`${it.kind}:${it.id}`));
@@ -555,14 +564,19 @@ Object.assign(BoardEditor, {
         this.selectedItems = this.expandGroupSelection([...this.selectedItems, ...unit]);
       }
       this.syncSelectionDOMClasses();
-      if (!this.isItemSelected(kind, id)) return;
-    } else {
-      const alreadyExact = this.selectedItems.length === unit.length && unit.every(u => this.isItemSelected(u.kind, u.id));
-      if (!alreadyExact && (!this.isItemSelected(kind, id) || this.selectedItems.length <= 1)) {
-        this.selectedItems = unit;
-        this.syncSelectionDOMClasses();
-      }
+      return this.isItemSelected(kind, id);
     }
+    const alreadyExact = this.selectedItems.length === unit.length && unit.every(u => this.isItemSelected(u.kind, u.id));
+    if (!alreadyExact && (!this.isItemSelected(kind, id) || this.selectedItems.length <= 1)) {
+      this.selectedItems = unit;
+      this.syncSelectionDOMClasses();
+    }
+    return true;
+  },
+
+  beginSelectionDrag(e, kind, id) {
+    if (this.isLocked(this.findItem(kind, id))) return this.startMarquee(e, { kind, id });
+    if (!this.selectByClick(kind, id, e.shiftKey && !this._shiftPrevTool)) return;
 
     const origNodes = [];
     const origArrows = [];
@@ -917,8 +931,16 @@ Object.assign(BoardEditor, {
       if (Math.hypot(e.clientX - it.startX, e.clientY - it.startY) > 4) it.moved = true;
       it.endWx = wp.x;
       it.endWy = wp.y;
+      if (it.locked && !it.moved) return; // ainda pode ser um clique
       this.updateMarqueeVisual(it);
-      const hits = this.evaluateMarqueeSelection(it.startWx, it.startWy, it.endWx, it.endWy);
+      let hits = this.evaluateMarqueeSelection(it.startWx, it.startWy, it.endWx, it.endWy);
+      if (it.locked) {
+        // Como dentro de uma região: a caixa desenhada toda dentro do travado de onde saiu não o leva junto
+        const item = this.findItem(it.locked.kind, it.locked.id), box = item && this.getElementBox(it.locked.kind, item);
+        if (box && this.boxContains(box, { minX: Math.min(it.startWx, it.endWx), minY: Math.min(it.startWy, it.endWy), maxX: Math.max(it.startWx, it.endWx), maxY: Math.max(it.startWy, it.endWy) })) {
+          hits = hits.filter(h => h.kind !== it.locked.kind || h.id !== it.locked.id);
+        }
+      }
       let nextSelection = hits;
       if (it.additive) {
         const base = new Set(it.baseSelection.map(m => `${m.kind}:${m.id}`));
@@ -1122,6 +1144,14 @@ Object.assign(BoardEditor, {
   },
 
   // Os dois toques: perto da seta escolhida, as opções dela; na imagem escolhida, as dela; no resto, o menu principal
+  // Botão direito num elemento que não estava selecionado: seleciona antes (com o grupo), para as ações valerem para ele
+  selectRightClicked(it) {
+    const hit = [["node", it.rightClickNodeId], ["arrow", it.rightClickArrowId], ["stroke", it.rightClickStrokeId], ["cad", it.rightClickCadId]].find(([, id]) => id);
+    if (!hit || this.isItemSelected(hit[0], hit[1]) || !this.findItem(hit[0], hit[1])) return;
+    this.selectedItems = this.expandGroupSelection([{ kind: hit[0], id: hit[1] }]);
+    this.syncSelectionDOMClasses();
+  },
+
   openRadialByTaps(x, y) {
     const single = this.getSingleSelected();
     const wp = this.screenToWorld(x, y);
@@ -1331,6 +1361,7 @@ Object.assign(BoardEditor, {
         const selArrow = single?.kind === "arrow" ? this.arrowById(single.id) : null;
         const selNode = single?.kind === "node" ? this.nodeById(single.id) : null;
         const rightNode = it.rightClickNodeId ? this.nodeById(it.rightClickNodeId) : null;
+        this.selectRightClicked(it);
         // Num elemento travado, o botão direito não oferece as opções dele
         if (this.isLocked(rightNode || this.findItem("arrow", it.rightClickArrowId)) || (selNode && this.isLocked(selNode) && this.isPointInNodeBox(wp, selNode))) {
           this.openRadialMenuAt(e.clientX, e.clientY, "main");
@@ -1401,37 +1432,37 @@ Object.assign(BoardEditor, {
           ? rightNode
           : ((selNode && selNode.type === "custom-shape" && this.isPointInNodeBox(wp, selNode)) ? selNode : null);
         if (opTarget) {
-          if (!selNode || selNode.id !== opTarget.id) {
+          if (!this.isItemSelected("node", opTarget.id)) {
             this.setSingleSelected("node", opTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppOpPopup(opTarget.id, e.clientX, e.clientY);
         } else if (classTarget) {
-          if (!selNode || selNode.id !== classTarget.id) {
+          if (!this.isItemSelected("node", classTarget.id)) {
             this.setSingleSelected("node", classTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppClassPopup(classTarget.id, e.clientX, e.clientY);
         } else if (inputTarget) {
-          if (!selNode || selNode.id !== inputTarget.id) {
+          if (!this.isItemSelected("node", inputTarget.id)) {
             this.setSingleSelected("node", inputTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppInputPopup(inputTarget.id, e.clientX, e.clientY);
         } else if (ifTarget) {
-          if (!selNode || selNode.id !== ifTarget.id) {
+          if (!this.isItemSelected("node", ifTarget.id)) {
             this.setSingleSelected("node", ifTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppIfPopup(ifTarget.id, e.clientX, e.clientY);
         } else if (switchTarget) {
-          if (!selNode || selNode.id !== switchTarget.id) {
+          if (!this.isItemSelected("node", switchTarget.id)) {
             this.setSingleSelected("node", switchTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppSwitchPopup(switchTarget.id, e.clientX, e.clientY);
         } else if (loopTarget) {
-          if (!selNode || selNode.id !== loopTarget.id) {
+          if (!this.isItemSelected("node", loopTarget.id)) {
             this.setSingleSelected("node", loopTarget.id);
             this.syncSelectionDOMClasses();
           }
@@ -1439,85 +1470,85 @@ Object.assign(BoardEditor, {
           else if (loopTarget.type === "cpp-do-while") this.openCppDoWhilePopup(loopTarget.id, e.clientX, e.clientY);
           else this.openCppWhilePopup(loopTarget.id, e.clientX, e.clientY);
         } else if (globalTarget) {
-          if (!selNode || selNode.id !== globalTarget.id) {
+          if (!this.isItemSelected("node", globalTarget.id)) {
             this.setSingleSelected("node", globalTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppGlobalPopup(globalTarget.id, e.clientX, e.clientY);
         } else if (matrixTarget) {
-          if (!selNode || selNode.id !== matrixTarget.id) {
+          if (!this.isItemSelected("node", matrixTarget.id)) {
             this.setSingleSelected("node", matrixTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppMatrixPopup(matrixTarget.id, e.clientX, e.clientY);
         } else if (structTarget) {
-          if (!selNode || selNode.id !== structTarget.id) {
+          if (!this.isItemSelected("node", structTarget.id)) {
             this.setSingleSelected("node", structTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppStructPopup(structTarget.id, e.clientX, e.clientY);
         } else if (stdinTarget) {
-          if (!selNode || selNode.id !== stdinTarget.id) {
+          if (!this.isItemSelected("node", stdinTarget.id)) {
             this.setSingleSelected("node", stdinTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppStdinPopup(stdinTarget.id, e.clientX, e.clientY);
         } else if (vectorTarget) {
-          if (!selNode || selNode.id !== vectorTarget.id) {
+          if (!this.isItemSelected("node", vectorTarget.id)) {
             this.setSingleSelected("node", vectorTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppVectorContextMenu(vectorTarget.id, e.clientX, e.clientY);
         } else if (mapTarget) {
-          if (!selNode || selNode.id !== mapTarget.id) {
+          if (!this.isItemSelected("node", mapTarget.id)) {
             this.setSingleSelected("node", mapTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppMapContextMenu(mapTarget.id, e.clientX, e.clientY);
         } else if (setTarget) {
-          if (!selNode || selNode.id !== setTarget.id) {
+          if (!this.isItemSelected("node", setTarget.id)) {
             this.setSingleSelected("node", setTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppSetContextMenu(setTarget.id, e.clientX, e.clientY);
         } else if (adapterTarget) {
-          if (!selNode || selNode.id !== adapterTarget.id) {
+          if (!this.isItemSelected("node", adapterTarget.id)) {
             this.setSingleSelected("node", adapterTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppAdapterContextMenu(adapterTarget.id, e.clientX, e.clientY);
         } else if (cppTarget) {
-          if (!selNode || selNode.id !== cppTarget.id) {
+          if (!this.isItemSelected("node", cppTarget.id)) {
             this.setSingleSelected("node", cppTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppCodePopup(cppTarget.id, e.clientX, e.clientY);
         } else if (outputTarget) {
-          if (!selNode || selNode.id !== outputTarget.id) {
+          if (!this.isItemSelected("node", outputTarget.id)) {
             this.setSingleSelected("node", outputTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppOutputPopup(outputTarget.id, e.clientX, e.clientY);
         } else if (csvTarget) {
-          if (!selNode || selNode.id !== csvTarget.id) {
+          if (!this.isItemSelected("node", csvTarget.id)) {
             this.setSingleSelected("node", csvTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppCsvPopup(csvTarget.id, e.clientX, e.clientY);
         } else if (plotTarget) {
-          if (!selNode || selNode.id !== plotTarget.id) {
+          if (!this.isItemSelected("node", plotTarget.id)) {
             this.setSingleSelected("node", plotTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppPlotPopup(plotTarget.id, e.clientX, e.clientY);
         } else if (groupTarget) {
-          if (!selNode || selNode.id !== groupTarget.id) {
+          if (!this.isItemSelected("node", groupTarget.id)) {
             this.setSingleSelected("node", groupTarget.id);
             this.syncSelectionDOMClasses();
           }
           this.openCppGroupPopup(groupTarget.id, e.clientX, e.clientY);
         } else if (customShapeTarget) {
-          if (!selNode || selNode.id !== customShapeTarget.id) {
+          if (!this.isItemSelected("node", customShapeTarget.id)) {
             this.setSingleSelected("node", customShapeTarget.id);
             this.syncSelectionDOMClasses();
           }
@@ -1530,7 +1561,7 @@ Object.assign(BoardEditor, {
           this.contextWorldPos = wp;
           this.openRadialMenuAt(e.clientX, e.clientY, "arrow-edit");
         } else if (shapeTarget && !shapeHasText) {
-          if (!selNode || selNode.id !== shapeTarget.id) {
+          if (!this.isItemSelected("node", shapeTarget.id)) {
             this.setSingleSelected("node", shapeTarget.id);
             this.syncSelectionDOMClasses();
           }
@@ -1538,7 +1569,7 @@ Object.assign(BoardEditor, {
           this.contextNodeId = shapeTarget.id;
           this.openRadialMenuAt(e.clientX, e.clientY, "node-shape-edit");
         } else if (rightNode?.type === "image") {
-          if (selNode?.id !== rightNode.id) {
+          if (!this.isItemSelected("node", rightNode.id)) {
             this.setSingleSelected("node", rightNode.id);
             this.syncSelectionDOMClasses();
           }
@@ -1551,6 +1582,7 @@ Object.assign(BoardEditor, {
         } else {
           this.openRadialMenuAt(e.clientX, e.clientY, "main");
         }
+        this.addOrderStrip();
       } else {
         this.scheduleViewSave();
       }
@@ -1618,7 +1650,9 @@ Object.assign(BoardEditor, {
 
     if (it.mode === "marquee-select") {
       this.hideMarqueeEl();
-      if (!it.moved && !it.additive) {
+      if (!it.moved && it.locked) {
+        this.selectByClick(it.locked.kind, it.locked.id, it.additive);
+      } else if (!it.moved && !it.additive) {
         this.clearSelection();
       }
       this.syncSelectionDOMClasses();

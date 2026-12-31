@@ -256,9 +256,11 @@ Object.assign(BoardEditor, {
       ...this.textColors.map(c => (this._textColorArmed === c
         ? { id: `tstyle:delete:${c}`, label: "Apagar esta cor", customIconHtml: this.radialDeleteIcon(c) }
         : { id: `tstyle:color:${c}`, label: `Cor ${c}${c === color ? " (toque para tirar)" : ""} · segure para apagar`, swatch: c, active: c === color })),
+      ...this.radialCaptured("text-style").shown.map(hex => this.capturedItem(hex, hex === color)),
       { id: "tstyle:add", label: this.textColors.length < this.TEXT_COLORS_MAX ? "Adicionar uma cor" : `A roda já tem ${this.TEXT_COLORS_MAX} cores: apague uma antes`,
         disabled: this.textColors.length >= this.TEXT_COLORS_MAX,
         customIconHtml: this.radialAddIcon },
+      ...this.dropperItems("tstyle:dropper", this.radialCaptured("text-style").hidden),
       { id: "tstyle:clear", label: "Voltar ao normal (cor e tamanho)", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 9h10a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/>` }
     ];
   },
@@ -270,6 +272,7 @@ Object.assign(BoardEditor, {
       this.renderRadialMenu();
       return;
     }
+    if (action === "dropper") { this.pickRadialColor("text"); return; }
     if (action === "color") this.styleSelectedText({ color: this.selectedTextStyle().color === color ? null : color });
     else if (action === "clear") this.styleSelectedText({ color: null, size: null });
     else if (action === "delete") {

@@ -133,6 +133,8 @@ Object.assign(BoardEditor, {
           <span>Exibe guias ao mover e ao redimensionar, e encaixa no mesmo tamanho.</span>
         </button>
 
+        ${this.measureOptionsHTML()}
+
         <button type="button" role="switch" aria-checked="${this.rotateAlignEnabled}" onclick="BoardEditor.toggleRotateAlign()" class="opt-toggle">
           <b>Alinhar a rotação</b>
           <span>Ao girar, deixa um lado paralelo ao de um elemento bem próximo, na mesma linha. Shift gira livre.</span>
@@ -168,6 +170,8 @@ Object.assign(BoardEditor, {
           <span>Mostra o “?” com os atalhos da Lousa.</span>
         </button>
 
+        <div class="board-font-slot"></div>
+
         <button type="button" onclick="BoardEditor.exportAsPng()"
           class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -178,6 +182,8 @@ Object.assign(BoardEditor, {
       </div>
     `;
 
+    const fontSlot = pop.querySelector(".board-font-slot");
+    if (fontSlot) window.PDFonts?.row?.("lousa", fontSlot);
     pop.querySelector(".board-settings-list").scrollTop = scrolled;
     for (const b of pop.querySelectorAll(".opt-toggle")) {
       const now = b.getAttribute("aria-checked"), old = before.get(b.getAttribute("onclick"));

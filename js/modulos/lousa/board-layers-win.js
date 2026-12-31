@@ -12,7 +12,8 @@
     trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
     into: '<path d="M12 3v11M7.500 9.500L12 14l4.500-4.500M4 19h16"/>',
     node: '<rect x="4" y="6" width="16" height="12" rx="2.500"/>', arrow: '<path d="M5 19L19 5M11 5h8v8"/>',
-    stroke: '<path d="M3 16c3-9 6-9 8-4s5 4 10-5"/>', cad: '<path d="M4 20V5l15 15z"/>'
+    stroke: '<path d="M3 16c3-9 6-9 8-4s5 4 10-5"/>', cad: '<path d="M4 20V5l15 15z"/>',
+    group: '<rect x="4" y="4" width="11" height="11" rx="2"/><rect x="9" y="9" width="11" height="11" rx="2"/>'
   };
   const esc = s => escapeHtml(String(s));
   const button = (act, name, d, extra = "") => `<button type="button" data-act="${act}" title="${name}" aria-label="${name}" ${extra}>${icon(ICONS[d])}</button>`;
@@ -25,11 +26,15 @@
     el: null,
     closed: new Set(), // camadas recolhidas
     renaming: null,
+    opened: new Set(), // grupos abertos (começam fechados)
+    justOpened: null, // grupo que acabou de abrir: só ele entra com movimento
+    renamingGroup: null, // { id, layer }
+    groups: new Map(), // id do grupo → { name, refs, items } da Lousa inteira
     geometry: readGeometry(),
     signature: "",
     ROW: 28, // altura de uma linha, em px (css/modulos/lousa/lousa.css)
     ALL_ROWS: 200, // camada com mais elementos do que isto mostra só as linhas à vista
-    shown: null, // id da camada → elementos dela, de cima para baixo
+    shown: null, // id da camada → linhas dela (elementos, grupos e filhas abertas), de cima para baixo
 
     // Cria a janela dentro da Lousa (chamada a cada renderWorkspace)
     mount(root) {
@@ -53,7 +58,7 @@
 
     toggle(force) {
       this.open = force ?? !this.open;
-      this.renaming = null;
+      this.renaming = this.renamingGroup = null;
       this.signature = "";
       this.morph();
       this.render();
@@ -111,16 +116,18 @@
       if (!this.open || !this.el?.isConnected || !B.board || this.dragged || B.interaction || this.el.querySelector(".board-layers-name input")) return;
       const active = B.activeLayer()?.id, items = this.itemsTopDown(), many = items.length > this.ALL_ROWS;
       // Com muitos elementos, comparar todos custa mais do que refazer as poucas linhas à vista
-      const signature = many ? "" : JSON.stringify([layers, active, this.renaming, [...this.closed], B.selectedItems, items.map(i => [i.kind, i.item.id, i.item.layer, i.item.hidden, i.item.locked, this.label(i.kind, i.item)])]);
+      const signature = many ? "" : JSON.stringify([layers, active, this.renaming, [...this.closed], B.selectedItems, this.renamingGroup, [...this.opened], items.map(i => [i.kind, i.item.id, i.item.layer, i.item.hidden, i.item.locked, i.item.groupId, i.item.groupLabel, this.label(i.kind, i.item)])]);
       if (signature && signature === this.signature) return;
       this.signature = signature;
-      this.shown = new Map(layers.map(layer => [layer.id, []]));
-      for (const it of items) (this.shown.get(it.item.layer) || this.shown.get(layers[0].id)).push(it);
+      this.groups = this.groupsOf(items);
+      const mineByLayer = new Map(layers.map(layer => [layer.id, []]));
+      for (const it of items) (mineByLayer.get(it.item.layer) || mineByLayer.get(layers[0].id)).push(it);
+      this.shown = new Map(layers.map(layer => [layer.id, this.rowsOf(mineByLayer.get(layer.id))]));
 
       this.el.querySelector(".board-layers-total").textContent = `${layers.length} ${layers.length === 1 ? "camada" : "camadas"} · ${items.length.toLocaleString("pt-BR")} ${items.length === 1 ? "elemento" : "elementos"}`;
       const box = this.el.querySelector(".board-layers-list"), at = box.scrollTop;
       box.innerHTML = [...layers].reverse().map((layer, i) => {
-        const mine = this.shown.get(layer.id), folded = this.closed.has(layer.id);
+        const rows = this.shown.get(layer.id), mine = mineByLayer.get(layer.id), folded = this.closed.has(layer.id);
         return `<section class="board-layer${layer.hidden ? " is-hidden" : ""}${layer.id === active ? " is-active" : ""}" data-layer="${esc(layer.id)}">
           <header>
             ${button("fold", folded ? "Mostrar os elementos" : "Recolher os elementos", "down", `class="board-layers-fold${folded ? " is-folded" : ""}" aria-expanded="${!folded}"`)}
@@ -132,13 +139,15 @@
             ${flags(layer, "a camada")}
             ${button("remove", "Remover a camada (os elementos passam para a vizinha)", "trash", layers.length > 1 ? "" : "disabled")}
           </header>
-          ${folded ? "" : mine.length > this.ALL_ROWS ? `<ul data-many style="height:${mine.length * this.ROW + 6}px"></ul>` : `<ul>${this.rowsHTML(mine) || '<li class="is-empty">Camada vazia</li>'}</ul>`}
+          ${folded ? "" : rows.length > this.ALL_ROWS ? `<ul data-many style="height:${rows.length * this.ROW + 6}px"></ul>` : `<ul>${this.rowsHTML(rows) || '<li class="is-empty">Camada vazia</li>'}</ul>`}
         </section>`;
       }).join("");
       box.scrollTop = at;
       this.fillRows();
+      this.justOpened = null;
+      this.bindGroupName();
 
-      const input = this.el.querySelector(".board-layers-name input");
+      const input = this.el.querySelector("header .board-layers-name input");
       if (!input) return;
       input.focus();
       input.select();
@@ -164,12 +173,120 @@
       return B.elementLists().flatMap(([kind, list]) => list.filter(i => kind !== "stroke" || !B.isSmudge(i)).map(item => ({ kind, item, z: depth(kind, item) }))).sort((a, b) => b.z - a.z);
     },
 
-    rowsHTML(items) {
-      return items.map(({ kind, item }) => `
-            <li draggable="true" data-kind="${kind}" data-id="${esc(item.id)}" class="${item.hidden ? "is-hidden" : ""}${B.isItemSelected(kind, item.id) ? " is-selected" : ""}">
+    // Os grupos da Lousa. Sem nome dado, são "Grupo 1", "Grupo 2"… na ordem em que foram criados
+    groupsOf(items) {
+      const found = new Map();
+      for (const it of items) {
+        const id = it.item.groupId;
+        if (!id) continue;
+        let group = found.get(id);
+        if (!group) found.set(id, group = { name: "", refs: [], items: [] });
+        group.refs.push({ kind: it.kind, id: it.item.id });
+        group.items.push(it.item);
+        group.name ||= it.item.groupLabel || "";
+      }
+      // Um elemento que ficou sozinho no grupo aparece como um elemento qualquer
+      for (const [id, group] of found) if (group.refs.length < 2) found.delete(id);
+      [...found.keys()].sort().forEach((id, i) => { found.get(id).name ||= `Grupo ${i + 1}`; });
+      return found;
+    },
+
+    // As linhas de uma camada: o grupo fica no lugar do membro mais alto, com os dele logo abaixo quando aberto
+    rowsOf(items) {
+      const members = new Map();
+      for (const it of items) {
+        if (!this.groups.has(it.item.groupId)) continue;
+        if (!members.has(it.item.groupId)) members.set(it.item.groupId, []);
+        members.get(it.item.groupId).push(it);
+      }
+      return items.flatMap((it) => {
+        const gid = it.item.groupId, mine = members.get(gid);
+        if (!mine) return [it];
+        if (mine[0] !== it) return [];
+        const head = { gid, mine };
+        return this.opened.has(gid) ? [head, ...mine.map((child, i) => ({ ...child, child: gid, last: i === mine.length - 1 }))] : [head];
+      });
+    },
+
+    rowsHTML(rows) {
+      return rows.map(row => row.mine ? this.groupHTML(row) : this.itemRowHTML(row)).join("");
+    },
+
+    itemRowHTML({ kind, item, child, last }) {
+      const classes = [item.hidden && "is-hidden", B.isItemSelected(kind, item.id) && "is-selected", child && "board-layers-child", last && "is-last", child && child === this.justOpened && "is-entering"].filter(Boolean).join(" ");
+      return `
+            <li draggable="true" data-kind="${kind}" data-id="${esc(item.id)}"${child ? ` data-child="${esc(child)}"` : ""} class="${classes}">
               <button type="button" data-act="select" title="Selecionar">${icon(ICONS[kind])}<span>${esc(this.label(kind, item))}</span></button>
               ${flags(item, "o elemento")}
-            </li>`).join("");
+            </li>`;
+    },
+
+    groupHTML({ gid, mine }) {
+      const group = this.groups.get(gid), total = group.refs.length, open = this.opened.has(gid);
+      const picked = group.refs.filter(r => B.isItemSelected(r.kind, r.id)).length, here = mine.filter(it => B.isItemSelected(it.kind, it.item.id)).length;
+      const partial = picked > 0 && picked < total;
+      let count = mine.length === total ? String(total) : `${mine.length} de ${total}`;
+      if (partial && !open) count = `${here}/${mine.length} selec.`;
+      const flag = (prop, on, off, name) => {
+        const n = group.items.filter(i => i[prop]).length, all = n === group.items.length, mixed = n > 0 && !all, title = all ? `${on} o grupo` : `${off} o grupo`;
+        return button(prop, title, all || mixed ? name[0] : name[1], `class="${n ? "is-on" : ""}${mixed ? " is-mixed" : ""}" aria-pressed="${mixed ? "mixed" : all}"`);
+      };
+      const classes = ["board-layers-group", picked === total && "is-selected", partial && "is-partial", group.items.every(i => i.hidden) && "is-hidden"].filter(Boolean).join(" ");
+      const editing = this.renamingGroup?.id === gid;
+      return `
+            <li draggable="true" data-group="${esc(gid)}" class="${classes}">
+              ${button("open", open ? "Fechar o grupo" : "Abrir o grupo", "down", `class="board-layers-fold board-layers-open${open ? "" : " is-folded"}" aria-expanded="${open}"`)}
+              <button type="button" data-act="select" title="Selecionar o grupo. Duplo clique (ou F2) muda o nome">${icon(ICONS.group)}<span class="board-layers-name">${editing ? "" : esc(group.name)}</span><small>${count}</small></button>
+              ${flag("hidden", "Mostrar", "Ocultar", ["eyeOff", "eye"])}${flag("locked", "Destravar", "Travar", ["lock", "unlock"])}
+            </li>`;
+    },
+
+    // O campo do nome do grupo entra no lugar do botão da linha (um campo não pode ficar dentro de um botão)
+    bindGroupName() {
+      const edit = this.renamingGroup;
+      if (!edit) return;
+      const layer = [...this.el.querySelectorAll("[data-layer]")].find(el => el.dataset.layer === edit.layer);
+      const row = [...(layer?.querySelectorAll("li[data-group]") || [])].find(el => el.dataset.group === edit.id);
+      if (!row) return;
+      const holder = document.createElement("span");
+      holder.className = "board-layers-name";
+      holder.innerHTML = `<input type="text" maxlength="60" value="${esc(this.groups.get(edit.id).name)}" aria-label="Nome do grupo">`;
+      row.querySelector('[data-act="select"]').replaceWith(holder);
+      const input = holder.firstElementChild;
+      input.focus();
+      input.select();
+      const finish = (keep) => {
+        if (!this.renamingGroup) return;
+        this.renamingGroup = null;
+        const value = input.value.trim();
+        input.remove();
+        this.signature = "";
+        if (keep && value && value !== this.groups.get(edit.id)?.name) B.renameGroup(edit.id, value);
+        this.render();
+      };
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") finish(e.key === "Enter"); });
+      input.addEventListener("blur", () => finish(true));
+    },
+
+    actGroup(name, gid) {
+      const group = this.groups.get(gid);
+      if (!group) return;
+      if (name === "open") {
+        if (this.opened.delete(gid)) this.justOpened = null;
+        else this.opened.add(this.justOpened = gid);
+        return this.render();
+      }
+      if (name !== "select") return B.toggleElementFlag(group.refs, name);
+      const shown = group.refs.filter(r => !B.isHidden(B.findItem(r.kind, r.id)));
+      if (!shown.length) return showToast("Este grupo está oculto. Mostre-o para selecionar.", "info");
+      this.pick(shown);
+    },
+
+    pick(refs) {
+      if (B.editingNodeId) B.commitNodeEdit(B.editingNodeId);
+      B.setTool("select");
+      B.selectedItems = refs;
+      return B.renderNodesAndSvg();
     },
 
     // Nas camadas com muitos elementos, as linhas que aparecem agora e algumas em volta
@@ -194,10 +311,7 @@
         if (name !== "select") return B.toggleElementFlag([ref], name);
         const item = B.findItem(ref.kind, ref.id);
         if (B.isHidden(item)) return showToast("Este elemento está oculto. Mostre-o para selecionar.", "info");
-        if (B.editingNodeId) B.commitNodeEdit(B.editingNodeId);
-        B.setTool("select");
-        B.selectedItems = B.expandGroupSelection([ref]);
-        return B.renderNodesAndSvg();
+        return this.pick([ref]); // a filha de um grupo vai sozinha, sem desagrupar
       }
       if (name === "fold") {
         if (!this.closed.delete(layerId)) this.closed.add(layerId);
@@ -215,6 +329,32 @@
       return B.toggleLayer(layerId, name);
     },
 
+    renameGroupRow(row) {
+      this.renamingGroup = { id: row.dataset.group, layer: row.closest("[data-layer]").dataset.layer };
+      this.render();
+    },
+
+    // Onde cairia o que está sendo arrastado: { row (a destacar), layer, above } ou null. Arrastar não muda quem é do grupo
+    dropTarget(target) {
+      const dragged = this.dragged, section = dragged && target.closest("[data-layer]");
+      if (!section) return null;
+      const layer = section.dataset.layer, row = target.closest("li:not(.is-empty)");
+      const gid = row?.dataset.group || row?.dataset.child;
+      // A filha de um grupo só muda de lugar dentro dele
+      if (dragged.child && (!row?.dataset.child || gid !== dragged.child)) return null;
+      if (!row) return { row: section, layer, above: null };
+      if (gid && gid === dragged.group) return null;
+      if (gid && !dragged.child) {
+        // Acima do grupo inteiro: o membro mais alto dele nesta camada
+        const head = (this.shown.get(layer) || []).find(r => r.gid === gid);
+        const top = head?.mine[0];
+        const main = [...section.querySelectorAll("li[data-group]")].find(el => el.dataset.group === gid);
+        return { row: main || row, layer, above: top ? B.findItem(top.kind, top.item.id) : null };
+      }
+      if (dragged.id === row.dataset.id) return null;
+      return { row, layer, above: B.findItem(row.dataset.kind, row.dataset.id) };
+    },
+
     // above: o elemento sobre o qual cair; sem ele, o topo da camada
     drop(refs, layerId, above = null) {
       if (!refs.length) return;
@@ -230,42 +370,56 @@
       win.querySelector(".board-layers-list").addEventListener("scroll", () => this.fillRows(), { passive: true });
       win.addEventListener("click", (e) => {
         e.stopPropagation();
-        const btn = e.target.closest("[data-act]");
+        const btn = e.target.closest("[data-act]"), group = e.target.closest("li[data-group]");
+        if (btn && group) return this.actGroup(btn.dataset.act, group.dataset.group);
         if (btn) this.act(btn.dataset.act, btn.closest("[data-layer]")?.dataset.layer, refOf(btn.closest("li")));
       });
       win.addEventListener("dblclick", (e) => {
         e.stopPropagation();
         if (!e.target.closest(".board-layers-name") || e.target.closest("input")) return;
+        const group = e.target.closest("li[data-group]");
+        if (group) return this.renameGroupRow(group);
         this.renaming = e.target.closest("[data-layer]").dataset.layer;
         this.render();
       });
       win.addEventListener("keydown", (e) => {
         e.stopPropagation(); // as teclas daqui não mexem na Lousa
         if (e.key === "Escape" && !e.target.closest("input")) this.toggle(false);
+        const group = e.key === "F2" && e.target.closest("li[data-group]");
+        if (group) this.renameGroupRow(group);
       });
 
       // Arrastar um elemento para outra camada, ou para cima e para baixo na mesma
       const mark = () => win.querySelectorAll(".is-drop").forEach(el => el.classList.remove("is-drop"));
       win.addEventListener("dragstart", (e) => {
-        this.dragged = refOf(e.target.closest?.("li"));
-        if (this.dragged) e.dataTransfer.setData("text/plain", this.dragged.id);
+        const row = e.target.closest?.("li");
+        this.dragged = row?.dataset.group ? { group: row.dataset.group } : refOf(row);
+        if (!this.dragged) return;
+        if (row.dataset.child) this.dragged.child = row.dataset.child;
+        e.dataTransfer.setData("text/plain", this.dragged.group || this.dragged.id);
+        // depois da imagem de arraste, que copia a linha como está
+        requestAnimationFrame(() => {
+          if (!this.dragged) return;
+          win.querySelectorAll("li").forEach(li => { if (li === row || (this.dragged.group && li.dataset.child === this.dragged.group)) li.classList.add("is-dragging"); });
+        });
       });
       win.addEventListener("dragover", (e) => {
         e.stopPropagation();
         mark();
-        const target = this.dragged && (e.target.closest("li") || e.target.closest("[data-layer]"));
+        const target = this.dropTarget(e.target);
         if (!target) return;
         e.preventDefault();
-        target.classList.add("is-drop");
+        target.row.classList.add("is-drop");
       });
       win.addEventListener("drop", (e) => {
         e.stopPropagation();
-        const ref = this.dragged, layer = e.target.closest("[data-layer]")?.dataset.layer, over = refOf(e.target.closest("li"));
+        const dragged = this.dragged, target = this.dropTarget(e.target);
         this.dragged = null;
         mark();
-        if (!ref || !layer) return;
+        if (!target) return;
         e.preventDefault();
-        if (over?.id !== ref.id) this.drop([ref], layer, over && B.findItem(over.kind, over.id));
+        const refs = dragged.group ? this.groups.get(dragged.group)?.refs || [] : [{ kind: dragged.kind, id: dragged.id }];
+        this.drop(refs, target.layer, target.above);
       });
       win.addEventListener("dragend", () => { this.dragged = null; mark(); this.render(); });
 

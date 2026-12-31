@@ -42,6 +42,7 @@ Object.assign(BoardEditor, {
         `).join("")}
       </div>
     </div>
+    <div class="mt-3">${this.measureOptionsHTML("app-board-measure")}</div>
   `;
   },
 
@@ -53,4 +54,11 @@ Object.assign(BoardEditor, {
     }
     if (!isTyping) renderAppSettingsOptions();
   }
+});
+
+// A fonte mudou ou terminou de carregar: a pintura de longe é um canvas e precisa ser refeita
+window.addEventListener?.("paperdash:fontes", () => {
+  if (APP.activeTab !== "lousa" || !BoardEditor.board) return;
+  BoardEditor.farChanged();
+  BoardEditor.renderNodesAndSvg();
 });

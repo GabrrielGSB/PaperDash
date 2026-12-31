@@ -46,6 +46,7 @@
     "edicao/board-pointer.js",
     "edicao/board-drawing.js",
     "edicao/board-alignment.js",
+    "edicao/board-measure.js",
     "edicao/board-images.js",
     "edicao/board-bg-cut.js",
     "edicao/board-bg-models.js",

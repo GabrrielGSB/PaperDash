@@ -206,7 +206,7 @@ Object.assign(BoardEditor, {
 
   closeRadialMenu() {
     if (this._textSel) this.endTextStyle();
-    this._strokeArmed = null;
+    this._strokeArmed = this._capturedArmed = null;
     document.getElementById("board-saved-subflow-ctx-menu")?.remove();
     document.getElementById("board-custom-shape-ctx-menu")?.remove();
     const menu = document.getElementById("board-context-menu");
@@ -228,12 +228,21 @@ Object.assign(BoardEditor, {
     }, 220);
   },
 
+  // O item "Ordem", só quando há o que mexer
+  orderMenuItem() {
+    return !!this.board && this.orderPick().free.length > 0 && { id: "page:order", label: "Ordem", icon: `<rect x="8" y="4" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="4" y="8" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>` };
+  },
+
   getDefaultRadialPageItems(page = "main") {
     let raw = [];
+    if (page === "recent-colors") return this.recentColorItems();
+    if (page === "order") {
+      return this.ORDER_ACTIONS.map(a => ({ id: `order:${a.how}`, label: `${a.label} (${a.keys})`, disabled: !this.planArrange(a.how).length, icon: `<g stroke-linecap="round" stroke-linejoin="round">${a.icon}</g>` }));
+    }
     if (page === "text-style") return this.textStyleItems();
     if (page === "node-image") {
       const node = this.nodeById(this.contextNodeId), item = (id, icon, label) => ({ id, label, icon: `<g stroke-linecap="round" stroke-linejoin="round">${this.CONTEXT_ICONS[icon]}</g>` });
-      return [item("image-cut", "cut", "Tirar fundo"), ...(this.hasOriginalImage(node) ? [item("image-restore", "restore", "Restaurar original")] : [])];
+      return [item("image-cut", "cut", "Tirar fundo"), ...(this.hasOriginalImage(node) ? [item("image-restore", "restore", "Restaurar original")] : []), this.orderMenuItem()].filter(Boolean);
     }
     if (page === "draw") {
       raw = this.strokeColorItems();
@@ -278,16 +287,7 @@ Object.assign(BoardEditor, {
           active: !!node?.effect3d,
           icon: `<path stroke="none" d="M16 8l4-4v12l-4 4zM4 8l4-4h12l-4 4z" fill="currentColor" fill-opacity="0.32"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h12v12H4zM4 8l4-4h12v12l-4 4M16 8l4-4"/>`
         },
-        {
-          id: "shape-bring-front",
-          label: "Trazer para frente",
-          icon: `<rect x="8" y="4" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="4" y="8" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>`
-        },
-        {
-          id: "shape-send-back",
-          label: "Enviar para trás",
-          icon: `<rect x="4" y="8" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="8" y="4" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>`
-        },
+        this.orderMenuItem(),
         {
           id: "anim:open",
           label: "Animar",
@@ -635,10 +635,12 @@ Object.assign(BoardEditor, {
         { id: "page:cad", label: "Desenho CAD", active: !!this.isCadTool?.(this.activeTool), icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 20V5l15 15H4z"/><path stroke-linecap="round" d="M8 16v-4.5l4.5 4.5H8z"/>` },
         { id: "page:frames", label: "Regiões e apresentação (arrastar)", icon: `<rect x="3" y="4" width="18" height="12" rx="1.500"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 16v3M8 20l4-1 4 1M7 12l3-3 2.500 2L17 7.500"/>` },
         { id: "page:code-blocks", label: "C/C++", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
+        this.orderMenuItem(),
         { id: "undo", label: "Desfazer", disabled: !this.history.length, icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 14l-4-4m0 0l4-4m-4 4h11a4 4 0 010 8h-1"/>` },
         { id: "clear-board", label: "Limpar lousa", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>` }
-      ];
+      ].filter(Boolean);
     }
+    if (page === "node-text-edit" || page === "arrow-edit" || page === "frame-edit") raw = [...raw, this.orderMenuItem()].filter(Boolean);
     return raw;
   },
 
@@ -691,6 +693,15 @@ Object.assign(BoardEditor, {
       // Página de cores arrumada no editor antes de haver cores próprias: as novas, o + e o × entram mesmo assim
       if (page === "draw") raw = [...raw, ...defaults.filter(it => !raw.includes(it) && !/^color:[a-z]/.test(it.id))];
     }
+
+    if (page === "draw" && custom) {
+      const rank = it => (/^captured/.test(it.id) ? 1 : it.id === "stroke-add" ? 2 : it.id === "stroke-dropper" ? 3 : 0);
+      raw = [...raw].sort((a, b) => rank(a) - rank(b));
+    }
+
+    // Num menu arrumado no editor antes de existir a Ordem, ela entra mesmo assim
+    const order = custom && page !== "order" && defaults.find(it => it.id === "page:order");
+    if (order && !raw.some(it => it.id === order.id)) raw = [...raw, order];
 
     if (Object.keys(variants).length) {
       let catalog = null;
@@ -870,8 +881,38 @@ Object.assign(BoardEditor, {
       this.closeRadialMenu();
       return;
     }
+    if (itemId === "stroke-dropper") {
+      this.pickRadialColor("draw");
+      return;
+    }
+    if (itemId.startsWith("captured-delete:")) {
+      this.forgetColor(itemId.slice(16));
+      return;
+    }
+    if (this._capturedArmed) {
+      this._capturedArmed = null; // tocar em outro lugar da roda só esconde o ×
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId.startsWith("captured:")) {
+      const hex = itemId.slice(9), page = this.contextMenuPage === "recent-colors" ? this._recentFrom : this.contextMenuPage;
+      if (page !== "text-style") this.applyPickedColor("draw", hex);
+      else {
+        this.styleSelectedText({ color: this.selectedTextStyle().color === hex ? null : hex });
+        this.renderRadialMenu();
+      }
+      return;
+    }
     if (itemId === "hub") {
-      if (this.contextMenuPage === "text-align") {
+      if (this.contextMenuPage === "recent-colors") {
+        this.contextMenuPage = this._recentFrom || "main";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "order") {
+        this.contextMenuPage = this._orderFrom || "main";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "text-align") {
         this.contextMenuPage = "node-text-edit";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
@@ -955,15 +996,16 @@ Object.assign(BoardEditor, {
       this.toggleContextNodeShapeProp("effect3d");
       return;
     }
-    if (itemId === "shape-bring-front" || itemId === "shape-send-back") {
-      const node = this.findItem("node", this.contextNodeId);
-      if (node) {
-        this.pushHistory();
-        this.placeInLayer([{ kind: "node", id: node.id }], this.layerOf(node).id, itemId === "shape-send-back" ? "bottom" : null);
-        this.scheduleSave();
-        this.renderNodesAndSvg();
-      }
-      this.closeRadialMenu();
+    if (itemId === "page:order") {
+      this._orderFrom = this.contextMenuPage;
+      this.contextMenuPage = "order";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId.startsWith("order:")) {
+      this.arrangeSelected(itemId.slice(6));
+      this.renderRadialMenu(); // a página fica aberta, para repetir
       return;
     }
     if (itemId === "node-one-line") {

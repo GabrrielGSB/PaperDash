@@ -57,6 +57,130 @@ Object.assign(BoardEditor, {
   radialDeleteIcon: color => `<span class="board-radial-delete" style="--c:${color}"><svg fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg></span>`,
   radialAddIcon: `<span class="kanban-cover-btn is-custom board-radial-add"><svg fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 4v16m8-8H4"/></svg></span>`,
 
+  /* ---------- conta-gotas e recentes (ColorPicker, js/componentes/seletor-de-cor.js) ---------- */
+
+  canDrop() { return typeof ColorPicker !== "undefined" && ColorPicker.canPick; },
+
+  // As cores capturadas, da mais antiga para a mais nova, sem as que já são normais naquele menu (`normals`: cores em hex)
+  capturedColors(normals = []) {
+    if (typeof ColorPicker === "undefined") return [];
+    const have = new Set(normals.map(c => String(c).toLowerCase()));
+    return ColorPicker.captured().filter(c => !have.has(c.toLowerCase()));
+  },
+
+  forgetColor(hex) {
+    this._capturedArmed = null;
+    ColorPicker.forget(hex); // o evento "paperdash:cores" redesenha
+  },
+
+  /* ---------- nas rodas ---------- */
+
+  RADIAL_MAX: 14, // acima disto os ícones se encostam
+  _capturedArmed: null, // cor capturada mostrando o × numa roda
+
+  // As capturadas de uma roda, de "draw" ou "text-style": as que cabem (as mais novas) e todas
+  radialCaptured(page) {
+    const text = page === "text-style";
+    const normals = text ? this.textColors : this.strokeColors.map(id => this.strokeSwatch(id));
+    const all = this.capturedColors(normals);
+    // Além das normais: o +, o conta-gotas e, no texto, o tamanho e o "voltar ao normal"
+    const room = Math.max(0, this.RADIAL_MAX - normals.length - (text ? 4 : 2));
+    return { all, shown: room ? all.slice(-room) : [], hidden: all.length > room };
+  },
+
+  capturedItem(hex, active = false) {
+    return this._capturedArmed === hex
+      ? { id: `captured-delete:${hex}`, label: "Apagar esta cor", customIconHtml: this.radialDeleteIcon(hex) }
+      : { id: `captured:${hex}`, label: `${hex} · segure para apagar`, swatch: hex, active };
+  },
+
+  // O item das rodas; sem a função no navegador, não existe
+  dropperItems(id, hidden = false) {
+    if (!this.canDrop()) return [];
+    return [{ id, label: hidden ? "Conta-gotas · segure para as recentes" : "Conta-gotas", icon: `<g stroke-linecap="round" stroke-linejoin="round">${ColorPicker.DROPPER}</g>` }];
+  },
+
+  // Aplica a cor capturada (ou uma recente) a quem a roda coloria. Não entra na paleta da roda
+  applyPickedColor(kind, hex) {
+    if (kind === "text") {
+      if (this._textSel) this.styleSelectedText({ color: hex });
+    } else {
+      this.setDrawColor(hex);
+      this.renderSvgLayer(); // a ponta da seta nesta cor
+    }
+    if (this.radialOpened) this.renderRadialMenu();
+  },
+
+  // Chamada direto no clique, que o navegador exige. A roda do traço fecha; a do texto fica, para não perder o trecho marcado
+  async pickRadialColor(kind) {
+    if (!this.canDrop()) return;
+    const board = this.board, capture = ColorPicker.pick();
+    if (kind !== "text") this.closeRadialMenu();
+    const hex = await capture;
+    if (hex && this.board === board) this.applyPickedColor(kind, hex);
+  },
+
+  // Segurar o conta-gotas: a página das recentes
+  openRecentColors(id) {
+    this._recentFrom = this.contextMenuPage;
+    this.contextMenuPage = "recent-colors";
+    this.contextMenuHoverId = null;
+    this._radialHoldUntil = Infinity;
+    this.renderRadialMenu();
+  },
+
+  // A página das capturadas: todas, inclusive as que não couberam na roda
+  recentColorItems() {
+    const text = this._recentFrom === "text-style", current = text ? this.selectedTextStyle().color : this.drawColorId;
+    return this.radialCaptured(this._recentFrom).all.map(hex => this.capturedItem(hex, hex === current));
+  },
+
+  /* ---------- no arco da cor do elemento ---------- */
+
+  // O que vem depois das cores normais, na ordem: as capturadas, o + e o conta-gotas
+  arcTail() {
+    const captured = this.capturedColors(this.elementColors.map(c => this.colorSwatch(c)));
+    return [...captured, "+", ...(this.canDrop() ? ["dropper"] : [])];
+  },
+
+  async pickElementColor() {
+    const target = this.getColorTarget();
+    if (!target || !this.canDrop()) return;
+    const hex = await ColorPicker.pick(), now = this.getColorTarget();
+    if (!hex || now?.key !== target.key) return;
+    // Igual a uma cor normal: é ela que fica selecionada
+    const color = this.elementColors.find(c => this.colorSwatch(c).toLowerCase() === hex.toLowerCase()) || hex;
+    if (now.item[now.prop] !== now.of(color)) this.applyElementColor(color);
+  },
+
+  // Tocar usa a cor; segurar meio segundo mostra o ×
+  capturedPressStart(e, hex) {
+    if (e.button !== 0 || this._capturedPress) return;
+    const el = e.currentTarget.parentElement;
+    if (this._arcArmed === hex) return this.disarmElementColor();
+    const press = this._capturedPress = { el, hex, x: e.clientX, y: e.clientY, armed: false };
+    press.timer = setTimeout(() => {
+      press.armed = true;
+      this._arcArmed = hex;
+      el.classList.add("is-armed");
+    }, 500);
+  },
+
+  capturedPressEnd(e, cancelled = false) {
+    const press = this._capturedPress;
+    if (!press) return;
+    clearTimeout(press.timer);
+    this._capturedPress = null;
+    if (!press.armed && !cancelled && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 8) this.applyElementColor(press.hex);
+  },
+
+  capturedKey(e, hex) {
+    if (e.key !== "Delete" && e.key !== "Backspace") return;
+    e.preventDefault();
+    e.stopPropagation(); // o Delete da Lousa apagaria o elemento
+    this.forgetColor(hex);
+  },
+
   strokeColorItems() {
     const full = this.strokeColors.length >= this.STROKE_COLORS_MAX;
     return [
@@ -67,7 +191,9 @@ Object.assign(BoardEditor, {
           ? { id: `stroke-delete:${id}`, label: "Apagar esta cor", customIconHtml: this.radialDeleteIcon(this.strokeSwatch(id)) }
           : { id: `color:${id}`, label: id === "ink" ? label : `${label} · segure para apagar`, swatch: this.strokeSwatch(id), active: this.drawColorId === id };
       }),
-      { id: "stroke-add", label: full ? `A roda já tem ${this.STROKE_COLORS_MAX} cores: apague uma antes` : "Adicionar uma cor", disabled: full, customIconHtml: this.radialAddIcon }
+      ...this.radialCaptured("draw").shown.map(hex => this.capturedItem(hex, this.drawColorId === hex)),
+      { id: "stroke-add", label: full ? `A roda já tem ${this.STROKE_COLORS_MAX} cores: apague uma antes` : "Adicionar uma cor", disabled: full, customIconHtml: this.radialAddIcon },
+      ...this.dropperItems("stroke-dropper", this.radialCaptured("draw").hidden)
     ];
   },
 
@@ -103,7 +229,10 @@ Object.assign(BoardEditor, {
   _radialHoldUntil: 0, // até quando ignorar o clique que vem ao soltar
 
   armRadialColor(id) {
-    if (id.startsWith("tstyle:color:")) {
+    if (id.startsWith("captured:")) {
+      this._capturedArmed = id.slice(9);
+      this.contextMenuHoverId = `captured-delete:${this._capturedArmed}`;
+    } else if (id.startsWith("tstyle:color:")) {
       this._textColorArmed = id.slice(13);
       this.contextMenuHoverId = `tstyle:delete:${this._textColorArmed}`;
     } else {
@@ -205,6 +334,17 @@ Object.assign(BoardEditor, {
     if (arc && !arc.hidden) this.placeArcItems(arc, this._arcPress?.mode === "drag" ? this._arcPress.el : null);
   },
 
+  arcTailHTML(color, target, current, custom) {
+    const svg = (d, width) => `<svg fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+    if (color === "+") return `<button type="button" class="kanban-cover-btn is-custom${custom && !this.capturedColors().includes(custom) ? " is-active" : ""}" onclick="BoardEditor.addElementColor(this)" title="Adicionar uma cor" aria-label="Adicionar uma cor">${svg('<path d="M12 4v16m8-8H4"/>', 2.4)}</button>`;
+    if (color === "dropper") return `<button type="button" class="kanban-cover-btn is-custom" onclick="BoardEditor.pickElementColor()" title="Conta-gotas: pegar uma cor da tela" aria-label="Conta-gotas: pegar uma cor da tela">${svg(ColorPicker.DROPPER, 1.9)}</button>`;
+    const active = target.of(color) === current;
+    return `<button type="button" class="kanban-cover-btn${active ? " is-active" : ""}" style="background-color:${color};" title="${color} · segure para apagar" aria-label="Cor ${color}" aria-pressed="${active}"
+        onpointerdown="BoardEditor.capturedPressStart(event, '${color}')" onpointerup="BoardEditor.capturedPressEnd(event)" onpointercancel="BoardEditor.capturedPressEnd(event, true)"
+        onkeydown="BoardEditor.capturedKey(event, '${color}')" onclick="if (!event.detail) BoardEditor.applyElementColor('${color}')"></button>
+      <button type="button" class="kanban-cover-delete" onclick="BoardEditor.forgetColor('${color}')" title="Apagar cor" aria-label="Apagar cor ${color}" tabindex="${this._arcArmed === color ? 0 : -1}">${svg('<path d="M6 18L18 6M6 6l12 12"/>', 3)}</button>`;
+  },
+
   renderColorArc() {
     const arc = document.getElementById("board-color-arc");
     if (!arc || this._arcPress?.mode === "drag") return;
@@ -241,11 +381,7 @@ Object.assign(BoardEditor, {
           </button>
         </div>`;
       }).join("")}
-      <div class="kanban-cover-swatch-wrap">
-        <button type="button" class="kanban-cover-btn is-custom${custom ? " is-active" : ""}" onclick="BoardEditor.addElementColor(this)" title="Adicionar uma cor" aria-label="Adicionar uma cor">
-          <svg fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M12 4v16m8-8H4"/></svg>
-        </button>
-      </div>`;
+      ${this.arcTail().map((color, i) => `<div class="kanban-cover-swatch-wrap${this._arcArmed === color ? " is-armed" : ""}" data-arc-at="${i}">${this.arcTailHTML(color, target, current, custom)}</div>`).join("")}`;
 
     // Mover o elemento passa por aqui a cada passo: refazer o arco igual só faria os pontinhos encolherem de novo
     if (arc.firstChild && this._arcHtml === html) return;
@@ -256,7 +392,7 @@ Object.assign(BoardEditor, {
 
   // Arco e barrinha ficam empilhados acima do elemento (ou abaixo, se não couberem em cima). Tudo em px da tela
   placeColorArc(arc, { x, top, bottom, barHeight, width, height }) {
-    const count = this.arcSlots() + 1, { band } = this.ARC, bar = barHeight ? barHeight + 8 : 0;
+    const count = this.arcSlots() + this.arcTail().length, { band } = this.ARC, bar = barHeight ? barHeight + 8 : 0;
     const { rise, halfWidth } = this.arcLayout(count);
     const above = top - 12 - bar - band / 2, under = bottom + 12 + bar + band / 2;
     const fitsAbove = above - rise - band / 2 >= 8;
@@ -273,9 +409,9 @@ Object.assign(BoardEditor, {
   },
 
   placeArcItems(arc, skip = null) {
-    const slots = this.arcSlots(), scrolls = this.elementColors.length > slots;
-    const { r, at, rise, halfWidth } = this.arcLayout(slots + 1, this._arcBelow);
-    const a = at(scrolls ? -0.2 : 0), b = at(slots); // rolando, sobra um espaço na ponta para o sinal de "tem mais"
+    const slots = this.arcSlots(), scrolls = this.elementColors.length > slots, tail = this.arcTail().length;
+    const { r, at, rise, halfWidth } = this.arcLayout(slots + tail, this._arcBelow);
+    const a = at(scrolls ? -0.2 : 0), b = at(slots + tail - 1); // rolando, sobra um espaço na ponta para o sinal de "tem mais"
     // O contorno da faixa, para a borda e para recortar o vidro (que é uma caixa comum com desfoque)
     const w = this.ARC.band / 2, turn = this._arcBelow ? 0 : 1;
     const outline = (ox, oy) => {
@@ -288,7 +424,7 @@ Object.assign(BoardEditor, {
     const order = this._arcPress?.order || this.elementColors;
     arc.querySelectorAll(":scope > .kanban-cover-swatch-wrap").forEach(el => {
       if (el === skip) return;
-      let t = slots, out = 0;
+      let t = slots + Number(el.dataset.arcAt || 0), out = 0;
       if (el.dataset.arcColor) {
         const i = order.indexOf(el.dataset.arcColor);
         if (i < 0) return;
@@ -352,7 +488,7 @@ Object.assign(BoardEditor, {
     const arc = press.el.parentElement, box = arc.getBoundingClientRect(), x = press.clientX - box.left, y = press.clientY - box.top;
     press.el.style.left = `${x}px`;
     press.el.style.top = `${y}px`;
-    const slots = this.arcLayout(this.arcSlots() + 1, this._arcBelow).points.slice(0, -1); // o último é o +
+    const slots = this.arcLayout(this.arcSlots() + this.arcTail().length, this._arcBelow).points.slice(0, this.arcSlots());
     const far = slots.map(p => Math.hypot(p.x - x, p.y - y)), slot = far.indexOf(Math.min(...far));
     const from = press.order.indexOf(press.color), to = Math.min(press.order.length - 1, slot + Math.round(this._arcScroll));
     if (to !== from) press.order.splice(to, 0, press.order.splice(from, 1)[0]);
@@ -413,8 +549,10 @@ document.addEventListener("pointerdown", e => {
   if (e.button !== 0 || !e.target.closest?.("#board-context-menu")) return;
   const id = e.target.closest("[data-item-id]")?.dataset.itemId || (e.target.closest(".pdf-radial-ring") && BoardEditor.contextMenuHoverId) || "";
   clearTimeout(BoardEditor._radialHoldTimer);
-  if (id.startsWith("tstyle:color:") || (BoardEditor.contextMenuPage === "draw" && id.startsWith("color:") && id !== "color:ink")) {
+  if (id.startsWith("captured:") || id.startsWith("tstyle:color:") || (BoardEditor.contextMenuPage === "draw" && id.startsWith("color:") && id !== "color:ink")) {
     BoardEditor._radialHoldTimer = setTimeout(() => BoardEditor.armRadialColor(id), 500);
+  } else if ((id === "stroke-dropper" || id === "tstyle:dropper") && BoardEditor.radialCaptured(id === "tstyle:dropper" ? "text-style" : "draw").hidden) {
+    BoardEditor._radialHoldTimer = setTimeout(() => BoardEditor.openRecentColors(id), 500);
   }
 }, true);
 for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => {
@@ -422,7 +560,31 @@ for (const type of ["pointerup", "pointercancel"]) document.addEventListener(typ
   if (BoardEditor._radialHoldUntil === Infinity) BoardEditor._radialHoldUntil = Date.now() + 80;
 }, true);
 
+// Delete apaga a cor capturada com o foco na roda; Esc desarma o ×
+window.addEventListener?.("keydown", e => {
+  if (e.key === "Escape" && (BoardEditor._arcArmed || BoardEditor._capturedArmed)) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    BoardEditor.disarmElementColor();
+    if (BoardEditor._capturedArmed) { BoardEditor._capturedArmed = null; BoardEditor.renderRadialMenu(); }
+    return;
+  }
+  const id = (e.key === "Delete" || e.key === "Backspace") && document.activeElement?.closest?.("#board-context-menu [data-item-id]")?.dataset.itemId;
+  if (!id || !id.startsWith("captured:")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  BoardEditor.forgetColor(id.slice(9));
+}, true);
+
 // Tocar em qualquer outro lugar esconde o ×
 window.addEventListener("pointerdown", e => {
   if (BoardEditor._arcArmed && !e.target.closest?.("#board-color-arc .is-armed")) BoardEditor.disarmElementColor();
 }, true);
+
+// Uma cor foi capturada: o arco e a roda abertos mostram as recentes novas
+window.addEventListener?.("paperdash:cores", () => {
+  if (APP.activeTab !== "lousa" || !BoardEditor.board) return;
+  BoardEditor.renderColorArc();
+  BoardEditor.positionContextBar();
+  if (BoardEditor.radialOpened) BoardEditor.renderRadialMenu();
+});

@@ -88,3 +88,29 @@ test("na animação, a ponta presa segue a seta que se move", () => {
   assert.deepEqual([pose.arrows.get("b").x1, pose.arrows.get("b").y1], [100, 60]);
   assert.equal(B.board.arrows[1].y1, 0);
 });
+
+test("arrastar uma seta não deixa cópia solta na tela (o fantasma que não se apagava)", (t) => {
+  const { B, document, slices } = abrirLousa();
+  t.after(() => { B.interaction = null; B.resetHistory(); }); // o diário espera o gesto acabar; aberto, seguraria o processo
+  // Uma página que lembra o que está nela
+  const naPagina = new Set(), criar = () => {
+    const el = { style: {}, dataset: {}, children: [], appendChild: (filho) => el.children.push(filho), remove: () => naPagina.delete(el), replaceWith: (novo) => { if (naPagina.delete(el)) naPagina.add(novo); } };
+    return el;
+  };
+  document.createDocumentFragment = criar;
+  slices.appendChild = (folhas) => folhas.children.forEach((el) => naPagina.add(el));
+  B.makeElements = (htmls) => htmls.map(criar);
+  B.board = { board_id: "b", nodes: [], arrows: [line("a", 0, 0, 200, 0), line("b", 100, 0, 100, 100, { startBind: { arrowId: "a", t: 0.5 } })], strokes: [], cadShapes: [], animations: [], viewport: { panX: 0, panY: 0, zoom: 1 } };
+  B.renderNodesAndSvg();
+  assert.equal(naPagina.size, 2);
+  for (const id of ["b", "a"]) {
+    B.selectedItems = [];
+    B.beginSelectionDrag({ pointerId: 1, clientX: 0, clientY: 0 }, "arrow", id);
+    for (const passo of [10, 25, 40]) {
+      B.interaction.moved = true;
+      B.shiftSelection(B.interaction, passo, passo);
+      assert.equal(naPagina.size, 2, `arrastando ${id}`);
+      for (const um of B._live.arrow.values()) assert.ok(naPagina.has(um.el), `a seta ${um.id} que a Lousa conhece é a que está na tela`);
+    }
+  }
+});

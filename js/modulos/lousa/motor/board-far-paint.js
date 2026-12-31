@@ -223,8 +223,11 @@ Object.assign(BoardEditor, {
     this.farText(brush, { text: n.text, x: n.x + pad, y: n.y + pad, w: n.w - pad * 2, h: n.h - pad * 2, size: fontSize, color, align, valign });
   },
 
+  // A fonte do texto na pintura: a escolhida para a Lousa (no canvas não valem variáveis do CSS)
+  farFont() { return window.PDFonts?.family("lousa") || "Inter, system-ui, sans-serif"; },
+
   // Escreve o texto, ou linhas no lugar dele se a letra ficaria pequena demais
-  farText(brush, { text, x, y, w, h, size, color, align = "left", valign = "top", font = "Inter, system-ui, sans-serif" }) {
+  farText(brush, { text, x, y, w, h, size, color, align = "left", valign = "top", font = this.farFont() }) {
     const { ctx, zoom } = brush, high = size * 1.6, room = Math.max(1, Math.floor(h / high)), wide = Math.max(4, Math.floor(w / (size * 0.53)));
     if (w <= 0 || h * zoom < 2 || size * zoom < 1.1) return;
     const plain = String(text).slice(0, wide * room * 2 + 40).replace(/[#*_`$>|~]+/g, ""), lines = [];
@@ -267,7 +270,7 @@ Object.assign(BoardEditor, {
     ctx.strokeRect(n.x, n.y, n.w, n.h);
     ctx.setLineDash([]);
     if (n.w * zoom < 40) return;
-    ctx.font = `600 ${11 * px}px Inter, system-ui, sans-serif`;
+    ctx.font = `600 ${11 * px}px ${this.farFont()}`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     const name = String(n.text || "Região"), wide = Math.min(n.w, ctx.measureText(name).width + 12 * px);
