@@ -942,10 +942,26 @@ Object.assign(BoardEditor, {
         }
       }
       let nextSelection = hits;
+      const distToStart = (sel) => {
+        const item = this.findItem(sel.kind, sel.id);
+        const b = item && this.getElementBox(sel.kind, item);
+        if (!b) return Infinity;
+        const dx = it.startWx < b.minX ? b.minX - it.startWx : (it.startWx > b.maxX ? it.startWx - b.maxX : 0);
+        const dy = it.startWy < b.minY ? b.minY - it.startWy : (it.startWy > b.maxY ? it.startWy - b.maxY : 0);
+        return Math.hypot(dx, dy);
+      };
       if (it.additive) {
         const base = new Set(it.baseSelection.map(m => `${m.kind}:${m.id}`));
         nextSelection = [...it.baseSelection, ...hits.filter(h => !base.has(`${h.kind}:${h.id}`))];
       }
+      // Mantém na frente quem entrou primeiro na seleção; entre novos itens do mesmo quadro, o mais próximo do ponto inicial vem primeiro
+      const nextKeys = new Set(nextSelection.map(s => `${s.kind}:${s.id}`));
+      const kept = this.selectedItems.filter(s => nextKeys.has(`${s.kind}:${s.id}`));
+      const keptKeys = new Set(kept.map(s => `${s.kind}:${s.id}`));
+      const added = nextSelection
+        .filter(s => !keptKeys.has(`${s.kind}:${s.id}`))
+        .sort((a, b) => distToStart(a) - distToStart(b));
+      nextSelection = [...kept, ...added];
       const changed = nextSelection.length !== this.selectedItems.length || nextSelection.some(s => !this.isItemSelected(s.kind, s.id));
       if (changed) {
         this.selectedItems = nextSelection;
@@ -1153,12 +1169,29 @@ Object.assign(BoardEditor, {
   },
 
   openRadialByTaps(x, y) {
+    this.contextArrowIds = null;
     const single = this.getSingleSelected();
     const wp = this.screenToWorld(x, y);
     const zoom = this.board.viewport?.zoom || 1;
     const selArrow = single?.kind === "arrow" ? this.arrowById(single.id) : null;
     if (selArrow && this.isPointNearArrow(wp, selArrow, 24 / zoom)) {
       this.contextArrowId = selArrow.id;
+      this.contextWorldPos = wp;
+      this.openRadialMenuAt(x, y, "arrow-edit");
+      return;
+    }
+    const multiArrows = !single
+      ? this.selectedItems
+          .filter(s => s.kind === "arrow")
+          .map(s => this.arrowById(s.id))
+          .filter(a => a && !this.isLocked(a))
+      : [];
+    const hitMultiArrow = multiArrows.length > 1
+      ? multiArrows.find(a => this.isPointNearArrow(wp, a, 24 / zoom))
+      : null;
+    if (hitMultiArrow) {
+      this.contextArrowId = hitMultiArrow.id;
+      this.contextArrowIds = multiArrows.map(a => a.id);
       this.contextWorldPos = wp;
       this.openRadialMenuAt(x, y, "arrow-edit");
       return;
@@ -1355,6 +1388,8 @@ Object.assign(BoardEditor, {
 
     if (it.mode === "pan") {
       if (it.isRightClick && !it.moved) {
+        this.contextTextNodeIds = null;
+        this.contextArrowIds = null;
         const single = this.getSingleSelected();
         const wp = this.screenToWorld(e.clientX, e.clientY);
         const zoom = this.board.viewport?.zoom || 1;
@@ -1362,6 +1397,24 @@ Object.assign(BoardEditor, {
         const selNode = single?.kind === "node" ? this.nodeById(single.id) : null;
         const rightNode = it.rightClickNodeId ? this.nodeById(it.rightClickNodeId) : null;
         this.selectRightClicked(it);
+        const multiTextNodes = !single
+          ? this.selectedItems
+              .filter(s => s.kind === "node")
+              .map(s => this.nodeById(s.id))
+              .filter(n => this.isTextEditableNode(n))
+          : [];
+        const hitMultiText = multiTextNodes.length > 1
+          ? multiTextNodes.find(n => it.rightClickNodeId === n.id || this.isPointInNodeBox(wp, n))
+          : null;
+        const multiArrows = !single
+          ? this.selectedItems
+              .filter(s => s.kind === "arrow")
+              .map(s => this.arrowById(s.id))
+              .filter(a => a && !this.isLocked(a))
+          : [];
+        const hitMultiArrow = multiArrows.length > 1
+          ? multiArrows.find(a => it.rightClickArrowId === a.id || this.isPointNearArrow(wp, a, 24 / zoom))
+          : null;
         // Num elemento travado, o botão direito não oferece as opções dele
         if (this.isLocked(rightNode || this.findItem("arrow", it.rightClickArrowId)) || (selNode && this.isLocked(selNode) && this.isPointInNodeBox(wp, selNode))) {
           this.openRadialMenuAt(e.clientX, e.clientY, "main");
@@ -1560,6 +1613,11 @@ Object.assign(BoardEditor, {
           this.contextArrowId = selArrow.id;
           this.contextWorldPos = wp;
           this.openRadialMenuAt(e.clientX, e.clientY, "arrow-edit");
+        } else if (hitMultiArrow) {
+          this.contextArrowId = hitMultiArrow.id;
+          this.contextArrowIds = multiArrows.map(a => a.id);
+          this.contextWorldPos = wp;
+          this.openRadialMenuAt(e.clientX, e.clientY, "arrow-edit");
         } else if (shapeTarget && !shapeHasText) {
           if (!this.isItemSelected("node", shapeTarget.id)) {
             this.setSingleSelected("node", shapeTarget.id);
@@ -1578,6 +1636,11 @@ Object.assign(BoardEditor, {
         } else if (selNode && selNode.type !== "image" && (it.rightClickNodeId === selNode.id || this.isPointInNodeBox(wp, selNode))) {
           this._nodeShapeFromTextEdit = false;
           this.contextNodeId = selNode.id;
+          this.openRadialMenuAt(e.clientX, e.clientY, "node-text-edit");
+        } else if (hitMultiText) {
+          this._nodeShapeFromTextEdit = false;
+          this.contextNodeId = hitMultiText.id;
+          this.contextTextNodeIds = multiTextNodes.map(n => n.id);
           this.openRadialMenuAt(e.clientX, e.clientY, "node-text-edit");
         } else {
           this.openRadialMenuAt(e.clientX, e.clientY, "main");

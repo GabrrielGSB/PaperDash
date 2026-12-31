@@ -172,25 +172,27 @@ Object.assign(BoardEditor, {
 
 
   toggleHeadOnContextArrow() {
-    const arr = this.arrowById(this.contextArrowId);
-    if (!arr) return;
+    const arrows = this.getContextArrows();
+    if (!arrows.length) return;
+    const nextNoHead = !arrows.every(a => a.noHead || a.style === "line");
     this.pushHistory();
-    const isNoHead = !!(arr.noHead || arr.style === "line");
-    if (arr.style === "line") arr.style = "solid";
-    arr.noHead = !isNoHead;
+    for (const arr of arrows) {
+      if (arr.style === "line") arr.style = "solid";
+      arr.noHead = nextNoHead;
+    }
     this.scheduleSave();
     this.renderNodesAndSvg();
   },
 
 
   toggleDashedOnContextArrow() {
-    const arr = this.arrowById(this.contextArrowId);
-    if (!arr) return;
+    const arrows = this.getContextArrows();
+    if (!arrows.length) return;
+    const nextDashed = !arrows.every(a => a.dashed || a.style === "dashed");
     this.pushHistory();
-    const nextDashed = !(arr.dashed || arr.style === "dashed");
-    arr.dashed = nextDashed;
-    if (!nextDashed && arr.style === "dashed") {
-      arr.style = "solid";
+    for (const arr of arrows) {
+      arr.dashed = nextDashed;
+      if (!nextDashed && arr.style === "dashed") arr.style = "solid";
     }
     this.scheduleSave();
     this.renderNodesAndSvg();
@@ -198,31 +200,37 @@ Object.assign(BoardEditor, {
 
 
   toggleRoundedOnContextArrow() {
-    const arr = this.arrowById(this.contextArrowId);
-    if (!arr) return;
+    const arrows = this.getContextArrows();
+    if (!arrows.length) return;
+    const nextRounded = !arrows.every(a => !!a.rounded);
     this.pushHistory();
-    if (arr.rounded) delete arr.rounded;
-    else arr.rounded = true;
+    for (const arr of arrows) {
+      if (nextRounded) arr.rounded = true;
+      else delete arr.rounded;
+    }
     this.scheduleSave();
     this.renderNodesAndSvg();
   },
 
 
   toggleCurvedOnContextArrow() {
-    const arr = this.arrowById(this.contextArrowId);
-    if (!arr) return;
+    const arrows = this.getContextArrows();
+    if (!arrows.length) return;
+    const nextCurved = !arrows.every(a => a.style === "curved");
     this.pushHistory();
-    if (arr.style === "dashed") arr.dashed = true;
-    if (arr.style === "curved") {
-      arr.style = "solid";
-      delete arr.curvePoints;
-    } else {
-      arr.style = "curved";
-      delete arr.waypoints;
-      if (typeof arr.curveDx !== "number" || typeof arr.curveDy !== "number") {
-        const def = this.getDefaultCurveDelta(arr.x1, arr.y1, arr.x2, arr.y2);
-        arr.curveDx = def.dx;
-        arr.curveDy = def.dy;
+    for (const arr of arrows) {
+      if (arr.style === "dashed") arr.dashed = true;
+      if (!nextCurved) {
+        if (arr.style === "curved") arr.style = "solid";
+        delete arr.curvePoints;
+      } else {
+        arr.style = "curved";
+        delete arr.waypoints;
+        if (typeof arr.curveDx !== "number" || typeof arr.curveDy !== "number") {
+          const def = this.getDefaultCurveDelta(arr.x1, arr.y1, arr.x2, arr.y2);
+          arr.curveDx = def.dx;
+          arr.curveDy = def.dy;
+        }
       }
     }
     this.scheduleSave();

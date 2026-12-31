@@ -214,6 +214,8 @@ Object.assign(BoardEditor, {
     this._radialOutsideTapId = null;
     this.contextMenuHoverId = null;
     this.contextMenuPage = "main";
+    this.contextTextNodeIds = null;
+    this.contextArrowIds = null;
     this.radialPinchPointers.clear();
     this.radialPinchState = null;
     if (!menu || menu.classList.contains("hidden")) return;
@@ -233,6 +235,39 @@ Object.assign(BoardEditor, {
     return !!this.board && this.orderPick().free.length > 0 && { id: "page:order", label: "Ordem", icon: `<rect x="8" y="4" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.22"/><rect x="4" y="8" width="12" height="12" rx="2" stroke-dasharray="2.5 2"/>` };
   },
 
+  // Nós selecionados com largura e altura para "Igualar dimensões" (o primeiro selecionado é a referência)
+  getMatchSizeSelection() {
+    if (!this.board || !Array.isArray(this.selectedItems) || this.selectedItems.length < 2) return null;
+    const nodes = [];
+    const seen = new Set();
+    for (const sel of this.selectedItems) {
+      if (sel.kind !== "node" || seen.has(sel.id)) continue;
+      const node = this.nodeById(sel.id);
+      if (!node || !Number.isFinite(node.w) || !Number.isFinite(node.h)) continue;
+      seen.add(sel.id);
+      nodes.push(node);
+    }
+    if (nodes.length < 2) return null;
+    const ref = nodes[0];
+    const targets = nodes.slice(1).filter(n => !this.isLocked(n) && !(n.type === "frame" && n.sizeLocked !== false));
+    return { ref, nodes, targets };
+  },
+
+  // O item "Igualar dimensões", só quando há 2 ou mais elementos redimensionáveis selecionados
+  matchSizeMenuItem() {
+    const pick = this.getMatchSizeSelection();
+    if (!pick || !pick.targets.length) return false;
+    const w = Math.round(pick.ref.w);
+    const h = Math.round(pick.ref.h);
+    const anyDiff = pick.targets.some(n => Math.round(n.w) !== w || Math.round(n.h) !== h);
+    return {
+      id: "match-size",
+      label: `Igualar dimensões • ${w} × ${h}`,
+      disabled: !anyDiff,
+      icon: `<rect x="3" y="3" width="8.5" height="8.5" rx="1.5" fill="currentColor" fill-opacity="0.22"/><rect x="12.5" y="12.5" width="8.5" height="8.5" rx="1.5"/><path stroke-linecap="round" d="M5 16h4.5M5 19h4.5"/>`
+    };
+  },
+
   getDefaultRadialPageItems(page = "main") {
     let raw = [];
     if (page === "recent-colors") return this.recentColorItems();
@@ -242,7 +277,7 @@ Object.assign(BoardEditor, {
     if (page === "text-style") return this.textStyleItems();
     if (page === "node-image") {
       const node = this.nodeById(this.contextNodeId), item = (id, icon, label) => ({ id, label, icon: `<g stroke-linecap="round" stroke-linejoin="round">${this.CONTEXT_ICONS[icon]}</g>` });
-      return [item("image-cut", "cut", "Tirar fundo"), ...(this.hasOriginalImage(node) ? [item("image-restore", "restore", "Restaurar original")] : []), this.orderMenuItem()].filter(Boolean);
+      return [item("image-cut", "cut", "Tirar fundo"), ...(this.hasOriginalImage(node) ? [item("image-restore", "restore", "Restaurar original")] : []), this.matchSizeMenuItem(), this.orderMenuItem()].filter(Boolean);
     }
     if (page === "draw") {
       raw = this.strokeColorItems();
@@ -287,6 +322,7 @@ Object.assign(BoardEditor, {
           active: !!node?.effect3d,
           icon: `<path stroke="none" d="M16 8l4-4v12l-4 4zM4 8l4-4h12l-4 4z" fill="currentColor" fill-opacity="0.32"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h12v12H4zM4 8l4-4h12v12l-4 4M16 8l4-4"/>`
         },
+        this.matchSizeMenuItem(),
         this.orderMenuItem(),
         {
           id: "anim:open",
@@ -296,13 +332,19 @@ Object.assign(BoardEditor, {
         }
       ].filter(Boolean);
     } else if (page === "node-text-edit") {
-      const node = this.nodeById(this.contextNodeId);
-      const { fontSize } = this.getNodeTextProps(node);
-      const fsText = `${fontSize}px`;
+      const nodes = this.getContextTextNodes();
+      const node = this.nodeById(this.contextNodeId) || nodes[0];
+      const sizes = [...new Set(nodes.map(n => this.getNodeTextProps(n).fontSize))];
+      const sameSize = sizes.length <= 1;
+      const fontSize = sizes.length === 1 ? sizes[0] : this.getNodeTextProps(node).fontSize;
+      const fsText = sameSize ? `${fontSize}px` : "±";
+      const sizeLabel = sameSize
+        ? `Tamanho do texto • ${fontSize}px (role o mouse)`
+        : `Tamanho do texto • vários (${nodes.length} elementos, role o mouse)`;
       raw = [
         {
           id: "node-size",
-          label: `Tamanho do texto • ${fsText} (role o mouse)`,
+          label: sizeLabel,
           active: true,
           sizeBadge: fsText,
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5h16v2M12 5v14m-3 0h6"/>`
@@ -313,20 +355,31 @@ Object.assign(BoardEditor, {
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16M4 9.500h10M4 14h16M4 18.500h7"/>`
         },
         {
+          id: "node-fit-text",
+          label: "Ajustar ao tamanho do texto",
+          disabled: !nodes.some(n => n?.text?.trim()),
+          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 10h8M8 14h5"/>`
+        },
+        {
           id: "node-one-line",
           label: "Deixar em uma linha só",
-          disabled: !node?.text?.trim(),
+          disabled: !nodes.some(n => n?.text?.trim()),
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10M6.500 8.500L3 12l3.500 3.500M17.500 8.500L21 12l-3.500 3.500"/>`
         },
         {
           id: "anim:open",
           label: "Animar",
-          active: !!(node && this.countTargetAnimations?.("node", node.id) > 0),
+          active: nodes.some(n => this.countTargetAnimations?.("node", n.id) > 0),
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
         }
       ];
     } else if (page === "text-align") {
-      const { align, valign } = this.getNodeTextProps(this.nodeById(this.contextNodeId));
+      const nodes = this.getContextTextNodes();
+      const props = nodes.length ? nodes.map(n => this.getNodeTextProps(n)) : [this.getNodeTextProps(this.nodeById(this.contextNodeId))];
+      const aligns = new Set(props.map(p => p.align));
+      const valigns = new Set(props.map(p => p.valign));
+      const align = aligns.size === 1 ? [...aligns][0] : null;
+      const valign = valigns.size === 1 ? [...valigns][0] : null;
       raw = [
         {
           id: "node-align:right",
@@ -372,18 +425,26 @@ Object.assign(BoardEditor, {
         }
       ];
     } else if (page === "arrow-edit") {
-      const arr = this.arrowById(this.contextArrowId);
-      const isDashed = !!(arr && (arr.dashed || arr.style === "dashed"));
-      const isCurved = !!(arr && arr.style === "curved");
-      const isNoHead = !!(arr && (arr.noHead || arr.style === "line"));
-      const sNode = arr?.startBind?.nodeId ? this.nodeById(arr.startBind.nodeId) : null;
-      const eNode = arr?.endBind?.nodeId ? this.nodeById(arr.endBind.nodeId) : null;
+      const arrows = this.getContextArrows();
+      const arr = this.arrowById(this.contextArrowId) || arrows[0];
+      const isMulti = arrows.length > 1;
+      const isDashed = arrows.length > 0 && arrows.every(a => a.dashed || a.style === "dashed");
+      const isRounded = arrows.length > 0 && arrows.every(a => !!a.rounded);
+      const isCurved = arrows.length > 0 && arrows.every(a => a.style === "curved");
+      const isNoHead = arrows.length > 0 && arrows.every(a => a.noHead || a.style === "line");
+      const sNode = !isMulti && arr?.startBind?.nodeId ? this.nodeById(arr.startBind.nodeId) : null;
+      const eNode = !isMulti && arr?.endBind?.nodeId ? this.nodeById(arr.endBind.nodeId) : null;
       const isCppPair = !!(sNode && eNode && (this.isCppFlowBlockType?.(sNode.type) || (sNode.type === "custom-shape" && sNode.innerNodes?.length)) && (this.isCppFlowBlockType?.(eNode.type) || (eNode.type === "custom-shape" && eNode.innerNodes?.length)));
-      const widthText = `${this.formatDrawWidth(this.arrowWidth(arr))}px`;
+      const widths = [...new Set(arrows.map(a => this.arrowWidth(a)))];
+      const sameWidth = widths.length <= 1;
+      const widthText = sameWidth ? `${this.formatDrawWidth(widths[0] ?? this.arrowWidth(arr))}px` : "±";
+      const widthLabel = sameWidth
+        ? `Grossura • ${widthText} (role o mouse)`
+        : `Grossura • várias (${arrows.length} setas, role o mouse)`;
       raw = [
         {
           id: "arrow-width",
-          label: `Grossura • ${widthText} (role o mouse)`,
+          label: widthLabel,
           active: true,
           sizeBadge: widthText,
           icon: `<path stroke="none" fill="currentColor" d="M3 5.500h18v1H3zM3 10.500h18v2.500H3zM3 16.500h18v4.500H3z"/>`
@@ -391,11 +452,13 @@ Object.assign(BoardEditor, {
         {
           id: "arrow-add-point",
           label: "Adicionar ponto (90°)",
+          disabled: isMulti,
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>`
         },
         {
           id: "arrow-add-curve-point",
           label: "Adicionar ponto de curva",
+          disabled: isMulti,
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 17c3-7 9-10 16-10"/><circle cx="11" cy="10" r="2.2" fill="currentColor"/>`
         },
         {
@@ -406,9 +469,11 @@ Object.assign(BoardEditor, {
         },
         {
           id: "arrow-toggle-rounded",
-          label: arr?.rounded ? "Bordas retas" : "Arredondar bordas",
-          active: !!arr?.rounded,
-          icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19v-6a7 7 0 0 1 7-7h7"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.500 2.500L19 6l-3.500 3.500"/>`
+          label: isRounded ? "Bordas retas" : "Arredondar bordas",
+          active: isRounded,
+          icon: isRounded
+            ? `<path stroke-linecap="round" stroke-linejoin="miter" d="M5 19V6h14"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.500 2.500L19 6l-3.500 3.500"/>`
+            : `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19v-6a7 7 0 0 1 7-7h7"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.500 2.500L19 6l-3.500 3.500"/>`
         },
         {
           id: "arrow-toggle-curved",
@@ -427,7 +492,8 @@ Object.assign(BoardEditor, {
         {
           id: "arrow-edit-tail-text",
           label: typeof arr?.tailText === "string" || arr?.style === "labeled" ? "Editar texto da seta" : "Adicionar texto na ponta",
-          active: !!(arr && (arr.style === "labeled" || (arr.tailText && arr.tailText.trim()))),
+          active: !isMulti && !!(arr && (arr.style === "labeled" || (arr.tailText && arr.tailText.trim()))),
+          disabled: isMulti,
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h10M9 7v10m4-5h7m0 0l-3-3m3 3l-3 3"/>`
         },
         ...(isCppPair ? [{
@@ -438,7 +504,7 @@ Object.assign(BoardEditor, {
         {
           id: "anim:open",
           label: "Animar",
-          active: !!(arr && this.countTargetAnimations?.("arrow", arr.id) > 0),
+          active: arrows.some(a => this.countTargetAnimations?.("arrow", a.id) > 0),
           icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 12h4l2-5 3 10 2-5h3"/>`
         }
       ];
@@ -635,12 +701,13 @@ Object.assign(BoardEditor, {
         { id: "page:cad", label: "Desenho CAD", active: !!this.isCadTool?.(this.activeTool), icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M4 20V5l15 15H4z"/><path stroke-linecap="round" d="M8 16v-4.5l4.5 4.5H8z"/>` },
         { id: "page:frames", label: "Regiões e apresentação (arrastar)", icon: `<rect x="3" y="4" width="18" height="12" rx="1.500"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 16v3M8 20l4-1 4 1M7 12l3-3 2.500 2L17 7.500"/>` },
         { id: "page:code-blocks", label: "C/C++", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
+        this.matchSizeMenuItem(),
         this.orderMenuItem(),
         { id: "undo", label: "Desfazer", disabled: !this.history.length, icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 14l-4-4m0 0l4-4m-4 4h11a4 4 0 010 8h-1"/>` },
         { id: "clear-board", label: "Limpar lousa", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>` }
       ].filter(Boolean);
     }
-    if (page === "node-text-edit" || page === "arrow-edit" || page === "frame-edit") raw = [...raw, this.orderMenuItem()].filter(Boolean);
+    if (page === "node-text-edit" || page === "arrow-edit" || page === "frame-edit") raw = [...raw, this.matchSizeMenuItem(), this.orderMenuItem()].filter(Boolean);
     return raw;
   },
 
@@ -699,9 +766,13 @@ Object.assign(BoardEditor, {
       raw = [...raw].sort((a, b) => rank(a) - rank(b));
     }
 
-    // Num menu arrumado no editor antes de existir a Ordem, ela entra mesmo assim
+    // Num menu arrumado no editor antes de existirem Ordem ou Igualar dimensões, elas entram mesmo assim
     const order = custom && page !== "order" && defaults.find(it => it.id === "page:order");
     if (order && !raw.some(it => it.id === order.id)) raw = [...raw, order];
+    const matchSize = custom && page !== "order" && defaults.find(it => it.id === "match-size");
+    if (matchSize && !raw.some(it => it.id === matchSize.id)) raw = [...raw, matchSize];
+    const fitText = custom && page === "node-text-edit" && defaults.find(it => it.id === "node-fit-text");
+    if (fitText && !raw.some(it => it.id === fitText.id)) raw = [...raw, fitText];
 
     if (Object.keys(variants).length) {
       let catalog = null;
@@ -840,7 +911,7 @@ Object.assign(BoardEditor, {
       const cfg = this.loadRadialMenuConfig();
       label = cfg.sections?.[nextId]?.label || (nextId === "code-extra" ? "Mais blocos" : "Mais opções");
     } else if (hoverId === "hub") {
-      const ctxNode = this.contextMenuPage === "node-text-edit" ? this.nodeById(this.contextNodeId) : null;
+      const ctxNode = this.contextMenuPage === "node-text-edit" && this.getContextTextNodes().length <= 1 ? this.nodeById(this.contextNodeId) : null;
       if (this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode)) {
         label = "Estilo da forma (fundo e contorno)";
       } else {
@@ -946,7 +1017,7 @@ Object.assign(BoardEditor, {
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
       } else if (this.contextMenuPage === "node-text-edit") {
-        const ctxNode = this.nodeById(this.contextNodeId);
+        const ctxNode = this.getContextTextNodes().length <= 1 ? this.nodeById(this.contextNodeId) : null;
         if (this.isGeometricShapeNode(ctxNode)) {
           this._nodeShapeFromTextEdit = true;
           this.contextMenuPage = "node-shape-edit";
@@ -1008,10 +1079,21 @@ Object.assign(BoardEditor, {
       this.renderRadialMenu(); // a página fica aberta, para repetir
       return;
     }
-    if (itemId === "node-one-line") {
-      const id = this.contextNodeId;
+    if (itemId === "match-size") {
       this.closeRadialMenu();
-      this.fitNodeToOneLine(id);
+      this.matchSelectedDimensions();
+      return;
+    }
+    if (itemId === "node-fit-text") {
+      const ids = this.getContextTextNodes().map(n => n.id);
+      this.closeRadialMenu();
+      this.fitNodeToText(ids.length ? ids : this.contextNodeId);
+      return;
+    }
+    if (itemId === "node-one-line") {
+      const ids = this.getContextTextNodes().map(n => n.id);
+      this.closeRadialMenu();
+      this.fitNodeToOneLine(ids.length ? ids : this.contextNodeId);
       return;
     }
     if (itemId.startsWith("node-align:")) {
@@ -1223,11 +1305,11 @@ Object.assign(BoardEditor, {
   },
 
   canRadialPinchNodeSize() {
-    return APP.activeTab === "lousa" && !!this.radialOpened && this.contextMenuPage === "node-text-edit" && !!this.contextNodeId;
+    return APP.activeTab === "lousa" && !!this.radialOpened && this.contextMenuPage === "node-text-edit" && this.getContextTextNodes().length > 0;
   },
 
   canRadialPinchArrow() {
-    return APP.activeTab === "lousa" && !!this.radialOpened && this.contextMenuPage === "arrow-edit" && !!this.contextArrowId;
+    return APP.activeTab === "lousa" && !!this.radialOpened && this.contextMenuPage === "arrow-edit" && this.getContextArrows().length > 0;
   },
 
   canRadialPinch() {
@@ -1314,61 +1396,245 @@ Object.assign(BoardEditor, {
     this.applyNodeFillOpacityUI(node, next, "role o mouse");
   },
 
-  // Alarga o elemento até nenhuma linha ser cortada pela largura dele. As quebras feitas com Enter continuam
-  fitNodeToOneLine(nodeId) {
-    const node = this.nodeById(nodeId);
-    const el = node && document.querySelector(`#board-nodes > [data-node-id="${nodeId}"]`), content = el?.querySelector(":scope > .board-node-content");
-    if (!content || !node.text?.trim()) return;
+  isTextEditableNode(node) {
+    if (!node || this.isLocked(node)) return false;
+    if (node.type === "image" || node.type === "model3d" || node.type === "frame" || node.type === "custom-shape") return false;
+    if (node.type === "cpp" || String(node.type || "").startsWith("cpp-")) return false;
+    return true;
+  },
 
-    // Mede uma cópia do texto já pronto (Markdown, fórmulas, letras de vários tamanhos), sem limite de largura
-    const probe = content.cloneNode(true);
-    probe.style.cssText += "position:absolute; left:0; top:0; width:max-content; height:auto; visibility:hidden; white-space:nowrap; overflow:visible; contain:none; content-visibility:visible;";
-    probe.querySelectorAll("*").forEach(child => { child.style.contentVisibility = "visible"; });
-    el.appendChild(probe);
-    // Folga maior que a barra de rolagem (6px): se ela surgir por um instante, não corta a linha e some sozinha
+  getContextTextNodes() {
+    if (Array.isArray(this.contextTextNodeIds) && this.contextTextNodeIds.length) {
+      return this.contextTextNodeIds.map(id => this.nodeById(id)).filter(n => this.isTextEditableNode(n));
+    }
+    const node = this.nodeById(this.contextNodeId);
+    return this.isTextEditableNode(node) ? [node] : [];
+  },
+
+  // Alarga o(s) elemento(s) até nenhuma linha ser cortada pela largura. As quebras feitas com Enter continuam
+  fitNodeToOneLine(nodeIdOrIds) {
+    const ids = Array.isArray(nodeIdOrIds) ? nodeIdOrIds : [nodeIdOrIds];
     const MAX = 8000, SLACK = 8;
-    const w = Math.max(64, Math.min(MAX, Math.ceil(probe.offsetWidth + el.offsetWidth - el.clientWidth) + SLACK));
-    const needed = Math.ceil(probe.offsetHeight + el.offsetHeight - el.clientHeight) + 1;
-    probe.remove();
-    // A célula de texto fica da altura do texto; as formas e os post-its só crescem se faltar espaço
-    const h = Math.max(node.type === "text" ? 32 : node.h, needed);
-    if (w === node.w && h === node.h) return;
+    const updates = [];
+    let hitMax = false;
+    for (const nodeId of ids) {
+      const node = this.nodeById(nodeId);
+      const el = node && document.querySelector(`#board-nodes > [data-node-id="${nodeId}"]`), content = el?.querySelector(":scope > .board-node-content");
+      if (!content || !node.text?.trim()) continue;
+
+      // Mede uma cópia do texto já pronto (Markdown, fórmulas, letras de vários tamanhos), sem limite de largura
+      const probe = content.cloneNode(true);
+      probe.style.cssText += "position:absolute; left:0; top:0; width:max-content; height:auto; visibility:hidden; white-space:nowrap; overflow:visible; contain:none; content-visibility:visible;";
+      probe.querySelectorAll("*").forEach(child => { child.style.contentVisibility = "visible"; });
+      el.appendChild(probe);
+      // Folga maior que a barra de rolagem (6px): se ela surgir por um instante, não corta a linha e some sozinha
+      const w = Math.max(64, Math.min(MAX, Math.ceil(probe.offsetWidth + el.offsetWidth - el.clientWidth) + SLACK));
+      const needed = Math.ceil(probe.offsetHeight + el.offsetHeight - el.clientHeight) + 1;
+      probe.remove();
+      // A célula de texto fica da altura do texto; as formas e os post-its só crescem se faltar espaço
+      const h = Math.max(node.type === "text" ? 32 : node.h, needed);
+      if (w === node.w && h === node.h) continue;
+      if (w === MAX) hitMax = true;
+      updates.push({ node, w, h });
+    }
+    if (!updates.length) return;
 
     this.pushHistory();
-    const { align, valign } = this.getNodeTextProps(node), old = { x: node.x, y: node.y, w: node.w, h: node.h };
-    node.w = w;
-    node.h = h;
-    // O texto fica onde estava: o elemento cresce para o lado oposto ao do alinhamento
-    let x = old.x + (old.w - w) * (align === "center" ? 0.5 : align === "right" ? 1 : 0), y = old.y + (old.h - h) * (valign === "middle" ? 0.5 : valign === "bottom" ? 1 : 0);
-    if (node.angle) {
-      const [mx, my] = this.rotatePoint(x + w / 2, y + h / 2, old.x + old.w / 2, old.y + old.h / 2, node.angle);
-      x = mx - w / 2;
-      y = my - h / 2;
+    for (const { node, w, h } of updates) {
+      const { align, valign } = this.getNodeTextProps(node), old = { x: node.x, y: node.y, w: node.w, h: node.h };
+      node.w = w;
+      node.h = h;
+      // O texto fica onde estava: o elemento cresce para o lado oposto ao do alinhamento
+      let x = old.x + (old.w - w) * (align === "center" ? 0.5 : align === "right" ? 1 : 0), y = old.y + (old.h - h) * (valign === "middle" ? 0.5 : valign === "bottom" ? 1 : 0);
+      if (node.angle) {
+        const [mx, my] = this.rotatePoint(x + w / 2, y + h / 2, old.x + old.w / 2, old.y + old.h / 2, node.angle);
+        x = mx - w / 2;
+        y = my - h / 2;
+      }
+      node.x = Math.round(x);
+      node.y = Math.round(y);
     }
-    node.x = Math.round(x);
-    node.y = Math.round(y);
     this.syncBoundArrows();
     this.scheduleSave();
     this.renderNodesAndSvg();
-    if (w === MAX) showToast("O texto é longo demais para uma linha só; o elemento foi até a largura máxima.", "info");
+    if (hitMax) showToast("O texto é longo demais para uma linha só; o elemento foi até a largura máxima.", "info");
+  },
+
+  // Ajusta largura e altura do(s) elemento(s) às dimensões mínimas exatas para o texto interno, sem quebrar linhas extras nem gerar barra de rolagem
+  fitNodeToText(nodeIdOrIds) {
+    const ids = Array.isArray(nodeIdOrIds) ? nodeIdOrIds : [nodeIdOrIds];
+    const MAX = 8000;
+    const updates = [];
+
+    for (const nodeId of ids) {
+      const node = this.nodeById(nodeId);
+      const el = node && document.querySelector(`#board-nodes > [data-node-id="${nodeId}"]`), content = el?.querySelector(":scope > .board-node-content");
+      if (!content || !node.text?.trim()) continue;
+
+      const cs = getComputedStyle(el);
+      const contentCs = getComputedStyle(content);
+      const isHiddenOverflow = contentCs.overflowY === "hidden";
+      const borderW = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+      const borderH = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+      const minW = 24;
+      const minH = 24;
+      const minInnerW = Math.max(8, Math.ceil(minW - borderW));
+      const minInnerH = Math.max(8, Math.ceil(minH - borderH));
+
+      const probe = content.cloneNode(true);
+      probe.style.cssText += `position:absolute; left:0; top:0; box-sizing:border-box; visibility:hidden; pointer-events:none; overflow:${isHiddenOverflow ? "hidden" : "auto"}; contain:none; content-visibility:visible;`;
+      probe.querySelectorAll("*").forEach(child => { child.style.contentVisibility = "visible"; });
+      const inner = probe.firstElementChild;
+      if (inner) {
+        inner.style.marginTop = "0";
+        inner.style.marginBottom = "0";
+      }
+      el.appendChild(probe);
+
+      // 1) Parte da largura atual; se algo interno já estoura na horizontal (fórmula, código, tabela), expande só o necessário
+      let hi = Math.max(minInnerW, Math.round(node.w - borderW));
+      probe.style.width = `${hi}px`;
+      probe.style.height = "auto";
+      if (probe.scrollWidth > probe.clientWidth) {
+        hi = Math.min(MAX, Math.ceil(probe.scrollWidth));
+        probe.style.width = `${hi}px`;
+      }
+      const baseH = Math.max(minInnerH, Math.ceil(probe.scrollHeight));
+
+      // 2) Busca binária pela menor largura possível que não gera quebra extra de linha nem estouro horizontal
+      let lo = minInnerW;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        probe.style.width = `${mid}px`;
+        if (probe.scrollWidth <= probe.clientWidth && probe.scrollHeight <= baseH) {
+          hi = mid;
+        } else {
+          lo = mid + 1;
+        }
+      }
+      let bestInnerW = hi;
+      probe.style.width = `${bestInnerW}px`;
+
+      // 3) Altura mínima exata na largura encontrada:
+      //    - Com overflow:hidden (formas como retângulo, elipse, losango), basta não cortar o conteúdo interno.
+      //    - Com overflow:auto (texto, post-it, etc.), reduz até o limite exato em que não surge barra de rolagem.
+      let bestInnerH;
+      if (isHiddenOverflow && inner) {
+        bestInnerH = Math.max(minInnerH, Math.ceil(inner.offsetTop + Math.max(inner.offsetHeight, inner.scrollHeight)));
+        probe.style.height = `${bestInnerH}px`;
+      } else {
+        bestInnerH = Math.max(minInnerH, Math.ceil(probe.scrollHeight));
+        probe.style.height = `${bestInnerH}px`;
+        let guard = 0;
+        while (probe.scrollHeight > probe.clientHeight && bestInnerH < MAX && guard++ < 64) {
+          bestInnerH += 1;
+          probe.style.height = `${bestInnerH}px`;
+        }
+        while (bestInnerH > minInnerH) {
+          probe.style.height = `${bestInnerH - 1}px`;
+          if (probe.scrollHeight <= probe.clientHeight && probe.scrollWidth <= probe.clientWidth) {
+            bestInnerH -= 1;
+          } else {
+            probe.style.height = `${bestInnerH}px`;
+            break;
+          }
+        }
+      }
+      if (probe.scrollWidth > probe.clientWidth) {
+        bestInnerW = Math.min(MAX, bestInnerW + Math.ceil(probe.scrollWidth - probe.clientWidth));
+      }
+      probe.remove();
+
+      const w = Math.max(minW, Math.min(MAX, Math.ceil(bestInnerW + borderW)));
+      const h = Math.max(minH, Math.min(MAX, Math.ceil(bestInnerH + borderH)));
+      if (w === Math.round(node.w) && h === Math.round(node.h)) continue;
+      updates.push({ node, w, h });
+    }
+    if (!updates.length) return;
+
+    this.pushHistory();
+    for (const { node, w, h } of updates) {
+      const { align, valign } = this.getNodeTextProps(node), old = { x: node.x, y: node.y, w: node.w, h: node.h };
+      if (this.isSolidNode?.(node)) {
+        const next = this.resizeSolid(
+          { dir: "se", orig: old },
+          node,
+          { x: old.x, y: old.y, w, h }
+        );
+        node.w = Math.round(next.w);
+        node.h = Math.round(next.h);
+      } else {
+        node.w = w;
+        node.h = h;
+        let x = old.x + (old.w - w) * (align === "center" ? 0.5 : align === "right" ? 1 : 0);
+        let y = old.y + (old.h - h) * (valign === "middle" ? 0.5 : valign === "bottom" ? 1 : 0);
+        if (node.angle) {
+          const [mx, my] = this.rotatePoint(x + w / 2, y + h / 2, old.x + old.w / 2, old.y + old.h / 2, node.angle);
+          x = mx - w / 2;
+          y = my - h / 2;
+        }
+        node.x = Math.round(x);
+        node.y = Math.round(y);
+      }
+      this.touchItem("node", node);
+    }
+    this.syncBoundArrows();
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.positionContextBar?.();
+  },
+
+  // Copia largura e altura do primeiro elemento selecionado para todos os demais selecionados
+  matchSelectedDimensions() {
+    const pick = this.getMatchSizeSelection();
+    if (!pick || !pick.targets.length) return;
+    const targetW = Math.max(16, Math.round(pick.ref.w));
+    const targetH = Math.max(16, Math.round(pick.ref.h));
+    const updates = pick.targets.filter(n => Math.round(n.w) !== targetW || Math.round(n.h) !== targetH);
+    if (!updates.length) return;
+
+    this.pushHistory();
+    for (const node of updates) {
+      if (this.isSolidNode?.(node)) {
+        const next = this.resizeSolid(
+          { dir: "se", orig: { x: node.x, y: node.y, w: node.w, h: node.h } },
+          node,
+          { x: node.x, y: node.y, w: targetW, h: targetH }
+        );
+        node.w = Math.round(next.w);
+        node.h = Math.round(next.h);
+      } else {
+        node.w = targetW;
+        node.h = targetH;
+      }
+      this.touchItem("node", node);
+    }
+    this.syncBoundArrows();
+    this.scheduleSave();
+    this.renderNodesAndSvg();
+    this.positionContextBar?.();
   },
 
   setContextNodeTextProp(prop, value) {
-    const node = this.nodeById(this.contextNodeId);
-    if (!node || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
-    if (node[prop] === value) return;
+    const nodes = this.getContextTextNodes();
+    const changed = nodes.filter(n => n[prop] !== value);
+    if (!changed.length) return;
     this.pushHistory();
-    node[prop] = value;
+    changed.forEach(n => { n[prop] = value; });
     this.scheduleSave();
     this.renderNodesAndSvg();
     this.renderRadialMenu();
   },
 
-  applyNodeFontSizeUI(node, nextSize, captionHint = "role o mouse") {
-    node.fontSize = nextSize;
+  applyNodeFontSizeUI(nodeOrNodes, nextSize, captionHint = "role o mouse") {
+    const nodes = Array.isArray(nodeOrNodes) ? nodeOrNodes : [nodeOrNodes];
+    if (!nodes.length) return;
+    nodes.forEach(node => {
+      node.fontSize = nextSize;
+      const contentEl = document.querySelector(`[data-node-id="${node.id}"] .board-node-content`);
+      if (contentEl) contentEl.style.fontSize = `${nextSize}px`;
+    });
     this.scheduleSave();
-    const contentEl = document.querySelector(`[data-node-id="${node.id}"] .board-node-content`);
-    if (contentEl) contentEl.style.fontSize = `${nextSize}px`;
     const fsText = `${nextSize}px`;
     const label = `Tamanho do texto • ${fsText} (${captionHint})`;
     const btn = document.querySelector('#board-context-menu [data-item-id="node-size"]');
@@ -1410,26 +1676,38 @@ Object.assign(BoardEditor, {
   onNodeFontSizeWheel(e) {
     e.preventDefault();
     e.stopPropagation();
-    const node = this.nodeById(this.contextNodeId);
-    if (!node || node.type === "image" || node.type === "model3d" || node.type === "cpp" || node.type === "cpp-func" || node.type === "cpp-input" || node.type === "cpp-output" || node.type === "cpp-op" || node.type === "cpp-matrix" || node.type === "cpp-class" || node.type === "cpp-if" || node.type === "cpp-switch" || node.type === "cpp-for" || node.type === "cpp-while" || node.type === "cpp-do-while" || node.type === "cpp-global" || node.type === "cpp-random" || node.type === "cpp-cast" || node.type === "cpp-delay" || node.type === "cpp-struct" || node.type === "cpp-string" || node.type === "cpp-math" || node.type === "cpp-ternary" || node.type === "cpp-map" || node.type === "cpp-set" || node.type === "cpp-adapter" || node.type === "cpp-vector" || node.type === "cpp-stdin" || node.type === "cpp-plot" || node.type === "cpp-csv" || node.type === "cpp-group" || node.type === "custom-shape") return;
-    const cur = typeof node.fontSize === "number" ? node.fontSize : 13;
+    const nodes = this.getContextTextNodes();
+    if (!nodes.length) return;
+    const primary = this.nodeById(this.contextNodeId) || nodes[0];
+    const cur = typeof primary.fontSize === "number" ? primary.fontSize : 13;
     const next = Math.min(72, Math.max(8, cur + this.fontWheelStep(e)));
-    if (next === cur) return;
-    if (this._nodeWheelHistoryId !== node.id) {
+    if (nodes.every(n => (typeof n.fontSize === "number" ? n.fontSize : 13) === next)) return;
+    const historyKey = nodes.map(n => n.id).join(",");
+    if (this._nodeWheelHistoryId !== historyKey) {
       this.pushHistory();
-      this._nodeWheelHistoryId = node.id;
+      this._nodeWheelHistoryId = historyKey;
     }
     clearTimeout(this._nodeWheelHistoryTimer);
     this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
     this.fadeRadialMenuExcept("node-size");
-    this.applyNodeFontSizeUI(node, next, "role o mouse");
+    this.applyNodeFontSizeUI(nodes, next, "role o mouse");
+  },
+
+  getContextArrows() {
+    if (Array.isArray(this.contextArrowIds) && this.contextArrowIds.length) {
+      return this.contextArrowIds.map(id => this.arrowById(id)).filter(a => a && !this.isLocked(a));
+    }
+    const arr = this.arrowById(this.contextArrowId);
+    return arr && !this.isLocked(arr) ? [arr] : [];
   },
 
   arrowWidth(arr) { return Number(arr?.width) || 2.5; },
 
   // A linha e a ponta engrossam juntas: a ponta é desenhada na proporção da linha
-  applyArrowWidthUI(arr, next, captionHint = "role o mouse") {
-    arr.width = next;
+  applyArrowWidthUI(arrOrArrows, next, captionHint = "role o mouse") {
+    const arrows = Array.isArray(arrOrArrows) ? arrOrArrows : [arrOrArrows];
+    if (!arrows.length) return;
+    arrows.forEach(arr => { arr.width = next; });
     this.scheduleSave();
     this.renderSvgLayer();
     const wText = `${this.formatDrawWidth(next)}px`, label = `Grossura • ${wText} (${captionHint})`;
@@ -1450,18 +1728,20 @@ Object.assign(BoardEditor, {
   onArrowWidthWheel(e) {
     e.preventDefault();
     e.stopPropagation();
-    const arr = this.arrowById(this.contextArrowId);
-    if (!arr) return;
-    const cur = this.arrowWidth(arr), next = Math.min(24, Math.max(0.5, cur + this.fontWheelStep(e) * 0.5));
-    if (next === cur) return;
-    if (this._nodeWheelHistoryId !== arr.id) {
+    const arrows = this.getContextArrows();
+    if (!arrows.length) return;
+    const primary = this.arrowById(this.contextArrowId) || arrows[0];
+    const cur = this.arrowWidth(primary), next = Math.min(24, Math.max(0.5, cur + this.fontWheelStep(e) * 0.5));
+    if (arrows.every(a => this.arrowWidth(a) === next)) return;
+    const historyKey = arrows.map(a => a.id).join(",");
+    if (this._nodeWheelHistoryId !== historyKey) {
       this.pushHistory();
-      this._nodeWheelHistoryId = arr.id;
+      this._nodeWheelHistoryId = historyKey;
     }
     clearTimeout(this._nodeWheelHistoryTimer);
     this._nodeWheelHistoryTimer = setTimeout(() => { this._nodeWheelHistoryId = null; }, 600);
     this.fadeRadialMenuExcept("arrow-width");
-    this.applyArrowWidthUI(arr, next);
+    this.applyArrowWidthUI(arrows, next);
   },
 
   applyDrawWidthUI(next, captionHint = "role o mouse") {
@@ -1500,7 +1780,7 @@ Object.assign(BoardEditor, {
     const items = this.getRadialMenuItems();
     const radius = 78;
     const hoverShift = 8;
-    const ctxNode = this.contextMenuPage === "node-text-edit" ? this.nodeById(this.contextNodeId) : null;
+    const ctxNode = this.contextMenuPage === "node-text-edit" && this.getContextTextNodes().length <= 1 ? this.nodeById(this.contextNodeId) : null;
     const isTextShapeHub = this.contextMenuPage === "node-text-edit" && this.isGeometricShapeNode(ctxNode);
     const isSub = (this.contextMenuPage === "node-shape-edit" && this._nodeShapeFromTextEdit)
       || (this.contextMenuPage !== "main" && this.contextMenuPage !== "node-image" && this.contextMenuPage !== "text-style" && this.contextMenuPage !== "arrow-edit" && this.contextMenuPage !== "frame-edit" && this.contextMenuPage !== "node-text-edit" && this.contextMenuPage !== "node-shape-edit");

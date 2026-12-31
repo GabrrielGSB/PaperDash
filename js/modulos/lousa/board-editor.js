@@ -547,8 +547,10 @@ const BoardEditor = {
         this.interaction = null;
         const pts = Array.from(this.radialPinchPointers.values());
         const isNodeSize = this.canRadialPinchNodeSize();
-        const node = isNodeSize ? this.nodeById(this.contextNodeId) : null;
-        const arrow = this.contextMenuPage === "arrow-edit" ? this.arrowById(this.contextArrowId) : null;
+        const textNodes = isNodeSize ? this.getContextTextNodes() : [];
+        const node = isNodeSize ? (this.nodeById(this.contextNodeId) || textNodes[0]) : null;
+        const arrows = this.contextMenuPage === "arrow-edit" ? this.getContextArrows() : [];
+        const arrow = this.contextMenuPage === "arrow-edit" ? (this.arrowById(this.contextArrowId) || arrows[0]) : null;
         this.radialPinchState = {
           mode: isNodeSize ? "node-size" : arrow ? "arrow-width" : "draw-width",
           startDist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
@@ -572,26 +574,26 @@ const BoardEditor = {
             const newDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
             const deltaPx = newDist - this.radialPinchState.startDist;
             if (this.radialPinchState.mode === "node-size") {
-              const node = this.nodeById(this.contextNodeId);
-              if (node) {
+              const nodes = this.getContextTextNodes();
+              if (nodes.length) {
                 const next = Math.min(72, Math.max(8, Math.round(this.radialPinchState.startValue + deltaPx / 8)));
-                if (next !== (node.fontSize || 13)) {
+                if (nodes.some(n => (n.fontSize || 13) !== next)) {
                   if (!this.radialPinchState.historyPushed) {
                     this.pushHistory();
                     this.radialPinchState.historyPushed = true;
                   }
-                  this.applyNodeFontSizeUI(node, next, "gesto de pinça");
+                  this.applyNodeFontSizeUI(nodes, next, "gesto de pinça");
                 }
               }
             } else if (this.radialPinchState.mode === "arrow-width") {
-              const arrow = this.arrowById(this.contextArrowId);
+              const arrows = this.getContextArrows();
               const next = Math.min(24, Math.max(0.5, Math.round((this.radialPinchState.startValue + deltaPx / 14) * 2) / 2));
-              if (arrow && next !== this.arrowWidth(arrow)) {
+              if (arrows.length && arrows.some(a => this.arrowWidth(a) !== next)) {
                 if (!this.radialPinchState.historyPushed) {
                   this.pushHistory();
                   this.radialPinchState.historyPushed = true;
                 }
-                this.applyArrowWidthUI(arrow, next, "gesto de pinça");
+                this.applyArrowWidthUI(arrows, next, "gesto de pinça");
               }
             } else {
               const rawNext = this.radialPinchState.startValue + deltaPx / 44; // 11 px entre os dedos para cada 0,25
