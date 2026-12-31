@@ -4,6 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PaperDash SPICE 3D — Vitrine de Modelos Procedurais</title>
+  <script>
+    // Força atualização imediata caso um Service Worker antigo do PaperDash esteja interceptando localhost:8200
+    if ("serviceWorker" in navigator && (location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      navigator.serviceWorker.getRegistrations().then((regs) => {
+        regs.forEach((r) => r.update().catch(() => {}));
+      }).catch(() => {});
+      if (navigator.serviceWorker.controller) {
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (!reloaded) { reloaded = true; location.reload(); }
+        });
+      }
+    }
+  </script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #e2e8f0; overflow: hidden; display: flex; height: 100vh; }
@@ -33,6 +47,25 @@
     .empty-state { padding: 18px 8px; text-align: center; font-size: 12px; color: #64748b; }
     main { flex: 1; position: relative; }
     #hud { position: absolute; left: 16px; bottom: 14px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 8px 12px; border-radius: 10px; font-size: 12px; color: #cbd5e1; pointer-events: none; }
+    #nav-dock { position: absolute; top: 14px; right: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 10; user-select: none; }
+    #viewcube-wrap { position: relative; width: 152px; height: 152px; border-radius: 16px; background: rgba(15, 23, 42, 0.52); border: 1px solid rgba(51, 65, 85, 0.72); backdrop-filter: blur(8px); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38); }
+    #viewcube-canvas { width: 152px; height: 152px; display: block; cursor: grab; border-radius: 16px; }
+    #viewcube-canvas:active { cursor: grabbing; }
+    .vc-mini-btn { position: absolute; width: 26px; height: 26px; border-radius: 7px; border: 1px solid rgba(71, 85, 105, 0.85); background: rgba(15, 23, 42, 0.88); color: #e2e8f0; font-size: 13px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.12s; }
+    .vc-mini-btn:hover { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .vc-mini-btn:active { transform: scale(0.94); }
+    #vc-home { top: 7px; left: 7px; }
+    #vc-rot-left { top: 7px; right: 37px; font-size: 14px; }
+    #vc-rot-right { top: 7px; right: 7px; font-size: 14px; }
+    #vc-label { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: #94a3b8; background: rgba(2, 6, 23, 0.72); padding: 2px 7px; border-radius: 999px; white-space: nowrap; pointer-events: none; }
+    #btn-print { width: 152px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 12px; border-radius: 10px; border: 1px solid #3b82f6; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #ffffff; font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35); transition: filter 0.15s, transform 0.12s; }
+    #btn-print:hover { filter: brightness(1.1); }
+    #btn-print:active { transform: scale(0.97); }
+    #btn-print:disabled { opacity: 0.65; cursor: wait; }
+    #print-toast { position: absolute; right: 16px; bottom: 14px; max-width: 420px; background: rgba(15, 23, 42, 0.94); border: 1px solid #334155; color: #e2e8f0; padding: 10px 14px; border-radius: 10px; font-size: 12px; line-height: 1.4; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45); opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 20; }
+    #print-toast.show { opacity: 1; transform: translateY(0); }
+    #print-toast.ok { border-color: #22c55e; }
+    #print-toast.err { border-color: #ef4444; }
   </style>
 </head>
 <body>
@@ -63,7 +96,20 @@
     <div class="list" id="catalog"></div>
   </aside>
   <main id="stage">
-    <div id="hud">Arraste para orbitar · Scroll para zoom · Botão direito para mover</div>
+    <div id="nav-dock">
+      <div id="viewcube-wrap" title="Clique em faces, arestas ou cantos · Arraste para orbitar">
+        <canvas id="viewcube-canvas"></canvas>
+        <button id="vc-home" class="vc-mini-btn" title="Vista Inicial (Home)">⌂</button>
+        <button id="vc-rot-left" class="vc-mini-btn" title="Girar 90° à esquerda">↺</button>
+        <button id="vc-rot-right" class="vc-mini-btn" title="Girar 90° à direita">↻</button>
+        <span id="vc-label">ISOMÉTRICA</span>
+      </div>
+      <button id="btn-print" title="Capturar print com foco no ângulo atual (atalho: P)">
+        <span>📷</span><span>Tirar Print</span>
+      </button>
+    </div>
+    <div id="hud">Arraste para orbitar · Scroll para zoom · Botão direito para mover · P = Print</div>
+    <div id="print-toast"></div>
   </main>
 
   <script type="module">
@@ -90,7 +136,7 @@
     } from "./index.js";
 
     const stage = document.getElementById("stage");
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -375,6 +421,409 @@
       liveHooks.displays.forEach((fn) => fn(digit, swClosed));
     };
 
+    /* =========================================================================
+       VIEWCUBE ESTILO FUSION 360 (6 Faces + 12 Arestas + 8 Cantos + Home + Orbit)
+       ========================================================================= */
+    const vcCanvas = document.getElementById("viewcube-canvas");
+    const vcLabelEl = document.getElementById("vc-label");
+    const vcRenderer = new THREE.WebGLRenderer({ canvas: vcCanvas, antialias: true, alpha: true });
+    vcRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    vcRenderer.setSize(152, 152, false);
+
+    const vcScene = new THREE.Scene();
+    const vcCamera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
+    vcCamera.position.set(0, 0, 5.4);
+
+    vcScene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.35));
+    const vcLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    vcLight.position.set(3, 5, 4);
+    vcScene.add(vcLight);
+
+    const vcCubeGroup = new THREE.Group();
+    vcScene.add(vcCubeGroup);
+
+    // Anel de bússola sutil na base do cubo (estilo Fusion 360)
+    const compassRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.18, 1.28, 48),
+      new THREE.MeshBasicMaterial({ color: 0x475569, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+    );
+    compassRing.rotation.x = -Math.PI / 2;
+    compassRing.position.y = -0.92;
+    vcCubeGroup.add(compassRing);
+
+    function makeFaceTex(label) {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, 246, 246);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(24, 24, 208, 208);
+      ctx.fillStyle = "#0f172a";
+      ctx.font = label.length > 5 ? "bold 44px system-ui, sans-serif" : "bold 52px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, 128, 132);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // Cubo base com as 6 faces rotuladas (+X, -X, +Y, -Y, +Z, -Z)
+    const faceMats = [
+      new THREE.MeshStandardMaterial({ map: makeFaceTex("DIR"),    roughness: 0.55, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ map: makeFaceTex("ESQ"),    roughness: 0.55, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ map: makeFaceTex("TOPO"),   roughness: 0.55, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ map: makeFaceTex("BASE"),   roughness: 0.55, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ map: makeFaceTex("FRENTE"), roughness: 0.55, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ map: makeFaceTex("TRÁS"),   roughness: 0.55, metalness: 0.08 })
+    ];
+    const baseCube = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.42, 1.42), faceMats);
+    vcCubeGroup.add(baseCube);
+
+    // 26 zonas clicáveis com highlight azul ao passar o mouse (6 faces, 12 arestas, 8 cantos)
+    const vcHotspots = [];
+    const hoverMat = new THREE.MeshBasicMaterial({
+      color: 0x3b82f6,
+      transparent: true,
+      opacity: 0.62,
+      depthTest: true
+    });
+    const idleMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false });
+
+    const AXIS_NAME = {
+      x: { "1": "DIR", "-1": "ESQ" },
+      y: { "1": "TOPO", "-1": "BASE" },
+      z: { "1": "FRENTE", "-1": "TRÁS" }
+    };
+
+    const S = 0.715;
+    const F = 0.92;
+    const E = 0.25;
+
+    for (const dx of [-1, 0, 1]) {
+      for (const dy of [-1, 0, 1]) {
+        for (const dz of [-1, 0, 1]) {
+          const nonZero = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+          if (nonZero === 0) continue;
+
+          const sx = dx === 0 ? F : E;
+          const sy = dy === 0 ? F : E;
+          const sz = dz === 0 ? F : E;
+          const px = dx * (S - (nonZero === 1 ? 0.04 : E * 0.46));
+          const py = dy * (S - (nonZero === 1 ? 0.04 : E * 0.46));
+          const pz = dz * (S - (nonZero === 1 ? 0.04 : E * 0.46));
+
+          const parts = [];
+          if (dz !== 0) parts.push(AXIS_NAME.z[String(dz)]);
+          if (dy !== 0) parts.push(AXIS_NAME.y[String(dy)]);
+          if (dx !== 0) parts.push(AXIS_NAME.x[String(dx)]);
+          const name = parts.join("-");
+
+          const hs = new THREE.Mesh(
+            new THREE.BoxGeometry(
+              dx !== 0 && nonZero === 1 ? 0.09 : sx,
+              dy !== 0 && nonZero === 1 ? 0.09 : sy,
+              dz !== 0 && nonZero === 1 ? 0.09 : sz
+            ),
+            idleMat
+          );
+          hs.position.set(px, py, pz);
+          hs.userData = {
+            dir: new THREE.Vector3(dx, dy, dz).normalize(),
+            label: name
+          };
+          vcCubeGroup.add(hs);
+          vcHotspots.push(hs);
+        }
+      }
+    }
+
+    let activeViewLabel = "ISOMÉTRICA";
+    let camAnim = null;
+
+    function snapCameraToDirection(dirVec, labelText) {
+      const target = controls.target.clone();
+      const dist = Math.max(18, camera.position.distanceTo(target));
+      const startOffset = camera.position.clone().sub(target);
+      const endDir = dirVec.clone().normalize();
+      // Evita gimbal lock exatamente nos polos (+Y / -Y)
+      if (Math.abs(endDir.y) > 0.999) {
+        endDir.set(0, Math.sign(endDir.y) * 0.9998, 0.018).normalize();
+      }
+      const endOffset = endDir.multiplyScalar(dist);
+      camAnim = {
+        startTime: performance.now(),
+        duration: 320,
+        target,
+        startOffset,
+        endOffset
+      };
+      activeViewLabel = labelText || "LIVRE";
+      vcLabelEl.textContent = activeViewLabel;
+    }
+
+    function snapHomeView() {
+      const box = new THREE.Box3().setFromObject(rootGroup);
+      if (!box.isEmpty()) {
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const dist = Math.max(22, size.length() * 1.9);
+        const homeDir = new THREE.Vector3(0.65, 0.55, 0.85).normalize();
+        camAnim = {
+          startTime: performance.now(),
+          duration: 340,
+          target: center,
+          startOffset: camera.position.clone().sub(controls.target),
+          endOffset: homeDir.multiplyScalar(dist)
+        };
+        controls.target.copy(center);
+      } else {
+        snapCameraToDirection(new THREE.Vector3(1, 0.85, 1.15), "ISOMÉTRICA");
+      }
+      activeViewLabel = "ISOMÉTRICA";
+      vcLabelEl.textContent = activeViewLabel;
+    }
+
+    function rotateHorizontal90(sign) {
+      const target = controls.target.clone();
+      const offset = camera.position.clone().sub(target);
+      const rotated = offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), sign * Math.PI / 2);
+      camAnim = {
+        startTime: performance.now(),
+        duration: 280,
+        target,
+        startOffset: offset,
+        endOffset: rotated
+      };
+      activeViewLabel = "LIVRE";
+      vcLabelEl.textContent = activeViewLabel;
+    }
+
+    document.getElementById("vc-home").onclick = snapHomeView;
+    document.getElementById("vc-rot-left").onclick = () => rotateHorizontal90(-1);
+    document.getElementById("vc-rot-right").onclick = () => rotateHorizontal90(1);
+
+    const vcRaycaster = new THREE.Raycaster();
+    const vcPointer = new THREE.Vector2();
+    let hoveredHotspot = null;
+    let vcDragging = false;
+    let vcMoved = false;
+    let vcDownX = 0, vcDownY = 0;
+    let vcLastX = 0, vcLastY = 0;
+
+    function pickHotspot(clientX, clientY) {
+      const rect = vcCanvas.getBoundingClientRect();
+      vcPointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      vcPointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      vcRaycaster.setFromCamera(vcPointer, vcCamera);
+      const hits = vcRaycaster.intersectObjects(vcHotspots, false);
+      return hits.length ? hits[0].object : null;
+    }
+
+    vcCanvas.addEventListener("pointermove", (e) => {
+      if (vcDragging) {
+        const dx = e.clientX - vcLastX;
+        const dy = e.clientY - vcLastY;
+        if (Math.hypot(e.clientX - vcDownX, e.clientY - vcDownY) > 4) vcMoved = true;
+        vcLastX = e.clientX;
+        vcLastY = e.clientY;
+        if (vcMoved) {
+          camAnim = null;
+          const offset = camera.position.clone().sub(controls.target);
+          const sph = new THREE.Spherical().setFromVector3(offset);
+          sph.theta -= dx * 0.014;
+          sph.phi = Math.max(0.05, Math.min(Math.PI - 0.05, sph.phi - dy * 0.014));
+          offset.setFromSpherical(sph);
+          camera.position.copy(controls.target).add(offset);
+          controls.update();
+          activeViewLabel = "LIVRE";
+          vcLabelEl.textContent = activeViewLabel;
+        }
+        return;
+      }
+      const hit = pickHotspot(e.clientX, e.clientY);
+      if (hoveredHotspot && hoveredHotspot !== hit) hoveredHotspot.material = idleMat;
+      hoveredHotspot = hit;
+      if (hoveredHotspot) {
+        hoveredHotspot.material = hoverMat;
+        vcCanvas.style.cursor = "pointer";
+        vcLabelEl.textContent = hoveredHotspot.userData.label;
+      } else {
+        vcCanvas.style.cursor = "grab";
+        vcLabelEl.textContent = activeViewLabel;
+      }
+    });
+
+    vcCanvas.addEventListener("pointerleave", () => {
+      if (hoveredHotspot) {
+        hoveredHotspot.material = idleMat;
+        hoveredHotspot = null;
+      }
+      if (!vcDragging) vcLabelEl.textContent = activeViewLabel;
+    });
+
+    vcCanvas.addEventListener("pointerdown", (e) => {
+      vcDragging = true;
+      vcMoved = false;
+      vcDownX = vcLastX = e.clientX;
+      vcDownY = vcLastY = e.clientY;
+      vcCanvas.setPointerCapture(e.pointerId);
+    });
+
+    vcCanvas.addEventListener("pointerup", (e) => {
+      if (!vcDragging) return;
+      vcDragging = false;
+      vcCanvas.releasePointerCapture(e.pointerId);
+      if (!vcMoved) {
+        const hit = pickHotspot(e.clientX, e.clientY);
+        if (hit) snapCameraToDirection(hit.userData.dir, hit.userData.label);
+      }
+    });
+
+    controls.addEventListener("start", () => {
+      camAnim = null;
+      activeViewLabel = "LIVRE";
+      vcLabelEl.textContent = activeViewLabel;
+    });
+
+    /* =========================================================================
+       CAPTURA DE PRINT COM FOCO (RESPEITANDO O ÂNGULO DO VIEWCUBE)
+       Salva automaticamente em: Área de Trabalho / Prints dos Modelos / <Peça>
+       ========================================================================= */
+    const printBtn = document.getElementById("btn-print");
+    const toastEl = document.getElementById("print-toast");
+    let toastTimer = null;
+
+    function showToast(msg, type = "ok") {
+      toastEl.textContent = msg;
+      toastEl.className = `show ${type}`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.className = ""; }, 4200);
+    }
+
+    function captureFocusedPngDataUrl() {
+      const box = new THREE.Box3().setFromObject(rootGroup);
+      if (box.isEmpty()) return renderer.domElement.toDataURL("image/png");
+
+      const savedPos = camera.position.clone();
+      const savedTarget = controls.target.clone();
+      const savedAspect = camera.aspect;
+      const savedW = stage.clientWidth;
+      const savedH = stage.clientHeight;
+      const savedGridVis = grid.visible;
+
+      // Direção exata de observação definida pelo ViewCube / OrbitControls
+      const viewDir = savedPos.clone().sub(savedTarget).normalize();
+      const center = box.getCenter(new THREE.Vector3());
+
+      const capW = 1600;
+      const capH = 1200;
+      const capAspect = capW / capH;
+
+      camera.aspect = capAspect;
+      camera.updateProjectionMatrix();
+      camera.position.copy(center).addScaledVector(viewDir, 100);
+      camera.lookAt(center);
+      camera.updateMatrixWorld(true);
+
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      const up    = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+
+      const min = box.min, max = box.max;
+      let maxHalfX = 0, maxHalfY = 0, maxDepth = 0;
+      for (const cx of [min.x, max.x]) {
+        for (const cy of [min.y, max.y]) {
+          for (const cz of [min.z, max.z]) {
+            const rel = new THREE.Vector3(cx - center.x, cy - center.y, cz - center.z);
+            maxHalfX = Math.max(maxHalfX, Math.abs(rel.dot(right)));
+            maxHalfY = Math.max(maxHalfY, Math.abs(rel.dot(up)));
+            maxDepth = Math.max(maxDepth, Math.abs(rel.dot(viewDir)));
+          }
+        }
+      }
+
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * capAspect);
+      const fillRatio = 0.80;
+      const distY = maxHalfY / (Math.tan(vFov / 2) * fillRatio);
+      const distX = maxHalfX / (Math.tan(hFov / 2) * fillRatio);
+      const focusDist = Math.max(distX, distY) + maxDepth * 0.85;
+
+      grid.visible = false;
+      renderer.setPixelRatio(1);
+      renderer.setSize(capW, capH, false);
+      camera.position.copy(center).addScaledVector(viewDir, focusDist);
+      camera.lookAt(center);
+      camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+
+      const dataUrl = renderer.domElement.toDataURL("image/png");
+
+      // Restaura estado vivo imediatamente
+      grid.visible = savedGridVis;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(savedW, savedH, false);
+      camera.aspect = savedAspect;
+      camera.position.copy(savedPos);
+      controls.target.copy(savedTarget);
+      camera.updateProjectionMatrix();
+      controls.update();
+      renderer.render(scene, camera);
+
+      return dataUrl;
+    }
+
+    async function takeFocusedPrint() {
+      printBtn.disabled = true;
+      try {
+        const pieceName = mode === "bench"
+          ? "Bancada Protoboard"
+          : (currentEntry?.label || currentEntry?.id || "Modelo_3D");
+        const viewLabel = activeViewLabel || "VISTA";
+        const imageData = captureFocusedPngDataUrl();
+
+        const res = await fetch("/api/save-print", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pieceName, viewLabel, imageData })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || "Falha ao salvar");
+        showToast(`Print salvo em: ${json.relativePath}`, "ok");
+      } catch (err) {
+        try {
+          const pieceSlug = (mode === "bench" ? "Bancada_Protoboard" : (currentEntry?.id || "modelo_3d"));
+          const a = document.createElement("a");
+          a.href = captureFocusedPngDataUrl();
+          a.download = `${pieceSlug}_${activeViewLabel || "VISTA"}.png`;
+          a.click();
+          showToast("Servidor de prints offline — imagem baixada pelo navegador. Reabra pelo atalho da Área de Trabalho.", "err");
+        } catch {
+          showToast(`Erro ao capturar print: ${err.message}`, "err");
+        }
+      } finally {
+        printBtn.disabled = false;
+      }
+    }
+
+    printBtn.onclick = takeFocusedPrint;
+    window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        takeFocusedPrint();
+      }
+    });
+
     function resize() {
       const w = stage.clientWidth, h = stage.clientHeight;
       camera.aspect = w / Math.max(1, h);
@@ -387,8 +836,22 @@
 
     function animate() {
       requestAnimationFrame(animate);
+
+      if (camAnim) {
+        const t = Math.min(1, (performance.now() - camAnim.startTime) / camAnim.duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const curDir = camAnim.startOffset.clone().normalize().lerp(camAnim.endOffset.clone().normalize(), ease).normalize();
+        const curLen = THREE.MathUtils.lerp(camAnim.startOffset.length(), camAnim.endOffset.length(), ease);
+        camera.position.copy(camAnim.target).addScaledVector(curDir, curLen);
+        controls.target.copy(camAnim.target);
+        if (t >= 1) camAnim = null;
+      }
+
       controls.update();
       renderer.render(scene, camera);
+
+      vcCubeGroup.quaternion.copy(camera.quaternion).invert();
+      vcRenderer.render(vcScene, vcCamera);
     }
     animate();
   </script>

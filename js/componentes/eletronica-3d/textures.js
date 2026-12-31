@@ -405,36 +405,51 @@ export function createElectrolyticTopTexture(ventStyle = "K") {
   return { map, bumpMap };
 }
 
-/* -------------------- Serigrafia de CIs DIP -------------------- */
-export function createICTopTexture(partName = "NE555", subtitle = "PD26B") {
-  const key = `ic_${partName}_${subtitle}`;
-  return cachedTex(key, 512, 256, (ctx, w, h) => {
+/* -------------------- Serigrafia de CIs DIP (proporção real sem distorção) -------------------- */
+export function createICTopTexture(partName = "NE555", subtitle = "PD26B", aspect = 2.0) {
+  const safeAspect = Math.max(1.1, Math.min(8.0, Number(aspect) || 2.0));
+  const h = 256;
+  const w = Math.round(h * safeAspect);
+  const key = `ic_v2_${partName}_${subtitle}_${w}x${h}`;
+  return cachedTex(key, w, h, (ctx, W, H) => {
     ctx.fillStyle = "#1b1f27";
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, W, H);
 
-    // Covinha circular sutil marcando o pino 1 (canto inferior esquerdo)
-    const dx = 62;
-    const dy = h - 50;
-    const grad = ctx.createRadialGradient(dx - 4, dy - 4, 2, dx, dy, 18);
+    // Covinha circular sutil marcando o pino 1 (proporção real circular 1:1)
+    const dx = Math.round(H * 0.26);
+    const dy = Math.round(H * 0.78);
+    const r = Math.round(H * 0.085);
+    const grad = ctx.createRadialGradient(dx - 3, dy - 3, 2, dx, dy, r);
     grad.addColorStop(0, "#0b0e14");
     grad.addColorStop(0.75, "#151922");
     grad.addColorStop(1, "#2a3140");
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(dx, dy, 17, 0, Math.PI * 2);
+    ctx.arc(dx, dy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Texto principal gravado a laser (deslocado à direita para respeitar o notch)
+    // Texto principal gravado a laser com proporção 1:1 (nunca esticado horizontalmente)
+    const mainText = String(partName).toUpperCase();
+    const subText = subtitle ? String(subtitle).toUpperCase() : "";
+    const textX = W * 0.52;
+    const maxTextW = W * 0.76;
+
+    let mainSize = 62;
+    ctx.font = `bold ${mainSize}px monospace`;
+    while (mainSize > 24 && ctx.measureText(mainText).width > maxTextW) {
+      mainSize -= 2;
+      ctx.font = `bold ${mainSize}px monospace`;
+    }
+
     ctx.fillStyle = "#cfd8e3";
-    ctx.font = "bold 66px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(String(partName).toUpperCase(), w * 0.56, h * 0.42);
+    ctx.fillText(mainText, textX, subText ? H * 0.42 : H * 0.52);
 
-    if (subtitle) {
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "30px monospace";
-      ctx.fillText(String(subtitle).toUpperCase(), w * 0.56, h * 0.70);
+    if (subText) {
+      ctx.fillStyle = "#9aa7b8";
+      ctx.font = `bold ${Math.max(20, Math.round(mainSize * 0.54))}px monospace`;
+      ctx.fillText(subText, textX, H * 0.72);
     }
   });
 }
@@ -604,68 +619,111 @@ export function createBattery9VTexture(voltage = "9V") {
   });
 }
 
-/* -------------------- Serigrafia da PCB do Módulo Fonte MB102 -------------------- */
+/* -------------------- Serigrafia da PCB do Módulo Fonte MB102 (HW-131, 32 × 53 mm a 20 px/mm) -------------------- */
 export function createMB102PcbTexture() {
-  return cachedTex("mb102_pcb_v2", 512, 1024, (ctx, w, h) => {
-    // Máscara de solda preta fosca
-    ctx.fillStyle = "#161920";
+  // 32 mm (X) × 53 mm (Z) em 20 px/mm -> 640 × 1060 px
+  return cachedTex("mb102_pcb_v3", 640, 1060, (ctx, w, h) => {
+    const px = (xMm) => (xMm + 16.0) * 20; // x = -16..+16 -> 0..640
+    const py = (zMm) => (zMm + 26.5) * 20; // z = -26.5..+26.5 -> 0..1060
+
+    // Máscara de solda preta brilhante profunda (HW-131)
+    ctx.fillStyle = "#101318";
     ctx.fillRect(0, 0, w, h);
 
     // Trilhas sutis de cobre sob a máscara preta
-    ctx.strokeStyle = "rgba(255,255,255,0.06)";
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(255,255,255,0.055)";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.beginPath();
-    ctx.moveTo(w * 0.25, h * 0.16);
-    ctx.lineTo(w * 0.65, h * 0.16);
-    ctx.lineTo(w * 0.65, h * 0.84);
-    ctx.lineTo(w * 0.25, h * 0.84);
+    ctx.moveTo(px(-8), py(-18));
+    ctx.lineTo(px(4), py(-18));
+    ctx.lineTo(px(4), py(18));
+    ctx.lineTo(px(-8), py(18));
+    ctx.moveTo(px(4), py(-8));
+    ctx.lineTo(px(9), py(-8));
+    ctx.lineTo(px(9), py(10));
     ctx.stroke();
 
-    // Borda fina branca de serigrafia
-    ctx.strokeStyle = "rgba(226,232,240,0.55)";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(14, 14, w - 28, h - 28);
-
-    // Pads prateados dos 4 pares de pinos nas extremidades
-    const drawPad = (px, py) => {
+    // Pads prateados com furo central para os 4 pares de pinos dos barramentos (+ / -)
+    const drawSolderPad = (xMm, zMm) => {
+      const cx = px(xMm), cy = py(zMm);
       ctx.fillStyle = "#cbd5e1";
       ctx.beginPath();
-      ctx.arc(px, py, 12, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 17, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#334155";
       ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 7, 0, Math.PI * 2);
       ctx.fill();
     };
-    for (const py of [h * 0.06, h * 0.11, h * 0.89, h * 0.94]) {
-      drawPad(w * 0.50, py);
-      drawPad(w * 0.58, py);
+    for (const zPair of [-22.35, -19.81, 19.81, 22.35]) {
+      drawSolderPad(12.6, zPair);
+      drawSolderPad(4.4, zPair);
     }
 
-    // Rótulos brancos clássicos do MB102
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "bold 24px monospace";
+    // Contorno branco sutil ao redor dos conectores e reguladores
+    ctx.strokeStyle = "rgba(241, 245, 249, 0.72)";
+    ctx.lineWidth = 3;
+    // Silkscreen do LED
+    ctx.beginPath();
+    ctx.arc(px(-10.2), py(-1.2), 36, 0, Math.PI * 2);
+    ctx.stroke();
+    // Silkscreen do capacitor eletrolítico
+    ctx.beginPath();
+    ctx.arc(px(-2.2), py(-0.2), 68, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Textos brancos nítidos da serigrafia HW-131 (rotacionados para leitura natural)
+    ctx.fillStyle = "#f1f5f9";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("DC-IN 6.5-12V", w * 0.24, h * 0.045);
-    ctx.fillText("USB 5V", w * 0.24, h * 0.955);
-    ctx.fillText("MB102", w * 0.82, h * 0.50);
 
-    // Rótulos dos jumpers de seleção de tensão (ambos os lados)
-    ctx.font = "bold 20px monospace";
-    ctx.fillText("5V OFF 3.3V", w * 0.78, h * 0.12);
-    ctx.fillText("5V OFF 3.3V", w * 0.78, h * 0.88);
-    ctx.fillText("5V   3.3V", w * 0.78, h * 0.34);
-    ctx.fillText("GND", w * 0.58, h * 0.34);
+    // "DC-in" na borda -Z junto ao jack P4
+    ctx.font = "bold 24px monospace";
+    ctx.fillText("DC-in", px(-10.5), py(-25.1));
 
-    // Polaridade nas abas dos barramentos
-    ctx.font = "bold 28px sans-serif";
-    ctx.fillStyle = "#f87171";
-    ctx.fillText("+", w * 0.41, h * 0.06);
-    ctx.fillText("+", w * 0.41, h * 0.89);
-    ctx.fillStyle = "#60a5fa";
-    ctx.fillText("−", w * 0.41, h * 0.11);
-    ctx.fillText("−", w * 0.41, h * 0.94);
+    // "HW-131" na borda +Z junto ao USB-A
+    ctx.font = "bold 28px monospace";
+    ctx.fillText("HW-131", px(-4.0), py(24.9));
+
+    // Rótulos "5V  OFF  3.3" junto aos dois seletores amarelos (rotacionados 90°)
+    const drawRotText = (txt, xMm, zMm, angle, font = "bold 20px monospace", color = "#f1f5f9") => {
+      ctx.save();
+      ctx.translate(px(xMm), py(zMm));
+      ctx.rotate(angle);
+      ctx.fillStyle = color;
+      ctx.font = font;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(txt, 0, 0);
+      ctx.restore();
+    };
+
+    // Seletores de tensão nas extremidades (-Z e +Z)
+    drawRotText("5V",  6.2, -23.6, Math.PI / 2, "bold 21px monospace");
+    drawRotText("OFF", 6.2, -20.8, Math.PI / 2, "bold 19px monospace");
+    drawRotText("3.3", 6.2, -17.8, Math.PI / 2, "bold 21px monospace");
+
+    drawRotText("5V",  6.2,  17.8, Math.PI / 2, "bold 21px monospace");
+    drawRotText("OFF", 6.2,  20.8, Math.PI / 2, "bold 19px monospace");
+    drawRotText("3.3", 6.2,  23.6, Math.PI / 2, "bold 21px monospace");
+
+    // Header central 2×4 (5V / 3.3V / GND)
+    drawRotText("5V",   4.6, -12.6, Math.PI / 2, "bold 20px monospace");
+    drawRotText("3.3V", 4.6,  -7.4, Math.PI / 2, "bold 20px monospace");
+    drawRotText("GND",  8.6,  -3.2, Math.PI / 2, "bold 20px monospace");
+
+    // Polaridade "+" e "-" nas duas abas dos barramentos
+    ctx.font = "bold 30px sans-serif";
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText("+", px(14.7), py(-22.35));
+    ctx.fillText("-", px(14.7), py(-19.81));
+    ctx.fillText("+", px(14.7), py(19.81));
+    ctx.fillText("-", px(14.7), py(22.35));
   });
 }
 
@@ -699,104 +757,45 @@ export function createSmdCapTopTexture(val = "47", volt = "16V", lot = "i0") {
 
 /* -------------------- Serigrafia da PCB do Arduino Uno R3 (Referência Real) -------------------- */
 export function createArduinoUnoPcbTexture() {
-  return cachedTex("arduino_uno_pcb_v3", 1280, 994, (ctx, W, H) => {
-    const boardW = 68.6, boardD = 53.3, PITCH = 2.54;
-    const toX = (mmX) => ((mmX + boardW / 2) / boardW) * W;
-    const toY = (mmZ) => ((mmZ + boardD / 2) / boardD) * H;
-    const s = W / boardW; // ~18.66 px/mm
+  return cachedTex("arduino_uno_pcb_v6", 1372, 1068, (ctx, W, H) => {
+    const boardW = 68.60, boardD = 53.40, PITCH = 2.54;
+    // Escala exatamente isotrópica: 20 px/mm em X e Y (1372 / 68.60 = 20.0, 1068 / 53.40 = 20.0)
+    const toPxX = (mmX) => (mmX / boardW) * W;
+    const toPxY = (mmY) => ((boardD - mmY) / boardD) * H;
+    const s = W / boardW; // 20.0 px/mm exatos
 
-    // Máscara de solda azul clássico do Arduino Uno R3 DIP (vibrante)
+    // Máscara de solda verde-turquesa oficial do Arduino Uno R3
     const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, "#1977b0");
-    bgGrad.addColorStop(0.5, "#156a9e");
-    bgGrad.addColorStop(1, "#115c8c");
+    bgGrad.addColorStop(0, "#00979d");
+    bgGrad.addColorStop(0.5, "#00848a");
+    bgGrad.addColorStop(1, "#007177");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Trilhas de cobre em 45° sob a máscara de solda
-    ctx.strokeStyle = "rgba(110, 210, 255, 0.22)";
+    // Trilhas sutis de cobre em 45° sob a máscara de solda
+    ctx.strokeStyle = "rgba(120, 235, 230, 0.20)";
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    const drawTrace = (pts, lw = 2.4) => {
+    const drawTrace = (pts, lw = 2.2) => {
       ctx.lineWidth = lw;
       ctx.beginPath();
-      pts.forEach(([x, z], idx) => {
-        if (idx === 0) ctx.moveTo(toX(x), toY(z));
-        else ctx.lineTo(toX(x), toY(z));
+      pts.forEach(([x, y], idx) => {
+        if (idx === 0) ctx.moveTo(toPxX(x), toPxY(y));
+        else ctx.lineTo(toPxX(x), toPxY(y));
       });
       ctx.stroke();
     };
-    // Barramento digital (headers superiores -> ATmega328P)
-    for (let i = 0; i < 10; i++) {
-      const hx = 6.5 + i * 2.35;
-      drawTrace([[hx, -22.5], [hx, -13.5], [hx - 7.5, -5.0], [hx - 7.5, 4.5]], 2.2);
+    for (let i = 0; i < 8; i++) {
+      const hx = 45.72 + i * PITCH;
+      drawTrace([[hx, 47.0], [hx, 37.0], [hx - 6.0, 31.0], [hx - 6.0, 21.0]], 2.0);
     }
-    // Trilhas do ATmega16U2 -> cristal / USB / LEDs
     for (let i = 0; i < 6; i++) {
-      const y0 = -11.5 + i * 1.4;
-      drawTrace([[-22.0, y0], [-18.5, y0], [-14.0, y0 + 2.5], [-9.5, y0 + 2.5]], 2.0);
-    }
-    // Trilhas de alimentação / analógico
-    for (let i = 0; i < 6; i++) {
-      const ax = 17.5 + i * 2.54;
-      drawTrace([[ax, 23.0], [ax, 15.0], [ax - 3.0, 12.0]], 2.2);
-    }
-    drawTrace([[-25.5, 6.0], [-21.0, 10.5], [-12.0, 10.5], [-5.0, 18.0]], 3.5);
-
-    // Vias metálicas douradas/prateadas espalhadas pela PCB
-    const vias = [
-      [-10.5, -18.5], [-6.5, -15.5], [-3.0, -13.0], [-2.5, -6.5], [-1.0, -4.5],
-      [2.0, -2.0], [5.0, -3.5], [14.0, -3.0], [18.5, -1.5], [22.0, -4.5],
-      [25.5, -10.0], [28.0, -8.5], [-21.5, -1.5], [-20.0, 3.5], [-11.0, 5.5],
-      [-7.5, 11.5], [-22.5, 12.0], [12.0, 16.5], [26.5, 16.0]
-    ];
-    for (const [vx, vz] of vias) {
-      ctx.fillStyle = "#d4af37";
-      ctx.beginPath();
-      ctx.arc(toX(vx), toY(vz), 0.55 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#0b2239";
-      ctx.beginPath();
-      ctx.arc(toX(vx), toY(vz), 0.25 * s, 0, Math.PI * 2);
-      ctx.fill();
+      const ax = 50.80 + i * PITCH;
+      drawTrace([[ax, 5.5], [ax, 9.5], [ax - 2.5, 12.0]], 2.0);
     }
 
-    // Pads JP2 (2×2 contornados de branco logo abaixo do ICSP esquerdo)
-    ctx.strokeStyle = "#f8fafc";
-    ctx.lineWidth = 2.4;
-    ctx.strokeRect(toX(-19.5), toY(-15.5), 5.6 * s, 5.2 * s);
-    for (const dx of [-18.1, -15.4]) {
-      for (const dz of [-14.2, -11.6]) {
-        ctx.fillStyle = "#e2e8f0";
-        ctx.beginPath();
-        ctx.arc(toX(dx), toY(dz), 0.95 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#0f172a";
-        ctx.beginPath();
-        ctx.arc(toX(dx), toY(dz), 0.45 * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.save();
-    ctx.translate(toX(-20.8), toY(-12.9));
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 16px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("JP2", 0, 0);
-    ctx.restore();
-
-    // Pad RESET-EN (jumper de solda perto do centro)
-    ctx.strokeStyle = "#f8fafc";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(toX(-7.8), toY(-1.8), 3.6 * s, 2.2 * s);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(toX(-7.3), toY(-1.3), 1.0 * s, 1.2 * s);
-    ctx.fillRect(toX(-5.7), toY(-1.3), 1.0 * s, 1.2 * s);
-
-    // Logo central: Infinito (− / +) + ARDUINO + cápsula pontilhada "UNO"
-    const lx = toX(4.2), ly = toY(-10.2);
+    // Logo oficial central: Infinito (− / +) + ARDUINO + caixa "UNO" + "R3" + ARDUINO.CC
+    const lx = toPxX(41.2), ly = toPxY(36.4);
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 14;
     ctx.beginPath();
@@ -814,60 +813,106 @@ export function createArduinoUnoPcbTexture() {
     ctx.fillText("+", lx + 34, ly + 1);
 
     ctx.font = "bold 13px sans-serif";
-    ctx.fillText("TM", lx + 74, ly - 24);
+    ctx.fillText("®", lx + 74, ly - 26);
 
     ctx.font = "bold 32px sans-serif";
-    ctx.fillText("ARDUINO", lx, ly + 56);
+    ctx.fillText("ARDUINO", lx, ly + 52);
 
-    // Cápsula pontilhada "UNO" (igual à foto de referência!)
-    const ux = toX(18.6), uy = toY(-10.2);
+    // Caixa branca "UNO" + texto "R3" alinhados como na foto oficial
+    const ux = toPxX(38.8), uy = toPxY(27.2);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.roundRect(ux - 56, uy - 22, 112, 44, 6);
+    ctx.fill();
+    ctx.fillStyle = "#00848a";
+    ctx.font = "bold 32px sans-serif";
+    ctx.fillText("UNO", ux, uy + 1);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 30px sans-serif";
+    ctx.fillText("R3", ux + 86, uy + 1);
+
+    ctx.font = "bold 14px sans-serif";
+    ctx.fillText("ARDUINO.CC", toPxX(53.8), toPxY(23.1));
+
+    // Faixa branca "DIGITAL - PWM~" sob o barramento superior
+    const digY = toPxY(42.2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(toPxX(29.0), digY - 11, 18.4 * s, 22);
+    ctx.fillStyle = "#00848a";
+    ctx.font = "bold 16px sans-serif";
+    ctx.fillText("DIGITAL - PWM~", toPxX(38.2), digY + 1);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(toPxX(47.6), digY);
+    ctx.lineTo(toPxX(64.6), digY);
+    ctx.stroke();
+
+    // Faixas brancas "POWER" e "ANALOG IN" acima dos barramentos inferiores
+    const botBarY = toPxY(10.3);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(toPxX(39.4), botBarY - 10, 7.6 * s, 20);
+    ctx.fillRect(toPxX(50.0), botBarY - 10, 14.0 * s, 20);
+    ctx.fillStyle = "#00848a";
+    ctx.font = "bold 15px sans-serif";
+    ctx.fillText("POWER", toPxX(43.2), botBarY + 1);
+    ctx.fillText("ANALOG IN", toPxX(57.0), botBarY + 1);
+    // Linha fina à esquerda de POWER
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(toPxX(30.4), botBarY);
+    ctx.lineTo(toPxX(39.2), botBarY);
+    ctx.stroke();
+
+    // Fundo branco invertido para GND no topo (pino 3 do header de 10 pinos: X = 26.42 mm)
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(toPxX(26.42 - 1.15), toPxY(49.2), 2.30 * s, 4.4 * s);
     ctx.save();
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 4;
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath();
-    ctx.roundRect(ux - 74, uy - 34, 148, 68, 34);
-    ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "500 54px sans-serif";
-    ctx.fillText("UNO", ux, uy + 3);
-
-    // Linhas divisórias brancas da serigrafia
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(toX(-7.5), toY(-14.6));
-    ctx.lineTo(toX(30.5), toY(-14.6));
-    ctx.moveTo(toX(-1.5), toY(15.6));
-    ctx.lineTo(toX(14.5), toY(15.6));
-    ctx.moveTo(toX(17.2), toY(15.6));
-    ctx.lineTo(toX(31.5), toY(15.6));
-    ctx.stroke();
-
-    // Rótulos de seção
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 20px sans-serif";
-    ctx.fillText("DIGITAL (PWM~)", toX(19.5), toY(-16.1));
-    ctx.fillText("POWER", toX(9.2), toY(17.2));
-    ctx.fillText("ANALOG IN", toX(24.5), toY(17.2));
-
+    ctx.translate(toPxX(26.42), toPxY(47.0));
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = "#00848a";
     ctx.font = "bold 17px sans-serif";
-    ctx.fillText("ICSP", toX(31.2), toY(-4.5));
-    ctx.fillText("RESET", toX(-27.8), toY(-16.6));
-    ctx.fillText("ON", toX(27.8), toY(-8.2));
-    ctx.fillText("L", toX(-11.8), toY(-13.6));
-    ctx.fillText("TX", toX(-12.2), toY(-8.6));
-    ctx.fillText("RX", toX(-12.2), toY(-5.6));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("GND", 0, 0);
+    ctx.restore();
 
-    // Rótulos verticais dos pinos nos headers
-    const drawPinLabels = (labels, startX, zPos, alignBottom = false) => {
+    // Fundo branco invertido para GND duplo na base (pinos 5 e 6: X = 40.64 e 43.18 mm, texto horizontal igual à foto)
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(toPxX(40.64 - 1.25), toPxY(8.8), 5.04 * s, 4.7 * s);
+    ctx.fillStyle = "#00848a";
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("GND", toPxX(41.91), toPxY(6.45));
+
+    // Rótulo "ICSP" posicionado logo acima do conector ICSP direito (abaixo do furo de montagem)
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ICSP", toPxX(64.80), toPxY(32.55));
+
+    // Rótulo "RESET" vertical alinhado exatamente ao lado esquerdo do botão RESET
+    ctx.save();
+    ctx.translate(toPxX(1.65), toPxY(49.60));
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 14px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("RESET", 0, 0);
+    ctx.restore();
+
+    // Rótulos verticais dos pinos alinhados exatamente às coordenadas em mm (sem sobrepor ICSP1 nem GND)
+    const drawPinLabels = (labels, startXmm, yMM, alignBottom = false) => {
       ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 18px monospace";
+      ctx.font = "bold 17px sans-serif";
       labels.forEach((lbl, idx) => {
         if (!lbl) return;
-        const px = toX(startX + idx * PITCH);
-        const py = toY(zPos);
+        const px = toPxX(startXmm + idx * PITCH);
+        const py = toPxY(yMM);
         ctx.save();
         ctx.translate(px, py);
         ctx.rotate(-Math.PI / 2);
@@ -878,10 +923,12 @@ export function createArduinoUnoPcbTexture() {
       });
     };
 
-    drawPinLabels(["SCL", "SDA", "AREF", "GND", "13", "12", "~11", "~10", "~9", "8"], -11.5, -18.5, false);
-    drawPinLabels(["7", "~6", "~5", "4", "~3", "2", "TX→1", "RX←0"], 15.6, -18.5, false);
-    drawPinLabels(["IOREF", "RESET", "3.3V", "5V", "GND", "GND", "Vin", ""], -4.5, 22.8, true);
-    drawPinLabels(["A0", "A1", "A2", "A3", "A4", "A5"], 18.2, 22.8, true);
+    // Topo: AREF..8 (pinos 0 e 1 sem rótulo superior igual à foto; pino 3 = GND desenhado na caixa branca acima)
+    drawPinLabels(["", "", "AREF", "", "13", "12", "~11", "~10", "~9", "8"], 18.80, 49.05, false);
+    drawPinLabels(["7", "~6", "~5", "4", "~3", "2", "TX→1", "RX←0"],         45.72, 49.05, false);
+    // Base: Power (pino 0 = NC vazio; pinos 5 e 6 = GND horizontal na caixa branca acima) + Analog A0..A5
+    drawPinLabels(["", "IOREF", "RESET", "3.3V", "5V", "", "", "Vin"],       27.94,  4.35, true);
+    drawPinLabels(["A0", "A1", "A2", "A3", "A4", "A5"],                      50.80,  4.35, true);
   });
 }
 
@@ -1004,56 +1051,119 @@ export function createBreadboardTopTexture(cols = 63, boardW = null, boardD = 54
 /* -------------------- Face Superior do Fotoresistor LDR (5 mm / 10 mm) -------------------- */
 export function createLdrFaceTexture(sizeMm = 5) {
   const isLarge = sizeMm >= 8;
-  return cachedTex(`ldr_face_${isLarge ? 10 : 5}`, 512, 512, (ctx, w, h) => {
+  return cachedTex(`ldr_face_${isLarge ? 10 : 5}_v2`, 512, 512, (ctx, w, h) => {
     // 1) Eletrodo metálico prateado/estanho com leve gradiente escovado
     const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, "#c5cbd3");
-    grad.addColorStop(0.5, "#aeb5be");
-    grad.addColorStop(1, "#9aa2ac");
+    grad.addColorStop(0, "#cfd5dd");
+    grad.addColorStop(0.5, "#b7bec7");
+    grad.addColorStop(1, "#9fa7b2");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
     // 2) Borda externa fina com respingo do filme CdS alaranjado/vermelho-tijolo
-    ctx.strokeStyle = isLarge ? "#b84a24" : "#7c201b";
-    ctx.lineWidth = isLarge ? 18 : 22;
+    ctx.strokeStyle = isLarge ? "#b84a24" : "#7c221b";
+    ctx.lineWidth = isLarge ? 18 : 20;
     ctx.beginPath();
     ctx.arc(w / 2, h / 2, w * 0.485, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 3) Trilha serpentina CdS (zigue-zague contínuo com curvas arredondadas)
-    const loops = isLarge ? 9 : 5; // 5mm tem ~5 voltas largas; 10mm tem ~9 voltas mais finas
-    const padX = w * (isLarge ? 0.22 : 0.26);
-    const padY = h * (isLarge ? 0.14 : 0.15);
-    const spanX = w - padX * 2;
-    const spanY = h - padY * 2;
-    const stepY = spanY / (loops * 2);
+    if (!isLarge) {
+      // 3A) Padrão serpentina fiel ao datasheet do LDR 5 mm (GL55xx):
+      // 3 curvas em U à direita e 3 à esquerda, centralizado entre os terminais (±1.7 mm)
+      const cdsColor = "#771e1a";
+      ctx.strokeStyle = cdsColor;
+      ctx.fillStyle = cdsColor;
+      ctx.lineWidth = 22;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
 
-    ctx.strokeStyle = isLarge ? "#b94922" : "#771e1a";
-    ctx.lineWidth = isLarge ? 13 : 20;
+      // Cantos planos superior-esquerdo e inferior-direito do corte Double-D (flat/R ≈ 0.828)
+      const yTop = h * 0.125;
+      const yBot = h * 0.875;
+      const xLeft = w * 0.34;
+      const xRight = w * 0.66;
+      const turns = 6; // 6 trechos internos (3 voltas à direita + 3 voltas à esquerda)
+      const stepY = (yBot - yTop) / turns;
+      const rTurn = stepY * 0.5;
+
+      ctx.beginPath();
+      // Entrada pelo canto superior-esquerdo acompanhando o chanfro plano
+      ctx.moveTo(w * 0.24, yTop);
+      ctx.lineTo(xRight, yTop);
+
+      for (let i = 0; i < turns; i++) {
+        const y0 = yTop + i * stepY;
+        const y1 = y0 + stepY;
+        const goingRight = i % 2 === 0;
+        if (goingRight) {
+          // Curva semicircular para baixo à direita e retorno à esquerda
+          ctx.arc(xRight, y0 + rTurn, rTurn, -Math.PI / 2, Math.PI / 2, false);
+          ctx.lineTo(xLeft, y1);
+        } else {
+          // Curva semicircular para baixo à esquerda e retorno à direita
+          ctx.arc(xLeft, y0 + rTurn, rTurn, -Math.PI / 2, Math.PI / 2, true);
+          ctx.lineTo(i === turns - 1 ? w * 0.76 : xRight, y1);
+        }
+      }
+      ctx.stroke();
+
+      // Anéis de contato dos dois furos de terminais laterais (±1.7 mm)
+      const padOffset = w * 0.5 * (1.7 / 2.33);
+      ctx.strokeStyle = "#8e96a0";
+      ctx.lineWidth = 6;
+      for (const sx of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(w / 2 + sx * padOffset, h / 2, 24, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      return;
+    }
+
+    // 3B) Trilha serpentina CdS do modelo 10 mm ajustada à proporção 10 × 6 mm (cerFlat/cerR ≈ 0.578)
+    // Região visível em Y: ~0.211..0.789; terminais em ±2.54 mm (u ≈ 0.232 e 0.768)
+    ctx.strokeStyle = "#b94922";
+    ctx.lineWidth = 14;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
+    // Faixas sutis do filme CdS nas bordas planas superior e inferior (6 mm)
+    ctx.fillStyle = "#b84a24";
+    ctx.fillRect(0, h * 0.205, w, 10);
+    ctx.fillRect(0, h * 0.795 - 10, w, 10);
+
+    const yTop = h * 0.245;
+    const yBot = h * 0.755;
+    const xLeft = w * 0.34;
+    const xRight = w * 0.66;
+    const turns = 8; // 4 voltas à direita + 4 voltas à esquerda dentro da faixa de 6 mm
+    const stepY = (yBot - yTop) / turns;
+    const rTurn = stepY * 0.5;
+
     ctx.beginPath();
-    let y = padY;
-    ctx.moveTo(padX, y);
-    for (let i = 0; i < loops; i++) {
-      const xA = i % 2 === 0 ? w - padX : padX;
-      const xB = i % 2 === 0 ? padX : w - padX;
-      // Trecho horizontal 1
-      ctx.lineTo(xA, y);
-      // Curva em U suave
-      const yMid = y + stepY;
-      ctx.arcTo(xA + (i % 2 === 0 ? stepY * 0.65 : -stepY * 0.65), y, xA + (i % 2 === 0 ? stepY * 0.65 : -stepY * 0.65), yMid, stepY * 0.5);
-      ctx.arcTo(xA + (i % 2 === 0 ? stepY * 0.65 : -stepY * 0.65), yMid, xA, yMid, stepY * 0.5);
-      ctx.lineTo(xB, yMid);
-      if (i < loops - 1) {
-        const yNext = yMid + stepY;
-        ctx.arcTo(xB + (i % 2 === 0 ? -stepY * 0.65 : stepY * 0.65), yMid, xB + (i % 2 === 0 ? -stepY * 0.65 : stepY * 0.65), yNext, stepY * 0.5);
-        ctx.arcTo(xB + (i % 2 === 0 ? -stepY * 0.65 : stepY * 0.65), yNext, xB, yNext, stepY * 0.5);
-        y = yNext;
+    ctx.moveTo(w * 0.26, yTop);
+    ctx.lineTo(xRight, yTop);
+    for (let i = 0; i < turns; i++) {
+      const y0 = yTop + i * stepY;
+      const y1 = y0 + stepY;
+      if (i % 2 === 0) {
+        ctx.arc(xRight, y0 + rTurn, rTurn, -Math.PI / 2, Math.PI / 2, false);
+        ctx.lineTo(xLeft, y1);
+      } else {
+        ctx.arc(xLeft, y0 + rTurn, rTurn, -Math.PI / 2, Math.PI / 2, true);
+        ctx.lineTo(i === turns - 1 ? w * 0.74 : xRight, y1);
       }
     }
     ctx.stroke();
+
+    // Anéis de contato dos dois terminais laterais (±2.54 mm)
+    const padOffset10 = w * 0.5 * (2.54 / 4.74);
+    ctx.strokeStyle = "#8e96a0";
+    ctx.lineWidth = 6;
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(w / 2 + sx * padOffset10, h / 2, 22, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   });
 }
 
@@ -1247,34 +1357,71 @@ export function createTrimpotCodeTexture(codeText = "W103") {
 }
 
 export function createTrimpot3362TopTexture() {
-  return cachedTex("trimpot_3362_top", 512, 512, (ctx, w, h) => {
+  return cachedTex("trimpot_3362_top_v2", 512, 512, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
-    const cx = w / 2, cy = h * 0.48;
-    const rIn = w * 0.26, rOut = w * 0.37;
+    // Alinhado ao centro exato do rotor (z = -0.345 mm dentro do plano bodyD - 0.25 = 6.49 mm centrado em -0.125 mm)
+    const cx = w * 0.5;
+    const cy = h * 0.466;
+    const rHole = w * (1.495 / 6.35);   // borda exata do poço circular real
+    const rIn = rHole + 3;
+    const rOut = w * 0.355;
 
-    // 11 marcações radiais ao redor do poço do rotor (270°)
-    ctx.strokeStyle = "rgba(12, 34, 82, 0.65)";
-    ctx.lineWidth = 10;
+    // 11 ranhuras radiais em relevo rebaixado ao redor do poço (270°, como na foto do 3362P)
     ctx.lineCap = "round";
     for (let i = 0; i <= 10; i++) {
       const ang = -Math.PI * 1.25 + (i / 10) * Math.PI * 1.5;
-      const r2 = i === 5 ? rOut + 18 : rOut;
+      const r2 = i === 5 ? rOut + 22 : rOut;
+      const x1 = cx + Math.cos(ang) * rIn;
+      const y1 = cy + Math.sin(ang) * rIn;
+      const x2 = cx + Math.cos(ang) * r2;
+      const y2 = cy + Math.sin(ang) * r2;
+
+      // Realce claro sutil na borda da ranhura (efeito moldado 3D)
+      ctx.strokeStyle = "rgba(130, 185, 255, 0.35)";
+      ctx.lineWidth = 18;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
-      ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+      ctx.moveTo(x1 + 2, y1 + 2);
+      ctx.lineTo(x2 + 2, y2 + 2);
+      ctx.stroke();
+
+      // Sulco azul-escuro profundo da ranhura
+      ctx.strokeStyle = "rgba(8, 28, 72, 0.78)";
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
       ctx.stroke();
     }
 
-    ctx.fillStyle = "rgba(12, 34, 82, 0.70)";
+    // Recorte limpo garantindo transparência total sobre o furo circular do rotor
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath();
+    ctx.arc(cx, cy, rHole, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Pequeno ponto/furo de índice próximo ao pino 1 (detalhe visível na foto)
+    ctx.fillStyle = "rgba(8, 28, 72, 0.75)";
+    ctx.beginPath();
+    ctx.arc(w * 0.21, h * 0.70, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(170, 210, 255, 0.55)";
+    ctx.beginPath();
+    ctx.arc(w * 0.205, h * 0.695, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gravações moldadas "3362", "1", "3" e "P"
+    ctx.fillStyle = "rgba(8, 28, 72, 0.74)";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = "bold 62px sans-serif";
-    ctx.fillText("3362", cx, h * 0.88);
-    ctx.font = "bold 46px sans-serif";
-    ctx.fillText("1", w * 0.14, h * 0.84);
-    ctx.fillText("3", w * 0.86, h * 0.84);
-    ctx.font = "900 50px sans-serif";
-    ctx.fillText("B", w * 0.84, h * 0.16);
+    ctx.font = "bold 66px sans-serif";
+    ctx.fillText("3362", cx, h * 0.87);
+    ctx.font = "bold 48px sans-serif";
+    ctx.fillText("1", w * 0.13, h * 0.83);
+    ctx.fillText("3", w * 0.87, h * 0.83);
+    ctx.font = "900 54px sans-serif";
+    ctx.fillText("P", w * 0.85, h * 0.16);
   });
 }
 

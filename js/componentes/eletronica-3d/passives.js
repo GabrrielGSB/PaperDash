@@ -1834,105 +1834,149 @@ export function createJumper3D({
 export function createLdr3D({ sizeMm = 5, lightLevel = 0.5 } = {}) {
   const group = new THREE.Group();
   const isLarge = sizeMm >= 8;
-  const R = isLarge ? 5.1 : 2.6;          // diâmetro real: 10.2 mm (10mm) ou 5.2 mm (5mm)
-  const flatHalf = R * 0.82;              // corte paralelo característico (Double-D)
-  const bodyH = isLarge ? 2.3 : 1.85;     // espessura da pastilha cerâmica
-  const headY = isLarge ? 7.4 : 6.4;      // altura da base da pastilha acima da protoboard
-  const px = isLarge ? PITCH : PITCH / 2; // passo: 5.08 mm (10mm) ou 2.54 mm (5mm)
 
-  // 1) Contorno real "Double-D" (círculo com duas laterais planas paralelas)
-  const alpha = Math.asin(flatHalf / R);
-  const ldrShape = new THREE.Shape();
-  ldrShape.absarc(0, 0, R, -alpha, alpha, false);
-  ldrShape.lineTo(-R * Math.cos(alpha), flatHalf);
-  ldrShape.absarc(0, 0, R, Math.PI - alpha, Math.PI + alpha, false);
-  ldrShape.closePath();
+  // Dimensões nominais:
+  // - 5 mm (GL55xx): Ø5.1±0.2 mm × 4.3±0.2 mm (Double-D), altura 2.4 Max (2.2 mm corpo + calotas), passo 3.4 mm, terminais Ø0.5 mm
+  // - 10 mm (GL10528): 10 mm largura × 6 mm profundidade × 3 mm espessura/altura, comprimento total ~30 mm, passo 5.08 mm, terminais Ø0.6 mm
+  const R = isLarge ? 5.0 : 2.55;             // 10.0 mm (10mm) ou Ø5.1 mm (5mm)
+  const flatHalf = isLarge ? 3.0 : 2.15;      // 6.0 mm (10mm) ou 4.3 mm (5mm)
+  const bodyH = isLarge ? 3.0 : 2.2;          // 3.0 mm (10mm) ou 2.2 mm (5mm, <= 2.4 Max com calotas)
+  const leadBot = -2.6;                       // profundidade de encaixe na protoboard
+  const headY = isLarge ? 24.4 : 6.4;         // 10mm: 24.4 + 3.0 - (-2.6) = 30.0 mm comprimento total
+  const px = isLarge ? PITCH : 1.7;           // passo: 5.08 mm (10mm) ou 3.4 mm (5mm)
+  const leadR = isLarge ? 0.30 : 0.25;        // Ø0.6 mm (10mm) ou Ø0.5 mm (5mm)
 
-  // Base cerâmica branca-alumina com leve chanfro inferior
+  const makeDoubleDShape = (radius, halfFlat) => {
+    const a = Math.asin(Math.min(0.999, halfFlat / radius));
+    const s = new THREE.Shape();
+    s.absarc(0, 0, radius, -a, a, false);
+    s.lineTo(-radius * Math.cos(a), halfFlat);
+    s.absarc(0, 0, radius, Math.PI - a, Math.PI + a, false);
+    s.closePath();
+    return s;
+  };
+
+  // 1) Pastilha cerâmica interna branca-alumina (com furos passantes reais para os terminais)
+  const cerInset = isLarge ? 0.26 : 0.22;
+  const cerR = R - cerInset;
+  const cerFlat = flatHalf - cerInset;
+  const cerBevel = isLarge ? 0.08 : 0.06;
+  const cerH = bodyH - (isLarge ? 0.48 : 0.42);
+  const cerBaseY = headY + (isLarge ? 0.20 : 0.18);
+
+  const cerShape = makeDoubleDShape(cerR - cerBevel, cerFlat - cerBevel);
+  for (const sx of [-1, 1]) {
+    const hole = new THREE.Path();
+    hole.absarc(sx * px, 0, leadR + 0.02, 0, Math.PI * 2, true);
+    cerShape.holes.push(hole);
+  }
   const ceramicMat = new THREE.MeshStandardMaterial({
-    color: 0xe6e2d8,
+    color: 0xe8e4da,
     roughness: 0.62,
     metalness: 0.02
   });
-  const bodyGeo = new THREE.ExtrudeGeometry(ldrShape, {
-    depth: bodyH - 0.22,
+  const cerGeo = new THREE.ExtrudeGeometry(cerShape, {
+    depth: cerH - 2 * cerBevel,
     bevelEnabled: true,
-    bevelSize: 0.12,
-    bevelThickness: 0.12,
+    bevelSize: cerBevel,
+    bevelThickness: cerBevel,
     bevelSegments: 2,
-    curveSegments: 24
+    curveSegments: 28
   });
-  bodyGeo.rotateX(-Math.PI / 2);
-  const body = new THREE.Mesh(bodyGeo, ceramicMat);
-  body.position.y = headY;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  group.add(body);
+  cerGeo.rotateX(-Math.PI / 2);
+  cerGeo.translate(0, cerBevel, 0);
+  const cerBody = new THREE.Mesh(cerGeo, ceramicMat);
+  cerBody.position.y = cerBaseY;
+  cerBody.castShadow = true;
+  cerBody.receiveShadow = true;
+  group.add(cerBody);
 
-  // Faixa lateral superior com respingo vermelho-tijolo/ferrugem do filme CdS (típico de LDRs reais)
-  const rimGeo = new THREE.ExtrudeGeometry(ldrShape, {
-    depth: bodyH * 0.42,
+  // Faixa lateral superior com respingo vermelho-tijolo/ferrugem do filme CdS sobre a cerâmica
+  const rimShape = makeDoubleDShape(cerR + 0.015, cerFlat + 0.015);
+  const rimGeo = new THREE.ExtrudeGeometry(rimShape, {
+    depth: cerH * 0.42,
     bevelEnabled: false,
-    curveSegments: 24
+    curveSegments: 28
   });
   rimGeo.rotateX(-Math.PI / 2);
-  rimGeo.scale(1.012, 1.0, 1.012);
   const rimMat = new THREE.MeshStandardMaterial({
     color: isLarge ? 0xb84a24 : 0x7e221d,
     roughness: 0.48,
     metalness: 0.04
   });
   const rim = new THREE.Mesh(rimGeo, rimMat);
-  rim.position.y = headY + bodyH * 0.48;
+  rim.position.y = cerBaseY + cerH * 0.56;
   group.add(rim);
 
-  // 2) Face superior sensível à luz (eletrodos prateados + serpentina CdS + revestimento epóxi transparente brilhante)
-  const faceGeo = new THREE.ShapeGeometry(ldrShape, 24);
+  // 2) Face superior sensível à luz (eletrodos prateados + serpentina CdS)
+  const faceShape = makeDoubleDShape(cerR, cerFlat);
+  const faceGeo = new THREE.ShapeGeometry(faceShape, 28);
   faceGeo.rotateX(-Math.PI / 2);
   const posAttr = faceGeo.attributes.position;
   const uvAttr = faceGeo.attributes.uv;
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i);
     const vz = posAttr.getZ(i);
-    uvAttr.setXY(i, (vx + R) / (2 * R), 1 - (vz + R) / (2 * R));
+    uvAttr.setXY(i, (vx + cerR) / (2 * cerR), 1 - (vz + cerR) / (2 * cerR));
   }
   uvAttr.needsUpdate = true;
 
   const faceMat = new THREE.MeshPhysicalMaterial({
     map: createLdrFaceTexture(isLarge ? 10 : 5),
-    roughness: 0.18,
-    metalness: 0.30,
-    clearcoat: 0.94,
-    clearcoatRoughness: 0.08
+    roughness: 0.22,
+    metalness: 0.28,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.12
   });
-  const topY = headY + bodyH - 0.08;
+  const faceY = cerBaseY + cerH + 0.015;
   const faceMesh = new THREE.Mesh(faceGeo, faceMat);
-  faceMesh.position.y = topY;
+  faceMesh.position.y = faceY;
   faceMesh.receiveShadow = true;
   group.add(faceMesh);
 
-  // 3) Dois rebites/pontos metálicos dos terminais atravessando os eletrodos laterais
-  const leadMat = matLeadMetal();
-  const rivetX = R * 0.72;
-  const rivetR = isLarge ? 0.56 : 0.32;
-  for (const sx of [-1, 1]) {
-    const rivet = new THREE.Mesh(new THREE.SphereGeometry(rivetR, 14, 10), leadMat);
-    rivet.scale.set(1.0, 0.55, 1.0);
-    rivet.position.set(sx * rivetX, topY + 0.05, 0);
-    group.add(rivet);
-  }
+  // 3) Encapsulamento externo de resina epóxi transparente (10×6×3 mm ou Ø5.1×4.3×2.2 mm exatos)
+  const epoxyBevel = isLarge ? 0.22 : 0.18;
+  const epoxyShape = makeDoubleDShape(R - epoxyBevel, flatHalf - epoxyBevel);
+  const epoxyGeo = new THREE.ExtrudeGeometry(epoxyShape, {
+    depth: bodyH - 2 * epoxyBevel,
+    bevelEnabled: true,
+    bevelSize: epoxyBevel,
+    bevelThickness: epoxyBevel,
+    bevelSegments: 3,
+    curveSegments: 28
+  });
+  epoxyGeo.rotateX(-Math.PI / 2);
+  epoxyGeo.translate(0, epoxyBevel, 0);
+  const epoxyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf4f7fb,
+    transparent: true,
+    opacity: 0.24,
+    roughness: 0.06,
+    metalness: 0.02,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    depthWrite: false
+  });
+  const epoxyShell = new THREE.Mesh(epoxyGeo, epoxyMat);
+  epoxyShell.position.y = headY;
+  epoxyShell.renderOrder = 2;
+  group.add(epoxyShell);
 
-  // 4) Dois terminais radiais finos estanhados descendo até a protoboard (passo 2.54 mm ou 5.08 mm)
-  const leadR = isLarge ? 0.25 : 0.21;
-  const leadBot = -2.6;
-  const leadLen = headY - leadBot;
+  // 4) Dois terminais radiais atravessando a pastilha em ±px + calotas de solda no topo
+  const leadMat = matLeadMetal();
+  const topY = headY + bodyH;
+  const leadLen = topY - leadBot;
+  const rivetR = isLarge ? 0.45 : 0.34;
   for (const sx of [-1, 1]) {
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(leadR, leadR, leadLen, 12), leadMat);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(leadR, leadR, leadLen, 14), leadMat);
     pin.position.set(sx * px, leadBot + leadLen / 2, 0);
     pin.castShadow = true;
     const tip = new THREE.Mesh(new THREE.SphereGeometry(leadR, 10, 8), leadMat);
     tip.position.set(sx * px, leadBot, 0);
-    group.add(pin, tip);
+    const rivet = new THREE.Mesh(new THREE.SphereGeometry(rivetR, 14, 10), leadMat);
+    rivet.scale.set(1.0, 0.44, 1.0);
+    rivet.position.set(sx * px, topY, 0);
+    group.add(pin, tip, rivet);
   }
 
   group.userData = {
@@ -2007,11 +2051,13 @@ export function createTrimpot3D({
   return createTrimpot3296W3D({ value, code, position });
 }
 
-/* 7a. Trimpot Multivoltas Bourns 3296W (azul cobalto + parafuso de latão fendido no topo) */
+/* 7a. Trimpot Multivoltas Bourns 3296W (cotas datasheet: 9.53 × 10.03 × 4.83 mm, parafuso Ø2.19×1.52 no canto 1.27×1.27) */
 function createTrimpot3296W3D({ value = "10k", code = "103", position = 0.5 } = {}) {
   const group = new THREE.Group();
-  const w = 9.5, h = 9.5, d = 4.8;
-  const baseY = 0.85;
+  const w = 9.53, d = 4.83;
+  const standoffH = 0.40;            // 0.38 mm mín. de folga sob o corpo
+  const totalH = 10.03;              // altura total do corpo até a base dos pés (0.395")
+  const bodyH = totalH - standoffH;  // 9.63 mm
 
   const blueMat = new THREE.MeshPhysicalMaterial({
     color: 0x1d58ad,
@@ -2026,81 +2072,88 @@ function createTrimpot3296W3D({ value = "10k", code = "103", position = 0.5 } = 
     roughness: 0.22
   });
 
-  // 1) Corpo retangular azul com pezinhos de apoio nas duas extremidades inferiores
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), blueMat);
-  body.position.y = baseY + h / 2;
+  // 1) Corpo retangular azul (9.53 × 9.63 × 4.83 mm) apoiado sobre 2 pés de 0.40 mm (total 10.03 mm)
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, d), blueMat);
+  body.position.y = standoffH + bodyH / 2;
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
 
   for (const sx of [-1, 1]) {
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.75, d - 0.3), blueMat);
-    foot.position.set(sx * (w / 2 - 0.75), baseY - 0.35, 0);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(1.20, standoffH, d - 0.16), blueMat);
+    foot.position.set(sx * (w / 2 - 0.60), standoffH / 2, 0);
     foot.castShadow = true;
     group.add(foot);
   }
-  // Pequeno rebordo/parede fina ao redor do topo característico do 3296W
-  const topRim = new THREE.Mesh(new THREE.BoxGeometry(w - 0.5, 0.35, 0.38), blueMat);
-  topRim.position.set(0, baseY + h + 0.14, d / 2 - 0.22);
+  // Rebordo/degrau fino nas bordas superiores (como na vista lateral/topo do datasheet)
+  const topRim = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 0.22, 0.32), blueMat);
+  topRim.position.set(0, totalH + 0.08, d / 2 - 0.18);
   const topRimBack = topRim.clone();
-  topRimBack.position.z = -(d / 2 - 0.22);
+  topRimBack.position.z = -(d / 2 - 0.18);
   group.add(topRim, topRimBack);
 
   // 2) Relevo frontal BOURNS 3296 + diagrama esquemático (3 —/\/\/— 1, CW, 2)
   const faceTex = createTrimpot3296FaceTexture();
   const faceMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(w - 0.8, h - 0.9),
+    new THREE.PlaneGeometry(w - 0.8, bodyH - 0.8),
     new THREE.MeshStandardMaterial({ map: faceTex, transparent: true, roughness: 0.45, depthWrite: false })
   );
-  faceMesh.position.set(0, baseY + h / 2, d / 2 + 0.02);
+  faceMesh.position.set(0, standoffH + bodyH / 2, d / 2 + 0.02);
   group.add(faceMesh);
 
-  // Carimbo escuro "W103" na face superior ao lado do parafuso de latão (fiel à foto)
+  // Carimbo escuro "W103" na face superior ao lado do parafuso de latão
   const codeTex = createTrimpotCodeTexture(`W${code}`);
   const codeMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(5.2, 2.8),
     new THREE.MeshStandardMaterial({ map: codeTex, transparent: true, roughness: 0.55, depthWrite: false })
   );
   codeMesh.rotation.x = -Math.PI / 2;
-  codeMesh.position.set(-1.35, baseY + h + 0.03, 0);
+  codeMesh.position.set(-1.55, totalH + 0.03, 0.15);
   group.add(codeMesh);
 
-  // 3) Parafuso de ajuste de latão com fenda 3D real no canto superior direito
+  // 3) Parafuso de ajuste de latão no canto (1.27 mm da borda X e 1.27 mm da borda Z)
+  // Cotas exatas: Ø2.19 mm (r=1.095), altura 1.52 mm, fenda 0.56 mm largura × 0.76 mm profundidade
   const screwGroup = new THREE.Group();
-  screwGroup.position.set(w / 2 - 1.85, baseY + h, 0);
-  const sr = 1.12, sh = 1.65, slotW = 0.46;
-  const screwBase = new THREE.Mesh(new THREE.CylinderGeometry(sr, sr, sh * 0.55, 24), brassMat);
-  screwBase.position.y = sh * 0.275;
+  screwGroup.position.set(w / 2 - 1.27, totalH, -(d / 2 - 1.27));
+  const sr = 2.19 / 2;   // 1.095 mm
+  const sh = 1.52;       // altura total acima do corpo
+  const slotW = 0.56;    // largura da fenda
+  const slotD = 0.76;    // profundidade da fenda
+  const baseCylH = sh - slotD; // 0.76 mm
+
+  const screwBase = new THREE.Mesh(new THREE.CylinderGeometry(sr, sr, baseCylH, 24), brassMat);
+  screwBase.position.y = baseCylH / 2;
   screwGroup.add(screwBase);
-  // Duas metades superiores formando a fenda real de chave de fenda
+
+  // Duas metades superiores formando a fenda real de 0.56 × 0.76 mm
   const halfAng = Math.asin(Math.min(0.85, (slotW / 2) / sr));
   for (const side of [0, Math.PI]) {
     const hsShape = new THREE.Shape();
     hsShape.absarc(0, 0, sr, side + halfAng, side + Math.PI - halfAng, false);
     hsShape.closePath();
     const hsGeo = new THREE.ExtrudeGeometry(hsShape, {
-      depth: sh * 0.48,
+      depth: slotD - 0.05,
       bevelEnabled: true,
-      bevelSize: 0.06,
-      bevelThickness: 0.06,
+      bevelSize: 0.05,
+      bevelThickness: 0.05,
       bevelSegments: 2,
       curveSegments: 14
     });
     hsGeo.rotateX(-Math.PI / 2);
-    hsGeo.translate(0, sh * 0.52, 0);
+    hsGeo.translate(0, baseCylH, 0);
     const half = new THREE.Mesh(hsGeo, brassMat);
     half.castShadow = true;
     screwGroup.add(half);
   }
   group.add(screwGroup);
 
-  // 4) 3 pinos em linha (1, 2, 3) em passo 2.54 mm
+  // 4) 3 pinos em linha (1, 2, 3) em passo 2.54 mm, Ø0.51 mm (r=0.255), comprimento 6.40 mm abaixo da base
   const pins = [
     { name: "1", x: -PITCH, z: 0 },
     { name: "2", x: 0,      z: 0 },
     { name: "3", x: PITCH,  z: 0 }
   ];
-  for (const p of pins) group.add(buildStraightPin(p.x, p.z, baseY + 0.2, 4.4, 0.26));
+  for (const p of pins) group.add(buildStraightPin(p.x, p.z, standoffH + 0.20, 6.40, 0.255));
 
   const setPosition = (t) => {
     const p = Math.max(0, Math.min(1, Number(t) || 0));
@@ -2120,11 +2173,17 @@ function createTrimpot3296W3D({ value = "10k", code = "103", position = 0.5 } = 
   return group;
 }
 
-/* 7b. Trimpot Quadrado 3362P (azul com nervuras laterais, dial radial e rotor branco em cruz) */
+/* 7b. Trimpot Quadrado Bourns 3362P (cotas datasheet: 6.60 × 6.99 × 4.88 mm, cruz 2.77×0.64×0.89, pinos Ø0.46×5.46) */
 function createTrimpot3362P3D({ value = "10k", code = "103", position = 0.5 } = {}) {
   const group = new THREE.Group();
-  const w = 6.99, h = 4.88, d = 6.60; // Bourns 3362P: 6.99 × 6.60 × 4.88 mm
-  const baseY = 0.7;
+  const w = 6.60;                    // largura (eixo pinos 1–3, 0.260")
+  const dTotal = 6.99;               // profundidade total com os 2 ressaltos frontais de 0.25 mm (0.275")
+  const tabD = 0.25;                 // 2 ressaltos frontais 0.25 mm (.010")
+  const bodyD = dTotal - tabD;       // 6.74 mm (corpo principal)
+  const standoffH = 0.38;            // folga inferior dos 4 pés de canto (0.015")
+  const totalH = 4.88;               // altura total da base dos pés ao topo (0.192")
+  const bodyH = totalH - standoffH;  // 4.50 mm
+  const bodyCenterZ = -tabD / 2;     // -0.125 mm (face traseira em -3.495, frente corpo em +3.245, ressaltos até +3.495)
 
   const blueMat = new THREE.MeshPhysicalMaterial({
     color: 0x2564c9,
@@ -2136,70 +2195,181 @@ function createTrimpot3362P3D({ value = "10k", code = "103", position = 0.5 } = 
   const whiteRotorMat = matMattePlastic(0xeeede6);
   const darkWellMat = matMattePlastic(0x1e293b);
 
-  // 1) Corpo quadrado azul + tampa superior ligeiramente saliente (lábio 3362)
-  const core = new THREE.Mesh(new THREE.BoxGeometry(w - 0.5, h - 0.9, d - 0.5), blueMat);
-  core.position.y = baseY + (h - 0.9) / 2;
+  // 1) Corpo quadrado azul (6.60 × 4.50 × 6.74 mm) + tampa superior com poço circular REAL + 2 ressaltos frontais (0.25 mm)
+  const topCapH = 0.96;              // altura da tampa superior onde o poço circular e a fenda (0.89 mm) são escavados
+  const coreH = bodyH - topCapH;     // 3.54 mm (fica totalmente abaixo do fundo da fenda em cruz)
+  const core = new THREE.Mesh(new THREE.BoxGeometry(w - 0.30, coreH, bodyD - 0.24), blueMat);
+  core.position.set(0, standoffH + coreH / 2, bodyCenterZ);
   core.castShadow = true;
+  core.receiveShadow = true;
   group.add(core);
 
-  const topCap = new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, d), blueMat);
-  topCap.position.y = baseY + h - 0.52;
+  // Centro do rotor a 3.84 mm da borda frontal com ressaltos (+Z = +3.495) -> z = -0.345 mm
+  const rotorZ = dTotal / 2 - 3.84;
+  const rotorR = 2.77 / 2;           // 1.385 mm (comprimento exato da fenda: 2.77 mm)
+  const wellR = rotorR + 0.11;       // 1.495 mm (folga circular real ao redor do rotor branco)
+
+  // Tampa superior com furo circular real (ExtrudeGeometry com Path hole -> zero z-fighting na fenda)
+  const capShape = new THREE.Shape();
+  const zMin = bodyCenterZ - bodyD / 2; // -3.495
+  const zMax = bodyCenterZ + bodyD / 2; // +3.245
+  // No plano XY antes de rotateX(-PI/2): shapeX = x, shapeY = -z
+  capShape.moveTo(-w / 2, -zMax);
+  capShape.lineTo(w / 2, -zMax);
+  capShape.lineTo(w / 2, -zMin);
+  capShape.lineTo(-w / 2, -zMin);
+  capShape.closePath();
+
+  const wellHole = new THREE.Path();
+  wellHole.absarc(0, -rotorZ, wellR, 0, Math.PI * 2, true);
+  capShape.holes.push(wellHole);
+
+  const topCapGeo = new THREE.ExtrudeGeometry(capShape, {
+    depth: topCapH,
+    bevelEnabled: false,
+    curveSegments: 32
+  });
+  topCapGeo.rotateX(-Math.PI / 2);
+  topCapGeo.translate(0, totalH - topCapH, 0);
+  const topCap = new THREE.Mesh(topCapGeo, blueMat);
   topCap.castShadow = true;
+  topCap.receiveShadow = true;
   group.add(topCap);
 
-  // Nervuras verticais caneladas nas paredes frontal/traseira e 4 cantos (detalhe fiel à foto!)
+  // Anel chanfrado sutil na borda do poço circular
+  const wellRim = new THREE.Mesh(
+    new THREE.TorusGeometry(wellR + 0.03, 0.04, 10, 32),
+    blueMat
+  );
+  wellRim.rotation.x = Math.PI / 2;
+  wellRim.position.set(0, totalH - 0.02, rotorZ);
+  group.add(wellRim);
+
+  // Nervuras verticais caneladas nas paredes frontal/traseira (como na vista lateral do datasheet)
   for (const sz of [-1, 1]) {
-    for (const rx of [-2.4, -0.85, 0.85, 2.4]) {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(1.05, h - 0.7, 0.45), blueMat);
-      rib.position.set(rx, baseY + (h - 0.7) / 2, sz * (d / 2 - 0.24));
+    for (const rx of [-2.25, -0.78, 0.78, 2.25]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.95, bodyH - 0.45, 0.28), blueMat);
+      rib.position.set(rx, standoffH + (bodyH - 0.45) / 2, bodyCenterZ + sz * (bodyD / 2 - 0.14));
       rib.castShadow = true;
       group.add(rib);
     }
   }
+
+  // 2 ressaltos/abas frontais (+Z) de 0.25 mm (0.25 (.010) 2 PLCS)
+  for (const sx of [-1, 1]) {
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(1.30, bodyH, tabD), blueMat);
+    tab.position.set(sx * 1.65, standoffH + bodyH / 2, dTotal / 2 - tabD / 2);
+    tab.castShadow = true;
+    group.add(tab);
+  }
+
+  // 4 pés de canto (0.38 mm de folga até y = 0)
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.95), blueMat);
-      foot.position.set(sx * (w / 2 - 0.55), baseY - 0.25, sz * (d / 2 - 0.55));
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.95, standoffH, 0.95), blueMat);
+      foot.position.set(sx * (w / 2 - 0.50), standoffH / 2, bodyCenterZ + sz * (bodyD / 2 - 0.50));
+      foot.castShadow = true;
       group.add(foot);
     }
   }
 
-  // 2) Dial superior gravado (11 traços radiais, "3362", "1", "3")
+  // 2) Dial superior gravado (11 ranhuras radiais, "3362", "1", "3", "P" e ponto de índice)
   const topTex = createTrimpot3362TopTexture();
   const topLbl = new THREE.Mesh(
-    new THREE.PlaneGeometry(w - 0.4, d - 0.4),
-    new THREE.MeshStandardMaterial({ map: topTex, transparent: true, roughness: 0.45, depthWrite: false })
+    new THREE.PlaneGeometry(w - 0.25, bodyD - 0.25),
+    new THREE.MeshStandardMaterial({ map: topTex, transparent: true, roughness: 0.42, depthWrite: false })
   );
   topLbl.rotation.x = -Math.PI / 2;
-  topLbl.position.y = baseY + h + 0.02;
+  topLbl.position.set(0, totalH + 0.015, bodyCenterZ);
   group.add(topLbl);
 
   // Carimbo lateral do código (ex: "103")
   const codeTex = createTrimpotCodeTexture(code);
   const codeLbl = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.2, 2.1),
+    new THREE.PlaneGeometry(4.0, 2.0),
     new THREE.MeshStandardMaterial({ map: codeTex, transparent: true, roughness: 0.5, depthWrite: false })
   );
   codeLbl.rotation.y = Math.PI / 2;
-  codeLbl.position.set(w / 2 - 0.22, baseY + h * 0.48, 0);
+  codeLbl.position.set(w / 2 - 0.13, standoffH + bodyH * 0.48, bodyCenterZ);
   group.add(codeLbl);
 
-  // 3) Poço circular + rotor branco cruciforme embutido rente ao topo
-  const well = new THREE.Mesh(new THREE.CylinderGeometry(1.82, 1.82, 0.16, 24), darkWellMat);
-  well.position.set(0, baseY + h - 0.04, -0.15);
-  group.add(well);
+  // 3) Poço circular real + rotor branco/cinza-claro cruciforme recuado rente ao topo (fiel à foto)
+  // Fenda em cruz exata: 2.77 mm comp. (r=1.385) × 0.64 mm larg. × 0.89 mm prof.
+  const wellFloorMat = matMattePlastic(0x16294a);
+  const wellFloor = new THREE.Mesh(new THREE.CylinderGeometry(wellR + 0.02, wellR + 0.02, 0.05, 32), wellFloorMat);
+  wellFloor.position.set(0, totalH - topCapH + 0.025, rotorZ);
+  group.add(wellFloor);
 
-  const rotor = buildCruciformRotor(1.62, 0.65, 0.56, whiteRotorMat, darkWellMat);
-  rotor.position.set(0, baseY + h - 0.44, -0.15);
+  const rotorMat = new THREE.MeshStandardMaterial({
+    color: 0xdcdfe4,
+    roughness: 0.42,
+    metalness: 0.02
+  });
+  const slotFloorMat = new THREE.MeshStandardMaterial({
+    color: 0x5c6470,
+    roughness: 0.65,
+    metalness: 0.04
+  });
+
+  const rotor = new THREE.Group();
+  const slotW = 0.64;
+  const slotD = 0.89;
+  const baseDiscH = 0.06;
+  const rotorRecess = 0.05; // topo dos 4 quadrantes levemente recuado (0.05 mm) dentro do poço azul
+
+  // Base sólida no fundo do rotor
+  const rotorBase = new THREE.Mesh(new THREE.CylinderGeometry(rotorR, rotorR, baseDiscH, 32), rotorMat);
+  rotorBase.position.y = baseDiscH / 2;
+  rotor.add(rotorBase);
+
+  // Fundo sombreado dentro da fenda em cruz (0.89 mm abaixo do topo dos quadrantes)
+  const crossFloor = new THREE.Mesh(new THREE.CylinderGeometry(rotorR * 0.92, rotorR * 0.92, 0.02, 28), slotFloorMat);
+  crossFloor.position.y = baseDiscH + 0.01;
+  rotor.add(crossFloor);
+
+  // 4 quadrantes (fatias de pizza) com paredes verticais nítidas formando a fenda em cruz 0.64 × 0.89 mm
+  const hs = slotW / 2;
+  const angOff = Math.asin(Math.min(0.85, hs / rotorR));
+  for (let q = 0; q < 4; q++) {
+    const a0 = q * (Math.PI / 2) + angOff;
+    const a1 = (q + 1) * (Math.PI / 2) - angOff;
+    const cornerX = (q === 0 || q === 3 ? 1 : -1) * hs;
+    const cornerY = (q === 0 || q === 1 ? 1 : -1) * hs;
+    const s = new THREE.Shape();
+    s.moveTo(cornerX, cornerY);
+    s.lineTo(Math.cos(a0) * rotorR, Math.sin(a0) * rotorR);
+    s.absarc(0, 0, rotorR, a0, a1, false);
+    s.lineTo(cornerX, cornerY);
+    s.closePath();
+
+    const bevel = 0.03;
+    const geo = new THREE.ExtrudeGeometry(s, {
+      depth: slotD - bevel * 2,
+      bevelEnabled: true,
+      bevelSize: bevel,
+      bevelThickness: bevel,
+      bevelSegments: 2,
+      curveSegments: 14
+    });
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, baseDiscH + bevel, 0);
+    const wedge = new THREE.Mesh(geo, rotorMat);
+    wedge.castShadow = true;
+    wedge.receiveShadow = true;
+    rotor.add(wedge);
+  }
+  rotor.position.set(0, totalH - rotorRecess - slotD - baseDiscH, rotorZ);
   group.add(rotor);
 
-  // 4) 3 pinos em triângulo (1, 3 na frente; 2 cursor atrás)
+  // 4) 3 pinos em triângulo (pinagem 3362P): Ø0.46 mm (r=0.23), comp. 5.46 mm abaixo da base
+  // Pinos 1 e 3 a 3.53 mm da borda frontal (+3.495 -> z = -0.035); pino 2 a +2.54 mm atrás (z = -2.575)
+  const z13 = dTotal / 2 - 3.53;
   const pins = [
-    { name: "1", x: -PITCH, z: PITCH / 2 },
-    { name: "3", x: PITCH,  z: PITCH / 2 },
-    { name: "2", x: 0,      z: -PITCH / 2 }
+    { name: "1", x: -PITCH, z: z13 },
+    { name: "3", x: PITCH,  z: z13 },
+    { name: "2", x: 0,      z: z13 - PITCH }
   ];
-  for (const p of pins) group.add(buildStraightPin(p.x, p.z, baseY + 0.2, 4.3, 0.24));
+  for (const p of pins) group.add(buildStraightPin(p.x, p.z, standoffH + 0.20, 5.46, 0.23));
 
   const setPosition = (t) => {
     const p = Math.max(0, Math.min(1, Number(t) || 0));
@@ -2219,7 +2389,7 @@ function createTrimpot3362P3D({ value = "10k", code = "103", position = 0.5 } = 
   return group;
 }
 
-/* 7c. Trimpot Aberto RM065 (Horizontal ou Vertical — base azul + disco branco em cruz + pernas estampadas) */
+/* 7c. Trimpot Aberto RM065 (Horizontal ou Vertical — cotas datasheet: 6.50×7.20 mm, H=7.70 mm, pinos 5.00×5.00 mm) */
 function createTrimpotRM0653D({ value = "10k", code = "103", position = 0.5, vertical = false } = {}) {
   const group = new THREE.Group();
   const blueMat = new THREE.MeshPhysicalMaterial({
@@ -2232,91 +2402,221 @@ function createTrimpotRM0653D({ value = "10k", code = "103", position = 0.5, ver
   const slotMat = matMattePlastic(0xc8c5b8);
   const leadMat = matLeadMetal();
 
-  // Subconjunto da cabeça (base azul + anel metálico interno + rotor branco cruciforme com código)
+  // Subconjunto da cabeça: corpo azul em D (6.50 × 7.20 × 2.00 mm: R=3.25 mm em -Z, 3.95 mm até borda plana +Z)
   const head = new THREE.Group();
-  const baseW = 6.5, baseH = 2.1, baseD = 6.5;
-  const baseBlock = new THREE.Mesh(new THREE.BoxGeometry(baseW, baseH, baseD), blueMat);
-  baseBlock.position.y = baseH / 2;
+  const bodyR = 3.25;     // largura total = 6.50 mm
+  const bodyBack = 3.95;  // distância do centro do rotor até a face plana dos pinos 1 e 3
+  const baseH = 2.00;
+
+  // ExtrudeGeometry no plano XY com rotateX(-PI/2): shapeY = -z
+  // Semicírculo R=3.25 mm no lado -Z (shapeY = +3.25) e face plana em +Z (shapeY = -3.95)
+  const bodyShape = new THREE.Shape();
+  bodyShape.moveTo(-bodyR, -bodyBack);
+  bodyShape.lineTo(bodyR, -bodyBack);
+  bodyShape.lineTo(bodyR, 0);
+  bodyShape.absarc(0, 0, bodyR, 0, Math.PI, false);
+  bodyShape.lineTo(-bodyR, -bodyBack);
+  bodyShape.closePath();
+
+  const baseGeo = new THREE.ExtrudeGeometry(bodyShape, {
+    depth: baseH,
+    bevelEnabled: true,
+    bevelSize: 0.08,
+    bevelThickness: 0.08,
+    bevelSegments: 2,
+    curveSegments: 24
+  });
+  baseGeo.rotateX(-Math.PI / 2);
+  const baseBlock = new THREE.Mesh(baseGeo, blueMat);
+  baseBlock.position.y = 0.08;
   baseBlock.castShadow = true;
   baseBlock.receiveShadow = true;
   head.add(baseBlock);
 
-  // Pequeno colar circular azul sob o disco branco
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(2.95, 3.05, 0.55, 24), blueMat);
-  collar.position.y = baseH + 0.25;
+  // Anel / colar circular azul superior (0.30 mm) + batente plano na frente (+Z)
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(2.96, 3.04, 0.32, 28), blueMat);
+  collar.position.y = baseH + 0.16;
   head.add(collar);
+  const stopLedge = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.45, 0.62), blueMat);
+  stopLedge.position.set(0, baseH + 0.22, 2.75);
+  head.add(stopLedge);
 
-  // Rotor branco proeminente com fenda em cruz 3D + 2 ressaltos laterais + código carimbado
-  const rotor = buildCruciformRotor(2.72, 2.05, 0.92, whiteMat, slotMat);
-  rotor.position.y = baseH + 0.35;
+  // Rebite/arruela metálica central na face inferior do corpo azul (visível na vista lateral do datasheet)
+  const rivet = new THREE.Mesh(new THREE.CylinderGeometry(1.80, 1.80, 0.42, 20), leadMat);
+  rivet.position.y = -0.21;
+  head.add(rivet);
+
+  // Rotor branco circular (Ø5.40 mm, altura 2.10 mm) com fenda em cruz real assimétrica: 1.00 mm (X) × 0.80 mm (Z)
+  const rotor = new THREE.Group();
+  const rotorR = 2.70;
+  const rotorH = 2.10;
+  const rBaseH = 0.72;
+  const rWedgeH = rotorH - rBaseH;
+  const slotX = 0.80; // fenda vertical na vista superior (cota 0.80 mm)
+  const slotZ = 1.00; // fenda horizontal na vista superior (cota 1.00 mm)
+
+  const rotorBase = new THREE.Mesh(new THREE.CylinderGeometry(rotorR, rotorR, rBaseH, 28), whiteMat);
+  rotorBase.position.y = rBaseH / 2;
+  rotor.add(rotorBase);
+  const slotFloor = new THREE.Mesh(new THREE.CylinderGeometry(rotorR * 0.90, rotorR * 0.90, 0.06, 24), slotMat);
+  slotFloor.position.y = rBaseH + 0.02;
+  rotor.add(slotFloor);
+
+  const hx = slotX / 2;
+  const hz = slotZ / 2;
+  for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+    const aStart = Math.atan2(sy * hz, sx * Math.sqrt(Math.max(0.01, rotorR * rotorR - hz * hz)));
+    const aEnd   = Math.atan2(sy * Math.sqrt(Math.max(0.01, rotorR * rotorR - hx * hx)), sx * hx);
+    const a0 = sx * sy > 0 ? aStart : aEnd;
+    const a1 = sx * sy > 0 ? aEnd : aStart;
+    const qShape = new THREE.Shape();
+    qShape.moveTo(sx * hx, sy * hz);
+    qShape.lineTo(Math.cos(a0) * rotorR, Math.sin(a0) * rotorR);
+    qShape.absarc(0, 0, rotorR, a0, a1, false);
+    qShape.lineTo(sx * hx, sy * hz);
+    qShape.closePath();
+    const qGeo = new THREE.ExtrudeGeometry(qShape, {
+      depth: rWedgeH,
+      bevelEnabled: true,
+      bevelSize: 0.05,
+      bevelThickness: 0.05,
+      bevelSegments: 2,
+      curveSegments: 10
+    });
+    qGeo.rotateX(-Math.PI / 2);
+    qGeo.translate(0, rBaseH, 0);
+    const wedge = new THREE.Mesh(qGeo, whiteMat);
+    wedge.castShadow = true;
+    rotor.add(wedge);
+  }
+
+  // Ressaltos laterais do ponteiro do rotor
   for (const sx of [-1, 1]) {
-    const tab = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.75), whiteMat);
-    tab.position.set(sx * 2.58, 0.42, 0.75);
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.72), whiteMat);
+    tab.position.set(sx * 2.55, 0.42, 0.70);
     rotor.add(tab);
   }
   const rotorTex = createTrimpotRm065RotorTexture(code);
   const rotorLbl = new THREE.Mesh(
-    new THREE.CircleGeometry(2.68, 24),
+    new THREE.CircleGeometry(rotorR - 0.04, 24),
     new THREE.MeshStandardMaterial({ map: rotorTex, transparent: true, roughness: 0.5, depthWrite: false })
   );
   rotorLbl.rotation.x = -Math.PI / 2;
-  rotorLbl.position.y = 2.08;
+  rotorLbl.position.y = rotorH + 0.06;
   rotor.add(rotorLbl);
+
+  rotor.position.y = baseH + 0.30; // topo do rotor em baseH + 0.30 + 2.10 = 4.40 mm acima da base do corpo
   head.add(rotor);
+
+  // Helper: cria fita metálica estampada seguindo uma polilinha 2D no plano (Z, Y), centrada em X
+  const buildStampedLeg = (ptsZY, widthX, thick = 0.32) => {
+    const g = new THREE.Group();
+    for (let i = 0; i < ptsZY.length - 1; i++) {
+      const [z0, y0] = ptsZY[i];
+      const [z1, y1] = ptsZY[i + 1];
+      const dz = z1 - z0, dy = y1 - y0;
+      const len = Math.hypot(dz, dy);
+      if (len < 1e-4) continue;
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(widthX, len + thick * 0.45, thick), leadMat);
+      seg.position.set(0, (y0 + y1) / 2, (z0 + z1) / 2);
+      seg.rotation.x = Math.atan2(dz, dy);
+      seg.castShadow = true;
+      g.add(seg);
+    }
+    return g;
+  };
 
   let pins;
   if (!vertical) {
-    // Montagem HORIZONTAL (ajuste por cima, igual à foto image_c28df7.png)
-    const liftY = 2.0;
+    // Montagem HORIZONTAL (ajuste por cima):
+    // Altura total acima do plano da PCB (y=0) = 3.30 + 4.40 = 7.70 mm; pernas descem 4.00 mm (y = -4.00)
+    const liftY = 3.30;
     head.position.y = liftY;
     group.add(head);
 
+    // Footprint oficial do datasheet: 5.00 × 5.00 mm (pinos 1 e 3 em ±2.50, +2.50; pino 2 em 0, -2.50)
     pins = [
-      { name: "1", x: -PITCH, z: PITCH },
-      { name: "3", x: PITCH,  z: PITCH },
-      { name: "2", x: 0,      z: -PITCH }
+      { name: "1", x: -2.50, z:  2.50 },
+      { name: "3", x:  2.50, z:  2.50 },
+      { name: "2", x:  0.00, z: -2.50 }
     ];
-    // Pernas estampadas largas abraçando a borda azul e descendo até a protoboard
-    for (const p of pins) {
-      const sz = Math.sign(p.z);
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.4, 0.42), leadMat);
-      strap.position.set(p.x, liftY + 0.85, sz * (baseD / 2 + 0.12));
-      strap.castShadow = true;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.55, 0.95), leadMat);
-      step.position.set(p.x, liftY - 0.25, sz * (baseD / 2 - 0.15));
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.68, 4.4, 0.32), leadMat);
-      leg.position.set(p.x, liftY - 2.35, p.z);
-      leg.castShadow = true;
-      group.add(strap, step, leg);
+
+    // Pinos 1 e 3: abraçam a borda +Z (z=3.95), dobram para dentro até z=2.50 e fazem curva snap-in até y=-4.00
+    const frontLegPts = [
+      [3.95, liftY + 1.55],
+      [3.95, 1.85],
+      [2.50, 1.85],
+      [2.50, 0.00],
+      [2.82, -1.10],
+      [2.88, -1.95],
+      [2.50, -3.05],
+      [2.50, -4.00]
+    ];
+    for (const sx of [-1, 1]) {
+      // Aba larga na dobra superior + perna estampada fina abaixo do ombro
+      const upperStrap = buildStampedLeg(frontLegPts.slice(0, 4), 1.30, 0.34);
+      const lowerPin   = buildStampedLeg(frontLegPts.slice(3),    0.72, 0.30);
+      upperStrap.position.x = sx * 2.50;
+      lowerPin.position.x   = sx * 2.50;
+      group.add(upperStrap, lowerPin);
     }
+
+    // Pino 2 (cursor, em z = -2.50): desce reto sob a base com reforço externo e curva snap-in até y = -4.00
+    const backLegPts = [
+      [-2.50, liftY + 0.10],
+      [-2.50, 0.00],
+      [-2.82, -1.10],
+      [-2.88, -1.95],
+      [-2.50, -3.05],
+      [-2.50, -4.00]
+    ];
+    const backUpper = buildStampedLeg(backLegPts.slice(0, 2), 1.35, 0.34);
+    const backLower = buildStampedLeg(backLegPts.slice(1),    0.72, 0.30);
+    const backRib = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.75, 0.32), leadMat);
+    backRib.position.set(0, 1.45, -2.76);
+    group.add(backUpper, backLower, backRib);
   } else {
-    // Montagem VERTICAL (ajuste frontal lateral, igual à foto image_c28e16.png)
-    const liftY = 5.4;
-    head.rotation.x = Math.PI / 2;
-    head.position.set(0, liftY, -baseH / 2);
+    // Montagem VERTICAL (cotas exatas datasheet: 6.50 × 7.80 × 5.20 mm, centro do rotor em y=4.50 mm,
+    // pernas descem 3.50 mm abaixo da PCB, footprint 5.00 × 2.50 mm)
+    const liftY = 4.50; // centro do rotor em 4.50 mm -> topo arredondado em 4.50 + 3.25 = 7.75 mm (7.8 ± 0.5)
+    head.rotation.x = Math.PI / 2; // local +Y -> +Z (rotor frontal), local -Z (topo redondo) -> +Y
+    head.position.set(0, liftY, -2.35); // espessura total Z: rebite traseiro (-2.77) até rotor (+2.05) ≈ 4.9 mm
     group.add(head);
 
+    // Footprint oficial do datasheet vertical: 5.00 × 2.50 mm (3 furos Ø1.0 mm)
     pins = [
-      { name: "1", x: -PITCH, z: 0 },
-      { name: "3", x: PITCH,  z: 0 },
-      { name: "2", x: 0,      z: -PITCH }
+      { name: "1", x: -2.50, z:  0.00 },
+      { name: "3", x:  2.50, z:  0.00 },
+      { name: "2", x:  0.00, z: -2.50 }
     ];
-    // Duas pernas frontais largas dobradas + pino traseiro do cursor
+
+    // Pinos 1 e 3 (frontais): saem sob a base azul, dobram para frente (+Z) com dobra snap-in e descem 3.50 mm
+    const vertFrontLegPts = [
+      [-1.35,  0.65],
+      [-0.75,  0.00],
+      [ 0.25, -1.25],
+      [ 0.00, -2.10],
+      [ 0.00, -3.50]
+    ];
     for (const sx of [-1, 1]) {
-      const shoulder = new THREE.Mesh(new THREE.BoxGeometry(1.55, 2.5, 0.46), leadMat);
-      shoulder.position.set(sx * PITCH, liftY - 3.0, 0.15);
-      shoulder.castShadow = true;
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.72, 4.2, 0.34), leadMat);
-      leg.position.set(sx * PITCH, 0.6, 0);
-      leg.castShadow = true;
-      group.add(shoulder, leg);
+      const upper = buildStampedLeg(vertFrontLegPts.slice(0, 2), 1.40, 0.32);
+      const lower = buildStampedLeg(vertFrontLegPts.slice(1),    0.80, 0.30);
+      upper.position.x = sx * 2.50;
+      lower.position.x = sx * 2.50;
+      group.add(upper, lower);
     }
-    // Pino traseiro do cursor (pino 2)
-    const backStrap = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 0.4), leadMat);
-    backStrap.position.set(0, liftY - 2.6, -baseH - 0.3);
-    const backLeg = new THREE.Mesh(new THREE.BoxGeometry(0.68, 4.8, 0.32), leadMat);
-    backLeg.position.set(0, 0.9, -PITCH);
-    group.add(backStrap, backLeg);
+
+    // Pino 2 (traseiro, z = -2.50): sai da face traseira, curva snap-in e desce 3.50 mm
+    const vertBackLegPts = [
+      [-2.45,  1.20],
+      [-2.45,  0.00],
+      [-2.78, -1.15],
+      [-2.50, -2.10],
+      [-2.50, -3.50]
+    ];
+    const backUpper = buildStampedLeg(vertBackLegPts.slice(0, 2), 1.25, 0.32);
+    const backLower = buildStampedLeg(vertBackLegPts.slice(1),    0.80, 0.30);
+    group.add(backUpper, backLower);
   }
 
   const setPosition = (t) => {
