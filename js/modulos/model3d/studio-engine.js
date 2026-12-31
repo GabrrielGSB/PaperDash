@@ -117,7 +117,10 @@ Object.assign(window.Model3DStudio, {
     if (!job) {
       job = (async () => {
         const saved = await MeshCache.get(key).catch(() => null);
-        if (saved) { if (!aside) this.warmUp(payload.feature); return saved; }
+        // Carregamento preguiçoso por referência: peça que veio do cache aparece só com a malha.
+        // O sólido exato só é montado quando uma operação pedir — abrir montagem grande não
+        // reconstrói em segundo plano o que ninguém tocou
+        if (saved) return saved;
         const since = performance.now();
         const data = await this.compute(op, payload, aside);
         // Forma rápida de calcular não vale o espaço. Conta o tempo desde o começo, e não só o do último passo: ao reabrir, são todos
