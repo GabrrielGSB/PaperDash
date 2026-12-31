@@ -83,9 +83,22 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       refImages?.update();
       for (const [id, table] of Object.entries(tables)) table.group.visible = tableOn(id);
       if (looks?.capturing()) return;
+      // Peça que ocupa poucos pixels não desenha: em montagem grande, são centenas de pedidos por nada.
+      // A escolhida fica, e tudo volta depois do quadro
+      const culled = [];
+      try {
+        if (meshes.size > 40) for (const mesh of meshes.values()) {
+          if (!mesh.visible || mesh.userData.outline?.visible) continue;
+          const g = mesh.geometry;
+          if (!g.index) continue;
+          if (!g.boundingSphere) g.computeBoundingSphere();
+          const radius = g.boundingSphere.radius * Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z);
+          if (radius / camera.position.distanceTo(mesh.position) < 0.004) { mesh.visible = false; culled.push(mesh); }
+        }
+      } catch (_) { /* cena ainda montando */ }
       // Peças paradas vão juntas para a placa de vídeo. Enquanto houver grupo a montar, os próximos quadros continuam
       const more = batch?.before();
-      try { renderer.render(scene, camera); } finally { batch?.after(); }
+      try { renderer.render(scene, camera); } finally { batch?.after(); for (const mesh of culled) mesh.visible = true; }
       if (more) render();
       // Um programa da placa de vídeo é jogado fora quando a última peça que o usa some, e refeito na seguinte: cada passo, com a
       // animação dele, recompilava os mesmos. São poucos tipos: ficam
