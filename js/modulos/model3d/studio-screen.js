@@ -5,6 +5,8 @@ Object.assign(window.Model3DStudio, {
   async renderWorkspace() {
     const main = document.getElementById("main-content");
     if (!main) return;
+    // O motor compila o OpenCascade em segundo plano enquanto a tela monta: a primeira peça não espera
+    (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(() => { this.worker ||= this.startWorker(); });
     main.innerHTML = `
       <div class="m3d">
         <div class="m3d-bar">
