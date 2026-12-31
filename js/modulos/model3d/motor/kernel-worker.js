@@ -1381,7 +1381,10 @@ self.onmessage = async ({ data }) => {
     const since = performance.now(), result = await handlers[op](payload);
     // Quanto a forma levaria desde o começo: é o que diz se vale guardá-la no navegador
     if (op === "mesh") result.cost = performance.now() - since + spared;
-    self.postMessage({ id, result });
+    // Malha grande vai transferida, não copiada: os vetores nasceram neste pedido e ninguém aqui os usa depois
+    const buffers = op === "mesh" ? [...new Set([result.vertices, result.normals, result.triangles, result.edges]
+      .filter((a) => ArrayBuffer.isView(a) && a.byteOffset === 0 && a.byteLength === a.buffer.byteLength).map((a) => a.buffer))] : [];
+    self.postMessage({ id, result }, buffers);
   } catch (e) {
     self.postMessage({ id, error: String(e?.message || e) });
   }
