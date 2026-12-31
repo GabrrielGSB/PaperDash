@@ -849,7 +849,8 @@
     // Em .ac e .dc, a primeira curva puxada toma o lugar das automáticas. Devolve se ela ficou no gráfico
     function toggleProbe(probe) {
       const on = !hasProbe(probe.key);
-      if (on && !(state.plot && probe.compute(state.plot))) return null;
+      // No tempo real, a curva pode ainda não estar sendo guardada: ela entra e o motor passa a guardá-la
+      if (on && !(state.plot && probe.compute(state.plot)) && !(state.live && probe.needs)) return null;
       if (on) {
         state.pulled = true;
         for (const id of [probe.key, `${probe.key}_db`, `${probe.key}_ph`]) { state.hidden.delete(id); state.removed.delete(id); state.styles.delete(id); }
@@ -857,7 +858,14 @@
       state.probes = on ? [...state.probes, { ...probe }] : state.probes.filter(p => p.key !== probe.key);
       state.stepMode = "single";
       loadPlot(state.plotIdx);
+      opts.onProbesChanged?.();
       return on;
+    }
+    // O que o tempo real precisa guardar para as curvas do gráfico existirem
+    function probesNeeds() {
+      const out = { nets: new Set(), currents: new Set(), traces: new Set() };
+      for (const p of state.probes) for (const k of Object.keys(out)) for (const v of p.needs?.[k] || []) out[k].add(v);
+      return out;
     }
 
     // Outro circuito: as pontas de prova do anterior não valem
@@ -867,6 +875,7 @@
       state.hidden.clear();
       state.styles.clear();
       state.removed.clear();
+      opts.onProbesChanged?.();
     }
 
     /* Tempo real. plot: os últimos segundos, refeito a cada quadro; span: segundos de circuito na largura do gráfico;
@@ -885,6 +894,8 @@
       state.result.plots[0] = plot;
       if (state.fftMode || !plot.xData.length) return; // o espectro fica no instante em que foi pedido
       state.plot = plot;
+      // Curva pedida no meio da simulação: ela aparece quando o motor passa a guardá-la
+      if (state.probes.some(p => !state.series.some(s => s.probe === p.key) && p.compute(plot))) loadPlot(0);
       for (const s of state.series) {
         const probe = state.probes.find(p => p.key === s.probe), wave = probe?.compute(plot);
         s.x = plot.xData;
@@ -944,16 +955,27 @@
         }, plot.xData.length);
         return { re: w.re, im: w.im || null };
       };
+      // O que guardar para a expressão existir; referência que não se sabe pedir não entra
+      const needs = { nets: new Set(), currents: new Set(), traces: new Set() };
+      for (const ref of compiled.refs) {
+        const need = opts.resolveNeeds?.(ref);
+        if (!need) { needs.nets = null; break; }
+        for (const k of Object.keys(needs)) for (const v of need[k] || []) needs[k].add(v);
+      }
       try {
         evaluate(state.plot);
       } catch (err) {
-        return /^Traço desconhecido: /.test(err.message) ? `${err.message.slice(20)} não existe neste circuito` : err.message;
+        // No tempo real, traço que ainda não é guardado passa a ser: a expressão entra e a curva aparece
+        if (!(state.live && needs.nets && /^Traço desconhecido: /.test(err.message))) {
+          return /^Traço desconhecido: /.test(err.message) ? `${err.message.slice(20)} não existe neste circuito` : err.message;
+        }
       }
       // Só somas e diferenças de uma mesma grandeza têm unidade certa
       const kinds = new Set(compiled.refs.map(r => (/^v\(/.test(r) ? "V" : /^@|^i\w?\(/.test(r) ? "A" : "")));
       const linear = compiled.rpn.every(t => t.t === "ref" || (t.t === "op" && ["+", "-", "neg"].includes(t.v)));
       const probe = {
         key: `expr:${s.replace(/\s+/g, "").toLowerCase()}`, label: s, unit: linear && kinds.size === 1 ? [...kinds][0] : "",
+        needs: needs.nets ? needs : undefined,
         compute(plot) { try { return evaluate(plot); } catch (_) { return null; } } // outro circuito pode não ter o traço
       };
       if (!hasProbe(probe.key)) toggleProbe(probe);
@@ -1311,7 +1333,7 @@
     resize();
 
     return {
-      setResult, setLive, toggleProbe, hasProbe, probeColor, clearProbes, resize, autoFit, exportCSV, exportPNG, getPngDataUrl, getActiveMetrics, getSnapshot,
+      setResult, setLive, toggleProbe, hasProbe, probeColor, clearProbes, probesNeeds, resize, autoFit, exportCSV, exportPNG, getPngDataUrl, getActiveMetrics, getSnapshot,
       // O gráfico é refeito a cada abertura do módulo: as curvas escolhidas passam para o próximo
       keep: () => ({ probes: state.probes, pulled: state.pulled, hidden: state.hidden, removed: state.removed, styles: state.styles }),
       destroy: () => { ro.disconnect(); themeWatch.disconnect(); }

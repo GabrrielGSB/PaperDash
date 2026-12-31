@@ -193,14 +193,41 @@
     return v > 0 && Number.isFinite(v) ? v : 1;
   };
 
-  // Passo máximo do tempo real: 5 ms de relógio, e pelo menos 50 passos por ciclo de cada fonte do circuito
+  /* Passo máximo do tempo real, derivado do conteúdo do circuito. O teto não é o passo: o ngspice encurta
+     sozinho perto de borda e de transiente rápido (erro local), e os cantos das fontes e os "stop when" das
+     entradas do Arduino continuam guardando cada cruzamento. O teto só decide quantos pontos um trecho calmo
+     grava — teto baixo demais grava mil pontos por segundo simulado à toa num circuito lento.
+     Base: 5 ms com placa, 10 ms sem. Fonte ou relógio rápido derruba o teto para 50 passos por ciclo.
+     Circuito só de R, C e L com a menor constante de tempo conhecida e lenta sobe até 25 ms (um décimo dela).
+     Passo fixado pela pessoa no controle (liveStep) vale como está, sem adaptação por cima. */
   function liveStep(c, lines, arduino) {
     const U = getUtils(), own = U?.parseSpiceNumber(String(c?.liveStep || ""));
     if (own > 0) return own;
-    let step = (arduino ? 1e-3 : 5e-3) * Math.min(1, liveSpeedOf(c)); // com um Arduino, as entradas pedem mais pontos
+    const pace = Math.min(1, liveSpeedOf(c)); // reprodução lenta pede curva mais fina no mesmo trecho de relógio
+    let step = (arduino ? 5e-3 : 1e-2) * pace;
+    const ohms = new Map(), reactive = [];
+    let plain = true; // só R, C, L e fontes: sem peça que possa oscilar ou chavear por conta própria
     for (const line of lines) {
       const m = /\b(SIN|PULSE)\s*\(([^()]*)\)/i.exec(line), v = m && U?.parseSpiceNumber(m[2].trim().split(/[\s,]+/)[m[1].toUpperCase() === "SIN" ? 2 : 6] || "");
       if (v > 0) step = Math.min(step, (m[1].toUpperCase() === "SIN" ? 1 / v : v) / 50);
+      const f = /\bFREQ\s*=\s*(\S+)/i.exec(line), hz = f && U?.parseSpiceNumber(f[1]);
+      if (hz > 0) step = Math.min(step, 1 / hz / 50); // relógio de bloco digital
+      const w = line.trim().split(/\s+/), kind = (w[0] || "")[0]?.toLowerCase(), value = U?.parseSpiceNumber(w[3] || "");
+      if (kind === "r" && value > 0) for (const node of [w[1], w[2]]) {
+        const at = ohms.get(node) || [Infinity, 0];
+        ohms.set(node, [Math.min(at[0], value), Math.max(at[1], value)]);
+      } else if ((kind === "c" || kind === "l") && value > 0) reactive.push([kind, w[1], w[2], value]);
+      else if (!"vi".includes(kind || "")) plain = false;
+    }
+    if (plain && reactive.length) {
+      let tau = Infinity;
+      for (const [kind, a, b, value] of reactive) {
+        const near = [ohms.get(a), ohms.get(b)].filter(Boolean);
+        if (!near.length) { tau = 0; break; } // sem resistor vizinho, a constante não é conhecida: não sobe
+        // Capacitor descarrega pelo menor resistor vizinho; indutor, pelo maior: a menor constante manda
+        tau = Math.min(tau, kind === "c" ? value * Math.min(...near.map((r) => r[0])) : value / Math.max(...near.map((r) => r[1])));
+      }
+      if (tau > 0) step = Math.max(step, Math.min(2.5e-2, tau / 10) * pace);
     }
     return Math.max(1e-10, Number(step.toPrecision(4)));
   }

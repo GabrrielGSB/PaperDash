@@ -1261,6 +1261,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | Arquivo | O que faz |
 |---|---|
 | `esp32-core.js` | O ESP32 e o ESP32-S3 emulados: pinos, PWM, UART, SPI, paradas e cópia do estado |
+| `esp32-dirty.js` | Reescreve o `.wasm` do emulador e os blocos do JIT para marcar as páginas de 4 KB escritas (um byte por página, sem cache), para a cópia incremental do estado |
 | `esp32-i2c.js` | Os dois barramentos I2C |
 | `esp32-chips.js` | A ficha de cada placa e o programa guardado no circuito |
 | `esp32-map.js` | Os registradores de cada chip e o que cada um faz |

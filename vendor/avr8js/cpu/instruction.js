@@ -713,7 +713,8 @@ export function avrInstruction(cpu) {
     }
     else if (opcode === 0x9588) {
         /* SLEEP, 1001 0101 1000 1000 */
-        /* not implemented */
+        // PaperDash: quem emula o chip decide o sono (arduino-core.js); sem gancho, é NOP
+        if (cpu.onSleep) cpu.onSleep();
     }
     else if (opcode === 0x95e8) {
         /* SPM, 1001 0101 1110 1000 */

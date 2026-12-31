@@ -8,7 +8,7 @@
      { type: "live", id, op: "start" | "update" | "advance", ... }   // tempo real (js/modulos/spice/motor/spice-live.js)
      { type: "circuit", id, op, args }   // de outro Worker como este: o ngspice de um circuito com Arduino (spice-live-remote.js)
      { type: "live", id, op: "arduino", act, ... }   // só com start({ arduino }) (js/modulos/spice/arduino)
-         act: "type" { text } | "boot" { hex? } | "mode" { fast } | "poke" { addr, value, wide } | "watch" { list } | "write" { where, addr, bytes } | "track" { on } | "look" | "step" | "over" | "free" | "breaks" { list } | "lines" { lines } | "line" { kind } | "part" { part, set }
+         act: "type" { text } | "boot" { hex? } | "mode" { fast } | "pwm" { faithful } | "poke" { addr, value, wide } | "watch" { list } | "write" { where, addr, bytes } | "track" { on } | "look" | "step" | "over" | "free" | "breaks" { list } | "lines" { lines } | "line" { kind } | "part" { part, set }
    Mensagens (worker → página)
      { type: "live", id, ms, time, names, cols, ... } ou { type: "live", id, error, log }
      { type: "ready", ms }
@@ -199,6 +199,7 @@ async function handleLive(msg) {
       if (msg.act === "type") live.type(String(msg.text));
       else if (msg.act === "boot") live.boot(msg.hex && esp ? await esp.decode(msg.hex, live.chip.id) : msg.hex); // sem hex: o mesmo programa, do começo
       else if (msg.act === "mode") live.fast = !!msg.fast;
+      else if (msg.act === "pwm") live.setPwmFaithful(!!msg.faithful);
       else if (msg.act === "poke") live.poke(msg.addr | 0, msg.value | 0, !!msg.wide);
       else if (msg.act === "watch") live.watch(msg.list || []);
       else if (msg.act === "write") live.write(msg.where, msg.addr | 0, Array.from(msg.bytes || [], (b) => b & 0xff));

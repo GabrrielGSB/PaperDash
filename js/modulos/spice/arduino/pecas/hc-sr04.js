@@ -21,7 +21,7 @@ export class Sonar {
     this.power = false;
     this.uno = null;
     this.state = { rose: -1, busy: false, high: false }; // vai nas cópias do Uno
-    this.begin = () => { this.echo(true); this.uno.cpu.addClockEvent(this.end, this.width); };
+    this.begin = () => { this.echo(true); this.uno.cpu.addClockEvent(this.end, this.width, "externo"); };
     this.end = () => { this.echo(false); this.state.busy = false; };
   }
   get inner() { return [this.power, this.distance, this.clear]; } // o que o programa percebe (ArduinoSync.mood)
@@ -46,7 +46,7 @@ export class Sonar {
     state.rose = -1;
     if (!long || state.busy || !this.power) return; // ele só escuta depois de terminar a medida anterior
     state.busy = true;
-    uno.cpu.addClockEvent(this.begin, WAIT * uno.us);
+    uno.cpu.addClockEvent(this.begin, WAIT * uno.us, "externo");
   }
   pin() { return { mode: "out", high: this.state.high }; }
   echo(high) { this.state.high = high; if (this.out) this.uno.drive(this.out, this.pin()); }

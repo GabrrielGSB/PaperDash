@@ -60,7 +60,7 @@ export class AVRWatchdog {
             }
             if (this.enabled) {
                 this.scheduled = true;
-                this.cpu.addClockEvent(this.checkWatchdog, this.watchdogTimeout - this.cpu.cycles);
+                this.cpu.addClockEvent(this.checkWatchdog, this.watchdogTimeout - this.cpu.cycles, 'watchdog');
             }
             else {
                 this.scheduled = false;
@@ -86,7 +86,7 @@ export class AVRWatchdog {
                 this.resetWatchdog();
             }
             if (this.enabled && !this.scheduled) {
-                this.cpu.addClockEvent(this.checkWatchdog, this.watchdogTimeout - this.cpu.cycles);
+                this.cpu.addClockEvent(this.checkWatchdog, this.watchdogTimeout - this.cpu.cycles, 'watchdog');
             }
             this.cpu.clearInterruptByFlag(this.Watchdog, value);
             return true;

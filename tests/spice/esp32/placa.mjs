@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { board, crossings } from "../arduino/board.mjs";
 import { ESP, FAMILIES, Esp32, F, prepare, decode, encode, check } from "../../../js/modulos/spice/esp32/esp32-core.js";
-export { ESP, FAMILIES, Esp32, F, decode, encode, check, crossings };
+export { ESP, FAMILIES, Esp32, F, decode, encode, check, crossings, prepare };
 const kit = (n) => readFileSync(new URL(`../../../vendor/esp32/${n}`, import.meta.url));
 await prepare({ wasm: kit("esp32.wasm"), rom: kit("esp32-rom.bin"), boot: kit("bootloader.bin"), table: kit("partitions.bin") });
 await prepare({ wasm: kit("esp32s3.wasm"), rom: kit("esp32s3-rom.bin"), boot: kit("bootloader-s3.bin"), table: kit("partitions.bin") }, "esp32s3");

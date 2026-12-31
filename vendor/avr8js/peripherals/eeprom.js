@@ -67,7 +67,7 @@ export class AVREEPROM {
                 this.writeEnabledCycles = this.cpu.cycles + eempeCycles;
                 this.cpu.addClockEvent(() => {
                     this.cpu.data[EECR] &= ~EEMPE;
-                }, eempeCycles);
+                }, eempeCycles, 'eeprom');
             }
             // Read
             if (eecr & EERE) {
@@ -103,7 +103,7 @@ export class AVREEPROM {
                 this.cpu.data[EECR] |= EEPE;
                 this.cpu.addClockEvent(() => {
                     this.cpu.setInterruptFlag(this.EER);
-                }, this.writeCompleteCycles - this.cpu.cycles);
+                }, this.writeCompleteCycles - this.cpu.cycles, 'eeprom');
                 // When EEPE has been set, the CPU is halted for two cycles before the
                 // next instruction is executed.
                 this.cpu.cycles += 2;

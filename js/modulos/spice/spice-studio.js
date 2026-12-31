@@ -494,6 +494,28 @@
 
   const arduinoOf = (data = sheet()?.getData?.()) => (data?.components || []).find(c => window.SpiceSymbols.isBoard(c)) || null;
 
+  /* O que a tela está usando e o motor precisa guardar: valores ao vivo do esquemático (ou etiquetas,
+     limites e leitura ao apontar na bancada), lâmpadas e as curvas do gráfico aberto. O resto não é
+     guardado: cada curva custa armazenamento, parse e cópia a cada pedaço */
+  function liveWant(data, res) {
+    const probes = window.SpiceProbe.create(data, res.pinNets), mode = readPrefs().liveValues || "v";
+    const want = { nets: new Set(), currents: new Set(), traces: new Set() };
+    const add = (needs) => { for (const k of Object.keys(want)) for (const v of needs?.[k] || []) want[k].add(v); };
+    const lamps = probes.lamps();
+    for (const l of lamps) add(l.needs);
+    let anchors = [];
+    if (in3d()) {
+      // Na bancada, etiqueta de cada nó, limite de cada peça e o valor ao apontar podem pedir qualquer um
+      for (const net of Object.values(res.pinNets)) if (net && net !== "0") want.nets.add(net);
+      for (const c of data.components || []) want.currents.add(c.id);
+    } else if (mode !== "off") {
+      anchors = probes.anchors(mode === "vi");
+      for (const a of anchors) add(a.needs);
+    }
+    if (state.waveformsOpen) add(waveforms?.probesNeeds());
+    return { want, probes, anchors, lamps };
+  }
+
   // O que vai para o motor, a partir do esquemático de agora
   function liveCircuit() {
     const res = syncNetlistFromSchematic(), data = sheet().getData(), control = liveControl(data);
@@ -503,11 +525,29 @@
       const known = new Set(Object.values(live.nets));
       for (const [pin, net] of Object.entries(res.pinNets)) if (net !== "0" && !known.has(net) && live.nets[pin] && live.nets[pin] !== "0") from[net] = live.nets[pin];
     }
-    const uno = arduinoOf(data);
+    const uno = arduinoOf(data), { want, probes, anchors, lamps } = liveWant(data, res);
+    let save = window.SpiceProbe.liveSaves(res.netlist, data.components, res.pinNets, want);
+    // Lista vazia para o motor quer dizer "guarde tudo": sem nada pedido, guarda um nó só
+    if (!save.length) { const net = Object.values(res.pinNets).find((n) => n && n !== "0" && /^\w+$/.test(n)); save = [`v(${net ? net.toLowerCase() : "0"})`]; }
     return {
-      res, data, control, uno,
-      run: { ...(uno && res.arduino ? { arduino: { hex: uno.hex, ...res.arduino, fast: !!uno.fast, eeprom: uno.eeprom && window.ArduinoMemory.fromBase64(uno.eeprom) } } : {}), netlist: res.netlist, maxStep: Number(/^\.tran\s+(\S+)/im.exec(res.netlist)?.[1]) || 1e-3, uic: control.liveUic !== false, save: window.SpiceProbe.liveSaves(res.netlist, data.components, res.pinNets), from }
+      res, data, control, uno, probes, anchors, lamps, saveKey: save.join(" "),
+      run: { ...(uno && res.arduino ? { arduino: { hex: uno.hex, ...res.arduino, fast: !!uno.fast, faithful: !!uno.pwmFaithful, probed: in3d() || (state.waveformsOpen && waveforms && [...waveforms.probesNeeds().nets, ...waveforms.probesNeeds().currents].length) ? true : [], eeprom: uno.eeprom && window.ArduinoMemory.fromBase64(uno.eeprom) } } : {}), netlist: res.netlist, maxStep: Number(/^\.tran\s+(\S+)/im.exec(res.netlist)?.[1]) || 1e-3, uic: control.liveUic !== false, save, from }
     };
+  }
+
+  // A tela passou a pedir outras curvas (ponta de prova aberta, valores ao vivo, janela do gráfico):
+  // o motor recomeça do estado em que está, guardando o conjunto novo, sem parar a simulação
+  function refreshLiveSaves() {
+    if (!live) return;
+    const c = liveCircuit();
+    const pwmKey = JSON.stringify([c?.run.arduino?.faithful, c?.run.arduino?.probed]);
+    if (!c || (c.saveKey === live.saveKey && pwmKey === live.pwmKey)) return;
+    live.saveKey = c.saveKey;
+    live.pwmKey = pwmKey;
+    live.nets = c.res.pinNets;
+    live.netlist = c.res.netlist;
+    refreshLiveAnchors(c.data, c);
+    live.ctl.update(c.run);
   }
 
   let preparing = false;
@@ -532,9 +572,10 @@
       finally { preparing = false; }
       if (opened !== state.activeCircuitId || live) return;
     }
-    const c = liveCircuit(), circuit = activeCircuit()?.circuit_id;
-    if (!c) return;
+    const circuit = activeCircuit()?.circuit_id;
     if (state.simulated?.circuit !== circuit) waveforms?.clearProbes();
+    const c = liveCircuit();
+    if (!c) return;
     renderStatusErrors([]);
     const ctl = window.SpiceLive.create({ onFrame: onLiveFrame, onError: onLiveError, arduino: {
       onSerial: (bytes, at, baud) => arduinoCode?.serial(bytes, at, baud),
@@ -551,14 +592,14 @@
       onParts: (parts) => { if (live) sheet()?.setDisplays(parts); },
       onPause: (paused) => { if (!live) return; live.paused = paused; if (!paused) resumedArduino(); paintLive(ctl.status(), true); syncLiveUI(); }
     } });
-    live = { arduino: !!c.run.arduino, board: c.res.arduino?.board, pins: pinsKey(c.res.arduino), sets: partSets(c.res.arduino), hex: c.uno?.hex, hot: "", ctl, circuit, nets: c.res.pinNets, netlist: c.res.netlist, shell: document.getElementById("spice-studio-shell"), painted: 0, lit: 0, paused: false, timer: null };
+    live = { arduino: !!c.run.arduino, board: c.res.arduino?.board, pins: pinsKey(c.res.arduino), sets: partSets(c.res.arduino), hex: c.uno?.hex, hot: "", ctl, circuit, nets: c.res.pinNets, netlist: c.res.netlist, saveKey: c.saveKey, shell: document.getElementById("spice-studio-shell"), painted: 0, lit: 0, paused: false, timer: null };
     state.running = true;
     state.simulated = { netlist: editor.getValue().trim(), data: null, circuit, nets: c.res.pinNets };
     state.lastResult = { ok: true, engineUsed: "ngspice (tempo real)", plots: [ctl.plot()], log: "Simulação em tempo real.", errors: [], warnings: [], stats: { totalPoints: 0, elapsedMs: 0 } };
     probeMap = null;
     renderLogAndOp(state.lastResult);
     checkBench(c.res);
-    refreshLiveAnchors(c.data);
+    refreshLiveAnchors(c.data, c);
     syncLiveUI();
     ctl.setSpeed(Number(c.control.liveSpeed) || 1);
     if (live.arduino) {
@@ -648,10 +689,10 @@
     stop.textContent = stop.title = live.why || "";
   }
 
-  function refreshLiveAnchors(data) {
-    const mode = readPrefs().liveValues || "v", probes = window.SpiceProbe.create(data, live.nets);
-    live.anchors = mode === "off" ? [] : probes.anchors(mode === "vi");
-    live.lamps = probes.lamps();
+  function refreshLiveAnchors(data, c) {
+    const mode = readPrefs().liveValues || "v", probes = c?.probes || window.SpiceProbe.create(data, live.nets);
+    live.anchors = c ? c.anchors : mode === "off" ? [] : probes.anchors(mode === "vi");
+    live.lamps = c ? c.lamps : probes.lamps();
     live.probes = probes;
     if (!live.lamps.length) sheet().setLamps([]);
   }
@@ -663,13 +704,14 @@
     const c = liveCircuit();
     if (!c) return stopLive();
     if (live.arduino !== !!c.run.arduino || live.board !== c.res.arduino?.board) { stopLive(""); return startLive(); } // o Arduino entrou ou saiu: é outro motor
-    const pins = pinsKey(c.res.arduino), changed = c.res.netlist !== live.netlist || pins !== live.pins;
+    const pins = pinsKey(c.res.arduino), changed = c.res.netlist !== live.netlist || pins !== live.pins || c.saveKey !== live.saveKey;
     live.pins = pins;
     live.nets = c.res.pinNets;
     live.netlist = c.res.netlist;
+    live.saveKey = c.saveKey;
     state.simulated.netlist = editor.getValue().trim();
     probeMap = null;
-    refreshLiveAnchors(c.data);
+    refreshLiveAnchors(c.data, c);
     const speed = Number(c.control.liveSpeed) || 1;
     if (speed !== live.ctl.status().speed) live.ctl.setSpeed(speed);
     syncLiveUI();
@@ -709,6 +751,9 @@
     mode.hidden = !live.arduino;
     bar.querySelector("[data-live-reset]").hidden = !live.held;
     mode.textContent = fast ? "Rápido" : "Preciso";
+    const pwmBtn = bar.querySelector("[data-live-pwm-faithful]");
+    pwmBtn.hidden = !live.arduino;
+    pwmBtn.textContent = arduinoOf()?.pwmFaithful ? "PWM fiel" : "PWM médio";
     bar.dataset.paused = String(live.paused);
     setSelect(bar.querySelector("[data-live-speed]"), String(Number(liveControl()?.liveSpeed) || 1));
     bar.querySelector("[data-live-values]").textContent = LIVE_VALUES[readPrefs().liveValues || "v"];
@@ -724,11 +769,18 @@
       live?.ctl.order({ act: "mode", fast });
       syncLiveUI();
     };
+    bar.querySelector("[data-live-pwm-faithful]").onclick = () => {
+      const faithful = !arduinoOf()?.pwmFaithful;
+      setArduino({ pwmFaithful: faithful || undefined });
+      live?.ctl.order({ act: "pwm", faithful });
+      syncLiveUI();
+    };
     bar.querySelector("[data-live-values]").onclick = () => {
       const order = Object.keys(LIVE_VALUES), at = order.indexOf(readPrefs().liveValues || "v");
       writePrefs({ liveValues: order[(at + 1) % order.length] });
       if (!live) return;
       refreshLiveAnchors(sheet().getData());
+      refreshLiveSaves();
       paintLive(live.ctl.status(), true);
       syncLiveUI();
     };
@@ -808,8 +860,13 @@
   function keepEeprom(bytes) { setArduino({ eeprom: bytes.some(b => b !== 0xff) ? window.ArduinoMemory.toBase64(bytes) : undefined }); }
 
   // O que o chip de verdade não perdoaria, e o RESET apertado
-  function showChipState({ hot, held, clash, over = [], fault, rgb }) {
+  function showChipState({ hot, held, clash, over = [], fault, rgb, averaged = [] }) {
     if (live) live.rgb = rgb;
+    const badge = document.querySelector("#spice-live-bar [data-live-pwm]");
+    if (badge) {
+      badge.hidden = !averaged.length;
+      badge.textContent = averaged.map(([pin, hz, duty]) => `PWM médio: ${pin.toUpperCase()} ${(hz / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} kHz · ${Math.round(duty * 100)}%`).join(" · ");
+    }
     if (live && live.held !== held) { live.held = held; const bar = document.querySelector("#spice-live-bar [data-live-reset]"); if (bar) bar.hidden = !held; }
     const esp = !!window.SpiceSymbols.getSymbol(arduinoOf()?.kind)?.esp, list = (all, unit) => all.map(([p, a]) => `${/^\d/.test(p) ? "GPIO " : ""}${p.toUpperCase()}: ${window.SpiceUtils.formatSI(Math.abs(a), unit, 2)}`).join(" · ");
     const text = clash ? "AREF" : fault ? "parou" : over.length ? list(over, "V") : esp ? list(hot, "A") : hot.map(([p, a]) => `${p.toUpperCase().replace(/^D/, "Pino ")}: ${window.SpiceUtils.formatSI(Math.abs(a), "A", 2)}`).join(" · ");
@@ -829,7 +886,7 @@
   function toggleRegWave(curve) {
     if (!live?.arduino) return showToast("Rode a simulação para acompanhar isso no gráfico.", "info");
     if (!state.waveformsOpen) setPanelOpen("waveforms", true);
-    const on = waveforms.toggleProbe({ key: curve.key, label: curve.label, unit: "", compute: (plot) => ({ re: plot.traces[curve.key]?.data || new Float64Array(plot.xData.length).fill(NaN), im: null }) });
+    const on = waveforms.toggleProbe({ key: curve.key, label: curve.label, unit: "", needs: {}, compute: (plot) => ({ re: plot.traces[curve.key]?.data || new Float64Array(plot.xData.length).fill(NaN), im: null }) });
     regWatch = regWatch.filter(r => r.key !== curve.key);
     if (on) regWatch.push(curve);
     sendRegWatch();
@@ -1000,7 +1057,7 @@
       probeMap ||= window.SpiceProbe.create(state.simulated.data || sheet().getData(), state.simulated.nets);
       const found = probeMap.describe(target, mode, point);
       if (!found || found.reason) return found;
-      if (!found.compute(state.lastResult.plots[0])) return { reason: mode === "p" && state.lastResult.plots[0].isComplex ? "Potência só na análise no tempo" : `O motor não entregou esta ${{ v: "tensão", i: "corrente", p: "potência" }[mode]}` };
+      if (!found.compute(state.lastResult.plots[0]) && !live) return { reason: mode === "p" && state.lastResult.plots[0].isComplex ? "Potência só na análise no tempo" : `O motor não entregou esta ${{ v: "tensão", i: "corrente", p: "potência" }[mode]}` };
       return { ...found, on: waveforms.hasProbe(found.key), color: waveforms.probeColor(found.key) };
     },
     toggle(found) {
@@ -1043,6 +1100,7 @@
     else if (win && !open) win.classList.add("hidden");
     document.querySelector(`[data-spice-mtab="${name}"]`)?.classList.toggle("is-active", state[panel.open]);
     syncRightToggleButtons();
+    if (name === "waveforms" && was !== !!open) refreshLiveSaves(); // gráfico aberto pede as curvas dele; fechado, solta
   }
 
   function bindPanelWindow(name) {
@@ -1477,6 +1535,8 @@
       keep: waveforms?.keep(),
       names: () => simulatedProbe()?.names(),
       resolve: (plot, ref) => simulatedProbe()?.resolve(plot, ref),
+      resolveNeeds: (ref) => simulatedProbe()?.resolveNeeds(ref),
+      onProbesChanged: () => refreshLiveSaves(),
       emptyHint: () => (in3d() ? "Clique com o botão direito em uma peça ou em um furo da bancada e escolha a curva." : "")
     });
     document.querySelectorAll("[data-spice-view]").forEach((b) => { b.onclick = () => setView(b.dataset.spiceView); });

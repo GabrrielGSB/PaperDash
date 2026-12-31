@@ -101,7 +101,7 @@ test("contador digital: a contagem segue depois de recomeçar", async () => {
   for (const c of data.components) { if (/FREQ=/.test(c.subckt || c.value || "")) for (const k of ["subckt", "value"]) if (c[k]) c[k] = c[k].replace(/FREQ=\S+/, "FREQ=5"); }
   data.components = data.components.filter((c) => c.kind !== "sim_control").concat({ id: "SIM", kind: "sim_control", x: 0, y: 0, analysisType: "live" });
   const net = Net.generate(data, { title: "c" }).netlist;
-  assert.match(net, /FREQ=5\b/); assert.match(net, /\n\.tran 0\.005 5 uic\n/); assert.match(net, /^Cs_0 s_0 0 25p$/m);
+  assert.match(net, /FREQ=5\b/); assert.match(net, /\n\.tran 0\.004 4 uic\n/); assert.match(net, /^Cs_0 s_0 0 20p$/m); // teto adaptativo: 50 passos por ciclo do relógio de 5 Hz
   const r = await runner(net, { maxStep: 5e-3, save: ["v(q0)", "v(q1)", "v(q2)", "v(q3)"] });
   const count = () => [0, 1, 2, 3].reduce((s, k) => s + (r.last.get(`v(q${k})`) > 2.5 ? 2 ** k : 0), 0);
   // Clock de 5 Hz, com a primeira subida em 0,1 s
@@ -138,6 +138,10 @@ test("texto da netlist", () => {
   assert.equal(moveSource("V1 a 0 SIN(0 5 {F})", 2, 1e-6), "V1 a 0 SIN(0 5 {F} {0-(2)})");
   assert.equal(moveSource("V1 a 0 PULSE(0 5V 1m 0 1us 10u) AC 1", 0, 1e-6), "V1 a 0 PULSE({0} {5} {0.001} {0.000001} {0.000001} {0.00001} {4e6}) AC 1");
   assert.equal(moveSource("R1 a b {X}", 2, 1e-6), "R1 a b {X}");
+  // PWL: os cantos são tempos do circuito e andam para trás no recomeço, com o valor interpolado no corte
+  assert.equal(moveSource("V1 a 0 PWL(0 0 10m 0 10.001m 5 20m 5)", 0.005, 1e-6), "V1 a 0 PWL(0 0 0.005 0 0.005001 5 0.015 5)");
+  assert.equal(moveSource("V1 a 0 PWL(0 0 10m 5)", 0.005, 1e-6), "V1 a 0 PWL(0 2.5 0.005 5)");
+  assert.equal(moveSource("V1 a 0 PWL(0 0 10m 5)", 0.02, 1e-6), "V1 a 0 PWL(0 5)");
   const n = buildNetlist("* t\n.subckt X a\nL1 a 0 1m IC=2\n.ends X\nL1 a 0 1m IC=2\n.ac dec 10 1 1k\n.op\n.end", { maxStep: 1e-3, state: { t0: 1, ic: new Map([["a", 3]]), il: new Map([["l1", 0.5]]) } });
   assert.match(n, /\nL1 a 0 1m\n\.ends X\nL1 a 0 1m IC=0\.5\n\.ic v\(a\)=3\n\.tran 1 1e5 0 0\.001 uic\n\.end$/);
 });

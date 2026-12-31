@@ -94,3 +94,35 @@ test("parseNgspiceRaw trunca por maxPoints, detecta corte e rejeita corrompido",
   assert.throws(() => P.parseNgspiceRaw(new ArrayBuffer(0)));
   assert.ok(P.collectTransferables(P.parseNgspiceRaw(buf(tran))).length > 0);
 });
+
+test("desentrelaçamento por stride devolve cada valor na curva e no ponto certos", () => {
+  // Muitas curvas e pontos, com valores que denunciam troca de curva ou de ponto
+  const vars = [["time", "time"], ...Array.from({ length: 25 }, (_, i) => [`v(n${i})`, "voltage"])];
+  const M = 2000, flat = [];
+  for (let p = 0; p < M; p++) for (let v = 0; v < vars.length; v++) flat.push(p * 100 + v);
+  const raw = cat(hdr("Transient Analysis", "real", vars, M, "Binary:"), f64(flat));
+  const plot = P.parseNgspiceRaw(buf(raw)).plots[0];
+  assert.equal(plot.numPoints, M);
+  for (const [p, v] of [[0, 0], [1, 25], [999, 7], [M - 1, 25], [M - 1, 1]]) {
+    const got = v === 0 ? plot.xData[p] : plot.traces[v - 1].data[p];
+    assert.equal(got, p * 100 + v, `ponto ${p}, variável ${v}`);
+  }
+  // Truncado pelo teto: guarda só os primeiros pontos, sem embaralhar
+  const cut = P.parseNgspiceRaw(buf(raw), { maxPoints: 10 }).plots[0];
+  assert.equal(cut.numPoints, 10);
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.traces[24].data[9], 925);
+});
+
+test("complexo por stride separa real e imaginário de cada curva", () => {
+  const vars = [["frequency", "frequency"], ["v(a)", "voltage"], ["v(b)", "voltage"]];
+  const M = 500, flat = [];
+  for (let p = 0; p < M; p++) flat.push(p, 0, p + 0.1, -(p + 0.2), p + 0.3, -(p + 0.4));
+  const raw = cat(hdr("AC Analysis", "complex", vars, M, "Binary:"), f64(flat));
+  const plot = P.parseNgspiceRaw(buf(raw)).plots[0];
+  assert.equal(plot.xData[M - 1], M - 1);
+  assert.equal(plot.traces[0].data[123], 123.1);
+  assert.equal(plot.traces[0].imag[123], -123.2);
+  assert.equal(plot.traces[1].data[M - 1], M - 1 + 0.3);
+  assert.equal(plot.traces[1].imag[M - 1], -(M - 1 + 0.4));
+});
