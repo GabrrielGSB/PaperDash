@@ -186,6 +186,17 @@ pub extern "C" fn pd_cpu(core: u32, what: u32) -> u32 {
 #[no_mangle] pub extern "C" fn pd_region_len(i: u32) -> usize { let b = &m().bus; match i { 0 => b.flash.len(), 1 => b.irom.len(), _ => b.drom.len() } }
 #[no_mangle] pub extern "C" fn pd_flash_gen() -> u32 { m().bus.pd.flash_gen }
 
+/// Dirty-page map for incremental snapshots: one byte per 4 KiB page of linear memory, 1 MiB covering the
+/// whole 4 GiB address space, so the page index needs no mask. Nothing here marks it: the host rewrites this
+/// module before compiling it (esp32-dirty.js inserts a mark before every store, pointing at the address
+/// `pd_dirty_ptr` reports), then copies only the marked pages on save and clears the map. The host reads the
+/// size from `pd_dirty_len` and leaves these bytes out of the snapshot. (An older host that does not know
+/// `pd_dirty_len` assumes the previous 8192-byte bitmap; do not pair it with this build.)
+static mut PD_DIRTY: [u64; 131072] = [0; 131072];
+#[no_mangle] pub extern "C" fn pd_dirty_ptr() -> *mut u8 { addr_of_mut!(PD_DIRTY) as *mut u8 }
+#[no_mangle] pub extern "C" fn pd_dirty_len() -> usize { 1048576 }
+#[no_mangle] pub extern "C" fn pd_dirty_clear() { unsafe { *addr_of_mut!(PD_DIRTY) = [0; 131072]; } }
+
 /// CPU cycles each instruction costs: the real chip waits for its flash cache and its loads. Before the first run only.
 #[no_mangle] pub extern "C" fn pd_cpi(cpi: u32, quantum: u32) -> u32 { match m().set_approximate_jit_timing(cpi, quantum) { Ok(()) => 0, Err(e) => { log(&e.to_string()); 1 } } }
 

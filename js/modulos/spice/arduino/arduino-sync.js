@@ -24,8 +24,9 @@ import { Ssd1306 } from "./pecas/ssd1306.js";
 import { TouchPad } from "./pecas/touch-pad.js";
 
 /* clock: ciclos por segundo · vcc: tensão dos pinos · high, low: limites da leitura digital · ohms: do pino em cada modo · amps: de um pino;
-   acima disso, o chip queima · most: a maior tensão num pino, se ele não aguenta 5 V · steps: valores do ADC · channel(pino): o canal dele no ADC, ou -1 · ahead: vale a pena adiantar (lookAhead) ·
-   heavy: a cópia do estado é cara (o ESP32 copia a memória toda do emulador) · chunk: o maior trecho preciso, em segundos · chip(placa): a ficha dela · make(programa, opções): o emulador */
+   acima disso, o chip queima · most: a maior tensão num pino, se ele não aguenta 5 V · steps: valores do ADC · channel(pino): o canal dele no ADC, ou -1 ·
+   ahead: vale a pena adiantar (lookAhead), ou uma função da placa que diz se vale · aheadMin/aheadChunk/aheadFast: limiar, teto e modo rápido do adiantamento ·
+   sameState(a, b): duas cópias são o mesmo estado · heavy: a cópia do estado é cara · chunk: o maior trecho preciso, em segundos · chip(placa): a ficha dela · make(programa, opções): o emulador */
 export const AVR = { clock: F, vcc: 5, high: 3, low: 1.5, ohms: { out: 25, in: 1e8, up: 35e3 }, amps: 0.04, steps: 1024, channel: (p) => (p[0] === "a" ? +p.slice(1) : -1), ahead: true, chip: (board) => globalThis.AvrChips.of(board), make: (hex, options) => new Uno(hex, options) };
 const FARADS = 1e-11;  // do pino
 const GAIN = 50;       // da tensão do pino na chave que encurta o passo
@@ -52,9 +53,9 @@ const REST = { mode: "in", high: false };
 
 export class ArduinoSync {
   // Os do LiveRunner
-  constructor(sim, parse, renew) { this.ng = new globalThis.SpiceLiveCore.LiveRunner(sim, parse, renew); this.parallel = false; this.ahead = null; this.used = this.wasted = 0; this.aheadSkip = this.aheadStreak = 0; this.aheadPause = AHEAD_PAUSE; }
+  constructor(sim, parse, renew) { this.ng = new globalThis.SpiceLiveCore.LiveRunner(sim, parse, renew); this.parallel = false; this.ahead = null; this.used = this.wasted = 0; this.aheadWhy = { blocked: 0, wrong: 0, flash: 0 }; this.aheadSkip = this.aheadStreak = 0; this.aheadPause = AHEAD_PAUSE; }
   // Com o ngspice em outra thread (RemoteRunner)
-  static remote(runner) { const sync = Object.create(ArduinoSync.prototype); return Object.assign(sync, { family: AVR, ng: runner, parallel: true, ahead: null, used: 0, wasted: 0, aheadSkip: 0, aheadStreak: 0, aheadPause: AHEAD_PAUSE }); }
+  static remote(runner) { const sync = Object.create(ArduinoSync.prototype); return Object.assign(sync, { family: AVR, ng: runner, parallel: true, ahead: null, used: 0, wasted: 0, aheadWhy: { blocked: 0, wrong: 0, flash: 0 }, aheadSkip: 0, aheadStreak: 0, aheadPause: AHEAD_PAUSE }); }
   // A família da placa; quem usa um ESP32 a troca antes de start()
   family = AVR;
 
@@ -144,7 +145,7 @@ export class ArduinoSync {
     for (const p of list) { const { trig, echo, data } = p.pins; p.chip.attach(uno, (trig || data)?.pin || data?.from || null, p.extra || (echo || data)?.pin || null, p.pins); }
     uno.watch?.(); // o ESP32 precisa saber que pinos elas escutam
   }
-  setPart(id, set) { const chip = this.parts.find((p) => p.id === id)?.chip; if (chip) { Object.assign(chip, set); chip.changed?.(); } }
+  setPart(id, set) { const chip = this.parts.find((p) => p.id === id)?.chip; if (chip) { Object.assign(chip, set); this.uno?.bump?.(); chip.changed?.(); } }
   // Com o pino do Arduino solto (entrada), vale o que a peça faz
   partLevel(s, p, name) { return s.mode === "in" ? p.chip.rest(name) : s.high; }
   hear(t, e) { this.news.push({ t, pin: e.pin, mode: e.mode, high: e.high }); }
@@ -289,7 +290,7 @@ export class ArduinoSync {
     return true;
   }
 
-  type(text) { this.uno.typed.push(...new TextEncoder().encode(text)); }
+  type(text) { this.uno.bump?.(); this.uno.typed.push(...new TextEncoder().encode(text)); }
 
   lower(pins) { return Object.fromEntries(Object.entries(pins).map(([p, node]) => [p.toLowerCase(), String(node).toLowerCase()])); }
   // As curvas pedidas pela tela mais os nós funcionais: pinos do chip (cruzamento, ADC, hot/over), peças, RESET e AREF.
@@ -431,6 +432,7 @@ export class ArduinoSync {
     this.averaged.set(p, { hz, duty, base: uno.avgStats?.[p] ? { ...uno.avgStats[p] } : null, at: uno.cpu.cycles });
     uno.averaged.add(p);
     uno.avgVolts[p] = duty * this.family.vcc;
+    uno.bump?.();
     // As bordas já geradas para este trecho não vão ao circuito: a média vale desde o começo dele
     for (let i = uno.edges.length - 1; i >= this.done; i--) if (uno.edges[i].pin === p) uno.edges.splice(i, 1);
   }
@@ -438,6 +440,7 @@ export class ArduinoSync {
     if (!this.averaged.delete(p)) return;
     this.uno?.averaged.delete(p);
     if (this.uno) delete this.uno.avgVolts[p];
+    this.uno?.bump?.();
   }
   setPwmFaithful(on) { this.faithful = !!on; if (on) for (const p of [...this.averaged.keys()]) this.exitAverage(p); }
   reconcilePwm() {
@@ -459,7 +462,8 @@ export class ArduinoSync {
           a.base = { ...st }; a.at = uno.cpu.cycles;
         }
       }
-      uno.avgVolts[p] = a.duty * this.family.vcc;
+      const volts = a.duty * this.family.vcc;
+      if (uno.avgVolts[p] !== volts) { uno.avgVolts[p] = volts; uno.bump?.(); }
     }
     for (const p in this.nodes) {
       if (this.averaged.has(p) || !this.canAverage(p)) continue;
@@ -598,9 +602,11 @@ export class ArduinoSync {
   async step(end) {
     const { uno, ng } = this;
     if (this.goal === null && this.held) { // só o circuito anda
+      this.segmentStart = this.time;
       this.commit();
       this.goal = this.single ? this.time + 1 / this.family.clock : Math.max(this.time + 1 / this.family.clock, Math.min(this.time + CHUNK, end));
     } else if (this.goal === null) { // trecho novo: o Arduino vai na frente
+      this.segmentStart = this.time;
       this.commit();
       uno.feed();
       let limit = this.cycle(Math.min(this.time + this.chunk, Math.max(end, this.time)));
@@ -638,7 +644,7 @@ export class ArduinoSync {
     }
     if (this.resetNode) commands.push(`stop when v(${this.resetNode}) ${this.held ? ">" : "<"} ${this.held ? this.family.high : this.family.low}`);
     const from = this.time, before = ng.last, going = ng.go(commands);
-    if (this.parallel && this.family.ahead && !this.ahead) { going.catch(() => {}); this.lookAhead(end); }
+    if (this.parallel && this.canAhead() && !this.ahead) { going.catch(() => {}); this.lookAhead(end); }
     const got = await going, n = got.time.length;
     // Se o circuito parou antes, as bordas que viriam depois não aconteceram
     this.chained(got.time);
@@ -694,6 +700,8 @@ export class ArduinoSync {
   }
 
   /* ---------- o trecho seguinte, enquanto o ngspice calcula este ---------- */
+  // A família permite adiantar nesta placa? No ESP32, só com a cópia incremental (ahead é função da placa)
+  canAhead() { const { ahead } = this.family; return typeof ahead === "function" ? !!this.uno && ahead(this.uno) : !!ahead; }
   // O que, em cada peça, muda o que o programa percebe e não está em Uno.save(). Sem `inner`, conta tudo
   mood() { return this.uno.gadgets.flatMap((g) => g.inner || Object.values(g).filter((v) => v === null || (typeof v !== "object" && typeof v !== "function"))); }
 
@@ -704,26 +712,51 @@ export class ArduinoSync {
   lookAhead(end) {
     const { uno } = this;
     if (this.goal === null || this.held || this.single || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.arefNode || (this.fast && Object.keys(this.nodes).some((p) => this.family.channel(p) >= 0))) return;
+    if (this.fast && this.family.aheadFast === false) return; // no ESP32, o modo rápido não especula
+    if (!this.backValid) return; // sem a cópia do começo do trecho não há com o que validar a especulação
+    // Trecho que acabou curto (bordas densas, cruzamento): o seguinte também tende a encurtar e a
+    // especulação é descartada no take — no ESP32 ela custa caro, então nem tenta
+    if (this.family.aheadMinSegment && this.goal - (this.segmentStart ?? this.goal) < this.family.aheadMinSegment) return;
     const waits = uno.request && uno.request.at <= uno.cpu.cycles, prior = waits ? this.prior[uno.request.ch] : null;
     if (waits && (!prior || prior.times < STEADY)) return;
     if (this.aheadSkip > 0) { this.aheadSkip--; return; }
-    const chunk = waits ? this.chunk : Math.min(this.fast ? FAST_CHUNK : CHUNK, this.chunk * 2);
-    // Além do fim deste pedido, o próximo pode ser mais curto; um trecho menor que o pedido só precisa ser completado
-    const limit = this.cycle(Math.min(this.goal + chunk, end - this.goal > 2 * GAP ? end : end + this.dt / 2)) - 2;
-    if (limit - uno.cpu.cycles < AHEAD_MIN) return;
-    const now = uno.save(), { guess, maxEdges, pincRead, counted } = uno, mood = this.mood();
+    // O limite especulado é o limite previsto do trecho seguinte, exato: especular até um limite menor e
+    // completar depois muda as fatias do run() do ESP32 e desloca a detecção de leitura/borda em dezenas de
+    // ciclos (bordas e curvas deixam de ser iguais às do serial). finish() dobra o chunk se não há leitura
+    // esperando; com leitura, o chunk fica. Além do fim deste pedido, o próximo quadro tem o mesmo dt: se o
+    // pedido seguinte for mais curto, o adiantamento é descartado no take, sem mudar resultado nenhum
+    const chunk = waits ? this.chunk : Math.min(this.fast ? FAST_CHUNK : this.family.aheadChunk || CHUNK, this.chunk * 2);
+    const limit = this.cycle(Math.min(this.goal + chunk, end - this.goal > 2 * GAP ? end : end + this.dt));
+    if (limit - uno.cpu.cycles < (this.family.aheadMin || AHEAD_MIN)) return; // trecho curto demais não paga as cópias
+    // No ESP32 as três cópias são delta (só as páginas sujas desde a anterior): copiar o mapa inteiro três
+    // vezes por trecho comia o ganho. A cadeia começa na cópia do ponto atual do emulador (incCurrent), não
+    // na do começo do trecho: se o trecho foi aproveitado do adiantamento anterior, a memória saltou para o
+    // fim dele sem marcar o bitmap, e delta sobre o começo do trecho guardaria o estado errado
+    const save = (parent) => uno.saveDelta ? uno.saveDelta(parent) : uno.save();
+    const now = save(uno.incCurrent || this.back), { guess, maxEdges, pincRead, counted } = uno, mood = this.mood();
+    if (now.gen !== undefined && this.back.gen !== undefined && now.gen !== this.back.gen) return; // a Flash foi escrita neste trecho: a sombra dela é da cópia do começo, especular estragaria a volta
     if (waits) uno.answer(prior.code);
-    const from = uno.save();
+    const from = save(now);
     if (waits) uno.guess = this.guesses(this.prior.with(uno.request?.ch ?? now.request.ch, { code: prior.code, times: prior.times + 1 }));
     const supposed = [...uno.guess];
     const kept = LISTS.map((k) => uno[k]);
     for (const k of LISTS) uno[k] = []; // como vão estar
     uno.maxEdges = EDGES;
     uno.run(limit);
-    const full = uno.edges.length >= EDGES, to = uno.save();
-    this.ahead = { from, to, mood, guess: supposed, limit, full, pincRead: uno.pincRead, counted: uno.counted, lists: LISTS.map((k) => uno[k]), trace: uno.trace.slice(now.trace) };
+    const full = uno.edges.length >= EDGES, to = save(from);
+    if (to.gen !== undefined && to.gen !== from.gen) { // a especulação escreveu na Flash: descarta, a volta restaura a sombra
+      this.wasted++; this.aheadWhy.flash++;
+      LISTS.forEach((k, i) => { uno[k] = kept[i]; });
+      if (uno.loadDelta) uno.loadDelta(now); else uno.load(now);
+      Object.assign(uno, { guess, maxEdges, pincRead, counted });
+      return;
+    }
+    // Se a especulação parou antes do limite (bordas demais, leitura esperando), o trecho adiantado é até
+    // onde ela chegou: aproveitar só exige que esse ponto caiba no trecho seguinte, e take completa o resto
+    const reached = uno.cpu.cycles < limit ? uno.cpu.cycles : limit;
+    this.ahead = { from, to, mood, guess: supposed, limit: reached, full, pincRead: uno.pincRead, counted: uno.counted, lists: LISTS.map((k) => uno[k]), trace: uno.trace.slice(now.trace ?? now.lengths.trace) };
     LISTS.forEach((k, i) => { uno[k] = kept[i]; });
-    uno.load(now);
+    if (uno.loadDelta) uno.loadDelta(now); else uno.load(now);
     Object.assign(uno, { guess, maxEdges, pincRead, counted });
   }
 
@@ -735,10 +768,13 @@ export class ArduinoSync {
     this.ahead = null;
     if (!ahead) return false;
     const blocked = ahead.limit > limit || uno.typed.length || uno.stop || uno.step || uno.breaks || uno.path || uno.marks || this.single;
-    const wrong = !blocked && (!sameList(ahead.guess, uno.guess) || !sameList(ahead.mood, this.mood()) || !sameState(ahead.from, this.back));
+    const wrong = !blocked && (!sameList(ahead.guess, uno.guess) || !sameList(ahead.mood, this.mood()) || !(this.family.sameState || sameState)(ahead.from, this.back));
     if (blocked || wrong) {
       this.wasted++;
-      if (wrong && ++this.aheadStreak >= AHEAD_STREAK) {
+      this.aheadWhy[blocked ? "blocked" : "wrong"]++;
+      // No ESP32 especular custa caro (emulador pesado, cópias delta de muitas páginas): perda por trecho
+      // encurtado também pausa, senão periféricos especula e perde dezenas de vezes por simulação
+      if ((wrong || this.family.aheadPauseOnWaste) && ++this.aheadStreak >= AHEAD_STREAK) {
         this.aheadSkip = this.aheadPause;
         this.aheadPause = Math.min(AHEAD_PAUSE_MAX, this.aheadPause * 2);
         this.aheadStreak = 0;
@@ -746,9 +782,11 @@ export class ArduinoSync {
       return false;
     }
     this.aheadStreak = 0; this.aheadPause = AHEAD_PAUSE;
-    LISTS.forEach((k, i) => { for (const x of ahead.lists[i]) uno[k].push(x); ahead.to[k] = uno[k].length; });
-    uno.trace.push(...ahead.trace); ahead.to.trace = uno.trace.length;
-    uno.load(ahead.to);
+    // Os tamanhos na cópia do fim eram os das listas da especulação, antes do commit das listas reais:
+    // sem corrigir para real+especulado, o load truncava a serial e as bordas (no ESP32, em to.lengths)
+    LISTS.forEach((k, i) => { for (const x of ahead.lists[i]) uno[k].push(x); ahead.to[k] = uno[k].length; if (ahead.to.lengths) ahead.to.lengths[k] = uno[k].length; });
+    uno.trace.push(...ahead.trace); ahead.to.trace = uno.trace.length; if (ahead.to.lengths) ahead.to.lengths.trace = uno.trace.length;
+    if (uno.loadDelta) uno.loadDelta(ahead.to); else uno.load(ahead.to);
     uno.pincRead = ahead.pincRead;
     uno.counted = ahead.counted;
     this.used++;
