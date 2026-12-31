@@ -165,11 +165,11 @@ async function patterned({ params: p, children: [step] }, meshes) {
   }
   if (!moves.length) return full;
   if (moves.length > 100) throw new Error("são cópias demais de uma vez");
+  // Cálculo idêntico: todas as cópias entram de uma vez, numa união e num corte só,
+  // em vez de repetir a operação booleana cópia a cópia sobre a peça cada vez maior
   let result = full;
-  for (const move of moves) {
-    if (has(added)) result = result.fuse(move(added.clone()));
-    if (has(removed)) result = result.cut(move(removed.clone()));
-  }
+  if (has(added)) result = result.fuse(rc.makeCompound(moves.map((move) => move(added.clone()))));
+  if (has(removed)) result = result.cut(rc.makeCompound(moves.map((move) => move(removed.clone()))));
   if (Math.abs(rc.measureVolume(result) - rc.measureVolume(full)) < 1e-4) throw new Error("as cópias caem fora da peça: mude a distância ou o eixo");
   return result.simplify();
 }

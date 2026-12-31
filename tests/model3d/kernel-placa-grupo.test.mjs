@@ -55,3 +55,14 @@ test("furo que não atravessa, girado ou saindo da borda: caminho de sempre, vol
   const edge = grid(5).map((c, i) => (i ? c : { ...c, position: [99, 0, 0] }));
   assert.ok(volume(await group([box(200, 200, 10), ...edge])) > 0);
 });
+
+test("padrão 10x10 de furo: volume de placa com 100 furos", async () => {
+  const step = { id: "g", type: "group", params: {}, position: [0, 0, 0], rotation: [0, 0, 0], children: [
+    { id: "p", type: "box", params: { x: 200, y: 200, z: 10 }, position: [0, 0, 0], rotation: [0, 0, 0] },
+    { id: "h", type: "cylinder", params: { r: 3, h: 40 }, position: [-80, -80, 0], rotation: [0, 0, 0], hole: true },
+  ] };
+  const f = { id: "pat", type: "pattern", params: { mode: "grid", nx: 10, ny: 10, nz: 1, dx: 18, dy: 18, dz: 0 }, position: [0, 0, 0], rotation: [0, 0, 0], children: [step] };
+  const out = await ask("mesh", { feature: f, meshes: {} });
+  const esperado = 200 * 200 * 10 - 100 * Math.PI * 9 * 10;
+  near(volume(out), esperado);
+});
