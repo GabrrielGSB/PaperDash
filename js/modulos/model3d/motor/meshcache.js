@@ -55,8 +55,99 @@
       normals: Float32Array.from(data.normals, (v) => v / 127), triangles: Uint32Array.from(triangles) };
   };
 
+  // Draco (Google): comprime a malha de verdade, 5 a 10 vezes. Carrega sob demanda, da pasta vendor;
+  // se falhar, vale a compressão simples acima. Arestas ficam na quantização: são linhas, não malha
+  let draco = null;
+  const loadDraco = () => (draco ||= (async () => {
+    const load = (name) => new Promise((resolve, reject) => { const el = document.createElement("script"); el.src = `./vendor/draco/${name}.js`; el.onload = resolve; el.onerror = reject; document.head.appendChild(el); });
+    await Promise.all([load("draco_encoder"), load("draco_decoder")]);
+    const decode = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+    const encWasm = decode(window.__dracoEncoderWasm), decWasm = decode(window.__dracoDecoderWasm);
+    const [encoder, decoder] = await Promise.all([
+      window.DracoEncoderModule({ wasmBinary: encWasm }),
+      window.DracoDecoderModule({ wasmBinary: decWasm }),
+    ]);
+    return { encoder, decoder };
+  })().catch((e) => { draco = null; throw e; }));
+
+  // Malha inteira num bloco Draco só. O grupo de cada face viaja no atributo de cor
+  // (dois canais de 8 bits), porque o Draco reordena triângulos e a seleção de face
+  // precisa continuar certa depois de restaurar do cache
+  const dracoPack = async (data) => {
+    const { encoder: E } = await loadDraco();
+    const builder = new E.MeshBuilder(), mesh = new E.Mesh();
+    const corners = data.triangles.length;
+    const pos = new Float32Array(corners * 3), nor = new Float32Array(corners * 3), col = new Float32Array(corners * 3);
+    for (let i = 0; i < corners; i++) for (let k = 0; k < 3; k++) {
+      pos[i * 3 + k] = data.vertices[data.triangles[i] * 3 + k];
+      if (data.normals?.length) nor[i * 3 + k] = data.normals[data.triangles[i] * 3 + k];
+    }
+    (data.faceGroups || []).forEach((g, gi) => {
+      for (let t = g.start / 3; t < (g.start + g.count) / 3; t++) for (let k = 0; k < 3; k++) {
+        col[(t * 3 + k) * 3] = (gi % 256) / 255;
+        col[(t * 3 + k) * 3 + 1] = Math.floor(gi / 256) / 255;
+      }
+    });
+    builder.AddFacesToMesh(mesh, corners / 3, Uint32Array.from({ length: corners }, (_, i) => i));
+    builder.AddFloatAttributeToMesh(mesh, E.POSITION, corners, 3, pos);
+    if (data.normals?.length) builder.AddFloatAttributeToMesh(mesh, E.NORMAL, corners, 3, nor);
+    if (data.faceGroups?.length) builder.AddFloatAttributeToMesh(mesh, E.COLOR, corners, 3, col);
+    const enc = new E.Encoder();
+    enc.SetSpeedOptions(5, 5);
+    enc.SetAttributeQuantization(E.POSITION, 14);
+    enc.SetAttributeQuantization(E.NORMAL, 10);
+    enc.SetAttributeQuantization(E.COLOR, 8);
+    enc.SetEncodingMethod(E.MESH_EDGEBREAKER_ENCODING);
+    const out = new E.DracoInt8Array();
+    const size = enc.EncodeMeshToDracoBuffer(mesh, out);
+    if (!size) throw new Error("draco");
+    const bytes = new Uint8Array(size);
+    for (let i = 0; i < size; i++) bytes[i] = out.GetValue(i);
+    E.destroy(mesh); E.destroy(builder); E.destroy(enc); E.destroy(out);
+    return { ...data, packed: 2, draco: bytes, vertices: undefined, normals: undefined, triangles: undefined,
+      edges: data.edges ? quantize(data.edges) : data.edges };
+  };
+  const dracoUnpack = async (data) => {
+    const { decoder: D } = await loadDraco();
+    const buffer = new D.DecoderBuffer();
+    buffer.Init(data.draco, data.draco.length);
+    const dec = new D.Decoder(), mesh = new D.Mesh();
+    if (!dec.DecodeBufferToMesh(buffer, mesh).ok()) throw new Error("draco");
+    const read = (type) => {
+      const attr = dec.GetAttribute(mesh, dec.GetAttributeId(mesh, type));
+      const arr = new D.DracoFloat32Array();
+      dec.GetAttributeFloatForAllPoints(mesh, attr, arr);
+      const out = new Float32Array(arr.size());
+      for (let i = 0; i < out.length; i++) out[i] = arr.GetValue(i);
+      D.destroy(arr);
+      return out;
+    };
+    const vertices = read(D.POSITION);
+    const normals = dec.GetAttributeId(mesh, D.NORMAL) >= 0 ? read(D.NORMAL) : new Float32Array(vertices.length);
+    const triangles = new Uint32Array(mesh.num_faces() * 3);
+    const face = new D.DracoInt32Array();
+    for (let i = 0; i < mesh.num_faces(); i++) { dec.GetFaceFromMesh(mesh, i, face); for (let k = 0; k < 3; k++) triangles[i * 3 + k] = face.GetValue(k); }
+    let faceGroups = data.faceGroups;
+    if (faceGroups?.length && dec.GetAttributeId(mesh, D.COLOR) >= 0) {
+      const col = read(D.COLOR);
+      const groupOf = (t) => Math.round(col[triangles[t * 3] * 3] * 255) + Math.round(col[triangles[t * 3] * 3 + 1] * 255) * 256;
+      const order = Array.from({ length: triangles.length / 3 }, (_, i) => i).sort((a, b) => groupOf(a) - groupOf(b));
+      const sorted = new Uint32Array(triangles.length);
+      order.forEach((src, dst) => { for (let k = 0; k < 3; k++) sorted[dst * 3 + k] = triangles[src * 3 + k]; });
+      triangles.set(sorted);
+      const counts = new Array(faceGroups.length).fill(0);
+      for (let i = 0; i < triangles.length / 3; i++) counts[groupOf(i)]++;
+      let start = 0;
+      faceGroups = data.faceGroups.map((g, gi) => { const out = { ...g, start: start * 3, count: counts[gi] * 3 }; start += counts[gi]; return out; });
+    }
+    D.destroy(buffer); D.destroy(dec); D.destroy(mesh); D.destroy(face);
+    return { ...data, packed: undefined, draco: undefined, vertices, normals, triangles,
+      ...(data.faceGroups?.length && { faceGroups }),
+      edges: data.edges?.data ? unquantize(data.edges) : data.edges };
+  };
+
   window.MeshCache = {
-    pack, unpack,
+    pack, unpack, dracoPack, dracoUnpack,
     async key({ feature, meshes, detail }) {
       const files = Object.entries(meshes || {}).map(([id, buffer]) => [id, buffer?.byteLength || 0]);
       return JSON.stringify([await kernelMark(), shapeOf(feature), files, detail || "normal"]);
@@ -66,7 +157,7 @@
       const store = (await open()).transaction(STORE).objectStore(STORE);
       return new Promise((resolve) => {
         const request = store.get(key);
-        request.onsuccess = () => resolve(unpack(request.result?.data));
+        request.onsuccess = async () => { const data = request.result?.data; resolve(data?.packed === 2 ? await dracoUnpack(data).catch(() => undefined) : unpack(data)); };
         request.onerror = () => resolve(undefined);
       });
     },
@@ -74,7 +165,7 @@
     // Passando do limite, saem as mais antigas
     async put(key, data) {
       const store = (await open()).transaction(STORE, "readwrite").objectStore(STORE);
-      store.put({ name: "Forma calculada", at: Date.now(), data: pack(data) }, key);
+      dracoPack(data).catch(() => pack(data)).then((packed) => store.put({ name: "Forma calculada", at: Date.now(), data: packed }, key));
       store.count().onsuccess = (e) => {
         let extra = e.target.result - LIMIT;
         if (extra <= 0) return;

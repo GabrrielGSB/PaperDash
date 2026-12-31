@@ -108,7 +108,7 @@
   ],
   "arquivos": { "um": "modelo", "muitos": "modelos", "marca": "\"type\"\\s*:\\s*\"paperdash-model3d\"" },
   "cacheBibliotecas": "paperdash-3d-v1",
-  "bibliotecas": ["vendor/three/TransformControls.js", "vendor/replicad/*.js", "vendor/replicad/*.wasm"],
+  "bibliotecas": ["vendor/three/TransformControls.js", "vendor/replicad/*.js", "vendor/replicad/*.wasm", "vendor/draco/*.js"],
   "cor": "#2dd4bf",
   "dados": {
     "idb": [{ "db": "PaperDashDB", "stores": ["models3d"] }, { "db": "paperdash-m3d-cache", "stores": ["meshes"] }],

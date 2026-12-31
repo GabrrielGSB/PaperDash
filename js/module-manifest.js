@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.18.27",
+ "version": "1.18.28",
  "tabs": [
   {
    "id": "visao-geral",
@@ -1890,7 +1890,9 @@
     "./vendor/replicad/casting-vXEZqO1R.js",
     "./vendor/replicad/replicad.js",
     "./vendor/replicad/replicad_single.js",
-    "./vendor/replicad/replicad_single.wasm"
+    "./vendor/replicad/replicad_single.wasm",
+    "./vendor/draco/draco_decoder.js",
+    "./vendor/draco/draco_encoder.js"
    ]
   },
   {
