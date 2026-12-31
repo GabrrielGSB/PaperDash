@@ -15,6 +15,8 @@ export {
   createLdr3D,
   createTrimpot3D,
   createPotentiometerWH1483D,
+  WH148_STANDARD_VALUES,
+  parseWh148Spec,
   createRotaryEncoderEC113D,
   createCrystalHC49S3D,
   createGlassFuse3D,
@@ -146,6 +148,7 @@ import {
   createLdr3D,
   createTrimpot3D,
   createPotentiometerWH1483D,
+  WH148_STANDARD_VALUES,
   createRotaryEncoderEC113D,
   createCrystalHC49S3D,
   createGlassFuse3D,
@@ -304,8 +307,13 @@ export const SPICE_3D_CATALOG = [
   { id: "trim_3362p",        category: "Resistores", label: "Trimpot Quadrado 3362P (10 kΩ)",      build: () => createTrimpot3D({ value: "10k", variant: "3362p" }) },
   { id: "trim_rm065_horiz",  category: "Resistores", label: "Trimpot RM065 Horizontal (10 kΩ)",    build: () => createTrimpot3D({ value: "10k", variant: "rm065_horiz" }) },
   { id: "trim_rm065_vert",   category: "Resistores", label: "Trimpot RM065 Vertical (10 kΩ)",      build: () => createTrimpot3D({ value: "10k", variant: "rm065_vert" }) },
-  { id: "pot_wh148_b10k",    category: "Resistores", label: "Potenciômetro Rotativo B10K (WH148)", build: () => createPotentiometerWH1483D({ value: "B10K", withKnob: false }) },
-  { id: "pot_wh148_knob",    category: "Resistores", label: "Potenciômetro B10K (c/ Knob)",        build: () => createPotentiometerWH1483D({ value: "B10K", withKnob: true }) },
+  ...WH148_STANDARD_VALUES.map((item) => ({
+    id: `pot_wh148_${item.code.toLowerCase()}`,
+    category: "Resistores",
+    label: `Potenciômetro Rotativo ${item.code} (${item.display} ${item.taperLabel} — WH148)`,
+    build: () => createPotentiometerWH1483D({ value: item.code, withKnob: false })
+  })),
+  { id: "pot_wh148_knob",    category: "Resistores", label: "Potenciômetro B10K (c/ Knob — WH148)", build: () => createPotentiometerWH1483D({ value: "B10K", withKnob: true }) },
 
   // Passivos — Capacitores
   { id: "cap_elec_10u",   category: "Capacitores", label: "Eletrolítico 10 µF 50V",       build: () => createCapacitor3D({ value: "10u", variant: "electrolytic", voltage: "50V", sleeveColor: "#111827" }) },
@@ -511,7 +519,7 @@ export function createComponent3D(comp = {}) {
   if (kind === "oled096" || kind === "oled" || comp.package === "oled_096_i2c") return createOled0963D();
   if (kind === "keypad4x4" || kind === "keypad_4x4" || comp.package === "keypad_4x4") return createKeypad4x43D();
   if (kind === "potentiometer" && (comp.package === "wh148" || comp.package === "wh148_knob" || comp.variant === "wh148")) {
-    return createPotentiometerWH1483D({ value: comp.value || "B10K", position: comp.position ?? 0.5, withKnob: comp.package === "wh148_knob" || !!comp.withKnob });
+    return createPotentiometerWH1483D({ value: comp.value || "B10K", taper: comp.taper, position: comp.position ?? 0.5, withKnob: comp.package === "wh148_knob" || !!comp.withKnob });
   }
   if (kind === "trimpot" || kind === "potentiometer" || String(comp.package || "").startsWith("trimpot") || String(comp.package || "").startsWith("rm065")) {
     return createTrimpot3D({ value: comp.value || "10k", variant: comp.variant || (comp.package === "trimpot_3362p" ? "3362p" : comp.package === "rm065_horizontal" ? "rm065_horiz" : comp.package === "rm065_vertical" ? "rm065_vert" : "3296w"), position: comp.position ?? 0.5 });

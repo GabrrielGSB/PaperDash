@@ -16,6 +16,7 @@ import {
   matDarkIron,
   matMattePlastic,
   matGlossPlastic,
+  matHoleInterior,
   matWireInsulation,
   buildAxialFormedLead,
   buildStraightPin,
@@ -42,6 +43,7 @@ import {
   createTrimpot3362TopTexture,
   createTrimpotRm065RotorTexture,
   createCrystalTopTexture,
+  createWh148BackTexture,
   formatCapLabel
 } from "./textures.js";
 
@@ -2894,130 +2896,304 @@ export function createGlassFuse3D({ rating = "2A 250V", withHolder = true } = {}
   return group;
 }
 
-/* -------------------- 10. POTENCIÔMETRO ROTATIVO DE PAINEL WH148 (B10K) -------------------- */
+/* -------------------- 10. POTENCIÔMETRO ROTATIVO DE PAINEL WH148 (Família 1 kΩ – 1 MΩ) -------------------- */
+export const WH148_STANDARD_VALUES = [
+  // Curva B — Linear (série comercial completa WH148 simples 3 pinos)
+  { code: "B1K",   taper: "B", taperLabel: "Linear",       ohms: 1e3,   display: "1 kΩ" },
+  { code: "B2K",   taper: "B", taperLabel: "Linear",       ohms: 2e3,   display: "2 kΩ" },
+  { code: "B5K",   taper: "B", taperLabel: "Linear",       ohms: 5e3,   display: "5 kΩ" },
+  { code: "B10K",  taper: "B", taperLabel: "Linear",       ohms: 10e3,  display: "10 kΩ" },
+  { code: "B20K",  taper: "B", taperLabel: "Linear",       ohms: 20e3,  display: "20 kΩ" },
+  { code: "B50K",  taper: "B", taperLabel: "Linear",       ohms: 50e3,  display: "50 kΩ" },
+  { code: "B100K", taper: "B", taperLabel: "Linear",       ohms: 100e3, display: "100 kΩ" },
+  { code: "B250K", taper: "B", taperLabel: "Linear",       ohms: 250e3, display: "250 kΩ" },
+  { code: "B500K", taper: "B", taperLabel: "Linear",       ohms: 500e3, display: "500 kΩ" },
+  { code: "B1M",   taper: "B", taperLabel: "Linear",       ohms: 1e6,   display: "1 MΩ" },
+  // Curva A — Logarítmica / Áudio (mesmo corpo WH148 3 pinos)
+  { code: "A10K",  taper: "A", taperLabel: "Log/Áudio",    ohms: 10e3,  display: "10 kΩ" },
+  { code: "A50K",  taper: "A", taperLabel: "Log/Áudio",    ohms: 50e3,  display: "50 kΩ" },
+  { code: "A100K", taper: "A", taperLabel: "Log/Áudio",    ohms: 100e3, display: "100 kΩ" },
+  { code: "A500K", taper: "A", taperLabel: "Log/Áudio",    ohms: 500e3, display: "500 kΩ" }
+];
+
+const WH148_TAPER_LABELS = { A: "Log/Áudio", B: "Linear", C: "Antilog" };
+
+export function parseWh148Spec(rawValue = "B10K", fallbackTaper = "B") {
+  const str = String(rawValue ?? "B10K").trim().toUpperCase();
+  const m = /^([ABC])\s*(.+)$/.exec(str);
+  const taper = m ? m[1] : (WH148_TAPER_LABELS[String(fallbackTaper || "B").toUpperCase()] ? String(fallbackTaper).toUpperCase() : "B");
+  const numPart = m ? m[2] : str;
+  const ohms = Math.max(100, parseSpiceValue(numPart, 10e3));
+  let shortVal;
+  let display;
+  if (ohms >= 1e6) {
+    const v = +(ohms / 1e6).toFixed(2);
+    shortVal = `${v}M`;
+    display = `${v} MΩ`;
+  } else if (ohms >= 1e3) {
+    const v = +(ohms / 1e3).toFixed(2);
+    shortVal = `${v}K`;
+    display = `${v} kΩ`;
+  } else {
+    const v = Math.round(ohms);
+    shortVal = `${v}R`;
+    display = `${v} Ω`;
+  }
+  return {
+    code: `${taper}${shortVal}`,
+    taper,
+    taperLabel: WH148_TAPER_LABELS[taper] || "Linear",
+    ohms,
+    display
+  };
+}
+
 export function createPotentiometerWH1483D({
   value = "B10K",
+  taper,
   position = 0.5,
   withKnob = false,
   knobColor = "#181b22"
 } = {}) {
   const group = new THREE.Group();
-  const baseY = 3.2;
-  const R = 8.45;   // Ø 16.9 mm carcaça metálica WH148 (datasheet)
-  const canH = 7.1; // profundidade traseira total 9.3 mm (canH 7.1 + fenolite 1.35 + colar 0.85)
+  let spec = parseWh148Spec(value, taper);
+  // Dimensões do desenho técnico WH148 (idênticas para toda a faixa 1 kΩ – 2 MΩ simples 3 pinos):
+  // Carcaça metálica Ø16.90 mm, profundidade traseira total 9.30 mm (copo 7.30 mm + placa fenolite 1.45 mm + flange frontal 0.55 mm)
+  // Bucha roscada M7×0.75 (Ø7.0 × 6.50 mm) + trava antirrotação (dist. 7.80 mm, 1.20 × 2.80 × 2.00 mm)
+  // Eixo partido recartilhado T18 (Ø6.0 mm, fenda 1.1 mm), terminais retos radiais passo 5.00 mm, comprimento livre 4.00 mm
+  const baseY = 0.0;
+  const R = 8.45;     // Ø 16.90 mm
+  const canH = 7.30;  // copo traseiro estampado em aço zincado bicromatizado
+  const boardT = 1.45;
+  const collarH = 0.55;
+  const mountY = baseY + canH + boardT + collarH; // 9.30 mm (superfície de montagem no painel)
 
-  const zincMat = new THREE.MeshStandardMaterial({ color: 0xc9c2a6, metalness: 0.86, roughness: 0.30 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xd4dae2, metalness: 0.90, roughness: 0.24 });
-  const shaftMat = new THREE.MeshStandardMaterial({ color: 0xdce2ea, metalness: 0.92, roughness: 0.22 });
-  const phenMat = new THREE.MeshStandardMaterial({ color: 0x8f3f19, roughness: 0.62, metalness: 0.04 });
+  const zincMat = new THREE.MeshStandardMaterial({ color: 0xcbb268, metalness: 0.86, roughness: 0.28 });
+  const backTex = createWh148BackTexture(spec.code);
+  const backCapMat = new THREE.MeshStandardMaterial({ map: backTex, metalness: 0.84, roughness: 0.30 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xd6dce4, metalness: 0.90, roughness: 0.22 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: 0xe2e7ee, metalness: 0.93, roughness: 0.18 });
+  const phenMat = new THREE.MeshStandardMaterial({ color: 0xb6601e, roughness: 0.48, metalness: 0.04 });
   const leadMat = matLeadMetal();
+  const holeMat = matHoleInterior();
 
-  // 1) Carcaça metálica cilíndrica inferior (aço zincado/latão claro)
-  const can = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.98, canH, 36), zincMat);
-  can.position.y = baseY + canH / 2;
+  // 1) Carcaça metálica cilíndrica traseira (copo estampado com borda arredondada + marcação traseira)
+  const canProfile = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(R - 1.15, 0.0),
+    new THREE.Vector2(R - 0.55, 0.18),
+    new THREE.Vector2(R - 0.12, 0.65),
+    new THREE.Vector2(R, 1.35),
+    new THREE.Vector2(R, canH),
+    new THREE.Vector2(R - 0.55, canH)
+  ];
+  const can = new THREE.Mesh(new THREE.LatheGeometry(canProfile, 40), zincMat);
+  can.position.y = baseY;
   can.castShadow = true;
   can.receiveShadow = true;
   group.add(can);
 
-  // 2) Placa de fenolite marrom-avermelhada com extensão frontal (+Z) para os 3 terminais
+  // Face traseira plana com marcação estampada (ex: B10K / WH148)
+  const backDisc = new THREE.Mesh(new THREE.CircleGeometry(R - 1.12, 36), backCapMat);
+  backDisc.rotation.x = Math.PI / 2;
+  backDisc.position.y = baseY - 0.015;
+  group.add(backDisc);
+
+  // 2) Placa de fenolite âmbar/caramelo com extensão frontal (+Z) e 3 furos passantes reais para os ilhós
+  const pinXs = [-5.0, 0, 5.0]; // passo 5.00 mm (datasheet WH148)
+  const rivetZ = 10.15;
+  const apronFrontZ = 12.35;
+  const apronHalfW = 7.35;
   const boardShape = new THREE.Shape();
-  boardShape.absarc(0, 0, R + 0.55, 0.32, Math.PI - 0.32, false);
-  boardShape.lineTo(-7.2, -11.4);
-  boardShape.lineTo(7.2, -11.4);
+  // Em Shape 2D antes de rotateX(-PI/2): (x, y) -> mundo (x, 0, -y), logo -y = +Z
+  const arcStart = Math.asin(-3.6 / (R + 0.4)); // ângulo lateral onde a aba se une ao disco
+  boardShape.absarc(0, 0, R + 0.42, arcStart, Math.PI - arcStart, false);
+  boardShape.lineTo(-apronHalfW, -(apronFrontZ - 0.65));
+  boardShape.quadraticCurveTo(-apronHalfW, -apronFrontZ, -apronHalfW + 0.65, -apronFrontZ);
+  boardShape.lineTo(apronHalfW - 0.65, -apronFrontZ);
+  boardShape.quadraticCurveTo(apronHalfW, -apronFrontZ, apronHalfW, -(apronFrontZ - 0.65));
   boardShape.closePath();
-  const boardGeo = new THREE.ExtrudeGeometry(boardShape, { depth: 1.35, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 1, curveSegments: 32 });
+
+  // 3 furos reais passantes na fenolite para os ilhós rebitados
+  for (const px of pinXs) {
+    const h = new THREE.Path();
+    h.absarc(px, -rivetZ, 0.78, 0, Math.PI * 2, true);
+    boardShape.holes.push(h);
+  }
+
+  const boardGeo = new THREE.ExtrudeGeometry(boardShape, {
+    depth: boardT,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.06,
+    bevelSegments: 1,
+    curveSegments: 32
+  });
   boardGeo.rotateX(-Math.PI / 2);
-  boardGeo.translate(0, baseY + canH - 0.1, 0);
+  boardGeo.translate(0, baseY + canH, 0);
   const board = new THREE.Mesh(boardGeo, phenMat);
   board.castShadow = true;
+  board.receiveShadow = true;
   group.add(board);
 
-  // 3) Tampa metálica superior estampada + 4 garras abraçando a fenolite + trava antirrotação
-  const topY = baseY + canH + 1.25;
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.8, R - 0.4, 0.85, 32), steelMat);
-  collar.position.y = topY + 0.42;
+  // 3) Flange frontal metálico estampado + 4 garras dobradas do copo + trava antirrotação (7.80 mm)
+  const boardTopY = baseY + canH + boardT;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.65, R - 0.35, collarH, 32), steelMat);
+  collar.position.y = boardTopY + collarH / 2;
+  collar.castShadow = true;
+  collar.receiveShadow = true;
   group.add(collar);
-  for (const ang of [0.55, 2.59, 3.70, 5.73]) {
-    const tab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 0.55), zincMat);
-    tab.position.set(Math.cos(ang) * (R + 0.35), topY - 0.55, Math.sin(ang) * (R + 0.35));
-    tab.rotation.y = -ang + Math.PI / 2;
-    group.add(tab);
-  }
-  const antiRot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.4, 1.3), steelMat);
-  antiRot.position.set(-7.6, topY + 1.1, 0);
-  group.add(antiRot);
 
-  // 4) Bucha roscada M7×0.75 (6.5 mm) + arruela plana + porca sextavada
-  const bushH = 6.5;
-  const bush = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, bushH, 24), steelMat);
-  bush.position.y = topY + 0.8 + bushH / 2;
+  // 4 garras metálicas dobradas abraçando a borda da placa de fenolite
+  for (const ang of [0.46, 2.68, 3.62, 5.82]) {
+    const tabGrp = new THREE.Group();
+    tabGrp.rotation.y = -ang;
+    const sideArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, boardT + collarH + 0.55, 2.1), zincMat);
+    sideArm.position.set(R + 0.36, boardTopY - boardT / 2 + 0.15, 0);
+    const topBend = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.42, 2.1), zincMat);
+    topBend.position.set(R - 0.25, mountY + 0.16, 0);
+    tabGrp.add(sideArm, topBend);
+    group.add(tabGrp);
+  }
+
+  // Trava antirrotação à esquerda (-X): distância 7.80 mm, espessura 1.20 mm, largura 2.80 mm, altura 2.00 mm
+  const antiRotBase = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 2.8), steelMat);
+  antiRotBase.position.set(-7.45, boardTopY + collarH / 2, 0);
+  const antiRotLug = new THREE.Mesh(new THREE.BoxGeometry(1.20, 2.00, 2.80), steelMat);
+  antiRotLug.position.set(-7.80, mountY + 1.00, 0);
+  antiRotLug.castShadow = true;
+  group.add(antiRotBase, antiRotLug);
+
+  // 4) Bucha roscada oca M7×0.75 (Ø7.0 × 6.50 mm) + arruela plana + porca sextavada (furos M7 reais)
+  const bushH = 6.50;
+  const bushProfile = [
+    new THREE.Vector2(3.04, 0.0),
+    new THREE.Vector2(3.32, 0.0),
+    new THREE.Vector2(3.32, bushH - 0.35),
+    new THREE.Vector2(3.10, bushH),
+    new THREE.Vector2(3.04, bushH),
+    new THREE.Vector2(3.04, 0.0)
+  ];
+  const bush = new THREE.Mesh(new THREE.LatheGeometry(bushProfile, 32), steelMat);
+  bush.position.y = mountY;
+  bush.castShadow = true;
   group.add(bush);
-  for (let i = 0; i < 7; i++) {
-    const thread = new THREE.Mesh(new THREE.TorusGeometry(3.55, 0.14, 8, 24), steelMat);
+
+  // Rosca fina M7×0.75 (passo 0.75 mm, diâmetro externo Ø7.0 mm)
+  for (let yOff = 0.65; yOff <= bushH - 0.55; yOff += 0.75) {
+    const thread = new THREE.Mesh(new THREE.TorusGeometry(3.36, 0.14, 8, 28), steelMat);
     thread.rotation.x = Math.PI / 2;
-    thread.position.y = topY + 1.45 + i * 0.75;
+    thread.position.y = mountY + yOff;
     group.add(thread);
   }
-  const washer = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 5.8, 0.45, 28), steelMat);
-  washer.position.y = topY + 1.05;
+
+  // Arruela plana M7 com furo central real
+  const washerShape = new THREE.Shape();
+  washerShape.absarc(0, 0, 5.85, 0, Math.PI * 2, false);
+  const washerHole = new THREE.Path();
+  washerHole.absarc(0, 0, 3.56, 0, Math.PI * 2, true);
+  washerShape.holes.push(washerHole);
+  const washerGeo = new THREE.ExtrudeGeometry(washerShape, {
+    depth: 0.44,
+    bevelEnabled: true,
+    bevelThickness: 0.04,
+    bevelSize: 0.04,
+    bevelSegments: 1,
+    curveSegments: 32
+  });
+  washerGeo.rotateX(-Math.PI / 2);
+  washerGeo.translate(0, 0.04, 0);
+  const washer = new THREE.Mesh(washerGeo, steelMat);
+  washer.position.y = mountY + 0.04;
+  washer.castShadow = true;
   group.add(washer);
-  const nut = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 1.85, 6), steelMat);
-  nut.position.y = topY + 2.2;
+
+  // Porca sextavada M7 (10.0 mm entre faces planas) com furo central real
+  const nutShape = new THREE.Shape();
+  const nutR = 5.77; // 10.0 mm entre faces planas
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const nx = Math.cos(a) * nutR;
+    const ny = Math.sin(a) * nutR;
+    if (i === 0) nutShape.moveTo(nx, ny);
+    else nutShape.lineTo(nx, ny);
+  }
+  nutShape.closePath();
+  const nutHole = new THREE.Path();
+  nutHole.absarc(0, 0, 3.54, 0, Math.PI * 2, true);
+  nutShape.holes.push(nutHole);
+  const nutGeo = new THREE.ExtrudeGeometry(nutShape, {
+    depth: 1.66,
+    bevelEnabled: true,
+    bevelThickness: 0.14,
+    bevelSize: 0.12,
+    bevelSegments: 2,
+    curveSegments: 24
+  });
+  nutGeo.rotateX(-Math.PI / 2);
+  nutGeo.translate(0, 0.14, 0);
+  const nut = new THREE.Mesh(nutGeo, steelMat);
+  nut.position.y = mountY + 0.58;
   nut.castShadow = true;
+  nut.receiveShadow = true;
   group.add(nut);
 
-  // 5) Eixo giratório recartilhado partido (270° via setPosition) + knob opcional
+  // 5) Eixo giratório recartilhado partido T18 (Ø6.0 mm, 18 estrias integradas na malha, 270° via setPosition)
   const shaftGrp = new THREE.Group();
-  shaftGrp.position.y = topY + 0.8 + bushH;
-  const shaftH = 8.5; // bucha 6.5 + eixo 8.5 = 15.0 mm nominal WH148
-  const shaftR = 3.0; // Ø 6.0 mm padrão recartilhado
+  shaftGrp.position.y = mountY + bushH;
+  const shaftH = 10.0; // bucha 6.5 + eixo 10.0 = 16.5 mm (proporção fiel à foto WH148)
+  const shaftR = 3.0;  // Ø 6.0 mm
+  const neckH = 1.6;
 
-  // Base lisa do eixo + 2 metades partidas com fenda central real (1.1 mm)
-  const shaftNeck = new THREE.Mesh(new THREE.CylinderGeometry(shaftR, shaftR, 2.6, 24), shaftMat);
-  shaftNeck.position.y = 1.3;
+  // Colar inferior liso encaixado dentro da bucha M7
+  const shaftNeck = new THREE.Mesh(new THREE.CylinderGeometry(shaftR - 0.12, shaftR - 0.12, neckH + 0.8, 28), shaftMat);
+  shaftNeck.position.y = (neckH - 0.8) / 2;
   shaftGrp.add(shaftNeck);
 
-  for (const sx of [-1, 1]) {
+  // 2 metades do eixo partido com 18 estrias longitudinais (T18) esculpidas no contorno + chanfro sutil no topo
+  const gapHalf = 0.58; // fenda central ~1.04 mm após bevel
+  const startAng = Math.asin(gapHalf / (shaftR - 0.22));
+  const teeth = 18;
+  const rPeak = shaftR - 0.06;
+  const rValley = shaftR - 0.30;
+
+  for (const side of [1, -1]) {
+    const aMin = side > 0 ? startAng : Math.PI + startAng;
+    const aMax = side > 0 ? Math.PI - startAng : Math.PI * 2 - startAng;
     const halfShape = new THREE.Shape();
-    const gap = 0.52;
-    const startAng = Math.asin(gap / shaftR);
-    if (sx > 0) {
-      halfShape.absarc(0, 0, shaftR, startAng, Math.PI - startAng, false);
-      halfShape.closePath();
-    } else {
-      halfShape.absarc(0, 0, shaftR, Math.PI + startAng, Math.PI * 2 - startAng, false);
-      halfShape.closePath();
+    const steps = 72;
+    for (let i = 0; i <= steps; i++) {
+      const a = aMin + (i / steps) * (aMax - aMin);
+      // Onda senoidal suave de 18 dentes ao longo do arco
+      const wave = 0.5 + 0.5 * Math.cos(a * teeth);
+      const r = (i === 0 || i === steps) ? (shaftR - 0.20) : (rValley + (rPeak - rValley) * wave);
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (i === 0) halfShape.moveTo(x, y);
+      else halfShape.lineTo(x, y);
     }
+    halfShape.closePath();
+
     const halfGeo = new THREE.ExtrudeGeometry(halfShape, {
-      depth: shaftH - 2.4,
+      depth: shaftH - neckH - 0.14,
       bevelEnabled: true,
-      bevelThickness: 0.15,
-      bevelSize: 0.12,
-      bevelSegments: 2,
-      curveSegments: 16
+      bevelThickness: 0.14,
+      bevelSize: 0.06,
+      bevelSegments: 1
     });
     halfGeo.rotateX(-Math.PI / 2);
-    halfGeo.translate(0, 2.4, 0);
+    halfGeo.translate(0, neckH, 0);
     const half = new THREE.Mesh(halfGeo, shaftMat);
     half.castShadow = true;
+    half.receiveShadow = true;
     shaftGrp.add(half);
-  }
-
-  // 16 estrias longitudinais do recartilhado (knurling)
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2;
-    if (Math.abs(Math.sin(a)) < 0.22) continue;
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.26, shaftH - 3.0, 0.32), shaftMat);
-    rib.position.set(Math.cos(a) * (shaftR + 0.04), 2.5 + (shaftH - 3.0) / 2, Math.sin(a) * (shaftR + 0.04));
-    rib.rotation.y = -a;
-    shaftGrp.add(rib);
   }
 
   // Knob preto canelado WH148 com ponteiro branco opcional
   if (withKnob) {
     const knobMat = matMattePlastic(new THREE.Color(knobColor).getHex());
     const pointerMat = matMattePlastic(0xf8fafc);
-    const knobH = 11.5;
+    const knobH = 12.2;
     const skirt = new THREE.Mesh(new THREE.CylinderGeometry(7.3, 7.6, 2.2, 32), knobMat);
     skirt.position.y = 1.4;
     skirt.castShadow = true;
@@ -3043,21 +3219,94 @@ export function createPotentiometerWH1483D({
   }
   group.add(shaftGrp);
 
-  // 6) 3 ilhós rebitados + 3 terminais em L descendo para a protoboard (passo 5.08 mm = 2 furos)
-  const pinXs = [-PITCH * 2, 0, PITCH * 2];
-  const pinZ = 10.16; // 4 * PITCH
+  // 6) 3 ilhós rebitados ocos na face superior + 3 terminais retos estampados (com furo retangular real, passo 5.00 mm)
+  // Geometria do terminal estampado inferior (base larga com furo do rebite + furo retangular + pino estreito 4.0 mm)
+  const lugT = 0.36;
+  const padShape = new THREE.Shape();
+  // Coordenadas 2D (x, y) -> após rotateX(PI/2), y mapeia para +Z
+  padShape.moveTo(-1.35, 8.85);
+  padShape.lineTo(1.35, 8.85);
+  padShape.lineTo(1.35, 13.05);
+  padShape.lineTo(-1.35, 13.05);
+  padShape.closePath();
+  // Furo circular do ilhó rebitado
+  const padRivetHole = new THREE.Path();
+  padRivetHole.absarc(0, rivetZ, 0.72, 0, Math.PI * 2, true);
+  padShape.holes.push(padRivetHole);
+  // Furo retangular estampado na base do terminal (visível na foto traseira)
+  const padSlot = new THREE.Path();
+  padSlot.moveTo(-0.52, 11.45);
+  padSlot.lineTo(0.52, 11.45);
+  padSlot.lineTo(0.52, 12.35);
+  padSlot.lineTo(-0.52, 12.35);
+  padSlot.closePath();
+  padShape.holes.push(padSlot);
+  const padGeo = new THREE.ExtrudeGeometry(padShape, { depth: lugT, bevelEnabled: false, curveSegments: 14 });
+  padGeo.rotateX(Math.PI / 2);
+
+  // Geometria da ponta reta do terminal (comprimento 4.00 mm, largura 1.15 mm, ponta arredondada)
+  const tipLen = 4.00;
+  const tipShape = new THREE.Shape();
+  tipShape.moveTo(-0.58, 0);
+  tipShape.lineTo(0.58, 0);
+  tipShape.lineTo(0.58, tipLen - 0.55);
+  tipShape.quadraticCurveTo(0.58, tipLen, 0.0, tipLen);
+  tipShape.quadraticCurveTo(-0.58, tipLen, -0.58, tipLen - 0.55);
+  tipShape.closePath();
+  const tipGeo = new THREE.ExtrudeGeometry(tipShape, { depth: lugT, bevelEnabled: false, curveSegments: 10 });
+  tipGeo.rotateX(Math.PI / 2);
+
+  // Ilhó metálico oco (anel enrolado no topo da placa de fenolite)
+  const eyeletShape = new THREE.Shape();
+  eyeletShape.absarc(0, 0, 1.48, 0, Math.PI * 2, false);
+  const eyeletHole = new THREE.Path();
+  eyeletHole.absarc(0, 0, 0.72, 0, Math.PI * 2, true);
+  eyeletShape.holes.push(eyeletHole);
+  const eyeletGeo = new THREE.ExtrudeGeometry(eyeletShape, {
+    depth: 0.24,
+    bevelEnabled: true,
+    bevelThickness: 0.08,
+    bevelSize: 0.08,
+    bevelSegments: 2,
+    curveSegments: 20
+  });
+  eyeletGeo.rotateX(-Math.PI / 2);
+
+  const boardBotY = baseY + canH;
+  const pinStepY = boardBotY - 1.10; // degrau suave para o pino PCB (conforme vista lateral)
+  const pinTipZ = 13.05 + 0.55 + tipLen; // ~17.60 mm
+
   pinXs.forEach((px) => {
-    const rivet = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.30, 8, 16), steelMat);
-    rivet.rotation.x = Math.PI / 2;
-    rivet.position.set(px, topY + 0.16, pinZ - 1.1);
-    group.add(rivet);
-    const horz = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 2.2), leadMat);
-    horz.position.set(px, topY - 0.55, pinZ - 0.55);
-    group.add(horz);
-    const vertH = topY + 3.1;
-    const vert = new THREE.Mesh(new THREE.BoxGeometry(1.2, vertH, 0.35), leadMat);
-    vert.position.set(px, topY - 0.55 - vertH / 2, pinZ);
-    group.add(vert);
+    // Ilhó oco superior + luva interna do rebite atravessando a fenolite
+    const eyelet = new THREE.Mesh(eyeletGeo, steelMat);
+    eyelet.position.set(px, boardTopY + 0.08, rivetZ);
+    eyelet.castShadow = true;
+    group.add(eyelet);
+
+    const rivetBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, boardT + 0.35, 16, 1, true), steelMat);
+    rivetBarrel.material = steelMat.clone();
+    rivetBarrel.material.side = THREE.DoubleSide;
+    rivetBarrel.position.set(px, boardBotY + boardT / 2, rivetZ);
+    group.add(rivetBarrel);
+
+    // Base estampada do terminal na face inferior da fenolite
+    const pad = new THREE.Mesh(padGeo, leadMat);
+    pad.position.set(px, boardBotY - 0.02, 0);
+    pad.castShadow = true;
+    group.add(pad);
+
+    // Degrau inclinado ligando a base estampada ao pino reto PCB
+    const jogLen = Math.hypot(0.58, boardBotY - 0.20 - pinStepY);
+    const jog = new THREE.Mesh(new THREE.BoxGeometry(1.16, lugT, jogLen), leadMat);
+    jog.position.set(px, (boardBotY - 0.20 + pinStepY) / 2, 13.05 + 0.28);
+    jog.rotation.x = Math.atan2(boardBotY - 0.20 - pinStepY, 0.58);
+    group.add(jog);
+
+    // Pino reto PCB de 4.00 mm
+    const tip = new THREE.Mesh(tipGeo, leadMat);
+    tip.position.set(px, pinStepY + lugT / 2, 13.05 + 0.55);
+    tip.castShadow = true;
+    group.add(tip);
   });
 
   const setPosition = (t) => {
@@ -3065,21 +3314,54 @@ export function createPotentiometerWH1483D({
     group.userData.position = p;
     shaftGrp.rotation.y = -(p - 0.5) * (Math.PI * 1.5); // 270°
   };
-  setPosition(position);
+
+  // Troca dinâmica da resistência/curva sem remodelar a geometria (atualiza apenas a textura traseira e metadados elétricos)
+  const setValue = (newValue, newTaper) => {
+    spec = parseWh148Spec(newValue, newTaper ?? spec.taper);
+    backCapMat.map = createWh148BackTexture(spec.code);
+    backCapMat.needsUpdate = true;
+    group.userData.value = spec.code;
+    group.userData.taper = spec.taper;
+    group.userData.resistanceOhms = spec.ohms;
+    group.userData.label = `Potenciômetro Rotativo ${spec.code} (${spec.display} ${spec.taperLabel})${withKnob ? " c/ Knob" : " — WH148"}`;
+    return spec;
+  };
+
+  // Calcula R(1-W) e R(W-3) para integração direta com simulador elétrico (respeitando curva A/B/C)
+  const getSplitResistance = (p = group.userData.position) => {
+    const pos = Math.max(0, Math.min(1, Number(p) || 0));
+    let ratio = pos;
+    if (spec.taper === "A") {
+      // Curva logarítmica/áudio padrão (~15% da resistência total no meio do curso)
+      ratio = (Math.pow(10, 2 * pos) - 1) / 99;
+    } else if (spec.taper === "C") {
+      // Curva antilogarítmica / reversa
+      ratio = 1 - (Math.pow(10, 2 * (1 - pos)) - 1) / 99;
+    }
+    const r1W = spec.ohms * ratio;
+    const rW3 = spec.ohms * (1 - ratio);
+    return { r1W, rW3, ratio, totalOhms: spec.ohms, taper: spec.taper };
+  };
 
   group.userData = {
     kind: "potentiometer",
     package: withKnob ? "wh148_knob" : "wh148",
-    value,
-    label: `Potenciômetro Rotativo ${value}${withKnob ? " (c/ Knob)" : " (WH148)"}`,
+    value: spec.code,
+    taper: spec.taper,
+    resistanceOhms: spec.ohms,
+    availableValues: WH148_STANDARD_VALUES,
+    label: `Potenciômetro Rotativo ${spec.code} (${spec.display} ${spec.taperLabel})${withKnob ? " c/ Knob" : " — WH148"}`,
     position,
     setPosition,
+    setValue,
+    getSplitResistance,
     pins: [
-      { name: "1", x: pinXs[0], z: pinZ },
-      { name: "W", x: pinXs[1], z: pinZ },
-      { name: "3", x: pinXs[2], z: pinZ }
+      { name: "1", x: pinXs[0], z: pinTipZ },
+      { name: "W", x: pinXs[1], z: pinTipZ },
+      { name: "3", x: pinXs[2], z: pinTipZ }
     ]
   };
+  setPosition(position);
   return group;
 }
 

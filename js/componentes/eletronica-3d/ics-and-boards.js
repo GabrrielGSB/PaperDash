@@ -50,7 +50,8 @@ import {
   createPirHCSR501BottomTexture,
   createTp4056PcbTexture,
   createBattery18650Texture,
-  createCoolerHubTexture
+  createCoolerHubTexture,
+  createMts102PlateTexture
 } from "./textures.js";
 
 /* -------------------- Auxiliar: Geometrias contínuas de pino DIP (JEDEC MS-001) -------------------- */
@@ -3183,76 +3184,282 @@ export function createRockerSwitchKCD13D({ closed = false, color = "#161920" } =
   return group;
 }
 
-/* -------------------- 21. CHAVE ALAVANCA MINI TOGGLE MTS-102 (SPDT, Rosca M6) -------------------- */
+/* -------------------- 21. CHAVE ALAVANCA MINI TOGGLE MTS-102 (SPDT, Rosca M6×0.5) -------------------- */
 export function createToggleSwitchMTS1023D({ closed = false } = {}) {
   const group = new THREE.Group();
-  // Dimensões datasheet MTS-102 (.52"×.32"×.38"): corpo azul 13.2 × 8.1 × 9.65 mm, bucha M6 Ø6×8.5 mm, alavanca cromada 10.6 mm, 3 terminais
-  const bodyW = 13.2, bodyD = 8.1, bodyH = 9.65;
-  const baseY = 4.6;
-  const topY = baseY + bodyH;
+  // Dimensões do desenho técnico MTS-102:
+  // Corpo fenólico azul + carcaça metálica: 13.2 × 7.9 × 9.5 mm
+  // Terminais de solda abaixo do corpo: 4.0 mm (total 13.5 mm), largura 2.0 mm, passo 4.7 mm, com furo real passante
+  // Bucha rosqueada M6×0.5: Ø6.0 × 9.0 mm (oca no topo) com 2 porcas sextavadas + arruela de trava com lingüeta + arruela de pressão
+  // Alavanca cromada cônica: 11.0 mm acima da bucha, ponta Ø3.0 mm, ângulo total de basculamento 24° (±12°)
+  const bodyW = 13.2, bodyD = 7.9, bodyH = 9.5;
+  const lugLen = 4.0;
+  const baseY = lugLen;
+  const topY = baseY + bodyH; // 13.5 mm
+  const bushH = 9.0;
 
-  const bluePhenolicMat = matGlossPlastic(0x1d4ed8);
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.94, roughness: 0.14 });
-  const metalMat = matAluminum();
+  const bluePhenolicMat = matGlossPlastic(0x1e4fc2);
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xeef2f6, metalness: 0.96, roughness: 0.10 });
+  const nickelMat = new THREE.MeshStandardMaterial({ color: 0xd4dbe4, metalness: 0.88, roughness: 0.24 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 0.86, roughness: 0.28 });
+  const plateTex = createMts102PlateTexture();
+  const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, metalness: 0.82, roughness: 0.30 });
   const leadMat = matLeadMetal();
+  const boreMat = matHoleInterior();
 
-  // 1) Corpo fenólico azul + tampa metálica crimpada no topo
-  const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, bodyH - 1.2, bodyD), bluePhenolicMat);
-  body.position.set(0, baseY + (bodyH - 1.2) / 2, 0);
+  // 1) Corpo fenólico azul + divisórias/nervuras inferiores + carcaça metálica crimpada (topo + faces frontal/traseira)
+  const topCapH = 0.82;
+  const blueH = bodyH - topCapH;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, blueH, bodyD), bluePhenolicMat);
+  body.position.set(0, baseY + blueH / 2, 0);
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
 
-  const topCap = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.2, 1.4, bodyD + 0.2), metalMat);
-  topCap.position.set(0, topY - 0.7, 0);
+  // Saliências isolantes arredondadas na base entre os terminais e nervuras laterais sutis
+  for (const bx of [-2.35, 2.35]) {
+    const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, bodyD - 1.2, 14), bluePhenolicMat);
+    boss.rotation.x = Math.PI / 2;
+    boss.scale.set(1.0, 1.0, 0.48);
+    boss.position.set(bx, baseY - 0.02, 0);
+    group.add(boss);
+  }
+  for (const side of [-1, 1]) {
+    for (const rz of [-2.2, 0, 2.2]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.0, 0.55), bluePhenolicMat);
+      rib.position.set(side * (bodyW / 2 + 0.08), baseY + 1.55, rz);
+      group.add(rib);
+    }
+  }
+
+  // Tampa superior da carcaça metálica estampada
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.16, topCapH, bodyD + 0.16), frameMat);
+  topCap.position.set(0, topY - topCapH / 2, 0);
   topCap.castShadow = true;
+  topCap.receiveShadow = true;
   group.add(topCap);
 
-  // 2) Bucha rosqueada M6 + arruela + porca sextavada de painel
-  const bushH = 8.5;
-  const bushing = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.0, bushH, 24), metalMat);
-  bushing.position.set(0, topY + bushH / 2, 0);
+  // Placas metálicas frontais/traseiras dobradas com gravação "6A 125VAC / 3A 250VAC"
+  const skirtW = 10.2;
+  const skirtH = 5.9;
+  const skirtT = 0.26;
+  const skirtY = topY - topCapH - skirtH / 2 + 0.04;
+  const plateMats = [frameMat, frameMat, frameMat, frameMat, plateMat, plateMat];
+  for (const sz of [-1, 1]) {
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(skirtW, skirtH, skirtT), plateMats);
+    skirt.position.set(0, skirtY, sz * (bodyD / 2 + skirtT / 2 - 0.02));
+    skirt.castShadow = true;
+    skirt.receiveShadow = true;
+    group.add(skirt);
+
+    // Pequenas abas de crimpagem inferiores segurando o corpo fenólico
+    for (const cx of [-3.9, 3.9]) {
+      const crimp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 0.34), frameMat);
+      crimp.position.set(cx, skirtY - skirtH / 2 - 0.12, sz * (bodyD / 2 + 0.09));
+      group.add(crimp);
+    }
+  }
+
+  // 2) Bucha rosqueada M6×0.5 (Ø6.0 × 9.0 mm) com cavidade central oca real e chanfro superior
+  const bushProfile = [
+    new THREE.Vector2(1.62, 0.0),
+    new THREE.Vector2(2.82, 0.0),
+    new THREE.Vector2(2.82, bushH - 0.38),
+    new THREE.Vector2(2.42, bushH),
+    new THREE.Vector2(1.78, bushH),
+    new THREE.Vector2(1.62, bushH - 0.18),
+    new THREE.Vector2(1.62, 4.2),
+    new THREE.Vector2(0.0, 4.2)
+  ];
+  const bushing = new THREE.Mesh(new THREE.LatheGeometry(bushProfile, 32), nickelMat);
+  bushing.position.set(0, topY, 0);
   bushing.castShadow = true;
+  bushing.receiveShadow = true;
   group.add(bushing);
 
-  for (let i = 0; i < 6; i++) {
-    const tr = new THREE.Mesh(new THREE.TorusGeometry(3.04, 0.14, 8, 22), metalMat);
+  // Interior escurecido da cavidade da bucha para profundidade realista ao redor da alavanca
+  const boreSleeve = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.59, 1.59, 4.5, 24, 1, true),
+    boreMat
+  );
+  boreSleeve.material = boreMat.clone();
+  boreSleeve.material.side = THREE.BackSide;
+  boreSleeve.position.set(0, topY + 6.55, 0);
+  group.add(boreSleeve);
+
+  // Rosca fina M6×0.5 (passo 0.5 mm ao longo da bucha)
+  for (let yOff = 0.65; yOff <= bushH - 0.65; yOff += 0.5) {
+    const tr = new THREE.Mesh(new THREE.TorusGeometry(2.86, 0.13, 8, 28), nickelMat);
     tr.rotation.x = Math.PI / 2;
-    tr.position.set(0, topY + 1.2 + i * 1.15, 0);
+    tr.position.set(0, topY + yOff, 0);
     group.add(tr);
   }
 
-  const washer = new THREE.Mesh(new THREE.CylinderGeometry(5.1, 5.1, 0.65, 24), metalMat);
-  washer.position.set(0, topY + 1.6, 0);
-  const nut = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.9, 2.0, 6), metalMat);
-  nut.position.set(0, topY + 3.0, 0);
-  nut.castShadow = true;
-  group.add(washer, nut);
+  // Auxiliar: porca sextavada chanfrada com furo central M6 real
+  const makeHexNut = (thickness) => {
+    const shape = new THREE.Shape();
+    const rOut = 4.62; // 8.0 mm entre faces planas (padrão M6 painel)
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const px = Math.cos(a) * rOut;
+      const py = Math.sin(a) * rOut;
+      if (i === 0) shape.moveTo(px, py);
+      else shape.lineTo(px, py);
+    }
+    shape.closePath();
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, 3.04, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
 
-  // 3) Alavanca cromada cônica com ponta arredondada (bascula ±24°)
+    const bevel = 0.12;
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: Math.max(0.2, thickness - 2 * bevel),
+      bevelEnabled: true,
+      bevelThickness: bevel,
+      bevelSize: 0.10,
+      bevelSegments: 2,
+      curveSegments: 20
+    });
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, bevel, 0);
+    const mesh = new THREE.Mesh(geo, nickelMat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+
+  // Auxiliar: arruela circular com furo central M6 real
+  const makeRingWasher = (rOut, rIn, thickness) => {
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, rOut, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, rIn, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: thickness,
+      bevelEnabled: true,
+      bevelThickness: 0.05,
+      bevelSize: 0.05,
+      bevelSegments: 1,
+      curveSegments: 28
+    });
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, 0.05, 0);
+    const mesh = new THREE.Mesh(geo, nickelMat);
+    mesh.castShadow = true;
+    return mesh;
+  };
+
+  // Conjunto de fixação em painel (de baixo para cima, conforme foto e desenho técnico):
+  // 2a) Porca sextavada inferior encostada no corpo
+  const lowerNut = makeHexNut(1.42);
+  lowerNut.position.set(0, topY + 0.02, 0);
+  group.add(lowerNut);
+
+  // 2b) Arruela de trava (anti-giro) com lingüeta dobrada à esquerda
+  const tabWasher = makeRingWasher(5.45, 3.08, 0.50);
+  tabWasher.position.set(0, topY + 1.46, 0);
+  group.add(tabWasher);
+
+  const tabBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 1.55), nickelMat);
+  tabBase.position.set(-5.75, topY + 1.76, 0);
+  const tabLip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 1.55), nickelMat);
+  tabLip.position.set(-6.18, topY + 2.28, 0);
+  tabLip.castShadow = true;
+  group.add(tabBase, tabLip);
+
+  // 2c) Arruela de pressão / dentada
+  const lockWasher = makeRingWasher(4.95, 3.08, 0.46);
+  lockWasher.position.set(0, topY + 2.08, 0);
+  group.add(lockWasher);
+
+  // 2d) Porca sextavada superior
+  const upperNut = makeHexNut(1.62);
+  upperNut.rotation.y = Math.PI / 6;
+  upperNut.position.set(0, topY + 2.66, 0);
+  group.add(upperNut);
+
+  // 3) Alavanca cromada cônica contínua (11.0 mm acima da bucha, ponta Ø3.0 mm, basculamento total 24° = ±12°)
   const leverPivot = new THREE.Group();
-  leverPivot.position.set(0, topY + bushH - 0.5, 0);
-  const bat = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 0.95, 10.6, 20), chromeMat);
-  bat.position.y = 5.3;
+  const pivotInset = 1.6;
+  leverPivot.position.set(0, topY + bushH - pivotInset, 0);
+
+  const leverTotalFromPivot = 11.0 + pivotInset; // 12.6 mm (11.0 mm acima da bucha)
+  const tipR = 1.50; // Ø3.0 mm no desenho
+  const shaftEndY = leverTotalFromPivot - tipR; // 11.1 mm
+  const leverPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.84, 0.0),
+    new THREE.Vector2(0.92, 1.6),
+    new THREE.Vector2(tipR, shaftEndY)
+  ];
+  for (let i = 1; i <= 10; i++) {
+    const a = (i / 10) * (Math.PI / 2);
+    leverPts.push(new THREE.Vector2(Math.cos(a) * tipR, shaftEndY + Math.sin(a) * tipR));
+  }
+  const bat = new THREE.Mesh(new THREE.LatheGeometry(leverPts, 28), chromeMat);
   bat.castShadow = true;
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(1.55, 18, 14), chromeMat);
-  tip.position.y = 10.6;
-  leverPivot.add(bat, tip);
+  leverPivot.add(bat);
+
+  const pivotBall = new THREE.Mesh(new THREE.SphereGeometry(1.32, 16, 12), chromeMat);
+  leverPivot.add(pivotBall);
   group.add(leverPivot);
 
-  // 4) 3 terminais metálicos inferiores (SPDT: passo 4.7 mm)
+  // 4) 3 terminais de solda metálicos inferiores (SPDT: passo 4.7 mm, largura 2.0 mm, furo real passante)
   const pinXs = [-4.7, 0, 4.7];
+  const lugW = 2.0;
+  const lugT = 0.64;
+  const lugShape = new THREE.Shape();
+  const hw = lugW / 2;
+  const ch = 0.32;
+  lugShape.moveTo(-hw + ch, 0);
+  lugShape.lineTo(hw - ch, 0);
+  lugShape.lineTo(hw, ch);
+  lugShape.lineTo(hw, lugLen + 0.4);
+  lugShape.lineTo(-hw, lugLen + 0.4);
+  lugShape.lineTo(-hw, ch);
+  lugShape.closePath();
+
+  // Furo passante real do olhal de solda (retangular com cantos arredondados)
+  const eyeHole = new THREE.Path();
+  const ehW = 0.46, ehH = 0.68, ehY = 1.55, er = 0.16;
+  eyeHole.moveTo(-ehW + er, ehY - ehH);
+  eyeHole.lineTo(ehW - er, ehY - ehH);
+  eyeHole.quadraticCurveTo(ehW, ehY - ehH, ehW, ehY - ehH + er);
+  eyeHole.lineTo(ehW, ehY + ehH - er);
+  eyeHole.quadraticCurveTo(ehW, ehY + ehH, ehW - er, ehY + ehH);
+  eyeHole.lineTo(-ehW + er, ehY + ehH);
+  eyeHole.quadraticCurveTo(-ehW, ehY + ehH, -ehW, ehY + ehH - er);
+  eyeHole.lineTo(-ehW, ehY - ehH + er);
+  eyeHole.quadraticCurveTo(-ehW, ehY - ehH, -ehW + er, ehY - ehH);
+  eyeHole.closePath();
+  lugShape.holes.push(eyeHole);
+
+  const lugGeo = new THREE.ExtrudeGeometry(lugShape, {
+    depth: lugT,
+    bevelEnabled: false,
+    curveSegments: 10
+  });
+  lugGeo.translate(0, 0, -lugT / 2);
+  lugGeo.rotateY(Math.PI / 2);
+
   for (const px of pinXs) {
-    const lug = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.6, 2.0), leadMat);
-    lug.position.set(px, baseY - 2.3, 0);
+    const lug = new THREE.Mesh(lugGeo, leadMat);
+    lug.position.set(px, 0, 0);
+    lug.castShadow = true;
     group.add(lug);
+
+    // Pequeno colar de saída do terminal na base do corpo fenólico
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.30, 2.25), leadMat);
+    collar.position.set(px, baseY - 0.14, 0);
+    group.add(collar);
   }
 
+  const throwRad = (12 * Math.PI) / 180; // 24° total entre as duas posições (±12°)
   const setClosed = (isClosed) => {
     group.userData.closed = !!isClosed;
-    leverPivot.rotation.z = isClosed ? -0.42 : 0.42;
+    leverPivot.rotation.z = isClosed ? -throwRad : throwRad;
   };
-  setClosed(closed);
 
   group.userData = {
     kind: "toggle_mts102",
@@ -3266,6 +3473,7 @@ export function createToggleSwitchMTS1023D({ closed = false } = {}) {
       { name: "2",   x: pinXs[2], z: 0 }
     ]
   };
+  setClosed(closed);
   return group;
 }
 

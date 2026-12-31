@@ -2546,3 +2546,86 @@ export function createCoolerHubTexture() {
     ctx.fillText("BRUSHLESS", w / 2, h * 0.74);
   });
 }
+
+/* -------------------- Placa Metálica Estampada da Chave MTS-102 -------------------- */
+export function createMts102PlateTexture() {
+  return cachedTex("mts102_plate_v1", 512, 300, (ctx, w, h) => {
+    // Aço niquelado escovado com leve gradiente metálico
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, "#d8dee6");
+    grad.addColorStop(0.35, "#e6ebf0");
+    grad.addColorStop(0.7, "#c6ced8");
+    grad.addColorStop(1, "#d5dce4");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Micro-riscos horizontais de aço estampado
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    for (let y = 4; y < h; y += 7) {
+      ctx.fillRect(0, y, w, 1.5);
+    }
+    ctx.fillStyle = "rgba(71, 85, 105, 0.08)";
+    for (let y = 8; y < h; y += 11) {
+      ctx.fillRect(0, y, w, 1);
+    }
+
+    // Borda sutil de dobra/estampagem
+    ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+
+    // Gravação em baixo-relevo "6A 125VAC" / "3A 250VAC"
+    const drawStamped = (text, y) => {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 62px 'Arial Narrow', Arial, sans-serif";
+      // Realce inferior claro (reflexo da borda do sulco)
+      ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+      ctx.fillText(text, w / 2 + 2, y + 3);
+      // Sombra interna do baixo-relevo
+      ctx.fillStyle = "rgba(51, 65, 85, 0.78)";
+      ctx.fillText(text, w / 2, y);
+    };
+
+    drawStamped("6A 125VAC", h * 0.36);
+    drawStamped("3A 250VAC", h * 0.68);
+  });
+}
+
+/* -------------------- Tampa Traseira Estampada do Potenciômetro WH148 -------------------- */
+export function createWh148BackTexture(value = "B10K") {
+  const code = String(value || "B10K").trim().toUpperCase().slice(0, 10);
+  return cachedTex(`wh148_back_v1_${code}`, 384, 384, (ctx, w, h) => {
+    const cx = w / 2, cy = h / 2;
+    // Latão/aço zincado bicromatizado dourado com leve brilho radial
+    const grad = ctx.createRadialGradient(cx * 0.78, cy * 0.72, 18, cx, cy, w * 0.58);
+    grad.addColorStop(0, "#e5d393");
+    grad.addColorStop(0.55, "#cbb268");
+    grad.addColorStop(1, "#a68c44");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Leve textura circular de estampagem do copo metálico
+    ctx.strokeStyle = "rgba(255, 250, 220, 0.14)";
+    ctx.lineWidth = 2;
+    for (let r = 36; r < w * 0.48; r += 18) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Marcação estampada em baixo-relevo (ex: "W.L" / "B10K")
+    const drawStamped = (text, y, fontSize) => {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `bold ${fontSize}px 'Arial Narrow', Arial, sans-serif`;
+      ctx.fillStyle = "rgba(255, 248, 210, 0.55)";
+      ctx.fillText(text, cx + 2, y + 3);
+      ctx.fillStyle = "rgba(82, 66, 24, 0.72)";
+      ctx.fillText(text, cx, y);
+    };
+
+    drawStamped(code, cy - 22, 64);
+    drawStamped("WH148", cy + 44, 42);
+  });
+}
