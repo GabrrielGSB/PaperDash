@@ -128,6 +128,11 @@ const KanbanBoard = {
     return typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c.trim());
   },
 
+  contrastInk(hex) {
+    const { r, g, b } = ColorPicker.hexToRgb(hex);
+    return (r * 299 + g * 587 + b * 114) / 1000 >= 160 ? "#0f172a" : "#ffffff";
+  },
+
   getCoverHex(colorVal) {
     if (!colorVal) return "";
     if (this.isHexColor(colorVal)) return colorVal.toLowerCase();

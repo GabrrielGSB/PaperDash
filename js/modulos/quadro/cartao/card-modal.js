@@ -331,9 +331,11 @@ Object.assign(KanbanBoard, {
 
     if (barEl) barEl.style.width = `${pct}%`;
     barEl?.classList?.toggle("is-full", pct === 100);
-    // A lista é refeita a cada clique: só o item que acabou de ser marcado se anima
+    // A lista é refeita a cada clique: só o item que acabou de ser marcado ou criado se anima
     const just = this._justChecked;
+    const added = this._justAdded;
     this._justChecked = null;
+    this._justAdded = null;
     if (txtEl) txtEl.textContent = `${done}/${total} (${pct}%)`;
 
     if (!total) {
@@ -342,19 +344,20 @@ Object.assign(KanbanBoard, {
     }
 
     host.innerHTML = this.modalChecklist.map((item, idx) => `
-      <div class="kb-chk-row${item.done ? " is-done" : ""}${just === item ? " is-just-done" : ""}">
+      <div class="kb-chk-row${item.done ? " is-done" : ""}${just === item ? " is-just-done" : ""}${added === item ? " is-just-added" : ""}">
         <label class="kb-chk-box">
           <input type="checkbox" ${item.done ? "checked" : ""} aria-label="Concluir: ${escapeHtml(item.text)}"
             onchange="KanbanBoard.toggleChecklistItem(${idx})" />
           <svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
         </label>
-        <input type="text" value="${escapeHtml(item.text)}" aria-label="Texto do item"
+        <input type="text" data-typing-rise="1" value="${escapeHtml(item.text)}" aria-label="Texto do item"
           oninput="KanbanBoard.modalChecklist[${idx}].text = this.value" class="kb-chk-text" />
         <button type="button" onclick="KanbanBoard.removeChecklistItem(${idx})" title="Remover item" aria-label="Remover item" class="kb-chk-del">
           <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
     `).join("");
+    if (typeof initTypingRiseMirrors === "function") initTypingRiseMirrors(host);
   },
 
   toggleChecklistItem(idx) {
@@ -383,12 +386,51 @@ Object.assign(KanbanBoard, {
     const inp = document.getElementById("kanban-card-chk-input");
     const text = (inp?.value || "").trim();
     if (!text) return;
-    this.modalChecklist.push({ id: this.genId("chk"), text, done: false });
+    const item = { id: this.genId("chk"), text, done: false };
+    this.modalChecklist.push(item);
+    this._justAdded = item;
+    const inputRow = inp?.closest(".flex");
+    const bodyEl = inp?.closest(".kanban-card-win-body");
+    const prevTop = inputRow ? inputRow.getBoundingClientRect().top : null;
+    this._chkInputAnim?.cancel();
     if (inp) {
       inp.value = "";
-      inp.focus();
+      if (typeof syncTypingRiseMirror === "function") syncTypingRiseMirror(inp, true);
+      inp.focus({ preventScroll: true });
     }
     this.renderModalChecklist();
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const rowRect = inputRow ? inputRow.getBoundingClientRect() : null;
+    if (bodyEl && rowRect) {
+      const bodyRect = bodyEl.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(bodyEl).paddingBottom) || 20;
+      let deltaScroll = 0;
+      if (rowRect.bottom + pad > bodyRect.bottom + 1) {
+        deltaScroll = rowRect.bottom + pad - bodyRect.bottom;
+      } else if (rowRect.top < bodyRect.top) {
+        deltaScroll = rowRect.top - bodyRect.top - pad;
+      }
+      if (deltaScroll) {
+        const targetTop = Math.max(0, bodyEl.scrollTop + deltaScroll);
+        if (typeof bodyEl.scrollTo === "function") {
+          bodyEl.scrollTo({ top: targetTop, behavior: reduce ? "auto" : "smooth" });
+        } else {
+          bodyEl.scrollTop = targetTop;
+        }
+      }
+    }
+    if (!reduce && inputRow && prevTop !== null && rowRect && typeof inputRow.animate === "function") {
+      const dy = prevTop - rowRect.top;
+      if (Math.abs(dy) >= 1) {
+        const anim = inputRow.animate(
+          [{ transform: `translateY(${dy}px)` }, { transform: "none" }],
+          { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        );
+        this._chkInputAnim = anim;
+        const done = () => { if (this._chkInputAnim === anim) this._chkInputAnim = null; };
+        anim.finished.then(done, done);
+      }
+    }
   },
 
   saveCardModal() {

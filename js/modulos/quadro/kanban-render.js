@@ -256,7 +256,8 @@ Object.assign(KanbanBoard, {
       const minimized = !!list.minimized && !(filtering && cards.length);
       const family = group?.parentId ? (group.parentId === list.id ? " is-parent-list" : " is-child-list") : "";
       const listColor = this.isHexColor(list.color) ? list.color.trim() : "";
-      const listStyle = [group && `--kb-set:${group.color}`, listColor && `--kb-list:${listColor}`].filter(Boolean).join(";");
+      const listInk = listColor ? this.contrastInk(listColor) : "";
+      const listStyle = [group && `--kb-set:${group.color}`, listColor && `--kb-list:${listColor}`, listInk && `--kb-list-ink:${listInk}`].filter(Boolean).join(";");
       const attrs = `class="kanban-column${listColor ? " has-color" : ""}${group ? " is-grouped" : ""}${family}${minimized ? " is-minimized" : ""}${this.selectedListIds.has(list.id) ? " is-selected" : ""}"
           data-kanban-list-id="${escapeHtml(list.id)}"${listStyle ? ` style="${escapeHtml(listStyle)}"` : ""}`;
       if (minimized) return this.buildMiniListHTML(list, attrs, totalInList);
