@@ -875,19 +875,27 @@ const forget = (all) => {
   }
 };
 
+// Deflexão relativa ao tamanho da peça: peça grande não gera triângulo demais, peça pequena não fica facetada.
+// Na peça de ~100 mm vale a tolerância de sempre; cresce e encolhe com a diagonal, dentro de limites
+let screenTol = null;
 function screenMesh(shape) {
+  const [lo, hi] = shape.boundingBox.bounds;
+  const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 100;
+  const leve = SCREEN === SCREENS.leve;
+  const tolerance = Math.min(leve ? 2 : 0.5, Math.max(leve ? 0.04 : 0.01, diag * (leve ? 0.002 : 0.0005)));
+  screenTol = { tolerance, angularTolerance: SCREEN.angularTolerance };
   try { return facedMesh(shape); } catch (_) { forget(true); /* vai pelo caminho de sempre */ }
-  return { mesh: shape.mesh(SCREEN), edges: shape.meshEdges(SCREEN) };
+  return { mesh: shape.mesh(screenTol), edges: shape.meshEdges(screenTol) };
 }
 
 function facedMesh(shape) {
-  const faces = shape.faces, edges = shape.edges, codes = faces.map((f) => hashOf(f.wrapped)), known = faces.map((f, i) => recall(store.faces, f.wrapped, codes[i]));
+  const faces = shape.faces, edges = shape.edges, bucket = Math.round(screenTol.tolerance * 200), codes = faces.map((f) => `${hashOf(f.wrapped)}@${bucket}`), known = faces.map((f, i) => recall(store.faces, f.wrapped, codes[i]));
   const count = (face) => { const w = face.wires, n = w.length; w.forEach((x) => x.delete()); return n - 1; };
   const flat = faces.map((f, i) => !known[i] && f.geomType === "PLANE" && count(f) >= DRILLED), other = faces.map((_, i) => !known[i] && !flat[i]);
   // Só as faces novas passam pelo OpenCascade
   let lines = new Map(); // aresta → linha, das faces calculadas agora
   if (other.some(Boolean)) {
-    const all = other.every(Boolean), part = all ? shape : rc.makeCompound(faces.filter((_, i) => other[i]).map((f) => f.clone())), mesh = part.mesh(SCREEN), sides = part.meshEdges(SCREEN);
+    const all = other.every(Boolean), part = all ? shape : rc.makeCompound(faces.filter((_, i) => other[i]).map((f) => f.clone())), mesh = part.mesh(screenTol), sides = part.meshEdges(screenTol);
     if (!all) part.delete();
     lines = new Map(sides.edgeGroups.map((g) => [g.edgeId, sides.lines.slice(g.start * 3, (g.start + g.count) * 3)]));
     const groups = new Map(mesh.faceGroups.map((g) => [g.faceId, g]));
