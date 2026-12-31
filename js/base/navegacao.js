@@ -80,17 +80,19 @@ function showAllNavTabs() {
   showToast("Todos os menus laterais ativados.", "info");
 }
 
-function toggleHiddenNavTab(tabId) {
+function setHiddenNavTab(tabId, hide) {
   const hidden = new Set(getHiddenNavTabs());
-  if (hidden.has(tabId)) {
-    hidden.delete(tabId);
-  } else {
+  if (hide) {
+    if (hidden.has(tabId)) return false;
     const remainingVisible = MODULES.filter(m => m.id !== tabId && !hidden.has(m.id));
     if (!remainingVisible.length) {
       showToast("Mantenha pelo menos um ícone visível na barra lateral.", "info");
-      return;
+      return false;
     }
     hidden.add(tabId);
+  } else {
+    if (!hidden.has(tabId)) return false;
+    hidden.delete(tabId);
   }
   try {
     localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(Array.from(hidden)));
@@ -108,6 +110,11 @@ function toggleHiddenNavTab(tabId) {
     renderNavigation();
   }
   renderAppSettingsOptions();
+  return true;
+}
+
+function toggleHiddenNavTab(tabId) {
+  setHiddenNavTab(tabId, !isNavTabHidden(tabId));
 }
 
 // Setas para cima e para baixo trocam de menu, na ordem da barra lateral
@@ -371,10 +378,14 @@ function closeNavTabContextMenu() {
   document.getElementById("nav-tab-context-menu")?.remove();
 }
 
-// Nas Configurações, o botão direito (ou segurar, no toque) num ícone oferece deixar só ele na barra lateral.
+// Nas Configurações, o botão direito (ou segurar parado) num ícone oferece deixar só ele; arrastar pelos ícones liga ou desliga vários de uma vez.
 const NAV_TOGGLE = "#app-sidebar-visibility-options .pd-tog";
+const NAV_TOGGLE_ROW = "#app-sidebar-visibility-options .pd-tog-row";
+function navModuleOfToggle(toggle) {
+  return toggle?.parentElement ? getOrderedModules()[Array.from(toggle.parentElement.children).indexOf(toggle)] : null;
+}
 function openOnlyNavMenu(toggle, x, y) {
-  const module = getOrderedModules()[Array.from(toggle.parentElement.children).indexOf(toggle)];
+  const module = navModuleOfToggle(toggle);
   if (module) openNavTabContextMenu(module.id, x, y, module.label);
 }
 
@@ -385,36 +396,86 @@ document.addEventListener("contextmenu", (e) => {
   openOnlyNavMenu(toggle, e.clientX, e.clientY);
 });
 
-(function bindNavToggleLongPress() {
+(function bindNavToggleGestures() {
   let press = null;
-  let held = null; // ícone que abriu o menu: o clique que vem ao soltar não deve ligar/desligar
-  const cancel = () => {
+  let drag = null;
+  let suppressClick = false;
+  let suppressTimer = null;
+  const armSuppressClick = () => {
+    suppressClick = true;
+    clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(() => { suppressClick = false; }, 120);
+  };
+  const cancelPress = () => {
     if (press) clearTimeout(press.timer);
     press = null;
   };
+  const finish = () => {
+    cancelPress();
+    if (drag?.active) armSuppressClick();
+    drag = null;
+  };
+  const applyOver = (toggle) => {
+    const mod = navModuleOfToggle(toggle);
+    if (!mod || !drag) return;
+    if (drag.targetHide === null) drag.targetHide = !isNavTabHidden(mod.id);
+    if (drag.visited.has(mod.id)) return;
+    drag.visited.add(mod.id);
+    setHiddenNavTab(mod.id, drag.targetHide);
+  };
   document.addEventListener("pointerdown", (e) => {
-    cancel();
-    held = null;
-    const toggle = e.button === 0 && e.target.closest?.(NAV_TOGGLE);
-    if (!toggle) return;
-    const { clientX: x, clientY: y } = e;
-    press = {
-      x, y,
-      timer: setTimeout(() => {
-        press = null;
-        held = toggle;
-        openOnlyNavMenu(toggle, x, y);
-      }, 500)
+    cancelPress();
+    drag = null;
+    suppressClick = false;
+    if (e.button !== 0) return;
+    const toggle = e.target.closest?.(NAV_TOGGLE);
+    const row = toggle || e.target.closest?.(NAV_TOGGLE_ROW);
+    if (!row) return;
+    const { clientX: x, clientY: y, pointerId } = e;
+    const startMod = navModuleOfToggle(toggle);
+    drag = {
+      pointerId, x, y,
+      startId: startMod ? startMod.id : null,
+      targetHide: startMod ? !isNavTabHidden(startMod.id) : null,
+      active: false,
+      visited: new Set()
     };
+    if (toggle) {
+      press = {
+        x, y,
+        timer: setTimeout(() => {
+          press = null;
+          drag = null;
+          armSuppressClick();
+          openOnlyNavMenu(toggle, x, y);
+        }, 500)
+      };
+    }
   });
   document.addEventListener("pointermove", (e) => {
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancel();
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (e.pointerType === "mouse" && !(e.buttons & 1)) { finish(); return; }
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(NAV_TOGGLE);
+    const hitMod = navModuleOfToggle(hit);
+    const moved = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6;
+    if (!drag.active) {
+      if (!moved && (!hitMod || hitMod.id === drag.startId)) return;
+      cancelPress();
+      drag.active = true;
+      if (drag.startId && drag.targetHide !== null) {
+        drag.visited.add(drag.startId);
+        setHiddenNavTab(drag.startId, drag.targetHide);
+      }
+    }
+    e.preventDefault();
+    if (hit) applyOver(hit);
   });
-  document.addEventListener("pointerup", cancel);
-  document.addEventListener("pointercancel", cancel);
+  document.addEventListener("pointerup", finish);
+  document.addEventListener("pointercancel", finish);
   document.addEventListener("click", (e) => {
-    if (!held || e.target.closest?.(NAV_TOGGLE) !== held) return;
-    held = null;
+    if (!suppressClick || !e.target.closest?.(NAV_TOGGLE)) return;
+    suppressClick = false;
+    clearTimeout(suppressTimer);
     e.preventDefault();
     e.stopPropagation();
   }, true);

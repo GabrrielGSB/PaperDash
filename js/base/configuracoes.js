@@ -28,19 +28,87 @@ function toggleTheme() {
   setTheme(getCurrentTheme() === "dark" ? "light" : "dark");
 }
 
+function placeSettingsModal() {
+  const modal = document.getElementById("app-settings-modal");
+  const win = modal?.firstElementChild;
+  if (!modal || !win || modal.classList.contains("hidden")) return;
+  const btn = document.getElementById("settings-btn");
+  const r = btn?.getBoundingClientRect();
+  if (!r || !r.width || !r.height) {
+    Object.assign(win.style, { position: "", left: "", top: "", bottom: "", maxHeight: "", width: "" });
+    return;
+  }
+  const gap = 8;
+  const edge = 8;
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  const w = Math.min(448, vw - edge * 2);
+  const below = vh - r.bottom - gap - edge;
+  const above = r.top - gap - edge;
+  let left = r.left + r.width / 2 - w / 2;
+  if (left + w > vw - edge) left = r.right - w;
+  else if (left < edge) left = r.left;
+  left = Math.max(edge, Math.min(vw - w - edge, left));
+  const openBelow = below >= 260 || below >= above;
+  const maxH = Math.max(180, Math.min(vh - edge * 2, openBelow ? below : above));
+  Object.assign(win.style, {
+    position: "fixed",
+    width: `${Math.round(w)}px`,
+    left: `${Math.round(left)}px`,
+    top: openBelow ? `${Math.round(r.bottom + gap)}px` : "auto",
+    bottom: openBelow ? "auto" : `${Math.round(vh - r.top + gap)}px`,
+    maxHeight: `${Math.round(maxH)}px`
+  });
+}
+
+// A janela cresce a partir do botão de configurações no cabeçalho e volta para ele ao fechar
+function animateSettingsModal(closing) {
+  const modal = document.getElementById("app-settings-modal");
+  const win = modal?.firstElementChild;
+  if (!modal || !win || !win.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+  modal.getAnimations().forEach(a => a.cancel());
+  win.getAnimations().forEach(a => a.cancel());
+  const box = win.getBoundingClientRect();
+  const r = document.getElementById("settings-btn")?.getBoundingClientRect();
+  const small = (r && r.width && r.height && box.width && box.height)
+    ? {
+        transform: `translate(${r.left + r.width / 2 - (box.left + box.width / 2)}px, ${r.top + r.height / 2 - (box.top + box.height / 2)}px) scale(${r.width / box.width}, ${r.height / box.height})`,
+        opacity: 0
+      }
+    : { transform: "scale(0.94) translateY(-8px)", opacity: 0 };
+  const full = { transform: "none", opacity: 1 };
+  const clear = { backgroundColor: "transparent" };
+  const timing = {
+    duration: closing ? 260 : 340,
+    easing: closing ? "cubic-bezier(0.5, 0, 0.75, 0)" : "cubic-bezier(0.22, 1, 0.36, 1)",
+    fill: closing ? "forwards" : "none"
+  };
+  modal.animate(closing ? [{}, clear] : [clear, {}], timing);
+  return win.animate(closing ? [full, small] : [small, full], timing);
+}
+
 function openSettingsModal() {
+  const modal = document.getElementById("app-settings-modal");
+  if (modal) {
+    delete modal.dataset.closing;
+    modal.style.pointerEvents = "";
+  }
   renderAppSettingsOptions();
   document.querySelectorAll("#app-settings-modal .pd-sec").forEach(sec => {
     sec.open = false;
     sec.classList.remove("closing");
   });
   openModal("app-settings-modal");
+  placeSettingsModal();
+  animateSettingsModal(false);
 }
+
+window.addEventListener("resize", placeSettingsModal);
 
 // Esc fecha as Configurações sem chegar ao módulo que está atrás; com uma lista ou uma janela de ajuda aberta, fecha só ela
 window.addEventListener("keydown", (e) => {
   const modal = document.getElementById("app-settings-modal");
-  if (e.key !== "Escape" || !modal || modal.classList.contains("hidden") || PDSelect.activeSelect || document.querySelector(".pd-btn-help")) return;
+  if (e.key !== "Escape" || !modal || modal.classList.contains("hidden") || modal.dataset.closing === "1" || PDSelect.activeSelect || document.querySelector(".pd-btn-help")) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   closeModal("app-settings-modal");
@@ -212,16 +280,7 @@ function renderAppSettingsOptions() {
   if (sidebarContainer) {
     const hiddenTabs = new Set(getHiddenNavTabs());
     sidebarContainer.innerHTML = `
-      <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-2.5">
-        <div class="text-[11px] text-slate-500 dark:text-slate-400">
-          Ícones desativados somem da barra lateral e não podem ser acessados. Use o botão direito num ícone para mostrar só ele.
-        </div>
-        ${hiddenTabs.size ? `
-          <button type="button" onclick="showAllNavTabs()"
-            class="block ml-auto text-[11px] font-medium text-brand-600 dark:text-brand-400 hover:underline">
-            Mostrar todos
-          </button>
-        ` : ""}
+      <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-3">
         <div class="pd-tog-row">
           ${getOrderedModules().map(m => {
           const visible = !hiddenTabs.has(m.id);
@@ -229,6 +288,17 @@ function renderAppSettingsOptions() {
             `<svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>`);
         }).join("")}
         </div>
+        ${hiddenTabs.size ? `
+          <div class="flex justify-center">
+            <button type="button" onclick="showAllNavTabs()" class="nav-icon-3d header-action-3d pd-set-btn">
+              <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              Mostrar todos
+            </button>
+          </div>
+        ` : ""}
       </div>
     `;
   }

@@ -52,6 +52,27 @@ function openModal(id) {
 function closeModal(id) {
   PDSelect.close();
   const el = document.getElementById(id);
+  if (!el) return;
+  if (id === "app-settings-modal" && !el.classList.contains("hidden") && typeof animateSettingsModal === "function") {
+    if (el.dataset.closing === "1") return;
+    syncModalHeaderButton(id, false);
+    const anim = animateSettingsModal(true);
+    if (anim) {
+      el.dataset.closing = "1";
+      el.style.pointerEvents = "none";
+      const done = () => {
+        if (el.dataset.closing !== "1") return;
+        delete el.dataset.closing;
+        el.style.pointerEvents = "";
+        el.getAnimations().forEach(a => a.cancel());
+        el.firstElementChild?.getAnimations().forEach(a => a.cancel());
+        el.classList.add("hidden");
+        el.classList.remove("flex");
+      };
+      anim.finished.then(done, done);
+      return;
+    }
+  }
   el.classList.add("hidden");
   el.classList.remove("flex");
   syncModalHeaderButton(id, false);

@@ -5,6 +5,14 @@
   padding-right: 8px;
   transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: clip;
+  cursor: default;
+}
+
+#desktop-sidebar,
+#desktop-sidebar * {
+  caret-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 #desktop-sidebar[data-collapsed="true"] {
@@ -126,6 +134,14 @@ body.board-fullscreen-lock #app-body-shell #desktop-sidebar #desktop-sidebar-sti
 }
 
 /* ==================== CABEÇALHO RETRÁTIL ==================== */
+#header-paper-title,
+#header-paper-meta {
+  caret-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
 #header-collapsible {
   max-height: 220px;
   padding-top: 12px;
