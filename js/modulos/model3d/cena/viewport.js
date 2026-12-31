@@ -12,12 +12,14 @@ import { createTableButtons, showTutorial } from "./tablebuttons.js";
 import { createFormCage } from "./formcage.js";
 import { createBatch, createLooks } from "./looks.js";
 
-export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage, onTableButton }) {
+export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage, onTableButton, onCamera }) {
   const el = document.createElement("div");
   el.className = "m3d-canvas";
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Aparelho fraco desenha em resolução menor: os pixels caem com o quadrado, e é a placa de vídeo que sente
+  const weak = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, weak ? 1.25 : 2));
   el.appendChild(renderer.domElement);
   // Com Shift o navegador manda o giro no eixo horizontal, que a câmera ignora: devolve ao vertical para dar zoom
   el.addEventListener("wheel", (e) => {
@@ -81,9 +83,22 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       refImages?.update();
       for (const [id, table] of Object.entries(tables)) table.group.visible = tableOn(id);
       if (looks?.capturing()) return;
+      // Peça que ocupa poucos pixels não desenha: em montagem grande, são centenas de pedidos por nada.
+      // A escolhida fica, e tudo volta depois do quadro
+      const culled = [];
+      try {
+        if (meshes.size > 40) for (const mesh of meshes.values()) {
+          if (!mesh.visible || mesh.userData.outline?.visible) continue;
+          const g = mesh.geometry;
+          if (!g.index) continue;
+          if (!g.boundingSphere) g.computeBoundingSphere();
+          const radius = g.boundingSphere.radius * Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z);
+          if (radius / camera.position.distanceTo(mesh.position) < 0.004) { mesh.visible = false; culled.push(mesh); }
+        }
+      } catch (_) { /* cena ainda montando */ }
       // Peças paradas vão juntas para a placa de vídeo. Enquanto houver grupo a montar, os próximos quadros continuam
       const more = batch?.before();
-      try { renderer.render(scene, camera); } finally { batch?.after(); }
+      try { renderer.render(scene, camera); } finally { batch?.after(); for (const mesh of culled) mesh.visible = true; }
       if (more) render();
       // Um programa da placa de vídeo é jogado fora quando a última peça que o usa some, e refeito na seguinte: cada passo, com a
       // animação dele, recompilava os mesmos. São poucos tipos: ficam
@@ -161,7 +176,13 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   });
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.addEventListener("change", render);
+  let cameraTimer = 0;
+  controls.addEventListener("change", () => {
+    render();
+    // Câmera parada: hora de refinar o detalhe das peças que ficaram perto
+    clearTimeout(cameraTimer);
+    cameraTimer = setTimeout(() => onCamera?.(), 450);
+  });
   // Esquerdo gira, meio arrasta a vista (a roda dá zoom); o direito abre menus e, arrastando, seleciona
   controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
   controls.mouseButtons.RIGHT = -1;
@@ -268,10 +289,65 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   let down = null;
   renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
   const front = (list) => list.find((h) => !looks.clipped(h)); // o que o corte escondeu não recebe clique
+  // Picking: pela CPU (raio com índice espacial, padrão), pela GPU (quadro de IDs + leitura de
+  // pixel) ou automático (mede os dois numa montagem grande e guarda o que ganhou neste aparelho)
+  const pickMode = () => localStorage.getItem("paperdash-model3d-picking") || "cpu";
+  let pickTarget = null;
+  const gpuPick = (e, list) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    const w = Math.max(2, Math.round(r.width / 2)), h = Math.max(2, Math.round(r.height / 2));
+    if (!pickTarget || pickTarget.width !== w || pickTarget.height !== h) {
+      pickTarget?.dispose();
+      pickTarget = new THREE.WebGLRenderTarget(w, h);
+    }
+    const saved = list.map((m) => [m, m.material, m.visible]);
+    list.forEach((m, i) => {
+      const id = i + 1;
+      m.material = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB((id % 256) / 255, (Math.floor(id / 256) % 256) / 255, Math.floor(id / 65536) / 255, THREE.LinearSRGBColorSpace) });
+      m.visible = true;
+    });
+    const others = [];
+    scene.traverse((o) => { if (o.visible && o.isMesh && !list.includes(o)) { others.push(o); o.visible = false; } });
+    const prevTarget = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+    renderer.setRenderTarget(pickTarget);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.render(scene, camera);
+    const px = Math.min(w - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * w)));
+    const py = Math.min(h - 1, Math.max(0, Math.floor((1 - (e.clientY - r.top) / r.height) * h)));
+    const pixel = new Uint8Array(4);
+    renderer.readRenderTargetPixels(pickTarget, px, py, 1, 1, pixel);
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(prevClear, prevAlpha);
+    saved.forEach(([m, material, visible]) => { m.material.dispose(); m.material = material; m.visible = visible; });
+    others.forEach((o) => { o.visible = true; });
+    const id = pixel[0] + pixel[1] * 256 + pixel[2] * 65536;
+    return id ? list[id - 1] : null;
+  };
+  const cpuHit = (list) => front(ray.intersectObjects(list, false));
+  const gpuHit = (e, list) => {
+    const mesh = gpuPick(e, list);
+    return mesh ? front(ray.intersectObject(mesh, false)) : undefined;
+  };
+  // Automático: na primeira montagem grande, mede os dois caminhos e guarda o vencedor
+  const autoPick = (e, list) => {
+    let decided = localStorage.getItem("paperdash-model3d-picking-auto");
+    if (!decided) {
+      const time = (fn) => { const t = performance.now(); for (let i = 0; i < 5; i++) fn(); return performance.now() - t; };
+      const cpu = time(() => cpuHit(list)), gpu = time(() => gpuHit(e, list));
+      decided = gpu < cpu * 0.8 ? "gpu" : "cpu"; // empate ou margem pequena: fica o caminho simples
+      localStorage.setItem("paperdash-model3d-picking-auto", decided);
+    }
+    return decided === "gpu" ? gpuHit(e, list) : cpuHit(list);
+  };
   const hitAt = (e) => {
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    return front(ray.intersectObjects(parts.children.filter((m) => m.visible), false));
+    const list = parts.children.filter((m) => m.visible);
+    const mode = pickMode();
+    if (list.length > 40 && mode === "gpu") return gpuHit(e, list);
+    if (list.length > 40 && mode === "auto") return autoPick(e, list);
+    return cpuHit(list);
   };
   // Esboços salvos também podem ser clicados (quando não há sólido na frente)
   const sketches = new Map();
@@ -369,7 +445,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   const ghosts = new THREE.Group();
   // Corte, estilos, cores por ponto, texturas e câmera. `helpers`: o que não sai em imagem e vídeo
   looks = createLooks({ scene, camera, renderer, controls, el, meshes, render, helpers: () => scene.children.filter((o) => o !== parts && o !== camera && !o.isLight && !o.userData.keep && ![...meshes.values()].includes(o)) });
-  batch = createBatch({ scene, meshes });
+  batch = createBatch({ scene, meshes, camera });
   let snapStep = 1;
 
   // Posição, rotação e espelho de uma peça como matriz
@@ -1247,8 +1323,24 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
     // Malha da peça na cena, nas coordenadas dela (contato, distância e análises)
     geometryOf(id) { return meshes.get(id)?.geometry || null; },
+    cameraAt() { return camera.position.toArray(); },
+    pickAt(e) { return hitAt(e); },
     // Veio do motor como triângulos soltos, sem faces e arestas de verdade?
     isImported(id) { return !!meshes.get(id)?.userData.imported; },
+
+    // Peças idênticas dividem a mesma geometria: um parafuso repetido 50 vezes ocupa uma malha só
+    sharedGeos: new Map(),
+    geoKey(data) {
+      let h = 2166136261;
+      const mix = (a) => { const step = Math.max(1, Math.floor(a.length / 8192)); for (let i = 0; i < a.length; i += step) { h ^= a[i] * 2654435761 | 0; h = Math.imul(h, 16777619); } };
+      mix(data.vertices); mix(data.triangles);
+      return `${data.vertices.length}|${data.triangles.length}|${data.edges.length}|${h >>> 0}`;
+    },
+    releaseGeo(geo) {
+      if (!geo?.userData.sharedKey) { geo?.dispose(); return; }
+      const entry = this.sharedGeos.get(geo.userData.sharedKey);
+      if (entry && --entry.refs <= 0) { this.sharedGeos.delete(geo.userData.sharedKey); entry.geo.dispose(); entry.lines.dispose(); }
+    },
 
     setGeometry(id, data) {
       let mesh = meshes.get(id);
@@ -1260,19 +1352,26 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         meshes.set(id, mesh);
         parts.add(mesh);
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
-      geo.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
-      geo.setIndex(new THREE.BufferAttribute(data.triangles, 1));
+      const key = this.geoKey(data);
+      let entry = this.sharedGeos.get(key);
+      if (!entry) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
+        geo.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
+        geo.setIndex(new THREE.BufferAttribute(data.triangles, 1));
+        geo.userData.sharedKey = key;
+        const lines = new THREE.BufferGeometry();
+        lines.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
+        entry = { geo, lines, refs: 0 };
+        this.sharedGeos.set(key, entry);
+      }
+      entry.refs++;
       hover.clear();
-      mesh.geometry.dispose();
-      mesh.geometry = geo;
+      this.releaseGeo(mesh.geometry);
+      mesh.geometry = entry.geo;
       Object.assign(mesh.userData, { faceGroups: data.faceGroups, edgeGroups: data.edgeGroups, imported: data.imported });
-      const lines = mesh.children[0];
-      lines.geometry.dispose();
-      lines.geometry = new THREE.BufferGeometry();
-      lines.geometry.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
-      if (mesh.userData.outline) mesh.userData.outline.geometry = geo;
+      mesh.children[0].geometry = entry.lines;
+      if (mesh.userData.outline) mesh.userData.outline.geometry = entry.geo;
       render();
     },
 
@@ -1492,9 +1591,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
           });
         }
         parts.remove(mesh);
-        mesh.geometry.dispose();
+        this.releaseGeo(mesh.geometry);
         mesh.material.dispose();
-        mesh.children[0].geometry.dispose();
         meshes.delete(id);
       }
       render();

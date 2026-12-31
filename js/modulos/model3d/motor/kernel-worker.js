@@ -165,11 +165,11 @@ async function patterned({ params: p, children: [step] }, meshes) {
   }
   if (!moves.length) return full;
   if (moves.length > 100) throw new Error("são cópias demais de uma vez");
+  // Cálculo idêntico: todas as cópias entram de uma vez, numa união e num corte só,
+  // em vez de repetir a operação booleana cópia a cópia sobre a peça cada vez maior
   let result = full;
-  for (const move of moves) {
-    if (has(added)) result = result.fuse(move(added.clone()));
-    if (has(removed)) result = result.cut(move(removed.clone()));
-  }
+  if (has(added)) result = result.fuse(rc.makeCompound(moves.map((move) => move(added.clone()))));
+  if (has(removed)) result = result.cut(rc.makeCompound(moves.map((move) => move(removed.clone()))));
   if (Math.abs(rc.measureVolume(result) - rc.measureVolume(full)) < 1e-4) throw new Error("as cópias caem fora da peça: mude a distância ou o eixo");
   return result.simplify();
 }
@@ -765,15 +765,16 @@ const withoutSeams = (shape, { lines, edgeGroups, seams }) => {
    Os pontos de cada círculo são os que o OpenCascade daria. Devolve null se a peça não é esse caso */
 const rounds = new Map(); // raio → pontos do círculo com centro na origem
 function roundPoints(radius) {
-  if (!rounds.has(radius)) {
+  const key = `${radius}|${SCREEN.tolerance}`;
+  if (!rounds.has(key)) {
     if (rounds.size > 200) rounds.clear();
     const wall = rc.basicFaceExtrusion(rc.makeFace(roundWire({ r: radius, cx: 0, cy: 0 }, 0)), new rc.Vector([0, 0, 1])), { lines, edgeGroups } = (wall.mesh(SCREEN), wall.meshEdges(SCREEN)), points = [];
     const ring = edgeGroups.find((g) => g.count > 2 && lines[g.start * 3 + 2] < 0.5);
     for (let i = ring.start; i < ring.start + ring.count; i += 2) points.push([lines[i * 3], lines[i * 3 + 1]]);
     wall.delete();
-    rounds.set(radius, points);
+    rounds.set(key, points);
   }
-  return rounds.get(radius);
+  return rounds.get(key);
 }
 function plateMesh({ type, params: p, mirror }) {
   if (type !== "extrude" || mirror || p.taper || p.to || (p.k && p.k !== 1) || ["sx", "sy", "sz"].some((k) => (p[k] ?? 1) !== 1) || p.loops.length <= DRILLED) return null;
@@ -812,13 +813,46 @@ function plateMesh({ type, params: p, mirror }) {
   return { mesh: out, edges };
 }
 
+/* A mesma chapa furada, mas montada com sólidos: um bloco e vários cilindros de furo atravessando ele.
+   Pelo grupo booleano, uma placa 10×10 levava mais de um segundo no OpenCascade; pelo desenho, a mesma
+   malha sai em dezenas de milissegundos. Só vale para furo passante, reto, todo dentro do bloco e sem
+   encostar no vizinho — qualquer outra coisa devolve null e segue pelo caminho de sempre. A malha é só
+   para a tela: o sólido exato continua sendo montado quando outra operação pede. */
+function groupPlateMesh(feature) {
+  const { type, params, children, mirror } = feature;
+  if (type !== "group" || mirror || !children?.length) return null;
+  const subtract = params?.op === "subtract";
+  if (params?.op && !subtract) return null;
+  const solids = subtract ? children.slice(0, 1) : children.filter((c) => !c.hole);
+  const holes = subtract ? children.slice(1) : children.filter((c) => c.hole);
+  if (solids.length !== 1 || holes.length <= DRILLED) return null;
+  const [box] = solids, straight = (c) => !c.mirror && !(c.rotation || []).some((a) => Math.abs(a % 360) > 1e-9);
+  if (box.type !== "box" || !straight(box)) return null;
+  const { x: w, y: d, z: h } = box.params, [bx, by, bz] = box.position || [0, 0, 0];
+  if (!(w > 0 && d > 0 && h > 0)) return null;
+  const loops = [{ type: "path", start: [bx - w / 2, by - d / 2], segments: [[bx + w / 2, by - d / 2], [bx + w / 2, by + d / 2], [bx - w / 2, by + d / 2], [bx - w / 2, by - d / 2]].map((to) => ({ to })) }];
+  for (const hole of holes) {
+    if (hole.type !== "cylinder" || !straight(hole)) return null;
+    const { r, h: tall } = hole.params, [hx, hy, hz] = hole.position || [0, 0, 0];
+    // Passante: o cilindro cobre toda a espessura do bloco
+    if (!(r > 0) || hz - tall / 2 > bz - h / 2 + 1e-9 || hz + tall / 2 < bz + h / 2 - 1e-9) return null;
+    loops.push({ type: "circle", cx: hx, cy: hy, r });
+  }
+  const plate = plateMesh({ type: "extrude", params: { h, loops } });
+  if (!plate) return null;
+  if (bz) for (const list of [plate.mesh.vertices, plate.edges.lines]) for (let i = 2; i < list.length; i += 3) list[i] += bz;
+  return plate;
+}
+
 /* Triângulos e arestas para a tela.
    Um passo novo muda poucas faces; as outras continuam sendo as mesmas dentro do motor. Os triângulos de cada face ficam guardados, e
    só as faces novas são calculadas. Se a borda de uma face nova não casar com a da vizinha guardada, a peça inteira é refeita.
    O OpenCascade é lento em faces planas com muitos furos: uma tampa com 40 levava mais que as 40 paredes juntas. Essas são feitas aqui,
    pelos contornos, com os mesmos pontos que as paredes vizinhas usam nas bordas. Se algum contorno não fechar, ou a área não bater, a
    peça inteira vai pelo OpenCascade */
-const SCREEN = { tolerance: 0.05, angularTolerance: 0.2 }, DRILLED = 4; // a partir de quantos furos vale a pena
+const SCREENS = { normal: { tolerance: 0.05, angularTolerance: 0.2 }, leve: { tolerance: 0.2, angularTolerance: 0.5 } };
+let SCREEN = SCREENS.normal; // aparelho fraco pede "leve": malha mais grossa, conta e memória menores
+const DRILLED = 4; // a partir de quantos furos vale a pena
 const FACES = 6000, POINTS = 12e6; // quanto fica guardado: faces e números
 const store = { faces: new Map(), edges: new Map(), size: 0 }; // código → [{ raw, ... }]
 const recall = (map, raw, code = hashOf(raw)) => {
@@ -841,19 +875,27 @@ const forget = (all) => {
   }
 };
 
+// Deflexão relativa ao tamanho da peça: peça grande não gera triângulo demais, peça pequena não fica facetada.
+// Na peça de ~100 mm vale a tolerância de sempre; cresce e encolhe com a diagonal, dentro de limites
+let screenTol = null;
 function screenMesh(shape) {
+  const [lo, hi] = shape.boundingBox.bounds;
+  const diag = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 100;
+  const leve = SCREEN === SCREENS.leve;
+  const tolerance = Math.min(leve ? 2 : 0.5, Math.max(leve ? 0.04 : 0.01, diag * (leve ? 0.002 : 0.0005)));
+  screenTol = { tolerance, angularTolerance: SCREEN.angularTolerance };
   try { return facedMesh(shape); } catch (_) { forget(true); /* vai pelo caminho de sempre */ }
-  return { mesh: shape.mesh(SCREEN), edges: shape.meshEdges(SCREEN) };
+  return { mesh: shape.mesh(screenTol), edges: shape.meshEdges(screenTol) };
 }
 
 function facedMesh(shape) {
-  const faces = shape.faces, edges = shape.edges, codes = faces.map((f) => hashOf(f.wrapped)), known = faces.map((f, i) => recall(store.faces, f.wrapped, codes[i]));
+  const faces = shape.faces, edges = shape.edges, bucket = Math.round(screenTol.tolerance * 200), codes = faces.map((f) => `${hashOf(f.wrapped)}@${bucket}`), known = faces.map((f, i) => recall(store.faces, f.wrapped, codes[i]));
   const count = (face) => { const w = face.wires, n = w.length; w.forEach((x) => x.delete()); return n - 1; };
   const flat = faces.map((f, i) => !known[i] && f.geomType === "PLANE" && count(f) >= DRILLED), other = faces.map((_, i) => !known[i] && !flat[i]);
   // Só as faces novas passam pelo OpenCascade
   let lines = new Map(); // aresta → linha, das faces calculadas agora
   if (other.some(Boolean)) {
-    const all = other.every(Boolean), part = all ? shape : rc.makeCompound(faces.filter((_, i) => other[i]).map((f) => f.clone())), mesh = part.mesh(SCREEN), sides = part.meshEdges(SCREEN);
+    const all = other.every(Boolean), part = all ? shape : rc.makeCompound(faces.filter((_, i) => other[i]).map((f) => f.clone())), mesh = part.mesh(screenTol), sides = part.meshEdges(screenTol);
     if (!all) part.delete();
     lines = new Map(sides.edgeGroups.map((g) => [g.edgeId, sides.lines.slice(g.start * 3, (g.start + g.count) * 3)]));
     const groups = new Map(mesh.faceGroups.map((g) => [g.faceId, g]));
@@ -1085,10 +1127,12 @@ const handlers = {
     }
   },
 
-  async mesh({ feature, meshes }) {
+  async mesh({ feature, meshes, detail }) {
     lost = 0;
+    const screen = SCREENS[detail] || SCREENS.normal;
+    if (screen !== SCREEN) { SCREEN = screen; forget(true); } // face guardada em outro detalhe não serve
     if (triangles.isMesh(feature, meshes)) return triangles.display(feature, meshes);
-    const plate = plateMesh(feature);
+    const plate = plateMesh(feature) || groupPlateMesh(feature);
     if (plate) return { vertices: Float32Array.from(plate.mesh.vertices), normals: Float32Array.from(plate.mesh.normals), triangles: Uint32Array.from(plate.mesh.triangles), edges: Float32Array.from(plate.edges.lines), faceGroups: plate.mesh.faceGroups, edgeGroups: plate.edges.edgeGroups, imported: false, lost, solid: undefined, faces: undefined };
     const shape = await build(feature, meshes);
     try {
@@ -1109,6 +1153,9 @@ const handlers = {
         // Superfície que fechou um volume vira sólido
         solid: feature.type === "surface" ? surfaces.isClosed(shape) : undefined,
         faces: feature.type === "meshsolid" ? triangles.facesOf(feature, meshes) : undefined,
+        // Tamanho do heap do OpenCascade: ele só cresce, e forma intermediária sem delete vaza.
+        // Quem chama recicla o motor quando passa do limite, antes de a aba morrer
+        heap: rc.getOC().wasmMemory?.buffer.byteLength || 0,
       };
     } finally {
       shape.delete();
@@ -1345,7 +1392,10 @@ self.onmessage = async ({ data }) => {
     const since = performance.now(), result = await handlers[op](payload);
     // Quanto a forma levaria desde o começo: é o que diz se vale guardá-la no navegador
     if (op === "mesh") result.cost = performance.now() - since + spared;
-    self.postMessage({ id, result });
+    // Malha grande vai transferida, não copiada: os vetores nasceram neste pedido e ninguém aqui os usa depois
+    const buffers = op === "mesh" ? [...new Set([result.vertices, result.normals, result.triangles, result.edges]
+      .filter((a) => ArrayBuffer.isView(a) && a.byteOffset === 0 && a.byteLength === a.buffer.byteLength).map((a) => a.buffer))] : [];
+    self.postMessage({ id, result }, buffers);
   } catch (e) {
     self.postMessage({ id, error: String(e?.message || e) });
   }

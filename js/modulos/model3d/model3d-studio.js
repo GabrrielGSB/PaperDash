@@ -41,7 +41,11 @@ window.Model3DStudio = {
   saveTimers: {},
   windows: JSON.parse(localStorage.getItem("paperdash-model3d-windows") || "{}"),
 
-  helperLimit() { return Math.max(1, (navigator.hardwareConcurrency || 4) - 2); },
+  // Processamento paralelo: desligado de fábrica; quem liga aceita o custo de memória de cada motor extra
+  parallelOn() { return localStorage.getItem("paperdash-model3d-paralelo") === "on"; },
+  // Modo simplificado (defeaturing): desligado de fábrica; ligado, rosca vira furo liso e a malha sai grossa
+  simplifiedOn() { return localStorage.getItem("paperdash-model3d-simplificado") === "on"; },
+  helperLimit() { return Math.max(1, (navigator.hardwareConcurrency || 4) - (this.parallelOn() ? 1 : 2)); },
 
   /* ---------------- documento ---------------- */
   uid: (prefix) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -487,6 +491,46 @@ window.Model3DStudio = {
     });
   },
 
+  // Cena pesada demais para a memória do aparelho: avisa uma vez e os próximos cálculos saem no detalhe leve,
+  // em vez de a aba morrer sem explicação no meio do trabalho
+  checkTriangles() {
+    if (this.triWarned === this.model.model_id) return;
+    let total = 0;
+    for (const f of this.model.features) total += (this.view.geometryOf(f.id)?.index?.count || 0) / 3;
+    const weak = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+    if (total < (weak ? 1_000_000 : 4_000_000)) return;
+    this.triWarned = this.model.model_id;
+    this.detailOverride = "leve";
+    showToast(`Cena com ${Math.round(total / 1000)} mil triângulos: os próximos cálculos usam o detalhe leve para não travar o aparelho.`, "warning");
+  },
+
+  // Detalhe pela distância: peça longe ou pequena na tela nasce leve e refina quando a câmera chega perto.
+  // Peça escolhida sempre no detalhe cheio; aparelho fraco só refina bem de perto
+  detailOf: new Map(),
+  detailFor(f) {
+    if (this.detailOverride) return this.detailOverride;
+    if (this.selection?.includes(f.id)) return "normal";
+    const at = this.view?.cameraAt?.();
+    if (!at) return null;
+    const g = this.view.geometryOf(f.id);
+    if (g && !g.boundingSphere) g.computeBoundingSphere();
+    const radius = g?.boundingSphere?.radius || Math.max(...Object.values(f.params || {}).filter((v) => typeof v === "number"), 10);
+    const [x, y, z] = f.position || [0, 0, 0];
+    const dist = Math.hypot(at[0] - x, at[1] - y, at[2] - z);
+    const weak = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+    return dist > radius * (weak ? 5 : 12) ? "leve" : "normal";
+  },
+  refineDetail() {
+    if (!this.model || this.tool || this.sketch) return;
+    let again = false;
+    for (const f of this.model.features) {
+      if (this.CONSTRUCTION.includes(f.type) || f.type === "sketch" || f.type === "form") continue;
+      // Só refina para mais fino: rebaixar quem já está na tela só gastaria cálculo
+      if (this.detailOf.get(f.id) === "leve" && this.detailFor(f) === "normal") { this.meshKeys.delete(f.id); again = true; }
+    }
+    if (again) this.syncScene();
+  },
+
   // Recalcula só as formas cujas medidas mudaram; mover e girar não passam pelo motor
   syncScene() {
     const features = this.model.features;
@@ -534,7 +578,8 @@ window.Model3DStudio = {
         this.view.place(shown, this.lit(f.id));
         continue;
       }
-      const key = JSON.stringify([f.type, f.params, !!f.mirror, f.children]);
+      const detail = this.detailFor(f);
+      const key = JSON.stringify([f.type, f.params, !!f.mirror, f.children, detail]);
       if (f.type === "electronic") this.syncElectronicVisual?.(f);
       this.view.place(shown, this.lit(f.id));
       if (this.meshKeys.get(f.id) === key) continue;
@@ -549,6 +594,8 @@ window.Model3DStudio = {
         const posed = this.posedPart?.(now) || now;
         this.view.place({ ...posed, visible: this.isShown(now) && posed.shown !== false }, this.lit(now.id));
         this.shapeLanded?.(now.id);
+        if (data.cost) (this.stepTimes ||= new Map()).set(now.id, { name: now.name, ms: Math.round(data.cost) });
+        this.checkTriangles();
         if (this.mode && this.selection.includes(now.id)) this.view.attach(this.selectedId, this.selection);
         this.shapesLanded();
       };
@@ -557,7 +604,8 @@ window.Model3DStudio = {
         show(this.ready.data);
         continue;
       }
-      this.call("mesh", { feature: f, meshes: this.meshesFor([f]) }).then(show).catch((e) => {
+      this.detailOf.set(f.id, detail);
+      this.call("mesh", { feature: f, meshes: this.meshesFor([f]), ...(detail && { detail }) }).then(show).catch((e) => {
         this.meshKeys.delete(f.id);
         if (e.cancelled) return;
         showToast(`Não foi possível criar "${f.name}": ${e.message}`, "error");

@@ -84,11 +84,32 @@ Object.assign(window.Model3DStudio, {
     this.busy();
   },
 
+  toggleParallel() {
+    localStorage.setItem("paperdash-model3d-paralelo", this.parallelOn() ? "off" : "on");
+    this.root?.querySelector('[data-act="parallel"]')?.setAttribute("aria-checked", String(this.parallelOn()));
+    if (!this.parallelOn()) { this.helpers.forEach((w) => w.terminate()); this.helpers = []; }
+  },
+
+  toggleSimplified() {
+    localStorage.setItem("paperdash-model3d-simplificado", this.simplifiedOn() ? "off" : "on");
+    this.root?.querySelector('[data-act="simplified"]')?.setAttribute("aria-checked", String(this.simplifiedOn()));
+    this.meshKeys.clear();
+    this.syncScene();
+  },
+
   computing: new Map(), // formas sendo calculadas: a tela e a miniatura esperam o mesmo cálculo
 
   // A forma de uma peça sai do que já foi guardado no navegador; o resto vai para o motor
   // aside: forma de passagem, como um quadro de animação. Vai para os motores extras e não é guardada: tomaria o lugar das peças
   async call(op, payload, aside) {
+    // Aparelho fraco (pouca memória ou poucos núcleos): malha de tela mais grossa, para modelar sem travar
+    if (op === "mesh" && (this.simplifiedOn() || payload.simplified)) {
+      // Defeaturing: rosca vira furo liso (sem a hélice, que é o cálculo mais caro) e a malha sai no detalhe leve.
+      // Só a tela: o modelo, as medidas e a exportação continuam com a rosca de verdade
+      const strip = (f) => f && ({ ...f, ...(f.type === "thread" && { params: { ...f.params, preview: true } }), ...(f.children && { children: f.children.map(strip) }) });
+      payload = { ...payload, feature: strip(payload.feature), detail: "leve", simplified: true };
+    }
+    if (op === "mesh" && !payload.detail) payload = { ...payload, detail: this.detailOverride || ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4 ? "leve" : "normal") };
     if (op !== "mesh" || !window.MeshCache) return this.compute(op, payload, aside);
     const key = await MeshCache.key(payload).catch(() => null);
     if (!key) return this.compute(op, payload, aside);
@@ -96,7 +117,10 @@ Object.assign(window.Model3DStudio, {
     if (!job) {
       job = (async () => {
         const saved = await MeshCache.get(key).catch(() => null);
-        if (saved) { if (!aside) this.warmUp(payload.feature); return saved; }
+        // Carregamento preguiçoso por referência: peça que veio do cache aparece só com a malha.
+        // O sólido exato só é montado quando uma operação pedir — abrir montagem grande não
+        // reconstrói em segundo plano o que ninguém tocou
+        if (saved) return saved;
         const since = performance.now();
         const data = await this.compute(op, payload, aside);
         // Forma rápida de calcular não vale o espaço. Conta o tempo desde o começo, e não só o do último passo: ao reabrir, são todos
@@ -147,6 +171,14 @@ Object.assign(window.Model3DStudio, {
       this.pending.delete(data.id);
       this.busy();
       data.error ? p.reject(new Error(data.error)) : p.resolve(data.result);
+      // Heap do OpenCascade só cresce (forma intermediária sem delete vaza ~200 KB por reconstrução).
+      // Passou do limite e o motor está livre: recicla, e o próximo cálculo nasce limpo
+      const limit = ((navigator.deviceMemory || 8) <= 4 ? 384 : 768) * 1048576;
+      if (data.result?.heap > limit && ![...this.pending.values()].some((job) => job.worker === worker)) {
+        worker.terminate();
+        if (this.worker === worker) this.worker = null;
+        this.helpers = this.helpers.filter((w) => w !== worker);
+      }
     };
     worker.onerror = (e) => {
       for (const [id, job] of this.pending) {
@@ -162,9 +194,11 @@ Object.assign(window.Model3DStudio, {
     return worker;
   },
   workerFor(op, payload, aside) {
-    const heavy = aside || op === "mesh" && payload.feature?.type === "thread" && !payload.feature.params.preview;
-    if (!heavy) return (this.worker ||= this.startWorker());
     const load = (w) => [...this.pending.values()].filter((job) => job.worker === w).length;
+    const heavy = aside || op === "mesh" && payload.feature?.type === "thread" && !payload.feature.params.preview;
+    // Paralelo ligado: malha com o motor principal ocupado vai para um extra, e as peças calculam juntas.
+    // Uma peça só continua no principal, onde ficam as formas guardadas dela
+    if (!heavy && !(op === "mesh" && this.parallelOn() && this.worker && load(this.worker))) return (this.worker ||= this.startWorker());
     const idle = this.helpers.find((w) => !load(w));
     if (idle) return idle;
     if (this.helpers.length < this.helperLimit()) {

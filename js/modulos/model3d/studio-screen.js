@@ -5,6 +5,8 @@ Object.assign(window.Model3DStudio, {
   async renderWorkspace() {
     const main = document.getElementById("main-content");
     if (!main) return;
+    // O motor compila o OpenCascade em segundo plano enquanto a tela monta: a primeira peça não espera
+    (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(() => { this.worker ||= this.startWorker(); });
     main.innerHTML = `
       <div class="m3d">
         <div class="m3d-bar">
@@ -45,6 +47,13 @@ Object.assign(window.Model3DStudio, {
                 <button type="button" role="menuitem" data-act="radial-editor"><b>Editar o menu circular</b><span>Escolher e ordenar os ícones</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="true" data-act="branching" class="opt-toggle"><b>Ramificação do histórico</b><span>Mudar um passo antigo abre outro ramo</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="${this.cotasOn()}" data-act="showcotas" class="opt-toggle"><b>Mostrar cotas ao selecionar</b><span>Comprimento das linhas selecionadas no esboço</span></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="${this.parallelOn()}" data-act="parallel" class="opt-toggle"><b>Processamento paralelo</b><span>Calcula as peças ao mesmo tempo, usando mais núcleos e memória</span></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="${this.simplifiedOn()}" data-act="simplified" class="opt-toggle"><b>Modo simplificado</b><span>Rosca vira furo liso e a malha sai grossa, para montagem pesada</span></button>
+                <button type="button" role="menuitem" data-act="times"><b>Tempo por passo</b><span>Quanto cada passo demora para regenerar</span></button>
+                <h5>Seleção de peça (picking)</h5>
+                <div class="m3d-pick-seg" role="radiogroup" aria-label="Seleção de peça (picking)">
+                  ${[["cpu", "CPU", "Raio com índice espacial; é o padrão"], ["gpu", "GPU", "Quadro de IDs e leitura de pixel"], ["auto", "Automático", "Mede os dois numa montagem grande e usa o que ganhar neste aparelho"]].map(([mode, label, hint]) => `<button type="button" role="radio" aria-checked="${(localStorage.getItem("paperdash-model3d-picking") || "cpu") === mode}" data-act="picking" data-mode="${mode}" title="${hint}">${label}</button>`).join("")}
+                </div>
                 <h5>Botões da mesa</h5>
                 ${this.TABLE_BUTTONS.map(([id, label, text, icon]) => `<button type="button" role="menuitemcheckbox" aria-checked="${this.tableButtonOn(id)}" data-act="table-button" data-button="${id}" class="opt-toggle m3d-table-opt"><b>${label}</b><span>${text}</span>${icon}</button>`).join("")}
                 <div class="m3d-font"></div>
@@ -124,7 +133,7 @@ Object.assign(window.Model3DStudio, {
         onRulerMenu: (x, y) => this.openRulerMenu(x, y),
         canBox: () => !this.tool && !this.sketch && !this.operating,
         onTableButton: (name, shift) => { if (name === "center") this.centerParts(shift); else if (name === "params") { this.paramsFrom = null; this.toggleParameters(); } else if (name === "time") this.toggleAnimation(); },
-        onImage: (event) => this.onImageEvent(event),
+        onImage: (event) => this.onImageEvent(event), onCamera: () => this.refineDetail?.(),
         onBox: (ids, additive, drag) => this.boxSelect(ids, additive, drag),
         onDimension: (...args) => this.editDimension(...args),
         onContext: (id, x, y) => {
@@ -208,6 +217,10 @@ Object.assign(window.Model3DStudio, {
       else if (d.act === "help") this.toggleHelpMenu();
       else if (d.act === "branching") this.toggleBranching();
       else if (d.act === "showcotas") this.toggleShowCotas();
+      else if (d.act === "parallel") this.toggleParallel();
+      else if (d.act === "simplified") this.toggleSimplified();
+      else if (d.act === "times") this.openTimes();
+      else if (d.act === "picking") { localStorage.setItem("paperdash-model3d-picking", d.mode); localStorage.removeItem("paperdash-model3d-picking-auto"); this.root.querySelectorAll('[data-act="picking"]').forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === d.mode))); }
       else if (d.act === "table-button") this.toggleTableButton(e.target.closest("[data-button]"));
       else if (d.act === "drawing") this.openDrawing();
       else if (d.act === "ribbon-center") { if (!this.sketch && !this.tool) this.centerParts(e.shiftKey); else showToast("Termine o que está fazendo para centralizar as peças.", "info"); }
