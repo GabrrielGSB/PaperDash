@@ -45,6 +45,7 @@ Object.assign(window.Model3DStudio, {
                 <button type="button" role="menuitem" data-act="radial-editor"><b>Editar o menu circular</b><span>Escolher e ordenar os ícones</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="true" data-act="branching" class="opt-toggle"><b>Ramificação do histórico</b><span>Mudar um passo antigo abre outro ramo</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="${this.cotasOn()}" data-act="showcotas" class="opt-toggle"><b>Mostrar cotas ao selecionar</b><span>Comprimento das linhas selecionadas no esboço</span></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="${this.parallelOn()}" data-act="parallel" class="opt-toggle"><b>Processamento paralelo</b><span>Calcula as peças ao mesmo tempo, usando mais núcleos e memória</span></button>
                 <h5>Botões da mesa</h5>
                 ${this.TABLE_BUTTONS.map(([id, label, text, icon]) => `<button type="button" role="menuitemcheckbox" aria-checked="${this.tableButtonOn(id)}" data-act="table-button" data-button="${id}" class="opt-toggle m3d-table-opt"><b>${label}</b><span>${text}</span>${icon}</button>`).join("")}
                 <div class="m3d-font"></div>
@@ -208,6 +209,7 @@ Object.assign(window.Model3DStudio, {
       else if (d.act === "help") this.toggleHelpMenu();
       else if (d.act === "branching") this.toggleBranching();
       else if (d.act === "showcotas") this.toggleShowCotas();
+      else if (d.act === "parallel") this.toggleParallel();
       else if (d.act === "table-button") this.toggleTableButton(e.target.closest("[data-button]"));
       else if (d.act === "drawing") this.openDrawing();
       else if (d.act === "ribbon-center") { if (!this.sketch && !this.tool) this.centerParts(e.shiftKey); else showToast("Termine o que está fazendo para centralizar as peças.", "info"); }

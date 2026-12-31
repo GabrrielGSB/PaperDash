@@ -41,7 +41,9 @@ window.Model3DStudio = {
   saveTimers: {},
   windows: JSON.parse(localStorage.getItem("paperdash-model3d-windows") || "{}"),
 
-  helperLimit() { return Math.max(1, (navigator.hardwareConcurrency || 4) - 2); },
+  // Processamento paralelo: desligado de fábrica; quem liga aceita o custo de memória de cada motor extra
+  parallelOn() { return localStorage.getItem("paperdash-model3d-paralelo") === "on"; },
+  helperLimit() { return Math.max(1, (navigator.hardwareConcurrency || 4) - (this.parallelOn() ? 1 : 2)); },
 
   /* ---------------- documento ---------------- */
   uid: (prefix) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,

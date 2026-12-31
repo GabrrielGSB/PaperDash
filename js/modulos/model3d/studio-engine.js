@@ -84,6 +84,12 @@ Object.assign(window.Model3DStudio, {
     this.busy();
   },
 
+  toggleParallel() {
+    localStorage.setItem("paperdash-model3d-paralelo", this.parallelOn() ? "off" : "on");
+    this.root?.querySelector('[data-act="parallel"]')?.setAttribute("aria-checked", String(this.parallelOn()));
+    if (!this.parallelOn()) { this.helpers.forEach((w) => w.terminate()); this.helpers = []; }
+  },
+
   computing: new Map(), // formas sendo calculadas: a tela e a miniatura esperam o mesmo cálculo
 
   // A forma de uma peça sai do que já foi guardado no navegador; o resto vai para o motor
@@ -164,9 +170,11 @@ Object.assign(window.Model3DStudio, {
     return worker;
   },
   workerFor(op, payload, aside) {
-    const heavy = aside || op === "mesh" && payload.feature?.type === "thread" && !payload.feature.params.preview;
-    if (!heavy) return (this.worker ||= this.startWorker());
     const load = (w) => [...this.pending.values()].filter((job) => job.worker === w).length;
+    const heavy = aside || op === "mesh" && payload.feature?.type === "thread" && !payload.feature.params.preview;
+    // Paralelo ligado: malha com o motor principal ocupado vai para um extra, e as peças calculam juntas.
+    // Uma peça só continua no principal, onde ficam as formas guardadas dela
+    if (!heavy && !(op === "mesh" && this.parallelOn() && this.worker && load(this.worker))) return (this.worker ||= this.startWorker());
     const idle = this.helpers.find((w) => !load(w));
     if (idle) return idle;
     if (this.helpers.length < this.helperLimit()) {
