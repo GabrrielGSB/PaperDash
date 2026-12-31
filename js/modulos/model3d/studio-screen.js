@@ -127,7 +127,7 @@ Object.assign(window.Model3DStudio, {
         onRulerMenu: (x, y) => this.openRulerMenu(x, y),
         canBox: () => !this.tool && !this.sketch && !this.operating,
         onTableButton: (name, shift) => { if (name === "center") this.centerParts(shift); else if (name === "params") { this.paramsFrom = null; this.toggleParameters(); } else if (name === "time") this.toggleAnimation(); },
-        onImage: (event) => this.onImageEvent(event),
+        onImage: (event) => this.onImageEvent(event), onCamera: () => this.refineDetail?.(),
         onBox: (ids, additive, drag) => this.boxSelect(ids, additive, drag),
         onDimension: (...args) => this.editDimension(...args),
         onContext: (id, x, y) => {

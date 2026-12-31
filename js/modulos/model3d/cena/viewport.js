@@ -12,7 +12,7 @@ import { createTableButtons, showTutorial } from "./tablebuttons.js";
 import { createFormCage } from "./formcage.js";
 import { createBatch, createLooks } from "./looks.js";
 
-export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage, onTableButton }) {
+export async function createViewport({ onPick, onTransform, onContext, onRuler, onRulerMenu, onDimension, onBox, canBox, onImage, onTableButton, onCamera }) {
   const el = document.createElement("div");
   el.className = "m3d-canvas";
 
@@ -163,7 +163,13 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   });
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.addEventListener("change", render);
+  let cameraTimer = 0;
+  controls.addEventListener("change", () => {
+    render();
+    // Câmera parada: hora de refinar o detalhe das peças que ficaram perto
+    clearTimeout(cameraTimer);
+    cameraTimer = setTimeout(() => onCamera?.(), 450);
+  });
   // Esquerdo gira, meio arrasta a vista (a roda dá zoom); o direito abre menus e, arrastando, seleciona
   controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
   controls.mouseButtons.RIGHT = -1;
@@ -1249,6 +1255,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
     // Malha da peça na cena, nas coordenadas dela (contato, distância e análises)
     geometryOf(id) { return meshes.get(id)?.geometry || null; },
+    cameraAt() { return camera.position.toArray(); },
     // Veio do motor como triângulos soltos, sem faces e arestas de verdade?
     isImported(id) { return !!meshes.get(id)?.userData.imported; },
 

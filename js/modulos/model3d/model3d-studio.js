@@ -502,6 +502,33 @@ window.Model3DStudio = {
     showToast(`Cena com ${Math.round(total / 1000)} mil triângulos: os próximos cálculos usam o detalhe leve para não travar o aparelho.`, "warning");
   },
 
+  // Detalhe pela distância: peça longe ou pequena na tela nasce leve e refina quando a câmera chega perto.
+  // Peça escolhida sempre no detalhe cheio; aparelho fraco só refina bem de perto
+  detailOf: new Map(),
+  detailFor(f) {
+    if (this.detailOverride) return this.detailOverride;
+    if (this.selection?.includes(f.id)) return "normal";
+    const at = this.view?.cameraAt?.();
+    if (!at) return null;
+    const g = this.view.geometryOf(f.id);
+    if (g && !g.boundingSphere) g.computeBoundingSphere();
+    const radius = g?.boundingSphere?.radius || Math.max(...Object.values(f.params || {}).filter((v) => typeof v === "number"), 10);
+    const [x, y, z] = f.position || [0, 0, 0];
+    const dist = Math.hypot(at[0] - x, at[1] - y, at[2] - z);
+    const weak = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+    return dist > radius * (weak ? 5 : 12) ? "leve" : "normal";
+  },
+  refineDetail() {
+    if (!this.model || this.tool || this.sketch) return;
+    let again = false;
+    for (const f of this.model.features) {
+      if (this.CONSTRUCTION.includes(f.type) || f.type === "sketch" || f.type === "form") continue;
+      // Só refina para mais fino: rebaixar quem já está na tela só gastaria cálculo
+      if (this.detailOf.get(f.id) === "leve" && this.detailFor(f) === "normal") { this.meshKeys.delete(f.id); again = true; }
+    }
+    if (again) this.syncScene();
+  },
+
   // Recalcula só as formas cujas medidas mudaram; mover e girar não passam pelo motor
   syncScene() {
     const features = this.model.features;
@@ -549,7 +576,8 @@ window.Model3DStudio = {
         this.view.place(shown, this.lit(f.id));
         continue;
       }
-      const key = JSON.stringify([f.type, f.params, !!f.mirror, f.children]);
+      const detail = this.detailFor(f);
+      const key = JSON.stringify([f.type, f.params, !!f.mirror, f.children, detail]);
       if (f.type === "electronic") this.syncElectronicVisual?.(f);
       this.view.place(shown, this.lit(f.id));
       if (this.meshKeys.get(f.id) === key) continue;
@@ -573,7 +601,8 @@ window.Model3DStudio = {
         show(this.ready.data);
         continue;
       }
-      this.call("mesh", { feature: f, meshes: this.meshesFor([f]) }).then(show).catch((e) => {
+      this.detailOf.set(f.id, detail);
+      this.call("mesh", { feature: f, meshes: this.meshesFor([f]), ...(detail && { detail }) }).then(show).catch((e) => {
         this.meshKeys.delete(f.id);
         if (e.cancelled) return;
         showToast(`Não foi possível criar "${f.name}": ${e.message}`, "error");
