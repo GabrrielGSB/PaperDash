@@ -1153,6 +1153,9 @@ const handlers = {
         // Superfície que fechou um volume vira sólido
         solid: feature.type === "surface" ? surfaces.isClosed(shape) : undefined,
         faces: feature.type === "meshsolid" ? triangles.facesOf(feature, meshes) : undefined,
+        // Tamanho do heap do OpenCascade: ele só cresce, e forma intermediária sem delete vaza.
+        // Quem chama recicla o motor quando passa do limite, antes de a aba morrer
+        heap: rc.getOC().wasmMemory?.buffer.byteLength || 0,
       };
     } finally {
       shape.delete();

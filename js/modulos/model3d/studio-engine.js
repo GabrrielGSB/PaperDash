@@ -168,6 +168,14 @@ Object.assign(window.Model3DStudio, {
       this.pending.delete(data.id);
       this.busy();
       data.error ? p.reject(new Error(data.error)) : p.resolve(data.result);
+      // Heap do OpenCascade só cresce (forma intermediária sem delete vaza ~200 KB por reconstrução).
+      // Passou do limite e o motor está livre: recicla, e o próximo cálculo nasce limpo
+      const limit = ((navigator.deviceMemory || 8) <= 4 ? 384 : 768) * 1048576;
+      if (data.result?.heap > limit && ![...this.pending.values()].some((job) => job.worker === worker)) {
+        worker.terminate();
+        if (this.worker === worker) this.worker = null;
+        this.helpers = this.helpers.filter((w) => w !== worker);
+      }
     };
     worker.onerror = (e) => {
       for (const [id, job] of this.pending) {
