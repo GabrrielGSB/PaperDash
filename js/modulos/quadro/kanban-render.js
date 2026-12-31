@@ -255,8 +255,10 @@ Object.assign(KanbanBoard, {
       // A busca abre a lista minimizada que tem resultados, sem mudar o que está guardado
       const minimized = !!list.minimized && !(filtering && cards.length);
       const family = group?.parentId ? (group.parentId === list.id ? " is-parent-list" : " is-child-list") : "";
-      const attrs = `class="kanban-column${group ? " is-grouped" : ""}${family}${minimized ? " is-minimized" : ""}${this.selectedListIds.has(list.id) ? " is-selected" : ""}"
-          data-kanban-list-id="${escapeHtml(list.id)}"${group ? ` style="--kb-set:${group.color}"` : ""}`;
+      const listColor = this.isHexColor(list.color) ? list.color.trim() : "";
+      const listStyle = [group && `--kb-set:${group.color}`, listColor && `--kb-list:${listColor}`].filter(Boolean).join(";");
+      const attrs = `class="kanban-column${listColor ? " has-color" : ""}${group ? " is-grouped" : ""}${family}${minimized ? " is-minimized" : ""}${this.selectedListIds.has(list.id) ? " is-selected" : ""}"
+          data-kanban-list-id="${escapeHtml(list.id)}"${listStyle ? ` style="${escapeHtml(listStyle)}"` : ""}`;
       if (minimized) return this.buildMiniListHTML(list, attrs, totalInList);
 
       return `
@@ -387,7 +389,7 @@ Object.assign(KanbanBoard, {
     const labels = (card.labelIds || [])
       .map(lid => this.kanban.labels.find(l => l.id === lid))
       .filter(Boolean);
-    const checklist = Array.isArray(card.checklist) ? card.checklist : [];
+    const checklist = Array.isArray(card.checklist) && !card.checklistHidden ? card.checklist : [];
     const chkDone = checklist.filter(i => i.done).length;
     const due = this.getDueBadgeInfo(card.dueDate);
     const refInfo = this.showPaperRef ? this.getPaperRefDisplay(card.paperRef) : null;
@@ -398,10 +400,13 @@ Object.assign(KanbanBoard, {
     const coverHex = !hasCoverImage && card.coverColor ? (this.isHexColor(card.coverColor) ? card.coverColor : "") : "";
     const coverCls = !hasCoverImage && card.coverColor && !coverHex ? `kb-bg-${escapeHtml(card.coverColor)}` : "";
 
+    const cardColor = this.isHexColor(card.color) ? card.color.trim() : "";
+    const cardStyle = [hasCoverImage && `--kb-cover-image:url(&quot;${safeCoverUrl}&quot;)`, cardColor && `--kb-card:${cardColor}`].filter(Boolean).join(";");
+
     return `
-      <article class="kanban-card${hasCoverImage ? " has-cover-image" : ""}${isParent ? " is-group-parent" : ""}${isChild ? " is-group-child" : ""}${this.selectedCardIds.has(card.id) ? " is-selected" : ""}"
+      <article class="kanban-card${cardColor ? " has-color" : ""}${hasCoverImage ? " has-cover-image" : ""}${isParent ? " is-group-parent" : ""}${isChild ? " is-group-child" : ""}${this.selectedCardIds.has(card.id) ? " is-selected" : ""}"
         data-kanban-card-id="${escapeHtml(card.id)}"
-        ${hasCoverImage ? `style="--kb-cover-image:url(&quot;${safeCoverUrl}&quot;)"` : ""}
+        ${cardStyle ? `style="${cardStyle}"` : ""}
         onclick="KanbanBoard.onCardClick(event, '${escapeHtml(card.id)}')">
         <span class="kanban-group-drop-chip" aria-hidden="true">
           <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">

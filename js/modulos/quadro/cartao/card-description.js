@@ -246,6 +246,8 @@ Object.assign(KanbanBoard, {
   },
 
   triggerImportDescMd() {
+    // Onde o navegador deixa, a importação já fica vinculada ao arquivo
+    if (this.cardLinkSupported?.()) return this.importLinkedDescMd();
     const input = document.getElementById("kanban-card-desc-md-input");
     if (!input) return;
     input.value = "";
@@ -281,6 +283,12 @@ Object.assign(KanbanBoard, {
       return;
     }
     text = this.unwrapMarkdownSoftBreaks(text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"));
+    this.setCardDescText(text);
+    if (typeof showToast === "function") showToast("Arquivo .md importado para a descrição.", "success");
+  },
+
+  // Troca o texto da descrição na janela, também na tela cheia
+  setCardDescText(text) {
     const ta = document.getElementById("kanban-card-desc-input");
     if (!ta) return;
     ta.value = text;
@@ -298,7 +306,6 @@ Object.assign(KanbanBoard, {
       }
       if (fsPv && this.descFsMode !== "raw") fsPv.innerHTML = this.renderDescMarkdown(text);
     }
-    if (typeof showToast === "function") showToast("Arquivo .md importado para a descrição.", "success");
   },
 
   // Junta quebras de linha suaves (hard-wrap de 80 cols) ao importar arquivos .md para manter o editor limpo

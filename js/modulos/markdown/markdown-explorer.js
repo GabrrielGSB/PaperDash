@@ -72,13 +72,13 @@
       this.renderExplorer();
     },
 
-    openExplorerItem(kind, id) {
+    openExplorerItem(kind, id, closeAfter) {
       if (kind === "folder") {
         this.navigateExplorer(id);
         return;
       }
       this.selectDoc(id);
-      if (window.innerWidth <= 640) {
+      if (closeAfter || window.innerWidth <= 640) {
         this.toggleFilesWin(false);
       }
     },
@@ -143,8 +143,8 @@
       return `<div class="md-studio-ex-tile${isSel ? " is-selected" : ""}${isOpen ? " is-open" : ""}"
         data-kind="${kind}" data-id="${esc(item.id)}" role="button" tabindex="-1"
         aria-label="${esc((kind === "folder" ? "Pasta " : "Documento ") + label)}"
-        ${isRen ? "" : 'draggable="true"'} title="${esc(hint)}">
-        <div class="md-studio-ex-icon">${kind === "folder" ? explorerFolderSvg() : FileIcons.svg("markdown")}</div>
+        ${isRen ? "" : 'draggable="true"'} title="${esc(item.vinculo ? `${hint} — vinculado a ${item.vinculo.nome}` : hint)}">
+        <div class="md-studio-ex-icon">${kind === "folder" ? explorerFolderSvg() : FileIcons.svg("markdown") + this.linkBadgeHtml(item)}</div>
         ${isRen
           ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(baseName)}" aria-label="Renomear ${esc(label)}" />`
           : `<div class="md-studio-ex-label">${esc(label)}</div>`}
@@ -189,6 +189,7 @@
           label: "Renomear",
           onClick: () => this.startExplorerRename(kind, id)
         },
+        ...(kind === "doc" ? this.linkMenuItems(this.getDocById(id)) : []),
         { sep: true },
         {
           label: "Excluir",
@@ -237,7 +238,7 @@
       tile.addEventListener("dblclick", (ev) => {
         ev.stopPropagation();
         this.closeExplorerCtxMenu();
-        this.openExplorerItem(kind, id);
+        this.openExplorerItem(kind, id, !(ev.ctrlKey || ev.metaKey)); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
       });
 
       tile.addEventListener("contextmenu", (ev) => {

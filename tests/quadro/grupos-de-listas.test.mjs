@@ -102,14 +102,14 @@ test("quadros antigos abrem, e dados estragados são consertados", () => {
 test("as opções do menu acompanham a situação das listas", () => {
   const { board } = openBoard(["a", "b", "c"]);
   const ids = (...lists) => board.listMenuActions(lists, lists[0], () => {}).map((x) => x.id).join(" ");
-  assert.equal(ids("a"), "renomear cartao minimizar direita arquivar excluir-lista");
-  assert.equal(ids("a", "c"), "agrupar arquivar excluir-listas");
+  assert.equal(ids("a"), "page:pintar renomear cartao novos-cartoes novos-checklist minimizar direita arquivar excluir-lista");
+  assert.equal(ids("a", "c"), "agrupar page:pintar arquivar excluir-listas");
   board.groupLists(["a", "c"]);
-  assert.equal(ids("a"), "nome page:cor excluir renomear cartao minimizar direita arquivar excluir-lista", "separadas não podem recolher");
+  assert.equal(ids("a"), "nome page:cor excluir page:pintar renomear cartao novos-cartoes novos-checklist minimizar direita arquivar excluir-lista", "separadas não podem recolher");
   board.moveListsBefore(["c"], "b");
-  assert.equal(ids("a"), "recolher nome page:cor excluir renomear cartao minimizar direita arquivar excluir-lista");
+  assert.equal(ids("a"), "recolher nome page:cor excluir page:pintar renomear cartao novos-cartoes novos-checklist minimizar direita arquivar excluir-lista");
   board.toggleListSet("a", true);
-  assert.equal(ids("a", "c"), "expandir nome page:cor arquivar excluir-listas");
+  assert.equal(ids("a", "c"), "expandir nome page:cor page:pintar arquivar excluir-listas");
 });
 
 test("a cor criada fica guardada na roda", () => {
@@ -332,15 +332,15 @@ test("o menu da família", () => {
   const { board } = openBoard(["a", "b"]);
   const ids = (...lists) => board.listMenuActions(lists, lists[0], () => {}).map((x) => x.id).join(" ");
   board.stackLists("a", "b");
-  assert.equal(ids("a", "b"), "expandir page:cor renomear cartao minimizar arquivar excluir-lista excluir-listas");
+  assert.equal(ids("a", "b"), "expandir page:cor page:pintar renomear cartao novos-cartoes novos-checklist minimizar arquivar excluir-lista excluir-listas");
   board.toggleListSet("a", false);
-  assert.equal(ids("b"), "recolher page:cor pai excluir renomear cartao minimizar esquerda arquivar excluir-lista");
+  assert.equal(ids("b"), "recolher page:cor pai excluir page:pintar renomear cartao novos-cartoes novos-checklist minimizar esquerda arquivar excluir-lista");
 });
 
 test("as opções que ficavam nos três pontinhos estão no menu da lista", () => {
   const { board } = openBoard(["a", "b", "c"], { cards: [{ id: "k", listId: "b", title: "k" }] });
   const actions = board.listMenuActions(["b"], "b", () => {});
-  assert.equal(actions.map((x) => x.id).join(" "), "renomear cartao minimizar esquerda direita limpar arquivar excluir-lista");
+  assert.equal(actions.map((x) => x.id).join(" "), "page:pintar renomear cartao novos-cartoes novos-checklist minimizar esquerda direita limpar arquivar excluir-lista");
   actions.find((x) => x.id === "esquerda").run();
   assert.equal(picture(board), "b a c");
   assert.doesNotMatch(board.buildColumnsHTML(), /Opções da lista/);

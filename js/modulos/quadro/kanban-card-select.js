@@ -1,4 +1,4 @@
-/* Cartões selecionados: Ctrl e clique, o menu circular do botão direito e excluir ou mover vários de uma vez.
+/* Cartões selecionados: Ctrl e clique, o menu circular do botão direito e excluir vários de uma vez.
    A seleção é de listas ou de cartões, nunca das duas: o Delete e as setas agem sobre uma coisa só. */
 Object.assign(KanbanBoard, {
   selectedCardIds: new Set(),
@@ -6,6 +6,8 @@ Object.assign(KanbanBoard, {
   CARD_MENU_ICONS: {
     open: '<path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h4"/>',
     copy: '<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0013.5 3h-8A2.5 2.5 0 003 5.5v8A2.5 2.5 0 005.5 16H8"/>',
+    hideChecklist: '<path d="M9 6h11M9 12h5M4 6l1 1 2-2M4 12l1 1 2-2M3 3l18 18"/>',
+    showChecklist: '<path d="M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
     unselect: '<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 3"/><path d="M9 9l6 6M15 9l-6 6"/>'
   },
 
@@ -34,10 +36,10 @@ Object.assign(KanbanBoard, {
     if (!this.kanban.cards.some(c => c.id === cardId)) return;
     if (!this.selectedCardIds.has(cardId)) this.selectCards([cardId]);
     const ids = this.selectedCards().map(c => c.id);
-    this.openRadial(x, y, () => this.cardMenuActions(ids));
+    this.openRadial(x, y, (show) => this.cardMenuActions(ids, show));
   },
 
-  cardMenuActions(ids) {
+  cardMenuActions(ids, show) {
     const icons = this.LIST_MENU_ICONS, own = this.CARD_MENU_ICONS, many = ids.length > 1, id = ids[0];
     const actions = [];
     if (!many) {
@@ -49,8 +51,12 @@ Object.assign(KanbanBoard, {
       actions.push({ id: "duplicar", label: "Duplicar cartão", icon: own.copy, run: () => this.duplicateEditingCard(id) });
       if (card.parentId) actions.push({ id: "desagrupar", label: "Tirar do grupo", icon: icons.leave, run: () => this.takeCardOut(id) });
     }
-    if (this.canMoveCardsAside(ids, -1)) actions.push({ id: "esquerda", label: "Mover para a lista à esquerda", icon: icons.left, run: () => this.moveCardsAside(ids, -1) });
-    if (this.canMoveCardsAside(ids, 1)) actions.push({ id: "direita", label: "Mover para a lista à direita", icon: icons.right, run: () => this.moveCardsAside(ids, 1) });
+    actions.push(this.colorMenuItem("card", this.kanban.cards.filter(c => ids.includes(c.id)), () => this.commitCardChange(), show));
+    // Vale para qualquer cartão, com ou sem itens. Com todas escondidas, o item as mostra
+    const chosen = this.kanban.cards.filter(c => ids.includes(c.id));
+    const hidden = chosen.every(c => c.checklistHidden);
+    actions.push({ id: "checklist", label: hidden ? "Mostrar checklist" : "Esconder checklist", icon: hidden ? own.showChecklist : own.hideChecklist,
+      run: () => this.setChecklistHidden(chosen, !hidden) });
     if (many) actions.push({ id: "limpar-selecao", label: "Limpar seleção", icon: own.unselect, run: () => this.selectCards([]) });
     actions.push({ id: "excluir", label: many ? `Excluir ${ids.length} cartões` : "Excluir cartão", icon: icons.trash, run: () => this.promptDeleteCards(ids) });
     return actions;
@@ -64,6 +70,15 @@ Object.assign(KanbanBoard, {
     if (before) this.slideCardsFrom(before, this.cardHosts());
   },
 
+  // Guardado no cartão: ele fica como se não tivesse checklist. Os itens continuam salvos
+  setChecklistHidden(cards, hidden) {
+    cards.forEach(c => {
+      if (hidden) c.checklistHidden = true;
+      else delete c.checklistHidden;
+    });
+    this.commitCardChange();
+  },
+
   // Sai do grupo de cartões e fica logo abaixo dele
   takeCardOut(cardId) {
     const card = this.kanban.cards.find(c => c.id === cardId);
@@ -71,24 +86,6 @@ Object.assign(KanbanBoard, {
     const at = this.getListCards(card.listId, false).findIndex(c => c.id === card.parentId);
     this.moveCardToPosition(cardId, card.listId, at + 1);
     this.commitCardChange();
-  },
-
-  canMoveCardsAside(ids, delta) {
-    return this.kanban.cards.filter(c => ids.includes(c.id))
-      .every(c => this.kanban.lists[this.kanban.lists.findIndex(l => l.id === c.listId) + delta]);
-  },
-
-  // Cada um vai para o fim da lista vizinha da sua. Quem está em um grupo que também vai segue com ele
-  moveCardsAside(ids, delta) {
-    if (!this.canMoveCardsAside(ids, delta)) return;
-    const lists = this.kanban.lists;
-    const moves = ids.map(id => this.kanban.cards.find(c => c.id === id)).filter(c => !ids.includes(c.parentId))
-      .map(c => [c.id, lists[lists.findIndex(l => l.id === c.listId) + delta]]);
-    moves.forEach(([id, list]) => this.moveCardToPosition(id, list.id, Infinity));
-    this.commitCardChange();
-    const targets = new Set(moves.map(([, list]) => list));
-    const where = targets.size === 1 ? `para "${[...targets][0].title}"` : `para as listas à ${delta > 0 ? "direita" : "esquerda"}`;
-    showToast(ids.length === 1 ? `Cartão movido ${where}.` : `${ids.length} cartões movidos ${where}.`, "success");
   },
 
   /* -------------------- EXCLUIR -------------------- */

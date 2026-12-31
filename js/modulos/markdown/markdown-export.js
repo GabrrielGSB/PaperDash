@@ -118,6 +118,9 @@
       if (!doc) return;
       const rendered = pv ? pv.innerHTML : (typeof renderMarkdownRichText === "function" ? renderMarkdownRichText(doc.content) : esc(doc.content));
       const base = (doc.title || "documento").replace(/\.(md|markdown|txt)$/i, "");
+      // Fonte escolhida para o módulo; na de fábrica, o arquivo sai como sempre saiu
+      const fonts = window.PDFonts;
+      const font = fonts && fonts.effective("markdown") !== fonts.DEFAULT ? `${fonts.family("markdown")}, ` : "";
       const htmlDoc = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -125,7 +128,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${esc(base)}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 820px; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.7; color: #0f172a; background: #ffffff; }
+    body { font-family: ${font}-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 820px; margin: 2.5rem auto; padding: 0 1.25rem; line-height: 1.7; color: #0f172a; background: #ffffff; }
     h1, h2, h3, h4 { margin-top: 1.6em; margin-bottom: 0.6em; font-weight: 700; line-height: 1.3; }
     h1 { font-size: 2rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.35em; }
     h2 { font-size: 1.45rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 0.25em; }

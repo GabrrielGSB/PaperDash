@@ -15,6 +15,11 @@ Object.assign(KanbanBoard, {
     if (before) this.animateListMini(before, find(), minimized, scroll);
   },
 
+  // Um clique só seleciona (onBoardClickCapture); o segundo, ou o Enter pelo teclado, abre
+  onListMiniClick(e, listId) {
+    if (e.detail !== 1) this.toggleListMinimized(listId, false);
+  },
+
   setListMinimized(list, minimized) {
     if (minimized) list.minimized = true;
     else delete list.minimized;
@@ -24,8 +29,8 @@ Object.assign(KanbanBoard, {
     const id = escapeHtml(list.id);
     return `
       <section ${attrs}>
-        <button type="button" class="kanban-set-open kanban-list-mini" aria-expanded="false" title="Expandir lista"
-          onclick="KanbanBoard.toggleListMinimized('${id}', false)">
+        <button type="button" class="kanban-set-open kanban-list-mini" aria-expanded="false" title="Clique para selecionar, duas vezes para expandir"
+          onclick="KanbanBoard.onListMiniClick(event, '${id}')">
           <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${this.LIST_MENU_ICONS.unminimize}</svg>
           <span class="kanban-set-title">${escapeHtml(list.title)}</span>
           <span class="kanban-set-count">${total} ${total === 1 ? "cartão" : "cartões"}</span>

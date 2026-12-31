@@ -9,6 +9,12 @@ Object.assign(KanbanBoard, {
 
     // No documento, porque ao abrir o cartão nenhum campo dele tem o foco
     document.addEventListener("keydown", (ev) => this.onCardModalSaveKey(ev), true);
+    window.addEventListener("focus", () => this.onCardLinkWindowReturn());
+    // Uma cor pega ou apagada em qualquer lugar muda a lista da capa
+    window.addEventListener("paperdash:cores", () => {
+      if (this.editingCardId) this.renderModalCoverPicker();
+    });
+    document.addEventListener("visibilitychange", () => this.onCardLinkWindowReturn());
 
     modal.addEventListener("click", (ev) => {
       if (this.openModalMetaMenu && !ev.target.closest(".kb-card-meta")) {
@@ -65,10 +71,20 @@ Object.assign(KanbanBoard, {
         const isMd = /\.(md|markdown)$/i.test(file.name || "") || file.type === "text/markdown";
         if (isMd) {
           ev.preventDefault();
-          this.importDescMdFile(file);
+          this.dropDescMdFile(file, ev.dataTransfer.items?.[0]);
         }
       });
     }
+  },
+
+  // O arquivo solto também fica vinculado. O acesso a ele tem de ser pedido já, antes de qualquer espera
+  async dropDescMdFile(file, item) {
+    const cardId = this.editingCardId;
+    const linking = item && this.cardLinkSupported() ? LinkedFile.fromDrop(item) : null;
+    await this.importDescMdFile(file);
+    const picked = await linking?.catch(() => null);
+    if (!picked || this.editingCardId !== cardId) return;
+    this.attachCardLink(picked, document.getElementById("kanban-card-desc-input")?.value.trim() || "");
   },
 
   // Ctrl+Enter ou Shift+Enter: o mesmo que clicar em Salvar cartão, de qualquer campo da janela
@@ -128,6 +144,8 @@ Object.assign(KanbanBoard, {
     document.getElementById("kanban-desc-fullscreen-overlay")?.classList.add("hidden");
 
     openModal("kanban-card-modal");
+    this.resetCardLink(card);
+    this.checkCardLink();
     // Antes da animação: preparar os campos depois de ela começar a faria engasgar nos primeiros quadros
     const modal = document.getElementById("kanban-card-modal");
     initTypingRiseMirrors(modal);
@@ -304,11 +322,18 @@ Object.assign(KanbanBoard, {
     const host = document.getElementById("kanban-card-chk-list");
     if (!host) return;
 
+    const hidden = !!this.kanban?.cards.find(c => c.id === this.editingCardId)?.checklistHidden;
+    host.parentElement?.classList.toggle("hidden", hidden); // a seção inteira, com o título
+
     const total = this.modalChecklist.length;
     const done = this.modalChecklist.filter(i => i.done).length;
     const pct = total ? Math.round((done / total) * 100) : 0;
 
     if (barEl) barEl.style.width = `${pct}%`;
+    barEl?.classList?.toggle("is-full", pct === 100);
+    // A lista é refeita a cada clique: só o item que acabou de ser marcado se anima
+    const just = this._justChecked;
+    this._justChecked = null;
     if (txtEl) txtEl.textContent = `${done}/${total} (${pct}%)`;
 
     if (!total) {
@@ -317,15 +342,17 @@ Object.assign(KanbanBoard, {
     }
 
     host.innerHTML = this.modalChecklist.map((item, idx) => `
-      <div class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-        <input type="checkbox" ${item.done ? "checked" : ""}
-          onchange="KanbanBoard.toggleChecklistItem(${idx})"
-          class="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-brand-600 focus:ring-brand-500 shrink-0" />
-        <input type="text" value="${escapeHtml(item.text)}"
-          oninput="KanbanBoard.modalChecklist[${idx}].text = this.value"
-          class="flex-1 min-w-0 bg-transparent text-xs sm:text-sm outline-none ${item.done ? "line-through text-slate-400" : "text-slate-800 dark:text-slate-100"}" />
-        <button type="button" onclick="KanbanBoard.removeChecklistItem(${idx})"
-          title="Remover item" class="p-1 text-slate-400 hover:text-rose-600 transition shrink-0">×</button>
+      <div class="kb-chk-row${item.done ? " is-done" : ""}${just === item ? " is-just-done" : ""}">
+        <label class="kb-chk-box">
+          <input type="checkbox" ${item.done ? "checked" : ""} aria-label="Concluir: ${escapeHtml(item.text)}"
+            onchange="KanbanBoard.toggleChecklistItem(${idx})" />
+          <svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </label>
+        <input type="text" value="${escapeHtml(item.text)}" aria-label="Texto do item"
+          oninput="KanbanBoard.modalChecklist[${idx}].text = this.value" class="kb-chk-text" />
+        <button type="button" onclick="KanbanBoard.removeChecklistItem(${idx})" title="Remover item" aria-label="Remover item" class="kb-chk-del">
+          <svg fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
     `).join("");
   },
@@ -334,7 +361,10 @@ Object.assign(KanbanBoard, {
     const item = this.modalChecklist[idx];
     if (!item) return;
     item.done = !item.done;
+    this._justChecked = item.done ? item : null;
     this.renderModalChecklist();
+    // O foco volta à caixa, que acabou de ser refeita
+    document.querySelectorAll("#kanban-card-chk-list input[type=checkbox]")[idx]?.focus({ preventScroll: true });
   },
 
   removeChecklistItem(idx) {
@@ -376,6 +406,7 @@ Object.assign(KanbanBoard, {
 
     card.title = title;
     card.description = description;
+    this.saveModalCardLink(card);
     card.priority = this.modalPriority || "none";
     card.dueDate = this.modalDueDate || "";
     if (this.modalCoverImage) {

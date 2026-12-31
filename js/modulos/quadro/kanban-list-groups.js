@@ -161,8 +161,11 @@ Object.assign(KanbanBoard, {
       return;
     }
     if (e.target.closest(".kanban-card, .kanban-set.is-collapsed")) return;
-    if (e.target.closest("button") && !e.target.closest(".kanban-list-title")) return;
+    if (e.target.closest("button") && !e.target.closest(".kanban-list-title, .kanban-list-mini")) return;
     this.selectLists(ids);
+    // Dois cliques no corpo da lista a minimizam. No título eles renomeiam, e nos cartões e botões nada muda
+    const column = e.detail === 2 && !e.target.closest("button, a") && e.target.closest(".kanban-column[data-kanban-list-id]");
+    if (column) this.toggleListMinimized(column.dataset.kanbanListId, true);
   },
 
   // Um clique seleciona; dois cliques, ou Enter pelo teclado, renomeiam

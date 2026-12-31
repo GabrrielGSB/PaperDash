@@ -119,6 +119,11 @@ Object.assign(KanbanBoard, {
     document.addEventListener("keydown", (e) => {
       this.onDeleteKey(e);
       this.onUndoKey(e);
+      this.onListMenuShortcut(e);
+      if (e.key === "Escape" && this.cancelListDrag()) {
+        e.stopPropagation();
+        return;
+      }
       if (e.key !== "Escape") return;
       if (ColorPicker.isOpen) {
         e.stopPropagation();
@@ -259,14 +264,15 @@ Object.assign(KanbanBoard, {
     placeholder.className = st.kind === "card" ? "kanban-drop-placeholder" : "kanban-list-drop-placeholder";
     // O do cartão é uma fresta de um terço, que só entra na lista quando ele for mesmo mudar de lugar
     placeholder.style.height = `${st.kind === "card" ? Math.max(18, st.height / 3) : Math.max(44, st.height)}px`;
-    if (st.kind === "list") placeholder.style.width = placeholder.style.flexBasis = `${st.width}px`;
+    // O da lista tem um terço da largura dela, e só entra no quadro quando houver um lugar novo
+    if (st.kind === "list") placeholder.style.width = placeholder.style.flexBasis = `${Math.max(48, st.width / 3)}px`;
     st.placeholderEl = placeholder;
 
     const visualEl = st.dragEl || st.sourceEl;
     visualEl.classList.add("is-dragging");
-    if (st.kind === "list") visualEl.parentNode.insertBefore(placeholder, visualEl.nextSibling);
     document.body.classList.add("kanban-dragging-active");
     if (st.kind === "card") this.startCardAutoScroll(st);
+    else this.startListAutoScroll(st);
   },
 
   /* Velocidade da rolagem, em pixels por segundo, com o cartão perto do topo (negativa) ou da base (positiva) da lista.
@@ -326,7 +332,7 @@ Object.assign(KanbanBoard, {
     st.ghostEl.style.top = `${e.clientY - st.offsetY}px`;
 
     const boardScroll = document.getElementById("kanban-board-scroll");
-    if (boardScroll) {
+    if (boardScroll && st.kind === "card") {
       const bRect = boardScroll.getBoundingClientRect();
       if (e.clientX < bRect.left + 48) boardScroll.scrollLeft -= 14;
       else if (e.clientX > bRect.right - 48) boardScroll.scrollLeft += 14;
@@ -337,9 +343,9 @@ Object.assign(KanbanBoard, {
       st.lastY = e.clientY;
       this.updateCardDropTarget(st, e.clientX, e.clientY);
     } else if (st.kind === "list") {
-      const stacking = this.updateListStackTarget(st, e.clientX, e.clientY);
-      this.updateLeavingFamily(st, e.clientX, e.clientY, stacking);
-      if (!stacking) this.updateListDropTarget(st, e.clientX);
+      st.lastX = e.clientX;
+      st.lastY = e.clientY;
+      this.updateListDrag(st, e.clientX, e.clientY);
     }
   },
 
@@ -468,30 +474,33 @@ Object.assign(KanbanBoard, {
       .map(el => el.closest(".kanban-set.is-stack") || el)
       .filter(el => el !== st.sourceEl);
 
-    const nextEl = cols.find(el => {
-      const r = el.getBoundingClientRect();
-      return clientX < r.left + r.width / 2;
-    });
+    const nextEl = cols.find(el => clientX < this.listRestCenter(el, scroll));
     st.beforeListId = nextEl ? nextEl.dataset.kanbanListId || nextEl.dataset.kanbanSetFirst : null;
 
+    let parent = scroll, anchor = null;
     if (nextEl) {
       // Antes da primeira de um conjunto de outro grupo, ou do grupo que está deixando, o lugar é fora da borda dele
       const setEl = nextEl.closest(".kanban-set");
       const groupOf = (id) => this.kanban.lists.find(l => l.id === id)?.groupId;
       const outside = setEl?.dataset.kanbanSetFirst === st.beforeListId && (st.leaving || groupOf(st.id) !== groupOf(st.beforeListId));
-      const anchor = outside ? setEl : nextEl;
-      anchor.parentNode.insertBefore(st.placeholderEl, anchor);
-    } else {
-      const tail = scroll.querySelector(".kanban-new-list-box");
-      if (tail) scroll.insertBefore(st.placeholderEl, tail);
-      else scroll.appendChild(st.placeholderEl);
-    }
+      anchor = outside ? setEl : nextEl;
+      parent = anchor.parentNode;
+    } else anchor = scroll.querySelector(".kanban-new-list-box");
+
+    // No próprio lugar não se abre espaço, e soltar ali não muda nada
+    let previous = anchor ? anchor.previousElementSibling : parent.lastElementChild;
+    while (previous?.classList.contains("kanban-list-drop-placeholder")) previous = previous.previousElementSibling;
+    const own = !!previous && previous === st.sourceEl && !st.leaving;
+    if (own) st.beforeListId = undefined;
+    this.moveListPlaceholder(st, own ? null : parent, anchor);
   },
 
   onPointerUp(e) {
     this.cancelPendingPress();
     const st = this._dragState;
     if (!st || e.pointerId !== st.pointerId) return;
+    // O toque interrompido não solta a lista onde ela estava passando
+    if (e.type === "pointercancel" && this.cancelListDrag()) return;
     this._dragState = null;
 
     if (!st.active) return;
@@ -501,8 +510,9 @@ Object.assign(KanbanBoard, {
     st.groupTargetEl?.classList.remove("is-group-target");
     const droppedInSet = !!(st.setEl || st.miniEl);
     const drop = this.captureCardDrop(st);
+    const listDrop = this.captureListDrop(st);
     this.clearSetDropTarget(st);
-    if (!drop?.ghost) st.ghostEl?.remove();
+    if (!drop?.ghost && !listDrop) st.ghostEl?.remove();
     st.placeholderEl?.remove();
     st.dragEl?.classList.remove("is-dragging");
     if (st.kind === "card" && st.dragEl) st.dragEl.style.marginBottom = "";
@@ -525,5 +535,6 @@ Object.assign(KanbanBoard, {
       this.commitListChange();
     }
     this.playCardDrop(drop);
+    this.playListDrop(listDrop);
   }
 });

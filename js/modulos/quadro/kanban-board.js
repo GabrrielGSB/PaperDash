@@ -77,6 +77,9 @@ const KanbanBoard = {
           this.effect3d = parsed.effect3d !== undefined ? !!parsed.effect3d : true;
           this.newCardsOnTop = !!parsed.newCardsOnTop;
           this.groupColors = Array.isArray(parsed.groupColors) ? parsed.groupColors.filter(c => this.isHexColor(c)) : null;
+          this.coverHidden = Array.isArray(parsed.coverHidden) ? parsed.coverHidden.filter(c => this.isHexColor(c)) : null;
+          const menu = parsed.listMenu;
+          this.listMenu = Array.isArray(menu?.items) && Array.isArray(menu.known) ? menu : null;
         }
       }
     } catch (_) {
@@ -90,7 +93,9 @@ const KanbanBoard = {
         paperRefOn: !!this.showPaperRef,
         effect3d: !!this.effect3d,
         newCardsOnTop: !!this.newCardsOnTop,
-        ...(this.groupColors ? { groupColors: this.groupColors } : {})
+        ...(this.groupColors ? { groupColors: this.groupColors } : {}),
+        ...(this.listMenu ? { listMenu: this.listMenu } : {}),
+        ...(this.coverHidden?.length ? { coverHidden: this.coverHidden } : {})
       }));
     } catch (_) {
       // ignora erro de armazenamento

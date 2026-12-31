@@ -59,6 +59,8 @@
 
     enterProject() {
       this.state = loadState();
+      this._link = {};
+      this._linkDialog?.();
       this.explorer.cwd = "";
       this.explorer.selected = this.explorer.renaming = null;
     },
@@ -384,8 +386,9 @@
                     placeholder="Nome do arquivo..."
                     aria-label="Nome do arquivo"
                     class="w-44 sm:w-56 text-center px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-brand-500" />
-                  <span title="Arquivo Markdown"
-                    class="px-2 py-1 rounded-lg text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 select-none shrink-0">.md</span>
+                  <button id="md-studio-link-btn" type="button" aria-haspopup="dialog" aria-expanded="false"
+                    onclick="MarkdownStudio.onLinkButton(event)"
+                    class="md-studio-link-btn px-2 py-1 rounded-lg text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 select-none shrink-0">.md</button>
                 </div>
                 <div class="md-studio-view-dock" id="md-studio-view-dock">
                   <div class="md-studio-view-seg" id="md-studio-view-seg" role="group"
@@ -669,6 +672,7 @@
             </div>
           </section>
           <div id="md-studio-ex-ctx" class="md-studio-ex-ctx" role="menu"></div>
+          <div id="md-studio-link-panel" class="md-studio-link-panel" role="dialog" aria-label="Arquivo vinculado" hidden></div>
 
           <!-- Inputs ocultos para importação -->
           <input id="md-studio-import-input" type="file" accept=".md,.markdown,.txt" multiple class="hidden"
@@ -682,6 +686,9 @@
       this.bindExplorerWindow();
       window.DiskFolders?.attach("markdown", document.getElementById("md-studio-files-win"), document.getElementById("md-studio-ex-shell"));
       this.syncConfigMenu();
+      const configMenu = document.getElementById("md-studio-config-menu");
+      if (configMenu) window.PDFonts?.row("markdown", configMenu);
+      this.attachLink();
       if (this.explorer.open) {
         this.renderExplorer();
       }

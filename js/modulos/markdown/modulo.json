@@ -30,6 +30,7 @@
     "markdown-editor.js",
     "markdown-preview.js",
     "markdown-export.js",
+    "markdown-vinculo.js",
     "markdown-studio.js"
   ],
   "abertura": ["projeto.js"],

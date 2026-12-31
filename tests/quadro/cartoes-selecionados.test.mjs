@@ -1,4 +1,4 @@
-// Cartões selecionados no Quadro: Ctrl e clique, o menu circular, mover, excluir e desfazer vários de uma vez.
+// Cartões selecionados no Quadro: Ctrl e clique, o menu circular, excluir e desfazer vários de uma vez.
 //   node tests/quadro/cartoes-selecionados.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -80,13 +80,52 @@ test("o menu do cartão, de um e de vários", () => {
   const { board, show } = openBoard();
   const ids = (...cards) => board.cardMenuActions(cards).map((a) => a.id).join(" ");
   const run = (id, ...cards) => board.cardMenuActions(cards).find((a) => a.id === id).run();
-  assert.equal(ids("x"), "abrir renomear duplicar direita excluir");
-  assert.equal(ids("f"), "abrir renomear duplicar desagrupar direita excluir");
-  assert.equal(ids("x", "z"), "direita limpar-selecao excluir");
-  run("direita", "x", "p", "f", "z");
-  assert.equal(show(), "a: y | b: x p(f g) | c: z", "o agrupado segue com o grupo");
+  assert.equal(ids("x"), "abrir renomear duplicar page:pintar checklist excluir");
+  assert.equal(ids("f"), "abrir renomear duplicar desagrupar page:pintar checklist excluir");
+  assert.equal(ids("x", "z"), "page:pintar checklist limpar-selecao excluir");
   run("desagrupar", "f");
-  assert.equal(show(), "a: y | b: x p(g) f | c: z");
+  assert.equal(show(), "a: x p(g) f y | b: z | c:");
   run("duplicar", "x");
-  assert.equal(board.getListCards("b", false).map((c) => c.title).join(), "x,x (cópia),p,f");
+  assert.equal(board.getListCards("a", false).map((c) => c.title).join(), "x,x (cópia),p,f,y");
+});
+
+test("cor pelo menu: vale para os escolhidos, e Sem cor tira o campo", () => {
+  const { board } = openBoard();
+  let page = [];
+  const show = (actions) => { page = actions; };
+  const pick = (id) => page.find((a) => a.id === id).run();
+  board.cardMenuActions(["x", "z"], show).find((a) => a.id === "page:pintar").run();
+  const hex = page.find((a) => a.id.startsWith("cor:")).id.slice(4);
+  pick(`cor:${hex}`);
+  const card = (id) => board.kanban.cards.find((c) => c.id === id);
+  assert.equal(card("x").color, hex);
+  assert.equal(card("z").color, hex);
+  assert.equal(card("y").color, undefined);
+  board.listMenuActions(["a"], "a", show).find((a) => a.id === "page:pintar").run();
+  pick(`cor:${hex}`);
+  assert.equal(board.kanban.lists[0].color, hex);
+  const copy = board.readBoardFiles(JSON.stringify(board.buildBoardFile())).files[0].board;
+  assert.equal(copy.lists[0].color, hex, "a cor vai e volta pelo JSON");
+  assert.equal(copy.cards.find((c) => c.title === "x").color, hex);
+  pick("sem-cor");
+  assert.equal("color" in board.kanban.lists[0], false);
+});
+
+test("esconder a checklist vale para qualquer cartão, some da face e volta pelo mesmo item", () => {
+  const { board } = openBoard();
+  const card = (id) => board.kanban.cards.find((c) => c.id === id);
+  const item = (...ids) => board.cardMenuActions(ids).find((a) => a.id === "checklist");
+  card("x").checklist = [{ id: "1", text: "a", done: true }];
+  assert.match(board.buildCardHTML(card("x")), /1\/1/);
+  assert.equal(item("z").label, "Esconder checklist", "mesmo sem itens");
+  item("x", "z").run();
+  assert.equal(card("x").checklistHidden, true);
+  assert.equal(card("z").checklistHidden, true);
+  assert.doesNotMatch(board.buildCardHTML(card("x")), /1\/1/);
+  const copy = board.readBoardFiles(JSON.stringify(board.buildBoardFile())).files[0].board;
+  assert.equal(copy.cards.find((c) => c.title === "x").checklistHidden, true);
+  assert.equal(item("x").label, "Mostrar checklist");
+  item("x").run();
+  assert.equal("checklistHidden" in card("x"), false);
+  assert.match(board.buildCardHTML(card("x")), /1\/1/, "os itens continuam guardados");
 });

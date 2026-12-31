@@ -157,6 +157,11 @@ Object.assign(KanbanBoard, {
         <button type="button" id="kanban-new-cards-choice" class="kb-choice" onclick="KanbanBoard.toggleNewCardsPlace()">
         </button>
 
+        <button type="button" onclick="KanbanBoard.openListMenuEditor()" class="opt-action">
+          <b>Menu do botão direito</b>
+          <span>Escolha e ordene as opções do menu das listas.</span>
+        </button>
+
         <button type="button" ${canGenerate ? "" : "disabled"}
           onclick="KanbanBoard.triggerGenerateFromSettings()"
           class="opt-action${canGenerate ? "" : " opacity-50 cursor-not-allowed"}">
@@ -167,6 +172,7 @@ Object.assign(KanbanBoard, {
     `;
 
     this.syncNewCardsChoice();
+    window.PDFonts?.row?.("quadro", pop.querySelector(".board-settings-list"));
     pop.querySelector(".board-settings-list").scrollTop = scrolled;
     for (const b of pop.querySelectorAll(".opt-toggle")) {
       const now = b.getAttribute("aria-checked"), old = before.get(b.getAttribute("onclick"));

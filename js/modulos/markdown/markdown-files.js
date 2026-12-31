@@ -131,6 +131,7 @@
       if (!item) return;
       const label = kind === "folder" ? item.name : this.stripMdExt(item.title);
       let activeDeleted = false;
+      const linkIds = this.state.docs.map(d => d.vinculo?.id).filter(Boolean);
 
       if (kind === "doc") {
         activeDeleted = id === this.state.activeDocId;
@@ -169,6 +170,7 @@
       }
 
       this.saveNow();
+      linkIds.forEach(linkId => this.forgetLink(linkId));
       if (activeDeleted) {
         this.renderWorkspace();
       } else {
@@ -206,6 +208,17 @@
     },
 
     triggerImport() {
+      if (window.LinkedFile?.supported()) {
+        this.importLinked().catch(err => {
+          console.warn("Aviso ao importar com vínculo:", err);
+          this.pickImportFiles();
+        });
+        return;
+      }
+      this.pickImportFiles();
+    },
+
+    pickImportFiles() {
       const input = document.getElementById("md-studio-import-input");
       if (input) {
         input.value = "";

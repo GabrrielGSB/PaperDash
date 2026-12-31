@@ -82,7 +82,10 @@ Object.assign(KanbanBoard, {
       title: text(l.title).trim() || "Lista",
       collapsed: false,
       ...(groupIds.of(l.groupId) ? { groupId: groupIds.of(l.groupId), groupCollapsed: !!l.groupCollapsed } : {}),
-      ...(l.minimized ? { minimized: true } : {})
+      ...(l.minimized ? { minimized: true } : {}),
+      ...(this.isHexColor(l.color) ? { color: l.color } : {}),
+      ...(typeof l.newCardsOnTop === "boolean" ? { newCardsOnTop: l.newCardsOnTop } : {}),
+      ...(l.hideChecklistNew ? { hideChecklistNew: true } : {})
     }));
     const kept = lists.slice(0, active);
     if (!kept.length && rawCards.some(c => !listIds.of(c.listId))) kept.push({ id: this.genId("lst"), title: "Importados", collapsed: false });
@@ -97,6 +100,7 @@ Object.assign(KanbanBoard, {
       groupCollapsed: !!c.groupCollapsed,
       title: text(c.title) || "Sem título",
       description: text(c.description),
+      ...(this.isHexColor(c.color) ? { color: c.color } : {}),
       coverColor: color(c.coverColor) || (palette.some(p => p.id === c.coverColor) ? c.coverColor : ""),
       coverImage: typeof c.coverImage === "string" && /^data:image\/[\w.+-]+(;[\w=-]+)*,[^"'()\\\s<>]+$/.test(c.coverImage) ? c.coverImage : "",
       labelIds: [...new Set((Array.isArray(c.labelIds) ? c.labelIds : []).map(labelIds.of).filter(Boolean))],
@@ -104,6 +108,7 @@ Object.assign(KanbanBoard, {
       priority: Object.hasOwn(this.PRIORITY_DEFS, c.priority) ? c.priority : "none",
       paperRef: ["section", "vault", "glossary"].includes(c.paperRef?.kind) && safeId(c.paperRef.id) ? { kind: c.paperRef.kind, id: c.paperRef.id } : null,
       checklist: list(c.checklist).map(item => ({ id: safeId(item.id) ? item.id : this.genId("chk"), text: text(item.text), done: !!item.done })),
+      ...(c.checklistHidden ? { checklistHidden: true } : {}),
       createdAt: text(c.createdAt), // sem data, fica sem: a de hoje seria inventada
       updatedAt: text(c.updatedAt) || new Date().toISOString()
     }));

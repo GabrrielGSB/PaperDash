@@ -1,43 +1,53 @@
-/* A capa do cartão: as cores, a paleta do projeto e a imagem. */
+/* A capa do cartão: as cores e a imagem. As cores são as cinco iniciais, as que a pessoa criou (kanban.coverPalette) e as
+   do conta-gotas; todas se apagam segurando, pelo × no meio. As iniciais apagadas ficam nas preferências (coverHidden). */
 Object.assign(KanbanBoard, {
+  COVER_DEFAULTS: [["#000000", "Preto"], ["#ffffff", "Branco"], ["#ef4444", "Vermelho"], ["#22c55e", "Verde"], ["#3b82f6", "Azul"]],
+
+  // As cores da faixa, sem repetir. As antigas cores de fábrica saem da lista, mas os cartões continuam com elas
+  coverColors() {
+    const list = this.COVER_DEFAULTS.filter(([hex]) => !this.coverHidden?.includes(hex)).map(([hex, label]) => ({ hex, label }));
+    const seen = new Set(list.map(c => c.hex));
+    const add = (hex, label) => {
+      if (seen.has(hex)) return;
+      seen.add(hex);
+      list.push({ hex, label });
+    };
+    (this.kanban?.coverPalette || [])
+      .filter(c => !this.COLOR_DEFS.some(d => d.id === c.id && d.hex === c.hex))
+      .forEach(c => add(c.hex.toLowerCase(), c.label));
+    ColorPicker.captured().forEach(hex => add(hex, hex));
+    return list;
+  },
+
   renderModalCoverPicker() {
     const host = document.getElementById("kanban-card-cover-picker");
     if (!host) return;
-    const palette = this.kanban?.coverPalette || [];
-    const hasCustomHex = !this.modalCoverImage && this.isHexColor(this.modalCoverColor);
+    const colors = this.coverColors();
+    const current = this.modalCoverImage ? "" : this.getCoverHex(this.modalCoverColor);
+    const hasCustomHex = !!current && !colors.some(c => c.hex === current);
     const isNone = !this.modalCoverImage && !this.modalCoverColor;
     const safeThumbUrl = this.modalCoverImage ? String(this.modalCoverImage).replace(/"/g, "&quot;") : "";
 
     host.innerHTML = [
       `<button type="button" onclick="KanbanBoard.setModalCover('')" title="Sem capa" aria-label="Sem capa"
-        class="kanban-cover-btn is-none${isNone ? " is-active" : ""}">×</button>`,
-      ...palette.map(c => {
-        const armed = this.coverDeleteArmedId === c.id;
-        const active = !this.modalCoverImage && this.modalCoverColor === c.id;
-        return `<div class="kanban-cover-swatch-wrap${armed ? " is-armed" : ""}" data-swatch-id="${escapeHtml(c.id)}">
-          <button type="button"
-            onclick="KanbanBoard.onCoverSwatchClick('${escapeHtml(c.id)}')"
-            onpointerdown="KanbanBoard.onCoverSwatchDown(event, '${escapeHtml(c.id)}')"
+        class="kanban-cover-btn is-none${isNone ? " is-active" : ""}"></button>`,
+      ...colors.map(c => {
+        const armed = this.coverDeleteArmedId === c.hex;
+        const label = armed ? `Apagar a cor ${c.hex}` : `${c.label} · segure para apagar`;
+        return `<span class="kanban-cover-swatch-wrap${armed ? " is-armed" : ""}">
+          <button type="button" onclick="KanbanBoard.onCoverSwatchClick('${c.hex}')" oncontextmenu="event.preventDefault()"
+            onpointerdown="KanbanBoard.onCoverSwatchDown(event, '${c.hex}')"
             onpointerup="KanbanBoard.cancelCoverPress()"
             onpointercancel="KanbanBoard.cancelCoverPress()"
             onpointerleave="KanbanBoard.cancelCoverPress()"
-            oncontextmenu="event.preventDefault()"
-            title="${escapeHtml(c.label)} (segure para apagar)"
-            aria-label="${escapeHtml(c.label)}"
-            style="background-color:${escapeHtml(c.hex)};border-color:${escapeHtml(c.hex)};"
-            class="kanban-cover-btn${active ? " is-active" : ""}"></button>
-          <button type="button" class="kanban-cover-delete"
-            onclick="event.stopPropagation(); KanbanBoard.deleteCoverPaletteColor('${escapeHtml(c.id)}')"
-            title="Apagar cor" aria-label="Apagar cor ${escapeHtml(c.label)}">
-            <svg fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>`;
+            onkeydown="KanbanBoard.onCoverSwatchKey(event, '${c.hex}')"
+            title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" style="background-color:${c.hex};"
+            class="kanban-cover-btn is-color${current === c.hex ? " is-active" : ""}"></button>
+        </span>`;
       }),
       `<button type="button" onclick="KanbanBoard.openCoverCustomColorPicker(event)"
         title="Cor personalizada" aria-label="Cor personalizada"
-        ${hasCustomHex ? `style="background:linear-gradient(${escapeHtml(this.modalCoverColor)},${escapeHtml(this.modalCoverColor)}) padding-box, conic-gradient(from 210deg,#f43f5e,#f59e0b,#10b981,#0ea5e9,#6366f1,#a855f7,#f43f5e) border-box;"` : ""}
+        ${hasCustomHex ? `style="background:linear-gradient(${current},${current}) padding-box, conic-gradient(from 210deg,#f43f5e,#f59e0b,#10b981,#0ea5e9,#6366f1,#a855f7,#f43f5e) border-box;"` : ""}
         class="kanban-cover-btn is-custom${hasCustomHex ? " is-active" : ""}">
         <svg fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
@@ -52,6 +62,19 @@ Object.assign(KanbanBoard, {
         ? `<button type="button" onclick="KanbanBoard.removeModalCoverImage()" class="kanban-cover-remove">Remover imagem</button>`
         : ""
     ].join("");
+    this.syncCoverStrip();
+  },
+
+  // O conta-gotas no fim de tudo, depois da imagem. As cores dele já estão na lista, desenhadas como as outras
+  syncCoverStrip() {
+    const host = document.getElementById("kanban-card-cover-picker");
+    if (!host) return;
+    ColorPicker.strip(host, {
+      skip: this.coverColors().map(c => c.hex),
+      onApply: (hex) => this.setModalCover(hex)
+    })?.style.setProperty("--pd-color-size", "2.25rem"); // o tamanho das outras bolinhas da capa
+    const dropper = host.querySelector?.(".pd-color-dropper-round");
+    if (dropper) host.appendChild(dropper.parentElement);
   },
 
   setModalCover(colorVal) {
@@ -69,6 +92,7 @@ Object.assign(KanbanBoard, {
   onCoverSwatchDown(ev, colorId) {
     if (ev.button !== 0 && ev.pointerType === "mouse") return;
     this.cancelCoverPress();
+    if (this.coverDeleteArmedId === colorId) return;
     this._coverPressTimer = setTimeout(() => {
       this._coverPressTimer = null;
       this._coverSuppressClickUntil = Date.now() + 450;
@@ -84,13 +108,19 @@ Object.assign(KanbanBoard, {
     }
   },
 
-  onCoverSwatchClick(colorId) {
+  // Armada, a cor mostra o × no meio: clicar nela apaga, e em qualquer outra só desarma
+  onCoverSwatchClick(hex) {
     if (Date.now() < this._coverSuppressClickUntil) return;
-    if (this.coverDeleteArmedId) {
-      this.disarmCoverDelete();
-      return;
-    }
-    this.setModalCover(colorId);
+    if (this.coverDeleteArmedId === hex) return this.deleteCoverColor(hex);
+    if (this.coverDeleteArmedId) return this.disarmCoverDelete();
+    this.setModalCover(hex);
+  },
+
+  onCoverSwatchKey(e, hex) {
+    if (e.key !== "Delete") return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.deleteCoverColor(hex);
   },
 
   disarmCoverDelete() {
@@ -101,28 +131,38 @@ Object.assign(KanbanBoard, {
     });
   },
 
-  deleteCoverPaletteColor(colorId) {
-    const wrap = document.querySelector(`.kanban-cover-swatch-wrap[data-swatch-id="${colorId}"]`);
-    const finishDelete = () => {
-      this.kanban.coverPalette = (this.kanban.coverPalette || []).filter(c => c.id !== colorId);
-      if (this.modalCoverColor === colorId) this.modalCoverColor = "";
-      (this.kanban.cards || []).forEach(c => {
-        if (c.coverColor === colorId) c.coverColor = "";
-      });
-      this.coverDeleteArmedId = null;
-      this.scheduleSave();
-      this.renderModalCoverPicker();
-      this.renderBoardColumns();
-    };
-    if (wrap) {
-      wrap.classList.add("is-deleting");
-      wrap.style.transition = "transform .18s ease, opacity .18s ease, width .18s ease";
-      wrap.style.transform = "scale(0.15)";
-      wrap.style.opacity = "0";
-      setTimeout(finishDelete, 190);
-    } else {
-      finishDelete();
+  // Apaga da lista. Quem já usa a cor continua com ela
+  deleteCoverColor(hex) {
+    this.coverDeleteArmedId = null;
+    const gone = (this.kanban.coverPalette || []).filter(c => c.hex.toLowerCase() === hex && !this.COLOR_DEFS.some(d => d.id === c.id && d.hex === c.hex));
+    const ids = new Set(gone.map(c => c.id));
+    const cards = [...this.kanban.cards, ...(this.kanban.archived || []).flatMap(a => a.cards)];
+    cards.forEach(c => { if (ids.has(c.coverColor)) c.coverColor = hex; });
+    if (ids.has(this.modalCoverColor)) this.modalCoverColor = hex;
+    this.kanban.coverPalette = (this.kanban.coverPalette || []).filter(c => !ids.has(c.id));
+    // Uma inicial apagada não volta sozinha
+    if (this.COVER_DEFAULTS.some(([d]) => d === hex) && !this.coverHidden?.includes(hex)) {
+      this.coverHidden = [...(this.coverHidden || []), hex];
+      this.savePrefs();
     }
+    ColorPicker.forget(hex);
+    this.scheduleSave();
+    this.renderModalCoverPicker();
+  },
+
+  // Uma cor criada no "+" passa a fazer parte da lista
+  addCoverColor(color) {
+    const hex = color.toLowerCase();
+    // Criar de novo uma inicial apagada a traz de volta ao lugar dela
+    if (this.coverHidden?.includes(hex)) {
+      this.coverHidden = this.coverHidden.filter(c => c !== hex);
+      this.savePrefs();
+    }
+    if (!this.coverColors().some(c => c.hex === hex)) {
+      this.kanban.coverPalette = [...(this.kanban.coverPalette || []), { id: this.genId("cor"), label: hex, hex }];
+      this.scheduleSave();
+    }
+    this.setModalCover(hex);
   },
 
   onCoverFileChange(input) {
@@ -187,11 +227,7 @@ Object.assign(KanbanBoard, {
       title: "Cor da capa",
       initialHex: initial,
       anchorEl: ev?.currentTarget || null,
-      onApply: (hex) => {
-        this.modalCoverColor = hex;
-        this.modalCoverImage = "";
-        this.renderModalCoverPicker();
-      }
+      onApply: (hex) => this.addCoverColor(hex)
     });
   }
 });

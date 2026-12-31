@@ -26,11 +26,39 @@ Object.assign(KanbanBoard, {
     }
   },
 
-  // Põe os cartões novos no lugar escolhido nas configurações. Na lista minimizada, que a busca pode abrir, é sempre o topo
+  // A lista pode ter escolha própria (list.newCardsOnTop); sem ela, vale a do quadro
+  newCardsGoOnTop(list) {
+    return typeof list?.newCardsOnTop === "boolean" ? list.newCardsOnTop : !!this.newCardsOnTop;
+  },
+
+  // Troca o lugar só nesta lista. Voltar ao que o quadro já faz tira a exceção, e ela volta a segui-lo
+  toggleListNewCardsPlace(listId) {
+    const list = this.kanban.lists.find(l => l.id === listId);
+    if (!list) return;
+    const top = !this.newCardsGoOnTop(list);
+    if (top === !!this.newCardsOnTop) delete list.newCardsOnTop;
+    else list.newCardsOnTop = top;
+    this.scheduleSave();
+    showToast(`Nesta lista, os novos cartões entram ${top ? "em cima" : "embaixo"}.`, "success");
+  },
+
+  // Os cartões novos da lista passam a nascer com ou sem checklist. Os que já existem não mudam
+  toggleListNewCardsChecklist(listId) {
+    const list = this.kanban.lists.find(l => l.id === listId);
+    if (!list) return;
+    if (list.hideChecklistNew) delete list.hideChecklistNew;
+    else list.hideChecklistNew = true;
+    this.scheduleSave();
+    showToast(`Nesta lista, os novos cartões nascem ${list.hideChecklistNew ? "sem" : "com"} checklist.`, "success");
+  },
+
+  // Põe os cartões novos no lugar escolhido para a lista. Na lista minimizada, que a busca pode abrir, é sempre o topo
   insertNewCards(listId, cards) {
     const rest = this.getListCards(listId, false);
-    const onTop = this.newCardsOnTop || !!this.kanban.lists.find(l => l.id === listId)?.minimized;
+    const list = this.kanban.lists.find(l => l.id === listId);
+    const onTop = this.newCardsGoOnTop(list) || !!list?.minimized;
     (onTop ? [...cards, ...rest] : [...rest, ...cards]).forEach((c, idx) => { c.order = idx; });
+    if (list?.hideChecklistNew) cards.forEach(c => { c.checklistHidden = true; });
     this.kanban.cards.push(...cards);
     return onTop;
   },
