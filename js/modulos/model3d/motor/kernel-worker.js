@@ -812,6 +812,37 @@ function plateMesh({ type, params: p, mirror }) {
   return { mesh: out, edges };
 }
 
+/* A mesma chapa furada, mas montada com sólidos: um bloco e vários cilindros de furo atravessando ele.
+   Pelo grupo booleano, uma placa 10×10 levava mais de um segundo no OpenCascade; pelo desenho, a mesma
+   malha sai em dezenas de milissegundos. Só vale para furo passante, reto, todo dentro do bloco e sem
+   encostar no vizinho — qualquer outra coisa devolve null e segue pelo caminho de sempre. A malha é só
+   para a tela: o sólido exato continua sendo montado quando outra operação pede. */
+function groupPlateMesh(feature) {
+  const { type, params, children, mirror } = feature;
+  if (type !== "group" || mirror || !children?.length) return null;
+  const subtract = params?.op === "subtract";
+  if (params?.op && !subtract) return null;
+  const solids = subtract ? children.slice(0, 1) : children.filter((c) => !c.hole);
+  const holes = subtract ? children.slice(1) : children.filter((c) => c.hole);
+  if (solids.length !== 1 || holes.length <= DRILLED) return null;
+  const [box] = solids, straight = (c) => !c.mirror && !(c.rotation || []).some((a) => Math.abs(a % 360) > 1e-9);
+  if (box.type !== "box" || !straight(box)) return null;
+  const { x: w, y: d, z: h } = box.params, [bx, by, bz] = box.position || [0, 0, 0];
+  if (!(w > 0 && d > 0 && h > 0)) return null;
+  const loops = [{ type: "path", start: [bx - w / 2, by - d / 2], segments: [[bx + w / 2, by - d / 2], [bx + w / 2, by + d / 2], [bx - w / 2, by + d / 2], [bx - w / 2, by - d / 2]].map((to) => ({ to })) }];
+  for (const hole of holes) {
+    if (hole.type !== "cylinder" || !straight(hole)) return null;
+    const { r, h: tall } = hole.params, [hx, hy, hz] = hole.position || [0, 0, 0];
+    // Passante: o cilindro cobre toda a espessura do bloco
+    if (!(r > 0) || hz - tall / 2 > bz - h / 2 + 1e-9 || hz + tall / 2 < bz + h / 2 - 1e-9) return null;
+    loops.push({ type: "circle", cx: hx, cy: hy, r });
+  }
+  const plate = plateMesh({ type: "extrude", params: { h, loops } });
+  if (!plate) return null;
+  if (bz) for (const list of [plate.mesh.vertices, plate.edges.lines]) for (let i = 2; i < list.length; i += 3) list[i] += bz;
+  return plate;
+}
+
 /* Triângulos e arestas para a tela.
    Um passo novo muda poucas faces; as outras continuam sendo as mesmas dentro do motor. Os triângulos de cada face ficam guardados, e
    só as faces novas são calculadas. Se a borda de uma face nova não casar com a da vizinha guardada, a peça inteira é refeita.
@@ -1088,7 +1119,7 @@ const handlers = {
   async mesh({ feature, meshes }) {
     lost = 0;
     if (triangles.isMesh(feature, meshes)) return triangles.display(feature, meshes);
-    const plate = plateMesh(feature);
+    const plate = plateMesh(feature) || groupPlateMesh(feature);
     if (plate) return { vertices: Float32Array.from(plate.mesh.vertices), normals: Float32Array.from(plate.mesh.normals), triangles: Uint32Array.from(plate.mesh.triangles), edges: Float32Array.from(plate.edges.lines), faceGroups: plate.mesh.faceGroups, edgeGroups: plate.edges.edgeGroups, imported: false, lost, solid: undefined, faces: undefined };
     const shape = await build(feature, meshes);
     try {
