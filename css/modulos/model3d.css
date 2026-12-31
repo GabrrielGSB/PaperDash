@@ -658,6 +658,11 @@ html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shad
 .m3d-configs tr.on td:first-child input { border-color: #818cf8; }
 .m3d-configs-actions { display: flex; gap: 8px; align-items: center; }
 .m3d-configs-actions select { max-width: 220px; }
+.m3d-time-bar { display: inline-block; height: 8px; border-radius: 999px; background: #6366f1; vertical-align: middle; }
+.m3d-time-bar.slow { background: #d97706; }
+.m3d-time-ms { font-variant-numeric: tabular-nums; text-align: right; }
+.m3d-time-ms.slow { color: #b45309; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) { .m3d-time-bar { transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1); } }
 
 /* Janelas da faixa Ferramentas (montagem, análises, aparência e simulação) */
 .m3d-ribbon-row { display: flex; gap: 4px; }
@@ -738,3 +743,4 @@ html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shad
 .m3d-props label.m3d-driven { display: grid; grid-template-columns: 1fr auto; row-gap: 4px; }
 .m3d-props label.m3d-driven input { grid-column: 1 / -1; grid-row: 2; width: 100%; border-color: #818cf8; font-family: ui-monospace, monospace; }
 .m3d-props label.m3d-driven small { grid-column: 2; grid-row: 1; opacity: 0.65; white-space: nowrap; }
+html.dark .m3d-time-ms.slow { color: #fbbf24; }

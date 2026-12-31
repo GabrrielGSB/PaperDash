@@ -594,6 +594,7 @@ window.Model3DStudio = {
         const posed = this.posedPart?.(now) || now;
         this.view.place({ ...posed, visible: this.isShown(now) && posed.shown !== false }, this.lit(now.id));
         this.shapeLanded?.(now.id);
+        if (data.cost) (this.stepTimes ||= new Map()).set(now.id, { name: now.name, ms: Math.round(data.cost) });
         this.checkTriangles();
         if (this.mode && this.selection.includes(now.id)) this.view.attach(this.selectedId, this.selection);
         this.shapesLanded();
