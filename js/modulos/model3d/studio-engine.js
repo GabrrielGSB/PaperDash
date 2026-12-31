@@ -90,12 +90,25 @@ Object.assign(window.Model3DStudio, {
     if (!this.parallelOn()) { this.helpers.forEach((w) => w.terminate()); this.helpers = []; }
   },
 
+  toggleSimplified() {
+    localStorage.setItem("paperdash-model3d-simplificado", this.simplifiedOn() ? "off" : "on");
+    this.root?.querySelector('[data-act="simplified"]')?.setAttribute("aria-checked", String(this.simplifiedOn()));
+    this.meshKeys.clear();
+    this.syncScene();
+  },
+
   computing: new Map(), // formas sendo calculadas: a tela e a miniatura esperam o mesmo cálculo
 
   // A forma de uma peça sai do que já foi guardado no navegador; o resto vai para o motor
   // aside: forma de passagem, como um quadro de animação. Vai para os motores extras e não é guardada: tomaria o lugar das peças
   async call(op, payload, aside) {
     // Aparelho fraco (pouca memória ou poucos núcleos): malha de tela mais grossa, para modelar sem travar
+    if (op === "mesh" && (this.simplifiedOn() || payload.simplified)) {
+      // Defeaturing: rosca vira furo liso (sem a hélice, que é o cálculo mais caro) e a malha sai no detalhe leve.
+      // Só a tela: o modelo, as medidas e a exportação continuam com a rosca de verdade
+      const strip = (f) => f && ({ ...f, ...(f.type === "thread" && { params: { ...f.params, preview: true } }), ...(f.children && { children: f.children.map(strip) }) });
+      payload = { ...payload, feature: strip(payload.feature), detail: "leve", simplified: true };
+    }
     if (op === "mesh" && !payload.detail) payload = { ...payload, detail: this.detailOverride || ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4 ? "leve" : "normal") };
     if (op !== "mesh" || !window.MeshCache) return this.compute(op, payload, aside);
     const key = await MeshCache.key(payload).catch(() => null);

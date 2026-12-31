@@ -43,6 +43,8 @@ window.Model3DStudio = {
 
   // Processamento paralelo: desligado de fábrica; quem liga aceita o custo de memória de cada motor extra
   parallelOn() { return localStorage.getItem("paperdash-model3d-paralelo") === "on"; },
+  // Modo simplificado (defeaturing): desligado de fábrica; ligado, rosca vira furo liso e a malha sai grossa
+  simplifiedOn() { return localStorage.getItem("paperdash-model3d-simplificado") === "on"; },
   helperLimit() { return Math.max(1, (navigator.hardwareConcurrency || 4) - (this.parallelOn() ? 1 : 2)); },
 
   /* ---------------- documento ---------------- */
