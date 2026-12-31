@@ -489,6 +489,19 @@ window.Model3DStudio = {
     });
   },
 
+  // Cena pesada demais para a memória do aparelho: avisa uma vez e os próximos cálculos saem no detalhe leve,
+  // em vez de a aba morrer sem explicação no meio do trabalho
+  checkTriangles() {
+    if (this.triWarned === this.model.model_id) return;
+    let total = 0;
+    for (const f of this.model.features) total += (this.view.geometryOf(f.id)?.index?.count || 0) / 3;
+    const weak = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+    if (total < (weak ? 1_000_000 : 4_000_000)) return;
+    this.triWarned = this.model.model_id;
+    this.detailOverride = "leve";
+    showToast(`Cena com ${Math.round(total / 1000)} mil triângulos: os próximos cálculos usam o detalhe leve para não travar o aparelho.`, "warning");
+  },
+
   // Recalcula só as formas cujas medidas mudaram; mover e girar não passam pelo motor
   syncScene() {
     const features = this.model.features;
@@ -551,6 +564,7 @@ window.Model3DStudio = {
         const posed = this.posedPart?.(now) || now;
         this.view.place({ ...posed, visible: this.isShown(now) && posed.shown !== false }, this.lit(now.id));
         this.shapeLanded?.(now.id);
+        this.checkTriangles();
         if (this.mode && this.selection.includes(now.id)) this.view.attach(this.selectedId, this.selection);
         this.shapesLanded();
       };

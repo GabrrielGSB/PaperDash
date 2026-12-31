@@ -96,7 +96,7 @@ Object.assign(window.Model3DStudio, {
   // aside: forma de passagem, como um quadro de animação. Vai para os motores extras e não é guardada: tomaria o lugar das peças
   async call(op, payload, aside) {
     // Aparelho fraco (pouca memória ou poucos núcleos): malha de tela mais grossa, para modelar sem travar
-    if (op === "mesh" && !payload.detail) payload = { ...payload, detail: (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4 ? "leve" : "normal" };
+    if (op === "mesh" && !payload.detail) payload = { ...payload, detail: this.detailOverride || ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4 ? "leve" : "normal") };
     if (op !== "mesh" || !window.MeshCache) return this.compute(op, payload, aside);
     const key = await MeshCache.key(payload).catch(() => null);
     if (!key) return this.compute(op, payload, aside);
