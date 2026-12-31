@@ -17,7 +17,9 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   el.className = "m3d-canvas";
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Aparelho fraco desenha em resolução menor: os pixels caem com o quadrado, e é a placa de vídeo que sente
+  const weak = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, weak ? 1.25 : 2));
   el.appendChild(renderer.domElement);
   // Com Shift o navegador manda o giro no eixo horizontal, que a câmera ignora: devolve ao vertical para dar zoom
   el.addEventListener("wheel", (e) => {
