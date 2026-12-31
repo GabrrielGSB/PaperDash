@@ -28,9 +28,9 @@
     (f.children || []).map((c) => shapeOf(c, true))];
 
   window.MeshCache = {
-    async key({ feature, meshes }) {
+    async key({ feature, meshes, detail }) {
       const files = Object.entries(meshes || {}).map(([id, buffer]) => [id, buffer?.byteLength || 0]);
-      return JSON.stringify([await kernelMark(), shapeOf(feature), files]);
+      return JSON.stringify([await kernelMark(), shapeOf(feature), files, detail || "normal"]);
     },
 
     async get(key) {

@@ -765,15 +765,16 @@ const withoutSeams = (shape, { lines, edgeGroups, seams }) => {
    Os pontos de cada círculo são os que o OpenCascade daria. Devolve null se a peça não é esse caso */
 const rounds = new Map(); // raio → pontos do círculo com centro na origem
 function roundPoints(radius) {
-  if (!rounds.has(radius)) {
+  const key = `${radius}|${SCREEN.tolerance}`;
+  if (!rounds.has(key)) {
     if (rounds.size > 200) rounds.clear();
     const wall = rc.basicFaceExtrusion(rc.makeFace(roundWire({ r: radius, cx: 0, cy: 0 }, 0)), new rc.Vector([0, 0, 1])), { lines, edgeGroups } = (wall.mesh(SCREEN), wall.meshEdges(SCREEN)), points = [];
     const ring = edgeGroups.find((g) => g.count > 2 && lines[g.start * 3 + 2] < 0.5);
     for (let i = ring.start; i < ring.start + ring.count; i += 2) points.push([lines[i * 3], lines[i * 3 + 1]]);
     wall.delete();
-    rounds.set(radius, points);
+    rounds.set(key, points);
   }
-  return rounds.get(radius);
+  return rounds.get(key);
 }
 function plateMesh({ type, params: p, mirror }) {
   if (type !== "extrude" || mirror || p.taper || p.to || (p.k && p.k !== 1) || ["sx", "sy", "sz"].some((k) => (p[k] ?? 1) !== 1) || p.loops.length <= DRILLED) return null;
@@ -849,7 +850,9 @@ function groupPlateMesh(feature) {
    O OpenCascade é lento em faces planas com muitos furos: uma tampa com 40 levava mais que as 40 paredes juntas. Essas são feitas aqui,
    pelos contornos, com os mesmos pontos que as paredes vizinhas usam nas bordas. Se algum contorno não fechar, ou a área não bater, a
    peça inteira vai pelo OpenCascade */
-const SCREEN = { tolerance: 0.05, angularTolerance: 0.2 }, DRILLED = 4; // a partir de quantos furos vale a pena
+const SCREENS = { normal: { tolerance: 0.05, angularTolerance: 0.2 }, leve: { tolerance: 0.2, angularTolerance: 0.5 } };
+let SCREEN = SCREENS.normal; // aparelho fraco pede "leve": malha mais grossa, conta e memória menores
+const DRILLED = 4; // a partir de quantos furos vale a pena
 const FACES = 6000, POINTS = 12e6; // quanto fica guardado: faces e números
 const store = { faces: new Map(), edges: new Map(), size: 0 }; // código → [{ raw, ... }]
 const recall = (map, raw, code = hashOf(raw)) => {
@@ -1116,8 +1119,10 @@ const handlers = {
     }
   },
 
-  async mesh({ feature, meshes }) {
+  async mesh({ feature, meshes, detail }) {
     lost = 0;
+    const screen = SCREENS[detail] || SCREENS.normal;
+    if (screen !== SCREEN) { SCREEN = screen; forget(true); } // face guardada em outro detalhe não serve
     if (triangles.isMesh(feature, meshes)) return triangles.display(feature, meshes);
     const plate = plateMesh(feature) || groupPlateMesh(feature);
     if (plate) return { vertices: Float32Array.from(plate.mesh.vertices), normals: Float32Array.from(plate.mesh.normals), triangles: Uint32Array.from(plate.mesh.triangles), edges: Float32Array.from(plate.edges.lines), faceGroups: plate.mesh.faceGroups, edgeGroups: plate.edges.edgeGroups, imported: false, lost, solid: undefined, faces: undefined };

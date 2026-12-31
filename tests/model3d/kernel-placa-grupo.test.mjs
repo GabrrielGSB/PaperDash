@@ -38,6 +38,15 @@ test("subtract com cilindros sem marca de furo também desvia", async () => {
   near(volume(m), 200 * 200 * 10 - 25 * PI * 9 * 10);
 });
 
+test("detalhe leve: malha mais grossa, mesmo volume", async () => {
+  const sphere = (r, detail) => ask("mesh", { feature: { id: "g", type: "group", params: {}, children: [
+    { id: "s", type: "sphere", params: { r }, position: [0, 0, 0], rotation: [0, 0, 0] },
+    cyl("h", 15, 220, [0, 0, 0])], position: [0, 0, 0], rotation: [0, 0, 0] }, meshes: {}, detail });
+  const normal = await sphere(80, "normal"), leve = await sphere(80.11, "leve");
+  assert.ok(leve.triangles.length < normal.triangles.length / 2, `${leve.triangles.length / 3} vs ${normal.triangles.length / 3} triângulos`);
+  near(volume(leve), volume(normal), 0.02);
+});
+
 test("furo que não atravessa, girado ou saindo da borda: caminho de sempre, volume certo", async () => {
   const blind = grid(5, 3, 6).map((c) => ({ ...c, position: [c.position[0], c.position[1], 2] }));
   near(volume(await group([box(200, 200, 10), ...blind])), 200 * 200 * 10 - 25 * PI * 9 * 6);
