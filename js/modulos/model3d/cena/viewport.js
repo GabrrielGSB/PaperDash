@@ -1259,6 +1259,20 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     // Veio do motor como triângulos soltos, sem faces e arestas de verdade?
     isImported(id) { return !!meshes.get(id)?.userData.imported; },
 
+    // Peças idênticas dividem a mesma geometria: um parafuso repetido 50 vezes ocupa uma malha só
+    sharedGeos: new Map(),
+    geoKey(data) {
+      let h = 2166136261;
+      const mix = (a) => { const step = Math.max(1, Math.floor(a.length / 8192)); for (let i = 0; i < a.length; i += step) { h ^= a[i] * 2654435761 | 0; h = Math.imul(h, 16777619); } };
+      mix(data.vertices); mix(data.triangles);
+      return `${data.vertices.length}|${data.triangles.length}|${data.edges.length}|${h >>> 0}`;
+    },
+    releaseGeo(geo) {
+      if (!geo?.userData.sharedKey) { geo?.dispose(); return; }
+      const entry = this.sharedGeos.get(geo.userData.sharedKey);
+      if (entry && --entry.refs <= 0) { this.sharedGeos.delete(geo.userData.sharedKey); entry.geo.dispose(); entry.lines.dispose(); }
+    },
+
     setGeometry(id, data) {
       let mesh = meshes.get(id);
       if (!mesh) {
@@ -1269,19 +1283,26 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         meshes.set(id, mesh);
         parts.add(mesh);
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
-      geo.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
-      geo.setIndex(new THREE.BufferAttribute(data.triangles, 1));
+      const key = this.geoKey(data);
+      let entry = this.sharedGeos.get(key);
+      if (!entry) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(data.vertices, 3));
+        geo.setAttribute("normal", new THREE.BufferAttribute(data.normals, 3));
+        geo.setIndex(new THREE.BufferAttribute(data.triangles, 1));
+        geo.userData.sharedKey = key;
+        const lines = new THREE.BufferGeometry();
+        lines.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
+        entry = { geo, lines, refs: 0 };
+        this.sharedGeos.set(key, entry);
+      }
+      entry.refs++;
       hover.clear();
-      mesh.geometry.dispose();
-      mesh.geometry = geo;
+      this.releaseGeo(mesh.geometry);
+      mesh.geometry = entry.geo;
       Object.assign(mesh.userData, { faceGroups: data.faceGroups, edgeGroups: data.edgeGroups, imported: data.imported });
-      const lines = mesh.children[0];
-      lines.geometry.dispose();
-      lines.geometry = new THREE.BufferGeometry();
-      lines.geometry.setAttribute("position", new THREE.BufferAttribute(data.edges, 3));
-      if (mesh.userData.outline) mesh.userData.outline.geometry = geo;
+      mesh.children[0].geometry = entry.lines;
+      if (mesh.userData.outline) mesh.userData.outline.geometry = entry.geo;
       render();
     },
 
@@ -1501,9 +1522,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
           });
         }
         parts.remove(mesh);
-        mesh.geometry.dispose();
+        this.releaseGeo(mesh.geometry);
         mesh.material.dispose();
-        mesh.children[0].geometry.dispose();
         meshes.delete(id);
       }
       render();
