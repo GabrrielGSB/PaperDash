@@ -289,10 +289,65 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   let down = null;
   renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
   const front = (list) => list.find((h) => !looks.clipped(h)); // o que o corte escondeu não recebe clique
+  // Picking: pela CPU (raio com índice espacial, padrão), pela GPU (quadro de IDs + leitura de
+  // pixel) ou automático (mede os dois numa montagem grande e guarda o que ganhou neste aparelho)
+  const pickMode = () => localStorage.getItem("paperdash-model3d-picking") || "cpu";
+  let pickTarget = null;
+  const gpuPick = (e, list) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    const w = Math.max(2, Math.round(r.width / 2)), h = Math.max(2, Math.round(r.height / 2));
+    if (!pickTarget || pickTarget.width !== w || pickTarget.height !== h) {
+      pickTarget?.dispose();
+      pickTarget = new THREE.WebGLRenderTarget(w, h);
+    }
+    const saved = list.map((m) => [m, m.material, m.visible]);
+    list.forEach((m, i) => {
+      const id = i + 1;
+      m.material = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB((id % 256) / 255, (Math.floor(id / 256) % 256) / 255, Math.floor(id / 65536) / 255, THREE.LinearSRGBColorSpace) });
+      m.visible = true;
+    });
+    const others = [];
+    scene.traverse((o) => { if (o.visible && o.isMesh && !list.includes(o)) { others.push(o); o.visible = false; } });
+    const prevTarget = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+    renderer.setRenderTarget(pickTarget);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.render(scene, camera);
+    const px = Math.min(w - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * w)));
+    const py = Math.min(h - 1, Math.max(0, Math.floor((1 - (e.clientY - r.top) / r.height) * h)));
+    const pixel = new Uint8Array(4);
+    renderer.readRenderTargetPixels(pickTarget, px, py, 1, 1, pixel);
+    renderer.setRenderTarget(prevTarget);
+    renderer.setClearColor(prevClear, prevAlpha);
+    saved.forEach(([m, material, visible]) => { m.material.dispose(); m.material = material; m.visible = visible; });
+    others.forEach((o) => { o.visible = true; });
+    const id = pixel[0] + pixel[1] * 256 + pixel[2] * 65536;
+    return id ? list[id - 1] : null;
+  };
+  const cpuHit = (list) => front(ray.intersectObjects(list, false));
+  const gpuHit = (e, list) => {
+    const mesh = gpuPick(e, list);
+    return mesh ? front(ray.intersectObject(mesh, false)) : undefined;
+  };
+  // Automático: na primeira montagem grande, mede os dois caminhos e guarda o vencedor
+  const autoPick = (e, list) => {
+    let decided = localStorage.getItem("paperdash-model3d-picking-auto");
+    if (!decided) {
+      const time = (fn) => { const t = performance.now(); for (let i = 0; i < 5; i++) fn(); return performance.now() - t; };
+      const cpu = time(() => cpuHit(list)), gpu = time(() => gpuHit(e, list));
+      decided = gpu < cpu * 0.8 ? "gpu" : "cpu"; // empate ou margem pequena: fica o caminho simples
+      localStorage.setItem("paperdash-model3d-picking-auto", decided);
+    }
+    return decided === "gpu" ? gpuHit(e, list) : cpuHit(list);
+  };
   const hitAt = (e) => {
     const r = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    return front(ray.intersectObjects(parts.children.filter((m) => m.visible), false));
+    const list = parts.children.filter((m) => m.visible);
+    const mode = pickMode();
+    if (list.length > 40 && mode === "gpu") return gpuHit(e, list);
+    if (list.length > 40 && mode === "auto") return autoPick(e, list);
+    return cpuHit(list);
   };
   // Esboços salvos também podem ser clicados (quando não há sólido na frente)
   const sketches = new Map();
@@ -1269,6 +1324,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     // Malha da peça na cena, nas coordenadas dela (contato, distância e análises)
     geometryOf(id) { return meshes.get(id)?.geometry || null; },
     cameraAt() { return camera.position.toArray(); },
+    pickAt(e) { return hitAt(e); },
     // Veio do motor como triângulos soltos, sem faces e arestas de verdade?
     isImported(id) { return !!meshes.get(id)?.userData.imported; },
 

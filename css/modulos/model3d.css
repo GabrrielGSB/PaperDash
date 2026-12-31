@@ -744,3 +744,13 @@ html.dark .md-studio-files-win.m3d-params-win .md-studio-files-title { text-shad
 .m3d-props label.m3d-driven input { grid-column: 1 / -1; grid-row: 2; width: 100%; border-color: #818cf8; font-family: ui-monospace, monospace; }
 .m3d-props label.m3d-driven small { grid-column: 2; grid-row: 1; opacity: 0.65; white-space: nowrap; }
 html.dark .m3d-time-ms.slow { color: #fbbf24; }
+
+/* Seleção múltipla segmentada: mesmo desenho do .spice-view-switch (poço, escolhida roxa) */
+.m3d-pick-seg { display: flex; align-items: stretch; height: 2.4rem; padding: 3px; border-radius: 0.75rem; background: #e2e8f0; box-shadow: inset 0 3px 6px rgba(15, 23, 42, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.8), 0 1px 0 rgba(255, 255, 255, 0.7); }
+html.dark .m3d-pick-seg { background: #050914; box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.85), inset 0 -1px 1px rgba(148, 163, 184, 0.2), 0 1px 0 rgba(148, 163, 184, 0.22); }
+.m3d-pick-seg button { flex: 1; border: 0; border-radius: 0.55rem; background: transparent; color: #475569; font-size: 12px; font-weight: 700; cursor: pointer; }
+html.dark .m3d-pick-seg button { color: #cbd5e1; }
+.m3d-pick-seg button:hover { color: #4f46e5; }
+.m3d-pick-seg button[aria-checked="true"] { background: linear-gradient(#4f46e5, #6366f1); color: #fff; box-shadow: inset 0 3px 4px -1px #3730a3, inset 0 -1px 0 #a5b4fc, 0 1px 0 rgba(165, 180, 252, 0.45); }
+.m3d-pick-seg button:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) { .m3d-pick-seg button { transition: background-color 0.15s ease, color 0.15s ease; } }
