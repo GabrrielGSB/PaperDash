@@ -208,11 +208,16 @@
       this.render();
     },
 
-    async openItem(key) {
+    async openItem(key, closeAfter) {
       const [kind, id] = this.split(key);
       if (kind === "folder") return this.goTo(id);
-      if (kind === "item") return MusicPlayer.playFromStrip(this.openList().track_id, id);
-      if (kind !== "list") return MusicPlayer.playTrack(id);
+      // Uma playlist abre como pasta; uma faixa é o "arquivo"
+      if (kind !== "list") {
+        if (kind === "item") MusicPlayer.playFromStrip(this.openList().track_id, id);
+        else MusicPlayer.playTrack(id);
+        if (closeAfter) this.toggle(false);
+        return;
+      }
       this.failed.delete(id);
       this.goTo(LIST + id);
       const found = await MusicPlayer.fetchYtList(id);
@@ -396,7 +401,7 @@
       });
       grid.addEventListener("dblclick", (e) => {
         const tile = e.target.closest(".md-studio-ex-tile");
-        if (tile && !e.target.closest("input")) this.openItem(tile.dataset.key);
+        if (tile && !e.target.closest("input")) this.openItem(tile.dataset.key, !(e.ctrlKey || e.metaKey)); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
       });
       grid.addEventListener("contextmenu", (e) => {
         e.preventDefault();

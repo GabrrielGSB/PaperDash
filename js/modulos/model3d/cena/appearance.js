@@ -42,9 +42,10 @@
     },
     decalSource(d) {
       if (!d.text) return this.pictureOf(d.image);
-      const key = JSON.stringify([d.text, d.ink, d.bold]);
+      const family = window.PDFonts?.family("model3d") || "Inter, Arial, sans-serif";
+      const key = JSON.stringify([d.text, d.ink, d.bold, family]);
       if (!lettering.has(key)) {
-        const c = document.createElement("canvas"), g = c.getContext("2d"), font = `${d.bold === false ? 500 : 700} 160px Inter, Arial, sans-serif`;
+        const c = document.createElement("canvas"), g = c.getContext("2d"), font = `${d.bold === false ? 500 : 700} 160px ${family}`;
         g.font = font;
         c.width = Math.min(4096, Math.max(64, Math.ceil(g.measureText(d.text).width) + 40));
         c.height = 220;
@@ -68,6 +69,7 @@
       const picture = async (files) => { const [image] = await this.importImages([...files]); if (image) set((f) => { f.look = { ...(this.ownLook(f) || { key: "fosco" }), image: image.id, size: this.ownLook(f)?.size || 40 }; }, "Textura"); };
       this.openTool("looks", {
         title: "Aparências",
+        after: (el) => ColorPicker.fields(el),
         html() {
           if (!library) return "<p>Carregando…</p>";
           const { LOOKS, TEXTURES } = library, one = chosen()[0], own = one && this.ownLook(one), full = one && this.lookOf(one), groups = [...new Set(Object.values(LOOKS).map((l) => l[1]))];
@@ -139,6 +141,7 @@
       this.openTool("decals", {
         title: "Decalques",
         picking: () => true,
+        after: (el) => ColorPicker.fields(el),
         html() {
           const list = all(), hit = now(), d = hit?.d;
           return `${d ? "" : `<div class="m3d-relation"><select class="m3d-field" data-k="source">${options([["text", "Texto"], ["image", "Imagem"]], state.source)}</select>
@@ -239,6 +242,7 @@
           <div class="m3d-tool-progress"><span></span><i><em></em></i></div>
           <button type="button" class="m3d-btn on" data-r="save">Salvar imagem (PNG)</button>
           <p>Arraste na imagem para girar; a roda aproxima. Ela vai ficando mais limpa com o tempo.</p>`;
+        ColorPicker.fields(panel); // cor do fundo
       };
       panel.innerHTML = '<div class="m3d-render-stage"><canvas></canvas></div><aside></aside>';
       draw();

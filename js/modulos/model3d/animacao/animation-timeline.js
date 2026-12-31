@@ -78,6 +78,7 @@ Object.assign(S, {
       <span class="m3d-anim-tools">${button("mark", "Pôr um marcador no cursor (M)", ICON.mark)}${button("trail", "Rastro: o caminho das peças selecionadas", ICON.trail, `aria-pressed="${!!mode.trail}"`)}${button("ghosts", "Fantasmas: as poses antes e depois do cursor", ICON.ghosts, `aria-pressed="${!!mode.ghosts}"`)}${button("curves", "Editor de curvas", ICON.curves, `aria-pressed="${!!mode.curves}"`)}</span>
       <label class="m3d-anim-zoom" title="Zoom da linha do tempo"><input type="range" min="1" max="12" step="0.25" value="${zoom}" data-k="zoom" aria-label="Zoom da linha do tempo"></label>
       ${button("movie", "Gravar em vídeo ou GIF", ICON.film, shown.tracks.length || shown.notes ? "" : "disabled")}${button("glb", "Exportar o modelo animado (.glb), para Blender e páginas da web", ICON.glb, shown.tracks.length ? "" : "disabled")}${button("close", "Fechar o modo Animação", ICON.close)}`;
+    if (typeof ColorPicker !== "undefined") ColorPicker.fields(panel.querySelector(".m3d-anim-bar")); // cor da legenda
     this.drawAnimationRows();
     if (renaming) { const input = panel.querySelector('[data-k="name"]'); if (input && document.activeElement !== input) { input.focus(); input.select(); } }
   },

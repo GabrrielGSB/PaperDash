@@ -5,6 +5,8 @@
   const APP_PREFIXES = ["paperdash-show-header-", "paperdash-voz-"];
   const APP_KEYS = new Set([
     "paperdash-theme",
+    "paperdash-fontes",
+    "paperdash-cores-recentes",
     "paperdash-show-stopwatch",
     "paperdash-header-actions-order",
     "paperdash-header-actions-float",
@@ -111,9 +113,9 @@
   }
 
   ProjectContent.register("biblioteca", {
-    keys: ["app_settings", "module_settings", "radial_menus", "menu_models"],
+    keys: ["app_settings", "module_settings", "radial_menus", "menu_models", "added_fonts"],
 
-    collect({ library }, payload) {
+    async collect({ library }, payload) {
       if (!library) return null;
       const appSettings = {};
       const moduleSettings = {};
@@ -149,11 +151,23 @@
         payload.menu_models = menuModels;
         labels.push("modelos de menu");
       }
+      const fonts = await window.PDFonts?.backupData();
+      if (fonts) {
+        payload.added_fonts = fonts;
+        labels.push("fontes adicionadas");
+      }
       return labels.length ? labels.join(", ") : null;
     },
 
-    restore({ app_settings, module_settings, radial_menus, menu_models }) {
+    async restore({ app_settings, module_settings, radial_menus, menu_models, added_fonts }) {
       const done = [];
+      // As fontes entram antes da escolha, que pode apontar para uma delas
+      try {
+        if (await window.PDFonts?.restoreBackup(added_fonts)) done.push("Fontes adicionadas restauradas");
+      } catch (err) {
+        console.warn("Fontes do backup:", err);
+        done.push("Nem todas as fontes do backup couberam no navegador");
+      }
       if (restoreGroup(app_settings, isAppSettingKey)) {
         done.push("Configurações gerais restauradas");
         const theme = app_settings?.["paperdash-theme"];
@@ -164,6 +178,7 @@
         window.applyHeaderActionsOrder?.();
         window.applyFloatingHeaderActions?.();
         window.applyStopwatchVisibility?.();
+        window.PDFonts?.reload();
         window.renderNavigation?.();
         window.renderAppSettingsOptions?.();
       }

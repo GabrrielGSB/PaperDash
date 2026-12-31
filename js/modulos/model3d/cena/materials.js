@@ -206,6 +206,9 @@ Object.assign(window.Model3DStudio, {
       ...own.map((hex) => swatch(hex, `${hex} (botão direito tira)`, " data-own")),
       '<button type="button" class="m3d-swatch is-add" data-add title="Adicionar cor" aria-label="Adicionar cor">+</button>',
     ].join("");
+    // Cores capturadas (sem repetir as da janela) e conta-gotas, em volta do "+"
+    const strip = ColorPicker.strip(this.colorBox.querySelector(".m3d-swatches"), { current: this.selectedList()[0]?.color, skip: [...preset.map((c) => c.hex), ...own], onApply: (hex) => this.paintParts(hex) });
+    strip?.style.setProperty("--pd-color-size", "30px");
   },
 
   // Pinta as peças escolhidas; "" devolve a cor original
@@ -219,4 +222,9 @@ Object.assign(window.Model3DStudio, {
     }));
     this.refresh();
   },
+});
+
+// Cor nova nas recentes: a janela de cor aberta se atualiza
+window.addEventListener?.("paperdash:cores", () => {
+  if (window.Model3DStudio.colorBox) window.Model3DStudio.fillSwatches();
 });

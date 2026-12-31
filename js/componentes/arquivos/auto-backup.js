@@ -1,0 +1,331 @@
+/* Salvamento automático na pasta de backup.
+   De tempos em tempos, atualiza a cópia do documento aberto que já existe na pasta escolhida.
+   Nunca cria uma cópia nova, e não passa por cima de uma que mudou fora daqui sem a pessoa confirmar.
+   A pasta e a permissão são do FolderSync (folder-sync.js). */
+(function (root) {
+  "use strict";
+
+  // O intervalo e o registro valem só neste aparelho, como a pasta: não vão no backup
+  const KEY = "paperdash-backup-auto";
+  const LOG = "paperdash-backup-auto-registro";
+  const OPTIONS = [0, 1, 5, 10, 30];
+
+  const read = () => { try { return JSON.parse(localStorage.getItem(LOG)) || {}; } catch (_) { return {}; } };
+
+  async function hash(text) {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  // A hora da exportação muda sempre: fica fora da comparação
+  const contentHash = (payload) => hash(JSON.stringify({ ...payload, exported_at: undefined }));
+  const paperIdOf = (data) => data?.paper_data?.paper_id || data?.paper_id;
+
+  const REASONS = { NotAllowedError: "sem permissão", SecurityError: "sem permissão", NotFoundError: "a pasta não foi encontrada", QuotaExceededError: "sem espaço", NoModificationAllowedError: "o arquivo está em uso" };
+  const ICONS = {
+    off: "M9 5v14M15 5v14",
+    alert: "M12 4 2.500 20h19zM12 10v4M12 17h.01",
+    folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+    lock: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3",
+    info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01",
+    check: "M5 12.500 10 17l9-10"
+  };
+
+  const AutoBackup = {
+    OPTIONS,
+    state: { kind: "idle" },
+    lastRun: 0,
+    queue: Promise.resolve(),
+    warned: "",
+    failKey: "",
+
+    minutes() {
+      const value = Number(localStorage.getItem(KEY));
+      return OPTIONS.includes(value) ? value : 0;
+    },
+
+    setMinutes(value) {
+      try { localStorage.setItem(KEY, String(Number(value) || 0)); } catch (_) {}
+      this.warned = "";
+      if (!Number(value)) this.mark({ kind: "off" });
+      this.paint();
+      return this.run();
+    },
+
+    // Chamado depois de cada gravação ou leitura de um backup na pasta: esta é a versão que este aparelho conhece
+    async remember(paperId, path, text) {
+      try {
+        let content = "";
+        try { content = await contentHash(JSON.parse(text)); } catch (_) {}
+        const log = read();
+        log[paperId] = { path, file: await hash(text), content, at: Date.now() };
+        localStorage.setItem(LOG, JSON.stringify(log));
+      } catch (err) {
+        console.warn("Salvamento automático: registro não guardado.", err); // no pior caso, ele volta a pedir confirmação
+      }
+    },
+
+    // A cópia do documento na pasta: onde ela estava, a pasta dele na Biblioteca, a raiz e, por fim, as subpastas
+    async locate(paper) {
+      const name = buildPaperJsonFilename(paper);
+      const names = [name, name.replace(/\.json$/i, ` (${paper.paper_id}).json`)];
+      const check = async (dir, path, fileName) => {
+        try {
+          const text = await (await (await dir.getFileHandle(fileName)).getFile()).text();
+          const data = JSON.parse(text);
+          return paperIdOf(data) === paper.paper_id ? { dir, name: fileName, path: path ? `${path}/${fileName}` : fileName, text, data } : null;
+        } catch (err) {
+          if (err?.name === "NotFoundError" || err?.name === "TypeMismatchError" || err instanceof SyntaxError) return null;
+          throw err;
+        }
+      };
+      const inFolder = async (path) => {
+        let dir;
+        try { dir = await FolderSync.dir(path.split("/").filter(Boolean)); } catch (_) { return null; }
+        for (const fileName of names) {
+          const found = await check(dir, path, fileName);
+          if (found) return found;
+        }
+        return null;
+      };
+
+      const known = read()[paper.paper_id]?.path;
+      const placed = root.LibraryExplorer?.readStore().placement[paper.paper_id];
+      const first = [...new Set([known ? known.slice(0, Math.max(0, known.lastIndexOf("/"))) : null, placed, ""])];
+      for (const path of first) {
+        if (typeof path !== "string") continue;
+        const found = await inFolder(path);
+        if (found) return found;
+      }
+
+      const pending = [{ dir: FolderSync.handle, path: "" }];
+      for (let left = 3000; pending.length && left > 0;) {
+        const { dir, path } = pending.shift();
+        for await (const [child, handle] of dir.entries()) {
+          if (child.startsWith(".") || left-- <= 0) continue;
+          if (handle.kind === "directory") pending.push({ dir: handle, path: path ? `${path}/${child}` : child });
+          else if (names.includes(child)) {
+            const found = await check(dir, path, child);
+            if (found) return found;
+          }
+        }
+      }
+      return null;
+    },
+
+    // Confere se há o que gravar e grava. `prepared` é o backup já montado, usado na troca de documento
+    async save(paper, { force = false, prepared = null } = {}) {
+      if (!root.FolderSync?.supported()) return { kind: "unsupported" };
+      await FolderSync.loadHandle();
+      if (!FolderSync.handle) return { kind: "nofolder" };
+      const folder = FolderSync.handle.name;
+      if (!(await FolderSync.allowed())) return { kind: "locked", folder };
+      if (!paper) return { kind: "nopaper", folder };
+
+      const found = await this.locate(paper);
+      if (!found) return { kind: "absent", folder };
+
+      const result = prepared || await buildPaperBackupPayload(paper);
+      if (!result) return { kind: "nopaper", folder };
+      const content = await contentHash(result.payload);
+      const info = { folder, file: found.name, paperId: paper.paper_id };
+      const record = read()[paper.paper_id];
+      const untouched = record?.file === await hash(found.text);
+
+      if (!force) {
+        if (untouched && record.content === content) return { kind: "saved", at: record.at, ...info };
+        if (!untouched) {
+          // Igual ao que está aqui: não há o que perder, e a cópia passa a ser conhecida
+          if (await contentHash(found.data) !== content) return { kind: "conflict", ...info };
+          await this.remember(paper.paper_id, found.path, found.text);
+          return { kind: "saved", ...info };
+        }
+      }
+
+      const text = JSON.stringify(result.payload, null, 2);
+      await FolderSync.write(found.dir, found.name, text);
+      await this.remember(paper.paper_id, found.path, text);
+      return { kind: "saved", wrote: true, at: Date.now(), ...info };
+    },
+
+    // Uma gravação por vez, também entre abas
+    enqueue(task) {
+      const locked = () => root.navigator?.locks ? root.navigator.locks.request("paperdash-backup-auto", task) : task();
+      return (this.queue = this.queue.then(locked).catch((err) => console.warn("Salvamento automático:", err)));
+    },
+
+    // O ícone de Backup e arquivos no cabeçalho: verde quando grava, âmbar quando não consegue
+    mark(state) {
+      const button = document.getElementById("header-gdrive-btn");
+      if (!button) return;
+      const reason = {
+        locked: "falta a permissão da pasta",
+        conflict: "a cópia da pasta foi alterada fora daqui",
+        error: state.reason
+      }[state.kind];
+      const key = reason ? `${state.kind}:${state.paperId || ""}:${reason}` : "";
+      const label = reason ? `Backup e arquivos · não consegui salvar: ${reason}` : "Backup e arquivos";
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      if (reason) button.dataset.autosave = "fail";
+      else delete button.dataset.autosave;
+      // O âmbar treme só quando o problema aparece ou muda; depois fica o ponto
+      const flash = reason ? (key !== this.failKey && "is-autosave-fail") : (state.wrote && "is-autosaved");
+      this.failKey = key;
+      if (!flash) return;
+      button.classList.remove("is-autosaved", "is-autosave-fail");
+      void button.offsetWidth; // sem isto, a mesma animação não recomeça
+      button.classList.add(flash);
+      button.querySelector("svg")?.addEventListener("animationend", () => button.classList.remove(flash), { once: true });
+    },
+
+    report(state) {
+      this.state = state;
+      if (state.kind !== "conflict") this.confirming = false;
+      const messages = {
+        locked: `Salvamento automático parado: o navegador precisa da sua permissão para a pasta "${state.folder}". Veja em Configurações › Backup.`,
+        conflict: `Salvamento automático parado: a cópia "${state.file}" na pasta é diferente da conhecida. Veja em Configurações › Backup.`,
+        error: "O salvamento automático falhou. Veja em Configurações › Backup."
+      };
+      const key = messages[state.kind] ? `${state.kind}:${state.paperId || ""}` : "";
+      if (key && key !== this.warned) showToast(messages[state.kind], "warning");
+      this.warned = key;
+      this.mark(state);
+      this.paint();
+    },
+
+    run({ force = false } = {}) {
+      this.lastRun = Date.now();
+      if (!this.minutes()) return Promise.resolve();
+      return this.enqueue(async () => {
+        if (root.FolderSync?.busy) return; // a pessoa está salvando ou restaurando agora
+        const paper = root.APP.currentPaper;
+        if (paper && root.APP.scopeId !== paper.paper_id) return; // no meio de uma troca de documento
+        try {
+          this.report(await this.save(paper, { force }));
+        } catch (err) {
+          console.warn("Salvamento automático:", err);
+          this.report({ kind: "error", paperId: paper?.paper_id, folder: FolderSync.handle?.name, reason: REASONS[err?.name] || err?.name || "erro desconhecido" });
+        }
+      });
+    },
+
+    // Última cópia do documento que está saindo. O backup é montado antes da troca; a gravação segue sozinha
+    async beforeSwitch() {
+      const paper = root.APP.currentPaper;
+      if (!this.minutes() || !paper || root.APP.scopeId !== paper.paper_id || !root.FolderSync?.handle) return;
+      try {
+        const prepared = await buildPaperBackupPayload(paper);
+        this.enqueue(async () => {
+          const state = await this.save(paper, { prepared });
+          if (state.wrote) this.mark(state);
+          else if (state.kind === "conflict" || state.kind === "locked") this.report(state);
+        });
+      } catch (err) {
+        console.warn("Salvamento automático:", err);
+      }
+    },
+
+    tick() {
+      const minutes = this.minutes();
+      if (minutes && Date.now() - this.lastRun >= minutes * 60000) this.run();
+    },
+
+    async allow() {
+      await FolderSync.allow();
+      return this.run();
+    },
+
+    async choose() {
+      await FolderSync.choose();
+      return this.run();
+    },
+
+    // Só com a confirmação da pessoa, e só para o documento de que o aviso falava
+    replace() {
+      this.confirming = false;
+      return this.run({ force: this.state.paperId === root.APP.currentPaper?.paper_id });
+    },
+
+    askReplace(on) {
+      this.confirming = on;
+      this.paint();
+      this.box?.querySelector(on ? ".is-outline" : ".pd-auto-state button")?.focus();
+    },
+
+    async saveNow() {
+      closeModal("app-settings-modal"); // a revisão do backup abre por cima do app
+      await FolderSync.saveCurrent();
+      return this.run();
+    },
+
+    /* ---------- a parte da tela (Configurações › Backup) ---------- */
+    renderSettings(box) {
+      this.box = box;
+      this.html = "";
+      this.confirming = false;
+      this.paint();
+      this.run();
+    },
+
+    // { kind: cor da linha, icon, text, buttons: [[rótulo, ação, contornado?]] }
+    status() {
+      if (!root.FolderSync?.supported()) return { kind: "warn", icon: "alert", text: "Este navegador não dá acesso a pastas. Use o Chrome ou o Edge no computador." };
+      if (!this.minutes()) return { kind: "off", icon: "off", text: "Desligado. Nada é salvo sozinho." };
+      const s = this.state;
+      const folder = escapeHtml(s.folder || "");
+      switch (s.kind) {
+        case "nofolder": return { kind: "info", icon: "folder", text: "Escolha a pasta onde salvar.", buttons: [["Escolher pasta", "choose()"]] };
+        case "locked": return { kind: "warn", icon: "lock", text: `O navegador pede um clique para gravar em "${folder}".`, buttons: [["Permitir acesso", "allow()"]] };
+        case "nopaper": return { kind: "info", icon: "info", text: "Nenhum documento aberto." };
+        case "absent": return { kind: "info", icon: "info", text: "Este documento ainda não está na pasta. Salve-o uma vez na pasta e o automático passa a atualizá-lo.", buttons: [["Salvar na pasta", "saveNow()"]] };
+        case "saved": return { kind: "ok", icon: "check", text: s.at ? `Salvo às ${new Date(s.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} em "${folder}".` : `Ligado. Salva em "${folder}" quando houver mudança.` };
+        case "conflict": return this.confirming
+          ? { kind: "warn", icon: "alert", text: "Substituir apaga as mudanças feitas na cópia da pasta.", buttons: [["Substituir", "replace()"], ["Cancelar", "askReplace(false)", true]] }
+          : { kind: "warn", icon: "alert", text: `A cópia em "${folder}" foi alterada fora daqui. O salvamento automático deste documento está parado.`, buttons: [["Substituir pela versão daqui", "askReplace(true)"]] };
+        case "error": return { kind: "error", icon: "alert", text: `Não consegui salvar em "${folder}": ${escapeHtml(s.reason || "")}. Tento de novo no próximo intervalo.`, buttons: [["Tentar agora", "run()"]] };
+        default: return { kind: "info", icon: "info", text: "Conferindo a pasta…" };
+      }
+    },
+
+    paint() {
+      const box = this.box;
+      if (!box) return;
+      const supported = !!root.FolderSync?.supported();
+      const chosen = supported ? this.minutes() : 0;
+      const { kind, icon, text, buttons = [] } = this.status();
+      const html = `
+        <div class="pd-auto-title" id="pd-auto-title">Salvamento automático</div>
+        <div class="pd-auto-desc">Grava o documento atual na pasta escolhida, de tempos em tempos.</div>
+        <div class="pd-auto-seg" role="radiogroup" aria-labelledby="pd-auto-title">
+          ${OPTIONS.map((n) => `<button type="button" role="radio" data-min="${n}" aria-checked="${n === chosen}" tabindex="${n === chosen ? 0 : -1}" ${supported ? "" : "disabled"}>${n ? `${n} min` : "Desligado"}</button>`).join("")}
+        </div>
+        <div class="pd-auto-state" data-kind="${kind}" role="status">
+          <svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>
+          <p>${text}</p>
+          ${buttons.map(([label, action, outline]) => `<button type="button" ${outline ? 'class="is-outline"' : ""} onclick="AutoBackup.${action}">${label}</button>`).join("")}
+        </div>`;
+      if (html === this.html) return; // sem mudança, não redesenha: o foco fica e o leitor de tela não repete
+      this.html = html;
+      const focused = box.contains(document.activeElement) ? document.activeElement.dataset.min : undefined;
+      box.innerHTML = html;
+      if (focused !== undefined) box.querySelector(`[data-min="${focused}"]`)?.focus();
+      box.onclick = (event) => {
+        const option = event.target.closest("[data-min]");
+        if (option) this.setMinutes(option.dataset.min);
+      };
+      // As setas passam de uma opção para a outra
+      box.onkeydown = (event) => {
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+        if (!step || !event.target.dataset.min) return;
+        event.preventDefault();
+        const next = OPTIONS[(OPTIONS.indexOf(Number(event.target.dataset.min)) + step + OPTIONS.length) % OPTIONS.length];
+        this.setMinutes(next);
+        box.querySelector(`[data-min="${next}"]`)?.focus();
+      };
+    }
+  };
+
+  root.AutoBackup = AutoBackup;
+  root.setInterval?.(() => AutoBackup.tick(), 15000);
+})(window);

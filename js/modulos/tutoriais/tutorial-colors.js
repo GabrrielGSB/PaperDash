@@ -7,6 +7,8 @@
   const DEFAULTS = ["#f43f5e", "#facc15", "#3b82f6"];
   const MAX = 10;
   const HOLD = 250;
+  const HOLD_RECENT = 500; // segurar apaga uma cor capturada ou abre a página delas
+  const ROOM = 14; // itens que cabem na roda
   const CLOSE = '<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg>';
   const TRASH = '<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>';
   const PLUS = '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
@@ -14,7 +16,12 @@
 
   const WIDTH = '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-linecap="round" viewBox="0 0 24 24"><path stroke-width="1.2" d="M4 5h16"/><path stroke-width="2.8" d="M4 11h16"/><path stroke-width="5" d="M4 18.500h16"/></svg>';
 
+  const BACK = '<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>';
+
   let menu = null, target = null; // target: { color, glow, width, onColor, onGlow, onWidth }
+  let recents = false; // a roda está mostrando a página das cores capturadas
+  let armed = null; // a capturada que está mostrando o ×
+  let popover = null; // a janelinha de cor aberta pelo "+"
   let note = null, gathered = 0; // aviso da grossura e o que a pinça já somou
 
   function palette() {
@@ -28,25 +35,48 @@
 
   const swatch = (color) => `<span style="display:block;width:22px;height:22px;border-radius:50%;background:${color};border:1.5px solid rgba(100,116,139,.7);pointer-events:none"></span>`;
 
+  const cross = '<span style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(15,23,42,.8);color:#fff;font:700 16px/1 Inter,system-ui,sans-serif;pointer-events:none">×</span>';
+
+  const captured = (id, hex) => ({ id, label: armed === hex ? "Apagar a cor " + hex : "Cor capturada " + hex,
+    note: armed === hex ? "Apagar " + hex : hex + " · segure para apagar", html: armed === hex ? cross : swatch(hex), active: hex === target.color });
+
+  // As capturadas que não repetem uma normal, da mais antiga para a mais nova, e quantas cabem na roda
+  function extras() {
+    const normal = palette();
+    const all = ColorPicker.captured().filter((c) => !normal.includes(c));
+    const room = Math.max(0, ROOM - normal.length - (ColorPicker.canPick ? 4 : 3)); // grossura, "+", brilho e conta-gotas
+    return { shown: room ? all.slice(-room) : [], left: all.length > room };
+  }
+
   function items() {
     if (target.items) return target.items.map((i) => ({ ...i, label: i.label }));
+    if (recents) return ColorPicker.captured().map((c) => captured("recente:" + c, c));
     const colors = palette().map((c) => ({ id: "cor:" + c, label: c, html: swatch(c), active: c === target.color }));
+    const { shown, left } = extras();
     return [...colors,
-      { id: "grossura", label: "Grossura da linha: role ou use a pinça", html: WIDTH },
+      ...shown.map((c) => captured("cap:" + c, c)),
       { id: "nova", label: "Adicionar cor", html: PLUS },
+      ...(ColorPicker.canPick ? [{ id: "conta-gotas", label: left ? "Conta-gotas · segure para as recentes" : "Conta-gotas", html: dropper() }] : []),
+      { id: "grossura", label: "Grossura da linha: role ou use a pinça", html: WIDTH },
       { id: "brilho", label: target.glow ? "Desativar brilho" : "Ativar brilho", html: GLOW, active: target.glow }];
   }
 
+  const dropper = () => `<svg width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">${ColorPicker.DROPPER}</svg>`;
+
   function render() {
+    if (recents && !ColorPicker.captured().length) recents = false;
     const list = items();
     const step = (Math.PI * 2) / list.length;
     const at = (i, r) => [(Math.cos(-Math.PI / 2 + i * step) * r).toFixed(2), (Math.sin(-Math.PI / 2 + i * step) * r).toFixed(2)];
+    // Roda cheia: os itens (44px) encolhem para não se encostarem
+    const size = Math.min(44, Math.floor(2 * 78 * Math.sin(Math.PI / Math.max(2, list.length))) - 1);
+    const fit = size < 44 ? `;width:${size}px;height:${size}px` : "";
     menu.innerHTML = '<div class="pdf-radial-ring"></div>' + list.map((item, i) => {
       const [rx, ry] = at(i, 78), [hx, hy] = at(i, 87);
-      return `<button type="button" class="pdf-radial-item radial-ed-ring-item" data-item-id="${item.id}" data-active="${!!item.active}" aria-label="${item.label}"
-        style="--rx:${rx}px;--ry:${ry}px;--rx-hover:${hx}px;--ry-hover:${hy}px">${item.html}</button>`;
+      return `<button type="button" class="pdf-radial-item radial-ed-ring-item" data-item-id="${item.id}" data-active="${!!item.active}" aria-label="${item.label}"${item.note ? ` data-note="${item.note}"` : ""}
+        style="--rx:${rx}px;--ry:${ry}px;--rx-hover:${hx}px;--ry-hover:${hy}px${fit}">${item.html}</button>`;
     }).join("") + `<svg class="radial-ed-drop" viewBox="-112 -112 224 224" aria-hidden="true"></svg>
-      <div class="pdf-radial-hub"><button type="button" class="pdf-radial-hub-btn" aria-label="Fechar menu">${CLOSE}</button></div>`;
+      <div class="pdf-radial-hub"><button type="button" class="pdf-radial-hub-btn" aria-label="${recents ? "Voltar" : "Fechar menu"}">${recents ? BACK : CLOSE}</button></div>`;
   }
 
   const buttons = () => [...menu.querySelectorAll(".pdf-radial-item[data-item-id]:not(.radial-ed-preview)")];
@@ -86,32 +116,55 @@
       target.onGlow(target.glow);
       render();
     } else if (id === "nova") pick();
+    else if (id === "conta-gotas") capture();
     else {
-      target.onColor(id.slice(4));
+      target.onColor(id.slice(id.indexOf(":") + 1));
       close();
     }
   }
 
-  // Qualquer cor, pelo seletor do sistema; a escolhida entra no menu
+  const capturedHex = (id) => /^(cap|recente):/.test(id || "") ? id.slice(id.indexOf(":") + 1) : null;
+
+  function forget(hex) {
+    armed = null;
+    ColorPicker.forget(hex); // o evento "paperdash:cores" redesenha a roda
+  }
+
+  // O Esc desarma o ×; sem ele, fecha a roda (ou a janelinha)
+  function escape() {
+    if (!armed) return close();
+    armed = null;
+    render();
+  }
+
+  // Pega uma cor da tela e aplica no mesmo alvo; ela não entra na paleta
+  async function capture() {
+    const current = target;
+    close();
+    const hex = await ColorPicker.pick(); // direto no clique: o navegador exige
+    if (hex) current.onColor(hex);
+  }
+
+  // Qualquer cor, pela janelinha do app; a escolhida entra no menu
   function pick() {
     const current = target;
-    const input = document.createElement("input");
-    input.type = "color";
-    input.value = /^#[0-9a-f]{6}$/i.test(current.color) ? current.color : "#f43f5e";
-    // Na página, junto do menu, para o seletor do sistema abrir ali
-    input.dataset.tourUi = "";
-    input.style.cssText = `position:fixed;opacity:0;pointer-events:none;width:1px;height:1px;left:${menu.offsetLeft + 112}px;top:${menu.offsetTop + 112}px`;
-    document.body.appendChild(input);
-    input.addEventListener("blur", () => input.remove());
-    input.addEventListener("input", () => current.onColor(input.value));
-    input.addEventListener("change", () => {
-      const colors = palette().filter((c) => c !== input.value);
-      keep([...colors, input.value].slice(-MAX));
-      current.color = input.value;
-      current.onColor(input.value);
-      if (menu && target === current) render();
+    const x = menu.offsetLeft + 112, y = menu.offsetTop + 112;
+    close();
+    ColorPicker.open({
+      title: "Cor da marcação",
+      initialHex: current.color,
+      anchorEl: { getBoundingClientRect: () => ({ left: x, width: 0, top: y, bottom: y }) },
+      onApply: (hex) => {
+        const colors = palette().filter((c) => c !== hex);
+        keep([...colors, hex].slice(-MAX));
+        current.color = hex;
+        current.onColor(hex);
+      },
     });
-    input.click();
+    popover = document.querySelector(".kb-color-popover");
+    if (!popover) return;
+    popover.dataset.tourUi = ""; // o que se faz nela não entra em gravações
+    popover.style.zIndex = 2147483646; // por cima da janela do tutorial
   }
 
   // Roda do mouse ou pinça com o ponteiro sobre o ícone de grossura: muda de 1 em 1
@@ -158,7 +211,13 @@
   function press(e) {
     e.stopPropagation();
     if (e.button !== 0) return;
-    if (e.target.closest(".pdf-radial-hub")) return close();
+    const wasArmed = armed;
+    if (armed) { armed = null; render(); } // tocar em outro lugar desarma
+    if (e.target.closest(".pdf-radial-hub")) {
+      if (!recents) return close();
+      recents = false;
+      return render();
+    }
     const button = under(e);
     if (!button) return;
     e.preventDefault();
@@ -188,7 +247,23 @@
       ghost.classList.toggle("is-removing", to === null);
       live.show(to === null ? null : { targetSlot: to, hoverIdx: to });
     };
-    const timer = setTimeout(lift, HOLD);
+    let held = false;
+    const current = target;
+    const openRecents = () => {
+      if (target !== current || !extras().left) return;
+      held = recents = true;
+      hideWidth();
+      render();
+    };
+    const arm = () => {
+      if (target !== current) return;
+      held = true;
+      armed = capturedHex(id);
+      render();
+    };
+    const remove = wasArmed && capturedHex(id) === wasArmed; // clicou no ×
+    const timer = capturedHex(id) ? (remove ? 0 : setTimeout(arm, HOLD_RECENT))
+      : id === "conta-gotas" ? setTimeout(openRecents, HOLD_RECENT) : setTimeout(lift, HOLD);
     const move = (ev) => {
       if (!ev.isTrusted) return;
       last = ev;
@@ -201,7 +276,9 @@
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", end, true);
       window.removeEventListener("pointercancel", end, true);
-      if (!live) return ev.type === "pointerup" ? choose(id) : undefined;
+      if (held) return; // soltar depois do toque longo não escolhe nada
+      if (remove) return ev.type === "pointerup" && target === current ? forget(wasArmed) : undefined;
+      if (!live) return ev.type === "pointerup" && target === current ? choose(id) : undefined;
       live.stop();
       ghost.remove();
       if (!menu) return;
@@ -251,6 +328,7 @@
       const id = item?.dataset.itemId;
       if (id === "grossura") showWidth();
       else if (target.items && id) showNote(item.getAttribute("aria-label") + (item.dataset.active === "true" ? ": ligado" : ": desligado"));
+      else if (id === "conta-gotas" || item?.dataset.note) showNote(item.dataset.note || item.getAttribute("aria-label"));
       else hideWidth();
     });
     menu.addEventListener("pointerleave", () => { hover(null); hideWidth(); });
@@ -258,17 +336,28 @@
     menu.addEventListener("wheel", thickness, { passive: false });
     gathered = 0;
     menu.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); });
+    menu.addEventListener("keydown", (e) => {
+      const hex = e.key === "Delete" && capturedHex(e.target.closest?.("[data-item-id]")?.dataset.itemId);
+      if (!hex) return;
+      e.preventDefault();
+      e.stopPropagation();
+      forget(hex);
+    });
     document.body.appendChild(menu);
     render();
     requestAnimationFrame(() => { if (menu) menu.dataset.open = "true"; });
   }
 
   function close() {
+    if (popover?.isConnected) ColorPicker.close();
     menu?.remove();
     note?.remove();
-    menu = target = note = null;
+    menu = target = note = popover = armed = null;
+    recents = false;
   }
 
   window.addEventListener("pointerdown", (e) => { if (e.isTrusted && menu && !menu.contains(e.target)) close(); }, true);
-  window.PaperDashColorMenu = { open, close, isOpen: () => !!menu };
+  window.addEventListener("paperdash:cores", () => { if (menu && !target.items && !menu.classList.contains("is-dragging")) render(); });
+  // isOpen: a roda ou a janelinha aberta por ela
+  window.PaperDashColorMenu = { open, close, escape, isOpen: () => !!menu || !!popover?.isConnected };
 })();

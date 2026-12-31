@@ -134,6 +134,7 @@
           <div class="md-studio-ex-ctx" role="menu"></div>
         </section>`);
       this.el = document.getElementById("pdf-files-win");
+      window.PDFonts?.scope(this.el, "pdf");
       for (const [k, v] of Object.entries(this.geometry)) this.el.style[k] = `${v}px`;
       // Uma posição guardada numa tela maior não pode deixar a janela fora desta
       if (this.geometry.left > window.innerWidth - 80) this.el.style.left = "8px";
@@ -224,13 +225,14 @@
       this.render();
     },
 
-    async openItem(key) {
+    async openItem(key, closeAfter) {
       const [kind, id] = this.split(key);
       if (kind === "folder") return this.goTo(id);
-      if (APP.currentPdfRecord?.file_id === id) return;
+      if (APP.currentPdfRecord?.file_id === id) return closeAfter ? this.close() : undefined;
       const record = await this.get(id).catch((err) => { console.warn("Erro ao abrir o PDF:", err); return null; });
       if (!record?.data) return showToast("Este PDF não está mais no navegador.", "error");
       await PDFViewer.showRecord(record);
+      if (closeAfter) return this.close();
       this.render();
     },
 
@@ -385,7 +387,7 @@
       });
       grid.addEventListener("dblclick", (e) => {
         const tile = e.target.closest(".md-studio-ex-tile");
-        if (tile && !e.target.closest("input")) this.openItem(tile.dataset.key);
+        if (tile && !e.target.closest("input")) this.openItem(tile.dataset.key, !(e.ctrlKey || e.metaKey)); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
       });
       grid.addEventListener("contextmenu", (e) => {
         e.preventDefault();

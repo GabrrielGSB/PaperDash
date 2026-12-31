@@ -48,6 +48,7 @@ async function switchProjectScope(paperId) {
   const next = paperId || null;
   if ((APP.scopeId || null) === next) return;
   await leaveProjectModules();
+  await window.AutoBackup?.beforeSwitch(); // última cópia do que sai, se o salvamento automático estiver ligado
   APP.scopeId = next;
   if (next && !localStorage.getItem(LEGACY_OWNER_KEY)) localStorage.setItem(LEGACY_OWNER_KEY, next);
   enterProjectModules();

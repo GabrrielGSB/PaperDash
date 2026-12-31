@@ -34,6 +34,8 @@ Object.assign(window.Model3DStudio, {
     if (!menu) return;
     const open = force ?? menu.hidden;
     menu.hidden = !open;
+    const font = open && menu.querySelector(".m3d-font");
+    if (font) window.PDFonts?.row?.("model3d", font);
     this.root.querySelector('[data-act="settings"]').setAttribute("aria-expanded", String(open));
   },
 

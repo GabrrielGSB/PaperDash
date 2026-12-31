@@ -512,3 +512,13 @@ html.dark #desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn {
   .section-card-floating,
   .is-snapped { transition-duration: 1ms !important; transition-delay: 0s !important; }
 }
+
+/* Subtítulo apagado pela pessoa: guarda o lugar e só mostra a dica ao apontar, focar ou tocar */
+#header-paper-meta.is-empty { min-height: 1rem; min-width: 12rem; cursor: text; border: 1px dashed transparent; border-radius: 6px; }
+#header-paper-meta.is-empty::before { content: "Duplo clique para adicionar um subtítulo"; font-style: italic; opacity: 0; transition: opacity 0.15s ease; }
+div:has(> #header-paper-meta):is(:hover, :active) > #header-paper-meta.is-empty::before,
+#header-paper-meta.is-empty:focus-visible::before { opacity: 0.6; }
+div:has(> #header-paper-meta):hover > #header-paper-meta.is-empty,
+#header-paper-meta.is-empty:focus-visible { border-color: rgba(100, 116, 139, 0.45); }
+@media (pointer: coarse) { #header-paper-meta.is-empty::before { content: "Toque duas vezes para adicionar um subtítulo"; } }
+@media (prefers-reduced-motion: reduce) { #header-paper-meta.is-empty::before { transition: none; } }

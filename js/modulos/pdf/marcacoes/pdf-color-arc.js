@@ -32,6 +32,10 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
   saveMarkColors() { try { localStorage.setItem(this.MARK_COLORS_KEY, JSON.stringify(this.markColors)); } catch (_) { } },
 
+  // [normais][capturadas com o conta-gotas]
+  arcColors() { return [...this.markColors, ...(this.capturedColors?.() || [])]; },
+  arcDropper: () => (typeof ColorPicker !== "undefined" && ColorPicker.canPick ? 1 : 0),
+
   /* ---------- desenho ---------- */
   renderSelectionPopover() {
     const pop = document.getElementById("pdf-selection-popover");
@@ -54,15 +58,16 @@ Object.assign(window.PDFViewerParts ||= {}, {
       <svg class="pdf-arc-art" aria-hidden="true"><path class="lip" /></svg><div class="glass"></div>
       <svg class="pdf-arc-art" aria-hidden="true"><clipPath id="pdf-arc-clip"><path /></clipPath><g clip-path="url(#pdf-arc-clip)"><path class="shade" /></g></svg>
       ${tool("grip", "is-grip", "", "Arraste para mudar a barra de lugar", '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>')}
-      ${this.markColors.map((color) => {
-        const cfg = this.colorCfg(color), on = APP.pdfHighlightColor === color;
+      ${this.arcColors().map((color) => {
+        const cfg = this.colorCfg(color), on = APP.pdfHighlightColor === color, hint = this.markColors.includes(color) ? "arraste para mudar de lugar, segure para apagar" : "segure para apagar";
         return `<div class="pdf-arc-item${this.arcArmed === color ? " is-armed" : ""}" data-arc-color="${color}">
-          <button type="button" class="pdf-arc-btn${on ? " is-active" : ""}" style="background:${cfg.swatch}" title="Grifar: ${cfg.label} · arraste para mudar de lugar, segure para apagar" aria-label="Grifar em ${cfg.label}" aria-pressed="${on}"></button>
+          <button type="button" class="pdf-arc-btn${on ? " is-active" : ""}" style="background:${cfg.swatch}" title="Grifar: ${cfg.label} · ${hint}" aria-label="Grifar em ${cfg.label}" aria-pressed="${on}"></button>
           <button type="button" class="pdf-arc-delete" data-arc-do="delete" title="Apagar cor" aria-label="Apagar cor ${cfg.label}" tabindex="${this.arcArmed === color ? 0 : -1}">
             <svg fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
         </div>`;
       }).join("")}
       ${tool("add", "is-custom", "add", "Adicionar uma cor", '<path d="M12 4v16m8-8H4"/>')}
+      ${this.arcDropper() ? tool("dropper", "is-tool", "dropper", "Conta-gotas: pegar uma cor da tela", ColorPicker.DROPPER) : ""}
       ${tool("comment", "is-tool", "comment", "Grifar e adicionar comentário", '<path d="M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>')}
       ${tool("close", "is-tool", "close", "Cancelar seleção", '<path d="M6 18L18 6M6 6l12 12"/>')}`;
     pop.classList.remove("hidden");
@@ -70,11 +75,16 @@ Object.assign(window.PDFViewerParts ||= {}, {
     this.positionSelectionPopover(isNew);
   },
 
-  arcSlots() { return Math.min(this.markColors.length, this.ARC.visible); },
+  // As capturadas abrem mais o arco; o que não cabe na tela passa rolando
+  arcSlots() {
+    const fit = Math.floor(((window.innerWidth || Infinity) - this.ARC.band - 32) / this.ARC.step) - 3 - this.arcDropper();
+    const extra = this.arcColors().length - this.markColors.length;
+    return Math.max(1, Math.min(this.arcColors().length, this.ARC.visible + extra, Math.max(this.ARC.visible, fit)));
+  },
 
   // A caixa tem sempre o mesmo tamanho, para a barra não pular quando muda de forma
   arcBox() {
-    const { step, band, spread } = this.ARC, length = (this.arcSlots() + 3) * step; // alça + cores + 3 botões
+    const { step, band, spread } = this.ARC, length = (this.arcSlots() + 3 + this.arcDropper()) * step; // alça + cores + botões
     return { length, width: length + band + 8, height: band + 12 + (length / spread) * (1 - Math.cos(spread / 2)) };
   },
 
@@ -102,8 +112,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
     pop.querySelectorAll(".pdf-arc-art path").forEach((path) => path.setAttribute("d", outline));
     pop.querySelector(".glass").style.clipPath = `path("${outline}")`;
 
-    const slots = this.arcSlots(), order = this.arcPress?.order || this.markColors, at = (slot) => this.arcAt(-length / 2 + slot * step);
-    const fixed = { grip: 0, add: slots + 1, comment: slots + 2, close: slots + 3 };
+    const slots = this.arcSlots(), order = this.arcPress?.order || this.arcColors(), at = (slot) => this.arcAt(-length / 2 + slot * step);
+    const d = this.arcDropper(), fixed = { grip: 0, add: slots + 1, dropper: slots + 2, comment: slots + 2 + d, close: slots + 3 + d };
     pop.querySelectorAll(".pdf-arc-item").forEach((el) => {
       if (el === skip) return;
       let slot = fixed[el.dataset.slot], out = 0;
@@ -197,9 +207,9 @@ Object.assign(window.PDFViewerParts ||= {}, {
   },
 
   /* ---------- passar as cores ---------- */
-  scrollMarkColors(to) { this.arcScroll = Math.max(0, Math.min(this.markColors.length - this.arcSlots(), to)); },
+  scrollMarkColors(to) { this.arcScroll = Math.max(0, Math.min(this.arcColors().length - this.arcSlots(), to)); },
   showArcColor(color) {
-    const i = this.markColors.indexOf(color);
+    const i = this.arcColors().indexOf(color);
     if (i >= 0) this.scrollMarkColors(Math.max(i - this.ARC.visible + 1, Math.min(i, Math.round(this.arcScroll))));
   },
   // snap: assenta na cor inteira mais próxima
@@ -235,12 +245,13 @@ Object.assign(window.PDFViewerParts ||= {}, {
       const action = e.target.closest("[data-arc-do]")?.dataset.arcDo, color = e.target.closest("[data-arc-color]")?.dataset.arcColor;
       if (action === "delete") this.deleteMarkColor(color);
       else if (action === "add") this.addMarkColor(e.target.closest("button"));
+      else if (action === "dropper") this.pickMarkColor();
       else if (action === "comment") this.commitPendingHighlight(true);
       else if (action === "close") this.clearPendingSelection();
       else if (color && !e.detail) this.commitPendingHighlight(false, color); // pelo teclado; o toque passa por arcPressEnd
     });
     pop.addEventListener("wheel", (e) => {
-      if (this.markColors.length <= this.ARC.visible) return;
+      if (this.arcColors().length <= this.arcSlots()) return;
       e.preventDefault();
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       this.disarmMarkColor();
@@ -248,6 +259,19 @@ Object.assign(window.PDFViewerParts ||= {}, {
       clearTimeout(this.arcSnap);
       this.arcSnap = setTimeout(() => this.moveArcBy(0, true), 140);
     }, { passive: false });
+    pop.addEventListener("keydown", (e) => {
+      const color = e.key === "Delete" && e.target.closest("[data-arc-color]")?.dataset.arcColor;
+      if (!color || this.markColors.includes(color)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.deleteMarkColor(color);
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !this.arcArmed) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.disarmMarkColor();
+    }, true);
     // Tocar em qualquer outro lugar esconde o ×
     window.addEventListener("pointerdown", (e) => { if (this.arcArmed && !e.target.closest?.(".pdf-arc-item.is-armed")) this.disarmMarkColor(); }, true);
   },
@@ -260,7 +284,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const press = this.arcPress = { id: e.pointerId, el, color, x: e.clientX, y: e.clientY, mode: "tap", order: null };
     press.timer = setTimeout(() => {
       press.mode = "armed";
-      if (this.markColors.length < 2) return showToast("A barra precisa de pelo menos uma cor.", "info");
+      if (this.markColors.length < 2 && this.markColors.includes(color)) return showToast("A barra precisa de pelo menos uma cor.", "info");
       this.arcArmed = color;
       el.classList.add("is-armed");
     }, 500);
@@ -273,7 +297,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
       if (press.mode !== "scroll" && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return;
       clearTimeout(press.timer);
       // No toque, deslizar o dedo passa as cores; para trocar de lugar, segura antes de arrastar
-      if (press.mode === "scroll" || (press.mode === "tap" && e.pointerType === "touch" && this.markColors.length > this.ARC.visible)) {
+      // Uma capturada não muda de lugar: arrastar passa as cores
+      if (press.mode === "scroll" || !this.markColors.includes(press.color) || (press.mode === "tap" && e.pointerType === "touch" && this.arcColors().length > this.arcSlots())) {
         press.mode = "scroll";
         this.moveArcBy((press.x - e.clientX) / this.ARC.step);
         press.x = e.clientX;
@@ -282,7 +307,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
       this.disarmMarkColor();
       this.moveArcBy(0, true);
       press.mode = "drag";
-      press.order = [...this.markColors];
+      press.order = this.arcColors();
       press.el.classList.add("is-dragging");
     }
     press.clientX = e.clientX;
@@ -297,11 +322,11 @@ Object.assign(window.PDFViewerParts ||= {}, {
     const { length, width, height } = this.arcBox(), count = this.arcSlots();
     const spots = Array.from({ length: count }, (_, i) => this.arcAt(-length / 2 + (i + 1) * this.ARC.step)).map((p) => ({ x: p.x + width / 2, y: p.y + height / 2 }));
     const far = spots.map((p) => Math.hypot(p.x - x, p.y - y)), slot = far.indexOf(Math.min(...far));
-    const from = press.order.indexOf(press.color), to = Math.min(press.order.length - 1, slot + Math.round(this.arcScroll));
+    const from = press.order.indexOf(press.color), to = Math.min(this.markColors.length - 1, slot + Math.round(this.arcScroll));
     if (to !== from) press.order.splice(to, 0, press.order.splice(from, 1)[0]);
     // Parada numa ponta com mais cores escondidas daquele lado, a faixa vai rolando sozinha
     const side = x <= spots[0].x ? -1 : x >= spots[count - 1].x ? 1 : 0;
-    const more = side < 0 ? this.arcScroll > 0 : this.arcScroll < this.markColors.length - count;
+    const more = side < 0 ? this.arcScroll > 0 : this.arcScroll < this.arcColors().length - count;
     clearTimeout(press.edge);
     if (side && more) press.edge = setTimeout(() => {
       this.moveArcBy(side);
@@ -319,7 +344,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     if (press.mode === "scroll") this.moveArcBy(0, true);
     else if (press.mode === "drag") {
       if (!cancelled) {
-        this.markColors = press.order;
+        this.markColors = press.order.slice(0, this.markColors.length);
         this.saveMarkColors();
         this.renderPdfContextMenu();
       }
@@ -335,16 +360,26 @@ Object.assign(window.PDFViewerParts ||= {}, {
 
   // Tira da barra; o que já foi grifado com a cor continua como está
   deleteMarkColor(color) {
-    if (this.markColors.length < 2) return;
+    const captured = !this.markColors.includes(color);
+    if (!captured && this.markColors.length < 2) return;
     this.arcArmed = null;
     document.querySelector(`.pdf-arc-item[data-arc-color="${color}"]`)?.classList.add("is-deleting");
     setTimeout(() => {
+      if (captured) return this.removeMarkColor(color);
       this.markColors = this.markColors.filter((c) => c !== color);
       if (APP.pdfHighlightColor === color) APP.pdfHighlightColor = this.markColors[0];
       this.saveMarkColors();
       this.renderSelectionPopover();
       this.renderPdfContextMenu();
     }, 180);
+  },
+
+  // Pega uma cor da tela e já grifa com ela
+  async pickMarkColor() {
+    this.pickingColor = true; // a captura não pode desfazer o trecho guardado
+    const hex = await ColorPicker.pick();
+    this.pickingColor = false;
+    if (hex) this.commitPendingHighlight(false, hex);
   },
 
   // Como na Lousa, a cor nova entra na barra e já é usada

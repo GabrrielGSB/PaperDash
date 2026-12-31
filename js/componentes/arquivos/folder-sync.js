@@ -225,7 +225,11 @@
           writePdf = writePdf && decision.includeAttachment;
         }
 
-        if (writeJson) await this.write(dir, name, JSON.stringify(payloadToWrite, null, 2));
+        if (writeJson) {
+          const text = JSON.stringify(payloadToWrite, null, 2);
+          await this.write(dir, name, text);
+          await root.AutoBackup?.remember(APP.currentPaper.paper_id, joined(this.cwd, name), text);
+        }
         if (writePdf) await this.write(dir, pdfName, pdf.data);
         showToast(writeJson ? `Backup "${name}" salvo na pasta.` : `PDF "${pdfName}" salvo na pasta.`, "success");
       }, "Não foi possível salvar o backup.");
@@ -268,7 +272,9 @@
           const sub = (placement[item.paper.paper_id] || "").split("/").filter(Boolean);
           const dir = await this.dir([...parts(this.cwd), ...sub], true);
           const name = await this.fileNameFor(dir, item.paper);
-          await this.write(dir, name, JSON.stringify(payload, null, 2));
+          const text = JSON.stringify(payload, null, 2);
+          await this.write(dir, name, text);
+          await root.AutoBackup?.remember(item.paper.paper_id, [...parts(this.cwd), ...sub, name].join("/"), text);
           savedCount++;
         }
         showToast(`${savedCount} documento(s) salvo(s) na pasta.`, "success");
@@ -412,6 +418,7 @@
         if (parsed.type !== "backup" && !paper?.paper_id) throw new Error("JSON que não é do PaperDash");
         if (parsed.type === "backup") {
           showToastSequence(await restoreBackupPayload(parsed, { closeImportModal: false }), "success");
+          if (paper) await root.AutoBackup?.remember(paper.paper_id, joined(this.cwd, name), text);
         } else {
           await DB.savePaper(parsed);
           await loadPaperById(parsed.paper_id);

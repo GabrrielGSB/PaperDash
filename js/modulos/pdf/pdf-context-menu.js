@@ -122,6 +122,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
   getDefaultMenuItems(page) {
     const hasStrokes = this.canUndoErase() || (APP.currentPdfAnnotations || []).some(a => a.kind === "stroke");
     if (page === "colors") return this.colorPageItems();
+    if (page === "recents") return this.recentMenuItems();
     if (page === "draw") {
       const laser = APP.pdfMarkTool === "laser";
       const hiText = `${this.formatDrawWidth(APP.pdfHighlighterWidth)}px`;
@@ -164,6 +165,8 @@ Object.assign(window.PDFViewerParts ||= {}, {
         { id: "shape_circle", label: "Círculo / elipse (Shift: círculo exato)", active: this.activeShape === "circle", icon: `<circle cx="12" cy="12" r="8.5"/>` },
         { id: "shape_arrow", label: "Seta (Shift: ângulos de 45°)", active: this.activeShape === "arrow", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 19L19 5m0 0h-8m8 0v8"/>` },
         ...this.colorMenuItems(8),
+        ...this.capturedItems(this.capturedInWheel("shapes").shown),
+        ...this.dropperMenuItems("shapes"),
         {
           id: "undo",
           label: "Desfazer",

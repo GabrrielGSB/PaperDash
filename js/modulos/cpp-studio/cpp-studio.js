@@ -1281,7 +1281,7 @@ cout << endl;`,
             </select>
             <button type="button" onclick="CppStudio._urlEditorOpen=!CppStudio._urlEditorOpen; CppStudio.renderWorkspace(true);"
               class="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition">
-              Servidor
+              Configurações
             </button>
             <button type="button" onclick="CppStudio.checkHealth(false)" title="Testar conexão com o servidor Python local"
               class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
@@ -1312,6 +1312,7 @@ cout << endl;`,
               <span>Configuração selecionada: <strong class="text-slate-700 dark:text-slate-200">${this.esc(cfg.label)}</strong> • compiladores <code class="font-mono">${this.esc(cfg.cppCompiler)}</code>/<code class="font-mono">${this.esc(cfg.cCompiler)}</code> • flags extras: ${cfg.linkMath ? "<code class='font-mono'>-lm</code> " : ""}${cfg.linkPthread ? "<code class='font-mono'>-pthread</code>" : "(padrão Windows)"}</span>
               <span>Pacotes (${this.esc(cfg.label)}): <code class="font-mono">${this.esc(cfg.installHint)}</code></span>
             </div>
+            <div id="cpp-config-fonte"></div>
           </div>
         ` : ""}
 
@@ -1320,6 +1321,8 @@ cout << endl;`,
     `;
 
     this.updateHealthPill();
+    const fontBox = document.getElementById("cpp-config-fonte");
+    if (fontBox) window.PDFonts?.row?.("cpp", fontBox);
     if (typeof initTypingRiseMirrors === "function") {
       initTypingRiseMirrors(main);
     }

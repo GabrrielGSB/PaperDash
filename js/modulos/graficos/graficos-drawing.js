@@ -35,7 +35,11 @@ var FONT_STACKS={
   serif:'"Times New Roman", Times, "Liberation Serif", serif',
   mono:'"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
 };
-function fontStack(family){ return FONT_STACKS[family]||FONT_STACKS.sans; }
+/* "sans" (e valor desconhecido) é a fonte escolhida para o módulo; serifada e mono são do estilo da exportação */
+function fontStack(family){
+  if (family!=="sans"&&FONT_STACKS[family]) return FONT_STACKS[family];
+  return window.PDFonts?.family("graficos")||FONT_STACKS.sans;
+}
 var OKABE_ITO=["#0072B2","#E69F00","#009E73","#D55E00","#56B4E9","#CC79A7","#F0E442","#000000"];
 var BW_DASHES=["solid","dashed","dotted","dashed","solid","dotted","dashed","solid"];
 var BW_MARKERS=["circle","square","triangle","cross","x","circle","square","triangle"];

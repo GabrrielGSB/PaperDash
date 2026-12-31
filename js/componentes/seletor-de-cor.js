@@ -1,5 +1,12 @@
-/* Seletor de cores do app: a janelinha com a paleta, o hexadecimal e o RGB. Usado pelo Quadro, pela Lousa, pelo SPICE e pela
-   Modelagem 3D. O visual está em css/componentes/seletor-de-cor.css. */
+/* Seletor de cores do app: a janelinha com a paleta, o hexadecimal, o RGB, o conta-gotas e as cores capturadas. O visual está em
+   css/componentes/seletor-de-cor.css.
+
+   Para quem tem o próprio seletor:
+     ColorPicker.field(input)                 troca o seletor do navegador de um <input type="color"> pela janelinha
+     ColorPicker.fields(caixa)                o mesmo para todos os que houver na caixa
+     ColorPicker.strip(faixa, { current, onApply, skip, before })   capturadas antes do "+" e conta-gotas depois dele
+     ColorPicker.canPick, .pick(), .captured(), .forget(cor), .DROPPER   para um menu próprio (a roda)
+   captured() vem da mais antiga para a mais nova (a ordem na tela); recent(), ao contrário */
 const ColorPicker = {
   // As cores prontas do app
   COLORS: [
@@ -15,6 +22,210 @@ const ColorPicker = {
   // O Quadro põe aqui a paleta de capas do projeto, que a pessoa pode ter mudado
   projectPalette: null,
   palette() { return this.projectPalette?.() || this.COLORS; },
+
+  /* ---------- conta-gotas e recentes ---------- */
+  RECENT_KEY: "paperdash-cores-recentes", // vai no backup, com as configurações gerais
+  MAX_RECENT: 8,
+  DROPPER: '<path d="M14 6l4 4M13 7l-8.5 8.5L3.5 20.5l5-1L17 11M14.5 3.8a2.3 2.3 0 0 1 3.3 0l2.4 2.4a2.3 2.3 0 0 1 0 3.3L18 11.7 12.3 6z"/>',
+
+  // Só o Chrome e o Edge deixam a página pegar uma cor da tela; sem isso, o botão não aparece
+  get canPick() { return typeof window.EyeDropper === "function"; },
+
+  // A mais nova primeiro
+  recent() {
+    try {
+      const list = JSON.parse(localStorage.getItem(this.RECENT_KEY));
+      return Array.isArray(list) ? list.map((c) => this.normalizeHex(c)).filter(Boolean).slice(0, this.MAX_RECENT) : [];
+    } catch (_) {
+      return [];
+    }
+  },
+
+  // A ordem em que aparecem nos menus: depois das cores normais, a mais nova por último
+  captured() { return this.recent().reverse(); },
+
+  forget(hex) {
+    const gone = this.normalizeHex(hex);
+    this._store(this.recent().filter((c) => c !== gone));
+  },
+
+  _remember(hex) {
+    this._store([hex, ...this.recent().filter((c) => c !== hex)].slice(0, this.MAX_RECENT));
+  },
+
+  _store(list) {
+    try { localStorage.setItem(this.RECENT_KEY, JSON.stringify(list)); } catch (_) {}
+    if (typeof Event === "function") window.dispatchEvent?.(new Event("paperdash:cores"));
+  },
+
+  _capture: null, // AbortController da captura em andamento
+
+  // Chame direto no clique: o navegador exige. Devolve a cor, ou null se a pessoa desistir
+  async pick() {
+    if (!this.canPick || this._capture) return null;
+    const capture = this._capture = new AbortController();
+    // O Esc cancela só a captura: não chega às janelas e menus de baixo
+    const hold = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); } };
+    window.addEventListener("keydown", hold, true);
+    try {
+      const result = await new window.EyeDropper().open({ signal: capture.signal });
+      const hex = this.normalizeHex(result?.sRGBHex);
+      if (hex) this._remember(hex);
+      return hex;
+    } catch (err) {
+      if (err?.name !== "AbortError") console.warn("Conta-gotas:", err);
+      return null;
+    } finally {
+      window.removeEventListener("keydown", hold, true);
+      this._capture = null;
+    }
+  },
+
+  _dropperButton(className) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.title = "Conta-gotas: pegar uma cor da tela";
+    button.setAttribute("aria-label", button.title);
+    button.setAttribute("aria-pressed", "false");
+    button.innerHTML = `<svg fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${this.DROPPER}</svg>`;
+    return button;
+  },
+
+  _armed: null, // { button, off }: a capturada que está mostrando o ×
+  disarm() {
+    this._armed?.off();
+    this._armed = null;
+  },
+
+  _arm(button) {
+    this.disarm();
+    button.classList.add("is-armed");
+    button.setAttribute("aria-label", `Apagar a cor ${button.getAttribute("data-color")}`);
+    const outside = (e) => { if (e.target !== button) this.disarm(); };
+    const escape = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // o Esc só desarma: a janela e o menu de baixo ficam
+      this.disarm();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("keydown", escape, true);
+    this._armed = {
+      button,
+      off: () => {
+        button.classList.remove("is-armed");
+        button.setAttribute("aria-label", `Cor capturada ${button.getAttribute("data-color")}`);
+        document.removeEventListener("pointerdown", outside, true);
+        window.removeEventListener("keydown", escape, true);
+      }
+    };
+  },
+
+  _forgetArmed(hex) {
+    this.disarm();
+    this.forget(hex);
+  },
+
+  // Uma cor capturada: clicar usa; segurar meio segundo (ou Delete) apaga
+  _recentButton(hex, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pd-color-recent";
+    button.setAttribute("aria-label", `Cor capturada ${hex}`);
+    button.title = `${hex} · segure para apagar`;
+    button.setAttribute("data-color", hex);
+    button.style.background = hex;
+    let timer = 0, held = false;
+    const stop = () => clearTimeout(timer);
+    button.addEventListener("pointerdown", (e) => {
+      held = false;
+      stop();
+      if (!e.button && this._armed?.button !== button) timer = setTimeout(() => { held = true; this._arm(button); }, 500);
+    });
+    for (const type of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(type, stop);
+    button.addEventListener("contextmenu", (e) => e.preventDefault()); // o toque longo não abre o menu do navegador
+    button.addEventListener("keydown", (e) => {
+      if (e.key !== "Delete") return;
+      e.preventDefault();
+      e.stopPropagation();
+      this._forgetArmed(hex);
+    });
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (held) held = false; // o clique que solta o toque longo não escolhe
+      else if (this._armed?.button === button) this._forgetArmed(hex);
+      else onClick(hex);
+    });
+    return button;
+  },
+
+  /* Em uma faixa de cores prontas: [normais][capturadas][+][conta-gotas], tudo aplicando na hora. current: a cor em uso.
+     skip: as normais, para não repetir. before: o botão "+" (se não vier, é procurado na faixa). Devolve algo com
+     style.setProperty, para o tamanho das bolinhas (--pd-color-size) */
+  strip(container, { current = null, onApply, skip = [], before = null }) {
+    this.disarm();
+    container.querySelectorAll(".pd-color-strip").forEach((old) => old.remove());
+    const normal = new Set(skip.map((c) => this.normalizeHex(c)));
+    const list = this.captured().filter((c) => !normal.has(c));
+    if (!list.length && !this.canPick) return null;
+    const plus = before || [...container.children].find((c) => c.matches('[data-add], [data-do="add"], .is-add, .is-custom, label') || c.querySelector('.is-add, .is-custom, input[type="color"]'));
+
+    const wrap = () => {
+      const span = document.createElement("span");
+      span.className = "pd-color-strip";
+      return span;
+    };
+    const colors = wrap(), tool = wrap();
+    for (const hex of list) {
+      const button = this._recentButton(hex, onApply);
+      if (hex === this.normalizeHex(current)) button.classList.add("is-current");
+      colors.appendChild(button);
+    }
+    if (this.canPick) {
+      const dropper = this._dropperButton("pd-color-dropper-round");
+      dropper.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        dropper.setAttribute("aria-pressed", "true");
+        const hex = await this.pick();
+        dropper.setAttribute("aria-pressed", "false");
+        if (hex) onApply(hex);
+      });
+      tool.appendChild(dropper);
+    }
+    if (plus) {
+      container.insertBefore(colors, plus);
+      container.insertBefore(tool, plus.nextSibling);
+    } else {
+      container.appendChild(colors);
+      container.appendChild(tool);
+    }
+    return { style: { setProperty: (name, value) => { colors.style.setProperty(name, value); tool.style.setProperty(name, value); } } };
+  },
+
+  // Um <input type="color"> passa a abrir a janelinha; "Aplicar" muda o valor e dispara input e change, como o do navegador
+  field(input) {
+    if (!input || input.getAttribute("data-pd-color")) return;
+    input.setAttribute("data-pd-color", "1");
+    input.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (input.disabled) return;
+      this.open({
+        title: input.getAttribute("aria-label") || "Escolher cor",
+        initialHex: input.value,
+        anchorEl: input.closest("label") || input,
+        onApply: (hex) => {
+          input.value = hex;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+    });
+  },
+
+  fields(root) {
+    root?.querySelectorAll?.('input[type="color"]').forEach((input) => this.field(input));
+  },
 
   /* ---------- contas ---------- */
   normalizeHex(str) {
@@ -81,6 +292,8 @@ const ColorPicker = {
 
   close() {
     if (!this._open) return;
+    this.disarm();
+    this._capture?.abort();
     const { el, cleanup } = this._open;
     if (typeof cleanup === "function") cleanup();
     el?.remove();
@@ -111,6 +324,7 @@ const ColorPicker = {
       <div class="kb-color-hue" data-cp-hue>
         <div class="kb-color-thumb" data-cp-hue-thumb></div>
       </div>
+      <div class="kb-color-recents" data-cp-recents hidden></div>
       <div class="kb-color-fields">
         <div class="kb-color-hex-row">
           <div class="kb-color-preview" data-cp-preview></div>
@@ -131,6 +345,22 @@ const ColorPicker = {
       </div>
     `;
     document.body.appendChild(pop);
+
+    const recentsEl = pop.querySelector("[data-cp-recents]");
+    let shown = () => {}; // marca a recente igual à cor atual; definida mais abaixo
+    let useColor = () => {};
+    const drawRecents = () => {
+      this.disarm();
+      const list = this.captured();
+      recentsEl.hidden = !list.length;
+      recentsEl.innerHTML = '<div class="kb-color-recents-label">Conta-gotas</div><div class="kb-color-recents-list"></div>';
+      const box = recentsEl.querySelector(".kb-color-recents-list");
+      for (const hex of list) box.appendChild(this._recentButton(hex, (c) => useColor(c)));
+    };
+    drawRecents();
+    // Cor apagada ou capturada em outro lugar: a faixa acompanha
+    const onColors = () => { drawRecents(); shown(pop.querySelector("[data-cp-hex]").value); };
+    window.addEventListener("paperdash:cores", onColors);
 
     // Posicionamento clamped à viewport
     const pw = pop.offsetWidth || 272;
@@ -182,7 +412,35 @@ const ColorPicker = {
         gInp.value = String(rgb.g);
         bInp.value = String(rgb.b);
       }
+      shown(hex);
     };
+
+    shown = (hex) => recentsEl.querySelectorAll(".pd-color-recent").forEach((b) => b.classList.toggle("is-current", b.getAttribute("data-color") === hex));
+    // Só preenche a janela: quem vale é o "Aplicar"
+    useColor = (hex) => {
+      const rgb = this.hexToRgb(hex);
+      ({ h, s, v } = this.rgbToHsv(rgb.r, rgb.g, rgb.b));
+      syncUI();
+    };
+
+    if (this.canPick) {
+      const dropper = this._dropperButton("kb-color-dropper");
+      pop.querySelector(".kb-color-hex-row").appendChild(dropper);
+      dropper.addEventListener("click", async () => {
+        dropper.setAttribute("aria-pressed", "true");
+        const hex = await this.pick();
+        dropper.setAttribute("aria-pressed", "false");
+        if (!hex || !pop.isConnected) return;
+        useColor(hex);
+        previewEl.classList.remove("is-new");
+        void previewEl.offsetWidth; // recomeça o pulso
+        previewEl.classList.add("is-new");
+        recentsEl.querySelectorAll(".pd-color-recent").forEach((b) => b.classList.toggle("is-new", b.getAttribute("data-color") === hex));
+        // A faixa pode ter acabado de aparecer: a janela não pode passar do fim da tela
+        const over = pop.getBoundingClientRect().bottom - (window.innerHeight - 8);
+        if (over > 0) pop.style.top = `${Math.max(8, parseFloat(pop.style.top) - over)}px`;
+      });
+    }
 
     const bindDrag = (el, onChange) => {
       const update = (ev) => {
@@ -245,7 +503,8 @@ const ColorPicker = {
     });
 
     const onDocDown = (ev) => {
-      if (!pop.contains(ev.target) && ev.target !== anchorEl) {
+      // O clique que pega a cor não é um clique fora
+      if (!this._capture && !pop.contains(ev.target) && ev.target !== anchorEl && !anchorEl?.contains?.(ev.target)) {
         this.close();
       }
     };
@@ -253,7 +512,10 @@ const ColorPicker = {
 
     this._open = {
       el: pop,
-      cleanup: () => document.removeEventListener("pointerdown", onDocDown, true)
+      cleanup: () => {
+        document.removeEventListener("pointerdown", onDocDown, true);
+        window.removeEventListener("paperdash:cores", onColors);
+      }
     };
     syncUI();
   },

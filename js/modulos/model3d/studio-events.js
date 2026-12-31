@@ -4,7 +4,7 @@
 // Clique fora ou Esc fecha a lista de exportação
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest(".m3d-export")) window.Model3DStudio.toggleExportMenu(false);
-  if (!e.target.closest(".m3d-settings")) window.Model3DStudio.toggleSettingsMenu(false);
+  if (!e.target.closest(".m3d-settings, .pd-font-pop")) window.Model3DStudio.toggleSettingsMenu(false);
   if (!e.target.closest(".m3d-help")) window.Model3DStudio.toggleHelpMenu(false);
   if (!e.target.closest("#m3d-context-menu")) window.Model3DStudio.closeRadial();
 }, true);
@@ -17,6 +17,13 @@ window.addEventListener("pointermove", (e) => {
   // Menu aberto longe do mouse (ao lado da peça): só vale depois que o mouse chegar até ele
   if (!far) delete menu.dataset.far;
   else if (!menu.dataset.far) window.Model3DStudio.closeRadial();
+});
+// Fonte trocada ou recém-carregada: refaz o que é desenhado em canvas (decalques e notas)
+window.addEventListener("paperdash:fontes", () => {
+  const studio = window.Model3DStudio;
+  if (!studio.view || !studio.model) return;
+  studio.syncScene();
+  studio.drawNotes?.();
 });
 document.addEventListener("wheel", () => window.Model3DStudio.closeRadial(), { capture: true, passive: true });
 document.addEventListener("keydown", (e) => {

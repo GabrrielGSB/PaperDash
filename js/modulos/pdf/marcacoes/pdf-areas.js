@@ -358,6 +358,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
     el.style.left = `${Math.round((window.innerWidth - width) / 2)}px`;
     el.style.top = `${Math.round((window.innerHeight - width / ratio) / 2)}px`;
     this.areaViews.set(area.id, el);
+    window.PDFonts?.scope(el, "pdf");
     document.body.appendChild(el);
     if (view) {
       el.classList.toggle("is-min", !!view.min);

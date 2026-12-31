@@ -47,6 +47,7 @@ Object.assign(window.Model3DStudio, {
                 <button type="button" role="menuitemcheckbox" aria-checked="${this.cotasOn()}" data-act="showcotas" class="opt-toggle"><b>Mostrar cotas ao selecionar</b><span>Comprimento das linhas selecionadas no esboço</span></button>
                 <h5>Botões da mesa</h5>
                 ${this.TABLE_BUTTONS.map(([id, label, text, icon]) => `<button type="button" role="menuitemcheckbox" aria-checked="${this.tableButtonOn(id)}" data-act="table-button" data-button="${id}" class="opt-toggle m3d-table-opt"><b>${label}</b><span>${text}</span>${icon}</button>`).join("")}
+                <div class="m3d-font"></div>
               </div>
             </div>
           </span>

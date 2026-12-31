@@ -157,7 +157,7 @@ Um **projeto** é um documento aberto, com tudo o que foi feito nele. O id está
 | Imagens | Qualquer imagem | `ImageStore`, e só o id dela no seu registro |
 | Junto do documento | Conteúdo de estudo e progresso | `APP.currentPaper` e `APP.currentUserState` |
 
-Bancos que existem: `PaperDashDB` (o principal), `PaperDashLatexDB` (projetos LaTeX), `PaperDashFolder` (a pasta escolhida para o backup), `paperdash-m3d-cache` (formas 3D já calculadas; pode ser apagado) e `PaperDashNomesAntigos` (cópia de segurança da conversão da versão 1.15).
+Bancos que existem: `PaperDashDB` (o principal), `PaperDashLatexDB` (projetos LaTeX), `PaperDashFolder` (a pasta escolhida para o backup), `paperdash-m3d-cache` (formas 3D já calculadas; pode ser apagado), `PaperDashArquivosVinculados` (o acesso aos arquivos vinculados, só neste aparelho), `PaperDashFontes` (os arquivos de fonte adicionados) e `PaperDashNomesAntigos` (cópia de segurança da conversão da versão 1.15).
 
 **A Lousa grande é gravada em grupos:** com 2.000 elementos ou mais, o registro em `boards` vira um índice, e os elementos ficam em `board_parts`. Leia e grave sempre por `DB.getBoard()`, `DB.saveBoard()` e `DB.deleteBoard()`, que cuidam dos dois formatos.
 
@@ -240,8 +240,10 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 | Mostrar fórmula e Markdown | `renderRichText`, `renderMarkdownRichText`, `hydrateMarkdownAssets` | `js/base/texto.js` |
 | Aviso rápido | `showToast(mensagem, "success" \| "info" \| "warning" \| "error")` | `js/componentes/janelas.js` |
 | Abrir e fechar janela | `openModal(id)`, `closeModal(id)` | `js/componentes/janelas.js` |
-| Escolher cor | `ColorPicker.open({ title, initialHex, anchorEl, onApply })` | `js/componentes/seletor-de-cor.js` |
+| Escolher cor, com conta-gotas e recentes (nunca o seletor do navegador) | `ColorPicker.open({ title, initialHex, anchorEl, onApply })`; `.field(input)` e `.strip(faixa, …)`; em menu próprio, `.canPick`, `.pick()` e `.recent()` | `js/componentes/seletor-de-cor.js` |
+| Fonte do texto: a linha "Fonte deste módulo" no menu do módulo | `PDFonts.row(id, caixa)`; em canvas e exportações, `PDFonts.family(id)` e o evento `paperdash:fontes` | `js/componentes/fontes.js` e `fontes-tela.js` |
 | Guardar e reduzir imagem | `ImageStore.save`, `.load`, `.normalize` | `js/componentes/imagens.js` |
+| Vincular um arquivo do computador e reler quando mudar (só Chrome e Edge) | `LinkedFile.pick`, `.read`, `.allow`, `.unlink` e `.hash` | `js/componentes/arquivo-vinculado.js` |
 | Lista de opções no visual do app | `initCustomSelects(raiz)` | `js/componentes/pd-select.js` |
 | Editor de menu circular | `RadialMenuEditor.open({ ... })` | `js/componentes/radial-editor.js` |
 | Mostrar um traço enquanto é feito, em um canvas | `LiveInk.stroke`, `.draw` e `.ahead` | `js/componentes/traco-ao-vivo.js` |
@@ -255,6 +257,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 
 **Tela**
 
+- **Não fixe a fonte do texto** (`Inter`): herde, ou use `var(--pd-font, Inter)`. Só código e fórmulas têm fonte própria.
 - O tema escuro é a classe `dark` no `<html>`. No Tailwind, `dark:`; no CSS próprio, `.dark .minha-classe`.
 - **O Tailwind é um arquivo já pronto.** As classes que o app usa e ele não tem ficam em `css/base/utilitarios.css`; uma classe sem regra não faz nada e não dá erro. Usou uma classe nova? Se `node ferramentas/testar.mjs classes` acusar, troque por uma que exista ou escreva a regra nesse arquivo. Se for uma cor `dark:`, acrescente-a em `css/base/tema-escuro.css`: sem ela, vale a cor do claro e o texto some.
 - Todo botão só com ícone precisa de `aria-label`. Animações respeitam `prefers-reduced-motion`.
@@ -424,6 +427,7 @@ Um modo muda o que o mouse, o teclado e a tela fazem até a pessoa sair dele. Ex
 - **Janela do app** (fundo escurecido, centralizada): o HTML vai no `index.html`, como as outras `*-modal`, e abre com `openModal(id)`. Clique fora fecha com `onclick="if(event.target===this) closeModal('id')"`.
 - **Janela de um módulo** (solta, arrastável): o módulo a cria no JS. Prefira esta forma, para o `index.html` não carregar HTML de um módulo que talvez não esteja baixado. O visual de vidro vem de `css/componentes/vidro.css`.
 - **Gerenciador de arquivos:** reaproveite as classes `md-studio-files-*` e `md-studio-ex-*`, de `css/componentes/arquivos.css`.
+- **Duplo clique num arquivo abre e fecha o gerenciador**; com Ctrl (Cmd no Mac) ele fica aberto. Entrar em pasta não fecha.
 
 Toda janela fecha com Esc e pelo botão ✕, cabe em tela pequena e não guarda estado depois de fechada.
 
@@ -447,6 +451,7 @@ Toda janela fecha com Esc e pelo botão ✕, cabe em tela pequena e não guarda 
 | De quem é | Onde |
 |---|---|
 | Do app inteiro | `renderAppSettingsOptions()`, em `js/base/configuracoes.js`. Botão liga e desliga: `settingToggle(...)` |
+| Fonte do texto de um módulo | `PDFonts.row("<id>", caixa)` no menu dele. Quem fecha o menu com clique fora deve contar `.pd-font-pop` como dentro |
 | De um módulo, na janela do app | `renderSettings(caixa)` no módulo e `<div data-module-settings="<id>">` no `index.html` |
 | De um módulo, na tela dele | No menu de configurações do próprio módulo |
 
@@ -872,13 +877,16 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `popover-arrastavel.js` | A barrinha que aparece ao selecionar um texto |
 | `arquivos/fechar-com-esc.js` | Esc fecha o gerenciador de arquivos aberto, antes de qualquer outra função da tecla |
 | `toque-com-caneta.js` | Um dedo parado e dois toques com a caneta, ou o contrário: abre o menu circular da Lousa e do PDF |
+| `arquivo-vinculado.js` | O arquivo do computador vinculado a um texto do app: escolher, lembrar o acesso neste aparelho (banco `PaperDashArquivosVinculados`, fora do backup) e reler |
 | `roda-de-ajuste.js` | Mudar um valor com a roda, o touchpad ou a pinça, sem disparar (`wheelStepper`, `penWidthStep`) |
 | `radial-editor.js` | Editor dos menus circulares |
 | `arquivos/modelos-de-menu-dados.js` | Modelos do menu circular: o que fica guardado, exportar, importar e backup |
 | `arquivos/modelos-de-menu.js` | Janela dos modelos dentro do editor, com prévia. Todo editor ganha o botão; um módulo novo informa `moduleId` e entra em `MODULES` (no arquivo de dados) |
 | `radial-sectors.js` | O visual dos menus circulares, os atalhos e a reordenação |
 | `traco-ao-vivo.js` | O traço enquanto é feito, na Lousa e no PDF (`LiveInk`): refaz só a ponta a cada quadro e prevê aonde a caneta vai |
-| `seletor-de-cor.js` | A janelinha de escolher cor (`ColorPicker`) |
+| `seletor-de-cor.js` | A janelinha de escolher cor (`ColorPicker`), o conta-gotas e as cores capturadas (`paperdash-cores-recentes`): aparecem antes do "+" e se apagam segurando |
+| `fontes.js` | A fonte do texto (`PDFonts`): a geral, a de cada módulo e as adicionadas (banco `PaperDashFontes`; escolha em `paperdash-fontes`) |
+| `fontes-tela.js` | O seletor de fonte, a seção Fonte das Configurações e a linha de cada módulo |
 | `gestos.js` | Grava e repete gestos (`PaperGestures`): cliques com qualquer botão, clique duplo, arrastos, teclas, texto, controles e a roda. Guarda qual item foi usado, com várias pistas para achá-lo de novo, e em que ponto dele; no vazio de um desenho, o ponto da área |
 | `voz.js` | Ditado por voz e comandos de voz (`PaperVoice`): o reconhecimento do navegador, os modos, o texto provisório, a tecla de falar e a janela que grava ações e as repete por uma frase. Preferências em `paperdash-voz-*` |
 | `typing-rise.js` | O efeito das letras ao digitar e o destaque de sintaxe nos campos |
@@ -887,6 +895,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 
 | Arquivo | O que faz |
 |---|---|
+| `auto-backup.js` | Salvamento automático: atualiza, no intervalo escolhido e na troca de documento, a cópia que já existe na pasta |
 | `backup-config.js` | Configurações gerais, preferências de todos os módulos e menus do botão direito no backup global |
 | `backup-preview.js` | Janela informativa de revisão do backup (tamanho, origem, papel e seleção por estrutura) |
 | `disk-folders.js` | A pasta do computador dentro do gerenciador de cada módulo |
@@ -980,6 +989,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `board-drawing.js` | Desenho livre e borracha |
 | `board-alignment.js` | Encaixe na grade e linhas de alinhamento ao mover |
 | `board-resize-guides.js` | Linhas de alinhamento ao redimensionar |
+| `board-measure.js` | Com Alt segurado, as distâncias do que está selecionado |
 | `board-images.js` | Imagens: escolher, colar, soltar e carregar |
 | `board-image-hold.js` | Segurar a tela por 2 s: menu com a imagem copiada e a galeria |
 | `board-bg-cut.js` | Tirar o fundo de uma imagem: só as contas, sem tela. Também é usado pelo Worker |
@@ -1130,6 +1140,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `markdown/markdown-editor.js` | O campo de escrita: teclas, formatação, localizar |
 | `markdown/markdown-preview.js` | O resultado, os diagramas e o sumário |
 | `markdown/markdown-export.js` | Exportar em `.md`, `.html` e PDF, e imprimir |
+| `markdown/markdown-vinculo.js` | O documento vinculado a um arquivo: atualizar, conflito, etiqueta e painel. O acesso ao arquivo é de `js/componentes/arquivo-vinculado.js` |
 | `markdown/projeto.js` | Backup dos documentos |
 | `graficos/graficos-studio.js` | O miolo: tela, gráficos 2D e 3D, gravação e exportação |
 | `graficos/graficos-expressions.js` | Lê e calcula as expressões digitadas |
@@ -1468,6 +1479,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `componentes/efeitos-texto.css` | O efeito de digitação |
 | `componentes/pd-select.css` | Listas de opções |
 | `componentes/seletor-de-cor.css` | Seletor de cor |
+| `componentes/fontes.css` | Aplicação da fonte escolhida e os seletores dela |
 | `componentes/menu-circular.css` | Menus circulares e o editor deles |
 | `componentes/arquivos.css` | Gerenciadores de arquivos e backup |
 | `componentes/modelos-de-menu.css` | Botão, prévia e perguntas dos modelos de menu |
@@ -1515,7 +1527,11 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `base/backup.test.mjs` | O backup não muda de formato nem perde nada |
 | `base/backup-referencia.json` | A referência desse teste |
 | `componentes/toque-com-caneta.test.mjs` | O gesto do menu circular com o dedo e a caneta |
+| `componentes/arquivo-vinculado.test.mjs` | A leitura do arquivo vinculado: texto, permissão, arquivo movido e desistência |
+| `markdown/vinculo.test.mjs` | O que o Markdown faz quando o app, o arquivo ou os dois mudaram |
 | `componentes/roda-de-ajuste.test.mjs` | A espessura pela roda do mouse e pelo touchpad |
+| `componentes/seletor-de-cor.test.mjs` | O conta-gotas, as cores capturadas (ordem e apagar), a faixa e os campos de cor |
+| `componentes/fontes.test.mjs` | A fonte geral e a dos módulos, o bloqueio, as fontes adicionadas e o backup |
 | `componentes/traco-ao-vivo.test.mjs` | A previsão da ponta, o que é refeito a cada quadro e a proibição do modo `desynchronized` |
 | `componentes/voz.test.mjs` | O ditado não repete nem perde texto, os modos param quando devem, e os comandos de voz fazem as ações gravadas |
 | `componentes/gestos.test.mjs` | Cada gesto vira o passo certo, e repetir provoca os mesmos eventos na mesma ordem |

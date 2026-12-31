@@ -67,7 +67,6 @@ const ToastManager = {
   phase: "idle",
   intervalMs: 500,
   holdMs: 2800,
-  minOpacity: 0.40,
 
   start(items, type = "success") {
     clearTimeout(this.timer);
@@ -78,6 +77,7 @@ const ToastManager = {
     this.paused = false;
 
     const container = document.getElementById("toast-container");
+    container.classList.remove("is-paused");
     Array.from(container.children).forEach(el => this._dismissElement(el));
 
     this.phase = "entering";
@@ -87,10 +87,12 @@ const ToastManager = {
   pause() {
     if (this.phase === "idle") return;
     this.paused = true;
+    document.getElementById("toast-container").classList.add("is-paused"); // a pilha inteira fica legível
     clearTimeout(this.timer);
   },
 
   resume() {
+    document.getElementById("toast-container").classList.remove("is-paused");
     if (!this.paused || this.phase === "idle") return;
     this.paused = false;
     const delay = this.phase === "holding" ? 1200 : this.intervalMs;
@@ -98,14 +100,10 @@ const ToastManager = {
   },
 
   _applyStageStyle(card, stage) {
-    const opacity = Math.max(this.minOpacity, +(this.minOpacity + (1 - this.minOpacity) * Math.pow(0.62, stage)).toFixed(3));
-    const scale = Math.max(0.90, +(0.90 + 0.10 * Math.pow(0.75, stage)).toFixed(3));
-    const marginBottom = stage === 0 ? 0 : 18;
-
     card.dataset.stage = String(stage);
-    card.style.opacity = String(opacity);
-    card.style.transform = `translateY(0) scale(${scale})`;
-    card.style.marginBottom = `${marginBottom}px`;
+    card.style.opacity = String([1, 0.82, 0.66][stage] ?? 0.5);
+    card.style.transform = `translateY(0) scale(${[1, 0.96, 0.93][stage] ?? 0.9})`;
+    card.style.marginBottom = `${stage === 0 ? 0 : 8}px`;
   },
 
   _clearStageInlineStyles(el) {
@@ -159,51 +157,32 @@ const ToastManager = {
     el.dataset.stage = "exiting";
     setTimeout(() => {
       if (el.parentNode) el.remove();
-    }, 460);
+    }, 240);
   },
 
   _pushCard(message, index, total, type) {
     const container = document.getElementById("toast-container");
     this._shiftExistingUp();
 
-    const themes = {
-      success: {
-        card: "bg-emerald-600 text-white border border-emerald-400/50 shadow-2xl",
-        badge: "bg-emerald-600 text-white border-2 border-emerald-300",
-        countBadge: "bg-emerald-500/50 text-emerald-50 border border-emerald-300/30",
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>`
-      },
-      error: {
-        card: "bg-rose-600 text-white border border-rose-400/50 shadow-2xl",
-        badge: "bg-rose-600 text-white border-2 border-rose-300",
-        countBadge: "bg-rose-500/50 text-rose-50 border border-rose-300/30",
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>`
-      },
-      warning: {
-        card: "toast-warning border shadow-2xl",
-        badge: "toast-warning-badge border-2",
-        countBadge: "toast-warning-count",
-        icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 4l9 16H3zM12 10v4M12 17h.01"/>`
-      },
-      info: {
-        card: "bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 border border-slate-700/60 dark:border-slate-300 shadow-2xl",
-        badge: "bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-2 border-slate-400 dark:border-slate-400",
-        countBadge: "bg-slate-700/70 dark:bg-slate-200 text-slate-200 dark:text-slate-700",
-        icon: `<circle cx="12" cy="7.2" r="1.65" fill="currentColor" stroke="none"/><path stroke-linecap="round" stroke-width="3.2" d="M12 11.4v6.2"/>`
-      }
+    const icons = {
+      success: `<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>`,
+      error: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>`,
+      warning: `<path stroke-linecap="round" stroke-linejoin="round" d="M12 4l9 16H3zM12 10v4M12 17h.01"/>`,
+      info: `<circle cx="12" cy="7.2" r="1.65" fill="currentColor" stroke="none"/><path stroke-linecap="round" stroke-width="3.2" d="M12 11.4v6.2"/>`
     };
 
-    const style = themes[type] || themes.info;
+    const kind = icons[type] ? type : "info";
     const card = document.createElement("div");
-    card.className = `toast-card pointer-events-auto text-xs sm:text-sm font-medium flex items-center justify-center gap-2.5 text-center ${style.card}`;
+    card.className = `toast-card is-${kind} pointer-events-auto`;
     card.dataset.stage = "entering";
+    if (kind === "error") card.setAttribute("role", "alert");
 
     card.innerHTML = `
-      <span class="toast-dock-badge ${style.badge}">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">${style.icon}</svg>
+      <span class="toast-icon">
+        <svg fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">${icons[kind]}</svg>
       </span>
-      <span class="leading-snug">${escapeHtml(message)}</span>
-      ${total > 1 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0 ${style.countBadge}">${index}/${total}</span>` : ""}
+      <span class="toast-text">${escapeHtml(message)}</span>
+      ${total > 1 ? `<span class="toast-count">${index}/${total}</span>` : ""}
     `;
 
     container.appendChild(card);

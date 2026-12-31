@@ -164,6 +164,14 @@
   }
 
   /* ---------- a parte da tela ---------- */
+  // A janela que hospeda a pasta, pelo botão de fechar dela (os mesmos de fechar-com-esc.js)
+  const closeHost = (host) => {
+    for (let el = host; el && el !== document.body; el = el.parentElement) {
+      const button = el.querySelector(".md-studio-files-close, .latex-studio-files-close, .files-win-close, #spice-examples-win-close");
+      if (button) return button.click();
+    }
+  };
+
   const views = {};
   const viewOf = (id) => (views[id] ||= { id, tab: "app", cwd: "", selected: null, renaming: null, items: [], hidden: 0, state: "", seq: 0, dragged: null });
   const live = (v) => v.panel?.isConnected;
@@ -354,12 +362,13 @@
       return this.refresh(v);
     },
 
-    openItem(v, key) {
+    openItem(v, key, closeAfter) {
       const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
       if (kind === "folder") return this.enter(v, id);
       return this.run(v, async () => {
         const file = await (await (await dirAt(dirOf(id))).getFileHandle(baseOf(id))).getFile();
         await filesOf(v.id).open(file);
+        if (closeAfter) closeHost(v.host);
       }, `Não foi possível abrir "${baseOf(id)}".`);
     },
 
@@ -486,7 +495,7 @@
       });
       el.addEventListener("dblclick", (e) => {
         e.stopPropagation();
-        if (tileKey(e) && !e.target.closest("input")) this.openItem(v, tileKey(e));
+        if (tileKey(e) && !e.target.closest("input")) this.openItem(v, tileKey(e), !(e.ctrlKey || e.metaKey)); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
       });
       el.addEventListener("contextmenu", (e) => {
         e.stopPropagation();

@@ -517,7 +517,7 @@
             closeCtxMenu();
             if (Date.now() < folderOpenGuardUntil) return;
             if (kind === "folder") openFolder(item.id);
-            else onLoadExample(clone(item));
+            else onLoadExample(clone(item), { keepOpen: ev.ctrlKey || ev.metaKey }); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
           });
 
           tile.addEventListener("contextmenu", (ev) => {

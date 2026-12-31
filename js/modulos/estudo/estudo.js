@@ -2,6 +2,11 @@
 
 /* ------------------------------ contrato dos módulos ------------------------------ */
 window.StudyModules = {
+  // Seção "Estudo" das Configurações gerais
+  renderSettings(box) {
+    window.PDFonts?.row?.("estudo", box);
+  },
+
   onThemeChange(tab) {
     if (APP.currentPaper && tab === "visao-geral") postRenderOverview();
   },

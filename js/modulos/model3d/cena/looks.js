@@ -275,7 +275,7 @@ export function createLooks({ scene, camera, renderer, controls, el, meshes, ren
   const dropDecals = (mesh) => { for (const d of mesh.userData.decals || []) { d.removeFromParent(); d.geometry.dispose(); d.material.dispose(); } mesh.userData.decals = []; mesh.userData.decalKey = null; };
   const decalMesh = (geometry, decal, src) => new THREE.Mesh(decalGeometry(geometry, decal), new THREE.MeshStandardMaterial({ map: imageTexture(src, render), transparent: true, opacity: decal.opacity ?? 1, roughness: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const setDecals = (mesh, feature) => {
-    const list = feature.decals || [], studio = window.Model3DStudio, key = list.length ? JSON.stringify(list) + mesh.geometry.uuid : null;
+    const list = feature.decals || [], studio = window.Model3DStudio, key = list.length ? JSON.stringify(list) + mesh.geometry.uuid + (list.some((d) => d.text) ? window.PDFonts?.family("model3d") : "") : null;
     if (key === (mesh.userData.decalKey ?? null)) return;
     dropDecals(mesh);
     mesh.userData.decalKey = key;

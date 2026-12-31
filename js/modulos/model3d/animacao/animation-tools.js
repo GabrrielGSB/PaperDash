@@ -140,7 +140,7 @@ export function paintNotes(pen, w, h, { notes = [], t, seconds, camera, pointOf,
   pen.textAlign = "center";
   pen.textBaseline = "middle";
   for (const [n, alpha] of seen) {
-    const size = (SIZES[n.size] || SIZES.m) * h, lines = (pen.font = `600 ${size.toFixed(1)}px Inter, "Segoe UI", Arial, sans-serif`) && wrap(pen, n.text, w * (n.part ? 0.35 : 0.86)), tall = lines.length * size * 1.25 + size * 0.4, bare = !String(n.text).trim();
+    const size = (SIZES[n.size] || SIZES.m) * h, lines = (pen.font = `600 ${size.toFixed(1)}px ${globalThis.PDFonts?.family("model3d") || 'Inter, "Segoe UI", Arial, sans-serif'}`) && wrap(pen, n.text, w * (n.part ? 0.35 : 0.86)), tall = lines.length * size * 1.25 + size * 0.4, bare = !String(n.text).trim();
     pen.globalAlpha = alpha;
     if (!n.part) {
       if (bare) continue;

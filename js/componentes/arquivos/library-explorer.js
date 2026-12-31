@@ -260,7 +260,7 @@
       });
       tile.addEventListener("dblclick", (ev) => {
         ev.stopPropagation();
-        this.openItem(kind, id);
+        this.openItem(kind, id, !(ev.ctrlKey || ev.metaKey)); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
       });
       tile.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
@@ -339,10 +339,10 @@
       this.render();
     },
 
-    async openItem(kind, id) {
+    async openItem(kind, id, closeAfter) {
       if (kind === "folder") return this.enter(id);
       await selectPaperFromLibrary(id);
-      if (window.innerWidth <= 640) this.hide(); else this.render();
+      if (closeAfter || window.innerWidth <= 640) this.hide(); else this.render();
     },
 
     async commitRename(kind, id, rawName, commit) {

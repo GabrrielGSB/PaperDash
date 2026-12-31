@@ -300,12 +300,12 @@
     },
 
     // Duplo clique assiste: o tutorial roda numa cópia temporária, sem mexer no trabalho atual
-    async openItem(kind, id) {
+    async openItem(kind, id, closeAfter) {
       if (kind === "folder") return this.enter(id);
       try {
         const data = await api.read(id);
         if (!data.steps?.length) return showToast("Este tutorial ainda não tem passos. Botão direito → Editar.", "info");
-        this.hide();
+        if (closeAfter !== false) this.hide(); // só o duplo clique com Ctrl a deixa aberta
         await root.PaperDashTour.run(data);
       } catch (error) { report(error); }
     },

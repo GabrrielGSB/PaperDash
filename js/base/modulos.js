@@ -141,6 +141,7 @@ function showMissingModule(main, id) {
 function renderActiveModule() {
   const main = document.getElementById("main-content"), id = APP.activeTab, tab = tabById(id), module = moduleOfTab(id);
   if (!module) return;
+  window.PDFonts?.apply(); // a fonte é a do módulo da aba
   syncPdfLayout();
   if (!ModuleState.canOpen(id)) return showMissingModule(main, id);
   if (module.ownPanel) return; // desenha no painel dele, que o syncPdfLayout já mostrou
@@ -149,19 +150,34 @@ function renderActiveModule() {
     return;
   }
   if (isModuleLoaded(module)) return studioOf(module).renderWorkspace(id);
-  main.innerHTML = `
-    <div class="min-h-[50vh] flex items-center justify-center">
-      <div class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm text-xs font-medium text-slate-600 dark:text-slate-300">
-        <span class="w-3.5 h-3.5 rounded-full border-2 border-brand-500 border-t-transparent animate-spin"></span>
-        <span>Carregando ${escapeHtml(tab.label)}...</span>
-      </div>
-    </div>`;
+  // O aviso só aparece se demorar: um módulo que carrega na hora não pisca nada na tela
+  main.innerHTML = "";
+  const wait = setTimeout(() => {
+    if (APP.activeTab === id) showModuleStatus(main, "info", `Carregando ${tab.label}...`);
+  }, 150);
   loadModule(module.id).then((studio) => {
+    clearTimeout(wait);
     if (APP.activeTab === id) studio.renderWorkspace(id);
   }).catch((error) => {
+    clearTimeout(wait);
     console.error(error);
-    if (APP.activeTab === id) main.innerHTML = `<div class="p-6 text-center text-sm text-rose-600 dark:text-rose-400">Não foi possível carregar o módulo ${escapeHtml(tab.label)}.</div>`;
+    if (APP.activeTab === id) showModuleStatus(main, "error", `Não foi possível carregar o módulo ${tab.label}.`);
   });
+}
+
+// O cartão dos avisos, no meio do que está à vista da área do módulo
+function showModuleStatus(main, kind, text) {
+  const top = Math.max(main.getBoundingClientRect?.().top || 0, 0);
+  const icon = kind === "error"
+    ? '<svg fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+    : '<span class="module-spin"></span>';
+  main.innerHTML = `
+    <div class="module-loading" style="min-height:${Math.max(160, window.innerHeight - top * 2)}px">
+      <div class="toast-card is-${kind}" role="${kind === "error" ? "alert" : "status"}">
+        <span class="toast-icon">${icon}</span>
+        <span class="toast-text">${escapeHtml(text)}</span>
+      </div>
+    </div>`;
 }
 
 /* ---------------- troca de projeto ---------------- */

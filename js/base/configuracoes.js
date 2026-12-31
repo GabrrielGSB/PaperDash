@@ -195,6 +195,9 @@ function renderAppSettingsOptions() {
     </div>
   `;
 
+  const fontContainer = document.getElementById("app-font-options");
+  if (fontContainer) window.PDFonts?.renderSettings?.(fontContainer);
+
   const voiceContainer = document.getElementById("app-voice-options");
   if (voiceContainer && window.PaperVoice) PaperVoice.renderSettings(voiceContainer);
 
@@ -291,6 +294,8 @@ function renderAppSettingsOptions() {
           Abrir
         </button>
       </div>
+      <div id="app-backup-auto" class="pd-auto p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50"></div>
     `;
+    window.AutoBackup?.renderSettings(document.getElementById("app-backup-auto"));
   }
 }

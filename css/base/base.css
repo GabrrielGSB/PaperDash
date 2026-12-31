@@ -52,81 +52,115 @@
   white-space: pre-wrap;
 }
 
-/* ==================== ANIMAÇÃO DE TOAST CENTRALIZADO NA BASE ==================== */
+/* ==================== AVISOS (TOAST) E CARREGAMENTO DE MÓDULO ==================== */
 #toast-container {
-  bottom: 3.85rem;
+  bottom: calc(3.85rem + env(safe-area-inset-bottom, 0px));
   max-width: 34rem;
 }
 
 @media (min-width: 768px) {
   #toast-container {
-    bottom: 0;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   }
 }
 
+/* O cartão de vidro: o mesmo do aviso e do carregamento; a cor do tipo vai no ícone e na borda */
 .toast-card {
+  --toast-edge: rgba(100, 116, 139, 0.28);
+  --toast-glow: transparent;
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: fit-content;
-  min-width: 0;
+  min-width: 220px;
   max-width: 100%;
-  border-radius: 0.95rem 0.95rem 0 0;
-  border-bottom-width: 0 !important;
-  padding-top: 0.72rem;
-  padding-bottom: 0.32rem;
-  padding-left: 1.15rem;
-  padding-right: 1.15rem;
-  overflow: visible;
+  padding: 8px 14px 8px 8px;
+  border: 1px solid var(--toast-edge);
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.9), rgba(241, 245, 249, 0.86));
+  -webkit-backdrop-filter: blur(12px) saturate(1.6);
+  backdrop-filter: blur(12px) saturate(1.6);
+  box-shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.28), 0 0 14px -4px var(--toast-glow), inset 0 1px 0 #fff;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
   transform-origin: bottom center;
-  will-change: transform, opacity, margin-bottom;
   transition:
-    transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    margin-bottom 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.36s ease;
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-bottom 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.toast-card[data-stage]:not([data-stage="0"]):not([data-stage="entering"]):not([data-stage="exiting"]) {
-  border-radius: 0.95rem;
-  border-bottom-width: 1px !important;
+@media (min-width: 640px) {
+  .toast-card { font-size: 13px; }
 }
 
-.toast-dock-badge {
-  position: absolute;
-  top: -1.18rem;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 1.7rem;
-  height: 1.7rem;
-  border-radius: 9999px;
+html.dark .toast-card {
+  --toast-edge: rgba(148, 163, 184, 0.22);
+  background: linear-gradient(155deg, rgba(30, 42, 74, 0.9), rgba(10, 15, 31, 0.9));
+  box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.65), 0 0 14px -4px var(--toast-glow), inset 0 1px 0 rgba(203, 213, 225, 0.14);
+  color: #f1f5f9;
+}
+
+.toast-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.toast-count { flex-shrink: 0; padding: 2px 8px; border-radius: 9999px; background: rgba(100, 116, 139, 0.16); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.toast-icon {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: rgba(99, 102, 241, 0.14);
+  color: #4f46e5;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) 60ms;
 }
+.toast-icon svg { width: 16px; height: 16px; }
+html.dark .toast-icon { background: rgba(99, 102, 241, 0.25); color: #a5b4fc; }
 
-/* Aviso de atenção: âmbar com texto escuro, igual no claro e no escuro (o Tailwind pronto não tem essas classes) */
-.toast-warning { background-color: #fbbf24; color: #451a03; border-color: rgba(180, 83, 9, 0.55); }
-.toast-warning-badge { background-color: #fbbf24; color: #451a03; border-color: #fde68a; }
-.toast-warning-count { background-color: rgba(69, 26, 3, 0.14); color: #451a03; border: 1px solid rgba(69, 26, 3, 0.25); }
+.toast-card.is-success, html.dark .toast-card.is-success { --toast-edge: rgba(16, 185, 129, 0.55); --toast-glow: rgba(16, 185, 129, 0.55); }
+.toast-card.is-success .toast-icon { background: rgba(16, 185, 129, 0.16); color: #047857; }
+html.dark .toast-card.is-success .toast-icon { background: rgba(16, 185, 129, 0.22); color: #34d399; }
+.toast-card.is-error, html.dark .toast-card.is-error { --toast-edge: rgba(244, 63, 94, 0.6); --toast-glow: rgba(244, 63, 94, 0.6); }
+.toast-card.is-error .toast-icon { background: rgba(244, 63, 94, 0.15); color: #be123c; }
+html.dark .toast-card.is-error .toast-icon { background: rgba(244, 63, 94, 0.22); color: #fb7185; }
+.toast-card.is-warning, html.dark .toast-card.is-warning { --toast-edge: rgba(245, 158, 11, 0.65); --toast-glow: rgba(245, 158, 11, 0.65); }
+.toast-card.is-warning .toast-icon { background: rgba(245, 158, 11, 0.18); color: #b45309; }
+html.dark .toast-card.is-warning .toast-icon { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
+.toast-card.is-info, html.dark .toast-card.is-info { --toast-edge: rgba(99, 102, 241, 0.45); --toast-glow: rgba(99, 102, 241, 0.45); }
+
+#toast-container.is-paused .toast-card:not([data-stage="exiting"]) { opacity: 1 !important; transition-duration: 0.15s; }
+
+/* Carregamento de um módulo (js/base/modulos.js): no meio da área visível */
+.module-loading { display: flex; align-items: center; justify-content: center; }
+.module-loading .toast-card { animation: module-loading-in 0.16s ease; }
+.module-spin { width: 14px; height: 14px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 9999px; animation: module-spin 0.8s linear infinite; }
+@keyframes module-loading-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes module-spin { to { transform: rotate(360deg); } }
 
 /* A confirmação aparece por cima das janelas soltas de onde costuma ser chamada */
 #confirm-modal { z-index: 1600; }
 
 .toast-card[data-stage="entering"] {
   opacity: 0;
-  transform: translateY(calc(100% + 1.6rem)) scale(0.96);
+  transform: translateY(16px) scale(0.94);
   margin-bottom: 0px;
 }
 
-.toast-card[data-stage="entering"] .toast-dock-badge {
-  transform: translateX(-50%) scale(0.75);
+.toast-card[data-stage="entering"] .toast-icon {
+  transform: scale(0.6);
 }
 
 .toast-card[data-stage="exiting"] {
   opacity: 0;
-  transform: translateY(calc(100% + 1.6rem)) scale(0.96);
+  transform: translateY(-8px);
   margin-bottom: 0px;
+  transition-duration: 0.24s;
 }
 
 /* Imagens e PDFs exportados (Lousa e Markdown): o html2canvas mede a linha do texto com esta imagem de 1px, solta na página. Como
@@ -140,5 +174,7 @@ body > div > img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] {
 /* Menos movimento: o resultado é o mesmo, sem o caminho */
 @media (prefers-reduced-motion: reduce) {
   .toast-card,
-  .toast-dock-badge { transition-duration: 1ms !important; transition-delay: 0s !important; }
+  .toast-icon { transition-duration: 1ms !important; transition-delay: 0s !important; }
+  .module-loading .toast-card { animation: none; }
+  .module-spin { animation-duration: 1.6s; }
 }

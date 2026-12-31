@@ -97,6 +97,7 @@
 
   /* ---------- cores ----------
      Como na roda "Cor do traço" da Lousa: cores padrão, + para acrescentar e segurar uma cor para apagá-la.
+     As capturadas com o conta-gotas (lista do app todo) ficam entre as cores e o +, e se apagam do mesmo jeito.
      A cor é um id (que acompanha o tema, num tom mais claro no escuro) ou um hex; a roda é a mesma em todo o SPICE */
   const COLORS = {
     ink: { label: "Preto / Branco", light: "#0f172a", dark: "#f8fafc" },
@@ -105,7 +106,8 @@
     green: { label: "Verde", light: "#16a34a", dark: "#4ade80" },
     amber: { label: "Âmbar", light: "#d97706", dark: "#fbbf24" }
   };
-  const MAX_COLORS = 10; // o que cabe na roda
+  const MAX_COLORS = 10; // o que o + aceita
+  const MAX_ITEMS = 14; // o que cabe na roda sem as cores se encostarem
   const PREFS = "paperdash-spice-prefs";
   const isHex = (c) => /^#[0-9a-f]{6}$/i.test(c || "");
   const colorHex = (c) => (isHex(c) ? c : COLORS[c] ? COLORS[c][document.documentElement.classList.contains("dark") ? "dark" : "light"] : null);
@@ -121,12 +123,12 @@
   // A ação que abre a roda, com a cor de agora
   const colorAction = (current, open) => ["page:item-color", `Cor: ${COLORS[current]?.label || current}`, { html: `<span class="spice-color-dot is-page" style="--c:${colorHex(current)}"></span>` }, open, true];
 
-  let held = { armed: null, timer: null, until: 0, redraw: null };
+  let held = { armed: null, timer: null, until: 0, menu: null, overflow: false, redraw: null, all: null };
 
   // current: a cor em uso · pick(cor) · back() volta para as ações
   function colorPage(menu, options) {
     clearTimeout(held.timer);
-    held = { armed: null, timer: null, until: 0, redraw: () => drawColors(menu, options) };
+    held = { armed: null, timer: null, until: 0, menu, overflow: false, redraw: () => drawColors(menu, options), all: () => drawCaptured(menu, options) };
     if (!menu._colorHold) {
       menu._colorHold = true;
       menu.addEventListener("pointerdown", startHold, true);
@@ -134,17 +136,33 @@
     held.redraw();
   }
 
-  function drawColors(menu, { current, pick, back, close }) {
-    const colors = palette(), full = colors.length >= MAX_COLORS;
-    const actions = colors.map((c) => {
-      const name = COLORS[c]?.label || c, hex = colorHex(c);
-      if (held.armed === c) return [`color-delete:${c}`, "Apagar esta cor da roda", { html: `<span class="board-radial-delete" style="--c:${hex}"><svg fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg></span>` }, () => {
-        saveColors(colors.filter(x => x !== c)); // o que já usa a cor continua com ela
-        held.armed = null;
-        held.redraw();
-      }, true];
-      return [`color:${c}`, c === "ink" ? name : `${name} · segure para apagar`, { html: `<span class="spice-color-dot" style="background:${hex}"></span>` }, () => pick(c), false, current === c];
-    });
+  const capturedColors = () => root.ColorPicker?.captured?.() || [];
+  // A cor em uso pode ser o hex de uma cor com nome (pego com o conta-gotas)
+  const inUse = (current, c) => current === c || (isHex(current) && current.toLowerCase() === colorHex(c));
+
+  // Uma bolinha; armada, vira o × que a tira da lista (o que já usa a cor continua com ela)
+  function swatch(id, c, name, { current, pick }, erase) {
+    const hex = colorHex(c);
+    if (erase && held.armed === c) return [`color-delete:${c}`, "Apagar esta cor", { html: `<span class="board-radial-delete" style="--c:${hex}"><svg fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg></span>` }, () => {
+      held.armed = null;
+      erase();
+    }, true];
+    return [`${id}:${c}`, erase ? `${name} · segure para apagar` : name, { html: `<span class="spice-color-dot" style="background:${hex}"></span>` }, () => pick(c), false, inUse(current, c)];
+  }
+  const capturedSwatch = (c, options) => swatch("captured", c, c, options, () => root.ColorPicker.forget(c));
+
+  function drawColors(menu, options) {
+    const { current, pick, back, close } = options;
+    const colors = palette(), full = colors.length >= MAX_COLORS, picker = root.ColorPicker;
+    const actions = colors.map((c) => swatch("color", c, COLORS[c]?.label || c, options, c !== "ink" && (() => {
+      saveColors(colors.filter(x => x !== c));
+      held.redraw();
+    })));
+    // As capturadas que não repetem as da roda; faltando lugar, ficam as mais novas
+    const normal = new Set(colors.map(colorHex)), captured = capturedColors().filter((c) => !normal.has(c));
+    const room = MAX_ITEMS - colors.length - 1 - (picker?.canPick ? 1 : 0);
+    held.overflow = captured.length > room;
+    actions.push(...captured.slice(-room).map((c) => capturedSwatch(c, options)));
     const add = () => {
       const initialHex = isHex(current) ? current : "#6366f1";
       const onApply = (hex) => {
@@ -157,25 +175,65 @@
     };
     actions.push(["color-add", full ? `A roda já tem ${MAX_COLORS} cores: apague uma antes` : "Adicionar uma cor",
       { html: '<span class="kanban-cover-btn is-custom board-radial-add"><svg fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 4v16m8-8H4"/></svg></span>' }, add, true]);
+    // O conta-gotas aplica direto, sem entrar na roda. A captura tem de começar no próprio clique
+    if (picker?.canPick) actions.push(["color-pick", held.overflow ? "Conta-gotas · segure para as recentes" : "Conta-gotas", picker.DROPPER,
+      () => { picker.pick().then((color) => { if (color) pick(color); }); }]);
     // O clique de quando se solta uma cor segurada não conta
     render(menu, actions, { back, close, ignoreClick: () => Date.now() < held.until });
     if (full) menu.querySelector('[data-item-id="comp:color-add"]').disabled = true;
   }
 
+  // Todas as capturadas, quando nem todas cabem na roda
+  function drawCaptured(menu, options) {
+    const actions = capturedColors().map((c) => capturedSwatch(c, options));
+    render(menu, actions, { back: held.redraw, close: options.close, ignoreClick: () => Date.now() < held.until });
+  }
+
+  // O que a roda mostra agora: "colors", "captured" (a página com todas) ou null
+  const shownPage = () => {
+    const menu = held.menu;
+    if (!menu?.isConnected || menu.classList.contains("hidden")) return null;
+    if (menu.querySelector('[data-item-id="comp:color-add"]')) return "colors";
+    return menu.querySelector('[data-item-id^="comp:captured:"], [data-item-id^="comp:color-delete:"]') ? "captured" : null;
+  };
+  function redrawShown() {
+    const page = shownPage();
+    if (page === "captured" && capturedColors().length) held.all();
+    else if (page) held.redraw();
+  }
+  root.addEventListener("paperdash:cores", redrawShown);
+  // Na janela, antes dos atalhos do módulo: Delete apaga a capturada em foco (e não a curva ou a peça), Esc só desarma
+  root.addEventListener("keydown", (e) => {
+    if (!shownPage()) return;
+    const focused = e.target?.dataset?.itemId;
+    const gone = e.key === "Delete" && focused?.startsWith("comp:captured:") ? focused.slice(14) : null;
+    if (!gone && !(e.key === "Escape" && held.menu.querySelector('[data-item-id^="comp:color-delete:"]'))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    held.armed = null;
+    if (gone) root.ColorPicker.forget(gone);
+    else redrawShown();
+  }, true);
+
   function startHold(e) {
     clearTimeout(held.timer);
     const menu = e.currentTarget, lit = e.target.closest("[data-item-id]") || menu.querySelector('[data-item-id][data-hovered="true"]');
-    const color = lit?.dataset.itemId?.startsWith("comp:color:") ? lit.dataset.itemId.slice(11) : null;
+    const color = /^comp:(?:color|captured):(.+)$/.exec(lit?.dataset.itemId || "")?.[1] || null;
     if (held.armed && !menu.querySelector('[data-item-id^="comp:color-delete:"]')) held.armed = null; // já é outra página
     if (held.armed && !lit?.dataset.itemId?.startsWith("comp:color-delete:")) {
       held.armed = null; // tocar em outro lugar só esconde o ×
       held.until = Date.now() + 400;
-      held.redraw();
+      redrawShown();
+    } else if (e.button === 0 && lit?.dataset.itemId === "comp:color-pick" && held.overflow) {
+      held.timer = setTimeout(() => {
+        held.until = Infinity;
+        held.all();
+      }, 500);
     } else if (e.button === 0 && color && color !== "ink") {
       held.timer = setTimeout(() => {
         held.armed = color;
         held.until = Infinity;
-        held.redraw();
+        redrawShown(); // a roda ou a página com todas
       }, 500);
     }
   }

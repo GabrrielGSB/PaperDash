@@ -151,7 +151,7 @@
       this.render();
     },
 
-    openItem(key) {
+    openItem(key, closeAfter) {
       const [kind, id] = key.split(":");
       if (kind === "folder") {
         this.folderId = id;
@@ -161,6 +161,7 @@
       } else {
         window.Model3DStudio.openModel(id);
       }
+      if (closeAfter && kind !== "folder") return this.toggle(false);
       this.render();
     },
 
@@ -312,7 +313,7 @@
       });
       win.addEventListener("dblclick", (e) => {
         const tile = e.target.closest(".md-studio-ex-tile");
-        if (tile && !e.target.closest("input")) this.openItem(tile.dataset.key);
+        if (tile && !e.target.closest("input")) this.openItem(tile.dataset.key, !(e.ctrlKey || e.metaKey)); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
       });
       grid.addEventListener("contextmenu", (e) => {
         e.preventDefault();

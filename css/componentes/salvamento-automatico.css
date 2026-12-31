@@ -1,0 +1,52 @@
+/* Salvamento automático, em Configurações › Backup e arquivos (js/componentes/arquivos/auto-backup.js) */
+.pd-auto { display: flex; flex-direction: column; gap: 8px; }
+.pd-auto-title { font-size: 12px; font-weight: 700; }
+.pd-auto-desc { font-size: 11px; line-height: 1.35; color: #64748b; margin-top: -6px; }
+html.dark .pd-auto-desc { color: #94a3b8; }
+.pd-auto-seg { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 4px; padding: 3px; border-radius: 12px; border: 1px solid rgba(100, 116, 139, .24); background: rgba(148, 163, 184, .14); box-shadow: inset 0 2px 5px rgba(15, 23, 42, .12); }
+html.dark .pd-auto-seg { background: rgba(5, 9, 20, .6); box-shadow: inset 0 3px 6px rgba(0, 0, 0, .6); }
+.pd-auto-seg button { min-height: 30px; border-radius: 9px; font-size: 11px; font-weight: 700; white-space: nowrap; color: #475569; transition: background-color .15s, color .15s; }
+html.dark .pd-auto-seg button { color: #cbd5e1; }
+.pd-auto-seg button:hover { background: rgba(99, 102, 241, .14); }
+.pd-auto-seg button[aria-checked="true"] { background: #4f46e5; color: #fff; box-shadow: 0 3px 10px rgba(79, 70, 229, .35); }
+.pd-auto-seg button:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.pd-auto-seg button:disabled { opacity: .45; cursor: default; }
+.pd-auto-state { --c: 100, 116, 139; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(var(--c), .4); background: rgba(var(--c), .1); font-size: 11px; line-height: 1.4; color: #334155; }
+html.dark .pd-auto-state { color: #e2e8f0; }
+.pd-auto-state svg { width: 16px; height: 16px; flex: 0 0 auto; color: rgb(var(--c)); }
+.pd-auto-state p { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.pd-auto-state[data-kind="info"] { --c: 99, 102, 241; }
+.pd-auto-state[data-kind="ok"] { --c: 16, 185, 129; }
+.pd-auto-state[data-kind="warn"] { --c: 245, 158, 11; }
+.pd-auto-state[data-kind="error"] { --c: 244, 63, 94; }
+.pd-auto-state button { margin-left: auto; padding: 5px 10px; border-radius: 9px; font-size: 11px; font-weight: 700; background: #4f46e5; color: #fff; }
+.pd-auto-state button:hover { background: #4338ca; }
+.pd-auto-state button.is-outline { margin-left: 0; background: transparent; color: inherit; box-shadow: inset 0 0 0 1px rgba(100, 116, 139, .5); }
+.pd-auto-state button.is-outline:hover { background: rgba(100, 116, 139, .16); }
+@media (max-width: 360px) {
+  .pd-auto-seg { grid-template-columns: repeat(4, 1fr); }
+  .pd-auto-seg button:first-child { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .pd-auto-seg button { transition: none; } }
+
+/* O ícone do cabeçalho treme quando uma cópia é gravada (verde) ou quando não dá para gravar (âmbar) */
+#header-gdrive-btn.is-autosaved svg { --c: 16, 185, 129; animation: pd-auto-shake 900ms ease both; }
+#header-gdrive-btn.is-autosave-fail svg { --c: 245, 158, 11; animation: pd-auto-shake 900ms ease both; }
+@keyframes pd-auto-shake {
+  0% { transform: none; filter: none; }
+  10% { transform: translateX(-2px) rotate(-10deg); }
+  20% { transform: translateX(2px) rotate(9deg); }
+  30% { transform: translateX(-1.5px) rotate(-7deg); }
+  40% { transform: translateX(1.5px) rotate(5deg); color: rgb(var(--c)); filter: drop-shadow(0 0 6px rgba(var(--c), .95)); }
+  50% { transform: rotate(-2deg); }
+  60% { transform: none; color: rgb(var(--c)); filter: drop-shadow(0 0 7px rgba(var(--c), .9)); }
+  100% { transform: none; filter: none; }
+}
+/* Enquanto o problema durar: um ponto âmbar parado. Flutuando, o botão já tem posição própria */
+#header-gdrive-btn[data-autosave="fail"]:not(.header-floating) { position: relative; }
+#header-gdrive-btn[data-autosave="fail"]::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 2px #fff; pointer-events: none; }
+html.dark #header-gdrive-btn[data-autosave="fail"]::after { box-shadow: 0 0 0 2px #0f172a; }
+@media (prefers-reduced-motion: reduce) {
+  #header-gdrive-btn:is(.is-autosaved, .is-autosave-fail) svg { animation: pd-auto-glow 1.2s ease both; }
+}
+@keyframes pd-auto-glow { 40%, 60% { color: rgb(var(--c)); filter: drop-shadow(0 0 6px rgba(var(--c), .9)); } }

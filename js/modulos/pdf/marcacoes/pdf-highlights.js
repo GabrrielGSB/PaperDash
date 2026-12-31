@@ -211,14 +211,24 @@ Object.assign(window.PDFViewerParts ||= {}, {
     if (!el) return;
     this.bindHighlightModalColors(el);
     const plus = '<svg fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M12 4v16m8-8H4"/></svg>';
-    // A cor da marcação aparece mesmo que já tenha saído da paleta
-    el.innerHTML = [...new Set([...this.markColors, APP.editingHighlightColor])].map((color) => {
+    // A cor da marcação aparece mesmo que já tenha saído da paleta (se for uma capturada, ela já está entre elas)
+    const captured = this.capturedColors?.().includes(APP.editingHighlightColor);
+    const normal = [...new Set(captured ? this.markColors : [...this.markColors, APP.editingHighlightColor])];
+    el.innerHTML = normal.map((color) => {
       const cfg = this.colorCfg(color), on = APP.editingHighlightColor === color, fixed = !this.markColors.includes(color) || this.markColors.length < 2;
       return `<div class="pdf-cover" data-color="${color}"${fixed ? " data-fixed" : ""}>
         <button type="button" class="pdf-cover-btn${on ? " is-active" : ""}" data-do="pick" style="background:${cfg.swatch}; border-color:${cfg.swatch}" title="${cfg.label}${fixed ? "" : " · segure para apagar"}" aria-label="${cfg.label}" aria-pressed="${on}"></button>
         <button type="button" class="pdf-arc-delete" data-do="delete" title="Apagar cor" aria-label="Apagar cor ${cfg.label}" tabindex="-1"><svg fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
       </div>`;
     }).join("") + `<button type="button" class="pdf-cover-btn is-custom" data-do="add" title="Adicionar uma cor" aria-label="Adicionar uma cor">${plus}</button>`;
+    ColorPicker.strip(el, {
+      current: this.colorCfg(APP.editingHighlightColor).swatch,
+      skip: normal.map((color) => this.colorCfg(color).swatch),
+      onApply: (hex) => {
+        APP.editingHighlightColor = hex;
+        this.renderHighlightModalColors();
+      }
+    })?.style.setProperty("--pd-color-size", "2.25rem");
   },
 
   bindHighlightModalColors(el) {
@@ -231,7 +241,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
       held = false;
       stop();
       if (e.target.closest('[data-do="delete"]')) return;
-      el.querySelectorAll(".is-armed").forEach((other) => other.classList.remove("is-armed"));
+      el.querySelectorAll(".pdf-cover.is-armed").forEach((other) => other.classList.remove("is-armed"));
       if (e.button === 0 && item && !("fixed" in item.dataset)) timer = setTimeout(() => { held = true; item.classList.add("is-armed"); }, 500);
     });
     for (const type of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(type, stop);

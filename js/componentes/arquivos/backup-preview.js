@@ -201,6 +201,13 @@
         Array.isArray(v?.order) && v.order.length ? plural(v.order.length, "na ordem", "na ordem") : ""
       ])
     },
+    added_fonts: {
+      title: "Fontes adicionadas",
+      origin: "PaperDashFontes · fonts",
+      role: "Arquivos de fonte que você adicionou ao app",
+      moduleHint: "core",
+      count: (v) => (Array.isArray(v) && v.length ? plural(v.length, "fonte", "fontes") : "")
+    },
     app_settings: {
       title: "Configurações gerais",
       origin: "localStorage · configurações do app",

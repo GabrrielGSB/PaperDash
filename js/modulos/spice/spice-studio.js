@@ -1348,6 +1348,7 @@
       });
       window.SpiceModelsExplorer.syncSymbols?.();
       modelsExplorer = window.SpiceModelsExplorer.mount(document.getElementById("spice-pane-models"), {
+        onClose: () => setModelsOpen(false),
         onOpenCodeEditor: (codeItem) => {
           window.SpiceModelCodeEditor?.open?.(codeItem, {
             onSave: () => {
@@ -1384,7 +1385,7 @@
     }
 
     examplesExplorer = window.SpiceExamplesExplorer?.mount(document.getElementById("spice-pane-examples"), {
-      onLoadExample: async (file) => {
+      onLoadExample: async (file, options) => {
         if (!file) return;
         stopLive(""); // é o mesmo circuito com outro desenho: a placa seguiria com o programa antigo
         const schData = file.schematic ? JSON.parse(JSON.stringify(file.schematic)) : { components: [], wires: [] };
@@ -1407,7 +1408,7 @@
           if (window.DB?.saveCircuit) await window.DB.saveCircuit(c);
         }
         renderCircuitSelect();
-        setExamplesOpen(false);
+        if (!options?.keepOpen) setExamplesOpen(false);
         setEngineStatus(`Exemplo carregado: ${file.name}`, "ok");
         if (typeof showToast === "function") showToast(`Exemplo "${file.name}" carregado.`, "info");
       },

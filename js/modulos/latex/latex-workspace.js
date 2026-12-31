@@ -18,6 +18,8 @@
       document.getElementById("latex-studio-config-menu")?.classList.toggle("open", willOpen);
       document.getElementById("latex-studio-config-btn")?.setAttribute("aria-expanded", String(willOpen));
       this.syncConfigSwitches();
+      const fontBox = willOpen && document.getElementById("latex-studio-cfg-font");
+      if (fontBox) root.PDFonts?.row("latex", fontBox);
     },
 
     toggleExportMenu(ev) {
@@ -119,7 +121,7 @@
         }
       }, true);
       document.addEventListener("click", (ev) => {
-        if (!ev.target.closest(".latex-studio-menu-wrap") && !ev.target.closest("#latex-studio-symbols-pop")) {
+        if (!ev.target.closest(".latex-studio-menu-wrap") && !ev.target.closest("#latex-studio-symbols-pop") && !ev.target.closest(".pd-font-pop")) {
           this.closeMenus();
         }
       });
@@ -256,6 +258,8 @@
                       </span>
                       <span class="latex-studio-config-shortcut">Ctrl+F</span>
                     </button>
+                    <div class="latex-studio-menu-sep"></div>
+                    <div id="latex-studio-cfg-font" class="px-2.5"></div>
                   </div>
                 </div>
               </div>

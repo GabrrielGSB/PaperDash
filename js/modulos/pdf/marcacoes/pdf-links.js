@@ -84,6 +84,7 @@ Object.assign(window.PDFViewerParts ||= {}, {
         <input type="search" class="pdf-field" placeholder="Filtrar…" aria-label="Filtrar">
         <div class="pdf-link-list"></div>
       </div>`;
+    window.PDFonts?.scope(el, "pdf");
     document.body.appendChild(el);
     const list = el.querySelector(".pdf-link-list");
     const input = el.querySelector("input");

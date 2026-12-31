@@ -96,6 +96,7 @@
     lastJSON = graph ? JSON.stringify(app.serialize()) : "";
     if (!graph) await save();
     wireFiles(signal);
+    wireConfig(signal);
   }
 
   async function renderWorkspace() {
@@ -153,6 +154,28 @@
     showToast(`Gráfico "${name}" aberto.`, "success");
   }
 
+  /* ---------- engrenagem: a fonte do módulo ---------- */
+  function wireConfig(signal) {
+    const button = node.querySelector("#grafCfgBtn"), menu = node.querySelector("#grafCfgMenu");
+    const files = node.querySelector("#grafFilesMenu"), filesButton = node.querySelector("#grafFilesBtn");
+    const close = () => { menu.hidden = true; button.setAttribute("aria-expanded", "false"); };
+    button.addEventListener("click", () => {
+      if (!menu.hidden) return close();
+      files.hidden = true;
+      filesButton.setAttribute("aria-expanded", "false");
+      window.PDFonts?.row("graficos", menu);
+      menu.style.right = "0px";
+      menu.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      // Em tela estreita o alinhamento à direita pode sair pela esquerda: prende a 12px da borda
+      const left = menu.getBoundingClientRect().left;
+      if (left < 12) menu.style.right = `${left - 12}px`;
+    }, { signal });
+    filesButton.addEventListener("click", close, { signal });
+    document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !e.target.closest(".graf-cfg, .pd-font-pop")) close(); }, { signal });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { close(); button.focus(); } }, { signal });
+  }
+
   function wireFiles(signal) {
     const button = node.querySelector("#grafFilesBtn"), menu = node.querySelector("#grafFilesMenu");
     const close = () => { menu.hidden = true; filesSure = null; button.setAttribute("aria-expanded", "false"); };
@@ -192,6 +215,7 @@
 
   // Trocar o tema redesenha o gráfico; sair da aba pausa as animações e grava
   new MutationObserver(() => app?.retheme()).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  window.addEventListener?.("paperdash:fontes", () => app?.retheme());
   new MutationObserver(() => {
     if (!app || !node || node.isConnected) return;
     app.leave();
@@ -2058,6 +2082,14 @@ function zoomExpAt(cssX,cssY,factor){
 }
 
 /* ---------- controles por curva ---------- */
+/* cores capturadas e conta-gotas junto das cores prontas da curva; escolher ali já aplica */
+function paintColorStrip(card,e){
+  window.ColorPicker?.strip(card.querySelector(".swatches"),{current:e.color,skip:PALETTE,onApply:function(col){
+    e.color=col;
+    buildCurveControls();
+    requestPreview(); requestDraw();
+  }});
+}
 function buildCurveControls(){
   var box=byId("curveControls");
   byId("curvesSecTitle").textContent=
@@ -2142,12 +2174,15 @@ function buildCurveControls(){
         sw.setAttribute("aria-pressed",sw.getAttribute("data-color")===col?"true":"false");
       });
       if (!fromPicker) card.querySelector('[data-role="color"]').value=col;
+      paintColorStrip(card,e);
       requestPreview(); requestDraw();
     }
+    paintColorStrip(card,e);
     Array.prototype.forEach.call(card.querySelectorAll(".swatch"),function(sw){
       sw.onclick=function(){ setColor(sw.getAttribute("data-color")); renderPanel(); };
     });
     var picker=card.querySelector('[data-role="color"]');
+    window.ColorPicker?.field(picker);
     picker.addEventListener("input",function(){ setColor(picker.value,true); });
     picker.addEventListener("change",function(){ renderPanel(); });
     card.querySelector('[data-role="legendLabel"]').addEventListener("input",function(ev){
@@ -2833,6 +2868,7 @@ function closeExport(){
   /* guarda os ajustes do estilo ativo para reaparecerem ao reabrir/recarregar */
   if (exp.open) snapshotCurrentStyle();
   setPresetMenu(false);
+  window.ColorPicker?.close();
   exp.open=false;
   byId("exportModal").hidden=true;
   byId("exportBtn").focus();
@@ -2896,9 +2932,16 @@ function initExportControls(){
   backdrop.addEventListener("pointerdown",function(ev){
     if (ev.target===backdrop) closeExport();
   });
+  on(window,"paperdash:cores",function(){
+    Array.prototype.forEach.call(root.querySelectorAll(".curve-card"),function(card){
+      var e=findExpr(+card.getAttribute("data-curve"));
+      if (e) paintColorStrip(card,e);
+    });
+  });
   on(document,"keydown",function(ev){
     if (!exp.open||ev.key!=="Escape") return;
-    if (presetMenuOpen) setPresetMenu(false,true);
+    if (window.ColorPicker?.isOpen) ColorPicker.close();
+    else if (presetMenuOpen) setPresetMenu(false,true);
     else closeExport();
   });
   byId("expRecenter").onclick=function(){

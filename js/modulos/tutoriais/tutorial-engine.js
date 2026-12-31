@@ -286,11 +286,15 @@
       e.stopImmediatePropagation();
       return;
     }
+    // Capturando com o conta-gotas, o Esc é só dele; com o × à mostra na janelinha, só desarma
+    if (e.key === "Escape" && (window.ColorPicker?._capture || window.ColorPicker?._armed)) return;
+    // Delete numa cor capturada apaga a cor, não o que está selecionado na linha do tempo
+    if (e.key === "Delete" && e.target.closest?.("#pdt-color-menu, .kb-color-popover")) return;
     // Esc fecha o menu de cores antes de qualquer outra coisa
     if (e.key === "Escape" && window.PaperDashColorMenu?.isOpen()) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      window.PaperDashColorMenu.close();
+      window.PaperDashColorMenu.escape();
       return;
     }
     if (e.altKey && e.shiftKey && (e.code === "KeyG" || e.code === "KeyP")) {

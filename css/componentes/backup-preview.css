@@ -159,7 +159,7 @@ html.dark .bp-head-title svg {
 }
 
 .bp-total small {
-  font-family: "Inter", sans-serif;
+  font-family: var(--pd-font, "Inter"), sans-serif;
   font-size: 12px;
   font-weight: 500;
   color: var(--bp-muted);

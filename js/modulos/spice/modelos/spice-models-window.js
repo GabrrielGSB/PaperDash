@@ -79,6 +79,7 @@
 
   function mount(container, callbacks = {}) {
     if (!container) return null;
+    const onClose = typeof callbacks.onClose === "function" ? callbacks.onClose : () => { };
     const onOpenCodeEditor = typeof callbacks.onOpenCodeEditor === "function" ? callbacks.onOpenCodeEditor : () => { };
     const onOpenDesignEditor = typeof callbacks.onOpenDesignEditor === "function" ? callbacks.onOpenDesignEditor : () => { };
     const onModelsChanged = typeof callbacks.onModelsChanged === "function" ? callbacks.onModelsChanged : () => { };
@@ -397,9 +398,10 @@
             ev.stopPropagation();
             closeCtxMenu();
             if (Date.now() < folderOpenGuardUntil) return;
-            if (item.type === "folder") openFolder(item.id);
-            else if (item.type === "model_code") onOpenCodeEditor(clone(item));
+            if (item.type === "folder") return openFolder(item.id);
+            if (item.type === "model_code") onOpenCodeEditor(clone(item));
             else onOpenDesignEditor(clone(item));
+            if (!(ev.ctrlKey || ev.metaKey)) onClose(); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
           });
 
           tile.addEventListener("contextmenu", (ev) => {

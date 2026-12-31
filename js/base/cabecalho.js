@@ -219,9 +219,8 @@ function animateReadingProgress(paperId, targetPct, understood, total) {
 
 function getHeaderMetaDisplayText(p) {
   if (!p) return "Espaço vazio — importe um JSON ou clique em Tutorial";
-  if (typeof p.meta?.subtitle === "string" && p.meta.subtitle.trim()) {
-    return p.meta.subtitle.trim();
-  }
+  // Um subtítulo em texto vale mesmo vazio: foi a pessoa que apagou. Sem o campo, valem autores e revista
+  if (typeof p.meta?.subtitle === "string") return p.meta.subtitle.trim();
   const authors = (p.meta?.authors || []).join(", ");
   const venueYear = [p.meta?.venue, p.meta?.year].filter(Boolean).join(" • ");
   return [authors, venueYear].filter(Boolean).join(" — ");
@@ -249,6 +248,8 @@ function renderHeader() {
   }
   if (metaEl) metaEl.classList.remove("hidden");
 
+  syncHeaderMetaEmpty(metaEl, p);
+
   if (!p) {
     if (titleEl) {
       titleEl.textContent = "PaperDash";
@@ -274,6 +275,7 @@ function renderHeader() {
   if (metaEl) {
     metaEl.textContent = getHeaderMetaDisplayText(p);
     metaEl.title = "Duplo clique para editar o subtítulo";
+    syncHeaderMetaEmpty(metaEl, p);
     metaEl.style.cursor = "text";
   }
 
@@ -282,6 +284,20 @@ function renderHeader() {
   const understood = sections.filter(s => st[s.id] === "understood").length;
   const pct = sections.length ? Math.round((understood / sections.length) * 100) : 0;
   animateReadingProgress(p.paper_id, pct, understood, sections.length);
+}
+
+// Sem texto, o subtítulo mantém o lugar (shell.css) e também se edita pelo teclado
+function syncHeaderMetaEmpty(metaEl, p) {
+  if (!metaEl?.classList) return;
+  const empty = !!p && !getHeaderMetaDisplayText(p);
+  metaEl.classList.toggle("is-empty", empty);
+  if (!p) return void metaEl.removeAttribute("tabindex");
+  metaEl.setAttribute("tabindex", "0");
+  metaEl.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    beginHeaderMetaEdit();
+  };
 }
 
 let _headerTitleEditGuard = false;
@@ -420,11 +436,6 @@ async function commitHeaderMetaEdit() {
   }
   const newSubtitle = inputEl.value.trim();
   const prevSubtitle = getHeaderMetaDisplayText(p);
-  if (!newSubtitle) {
-    finishHeaderMetaEdit(true);
-    showToast("O subtítulo não pode ficar vazio.", "error");
-    return;
-  }
   if (newSubtitle === prevSubtitle) {
     finishHeaderMetaEdit(true);
     return;
@@ -433,6 +444,7 @@ async function commitHeaderMetaEdit() {
   p.meta.subtitle = newSubtitle;
   finishHeaderMetaEdit(false);
   document.getElementById("header-paper-meta").textContent = newSubtitle;
+  syncHeaderMetaEmpty(document.getElementById("header-paper-meta"), p);
   if (DB.available) {
     try {
       await DB.savePaper(p);

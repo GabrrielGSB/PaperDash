@@ -1298,6 +1298,7 @@
         ? Math.max(0, Number(readSpicePrefs().simTimeoutSec))
         : 20;
       settingsPopEl.innerHTML = settingsHtml(curTimeout);
+      root.PDFonts?.row?.("spice", settingsPopEl.querySelector(".board-settings-list"));
       const closeBtn = settingsPopEl.querySelector('[data-role="settings-close"]');
       if (closeBtn) closeBtn.onclick = closeSettingsPopover;
       const editBtn = settingsPopEl.querySelector('[data-role="settings-edit-radial"]');
@@ -1351,7 +1352,7 @@
 
     function onGlobalPointerDown(ev) {
       if (!settingsOpen) return;
-      if (settingsPopEl?.contains(ev.target) || settingsFabWrapEl?.contains(ev.target)) return;
+      if (settingsPopEl?.contains(ev.target) || settingsFabWrapEl?.contains(ev.target) || ev.target.closest?.(".pd-font-pop")) return;
       closeSettingsPopover();
     }
     window.addEventListener("pointerdown", onGlobalPointerDown, true);

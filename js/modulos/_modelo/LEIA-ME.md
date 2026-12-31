@@ -68,7 +68,8 @@ Antes de copiar algo de outro módulo, veja `js/componentes/` e `js/base/`:
 
 | Para | Use |
 |---|---|
-| Escolher uma cor | `ColorPicker.open({ title, initialHex, anchorEl, onApply })` e `ColorPicker.palette()` |
+| Escolher uma cor | `ColorPicker.open({ title, initialHex, anchorEl, onApply })` e `ColorPicker.palette()`. Nada de `<input type="color">` sem `ColorPicker.field(input)` |
+| Fonte própria do módulo | `PDFonts.row("<id>", caixa)` no menu de configurações; em canvas, `PDFonts.family("<id>")` |
 | Guardar, ler e reduzir imagens | `ImageStore.save`, `.load`, `.normalize` e, para mostrar na página, `.url` |
 | Escapar texto em HTML | `escapeHtml(texto)` |
 | Microfone para ditar em um campo | um botão com `data-voice-btn` e `data-voice-target="<id do campo>"` |

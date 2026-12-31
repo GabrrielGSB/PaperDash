@@ -62,10 +62,12 @@
   <link rel="stylesheet" href="./css/componentes/arquivos.css" />
   <link rel="stylesheet" href="./css/componentes/modelos-de-menu.css" />
   <link rel="stylesheet" href="./css/componentes/backup-preview.css" />
+  <link rel="stylesheet" href="./css/componentes/salvamento-automatico.css" />
   <link rel="stylesheet" href="./css/componentes/vidro.css" />
   <link rel="stylesheet" href="./css/componentes/tela-cheia.css" />
   <link rel="stylesheet" href="./css/componentes/relevo.css" />
   <link rel="stylesheet" href="./css/componentes/voz.css" />
+  <link rel="stylesheet" href="./css/componentes/fontes.css" />
   <link rel="stylesheet" href="./css/modulos/visao-geral.css" />
   <link rel="stylesheet" href="./css/modulos/pdf.css" />
   <link rel="stylesheet" href="./css/modulos/quadro.css" />
@@ -685,6 +687,14 @@
           <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Menu superior</div>
           <div id="app-theme-options" class="space-y-2.5"></div>
         </div>
+        <details class="pd-sec">
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Fonte</span><svg fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
+          <div id="app-font-options" class="space-y-2.5"></div>
+        </details>
         <button type="button" class="opt-action" onclick="closeModal('app-settings-modal'); switchTab('armazenamento', true)">
           <b>Armazenamento</b>
           <span>Espaço usado e o que está baixado neste aparelho</span>
@@ -712,6 +722,14 @@
               <path d="M9 6l6 6-6 6" />
             </svg></summary>
           <div data-module-settings="lousa" class="space-y-2.5"></div>
+        </details>
+        <details class="pd-sec">
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Estudo</span><svg fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
+          <div data-module-settings="estudo" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Programação (C/C++ &
@@ -1904,7 +1922,7 @@
   </div>
 
   <!-- ==================== CONTAINER DE TOASTS EM CASCATA ==================== -->
-  <div id="toast-container" aria-live="polite" onmouseenter="ToastManager.pause()" onmouseleave="ToastManager.resume()"
+  <div id="toast-container" role="status" aria-live="polite" onmouseenter="ToastManager.pause()" onmouseleave="ToastManager.resume()"
     class="fixed left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center max-w-md w-[calc(100vw-2rem)] pointer-events-none">
   </div>
 
@@ -1933,6 +1951,8 @@
   <!-- Antes das Configurações: o Esc de quem está escolhendo a tecla de falar não pode fechar a janela -->
   <script defer src="./js/componentes/gestos.js"></script>
   <script defer src="./js/componentes/voz.js"></script>
+  <script defer src="./js/componentes/fontes.js"></script>
+  <script defer src="./js/componentes/fontes-tela.js"></script>
   <script defer src="./js/base/configuracoes.js"></script>
   <script defer src="./js/componentes/cronometro.js"></script>
   <script defer src="./js/componentes/janelas.js"></script>
@@ -1941,6 +1961,7 @@
   <script defer src="./js/componentes/arquivos/fechar-com-esc.js"></script>
   <script defer src="./js/componentes/pd-select.js"></script>
   <script defer src="./js/componentes/imagens.js"></script>
+  <script defer src="./js/componentes/arquivo-vinculado.js"></script>
   <script defer src="./js/componentes/seletor-de-cor.js"></script>
   <script defer src="./js/componentes/popover-arrastavel.js"></script>
   <script defer src="./js/componentes/roda-de-ajuste.js"></script>
@@ -1970,6 +1991,7 @@
   <script defer src="./js/componentes/radial-editor.js"></script>
   <script defer src="./js/componentes/arquivos/backup-preview.js"></script>
   <script defer src="./js/componentes/arquivos/folder-sync.js"></script>
+  <script defer src="./js/componentes/arquivos/auto-backup.js"></script>
   <script defer src="./js/componentes/arquivos/disk-folders.js"></script>
   <script defer src="./js/modulos/musica/music-player.js"></script>
   <script defer src="./js/modulos/musica/music-youtube.js"></script>

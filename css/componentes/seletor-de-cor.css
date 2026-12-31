@@ -1,7 +1,7 @@
 /* Seletor de cor personalizada (popover compartilhado capa / etiqueta) */
 .kb-color-popover {
   position: fixed;
-  z-index: 65;
+  z-index: 1210; /* por cima das janelas que têm campo de cor */
   width: min(272px, calc(100vw - 16px));
   padding: 0.875rem;
   border-radius: 1rem;
@@ -206,7 +206,47 @@ html.dark .kb-color-field input {
   gap: 0.5rem;
 }
 
+/* ---- conta-gotas e cores recentes ---- */
+.kb-color-dropper { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 0.6rem; border: 1px solid #cbd5e1; background: #f8fafc; color: #475569; cursor: pointer; }
+html.dark .kb-color-dropper { border-color: #334155; background: #020617; color: #cbd5e1; }
+.kb-color-dropper svg { width: 18px; height: 18px; }
+.kb-color-dropper:hover { border-color: #6366f1; color: #4f46e5; }
+html.dark .kb-color-dropper:hover { color: #a5b4fc; }
+.kb-color-dropper:focus-visible, .pd-color-dropper-round:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35); }
+.kb-color-dropper[aria-pressed="true"], html.dark .kb-color-dropper[aria-pressed="true"] { background: #4f46e5; color: #fff; }
+
+.kb-color-recents[hidden] { display: none; }
+.kb-color-recents-label { margin-bottom: 0.3rem; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; }
+html.dark .kb-color-recents-label { color: #94a3b8; }
+.kb-color-recents-list { display: flex; justify-content: flex-start; gap: 7px; }
+
+.pd-color-recent { flex: 0 1 24px; width: 24px; height: 24px; min-width: 0; border-radius: 9999px; border: 1px solid rgba(15, 23, 42, 0.2); cursor: pointer; }
+html.dark .pd-color-recent { border-color: rgba(248, 250, 252, 0.3); }
+.pd-color-recent.is-current { outline: 2px solid #6366f1; outline-offset: 2px; }
+.pd-color-recent:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+
+/* segurada: a bolinha vira o × que apaga */
+.pd-color-recent { position: relative; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.pd-color-recent.is-armed::after { content: "×"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: rgba(15, 23, 42, 0.65); color: #fff; font-size: 16px; font-weight: 700; line-height: 1; }
+
+/* dentro de uma faixa de cores prontas: os botões contam como itens da própria faixa; o tamanho vem de --pd-color-size */
+.pd-color-strip { display: contents; }
+.pd-color-strip .pd-color-recent { flex: 0 0 auto; width: var(--pd-color-size, 24px); height: var(--pd-color-size, 24px); }
+.pd-color-dropper-round { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: var(--pd-color-size, 24px); height: var(--pd-color-size, 24px); border-radius: 9999px; color: inherit; cursor: pointer; }
+.pd-color-dropper-round svg { width: 70%; height: 70%; }
+.pd-color-dropper-round:hover { color: #6366f1; }
+.pd-color-dropper-round[aria-pressed="true"] { background: #4f46e5; color: #fff; }
+@media (pointer: coarse) {
+  .pd-color-dropper-round { min-width: 32px; min-height: 32px; }
+}
+
+.kb-color-preview.is-new { animation: pd-color-pulse 0.22s ease; }
+.pd-color-recent.is-new { animation: pd-color-in 0.18s ease; }
+@keyframes pd-color-pulse { 50% { transform: scale(1.15); } }
+@keyframes pd-color-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+
 /* Menos movimento: o resultado é o mesmo, sem o caminho */
 @media (prefers-reduced-motion: reduce) {
   .kb-color-popover { animation-duration: 1ms !important; animation-delay: 0s !important; }
+  .kb-color-preview.is-new, .pd-color-recent.is-new { animation: none; }
 }

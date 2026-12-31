@@ -233,7 +233,7 @@
       });
       tile.addEventListener("dblclick", (ev) => {
         ev.stopPropagation();
-        this.openExplorerItem(kind, id);
+        this.openExplorerItem(kind, id, !(ev.ctrlKey || ev.metaKey)); // Duplo clique num arquivo fecha a janela; com Ctrl (Cmd no Mac), ela fica
       });
       tile.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
@@ -328,7 +328,7 @@
       this.renderInstantPreview(false);
     },
 
-    openExplorerItem(kind, id) {
+    openExplorerItem(kind, id, closeAfter) {
       if (kind === "folder") {
         this.explorer.cwd = id;
         this.explorer.selected = null;
@@ -343,7 +343,7 @@
         return;
       }
       this.openFileTab(id);
-      if (window.innerWidth <= 640) this.toggleFilesWin(false);
+      if (closeAfter || window.innerWidth <= 640) this.toggleFilesWin(false);
     },
 
     commitExplorerRename(kind, id, rawName, commit) {

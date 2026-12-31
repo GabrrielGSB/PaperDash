@@ -311,7 +311,7 @@ async function renderMermaidDiagram(containerId, code) {
         startOnLoad: false,
         theme: isDark ? "dark" : "default",
         securityLevel: "loose",
-        fontFamily: "Inter, sans-serif"
+        fontFamily: "var(--pd-font, Inter), sans-serif"
       });
       const uniqueId = "mmd_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
       const { svg } = await window.mermaid.render(uniqueId, code);

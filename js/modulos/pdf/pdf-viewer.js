@@ -303,6 +303,9 @@ const PDFViewer = {
   }
 };
 
+// Janelas e popovers do leitor, soltos fora do painel: com o PDF ao lado de outra aba, herdariam a fonte dela
+for (const id of ["pdf-settings-modal", "pdf-highlight-modal", "pdf-context-menu", "pdf-selection-popover"]) window.PDFonts?.scope(document.getElementById(id), "pdf");
+
 function openPdfSettingsModal() {
   renderPdfSettingsOptions();
   openModal("pdf-settings-modal");
@@ -314,6 +317,8 @@ function renderPdfSettingsOptions() {
   const exportBtn = document.getElementById("pdf-export-btn");
   if (exportBtn) exportBtn.disabled = !APP.currentPdfRecord;
   renderPdfSideOptions();
+  const body = document.querySelector("#pdf-settings-modal .pdf-win-body");
+  if (body) window.PDFonts?.row("pdf", body);
   const container = document.getElementById("pdf-view-mode-options");
   if (!container) return;
 
