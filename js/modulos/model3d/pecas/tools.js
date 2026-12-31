@@ -564,6 +564,9 @@
     },
 
     async exportModel(format) {
+      // Passo suprimido sai da peça exportada: avisar antes, não depois
+      const suppressed = this.timeline?.().steps.filter((s) => s.off).length;
+      if (suppressed) showToast(`Atenção: ${suppressed} passo(s) suprimido(s) ficam fora do arquivo exportado.`, "warning");
       if (format === "json") return this.exportModelJSON();
       if (format === "glb") { if (!this.exportGLB) await import("../animacao/animation-glb.js"); return this.exportGLB(); }
       const { list: visible, picked } = this.exportScope();

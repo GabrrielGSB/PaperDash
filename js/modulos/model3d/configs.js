@@ -152,18 +152,25 @@
       panel.className = "m3d-configs m3d-times";
       panel.setAttribute("role", "dialog");
       panel.setAttribute("aria-label", "Tempo por passo");
-      panel.addEventListener("click", (e) => { if (e.target.closest("[data-c]")) this.closeTimes(); });
+      panel.addEventListener("click", (e) => {
+        if (e.target.closest("[data-c]")) return this.closeTimes();
+        const btn = e.target.closest("[data-suppress]");
+        if (btn) { this.toggleStep(Number(btn.dataset.suppress)); this.closeTimes(); this.openTimes(); }
+      });
       panel.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") this.closeTimes(); });
       this.root.querySelector(".m3d-stage").appendChild(panel);
       this.timesPanel = panel;
-      const rows = [...(this.stepTimes || new Map()).values()].sort((a, b) => b.ms - a.ms);
+      const steps = this.timeline?.().steps || [];
+      const rows = [...(this.stepTimes || new Map()).values()].sort((a, b) => b.ms - a.ms)
+        .map((r) => ({ ...r, step: steps.findIndex((s) => s.label === r.name), off: steps.find((s) => s.label === r.name)?.off }));
       const top = rows[0]?.ms || 1;
       panel.innerHTML = `
         <header><b>Tempo por passo</b><button type="button" class="m3d-btn" data-c="close" aria-label="Fechar">✕</button></header>
         ${rows.length ? `<div class="m3d-configs-table"><table>
           ${rows.map((r) => `<tr><td>${escapeHtml(r.name)}</td>
             <td><span class="m3d-time-bar${r.ms >= 1000 ? " slow" : ""}" style="width:${Math.max(4, Math.round(r.ms / top * 120))}px"></span></td>
-            <td class="m3d-time-ms${r.ms >= 1000 ? " slow" : ""}">${r.ms.toLocaleString("pt-BR")} ms${r.ms >= 1000 ? " · lento" : ""}</td></tr>`).join("")}
+            <td class="m3d-time-ms${r.ms >= 1000 ? " slow" : ""}">${r.ms.toLocaleString("pt-BR")} ms${r.ms >= 1000 ? " · lento" : ""}${r.off ? " · suprimido" : ""}</td>
+            <td>${r.step >= 0 ? `<button type="button" class="m3d-btn" data-suppress="${r.step}" title="${r.off ? "Reativar o passo: ele volta ao cálculo e à peça" : "Suprimir o passo: sai do cálculo e a peça sai sem ele"}">${r.off ? "Reativar" : "Suprimir"}</button>` : ""}</td></tr>`).join("")}
         </table></div>` : "<p>Nenhum passo calculado ainda nesta sessão.</p>"}`;
       panel.querySelector("[data-c]")?.focus();
     },
