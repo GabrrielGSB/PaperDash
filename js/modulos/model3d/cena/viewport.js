@@ -371,7 +371,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   const ghosts = new THREE.Group();
   // Corte, estilos, cores por ponto, texturas e câmera. `helpers`: o que não sai em imagem e vídeo
   looks = createLooks({ scene, camera, renderer, controls, el, meshes, render, helpers: () => scene.children.filter((o) => o !== parts && o !== camera && !o.isLight && !o.userData.keep && ![...meshes.values()].includes(o)) });
-  batch = createBatch({ scene, meshes });
+  batch = createBatch({ scene, meshes, camera });
   let snapStep = 1;
 
   // Posição, rotação e espelho de uma peça como matriz

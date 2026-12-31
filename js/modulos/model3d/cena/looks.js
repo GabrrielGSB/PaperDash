@@ -35,7 +35,7 @@ const PAINTS = {
    muda: as peças continuam na cena, e a que é escolhida, movida, some ou ganha textura volta a ser desenhada sozinha */
 const LOT = 40, FEW = 24, CALM = 5; // peças por grupo; a partir de quantas vale; quadros parada para entrar num grupo
 const HEAVY = 30000, ROOM = 120000; // vértices de uma peça que já compensa sozinha; e de um grupo inteiro
-export function createBatch({ scene, meshes }) {
+export function createBatch({ scene, meshes, camera }) {
   const lots = [], homes = new WeakMap(), seen = new WeakMap(), root = new THREE.Group(); // peça → grupo dela; peça → como estava no quadro anterior
   root.visible = false;
   root.matrixAutoUpdate = false;
@@ -83,6 +83,10 @@ export function createBatch({ scene, meshes }) {
     edges.setAttribute("color", new THREE.BufferAttribute(tone, 3));
     lot.body = new THREE.Mesh(body, paper);
     lot.edges = new THREE.LineSegments(edges, ink);
+    body.computeBoundingSphere();
+    lot.center = body.boundingSphere.center;
+    lot.radius = body.boundingSphere.radius;
+    lot.hot = items.some(({ mesh }) => mesh.children[0].material.color.getHex() === 0xf59e0b);
     root.add(lot.body, lot.edges);
   };
   let hidden = [];
@@ -126,6 +130,8 @@ export function createBatch({ scene, meshes }) {
           lot.count = now.length;
           lot.size = lot.body.geometry.attributes.position.count;
         }
+        // Grupo longe: as arestas somem no tamanho da tela e só custam desenho. A peça escolhida mantém as dela
+        if (lot.edges) lot.edges.visible = lot.hot || !camera || camera.position.distanceTo(lot.center) < lot.radius * 10 + 200;
         for (const { mesh } of now) { mesh.visible = false; hidden.push(mesh); }
       }
       root.visible = hidden.length > 0;
