@@ -98,7 +98,12 @@ Object.assign(KanbanBoard, {
   async readBoardLabels(id) {
     this._labelsOfBoard ||= new Map();
     if (APP.kanbanMemory[id] || !this._labelsOfBoard.has(id)) {
-      const labels = (await KanbanIndex.record(id))?.labels;
+      let labels;
+      try {
+        labels = (await KanbanIndex.record(id))?.labels;
+      } catch (_) {
+        return []; // sem guardar: da próxima vez, lê de novo
+      }
       this._labelsOfBoard.set(id, (Array.isArray(labels) ? labels : []).filter(l => l?.id && l.name));
     }
     return this._labelsOfBoard.get(id);
@@ -349,7 +354,7 @@ Object.assign(KanbanBoard, {
     this.modalLabelIds.delete(labelId);
     this.shownLabelIds.delete(labelId);
     if (this.filterLabelId === labelId) this.filterLabelId = "all";
-    for (const c of this.kanban.cards) {
+    for (const c of [...this.kanban.cards, ...this.kanban.archived.flatMap(a => a.cards)]) {
       if (Array.isArray(c.labelIds)) {
         c.labelIds = c.labelIds.filter(id => id !== labelId);
       }

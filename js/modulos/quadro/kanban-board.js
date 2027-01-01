@@ -9,6 +9,11 @@ const KanbanBoard = {
   kanban: null,
   saveTimer: null,
   _pendingKanban: null, // o quadro que ainda falta gravar no banco
+  _unsaved: new Map(), // id → quadro cuja gravação falhou, para tentar de novo
+  _saveFailed: false,
+  _loadTurn: 0, // a leitura mais nova: a que foi ultrapassada não vale
+  _loading: null,
+  unreadableId: null, // o quadro que o banco não conseguiu ler
   searchQuery: "",
   searchOpen: false,
   filterLabelId: "all",
@@ -260,18 +265,32 @@ const KanbanBoard = {
     });
   },
 
-  async loadForCurrentContext() {
-    const kanbanId = this.getKanbanId();
-    let rec = APP.kanbanMemory[kanbanId] || null;
+  loadForCurrentContext() {
+    return (this._loading = this.readCurrentBoard());
+  },
+
+  async readCurrentBoard() {
+    const kanbanId = this.getKanbanId(), turn = ++this._loadTurn;
+    this.unreadableId = null;
+    let rec = APP.kanbanMemory[kanbanId] || null, failed = false;
     if (!rec && DB.available) {
       try {
         rec = await DB.getKanban(kanbanId);
       } catch (err) {
         console.warn("Erro ao carregar quadro Kanban:", err);
+        failed = true;
       }
     }
-    this.kanban = this.normalizeRecord(rec, kanbanId);
-    APP.kanbanMemory[kanbanId] = this.kanban;
+    if (turn !== this._loadTurn) return this._loading; // outro quadro foi pedido enquanto este era lido
+    // Sem a leitura não há quadro: um vazio no lugar seria gravado por cima do original
+    if (failed) {
+      this.kanban = null;
+      this.unreadableId = kanbanId;
+      showToast("Não foi possível abrir o quadro agora. Nada foi alterado; tente de novo.", "error");
+    } else {
+      this.kanban = this.normalizeRecord(rec, kanbanId);
+      APP.kanbanMemory[kanbanId] = this.kanban;
+    }
     this.forgetDeletions();
     this.addingCardListId = null;
     this._newCardDraft = null;
@@ -285,6 +304,11 @@ const KanbanBoard = {
       this.renderWorkspace();
     }
     window.KanbanFiles?.render();
+  },
+
+  retryLoad() {
+    this.unreadableId = null;
+    return this.loadForCurrentContext();
   },
 
   scheduleSave() {
@@ -304,17 +328,31 @@ const KanbanBoard = {
     clearTimeout(this.saveTimer);
     const pending = this._pendingKanban;
     this._pendingKanban = null;
-    if (!pending || !DB.available) return DB.available;
-    try {
-      await DB.saveKanban(pending);
-      return true;
-    } catch (err) {
-      console.warn("Erro ao salvar quadro Kanban no IndexedDB:", err);
-      return false;
+    const queue = new Map(this._unsaved);
+    if (pending) queue.set(pending.kanban_id, pending);
+    if (!queue.size || !DB.available) return DB.available;
+    let failure = null;
+    for (const id of queue.keys()) {
+      this._unsaved.delete(id);
+      const record = APP.kanbanMemory[id]; // a versão mais nova; sem ela, o quadro foi excluído e não volta
+      if (!record) continue;
+      try {
+        await DB.saveKanban(record);
+      } catch (err) {
+        console.warn("Erro ao salvar quadro Kanban no IndexedDB:", err);
+        this._unsaved.set(id, record);
+        failure = err;
+      }
     }
+    if (failure) {
+      if (pending && this._unsaved.has(pending.kanban_id)) this._pendingKanban ||= pending;
+      if (!this._saveFailed) showToast(failure.name === "QuotaExceededError" ? "Não há espaço neste aparelho para gravar o Quadro. Libere espaço em Armazenamento." : "Não foi possível gravar o Quadro agora. Nova tentativa na próxima mudança.", "error");
+    }
+    this._saveFailed = !!failure;
+    return !failure;
   },
 
-  leaveProject() { return this.flushKanbanSave(); },
+  leaveProject() { this._finishCardMorph?.(); this.limparFadeCartao?.(); this.stopCardExitRadial?.(); return this.flushKanbanSave(); },
 
   getGroupChildren(parentId) {
     if (!this.kanban || !parentId) return [];

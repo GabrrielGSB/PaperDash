@@ -90,9 +90,18 @@ Object.assign(KanbanBoard, {
   async renderWorkspace() {
     const main = document.getElementById("main-content");
     if (!main) return;
-    if (!this.kanban || this.kanban.kanban_id !== this.getKanbanId()) {
+    if (this.unreadableId !== this.getKanbanId() && (!this.kanban || this.kanban.kanban_id !== this.getKanbanId())) {
       await this.loadForCurrentContext();
       if (APP.activeTab !== "quadro") return;
+    }
+    // A leitura falhou: no lugar do quadro, só o pedido de tentar de novo
+    if (!this.kanban) {
+      main.innerHTML = `
+        <div role="alert" class="flex flex-col items-center gap-3 p-8 text-center text-sm text-slate-600 dark:text-slate-300">
+          <p>Não foi possível abrir este quadro. Nada foi alterado.</p>
+          <button type="button" onclick="KanbanBoard.retryLoad()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white transition">Tentar de novo</button>
+        </div>`;
+      return;
     }
     this.bindGlobalEvents();
 

@@ -126,18 +126,6 @@ test("com menos movimento no sistema, nada é animado", () => {
   assert.equal(played.length, 0);
 });
 
-test("abrir e fechar o cartão não muda a escala de nada: as letras não esticam", () => {
-  const { board, element, played } = setup();
-  const morph = readFileSync(new URL("../../js/modulos/quadro/cartao/card-morph.js", import.meta.url), "utf8");
-  vm.runInNewContext(morph, { KanbanBoard: board });
-  const shape = (rect) => element({ classList: { add() {} }, getBoundingClientRect: () => rect });
-  const cardEl = shape({ left: 50, top: 200, width: 270, height: 60 }), win = shape();
-  for (const closing of [false, true]) board.playCardMorph({ cardEl, cardClone: shape(), win, backdrop: shape(), winRect: { left: 300, top: 40, width: 768, height: 700 }, closing });
-  assert.doesNotMatch(JSON.stringify(played.map((p) => p.frames)), /scale/);
-  const [start] = played.find((p) => p.el === win && p.frames[0].clipPath).frames;
-  assert.deepEqual([start.transform, start.clipPath], ["translate(-250px, 160px)", "inset(0px 498px 640px 0px round 15px)"], "começa no lugar e no tamanho do cartão");
-});
-
 test("a roda leva o quadro para os lados, e a lista comprida continua rolando os cartões", () => {
   const frames = [];
   const board = { canMoveCards: () => true };

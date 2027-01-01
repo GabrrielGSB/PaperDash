@@ -27,6 +27,7 @@ Object.assign(KanbanBoard, {
     kanban.lists = kanban.lists.filter(l => !gone.has(l.id));
     kanban.cards = kanban.cards.filter(c => !gone.has(c.listId));
     this.selectedListIds = new Set();
+    this.selectedCardIds = new Set([...(this.selectedCardIds || [])].filter(id => kanban.cards.some(c => c.id === id)));
     if (gone.has(this.addingCardListId)) this.addingCardListId = null;
     this.tidyListGroups();
     this.commitListChange();

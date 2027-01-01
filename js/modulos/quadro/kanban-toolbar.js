@@ -234,7 +234,8 @@ Object.assign(KanbanBoard, {
     }
     const targetListId = this.kanban.lists[0].id;
     const existingRefs = new Set(
-      this.kanban.cards
+      // Os arquivados também contam: restaurados, ficariam repetidos
+      [...this.kanban.cards, ...this.kanban.archived.flatMap(a => a.cards)]
         .filter(c => c.paperRef?.kind === "section" && c.paperRef.id)
         .map(c => c.paperRef.id)
     );

@@ -47,7 +47,19 @@ const KanbanIndex = {
 
   async record(id) {
     const live = typeof KanbanBoard !== "undefined" && KanbanBoard.kanban?.kanban_id === id ? KanbanBoard.kanban : null;
-    return live || APP.kanbanMemory[id] || (DB.available ? await DB.getKanban(id).catch(() => null) : null) || null;
+    return live || APP.kanbanMemory[id] || (DB.available ? await this.load(id) : null) || null;
+  },
+
+  // Do banco. null é "não existe"; a falha é erro, para ninguém tomar um quadro que não leu por um quadro que não há
+  async load(id) {
+    try {
+      return await DB.getKanban(id);
+    } catch (err) {
+      console.warn("Aviso ao ler quadro:", err);
+      const failure = new Error("Não foi possível ler o Quadro agora. Tente de novo.");
+      failure.name = "o Quadro não pôde ser lido"; // é o motivo que o salvamento automático mostra
+      throw failure;
+    }
   },
 
   async store(id, record) {
@@ -112,7 +124,52 @@ function isKanbanUsed(record) {
   return !!record?.cards?.length || (lists.length > 0 && (lists.length !== 4 || lists.some((l, i) => l.title !== first[i]))) || !!record?.listGroups?.length || !!record?.archived?.length;
 }
 
-function kanbanFromBackup(kanban, kanbanId) {
+// O backup vem de fora, e ids e cores vão para dentro do HTML: o que não cabe lá é trocado. O resto fica como veio
+function safeBackupBoard(source) {
+  const board = JSON.parse(JSON.stringify(source)), swapped = new Map(), stamp = Date.now().toString(36);
+  const items = (value) => (Array.isArray(value) ? value.filter(x => x && typeof x === "object") : []);
+  const safe = (value) => value === undefined || value === null || value === "" || Number.isFinite(value) || (typeof value === "string" && !/['"`\\<>&\s]/.test(value));
+  // O mesmo id estranho vira o mesmo id novo, para as referências a ele acompanharem
+  const renamed = (value, prefix) => {
+    if (safe(value)) return value;
+    const key = `${prefix}:${JSON.stringify(value)}`;
+    if (!swapped.has(key)) swapped.set(key, `${prefix}_${stamp}_${swapped.size + 1}`);
+    return swapped.get(key);
+  };
+  const rename = (item, key, prefix) => { if (key in item) item[key] = renamed(item[key], prefix); };
+  const plainColor = (item) => { if (item.color && !/^#?[\w-]+$/.test(item.color)) delete item.color; };
+  const palette = items(board.coverPalette), covers = new Set(palette.map(c => c.id));
+
+  const fixList = (l) => { rename(l, "id", "lst"); rename(l, "groupId", "grp"); plainColor(l); };
+  const fixGroup = (g) => { rename(g, "id", "grp"); rename(g, "parentId", "lst"); plainColor(g); };
+  const fixCard = (c) => {
+    rename(c, "id", "card");
+    rename(c, "listId", "lst");
+    rename(c, "parentId", "card");
+    if (Array.isArray(c.labelIds)) c.labelIds = c.labelIds.map(id => renamed(id, "lbl"));
+    items(c.checklist).forEach(item => rename(item, "id", "chk"));
+    if (c.paperRef && !(safe(c.paperRef.kind) && safe(c.paperRef.id))) c.paperRef = null;
+    if (c.coverColor && !safe(c.coverColor)) c.coverColor = covers.has(c.coverColor) ? renamed(c.coverColor, "cor") : "";
+    if (c.coverImage && /["<>\\]/.test(c.coverImage)) c.coverImage = "";
+    if (c.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(c.dueDate)) c.dueDate = "";
+    if (c.priority && !/^[\w-]+$/.test(c.priority)) c.priority = "none";
+  };
+
+  palette.forEach(c => rename(c, "id", "cor"));
+  items(board.labels).forEach(l => { rename(l, "id", "lbl"); plainColor(l); });
+  items(board.lists).forEach(fixList);
+  items(board.listGroups).forEach(fixGroup);
+  items(board.cards).forEach(fixCard);
+  items(board.archived).forEach(a => {
+    if (a.list) fixList(a.list);
+    if (a.group) fixGroup(a.group);
+    items(a.cards).forEach(fixCard);
+  });
+  return board;
+}
+
+function kanbanFromBackup(source, kanbanId) {
+  const kanban = safeBackupBoard(source);
   const list = name => (Array.isArray(kanban[name]) ? kanban[name] : []);
   return {
     kanban_id: kanbanId,
@@ -136,13 +193,8 @@ ProjectContent.register("quadro", {
     let record = (typeof KanbanBoard !== "undefined" && KanbanBoard.kanban?.kanban_id === kanbanId)
       ? KanbanBoard.kanban
       : (APP.kanbanMemory[kanbanId] || null);
-    if (!record && DB.available) {
-      try {
-        record = await DB.getKanban(kanbanId);
-      } catch (err) {
-        console.warn("Aviso ao ler quadro para backup:", err);
-      }
-    }
+    // Sem a leitura, o backup falha: sair sem o quadro trocaria uma cópia boa por outra incompleta
+    if (!record && DB.available) record = await KanbanIndex.load(kanbanId);
     const hasContent = isKanbanUsed(record);
     if (hasContent) payload.kanban = JSON.parse(JSON.stringify(record));
     // Mais de um quadro, ou quadro com nome ou pasta: vão todos ("kanban" continua, para versões antigas do app)
@@ -185,7 +237,7 @@ ProjectContent.register("quadro", {
   },
 
   async warning(paperId) {
-    const boards = await Promise.all(KanbanIndex.read(projectRef(paperId)).files.map(f => KanbanIndex.record(f.id)));
+    const boards = await Promise.all(KanbanIndex.read(projectRef(paperId)).files.map(f => KanbanIndex.record(f.id).catch(() => null)));
     const count = boards.filter(isKanbanUsed).length;
     return count ? `${count} ${count === 1 ? "quadro" : "quadros"}` : null;
   }

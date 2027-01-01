@@ -48,6 +48,7 @@
     "kanban-drag.js",
     "cartao/card-modal.js",
     "cartao/card-morph.js",
+    "cartao/card-exit-radial.js",
     "cartao/card-cover.js",
     "cartao/card-labels.js",
     "cartao/card-description.js",

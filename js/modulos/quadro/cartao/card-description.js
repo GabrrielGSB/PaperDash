@@ -37,6 +37,7 @@ Object.assign(KanbanBoard, {
     }
 
     if (this.isEditingCardDesc && ta) {
+      if (ta.dataset) ta.dataset.typingRise = "1";
       if (typeof initTypingRiseMirrors === "function" && wrap) {
         initTypingRiseMirrors(wrap);
       }

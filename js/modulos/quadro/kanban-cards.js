@@ -101,7 +101,9 @@ Object.assign(KanbanBoard, {
       if (host) host.scrollTop = 0;
       if (before) this.slideCardsFrom(before, hosts);
     }
-    this.warnIfListFilterHides(this.kanban.cards[this.kanban.cards.length - 1].id);
+    const added = this.kanban.cards[this.kanban.cards.length - 1];
+    if (this.matchesListFilter(added) && !this.matchesFilters(added)) showToast("O cartão está na lista, mas o filtro do quadro o esconde.", "info");
+    else this.warnIfListFilterHides(added.id);
     if (keepOpen) {
       requestAnimationFrame(() => {
         const ta = document.getElementById(`kanban-new-card-title-${listId}`);
@@ -151,7 +153,7 @@ Object.assign(KanbanBoard, {
     const timer = setTimeout(() => {
       this._pendingCardOpen = null;
       if (APP.activeTab === "quadro") this.openCardModal(cardId);
-    }, 280);
+    }, 150);
     this._pendingCardOpen = { cardId, timer };
   },
 
@@ -284,6 +286,7 @@ Object.assign(KanbanBoard, {
       dragged.parentId = target.id;
       dragged.groupCollapsed = false;
       dragged.listId = targetListId;
+      dragged.order = Math.max(...targetChildren.map(c => c.order ?? 0)) + 1; // entra no fim do grupo
       target.groupCollapsed = true;
       const newChildren = this.getGroupChildren(target.id);
       newChildren.forEach((ch, idx) => { ch.order = idx; });
@@ -299,7 +302,8 @@ Object.assign(KanbanBoard, {
     const targetTopRef = oldTargetParentId
       ? this.kanban.cards.find(c => c.id === oldTargetParentId)
       : target;
-    const topBefore = this.getListCards(targetListId, false);
+    // Sem o arrastado, que sai do lugar de onde está: contá-lo empurrava o grupo uma posição
+    const topBefore = this.getListCards(targetListId, false).filter(c => c.id !== dragged.id);
     let insertIdx = targetTopRef ? topBefore.findIndex(c => c.id === targetTopRef.id) : topBefore.length;
     if (insertIdx < 0) insertIdx = topBefore.length;
     if (oldTargetParentId) insertIdx += 1; // fica logo após o antigo pai do alvo

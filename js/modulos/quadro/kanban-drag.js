@@ -495,12 +495,29 @@ Object.assign(KanbanBoard, {
     this.moveListPlaceholder(st, own ? null : parent, anchor);
   },
 
+  // Desiste do arrasto do cartão: ele fica onde estava
+  cancelCardDrag() {
+    const st = this._dragState;
+    if (!st?.active || st.kind !== "card") return false;
+    this._dragState = null;
+    this._suppressClickUntil = Date.now() + 250;
+    document.body.classList.remove("kanban-dragging-active");
+    st.groupTargetEl?.classList.remove("is-group-target");
+    this.clearSetDropTarget(st);
+    st.ghostEl?.remove();
+    st.placeholderEl?.remove();
+    st.dragEl?.classList.remove("is-dragging");
+    if (st.dragEl) st.dragEl.style.marginBottom = "";
+    st.sourceEl?.classList.remove("is-dragging");
+    return true;
+  },
+
   onPointerUp(e) {
     this.cancelPendingPress();
     const st = this._dragState;
     if (!st || e.pointerId !== st.pointerId) return;
-    // O toque interrompido não solta a lista onde ela estava passando
-    if (e.type === "pointercancel" && this.cancelListDrag()) return;
+    // O toque interrompido não solta a lista nem o cartão onde estavam passando
+    if (e.type === "pointercancel" && (this.cancelListDrag() || this.cancelCardDrag())) return;
     this._dragState = null;
 
     if (!st.active) return;

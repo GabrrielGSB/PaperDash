@@ -1,6 +1,12 @@
-/* O cartão que vira a janela, e a janela que volta a ser cartão. O fechamento faz o caminho de volta, com a mesma duração. */
+/* Abertura e fechamento da janela do cartão ("Cópia sólida"): a própria janela nasce no retângulo do cartão
+   e muda de geometria até o tamanho final (sem clone e sem clip-path). No fechamento, encolhe de volta. */
 Object.assign(KanbanBoard, {
-  CARD_MORPH_MS: 250,
+  CARD_MORPH_MS: 380,
+  CARD_MORPH_FADE_MS: 114,
+  CARD_MORPH_OPEN_EASE: "cubic-bezier(0.25, 0.7, 0.2, 1)",
+  CARD_MORPH_CLOSE_EASE: "cubic-bezier(0.8, 0, 0.75, 0.3)",
+  _cardFadeAnims: [],
+  _cardMorphBusy: false,
 
   // O cartão na lista, se estiver à vista; escondido em um grupo recolhido ou rolado para fora, não há de onde crescer
   visibleCardEl(cardId) {
@@ -11,83 +17,190 @@ Object.assign(KanbanBoard, {
     return seen && !el.closest(".kanban-group.is-collapsed .kanban-group-children") ? el : null;
   },
 
-  // A janela sai do lugar do cartão, recortada no tamanho dele, e o recorte se abre no caminho. Nada muda de escala: as letras não esticam.
-  // O cartão só acompanha enquanto some. Devolve a promessa do fim
-  playCardMorph({ cardEl, cardClone, win, backdrop, winRect, closing }) {
-    const cardRect = cardEl.getBoundingClientRect();
-    const direction = closing ? "reverse" : "normal";
-    const base = { duration: this.CARD_MORPH_MS, direction, fill: "both" };
-    // Sai rápido e pousa devagar nos dois sentidos: tocada ao contrário, a curva precisa ser a espelhada
-    const move = { ...base, easing: closing ? "cubic-bezier(0.8, 0, 0.75, 0.3)" : "cubic-bezier(0.25, 0.7, 0.2, 1)" };
-    const place = (a, b) => `translate(${b.left - a.left}px, ${b.top - a.top}px)`;
-    const cut = `inset(0px ${Math.max(0, winRect.width - cardRect.width)}px ${Math.max(0, winRect.height - cardRect.height)}px 0px round 15px)`;
-    const open = "inset(-70px -70px -70px -70px round 26px)"; // com folga, para a sombra da janela aparecer
-    this.makeCloneInert(cardClone);
-    cardClone.classList.add("kanban-card-morph");
-    Object.assign(cardClone.style, { left: `${cardRect.left}px`, top: `${cardRect.top}px`, width: `${cardRect.width}px`, height: `${cardRect.height}px` });
-    const animations = [
-      cardClone.animate([{ transform: "none" }, { transform: place(cardRect, winRect) }], move),
-      cardClone.animate([{ opacity: 1 }, { opacity: 0, offset: 0.3 }, { opacity: 0 }], base),
-      win.animate([{ transform: place(winRect, cardRect), clipPath: cut }, { transform: "none", clipPath: open }], move),
-      win.animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 1 }], base),
-      backdrop.animate([{ backgroundColor: "rgba(15, 23, 42, 0)" }, { backgroundColor: "rgba(15, 23, 42, 0.3)" }], base),
-      // O cartão de verdade fica escondido: quem se vê é a cópia
-      cardEl.animate([{ opacity: 0 }, { opacity: 0 }], base)
-    ];
-    const finish = () => {
-      if (this._finishCardMorph !== finish) return;
-      this._finishCardMorph = null;
-      animations.forEach(a => a.cancel());
-      cardClone.remove();
-      return true;
-    };
-    this._finishCardMorph = finish;
-    return animations[0].finished.then(finish, () => false);
-  },
-
   canMorphCard(win) {
     return !!win?.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   },
 
+  limparFadeCartao() {
+    if (Array.isArray(this._cardFadeAnims)) this._cardFadeAnims.forEach(a => a.cancel());
+    this._cardFadeAnims = [];
+  },
+
+  // Só o conteúdo interno do cartão esmaece; o fundo do cartão permanece no quadro o tempo todo
+  animarFadeCartao(cardEl, fechando) {
+    this.limparFadeCartao();
+    if (!cardEl) return;
+    // O aviso de agrupar fica invisível pela folha de estilo: animar a opacidade dele o fazia piscar
+    const filhos = [...cardEl.children].filter(filho => !filho.classList?.contains("kanban-group-drop-chip"));
+    this._cardFadeAnims = filhos.map(filho => filho.animate(
+      fechando ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }],
+      { duration: this.CARD_MORPH_FADE_MS, delay: fechando ? this.CARD_MORPH_MS - this.CARD_MORPH_FADE_MS : 0, easing: "ease", fill: "both" }
+    ));
+  },
+
+  animarFundoCartao(modal, fechando) {
+    const de = "rgba(15, 23, 42, 0)", para = "rgba(15, 23, 42, 0.3)";
+    return modal.animate(
+      [{ backgroundColor: fechando ? para : de }, { backgroundColor: fechando ? de : para }],
+      { duration: this.CARD_MORPH_MS, easing: "ease", fill: "both" }
+    );
+  },
+
+  // Conteúdo da janela entra de 45% a 85% na abertura; sai de 15% a 55% no fechamento
+  animarConteudoCartao(win, fechando) {
+    const quadros = fechando
+      ? [
+          { opacity: 1, offset: 0 },
+          { opacity: 1, offset: 0.15 },
+          { opacity: 0, offset: 0.55 },
+          { opacity: 0, offset: 1 }
+        ]
+      : [
+          { opacity: 0, offset: 0 },
+          { opacity: 0, offset: 0.45 },
+          { opacity: 1, offset: 0.85 },
+          { opacity: 1, offset: 1 }
+        ];
+    const anims = [...win.children].map(filho =>
+      filho.animate(quadros, { duration: this.CARD_MORPH_MS, easing: "ease", fill: "both" })
+    );
+    return { cancel: () => anims.forEach(a => a.cancel()) };
+  },
+
+  // A superfície: a própria janela muda de left, top, width, height e borderRadius; borda, sombra e vidro surgem até 35%
+  animarSuperficieCartao(win, cardRect, winRect, fechando) {
+    const dark = document.documentElement.classList.contains("dark");
+    const bordaFora = dark ? "rgba(203, 213, 225, 0)" : "rgba(100, 116, 139, 0)";
+    const bordaDentro = dark ? "rgba(203, 213, 225, 0.16)" : "rgba(100, 116, 139, 0.45)";
+    const sombraFora = dark
+      ? "1px 1px 0 rgba(148, 163, 184, 0), 2px 2px 0 rgba(148, 163, 184, 0), 3px 3px 0 rgba(148, 163, 184, 0), 4px 4px 0 rgba(148, 163, 184, 0), 12px 22px 42px rgba(0, 0, 0, 0)"
+      : "1px 1px 0 rgba(100, 116, 139, 0), 2px 2px 0 rgba(100, 116, 139, 0), 3px 3px 0 rgba(100, 116, 139, 0), 4px 4px 0 rgba(100, 116, 139, 0), 12px 20px 40px rgba(15, 23, 42, 0)";
+    const sombraDentro = dark
+      ? "1px 1px 0 rgba(148, 163, 184, 0.2), 2px 2px 0 rgba(148, 163, 184, 0.2), 3px 3px 0 rgba(148, 163, 184, 0.2), 4px 4px 0 rgba(148, 163, 184, 0.2), 12px 22px 42px rgba(0, 0, 0, 0.5)"
+      : "1px 1px 0 rgba(100, 116, 139, 0.3), 2px 2px 0 rgba(100, 116, 139, 0.3), 3px 3px 0 rgba(100, 116, 139, 0.3), 4px 4px 0 rgba(100, 116, 139, 0.3), 12px 20px 40px rgba(15, 23, 42, 0.3)";
+    const vidroFora = "blur(0px) saturate(1) brightness(1)";
+    const vidroDentro = "blur(12px) saturate(1.8) brightness(1.1)";
+    win.classList.add("copia-animando");
+    return win.animate([
+      {
+        left: `${cardRect.left}px`,
+        top: `${cardRect.top}px`,
+        width: `${cardRect.width}px`,
+        height: `${cardRect.height}px`,
+        borderRadius: "15px",
+        borderColor: bordaFora,
+        boxShadow: sombraFora,
+        backdropFilter: vidroFora,
+        WebkitBackdropFilter: vidroFora,
+        offset: 0
+      },
+      {
+        borderColor: bordaDentro,
+        boxShadow: sombraDentro,
+        backdropFilter: vidroDentro,
+        WebkitBackdropFilter: vidroDentro,
+        offset: 0.35
+      },
+      {
+        left: `${winRect.left}px`,
+        top: `${winRect.top}px`,
+        width: `${winRect.width}px`,
+        height: `${winRect.height}px`,
+        borderRadius: "26px",
+        borderColor: bordaDentro,
+        boxShadow: sombraDentro,
+        backdropFilter: vidroDentro,
+        WebkitBackdropFilter: vidroDentro,
+        offset: 1
+      }
+    ], {
+      duration: this.CARD_MORPH_MS,
+      direction: fechando ? "reverse" : "normal",
+      easing: fechando ? this.CARD_MORPH_CLOSE_EASE : this.CARD_MORPH_OPEN_EASE,
+      fill: "both"
+    });
+  },
+
   // Chamada com a janela já aberta
   animateCardOpening(cardId) {
-    this._finishCardMorph?.();
-    document.querySelector(".kanban-card-closing")?.remove();
+    this.limparFadeCartao();
     const modal = document.getElementById("kanban-card-modal"), win = modal?.querySelector(".kanban-card-win");
     const cardEl = this.canMorphCard(win) && this.visibleCardEl(cardId);
     if (!cardEl) return;
-    const cardClone = cardEl.cloneNode(true);
-    modal.appendChild(cardClone);
-    this.playCardMorph({ cardEl, cardClone, win, backdrop: modal, winRect: win.getBoundingClientRect(), closing: false });
+    const cardRect = cardEl.getBoundingClientRect();
+    const winRect = win.getBoundingClientRect();
+    this._cardMorphBusy = true;
+    this.animarFadeCartao(cardEl, false);
+    const bgAnim = this.animarFundoCartao(modal, false);
+    const contentAnim = this.animarConteudoCartao(win, false);
+    const surfAnim = this.animarSuperficieCartao(win, cardRect, winRect, false);
+    const finish = () => {
+      if (this._finishCardMorph !== finish) return;
+      this._finishCardMorph = null;
+      this._finishCardOpening = null;
+      this._cardMorphBusy = false;
+      bgAnim.cancel();
+      contentAnim.cancel();
+      surfAnim.cancel();
+      win.classList.remove("copia-animando");
+    };
+    this._finishCardMorph = finish;
+    this._finishCardOpening = finish;
+    surfAnim.finished.then(finish, finish);
   },
 
-  // A janela fecha na hora; quem encolhe é uma cópia dela, que não atrapalha os cliques
+  // Fecha a janela encolhendo-a de volta sobre o cartão original
   closeCardWindow() {
-    this._finishCardMorph?.();
+    // Salvar ou fechar durante a abertura: ela termina na hora e o fechamento segue
+    this._finishCardOpening?.();
+    if (this._cardMorphBusy) return;
+    this.stopCardExitRadial?.();
+    this.cancelChecklistDrag?.();
     const modal = document.getElementById("kanban-card-modal"), win = modal?.querySelector(".kanban-card-win");
     const cardId = this.editingCardId;
-    if (!this.canMorphCard(win) || modal.classList.contains("hidden")) return closeModal("kanban-card-modal");
-    const winRect = win.getBoundingClientRect(), winClone = win.cloneNode(true);
-    // A cópia não traz o que foi digitado nem a rolagem
-    const fields = win.querySelectorAll("input:not([type=file]), textarea, select");
-    winClone.querySelectorAll("input:not([type=file]), textarea, select").forEach((el, i) => { el.value = fields[i].value; });
-    const scrolled = win.querySelector(".kanban-card-win-body")?.scrollTop || 0;
-    closeModal("kanban-card-modal");
+    if (!modal || modal.classList.contains("hidden")) {
+      this.limparFadeCartao();
+      return;
+    }
+    if (!this.canMorphCard(win)) {
+      this.limparFadeCartao();
+      closeModal("kanban-card-modal");
+      return;
+    }
+    const winRect = win.getBoundingClientRect();
+    this._cardMorphBusy = true;
+    modal.style.pointerEvents = "none";
 
     // Depois que quem chamou redesenhar as listas: o cartão pode ter mudado de altura, ou nem existir mais
     queueMicrotask(() => {
       const cardEl = this.visibleCardEl(cardId);
-      if (!cardEl) return;
-      const layer = document.createElement("div"), cardClone = cardEl.cloneNode(true);
-      layer.className = "kanban-card-closing";
-      layer.setAttribute("aria-hidden", "true");
-      layer.inert = true;
-      Object.assign(winClone.style, { position: "fixed", left: `${winRect.left}px`, top: `${winRect.top}px`, width: `${winRect.width}px`, height: `${winRect.height}px`, maxWidth: "none", maxHeight: "none", margin: "0" });
-      layer.append(winClone, cardClone);
-      document.body.appendChild(layer);
-      const body = winClone.querySelector(".kanban-card-win-body");
-      if (body) body.scrollTop = scrolled;
-      this.playCardMorph({ cardEl, cardClone, win: winClone, backdrop: layer, winRect, closing: true }).finally(() => layer.remove());
+      if (!cardEl) {
+        modal.style.pointerEvents = "";
+        this.limparFadeCartao();
+        closeModal("kanban-card-modal");
+        this._finishCardMorph = null;
+        this._cardMorphBusy = false;
+        return;
+      }
+      const cardRect = cardEl.getBoundingClientRect();
+      this.animarFadeCartao(cardEl, true);
+      const bgAnim = this.animarFundoCartao(modal, true);
+      const contentAnim = this.animarConteudoCartao(win, true);
+      const surfAnim = this.animarSuperficieCartao(win, cardRect, winRect, true);
+      const finish = () => {
+        if (this._finishCardMorph !== finish) return;
+        this._finishCardMorph = null;
+        this._cardMorphBusy = false;
+        bgAnim.cancel();
+        contentAnim.cancel();
+        surfAnim.cancel();
+        this.limparFadeCartao();
+        win.classList.remove("copia-animando");
+        modal.style.pointerEvents = "";
+        closeModal("kanban-card-modal");
+      };
+      this._finishCardMorph = finish;
+      surfAnim.finished.then(finish, finish);
     });
   }
 });

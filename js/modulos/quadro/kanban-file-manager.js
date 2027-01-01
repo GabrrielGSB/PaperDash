@@ -29,7 +29,7 @@
       if (modal && !modal.classList.contains("hidden")) {
         if (this.descFullscreenOpen) this.closeDescFullscreen();
         this.saveCardModal();
-        if (!modal.classList.contains("hidden")) return; // o cartão está sem título: o aviso já apareceu
+        if (!modal.classList.contains("hidden") && this.editingCardId) return; // o cartão está sem título: o aviso já apareceu
       }
       this.scheduleSave();
       if (!(await this.flushKanbanSave())) return showToast("Não foi possível salvar o quadro neste navegador. Exporte em JSON para não perder.", "error");
@@ -86,7 +86,15 @@
 
     async duplicateKanbanFile(id) {
       const file = KanbanIndex.read().files.find(f => f.id === id);
-      if (file) return this.addKanbanFile(`${file.name} (cópia)`, file.folderId, await this.readKanbanFile(id));
+      if (!file) return;
+      let record;
+      try {
+        record = await this.readKanbanFile(id);
+      } catch (err) {
+        showToast(`"${file.name}" não foi copiado. ${err.message}`, "error");
+        return;
+      }
+      return this.addKanbanFile(`${file.name} (cópia)`, file.folderId, record);
     },
 
     async deleteKanbanFiles(ids) {
@@ -121,7 +129,14 @@
     },
 
     async downloadKanbanFile(id) {
-      this.exportBoard(await this.readKanbanFile(id));
+      let record;
+      try {
+        record = await this.readKanbanFile(id);
+      } catch (err) {
+        showToast(`O quadro não foi baixado. ${err.message}`, "error");
+        return;
+      }
+      this.exportBoard(record);
     }
   });
 
