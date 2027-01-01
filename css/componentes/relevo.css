@@ -59,6 +59,174 @@ html.dark button.nav-icon-3d.header-action-3d:not([data-active="true"]):hover, h
 button.nav-icon-3d.header-action-3d { transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), color 0.15s cubic-bezier(0.4, 0, 0.2, 1), filter 0.15s cubic-bezier(0.4, 0, 0.2, 1); }
 button.nav-icon-3d.header-action-3d:active { transform: translateY(2px); }
 
+/* Ícones 3D dos botões do cabeçalho: grafite escuro no tema claro e prata/titânio no tema escuro */
+:root {
+  --i3d-face-a: #64748b;
+  --i3d-face-b: #334155;
+  --i3d-face-c: #1e293b;
+  --i3d-side-a: #1e293b;
+  --i3d-side-b: #0f172a;
+  --i3d-ring-a: #0f172a;
+  --i3d-ring-b: #94a3b8;
+  --i3d-rim: #cbd5e1;
+  --i3d-detail: #e2e8f0;
+  --i3d-on-face-a: #ffffff;
+  --i3d-on-face-b: #e0e7ff;
+  --i3d-on-face-c: #a5b4fc;
+  --i3d-on-side-a: #4338ca;
+  --i3d-on-side-b: #312e81;
+  --i3d-on-ring-a: #3730a3;
+  --i3d-on-ring-b: #ffffff;
+  --i3d-imp-face-a: #ffffff;
+  --i3d-imp-face-b: #e2e8f0;
+  --i3d-imp-face-c: #cbd5e1;
+  --i3d-imp-side-a: #334155;
+  --i3d-imp-side-b: #0f172a;
+}
+html.dark {
+  --i3d-face-a: #f8fafc;
+  --i3d-face-b: #cbd5e1;
+  --i3d-face-c: #64748b;
+  --i3d-side-a: #475569;
+  --i3d-side-b: #1e293b;
+  --i3d-ring-a: #1e293b;
+  --i3d-ring-b: #f1f5f9;
+  --i3d-rim: #ffffff;
+  --i3d-detail: #1e293b;
+}
+.header-action-3d svg.pd-icon-3d {
+  width: 1.55rem;
+  height: 1.55rem;
+  overflow: visible;
+  filter: drop-shadow(0 2.5px 2.5px rgba(15, 23, 42, 0.36));
+}
+html.dark .header-action-3d svg.pd-icon-3d {
+  filter: drop-shadow(0 3px 3.5px rgba(0, 0, 0, 0.85));
+}
+.pd-icon-3d .i3d-face { fill: url(#pd-i3d-face); }
+.pd-icon-3d .i3d-side { fill: url(#pd-i3d-side); }
+.pd-icon-3d .i3d-face-stroke { stroke: url(#pd-i3d-face); }
+.pd-icon-3d .i3d-side-stroke { stroke: url(#pd-i3d-side); }
+.pd-icon-3d .i3d-ring { stroke: url(#pd-i3d-ring); }
+.pd-icon-3d .i3d-rim { stroke: url(#pd-i3d-rim); }
+.pd-icon-3d .i3d-detail { stroke: var(--i3d-detail); opacity: 0.78; }
+.pd-icon-3d .i3d-detail-fill { fill: var(--i3d-detail); }
+
+#header-import-btn:not([data-active="true"]) .pd-icon-3d .i3d-face { fill: url(#pd-i3d-face-imp); }
+#header-import-btn:not([data-active="true"]) .pd-icon-3d .i3d-side { fill: url(#pd-i3d-side-imp); }
+
+.header-action-3d[data-active="true"] .pd-icon-3d .i3d-face,
+#app-theme-options .pd-tog[data-on="true"] .pd-icon-3d .i3d-face { fill: url(#pd-i3d-face-on); }
+.header-action-3d[data-active="true"] .pd-icon-3d .i3d-side,
+#app-theme-options .pd-tog[data-on="true"] .pd-icon-3d .i3d-side { fill: url(#pd-i3d-side-on); }
+.header-action-3d[data-active="true"] .pd-icon-3d .i3d-face-stroke,
+#app-theme-options .pd-tog[data-on="true"] .pd-icon-3d .i3d-face-stroke { stroke: url(#pd-i3d-face-on); }
+.header-action-3d[data-active="true"] .pd-icon-3d .i3d-side-stroke,
+#app-theme-options .pd-tog[data-on="true"] .pd-icon-3d .i3d-side-stroke { stroke: url(#pd-i3d-side-on); }
+.header-action-3d[data-active="true"] .pd-icon-3d .i3d-ring,
+#app-theme-options .pd-tog[data-on="true"] .pd-icon-3d .i3d-ring { stroke: url(#pd-i3d-ring-on); }
+.header-action-3d[data-active="true"] .pd-icon-3d .i3d-detail,
+#app-theme-options .pd-tog[data-on="true"] .pd-icon-3d .i3d-detail { stroke: #312e81; }
+.header-action-3d[data-active="true"] .pd-icon-3d .i3d-detail-fill,
+#app-theme-options .pd-tog[data-on="true"] .pd-icon-3d .i3d-detail-fill { fill: #312e81; }
+
+#app-theme-options .pd-tog svg.pd-icon-3d {
+  width: 1.45rem;
+  height: 1.45rem;
+  overflow: visible;
+  filter: drop-shadow(0 1.5px 1.8px rgba(15, 23, 42, 0.3));
+}
+html.dark #app-theme-options .pd-tog svg.pd-icon-3d {
+  filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.75));
+}
+#app-theme-options .pd-tog[data-on="true"] svg.pd-icon-3d {
+  filter: drop-shadow(0 1.5px 2px rgba(49, 46, 129, 0.48));
+}
+html:not(.dark) #app-theme-options .pd-tog .pd-theme-moon,
+html.dark #app-theme-options .pd-tog .pd-theme-sun { display: none; }
+
+/* Animações interativas no hover de cada ícone (3D e 2D) do cabeçalho */
+.header-action-3d svg:is(.pd-icon-3d, .pd-icon-2d):not(.pd-theme-sun):not(.pd-theme-moon) {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#header-pdf-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: translateY(-1.5px) rotate(-6deg) scale(1.05); }
+#header-library-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: translateY(-1.5px) scale(1.07, 1.03); }
+#header-import-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: translateY(-1.2px) scale(1.08); }
+#header-stopwatch-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: translateY(-1px) rotate(-5deg); }
+#header-stopwatch-btn.header-action-3d .pd-i3d-hand {
+  transform-origin: 16px 17.1px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#header-stopwatch-btn.header-action-3d .pd-i2d-hand {
+  transform-origin: 12px 13px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#header-stopwatch-btn.header-action-3d:hover :is(.pd-i3d-hand, .pd-i2d-hand) { transform: rotate(38deg); }
+#header-music-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: translateY(-1.8px) rotate(-10deg) scale(1.06); }
+#header-gdrive-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: translateY(-1.5px) rotate(-5deg) scale(1.05); }
+#header-theme-btn.header-action-3d .pd-i3d-sun-rotor,
+#header-theme-btn.header-action-3d .pd-i3d-moon-rotor {
+  transform-origin: 16px 14.8px;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#header-theme-btn.header-action-3d .pd-i2d-sun-rotor,
+#header-theme-btn.header-action-3d .pd-i2d-moon-rotor {
+  transform-origin: 12px 12px;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#header-theme-btn.header-action-3d:hover :is(.pd-i3d-sun-rotor, .pd-i2d-sun-rotor) { transform: rotate(30deg) scale(1.05); }
+#header-theme-btn.header-action-3d:hover :is(.pd-i3d-moon-rotor, .pd-i2d-moon-rotor) { transform: rotate(-16deg) scale(1.05); }
+#header-tutorial-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: translateY(-1.2px) scale(1.08); }
+#header-perf-btn.header-action-3d .pd-i3d-needle {
+  transform-origin: 16px 21.8px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#header-perf-btn.header-action-3d .pd-i2d-needle {
+  transform-origin: 12px 17px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#header-perf-btn.header-action-3d:hover :is(.pd-i3d-needle, .pd-i2d-needle) { transform: rotate(22deg); }
+#header-voice-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: translateY(-1.5px) rotate(-8deg) scale(1.05); }
+#header-radial-btn.header-action-3d:hover svg:is(.pd-icon-3d, .pd-icon-2d) { transform: rotate(45deg); }
+#settings-btn.header-action-3d .pd-icon-3d-gear-rotor {
+  transform-box: fill-box;
+  transform-origin: 50% 47%;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#settings-btn.header-action-3d .pd-i2d-gear-rotor {
+  transform-origin: 12px 12px;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#settings-btn.header-action-3d:hover :is(.pd-icon-3d-gear-rotor, .pd-i2d-gear-rotor) {
+  transform: rotate(30deg);
+}
+
+/* Opção de desativar animações dos ícones do cabeçalho (Personalização) */
+html[data-header-icon-anim="off"] .header-action-3d svg:is(.pd-icon-3d, .pd-icon-2d):not(.pd-theme-sun):not(.pd-theme-moon),
+html[data-header-icon-anim="off"] .header-action-3d :is(.pd-i3d-hand, .pd-i2d-hand, .pd-i3d-sun-rotor, .pd-i2d-sun-rotor, .pd-i3d-moon-rotor, .pd-i2d-moon-rotor, .pd-i3d-needle, .pd-i2d-needle, .pd-icon-3d-gear-rotor, .pd-i2d-gear-rotor) {
+  transform: none !important;
+  transition: none !important;
+}
+html[data-header-icon-anim="off"] #header-theme-btn .pd-theme-sun,
+html[data-header-icon-anim="off"] #header-theme-btn .pd-theme-moon {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-action-3d svg.pd-icon-3d,
+  .header-action-3d svg.pd-icon-2d,
+  #header-stopwatch-btn.header-action-3d .pd-i3d-hand,
+  #header-stopwatch-btn.header-action-3d .pd-i2d-hand,
+  #header-theme-btn.header-action-3d .pd-i3d-sun-rotor,
+  #header-theme-btn.header-action-3d .pd-i2d-sun-rotor,
+  #header-theme-btn.header-action-3d .pd-i3d-moon-rotor,
+  #header-theme-btn.header-action-3d .pd-i2d-moon-rotor,
+  #header-perf-btn.header-action-3d .pd-i3d-needle,
+  #header-perf-btn.header-action-3d .pd-i2d-needle,
+  #settings-btn.header-action-3d .pd-icon-3d-gear-rotor,
+  #settings-btn.header-action-3d .pd-i2d-gear-rotor { transition: none; }
+}
+
 /* Barra lateral dos módulos afundada na página, como os botões da Visão Geral: sombra por dentro em cima e dos lados, luz na borda direita */
 #desktop-sidebar:not([data-hidden="true"]) {
   border-right-color: transparent;
@@ -90,9 +258,9 @@ html.dark #desktop-nav button[data-nav-tab-id]:hover, html.dark #desktop-sidebar
 }
 /* Módulo aberto: o roxo é da .nav-glider (js/base/navegacao.js), que desliza até ele e fica afundada ali. O botão só cede o fundo */
 #desktop-nav { position: relative; isolation: isolate; }
-#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]), html.dark #desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]) { color: #fff; transform: none; filter: none; background: none; box-shadow: none; }
+#desktop-nav button[data-nav-tab-id].is-open-tab, html.dark #desktop-nav button[data-nav-tab-id].is-open-tab { color: #fff; transform: none; filter: none; background: none; box-shadow: none; }
 #desktop-nav button[data-nav-tab-id] > * { position: relative; z-index: 1; }
-#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]) > * { transform: scale(0.92); }
+#desktop-nav button[data-nav-tab-id].is-open-tab > * { transform: scale(0.92); }
 .nav-glider {
   position: absolute; left: 8px; right: 8px; z-index: 0; border-radius: 0.75rem; pointer-events: none;
   background: linear-gradient(#4338ca, #5b5ef0);
@@ -100,7 +268,7 @@ html.dark #desktop-nav button[data-nav-tab-id]:hover, html.dark #desktop-sidebar
 }
 /* Reordenando com o mouse, o destaque sai de cena e o botão (ou a cópia que segue o mouse) leva o roxo com ele */
 body.nav-dragging-active .nav-glider { display: none; }
-body.nav-dragging-active #desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]), .nav-drag-ghost:has(> [data-active="true"]), html.dark .nav-drag-ghost:has(> [data-active="true"]) { color: #fff; background: linear-gradient(#4338ca, #5b5ef0); }
+body.nav-dragging-active #desktop-nav button[data-nav-tab-id].is-open-tab, .nav-drag-ghost.is-open-tab, html.dark .nav-drag-ghost.is-open-tab { color: #fff; background: linear-gradient(#4338ca, #5b5ef0); }
 /* O ícone fica liso sobre a tecla: o relevo agora é dela */
 #desktop-nav .nav-icon-3d, .nav-drag-ghost .nav-icon-3d, html.dark #desktop-nav .nav-icon-3d, html.dark .nav-drag-ghost .nav-icon-3d { background: none; border-color: transparent; box-shadow: none; color: inherit; }
 #desktop-nav .nav-icon-3d::before, .nav-drag-ghost .nav-icon-3d::before { display: none; }
@@ -111,7 +279,7 @@ body.nav-dragging-active #desktop-nav button[data-nav-tab-id]:has(> [data-active
 #desktop-nav .nav-icon-3d, .nav-drag-ghost .nav-icon-3d { width: 29px; height: 29px; }
 #desktop-nav .nav-icon-3d svg, .nav-drag-ghost .nav-icon-3d svg { width: 23px; height: 23px; }
 #desktop-nav button:hover .nav-icon-3d { transform: none; }
-#desktop-nav button[data-nav-tab-id]:has(> [data-active="true"]):hover > .nav-icon-3d { transform: scale(0.92); }
+#desktop-nav button[data-nav-tab-id].is-open-tab:hover > .nav-icon-3d { transform: scale(0.92); }
 
 /* Menu superior afundado na página, como a barra lateral. O fundo é um pouco mais claro que o dos botões, para eles continuarem aparecendo como um rebaixo a mais */
 #app-header {

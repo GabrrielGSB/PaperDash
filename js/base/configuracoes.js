@@ -3,9 +3,9 @@
 function initTheme() {
   const saved = localStorage.getItem("paperdash-theme");
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  if (saved === "dark" || (!saved && prefersDark)) {
-    document.documentElement.classList.add("dark");
-  }
+  const isDark = saved === "dark" || (!saved && prefersDark);
+  document.documentElement.classList.toggle("dark", isDark);
+  document.documentElement.style.colorScheme = isDark ? "dark" : "light";
 }
 
 function getCurrentTheme() {
@@ -19,6 +19,7 @@ function setTheme(theme) {
   clearTimeout(setTheme.timer);
   setTheme.timer = setTimeout(() => document.documentElement.classList.remove("theme-anim"), 450);
   document.documentElement.classList.toggle("dark", isDark);
+  document.documentElement.style.colorScheme = isDark ? "dark" : "light";
   localStorage.setItem("paperdash-theme", theme);
   renderAppSettingsOptions();
   studioOf(moduleOfTab(APP.activeTab))?.onThemeChange?.(APP.activeTab);
@@ -109,6 +110,12 @@ window.addEventListener("resize", placeSettingsModal);
 window.addEventListener("keydown", (e) => {
   const modal = document.getElementById("app-settings-modal");
   if (e.key !== "Escape" || !modal || modal.classList.contains("hidden") || modal.dataset.closing === "1" || PDSelect.activeSelect || document.querySelector(".pd-btn-help")) return;
+  if (window.ColorPicker?.isOpen) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    window.ColorPicker.close();
+    return;
+  }
   e.preventDefault();
   e.stopImmediatePropagation();
   closeModal("app-settings-modal");
@@ -121,7 +128,7 @@ function settingToggle(id, on, label, onclick, icons, extraClass = "") {
   const was = id in SETTING_TOGGLE_STATE ? SETTING_TOGGLE_STATE[id] : on;
   SETTING_TOGGLE_STATE[id] = on;
   return `<button type="button" role="switch" aria-checked="${on}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"
-    onclick="${onclick}" class="pd-tog ${extraClass}" data-on="${was}" data-next="${on}">${icons}${extraClass ? "" : '<svg class="pd-tog-slash" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16"/></svg>'}</button>`;
+    data-tog-id="${escapeHtml(id)}" onclick="${onclick}" class="pd-tog ${extraClass}" data-on="${was}" data-next="${on}">${icons}${extraClass ? "" : '<svg class="pd-tog-slash" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16"/></svg>'}</button>`;
 }
 
 function playSettingToggles() {
@@ -131,6 +138,75 @@ function playSettingToggles() {
     btn.dataset.on = btn.dataset.next;
   });
 }
+
+// Arrastar pelos botões do Menu superior nas Configurações para ativar ou desativar vários de uma vez
+(() => {
+  const TOG_SEL = "#app-theme-options .pd-tog-row .pd-tog";
+  let drag = null;
+  let suppressClickUntil = 0;
+
+  const setToggleState = (id, targetOn) => {
+    if (!id) return;
+    if (id === "stopwatch") {
+      if (isStopwatchEnabled() !== targetOn) toggleStopwatchVisibility();
+      return;
+    }
+    if (isHeaderActionEnabled(id) !== targetOn) toggleHeaderActionVisibility(id);
+  };
+
+  const applyToButton = (btn) => {
+    if (!drag || !btn) return;
+    const id = btn.dataset.togId;
+    if (!id || drag.visited.has(id)) return;
+    drag.visited.add(id);
+    setToggleState(id, drag.targetOn);
+  };
+
+  const endDrag = () => {
+    if (!drag) return;
+    drag = null;
+    suppressClickUntil = Date.now() + 350;
+  };
+
+  document.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const btn = e.target.closest?.(TOG_SEL);
+    if (!btn) return;
+    const id = btn.dataset.togId;
+    if (!id) return;
+    e.preventDefault();
+    const targetOn = btn.getAttribute("aria-checked") !== "true";
+    drag = { pointerId: e.pointerId, targetOn, visited: new Set() };
+    applyToButton(btn);
+  });
+
+  document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (e.pointerType === "mouse" && !(e.buttons & 1)) {
+      endDrag();
+      return;
+    }
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const btn = el?.closest?.(TOG_SEL);
+    if (btn) applyToButton(btn);
+  });
+
+  document.addEventListener("pointerup", (e) => {
+    if (drag && e.pointerId === drag.pointerId) endDrag();
+  });
+  document.addEventListener("pointercancel", (e) => {
+    if (drag && e.pointerId === drag.pointerId) endDrag();
+  });
+  window.addEventListener("blur", endDrag);
+
+  // Evita que o clique do mouse dispare uma segunda vez após o pointerdown já ter alternado o botão
+  document.addEventListener("click", (e) => {
+    if (Date.now() < suppressClickUntil && e.target.closest?.(TOG_SEL)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+})();
 
 // Seções de Configurações: o <details> fecharia na hora, então a altura e a opacidade são animadas aqui.
 document.addEventListener("click", (ev) => {
@@ -155,7 +231,7 @@ document.addEventListener("click", (ev) => {
   const anim = body.animate([from, to], { duration: reduced ? 0 : 280, easing: "ease" });
   // ao abrir, a rolagem acompanha o crescimento para o conteúdo aparecer sozinho,
   // sem deixar o título da seção sair por cima
-  const scroller = sec.parentElement;
+  const scroller = sec.closest(".board-settings-list") || sec.parentElement;
   const reveal = () => {
     const view = scroller.getBoundingClientRect();
     const box = sec.getBoundingClientRect();
@@ -196,25 +272,37 @@ function renderAppSettingsOptions() {
   const showHeaderMusic = isHeaderActionEnabled("music");
   const showHeaderPdf = isHeaderActionEnabled("pdf");
   const svg = (d) => `<svg fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">${d}</svg>`;
+  const headerIcon = (key, fallbackD) => window.HeaderIconStyle?.renderToggleIcon?.(key) || svg(fallbackD);
   container.innerHTML = `
     <div class="pd-tog-row">
       ${settingToggle("stopwatch", showStopwatch, `Cronômetro: ${showStopwatch ? "visível" : "oculto"}`, "toggleStopwatchVisibility()",
-        svg('<path d="M10 2h4M12 2v3m0 4v4l2.5 2.5M19.5 6.5l-1.5 1.5"/><circle cx="12" cy="13" r="8"/>'))}
+        headerIcon("stopwatch", '<path d="M10 2h4M12 2v3m0 4v4l2.5 2.5M19.5 6.5l-1.5 1.5"/><circle cx="12" cy="13" r="8"/>'))}
       ${settingToggle("music", showHeaderMusic, `Player de música: ${showHeaderMusic ? "visível" : "oculto"}`, "toggleHeaderActionVisibility('music')",
-        svg('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'))}
+        headerIcon("music", '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'))}
       ${settingToggle("pdf", showHeaderPdf, `Leitor de PDF: ${showHeaderPdf ? "visível" : "oculto"}`, "toggleHeaderActionVisibility('pdf')",
-        svg('<path d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/><path d="M13 3.5V9h5.5M9 13h6M9 17h4"/>'))}
+        headerIcon("pdf", '<path d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/><path d="M13 3.5V9h5.5M9 13h6M9 17h4"/>'))}
       ${HEADER_HIDEABLE.map(a => {
         const on = isHeaderActionEnabled(a.key);
-        return settingToggle(a.key, on, `${a.label}: ${on ? "visível" : "oculto"}`, `toggleHeaderActionVisibility('${a.key}')`, svg(a.icon));
+        return settingToggle(a.key, on, `${a.label}: ${on ? "visível" : "oculto"}`, `toggleHeaderActionVisibility('${a.key}')`, headerIcon(a.key, a.icon));
       }).join("")}
     </div>
     ${window.HeaderHelp ? `
     <button type="button" role="switch" aria-checked="${HeaderHelp.enabled()}" onclick="HeaderHelp.toggle(); renderAppSettingsOptions()" class="opt-toggle">
-      <b>Ajuda dos botões</b>
-      <span>Botão direito num botão do topo explica para que ele serve.</span>
+      <b>Ajuda com botão direito</b>
     </button>` : ""}
   `;
+
+  const headerPersonalizationContainer = document.getElementById("app-personalization-header-options") || document.getElementById("app-personalization-options");
+  if (headerPersonalizationContainer) {
+    headerPersonalizationContainer.innerHTML = [
+      window.HeaderIconStyle ? HeaderIconStyle.renderSettingsHtml() : "",
+      window.HeaderTitleSize ? HeaderTitleSize.renderSettingsHtml() : "",
+      window.HeaderTitleColor ? HeaderTitleColor.renderSettingsHtml() : "",
+      window.HeaderTitleShadow ? HeaderTitleShadow.renderSettingsHtml() : "",
+      window.HeaderCover ? HeaderCover.renderSettingsHtml() : ""
+    ].filter(Boolean).join("");
+    window.HeaderTitleColor?.hydrateSettings?.(headerPersonalizationContainer);
+  }
 
   const stopwatchContainer = document.getElementById("app-stopwatch-options");
   if (stopwatchContainer) stopwatchContainer.innerHTML = `

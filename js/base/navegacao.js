@@ -230,7 +230,7 @@ function renderNavigation() {
     const enabled = hasPaper || !m.needsPaper;
     const active = enabled && APP.activeTab === m.id;
     return `
-      <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="${moduleNavClass(m.id)}relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
+      <button data-nav-tab-id="${m.id}" onclick="switchTab('${m.id}')" title="${m.label} (arraste para reordenar)" aria-label="${m.label}" style="touch-action:none;" class="${moduleNavClass(m.id)}${active ? 'is-open-tab ' : ''}relative w-full flex items-center py-2 rounded-xl text-sm font-medium transition-colors duration-200 select-none ${active ? 'text-violet-700 dark:text-violet-300 font-semibold' : enabled ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60' : 'text-slate-400 dark:text-slate-600 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'}">
         <span class="nav-icon-3d" data-active="${active ? 'true' : 'false'}">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">${m.icon}</svg>
         </span>
@@ -506,21 +506,28 @@ function openNavTabContextMenu(tabId, clientX, clientY, onlyLabel = "") {
   closeNavTabContextMenu();
   const menu = document.createElement("div");
   menu.id = "nav-tab-context-menu";
-  menu.className = "fixed z-[70] min-w-[120px] p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl";
+  if (onlyLabel) {
+    menu.dataset.only = "true";
+    menu.className = "fixed pd-nav-only-menu";
+  } else {
+    menu.className = "fixed z-[70] min-w-[120px] p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl";
+  }
 
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left";
-  btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg><span>Ocultar</span>`;
+  if (onlyLabel) {
+    btn.className = "pd-nav-only-btn";
+    btn.innerHTML = `<span class="pd-nav-only-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span><span class="pd-nav-only-label">Apenas ${escapeHtml(onlyLabel)}</span>`;
+  } else {
+    btn.className = "w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left";
+    btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg><span>Ocultar</span>`;
+  }
   btn.addEventListener("click", (ev) => {
     ev.stopPropagation();
     closeNavTabContextMenu();
     if (onlyLabel) focusOnlyNavTab(tabId);
     else toggleHiddenNavTab(tabId);
   });
-  if (onlyLabel) {
-    btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg><span>Mostrar apenas ${escapeHtml(onlyLabel)}</span>`;
-  }
 
   menu.appendChild(btn);
   if (!onlyLabel) {
@@ -735,8 +742,8 @@ function applySidebarState(collapsed) {
 
 function initSidebar() {
   const saved = localStorage.getItem("paperdash-sidebar-collapsed") === "true";
-  if (localStorage.getItem("paperdash-sidebar-hidden") === "1") queueMicrotask(() => setSidebarHidden(true));
   applySidebarState(saved);
+  if (localStorage.getItem("paperdash-sidebar-hidden") === "1") setSidebarHidden(true);
 }
 
 // Barra lateral oculta: some por inteiro; o botão que a traz de volta só aparece com o mouse no lugar dele.

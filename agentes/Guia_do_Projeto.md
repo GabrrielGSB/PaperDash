@@ -753,11 +753,11 @@ Corrigiu um erro? Escreva antes o teste que falha por causa dele.
 ```powershell
 py ferramentas/gerar_manifesto.py
 node --check caminho/do/arquivo.js
-node ferramentas/testar.mjs lousa
+node ferramentas/testar.mjs tests/board
 node ferramentas/testar.mjs
 ```
 
-O terceiro comando roda só os testes com "lousa" no caminho; o quarto roda todos e leva de 3 a 4 minutos. Ele já usa quatro processos: **não rode dois ao mesmo tempo**, porque os do Arduino dividem uma pasta de compilação.
+O terceiro comando roda só os testes daquela pasta (os da Lousa ficam em `tests/board`); o quarto roda todos e leva de 3 a 4 minutos. Ele já usa quatro processos: **não rode dois ao mesmo tempo**, porque os do Arduino dividem uma pasta de compilação.
 
 **Testes que protegem a estrutura**
 
@@ -888,7 +888,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `fontes.js` | A fonte do texto (`PDFonts`): a geral, a de cada módulo e as adicionadas (banco `PaperDashFontes`; escolha em `paperdash-fontes`) |
 | `fontes-tela.js` | O seletor de fonte, a seção Fonte das Configurações e a linha de cada módulo |
 | `gestos.js` | Grava e repete gestos (`PaperGestures`): cliques com qualquer botão, clique duplo, arrastos, teclas, texto, controles e a roda. Guarda qual item foi usado, com várias pistas para achá-lo de novo, e em que ponto dele; no vazio de um desenho, o ponto da área |
-| `voz.js` | Ditado por voz e comandos de voz (`PaperVoice`): o reconhecimento do navegador, os modos, o texto provisório, a tecla de falar e a janela que grava ações e as repete por uma frase. Preferências em `paperdash-voz-*` |
+| `voz.js` | Ditado por voz e comandos de voz (`PaperVoice`): o reconhecimento do navegador, os modos, o texto provisório, a tecla de falar e a janela que grava ações e as repete por uma frase. Preferências em `paperdash-voz-*`. Os macros (`-comandos` e `-elementos`) vão no backup em parte própria, e restaurar só acrescenta (`backupData` e `restoreBackup`) |
 | `typing-rise.js` | O efeito das letras ao digitar e o destaque de sintaxe nos campos |
 
 **`js/componentes/arquivos/`**
@@ -1088,6 +1088,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `kanban-drag.js` | Eventos e arrastar |
 | `cartao/card-modal.js` | A janela do cartão: prazo, prioridade, lista de verificação |
 | `cartao/card-morph.js` | A animação de abrir e fechar: o cartão vira a janela |
+| `cartao/card-exit-radial.js` | O menu circular flutuante (Salvar / Sair sem salvar) ao sair da janela do cartão |
 | `cartao/card-cover.js` | A capa |
 | `cartao/card-labels.js` | As etiquetas |
 | `cartao/card-description.js` | A descrição |
@@ -1529,11 +1530,18 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `base/backup-referencia.json` | A referência desse teste |
 | `componentes/toque-com-caneta.test.mjs` | O gesto do menu circular com o dedo e a caneta |
 | `componentes/arquivo-vinculado.test.mjs` | A leitura do arquivo vinculado: texto, permissão, arquivo movido e desistência |
+| `markdown/mesa.mjs` | Apoio: o Markdown Studio no Node, com um campo de texto e um relógio de mentira |
+| `markdown/escrita.test.mjs` | Digitar letra por letra, atalhos, botões, recuo, localizar e substituir, e gravar sozinho |
+| `markdown/documentos.test.mjs` | Criar, renomear, mover, excluir e importar, trocar de projeto, formatos antigos e falhas ao gravar |
+| `markdown/resultado.test.mjs` | O resultado, dinheiro e fórmulas, código de fora, o sumário e a exportação em `.md`, `.html` e PDF |
+| `markdown/vinculo-completo.test.mjs` | O documento vinculado, do começo ao fim: acompanhar, conflito, permissão e desvincular |
+| `markdown/correcoes.test.mjs` | Defeitos do Markdown que não podem voltar |
 | `markdown/vinculo.test.mjs` | O que o Markdown faz quando o app, o arquivo ou os dois mudaram |
 | `componentes/roda-de-ajuste.test.mjs` | A espessura pela roda do mouse e pelo touchpad |
 | `componentes/seletor-de-cor.test.mjs` | O conta-gotas, as cores capturadas (ordem e apagar), a faixa e os campos de cor |
 | `componentes/fontes.test.mjs` | A fonte geral e a dos módulos, o bloqueio, as fontes adicionadas e o backup |
 | `componentes/traco-ao-vivo.test.mjs` | A previsão da ponta, o que é refeito a cada quadro e a proibição do modo `desynchronized` |
+| `componentes/macros-backup.test.mjs` | Os macros de voz têm parte própria no backup, a restauração só acrescenta e os backups antigos continuam abrindo |
 | `componentes/voz.test.mjs` | O ditado não repete nem perde texto, os modos param quando devem, e os comandos de voz fazem as ações gravadas |
 | `componentes/gestos.test.mjs` | Cada gesto vira o passo certo, e repetir provoca os mesmos eventos na mesma ordem |
 | `componentes/pagina.mjs` | Apoio: uma página de mentira, com elementos, eventos, campos de texto e relógio |
@@ -1560,6 +1568,15 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `quadro/desfazer.test.mjs` | O `Ctrl+Z` das exclusões do Quadro |
 | `quadro/cartoes-selecionados.test.mjs` | Selecionar, mover e excluir vários cartões, e o menu deles |
 | `quadro/setas.test.mjs` | Mover listas selecionadas com as setas do teclado |
+| `quadro/cartao.test.mjs` | A janela do cartão: abrir, mudar cada campo, salvar, fechar sem salvar e duplicar |
+| `quadro/acoes-comuns.test.mjs` | Criar e renomear, arrastar e agrupar com o mouse, buscar, filtrar, prazos e o que o cartão mostra |
+| `quadro/defeitos.test.mjs` | Defeitos que não podem voltar: perda de dados, backup com código e outros |
+| `quadro/checklist.test.mjs` | Reordenar os itens da checklist |
+| `quadro/capa.test.mjs` | As cores da capa: criar, apagar e as do conta-gotas |
+| `quadro/arquivo-vinculado.test.mjs` | A descrição do cartão vinculada a um arquivo `.md` |
+| `quadro/listas-cliques-e-menu.test.mjs` | Um e dois cliques nas listas, e o menu do botão direito delas |
+| `quadro/movimento-das-listas.test.mjs` | O espaço que se abre ao arrastar uma lista, desistir e a rolagem na borda |
+| `quadro/mesa.mjs` | Apoio: o Quadro no Node, com a janela do cartão e um mouse de mentira |
 | `quadro/movimento.test.mjs` | A fresta de soltar, o deslize dos cartões e a queda na lista minimizada |
 | `board/animation.test.mjs` | Animações da Lousa |
 | `board/contas-cpp.test.mjs` | As contas dos blocos de C/C++: o valor da tela é o do programa (compila, se houver `g++`), e nenhum texto da lousa roda como código |
@@ -1571,15 +1588,36 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `board/arquivos.test.mjs` | O JSON e o backup de uma lousa vão e voltam iguais, e nada se perde com um grupo aberto ou uma forma sendo criada |
 | `board/escrita.test.mjs` | Em todas as canetas, a ponta chega à caneta, e a previsão não deixa rastro nem entra no traço |
 | `board/toque.test.mjs` | O dedo move e a caneta desenha, a palma da mão não atrapalha, dois toques com o dedo abrem o menu circular, um dedo parado e outro passando desfaz e refaz, e arrastar um ícone do menu circular para fora troca a opção e já a escolhe |
+| `board/gestos.test.mjs` | Cada gesto do mouse e cada atalho faz o que promete, no lugar certo, em um passo do Desfazer |
+| `board/um-de-cada.test.mjs` | Todo bloco, seta, caneta e desenho técnico aparece de perto e de longe, se move, é copiado e apagado. Um tipo novo entra sozinho |
+| `board/edicao-em-lote.test.mjs` | Igualar dimensões, a ordem da seleção, e várias setas e textos de uma vez |
 | `board/massa.test.mjs` | Colar, apagar e desfazer milhares, em fatias e com Cancelar |
 | `board/tirar-fundo.test.mjs` | Tirar o fundo de uma imagem: as contas, aplicar, desfazer e restaurar, e o download dos modelos com rede de mentira |
 | `board/tirar-fundo-motor.test.mjs` | O motor de IA de `vendor/` e o Worker rodam um modelo minúsculo, no processador |
 | `board/*.test.mjs` (os outros) | Camadas, setas presas em setas e formas tridimensionais |
 | `board/carga.mjs` | Apoio: lousas de teste de qualquer tamanho e a Lousa no Node, sem página |
+| `board/tela-igual.test.mjs` | Depois de cada ação, a tela mostra o que está guardado: sem fantasmas, sem sumiços e igual ao desenho feito do zero |
+| `board/texto.test.mjs` | Escrever em um bloco: concluir, tela cheia, resultado ao lado e a cor de um trecho |
+| `board/menu-circular.test.mjs` | Cada página e cada ícone do menu circular, o caminho de volta e o que muda no elemento |
+| `board/imagens.test.mjs` | Escolher, colar, soltar e carregar imagens, e o que acontece quando uma falha |
+| `board/mesa.mjs` | Apoio: um mouse e um teclado de mentira na Lousa, e `umPasso()`, que confere o Desfazer e o Refazer |
+| `board/tela.mjs` | Apoio: a mesa com uma página que guarda o HTML, e `conferirTela()`, que compara a tela com os dados |
 | `board/navegador.mjs` | Apoio: abre o app em um Edge ou Chrome à parte para medir o ritmo e conferir a tela |
 | `base/banco-falso.mjs` | Apoio: um IndexedDB na memória, com transações |
+| `estudo/mesa.mjs` | Apoio: o app com as abas de estudo no Node, a página do `index.html`, um relógio e cliques que executam o que está no botão |
+| `estudo/importacao.test.mjs` | Importar documento novo, repetido, patch e malformado, as barras das fórmulas e o backup |
+| `estudo/conteudo.test.mjs` | Glossário, Cofre Técnico e flashcards: criar, editar, arquivar, avaliar e excluir |
+| `estudo/secoes.test.mjs` | Status, edição, grifos que acompanham o texto e aprofundamentos |
+| `estudo/abas.test.mjs` | Todas as abas, Visão Geral, troca de documento, falha ao gravar, código de fora e o cronômetro |
 | `latex/backup-e-artigo.test.mjs` | Backup `.json`, Glossário do artigo e a folha `.html` |
 | `latex/parser-and-zip.test.mjs` | Leitura do LaTeX e o `.zip` |
+| `latex/mesa.mjs` | Apoio: o LaTeX Studio no Node, com o banco, um campo de texto e um relógio de mentira |
+| `latex/arquivos.test.mjs` | Abrir, excluir, mover, renomear e importar sem misturar textos, e imagens no texto |
+| `latex/gravacao.test.mjs` | Gravar sozinho, `Ctrl+S`, trocar de projeto, falhas do banco e os backups |
+| `latex/escrita.test.mjs` | Digitar letra por letra, atalhos, recuo, sugestões, localizar e substituir |
+| `latex/folha.test.mjs` | A folha: numeração, referências, fórmulas, listas, tabelas, imagens e avisos |
+| `latex/pdf.test.mjs` | O pedido ao servidor, a resposta, as falhas e a troca de projeto no meio |
+| `latex/test_servidor.py` | O servidor do PDF: passagens, bibliografia, origem do pedido e leitura de arquivos de fora |
 | `model3d/animation.test.mjs` e `animation-tools.test.mjs` | Animação do 3D |
 | `model3d/arquivo-json.test.mjs` | O JSON de um modelo leva passos, versões e imagens, e abre igual em outro computador |
 | `model3d/collab3d.test.mjs` | Duas pessoas no mesmo modelo |

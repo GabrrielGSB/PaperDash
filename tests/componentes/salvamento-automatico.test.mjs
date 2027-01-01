@@ -127,6 +127,24 @@ test("na troca de documento, o anterior ganha uma última cópia", async () => {
   assert.equal(noteIn(tree["Meu.json"]), "v1");
 });
 
+test("na troca, a gravação que esperava a vez grava o documento que saiu, e não toca no que entrou", async () => {
+  const old = backup("v0"), other = backup("do outro", "p2");
+  const tree = { "Meu.json": old, "Outro.json": other };
+  const { auto, env, ctx } = load(tree);
+  ctx.buildPaperJsonFilename = (paper) => (paper.paper_id === "p2" ? "Outro.json" : "Meu.json");
+  await auto.remember("p1", "Meu.json", old);
+  await auto.remember("p2", "Outro.json", other);
+  let release;
+  auto.enqueue(() => new Promise((done) => { release = done; }));
+  await auto.beforeSwitch();
+  Object.assign(ctx.APP, { currentPaper: { paper_id: "p2" }, scopeId: "p2" });
+  env.note = "do que entrou";
+  release();
+  await auto.queue;
+  assert.equal(noteIn(tree["Meu.json"]), "v1");
+  assert.equal(tree["Outro.json"], other);
+});
+
 test("o ícone só pisca quando grava, e em âmbar só quando o problema aparece", async () => {
   const old = backup("v0");
   const tree = { "Meu.json": old };
@@ -143,4 +161,86 @@ test("o ícone só pisca quando grava, e em âmbar só quando o problema aparece
   await auto.replace();
   assert.equal(env.button.dataset.autosave, undefined);
   assert.equal(env.flashes.at(-1), "is-autosaved");
+});
+
+// Um aparelho que já conhece a cópia da pasta
+async function known(options) {
+  const old = backup("v0"), tree = { "Meu.json": old }, made = load(tree, options);
+  await made.auto.remember("p1", "Meu.json", old);
+  return { ...made, tree };
+}
+const full = (ctx) => { ctx.FolderSync.write = async () => { throw Object.assign(new Error("x"), { name: "QuotaExceededError" }); }; };
+
+test("erro ao gravar avisa, no intervalo e na troca de documento", async () => {
+  for (const save of [(auto) => auto.run(), async (auto) => { await auto.beforeSwitch(); await auto.queue; }]) {
+    const { auto, env, ctx } = await known();
+    full(ctx);
+    await save(auto);
+    assert.equal(auto.state.kind, "error");
+    assert.equal(env.toasts.length, 1);
+    assert.equal(env.button.dataset.autosave, "fail");
+  }
+});
+
+test("desligar cancela a gravação que esperava na fila", async () => {
+  const { auto, env } = await known();
+  let release;
+  auto.enqueue(() => new Promise((resolve) => { release = resolve; }));
+  await null;
+  auto.run();
+  await auto.beforeSwitch();
+  await new Promise((resolve) => setTimeout(resolve));
+  auto.setMinutes(0);
+  release();
+  await auto.queue;
+  assert.equal(env.writes, 0);
+});
+
+test("cópia ilegível não é tratada como ausente nem gravada por cima", async () => {
+  const { auto, env, tree } = await known();
+  tree["Meu.json"] = "{cortado";
+  await auto.run();
+  await auto.replace();
+  assert.equal(auto.state.kind, "unreadable");
+  assert.equal(env.writes, 0);
+  assert.equal(env.button.dataset.autosave, "fail");
+});
+
+test("respeita o intervalo", async () => {
+  const { auto } = await known();
+  let runs = 0;
+  auto.run = () => { runs++; };
+  auto.lastRun = Date.now() - 4 * 60000;
+  auto.tick();
+  assert.equal(runs, 0);
+  auto.lastRun = Date.now() - 6 * 60000;
+  auto.tick();
+  assert.equal(runs, 1);
+});
+
+test("não grava com a pessoa salvando nem no meio da troca, e dois pedidos juntos gravam uma vez", async () => {
+  const { auto, env, ctx } = await known();
+  ctx.FolderSync.busy = true;
+  await auto.run();
+  ctx.FolderSync.busy = false;
+  ctx.APP.scopeId = "p2";
+  await auto.run();
+  assert.equal(env.writes, 0);
+  ctx.APP.scopeId = "p1";
+  auto.run();
+  await auto.run();
+  assert.equal(env.writes, 1);
+});
+
+test("substituir não vale para outro documento, e outro paper_id com o mesmo nome é recusado", async () => {
+  const { auto, env, tree } = await known();
+  tree["Meu.json"] = backup("fora");
+  await auto.run();
+  auto.state.paperId = "outro";
+  await auto.replace();
+  assert.equal(noteIn(tree["Meu.json"]), "fora");
+  tree["Meu.json"] = backup("de outro documento", "p9");
+  await auto.run();
+  assert.equal(auto.state.kind, "absent");
+  assert.equal(env.writes, 0);
 });

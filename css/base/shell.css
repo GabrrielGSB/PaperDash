@@ -143,6 +143,7 @@ body.board-fullscreen-lock #app-body-shell #desktop-sidebar #desktop-sidebar-sti
 }
 
 #header-collapsible {
+  position: relative;
   max-height: 220px;
   padding-top: 12px;
   padding-bottom: 12px;
@@ -153,6 +154,133 @@ body.board-fullscreen-lock #app-body-shell #desktop-sidebar #desktop-sidebar-sti
     padding-top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     padding-bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.2s ease;
+}
+
+#header-collapsible > :not(#header-cover-bg) {
+  position: relative;
+  z-index: 2;
+}
+
+/* Capa personalizada do cabeçalho: fica presa ao interior retrátil, sem cortar o botão de recolher */
+#header-cover-bg {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#app-header[data-has-cover="true"] #header-cover-bg {
+  display: block;
+}
+
+/* Imagem principal: preenche 100% do cabeçalho de ponta a ponta, sem borrão nem distorção */
+#header-cover-bg .header-cover-img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: 50% var(--header-cover-y, 50%);
+}
+
+/* Véu adaptativo: protege a leitura do título à esquerda deixando a imagem mais livre à direita */
+#header-cover-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    90deg,
+    rgba(248, 250, 252, calc(var(--header-cover-overlay, 0.45) * 1.15)) 0%,
+    rgba(248, 250, 252, var(--header-cover-overlay, 0.45)) 48%,
+    rgba(248, 250, 252, calc(var(--header-cover-overlay, 0.45) * 0.65)) 100%
+  );
+}
+
+html.dark #header-cover-bg::before {
+  background: linear-gradient(
+    90deg,
+    rgba(10, 17, 34, calc(var(--header-cover-overlay, 0.45) * 1.15)) 0%,
+    rgba(10, 17, 34, var(--header-cover-overlay, 0.45)) 48%,
+    rgba(10, 17, 34, calc(var(--header-cover-overlay, 0.45) * 0.65)) 100%
+  );
+}
+
+/* Mantém a sombra interna de relevo do cabeçalho por cima da imagem */
+#header-cover-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  box-shadow:
+    inset 0 6px 10px -2px rgba(15, 23, 42, 0.26),
+    inset 6px 0 9px -4px rgba(15, 23, 42, 0.18),
+    inset -6px 0 9px -4px rgba(15, 23, 42, 0.18),
+    inset 0 -5px 8px -5px rgba(15, 23, 42, 0.2);
+}
+
+html.dark #header-cover-bg::after {
+  box-shadow:
+    inset 0 8px 14px -2px rgba(0, 0, 0, 0.78),
+    inset 7px 0 12px -4px rgba(0, 0, 0, 0.68),
+    inset -7px 0 12px -4px rgba(0, 0, 0, 0.68),
+    inset 0 -6px 9px -6px rgba(0, 0, 0, 0.68);
+}
+
+/* Sombra nas letras do cabeçalho para melhorar leitura e integração, especialmente com fundo */
+#header-paper-title {
+  padding: 6px 4px;
+  margin: -6px -4px;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  transition: font-size 0.18s ease, text-shadow 0.2s ease;
+}
+
+#header-paper-meta {
+  padding: 4px 3px;
+  margin: -4px -3px;
+  text-shadow: 0 1px 1px rgba(15, 23, 42, 0.1);
+}
+
+html.dark #header-paper-title {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+html.dark #header-paper-meta {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+#app-header[data-has-cover="true"] #header-paper-title {
+  text-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.26),
+    0 0 5px rgba(255, 255, 255, 0.55);
+}
+
+#app-header[data-has-cover="true"] #header-paper-meta {
+  color: #334155;
+  text-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.18),
+    0 0 4px rgba(255, 255, 255, 0.55);
+}
+
+html.dark #app-header[data-has-cover="true"] #header-paper-title {
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.85),
+    0 2px 8px rgba(0, 0, 0, 0.55),
+    0 0 1px rgba(0, 0, 0, 0.95);
+}
+
+html.dark #app-header[data-has-cover="true"] #header-paper-meta {
+  color: #e2e8f0;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.85),
+    0 1px 6px rgba(0, 0, 0, 0.55);
+}
+
+html[data-header-title-shadow="off"] #header-paper-title,
+html[data-header-title-shadow="off"] #header-paper-meta {
+  text-shadow: none !important;
 }
 
 #app-header[data-collapsed="true"] #header-collapsible {
@@ -529,12 +657,55 @@ html.dark #desktop-sidebar[data-hidden="true"] #sidebar-toggle-btn {
   .is-snapped { transition-duration: 1ms !important; transition-delay: 0s !important; }
 }
 
-/* Subtítulo apagado pela pessoa: guarda o lugar e só mostra a dica ao apontar, focar ou tocar */
-#header-paper-meta.is-empty { min-height: 1rem; min-width: 12rem; cursor: text; border: 1px dashed transparent; border-radius: 6px; }
+/* Título sem subtítulo: cresce e fica centralizado na vertical à esquerda; o subtítulo vazio sai do fluxo */
+.header-title-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 40px;
+}
+
+#app-header[data-no-subtitle="true"]:not([data-editing-meta="true"]) #header-paper-title,
+#app-header[data-no-subtitle="true"]:not([data-editing-meta="true"]) #header-paper-title-input {
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+
+@media (min-width: 640px) {
+  #app-header[data-no-subtitle="true"]:not([data-editing-meta="true"]) #header-paper-title,
+  #app-header[data-no-subtitle="true"]:not([data-editing-meta="true"]) #header-paper-title-input {
+    font-size: 1.375rem;
+    line-height: 1.2;
+  }
+}
+
+/* Tamanho personalizado do título do cabeçalho (Configurações > Personalização) */
+#app-header[data-custom-title-size="true"] .header-title-stack #header-paper-title,
+#app-header[data-custom-title-size="true"] .header-title-stack #header-paper-title-input {
+  font-size: var(--header-title-size);
+  line-height: 1.15;
+}
+
+/* Subtítulo apagado pela pessoa: sai do fluxo para não empurrar o título e só mostra a dica ao apontar, focar ou tocar */
+#header-paper-meta.is-empty {
+  position: absolute;
+  left: 0;
+  top: calc(50% + 13px);
+  min-height: 1rem;
+  min-width: 12rem;
+  max-width: 100%;
+  cursor: text;
+  border: 1px dashed transparent;
+  border-radius: 6px;
+}
 #header-paper-meta.is-empty::before { content: "Duplo clique para adicionar um subtítulo"; font-style: italic; opacity: 0; transition: opacity 0.15s ease; }
-div:has(> #header-paper-meta):is(:hover, :active) > #header-paper-meta.is-empty::before,
+.header-title-stack:is(:hover, :active) > #header-paper-meta.is-empty::before,
 #header-paper-meta.is-empty:focus-visible::before { opacity: 0.6; }
-div:has(> #header-paper-meta):hover > #header-paper-meta.is-empty,
+.header-title-stack:hover > #header-paper-meta.is-empty,
 #header-paper-meta.is-empty:focus-visible { border-color: rgba(100, 116, 139, 0.45); }
 @media (pointer: coarse) { #header-paper-meta.is-empty::before { content: "Toque duas vezes para adicionar um subtítulo"; } }
-@media (prefers-reduced-motion: reduce) { #header-paper-meta.is-empty::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #header-paper-title,
+  #header-paper-meta.is-empty::before { transition: none; }
+}

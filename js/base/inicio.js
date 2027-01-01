@@ -10,6 +10,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   initHeaderCollapse();
   applyStopwatchVisibility();
   applyHeaderActionsVisibility();
+  window.HeaderTitleSize?.init?.();
+  window.HeaderTitleColor?.init?.();
+  window.HeaderIconStyle?.init?.();
+  window.HeaderTitleShadow?.init?.();
+  requestAnimationFrame(() => document.documentElement.classList.remove("pd-booting"));
   bindSectionHighlightEvents();
   renderStopwatchDisplay();
   // Proteção contra limpeza automática, pedida sozinha (quem concede é o navegador)
@@ -42,6 +47,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   initWorkspaceSplitResizer();
   try {
     await DB.open();
+    await window.HeaderCover?.init?.();
     try {
       const savedPdf = await DB.getActivePdf();
       if (savedPdf && savedPdf.data) {

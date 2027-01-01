@@ -69,12 +69,14 @@
     async locate(paper) {
       const name = buildPaperJsonFilename(paper);
       const names = [name, name.replace(/\.json$/i, ` (${paper.paper_id}).json`)];
+      let broken = null; // cópia com o nome certo que não dá para ler
       const check = async (dir, path, fileName) => {
         try {
           const text = await (await (await dir.getFileHandle(fileName)).getFile()).text();
           const data = JSON.parse(text);
           return paperIdOf(data) === paper.paper_id ? { dir, name: fileName, path: path ? `${path}/${fileName}` : fileName, text, data } : null;
         } catch (err) {
+          if (err instanceof SyntaxError) broken ||= { broken: fileName };
           if (err?.name === "NotFoundError" || err?.name === "TypeMismatchError" || err instanceof SyntaxError) return null;
           throw err;
         }
@@ -96,6 +98,7 @@
         if (typeof path !== "string") continue;
         const found = await inFolder(path);
         if (found) return found;
+        if (broken && known) return broken; // a cópia conhecida estragou: não vale atualizar outra no lugar
       }
 
       const pending = [{ dir: FolderSync.handle, path: "" }];
@@ -110,7 +113,7 @@
           }
         }
       }
-      return null;
+      return broken;
     },
 
     // Confere se há o que gravar e grava. `prepared` é o backup já montado, usado na troca de documento
@@ -124,6 +127,7 @@
 
       const found = await this.locate(paper);
       if (!found) return { kind: "absent", folder };
+      if (found.broken) return { kind: "unreadable", folder, file: found.broken, paperId: paper.paper_id };
 
       const result = prepared || await buildPaperBackupPayload(paper);
       if (!result) return { kind: "nopaper", folder };
@@ -161,6 +165,7 @@
       const reason = {
         locked: "falta a permissão da pasta",
         conflict: "a cópia da pasta foi alterada fora daqui",
+        unreadable: "a cópia da pasta está ilegível",
         error: state.reason
       }[state.kind];
       const key = reason ? `${state.kind}:${state.paperId || ""}:${reason}` : "";
@@ -185,6 +190,7 @@
       const messages = {
         locked: `Salvamento automático parado: o navegador precisa da sua permissão para a pasta "${state.folder}". Veja em Configurações › Backup.`,
         conflict: `Salvamento automático parado: a cópia "${state.file}" na pasta é diferente da conhecida. Veja em Configurações › Backup.`,
+        unreadable: `Salvamento automático parado: a cópia "${state.file}" na pasta está ilegível. Veja em Configurações › Backup.`,
         error: "O salvamento automático falhou. Veja em Configurações › Backup."
       };
       const key = messages[state.kind] ? `${state.kind}:${state.paperId || ""}` : "";
@@ -194,18 +200,23 @@
       this.paint();
     },
 
+    failed(paper, err) {
+      console.warn("Salvamento automático:", err);
+      this.report({ kind: "error", paperId: paper?.paper_id, folder: FolderSync.handle?.name, reason: REASONS[err?.name] || err?.name || "erro desconhecido" });
+    },
+
     run({ force = false } = {}) {
       this.lastRun = Date.now();
       if (!this.minutes()) return Promise.resolve();
       return this.enqueue(async () => {
-        if (root.FolderSync?.busy) return; // a pessoa está salvando ou restaurando agora
+        // Desligado enquanto esperava a vez, ou a pessoa está salvando ou restaurando agora
+        if (!this.minutes() || root.FolderSync?.busy) return;
         const paper = root.APP.currentPaper;
         if (paper && root.APP.scopeId !== paper.paper_id) return; // no meio de uma troca de documento
         try {
           this.report(await this.save(paper, { force }));
         } catch (err) {
-          console.warn("Salvamento automático:", err);
-          this.report({ kind: "error", paperId: paper?.paper_id, folder: FolderSync.handle?.name, reason: REASONS[err?.name] || err?.name || "erro desconhecido" });
+          this.failed(paper, err);
         }
       });
     },
@@ -217,12 +228,17 @@
       try {
         const prepared = await buildPaperBackupPayload(paper);
         this.enqueue(async () => {
-          const state = await this.save(paper, { prepared });
-          if (state.wrote) this.mark(state);
-          else if (state.kind === "conflict" || state.kind === "locked") this.report(state);
+          if (!this.minutes()) return;
+          try {
+            const state = await this.save(paper, { prepared });
+            if (state.wrote) this.mark(state);
+            else if (["conflict", "locked", "unreadable"].includes(state.kind)) this.report(state);
+          } catch (err) {
+            this.failed(paper, err);
+          }
         });
       } catch (err) {
-        console.warn("Salvamento automático:", err);
+        this.failed(paper, err);
       }
     },
 
@@ -265,7 +281,7 @@
       this.html = "";
       this.confirming = false;
       this.paint();
-      this.run();
+      this.tick();
     },
 
     // { kind: cor da linha, icon, text, buttons: [[rótulo, ação, contornado?]] }
@@ -283,6 +299,7 @@
         case "conflict": return this.confirming
           ? { kind: "warn", icon: "alert", text: "Substituir apaga as mudanças feitas na cópia da pasta.", buttons: [["Substituir", "replace()"], ["Cancelar", "askReplace(false)", true]] }
           : { kind: "warn", icon: "alert", text: `A cópia em "${folder}" foi alterada fora daqui. O salvamento automático deste documento está parado.`, buttons: [["Substituir pela versão daqui", "askReplace(true)"]] };
+        case "unreadable": return { kind: "warn", icon: "alert", text: `A cópia "${escapeHtml(s.file || "")}" em "${folder}" está ilegível. Nada foi gravado por cima dela.`, buttons: [["Salvar na pasta", "saveNow()"]] };
         case "error": return { kind: "error", icon: "alert", text: `Não consegui salvar em "${folder}": ${escapeHtml(s.reason || "")}. Tento de novo no próximo intervalo.`, buttons: [["Tentar agora", "run()"]] };
         default: return { kind: "info", icon: "info", text: "Conferindo a pasta…" };
       }

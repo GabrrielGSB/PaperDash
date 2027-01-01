@@ -19,6 +19,27 @@
     } catch (_) { }
   </script>
 
+  <!-- Estado visual inicial antes da primeira pintura: evita clarão branco, transições de entrada e estilos antigos -->
+  <style>
+    html.dark { background-color: #020617; color-scheme: dark; }
+    html.pd-booting *, html.pd-booting *::before, html.pd-booting *::after { transition: none !important; animation: none !important; }
+  </style>
+  <script>
+    try {
+      var root = document.documentElement;
+      root.classList.add("pd-booting");
+      var savedTheme = localStorage.getItem("paperdash-theme");
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var isDark = savedTheme === "dark" || (!savedTheme && prefersDark);
+      root.classList.toggle("dark", isDark);
+      root.style.colorScheme = isDark ? "dark" : "light";
+      var iconStyle = localStorage.getItem("paperdash-header-icon-style");
+      root.dataset.headerIconStyle = iconStyle === "2d" ? "2d" : "3d";
+      root.dataset.headerIconAnim = localStorage.getItem("paperdash-header-icon-anim") === "0" ? "off" : "on";
+      root.dataset.headerTitleShadow = localStorage.getItem("paperdash-header-title-shadow") === "0" ? "off" : "on";
+    } catch (_) { }
+  </script>
+
   <!-- PWA & Ícones -->
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#4f46e5" />
@@ -96,10 +117,11 @@
     class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
     <div id="header-collapsible"
       class="w-full px-3 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
+      <div id="header-cover-bg" aria-hidden="true"><div class="header-cover-img"></div></div>
       <!-- Esquerda: Título + Barra de Progresso -->
       <div class="flex-1 min-w-0 flex flex-col gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="min-w-0 flex-1">
+          <div class="header-title-stack min-w-0 flex-1">
             <h1 id="header-paper-title" ondblclick="beginHeaderTitleEdit()"
               class="text-sm sm:text-base font-bold truncate text-slate-900 dark:text-white">
               PaperDash
@@ -118,6 +140,66 @@
         </div>
       </div>
 
+      <!-- Definições compartilhadas dos ícones 3D do cabeçalho (fora dos botões para não duplicar IDs ao arrastar) -->
+      <svg id="pd-header-3d-defs" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none">
+        <defs>
+          <linearGradient id="pd-i3d-side" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-side-a)" />
+            <stop offset="100%" stop-color="var(--i3d-side-b)" />
+          </linearGradient>
+          <linearGradient id="pd-i3d-face" x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-face-a)" />
+            <stop offset="48%" stop-color="var(--i3d-face-b)" />
+            <stop offset="100%" stop-color="var(--i3d-face-c)" />
+          </linearGradient>
+          <linearGradient id="pd-i3d-ring" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-ring-a)" />
+            <stop offset="100%" stop-color="var(--i3d-ring-b)" />
+          </linearGradient>
+          <linearGradient id="pd-i3d-rim" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-rim)" stop-opacity="0.95" />
+            <stop offset="55%" stop-color="var(--i3d-rim)" stop-opacity="0.15" />
+            <stop offset="100%" stop-color="var(--i3d-rim)" stop-opacity="0" />
+          </linearGradient>
+          <linearGradient id="pd-i3d-side-on" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-on-side-a)" />
+            <stop offset="100%" stop-color="var(--i3d-on-side-b)" />
+          </linearGradient>
+          <linearGradient id="pd-i3d-face-on" x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-on-face-a)" />
+            <stop offset="48%" stop-color="var(--i3d-on-face-b)" />
+            <stop offset="100%" stop-color="var(--i3d-on-face-c)" />
+          </linearGradient>
+          <linearGradient id="pd-i3d-ring-on" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-on-ring-a)" />
+            <stop offset="100%" stop-color="var(--i3d-on-ring-b)" />
+          </linearGradient>
+          <linearGradient id="pd-i3d-side-imp" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-imp-side-a)" />
+            <stop offset="100%" stop-color="var(--i3d-imp-side-b)" />
+          </linearGradient>
+          <linearGradient id="pd-i3d-face-imp" x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0%" stop-color="var(--i3d-imp-face-a)" />
+            <stop offset="48%" stop-color="var(--i3d-imp-face-b)" />
+            <stop offset="100%" stop-color="var(--i3d-imp-face-c)" />
+          </linearGradient>
+
+          <!-- Formas base dos ícones 3D -->
+          <path id="pd-i3d-pdf" d="M8.8 3.2h9.2L24.8 10v14.8a2.2 2.2 0 0 1-2.2 2.2H8.8a2.2 2.2 0 0 1-2.2-2.2V5.4a2.2 2.2 0 0 1 2.2-2.2Z" />
+          <path id="pd-i3d-lib" d="M16 7.4C13.6 5.6 10.2 4.9 5.8 5.4A1.8 1.8 0 0 0 4.2 7.2v15.4a1.6 1.6 0 0 0 1.8 1.6c4.2-.4 7.3.4 10 2.3 2.7-1.9 5.8-2.7 10-2.3a1.6 1.6 0 0 0 1.8-1.6V7.2a1.8 1.8 0 0 0-1.6-1.8c-4.4-.5-7.8.2-10.2 2Z" />
+          <path id="pd-i3d-imp" d="M13.5 5.2a2.5 2.5 0 0 1 5 0v7.1h7.1a2.5 2.5 0 0 1 0 5h-7.1v7.1a2.5 2.5 0 0 1-5 0v-7.1H6.4a2.5 2.5 0 0 1 0-5h7.1Z" />
+          <path id="pd-i3d-stop" d="M13.2 2.4h5.6a1.3 1.3 0 0 1 0 2.6h-1.4v1.7a10.4 10.4 0 0 1 5.1 2l1.2-1.3a1.2 1.2 0 0 1 1.7 1.7l-1.2 1.3a10.4 10.4 0 1 1-9.6-3.7V5h-1.4a1.3 1.3 0 0 1 0-2.6Z" />
+          <path id="pd-i3d-music" d="M12.2 6.8l12.6-2.8a1.6 1.6 0 0 1 2 1.5v14.8a4.3 3.4-14 1 1-3-3.1V9.8l-9.6 2.1v10.9a4.3 3.4-14 1 1-3-3.1V8.3a1.6 1.6 0 0 1 1-1.5Z" />
+          <path id="pd-i3d-folder" d="M4.2 7.6A2.6 2.6 0 0 1 6.8 5h5.2a2.2 2.2 0 0 1 1.6.7l1.8 1.9h9.8a2.6 2.6 0 0 1 2.6 2.6v13a2.6 2.6 0 0 1-2.6 2.6H6.8a2.6 2.6 0 0 1-2.6-2.6Z" />
+          <path id="pd-i3d-moon" d="M23.2 19.8A9.8 9.8 0 0 1 12.2 5a10.4 10.4 0 1 0 13.8 14.5c-.9.3-1.8.4-2.8.3Z" />
+          <path id="pd-i3d-tut" d="M5.4 5.4h21.2a2.6 2.6 0 0 1 2.6 2.6v13.6a2.6 2.6 0 0 1-2.6 2.6H5.4a2.6 2.6 0 0 1-2.6-2.6V8a2.6 2.6 0 0 1 2.6-2.6Z M13.2 10.2v9.2l8.2-4.6Z" />
+          <path id="pd-i3d-perf" d="M3.8 21.8a12.2 12.2 0 0 1 24.4 0a2.2 2.2 0 0 1-4.4 0a7.8 7.8 0 0 0-15.6 0a2.2 2.2 0 0 1-4.4 0Z" />
+          <path id="pd-i3d-voice" d="M16 3a4.4 4.4 0 0 1 4.4 4.4v6.2a4.4 4.4 0 0 1-8.8 0V7.4A4.4 4.4 0 0 1 16 3Z M8.2 13.2a1.3 1.3 0 0 1 2.6 0a5.2 5.2 0 0 0 10.4 0a1.3 1.3 0 0 1 2.6 0a7.8 7.8 0 0 1-6.5 7.7v3.1h3.2a1.3 1.3 0 0 1 0 2.6h-9a1.3 1.3 0 0 1 0-2.6h3.2v-3.1a7.8 7.8 0 0 1-6.5-7.7Z" />
+          <path id="pd-i3d-radial" d="M4.40 14.80a11.60 11.60 0 1 0 23.20 0a11.60 11.60 0 1 0 -23.20 0Z M11.60 14.80a4.40 4.40 0 1 0 8.80 0a4.40 4.40 0 1 0 -8.80 0Z" />
+          <path id="pd-i3d-gear" d="M13.64 6.28Q14.49 5.93 14.55 5.10L14.69 3.30Q14.76 2.46 15.35 2.46L16.65 2.46Q17.24 2.46 17.31 3.30L17.45 5.10Q17.51 5.93 18.36 6.28L20.21 7.05Q21.06 7.40 21.69 6.86L23.07 5.68Q23.70 5.14 24.12 5.56L25.04 6.48Q25.46 6.90 24.92 7.53L23.74 8.91Q23.20 9.54 23.55 10.39L24.32 12.24Q24.67 13.09 25.50 13.15L27.30 13.29Q28.14 13.36 28.14 13.95L28.14 15.25Q28.14 15.84 27.30 15.91L25.50 16.05Q24.67 16.11 24.32 16.96L23.55 18.81Q23.20 19.66 23.74 20.29L24.92 21.67Q25.46 22.30 25.04 22.72L24.12 23.64Q23.70 24.06 23.07 23.52L21.69 22.34Q21.06 21.80 20.21 22.15L18.36 22.92Q17.51 23.27 17.45 24.10L17.31 25.90Q17.24 26.74 16.65 26.74L15.35 26.74Q14.76 26.74 14.69 25.90L14.55 24.10Q14.49 23.27 13.64 22.92L11.79 22.15Q10.94 21.80 10.31 22.34L8.93 23.52Q8.30 24.06 7.88 23.64L6.96 22.72Q6.54 22.30 7.08 21.67L8.26 20.29Q8.80 19.66 8.45 18.81L7.68 16.96Q7.33 16.11 6.50 16.05L4.70 15.91Q3.86 15.84 3.86 15.25L3.86 13.95Q3.86 13.36 4.70 13.29L6.50 13.15Q7.33 13.09 7.68 12.24L8.45 10.39Q8.80 9.54 8.26 8.91L7.08 7.53Q6.54 6.90 6.96 6.48L7.88 5.56Q8.30 5.14 8.93 5.68L10.31 6.86Q10.94 7.40 11.79 7.05Z M12.00 14.60a4.00 4.00 0 1 0 8.00 0a4.00 4.00 0 1 0 -8.00 0Z" />
+        </defs>
+      </svg>
+
       <!-- Direita (centralizada verticalmente): Ações Rápidas. Vêm ocultas, para não piscar na abertura; quem mostra é
            applyHeaderActionsVisibility(), em js/base/cabecalho.js -->
       <div id="header-actions-bar"
@@ -128,13 +210,13 @@
         <button id="header-pdf-btn" data-header-action-id="pdf" style="display: none" onclick="togglePdfFromHeader()"
           title="Abrir Leitor de PDF (Split View)" aria-label="Abrir Leitor de PDF" data-active="false"
           class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-            <path stroke="none" fill="currentColor" fill-opacity="0.18"
-              d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-            <path stroke="none" fill="currentColor" fill-opacity="0.28" d="M13 3.5V9h5.5L13 3.5z" />
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13 3.5V9h5.5M9 13h6M9 17h4" />
+          <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+            <use href="#pd-i3d-pdf" transform="translate(0 2.0)" class="i3d-side" />
+            <use href="#pd-i3d-pdf" transform="translate(0 1.0)" class="i3d-side" />
+            <use href="#pd-i3d-pdf" class="i3d-face" />
+            <use href="#pd-i3d-pdf" fill="none" class="i3d-rim" stroke-width="0.9" />
+            <path d="M18 3.2v5.3a1.5 1.5 0 0 0 1.5 1.5h5.3Z" class="i3d-side" opacity="0.45" />
+            <path d="M10.8 14.8h10.4M10.8 18.6h10.4M10.8 22.4h6.6" fill="none" class="i3d-detail" stroke-width="1.65" stroke-linecap="round" />
           </svg>
           <span id="header-pdf-dot"
             class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"></span>
@@ -143,21 +225,24 @@
         <button id="header-library-btn" data-header-action-id="library" style="display: none" onclick="LibraryExplorer.toggle()"
           title="Biblioteca Local" aria-label="Biblioteca Local" data-active="false"
           class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-            <path stroke="none" fill="currentColor" fill-opacity="0.18"
-              d="M12 6.253v13C10.832 18.477 9.246 18 7.5 18s-3.332.477-4.5 1.253v-13C4.168 5.477 5.754 5 7.5 5s3.332.477 4.5 1.253z" />
-            <path stroke="none" fill="currentColor" fill-opacity="0.12"
-              d="M12 6.253v13c1.168-.776 2.754-1.253 4.5-1.253 1.747 0 3.332.477 4.5 1.253v-13C19.832 5.477 18.247 5 16.5 5c-1.746 0-3.332.477-4.5 1.253z" />
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+            <use href="#pd-i3d-lib" transform="translate(0 2.0)" class="i3d-side" />
+            <use href="#pd-i3d-lib" transform="translate(0 1.0)" class="i3d-side" />
+            <use href="#pd-i3d-lib" class="i3d-face" />
+            <use href="#pd-i3d-lib" fill="none" class="i3d-rim" stroke-width="0.9" />
+            <path d="M16 7.6v18.6" fill="none" class="i3d-detail" stroke-width="1.5" stroke-linecap="round" />
+            <path d="M7.6 11.2c2.1-.3 4 .1 5.6.9M7.6 15.6c2.1-.3 4 .1 5.6.9M24.4 11.2c-2.1-.3-4 .1-5.6.9M24.4 15.6c-2.1-.3-4 .1-5.6.9" fill="none" class="i3d-detail" stroke-width="1.25" stroke-linecap="round" opacity="0.7" />
           </svg>
         </button>
 
         <button id="header-import-btn" data-header-action-id="import" style="display: none" onclick="openImportModal()"
           title="Importar ou Mesclar JSON" aria-label="Importar ou Mesclar JSON" data-active="false"
           class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5" />
+          <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+            <use href="#pd-i3d-imp" transform="translate(0 2.1)" class="i3d-side" />
+            <use href="#pd-i3d-imp" transform="translate(0 1.05)" class="i3d-side" />
+            <use href="#pd-i3d-imp" class="i3d-face" />
+            <use href="#pd-i3d-imp" fill="none" class="i3d-rim" stroke-width="0.95" />
           </svg>
         </button>
 
@@ -166,10 +251,16 @@
             oncontextmenu="event.preventDefault(); rightClickStopwatch();"
             title="Cronômetro (clique para iniciar/pausar • dois cliques com o botão direito para zerar)"
             aria-label="Cronômetro" data-active="false" class="nav-icon-3d header-action-3d">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-              <circle stroke="none" fill="currentColor" fill-opacity="0.16" cx="12" cy="13" r="8" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M10 2h4M12 2v3m0 4v4l2.5 2.5M19.5 6.5l-1.5 1.5" />
-              <circle cx="12" cy="13" r="8" />
+            <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+              <use href="#pd-i3d-stop" transform="translate(0 2.0)" class="i3d-side" />
+              <use href="#pd-i3d-stop" transform="translate(0 1.0)" class="i3d-side" />
+              <use href="#pd-i3d-stop" class="i3d-face" />
+              <use href="#pd-i3d-stop" fill="none" class="i3d-rim" stroke-width="0.9" />
+              <circle cx="16" cy="17.1" r="7.2" fill="none" class="i3d-ring" stroke-width="1.35" />
+              <g class="pd-i3d-hand">
+                <path d="M16 12.6v4.6l3.4 2.4" fill="none" class="i3d-detail" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+              </g>
+              <circle cx="16" cy="17.1" r="1.4" class="i3d-detail-fill" />
             </svg>
           </button>
           <span id="header-stopwatch-display"
@@ -179,11 +270,11 @@
         <div id="header-music-wrap" data-header-action-id="music" style="display: none" class="relative">
           <button id="header-music-btn" onclick="MusicPlayer.togglePopover()" title="Player de Música"
             aria-label="Player de Música" data-active="false" data-playing="false" class="nav-icon-3d header-action-3d">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-              <path stroke="none" fill="currentColor" fill-opacity="0.18" d="M9 18V5l12-2v13" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13" />
-              <circle cx="6" cy="18" r="3" />
-              <circle cx="18" cy="16" r="3" />
+            <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+              <use href="#pd-i3d-music" transform="translate(0 2.0)" class="i3d-side" />
+              <use href="#pd-i3d-music" transform="translate(0 1.0)" class="i3d-side" />
+              <use href="#pd-i3d-music" class="i3d-face" />
+              <use href="#pd-i3d-music" fill="none" class="i3d-rim" stroke-width="0.85" />
             </svg>
           </button>
           <input type="file" id="music-file-input" accept="audio/*,.mpeg,.mpg,.mp3,.m4a,.wav,.ogg,.flac,.aac,.webm"
@@ -197,70 +288,107 @@
         <button id="header-gdrive-btn" data-header-action-id="gdrive" style="display: none" onclick="FolderSync.open()"
           title="Backup e arquivos" aria-label="Backup e arquivos" data-active="false"
           class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke="none" fill="currentColor" fill-opacity="0.18"
-              d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+            <use href="#pd-i3d-folder" transform="translate(0 2.0)" class="i3d-side" />
+            <use href="#pd-i3d-folder" transform="translate(0 1.0)" class="i3d-side" />
+            <use href="#pd-i3d-folder" class="i3d-face" />
+            <use href="#pd-i3d-folder" fill="none" class="i3d-rim" stroke-width="0.9" />
+            <path d="M5.4 11.8h21.2" fill="none" class="i3d-detail" stroke-width="1.35" stroke-linecap="round" opacity="0.7" />
           </svg>
         </button>
 
         <button id="header-theme-btn" data-header-action-id="theme" style="display: none" onclick="toggleTheme()"
           title="Alternar tema claro/escuro" aria-label="Alternar tema" data-active="false" class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4 pd-theme-sun" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity="0.18" />
-            <path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707" />
+          <svg class="pd-icon-3d pd-theme-sun" viewBox="0 0 32 32" aria-hidden="true">
+            <g class="pd-i3d-sun-rotor">
+              <g transform="translate(0 1.8)">
+                <circle cx="16" cy="14.8" r="5.6" class="i3d-side" />
+                <path d="M24.40 14.80L27.80 14.80 M21.94 20.74L24.34 23.14 M16.00 23.20L16.00 26.60 M10.06 20.74L7.66 23.14 M7.60 14.80L4.20 14.80 M10.06 8.86L7.66 6.46 M16.00 6.40L16.00 3.00 M21.94 8.86L24.34 6.46" fill="none" class="i3d-side-stroke" stroke-width="2.7" stroke-linecap="round" />
+              </g>
+              <g transform="translate(0 0.9)">
+                <circle cx="16" cy="14.8" r="5.6" class="i3d-side" />
+                <path d="M24.40 14.80L27.80 14.80 M21.94 20.74L24.34 23.14 M16.00 23.20L16.00 26.60 M10.06 20.74L7.66 23.14 M7.60 14.80L4.20 14.80 M10.06 8.86L7.66 6.46 M16.00 6.40L16.00 3.00 M21.94 8.86L24.34 6.46" fill="none" class="i3d-side-stroke" stroke-width="2.7" stroke-linecap="round" />
+              </g>
+              <circle cx="16" cy="14.8" r="5.6" class="i3d-face" />
+              <circle cx="16" cy="14.8" r="5.6" fill="none" class="i3d-rim" stroke-width="0.95" />
+              <path d="M24.40 14.80L27.80 14.80 M21.94 20.74L24.34 23.14 M16.00 23.20L16.00 26.60 M10.06 20.74L7.66 23.14 M7.60 14.80L4.20 14.80 M10.06 8.86L7.66 6.46 M16.00 6.40L16.00 3.00 M21.94 8.86L24.34 6.46" fill="none" class="i3d-face-stroke" stroke-width="2.7" stroke-linecap="round" />
+            </g>
           </svg>
-          <svg class="w-4 h-4 pd-theme-moon" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-            <path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" fill="currentColor" fill-opacity="0.18" />
+          <svg class="pd-icon-3d pd-theme-moon" viewBox="0 0 32 32" aria-hidden="true">
+            <g class="pd-i3d-moon-rotor">
+              <use href="#pd-i3d-moon" transform="translate(0 2.0)" class="i3d-side" />
+              <use href="#pd-i3d-moon" transform="translate(0 1.0)" class="i3d-side" />
+              <use href="#pd-i3d-moon" class="i3d-face" />
+              <use href="#pd-i3d-moon" fill="none" class="i3d-rim" stroke-width="0.95" />
+            </g>
           </svg>
         </button>
 
         <!-- data-tour-ui: o botão do próprio tutorial não entra nas gravações -->
         <button id="header-tutorial-btn" data-header-action-id="tutorial" style="display: none" data-tour-ui onclick="PaperDashTour.toggle()"
           title="Tutorial (T recolhe e abre)" aria-label="Tutorial" data-active="false" class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-            <rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor" fill-opacity="0.16" />
-            <path d="M10 9l5 3-5 3z" fill="currentColor" />
+          <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+            <use href="#pd-i3d-tut" transform="translate(0 2.0)" class="i3d-side" fill-rule="evenodd" />
+            <use href="#pd-i3d-tut" transform="translate(0 1.0)" class="i3d-side" fill-rule="evenodd" />
+            <use href="#pd-i3d-tut" class="i3d-face" fill-rule="evenodd" />
+            <use href="#pd-i3d-tut" fill="none" class="i3d-rim" stroke-width="0.9" fill-rule="evenodd" />
           </svg>
         </button>
 
         <button id="header-perf-btn" data-header-action-id="perf" style="display: none" data-tour-ui onclick="togglePerfMonitor()"
           title="Desempenho" aria-label="Desempenho" data-active="false" class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-            <path stroke="none" fill="currentColor" fill-opacity="0.16" d="M3.5 17a8.5 8.5 0 1 1 17 0z" />
-            <path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4-6M6.8 13.5l.8.5M12 8.5v1.5" />
-            <circle cx="12" cy="17" r="1.3" fill="currentColor" />
+          <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+            <use href="#pd-i3d-perf" transform="translate(0 1.9)" class="i3d-side" />
+            <use href="#pd-i3d-perf" transform="translate(0 0.95)" class="i3d-side" />
+            <use href="#pd-i3d-perf" class="i3d-face" />
+            <use href="#pd-i3d-perf" fill="none" class="i3d-rim" stroke-width="0.85" />
+            <g class="pd-i3d-needle">
+              <path d="M16 21.8l5.8-7.6" transform="translate(0 1.9)" fill="none" class="i3d-side-stroke" stroke-width="2.6" stroke-linecap="round" />
+              <path d="M16 21.8l5.8-7.6" transform="translate(0 0.95)" fill="none" class="i3d-side-stroke" stroke-width="2.6" stroke-linecap="round" />
+              <path d="M16 21.8l5.8-7.6" fill="none" class="i3d-face-stroke" stroke-width="2.6" stroke-linecap="round" />
+            </g>
+            <circle cx="16" cy="21.8" r="2.7" transform="translate(0 1.9)" class="i3d-side" />
+            <circle cx="16" cy="21.8" r="2.7" transform="translate(0 0.95)" class="i3d-side" />
+            <circle cx="16" cy="21.8" r="2.7" class="i3d-face" />
+            <circle cx="16" cy="21.8" r="1.2" class="i3d-detail-fill" />
           </svg>
         </button>
 
         <!-- Sem onclick: js/componentes/voz.js ouve o apertar e o soltar -->
         <button id="header-voice-btn" type="button" data-header-action-id="voz" data-voice-btn style="display: none"
           aria-label="Ditar por voz" aria-pressed="false" data-active="false" class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
-            <rect stroke="none" fill="currentColor" fill-opacity="0.18" x="9" y="3" width="6" height="11" rx="3" />
-            <path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" />
+          <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+            <use href="#pd-i3d-voice" transform="translate(0 1.9)" class="i3d-side" />
+            <use href="#pd-i3d-voice" transform="translate(0 0.95)" class="i3d-side" />
+            <use href="#pd-i3d-voice" class="i3d-face" />
+            <use href="#pd-i3d-voice" fill="none" class="i3d-rim" stroke-width="0.85" />
+            <path d="M13.8 8.2h4.4M13.8 11.4h4.4" fill="none" class="i3d-detail" stroke-width="1.25" stroke-linecap="round" opacity="0.7" />
           </svg>
         </button>
 
         <button id="header-radial-btn" data-header-action-id="radial" style="display: none" onclick="openModuleRadial()"
           title="Menu circular" aria-label="Menu circular" data-active="false" class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-            <path stroke="none" fill="currentColor" fill-opacity="0.18" fill-rule="evenodd" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6z" />
-            <circle cx="12" cy="12" r="9" />
-            <circle cx="12" cy="12" r="3" />
-            <path d="M12 3v6M12 15v6M3 12h6M15 12h6" />
+          <svg class="pd-icon-3d" viewBox="0 0 32 32" aria-hidden="true">
+            <use href="#pd-i3d-radial" transform="translate(0 2.0)" class="i3d-side" fill-rule="evenodd" />
+            <use href="#pd-i3d-radial" transform="translate(0 1.0)" class="i3d-side" fill-rule="evenodd" />
+            <use href="#pd-i3d-radial" class="i3d-face" fill-rule="evenodd" />
+            <use href="#pd-i3d-radial" fill="none" class="i3d-rim" stroke-width="0.9" fill-rule="evenodd" />
+            <circle cx="16" cy="14.8" r="5.5" fill="none" class="i3d-ring" stroke-width="1.25" />
+            <path d="M16 3.5v6.6M16 19.5v6.6M4.7 14.8h6.6M20.7 14.8h6.6" fill="none" class="i3d-detail" stroke-width="1.55" stroke-linecap="round" />
           </svg>
         </button>
 
         <button onclick="openSettingsModal()" id="settings-btn" data-header-action-id="settings" title="Configurações"
           aria-label="Configurações" data-active="false" class="nav-icon-3d header-action-3d">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-            <path stroke="none" fill="currentColor" fill-opacity="0.16"
-              d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          <svg class="pd-icon-3d pd-icon-3d-gear" viewBox="0 0 32 32" aria-hidden="true">
+            <g class="pd-icon-3d-gear-rotor">
+              <use href="#pd-i3d-gear" transform="translate(0 2.1)" class="i3d-side" fill-rule="evenodd" />
+              <use href="#pd-i3d-gear" transform="translate(0 1.05)" class="i3d-side" fill-rule="evenodd" />
+              <use href="#pd-i3d-gear" class="i3d-face" fill-rule="evenodd" />
+              <use href="#pd-i3d-gear" fill="none" class="i3d-rim" stroke-width="0.95" fill-rule="evenodd" />
+              <circle cx="16" cy="14.6" r="5.35" fill="none" class="i3d-ring" stroke-width="1.35" />
+              <circle cx="16" cy="14.6" r="4.05" fill="none" class="i3d-detail" stroke-width="0.65" opacity="0.85" />
+            </g>
           </svg>
         </button>
       </div>
@@ -275,6 +403,37 @@
       </svg>
     </button>
   </header>
+  <script>
+    try {
+      var header = document.getElementById("app-header");
+      var titleEl = document.getElementById("header-paper-title");
+      var metaEl = document.getElementById("header-paper-meta");
+      if (header && localStorage.getItem("paperdash-header-collapsed") === "true") {
+        header.setAttribute("data-collapsed", "true");
+      }
+      var savedSize = Number(localStorage.getItem("paperdash-header-title-size"));
+      if (header && Number.isFinite(savedSize) && savedSize >= 10) {
+        header.dataset.customTitleSize = "true";
+        header.style.setProperty("--header-title-size", Math.round(savedSize) + "px");
+      }
+      var savedColor = localStorage.getItem("paperdash-header-title-color");
+      if (titleEl && savedColor && /^#[0-9a-fA-F]{6}$/.test(savedColor.trim())) {
+        titleEl.style.color = savedColor.trim().toLowerCase();
+      }
+      var rawSnap = localStorage.getItem("paperdash-boot-header");
+      if (rawSnap && titleEl && metaEl && header) {
+        var snap = JSON.parse(rawSnap);
+        if (snap && typeof snap.title === "string" && snap.title) {
+          titleEl.textContent = snap.title;
+          metaEl.textContent = typeof snap.subtitle === "string" ? snap.subtitle : "";
+          var isEmpty = !!snap.emptyMeta;
+          metaEl.classList.toggle("is-empty", isEmpty);
+          header.dataset.noSubtitle = isEmpty ? "true" : "false";
+          titleEl.classList.toggle("is-solo-title", isEmpty);
+        }
+      }
+    } catch (_) { }
+  </script>
 
   <!-- ==================== CORPO PRINCIPAL (SIDEBAR + CONTEÚDO) ==================== -->
   <div id="app-body-shell" class="flex-1 w-full flex flex-col md:flex-row min-h-0">
@@ -300,6 +459,20 @@
         </div>
       </div>
     </aside>
+    <script>
+      try {
+        var aside = document.getElementById("desktop-sidebar");
+        var toggleBtn = document.getElementById("sidebar-toggle-btn");
+        if (aside) {
+          var collapsed = localStorage.getItem("paperdash-sidebar-collapsed") === "true";
+          aside.setAttribute("data-collapsed", collapsed ? "true" : "false");
+          if (toggleBtn) toggleBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+          if (localStorage.getItem("paperdash-sidebar-hidden") === "1") {
+            aside.dataset.hidden = "true";
+          }
+        }
+      } catch (_) { }
+    </script>
 
     <!-- Área Dinâmica + Split View PDF -->
     <div id="workspace-split" class="flex-1 flex flex-col lg:flex-row min-w-0 min-h-0">
@@ -674,11 +847,8 @@
   <div id="app-settings-modal" onclick="if(event.target===this) closeModal('app-settings-modal')"
     class="fixed inset-0 z-50 hidden items-center justify-center p-4">
     <div class="w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
-      <div style="padding-right: 56px" class="pl-4 py-3 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
-        <div>
-          <h2 class="text-sm font-bold text-slate-900 dark:text-white">Configurações</h2>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400">Personalize a aparência e preferências do PaperDash.</p>
-        </div>
+      <div style="padding-right: 56px" class="pl-4 py-3.5 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+        <h2 class="text-lg font-bold leading-tight text-slate-900 dark:text-white">Configurações</h2>
         <button type="button" onclick="closeModal('app-settings-modal')" title="Fechar" aria-label="Fechar configurações" class="files-win-close"></button>
       </div>
 
@@ -753,6 +923,23 @@
               <path d="M9 6l6 6-6 6" />
             </svg></summary>
           <div id="app-backup-options" class="space-y-2.5"></div>
+        </details>
+        <details class="pd-sec">
+          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Personalização</span><svg fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg></summary>
+          <div id="app-personalization-options" class="space-y-2.5">
+            <details id="app-personalization-header-sec" class="pd-sec pd-subsec">
+              <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Cabeçalho</span><svg fill="none"
+                  stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
+                  aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" />
+                </svg></summary>
+              <div id="app-personalization-header-options" class="space-y-2.5"></div>
+            </details>
+          </div>
         </details>
       </div>
 

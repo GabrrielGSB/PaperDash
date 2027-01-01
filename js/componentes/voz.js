@@ -555,7 +555,7 @@
     if (double && p.btn.dataset.headerActionId) {
       clearTimeout(sayTimer);
       if (listening()) stop();
-      return Win.open();
+      return Win.open(p.btn);
     }
     if (p.hold) return;
     if (listening()) stop();
@@ -602,7 +602,7 @@
         setSetting("modo", item.dataset.voiceMode);
         toast(`Modo de ditado: ${MODES[item.dataset.voiceMode].toLowerCase()}.`);
       } else if (item.dataset.voiceDo === "ajuda") window.HeaderHelp.open(key, r.left, r.bottom);
-      else Win.open();
+      else Win.open(btn);
     });
   }
   const closeModeMenu = () => document.querySelector(".pd-voice-menu")?.remove();
@@ -700,14 +700,17 @@
     return "";
   }
 
+  // Os IDs que os passos criam ou usam
+  const namesIn = (steps) => steps.flatMap((s) => [...(Array.isArray(s.cria) ? s.cria : []).map((c) => c?.nome), s.elemento, s.fim?.elemento])
+    .filter((n) => typeof n === "string" && n && !n.startsWith("@"));
+
   /* ---------- IDs dos elementos ----------
      E1, E2…: quem cria um elemento registra o ID, e os outros comandos o acham por ele. Guarda o código de quem tem cada ID agora.
      O ID vale para todos os comandos; rodar de novo o que cria E1 faz de E1 o elemento novo */
   const Names = (() => {
     const read = () => { try { return JSON.parse(store.get("elementos") || "{}") || {}; } catch (e) { return {}; } };
     const write = (map) => store.set("elementos", JSON.stringify(map));
-    const usedBy = (steps) => steps.flatMap((s) => [...(s.cria || []).map((c) => c.nome), s.elemento, s.fim?.elemento]).filter((n) => n && !n.startsWith("@"));
-    const used = () => new Set([...Commands.read().flatMap((c) => usedBy(c.acoes)), ...usedBy(Win.draftSteps())]);
+    const used = () => new Set([...Commands.read().flatMap((c) => namesIn(c.acoes)), ...namesIn(Win.draftSteps())]);
     return {
       list() { // [{ nome, rotulo }], na ordem dos números
         const map = read();
@@ -759,6 +762,10 @@
     function read() {
       let list = [];
       try { list = JSON.parse(store.get(COMMANDS_KEY) || "[]"); } catch (e) { /* ilegível: começa vazio */ }
+      return clean(list);
+    }
+    // A lista guardada (ou a de um backup) no formato de agora
+    function clean(list) {
       return (Array.isArray(list) ? list : []).filter((c) => c && typeof c === "object").map((c, i) => {
         // Antes das sequências, o comando guardava uma ação só, em `acao`
         const { acao, ...rest } = c;
@@ -912,7 +919,7 @@
     }
 
     return {
-      read, write, match, mayBecome, run: execute,
+      read, clean, write, match, mayBecome, run: execute,
       any: () => enabled().length > 0,
       running: () => !!run,
       state: () => run,
@@ -1014,7 +1021,49 @@
       place();
     }
 
-    function open() {
+    let anchorBtn = null;
+    function originRect() {
+      const el = shown(anchorBtn) ? anchorBtn : document.getElementById("header-voice-btn");
+      if (!shown(el)) return null;
+      const r = el.getBoundingClientRect();
+      return r.width && r.height ? r : null;
+    }
+
+    let activeAnim = null;
+
+    // A janela cresce a partir do botão de voz e volta para ele ao fechar (como nas Configurações)
+    function animateWin(closing) {
+      if (!win || !win.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+      win.getAnimations?.().forEach((a) => a.cancel());
+      const box = win.getBoundingClientRect();
+      const r = originRect();
+      const small = (r && box.width && box.height)
+        ? {
+            transform: `translate(${r.left + r.width / 2 - (box.left + box.width / 2)}px, ${r.top + r.height / 2 - (box.top + box.height / 2)}px) scale(${r.width / box.width}, ${r.height / box.height})`,
+            opacity: 0
+          }
+        : { transform: "scale(0.94) translateY(-8px)", opacity: 0 };
+      const full = { transform: "none", opacity: 1 };
+      const timing = {
+        duration: closing ? 260 : 340,
+        easing: closing ? "cubic-bezier(0.5, 0, 0.75, 0)" : "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: closing ? "forwards" : "none"
+      };
+      win.classList.add("is-animating");
+      const anim = win.animate(closing ? [full, small] : [small, full], timing);
+      activeAnim = anim;
+      const cleanup = () => {
+        if (activeAnim === anim) {
+          activeAnim = null;
+          win?.classList.remove("is-animating");
+        }
+      };
+      anim.finished.then(cleanup, cleanup);
+      return anim;
+    }
+
+    function open(anchor = null) {
+      const wasOpen = !!win && !win.hidden && win.dataset.closing !== "1";
       if (!win) {
         win = document.createElement("section");
         win.className = "pd-voice-win";
@@ -1048,14 +1097,32 @@
         for (const grip of [left, right]) grip.addEventListener("dblclick", autoSize);
         window.addEventListener("resize", place);
       }
+      anchorBtn = anchor || document.getElementById("header-voice-btn");
+      delete win.dataset.closing;
+      win.style.pointerEvents = "";
       win.hidden = false;
       draw();
+      if (!wasOpen) animateWin(false);
     }
     function close() {
-      if (!win) return;
+      if (!win || win.hidden || win.dataset.closing === "1") return;
       if (rec) stopRecorder();
       rec = draft = null;
-      win.hidden = true;
+      const anim = animateWin(true);
+      if (!anim) {
+        win.hidden = true;
+        return;
+      }
+      win.dataset.closing = "1";
+      win.style.pointerEvents = "none";
+      const done = () => {
+        if (win.dataset.closing !== "1") return;
+        delete win.dataset.closing;
+        win.style.pointerEvents = "";
+        win.getAnimations?.().forEach((a) => a.cancel());
+        win.hidden = true;
+      };
+      anim.finished.then(done, done);
     }
 
     /* ---------- desenho ---------- */
@@ -1307,20 +1374,166 @@
     // A lista de passos rola sozinha, e o app fecha menus e listas a qualquer rolagem: a nossa não chega a ele
     window.addEventListener("scroll", (e) => { if (win && e.target instanceof Node && win.contains(e.target)) e.stopImmediatePropagation(); }, true);
 
+    const isOpen = () => !!win && !win.hidden && win.dataset.closing !== "1";
     return {
       open, close, paintRun, cancelRecording,
       draftSteps: () => [...(draft?.acoes || []), ...(rec?.backup || [])],
-      refresh: () => { if (win && !win.hidden && !rec && !body.contains(document.activeElement)) draw(); },
+      refresh: () => { if (isOpen() && !rec && !body.contains(document.activeElement)) draw(); },
       recording: () => !!rec,
       // Editando um comando, com o teclado livre ou dentro da janela. Escrevendo em outro lugar, as teclas são de lá
-      editing: () => !!draft && !rec && !win.hidden && (win.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body),
+      editing: () => !!draft && !rec && isOpen() && (win.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body),
       discard,
       save: () => {
         if (document.activeElement?.dataset?.nome) document.activeElement.blur(); // conclui a troca do nome de um ID
         save();
       },
-      focused: () => !!win && !win.hidden && win.contains(document.activeElement)
+      focused: () => isOpen() && win.contains(document.activeElement)
     };
+  })();
+
+  /* ---------- macros no backup ---------- */
+  // Restaurar só acrescenta: nenhum macro nem ID deste aparelho é apagado ou trocado
+  const Backup = (() => {
+    const parse = (value) => {
+      if (typeof value !== "string") return value;
+      try { return JSON.parse(value); } catch (e) { return null; }
+    };
+    const isMap = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    const special = (name) => name.startsWith("@"); // @selecionado, @ponto, @ultimo: não são IDs
+    const readMap = () => { const map = parse(store.get("elementos") || "{}"); return isMap(map) ? map : {}; };
+    const namesOf = (command) => [...new Set(namesIn(command.acoes))];
+    const phrases = (command) => command.frases.map(plain);
+    // O que o passo cria fica de fora: rodar o comando aprende isso, sem que o macro mude
+    const actions = (command) => JSON.stringify(command.acoes.map(({ cria, ...step }) => step));
+    const signature = (command) => JSON.stringify([phrases(command).sort(), actions(command)]);
+    // A mesma assinatura sem depender do nome dos IDs, para reconhecer uma cópia já importada com outros nomes
+    function shape(command) {
+      const order = [], token = (name) => (!name || special(name) ? name : `#${order.includes(name) ? order.indexOf(name) : order.push(name) - 1}`);
+      return JSON.stringify([phrases(command).sort(), command.acoes.map(({ cria, ...step }) => ({
+        ...step, ...(step.elemento && { elemento: token(step.elemento) }), ...(step.fim?.elemento && { fim: { ...step.fim, elemento: token(step.fim.elemento) } })
+      }))]);
+    }
+    const isName = (value) => value == null || typeof value === "string";
+    // Só o que dá para usar: macro sem frase, sem passo ou com ID que não é texto fica de fora
+    function usable(list) {
+      return Commands.clean(list).map((command) => ({
+        ...command,
+        acoes: command.acoes.map(({ cria, ...step }) => {
+          const made = Array.isArray(cria) ? cria.filter((c) => typeof c?.nome === "string") : [];
+          return made.length ? { ...step, cria: made } : step;
+        })
+      })).filter((command) => command.frases.length && command.acoes.every((step) => isName(step.elemento) && isName(step.fim?.elemento)));
+    }
+    function renamed(command, names) {
+      const to = (name) => names.get(name) || name;
+      return command.acoes.map((step) => ({
+        ...step,
+        ...(step.cria && { cria: step.cria.map((c) => ({ ...c, nome: to(c.nome) })) }),
+        ...(step.elemento && { elemento: to(step.elemento) }),
+        ...(step.fim?.elemento && { fim: { ...step.fim, elemento: to(step.fim.elemento) } })
+      }));
+    }
+
+    function data() {
+      const commands = Commands.read();
+      if (!commands.length) return null;
+      return { commands, elements: Object.fromEntries(Object.entries(readMap()).filter(([name]) => !special(name))) };
+    }
+
+    // Devolve { added, existing, disabled, ignored }, { unreadable: true } ou null quando não veio nada
+    function restore(source) {
+      const list = parse(source?.commands), map = parse(source?.elements);
+      const incoming = usable(Array.isArray(list) ? list : []);
+      const theirs = isMap(map) ? Object.entries(map).filter(([name, at]) => !special(name) && typeof at?.id === "string") : [];
+      const result = { added: 0, existing: 0, disabled: 0, ignored: (Array.isArray(list) ? list.length : source?.commands ? 1 : 0) - incoming.length };
+      if (!incoming.length && !theirs.length) return result.ignored ? result : null;
+
+      // O que já está aqui é regravado como está; se não dá para ler, nada é escrito por cima
+      const stored = store.get(COMMANDS_KEY), raw = stored ? parse(stored) : [];
+      if (!Array.isArray(raw)) return { unreadable: true };
+      const current = Commands.clean(raw), mine = readMap(), theirMap = Object.fromEntries(theirs);
+      const used = new Set(current.flatMap(namesOf));
+      const taken = new Set([...Object.keys(mine), ...used]);
+      const reserved = new Set([...taken, ...theirs.map(([name]) => name), ...incoming.flatMap(namesOf)]);
+
+      const names = new Map(); // nome no backup → nome neste aparelho
+      const shared = new Set(); // IDs que um macro igual já usa aqui: são o mesmo elemento
+      const fresh = [];
+      for (const command of incoming) {
+        const known = [...current, ...fresh];
+        if (known.some((c) => c.id === command.id && signature(c) === signature(command))) {
+          namesOf(command).forEach((name) => shared.add(name));
+          result.existing++;
+          continue;
+        }
+        // Vale nos dois sentidos: o daqui é cópia do que chega, ou o que chega é cópia do daqui
+        const origin = (c) => c.origem || c.id;
+        const copy = current.find((c) => (c.origem || command.origem) && origin(c) === origin(command) && shape(c) === shape(command));
+        if (copy) {
+          const here = namesOf(copy);
+          namesOf(command).forEach((name, i) => { if (here[i]) names.set(name, here[i]); });
+          result.existing++;
+        } else if (known.some((c) => signature(c) === signature(command))) result.existing++; // mesmas frases e ações
+        else fresh.push(command);
+      }
+
+      for (const name of fresh.flatMap(namesOf)) {
+        if (special(name) || names.has(name)) continue;
+        const id = theirMap[name]?.id;
+        if (!taken.has(name) || shared.has(name) || (id && mine[name]?.id === id)) {
+          names.set(name, name);
+          continue;
+        }
+        // O nome já é de outra coisa aqui: o mesmo elemento com outro nome, ou um nome novo
+        let next = id && Object.keys(mine).find((n) => !special(n) && mine[n].id === id);
+        if (!next) {
+          const base = /^E\d+$/.test(name) ? "E" : `${name.slice(0, 20)} `;
+          let n = base === "E" ? 1 : 2;
+          while (reserved.has(base + n)) n++;
+          next = base + n;
+          reserved.add(next);
+        }
+        names.set(name, next);
+      }
+
+      const ids = new Set(current.map((c) => c.id)), added = [];
+      for (const command of fresh) {
+        const acoes = renamed(command, names), moved = actions({ acoes }) !== actions(command);
+        let id = command.id;
+        for (let n = 2; ids.has(id); n++) id = `${command.id}-${n}`;
+        ids.add(id);
+        const entry = { ...command, id, acoes, ...((moved || id !== command.id) && { origem: command.origem || command.id }) };
+        const said = phrases(entry);
+        if (current.some((c) => phrases(c).some((f) => said.includes(f)) && actions(c) !== actions(entry))) {
+          entry.ligado = false;
+          result.disabled++;
+        }
+        added.push(entry);
+      }
+      result.added = added.length;
+
+      const merged = { ...mine };
+      for (const [name, at] of theirs) {
+        const here = names.get(name) || name;
+        // Um nome que um macro daqui já usa sem elemento ligado só recebe o do backup se for o mesmo
+        if (!merged[here] && (!used.has(here) || shared.has(name))) merged[here] = at;
+      }
+      // Grava direto (store.set engole o erro): sem espaço, quem restaura precisa saber
+      // Tudo ou nada: se os IDs não couberem depois dos macros, os macros voltam ao que eram
+      const key = `paperdash-voz-${COMMANDS_KEY}`;
+      if (added.length) localStorage.setItem(key, JSON.stringify([...raw, ...added]));
+      try {
+        localStorage.setItem("paperdash-voz-elementos", JSON.stringify(merged));
+      } catch (err) {
+        if (added.length) localStorage.setItem(key, stored || "[]");
+        throw err;
+      }
+      Win.refresh();
+      syncButtons();
+      return result;
+    }
+
+    return { data, restore };
   })();
 
   /* ==================== configurações ==================== */
@@ -1408,7 +1621,9 @@
     get listening() { return listening(); },
     settings, setSetting, start, stop, toggle, renderSettings,
     assignKey: toggleAssign,
-    openCommands: () => Win.open(),
+    openCommands: (btn) => Win.open(btn),
+    backupData: Backup.data,
+    restoreBackup: Backup.restore,
     init: syncButtons
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncButtons);

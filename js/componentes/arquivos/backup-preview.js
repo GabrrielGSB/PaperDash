@@ -208,10 +208,17 @@
       moduleHint: "core",
       count: (v) => (Array.isArray(v) && v.length ? plural(v.length, "fonte", "fontes") : "")
     },
+    voice_macros: {
+      title: "Macros de voz",
+      origin: "localStorage · paperdash-voz-comandos e paperdash-voz-elementos",
+      role: "Frases de comando, as ações que elas repetem e os IDs dos elementos usados",
+      moduleHint: "core",
+      count: (v) => (Array.isArray(v?.commands) && v.commands.length ? plural(v.commands.length, "macro", "macros") : "")
+    },
     app_settings: {
       title: "Configurações gerais",
       origin: "localStorage · configurações do app",
-      role: "Tema, botões e ordem do cabeçalho, barra lateral, cronômetro, voz, perfil C/C++ e revisão de backup",
+      role: "Tema, botões e ordem do cabeçalho, barra lateral, cronômetro, ajustes de voz, perfil C/C++ e revisão de backup",
       moduleHint: "core",
       count: (v) => {
         const n = v && typeof v === "object" ? Object.keys(v).length : 0;

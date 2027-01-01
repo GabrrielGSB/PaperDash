@@ -1,4 +1,4 @@
-/* Configurações gerais, preferências de todos os módulos e menus do botão direito no backup global.
+/* Configurações gerais, preferências de todos os módulos, menus do botão direito e macros de voz no backup global.
    Lê direto do localStorage, então inclui até módulos que não estão baixados ou carregados no momento.
    Chaves por projeto (com ":"), credenciais, caches e estados de sessão ficam sempre de fora. */
 (() => {
@@ -12,6 +12,9 @@
     "paperdash-header-actions-float",
     "paperdash-header-collapsed",
     "paperdash-header-help",
+    "paperdash-header-icon-style",
+    "paperdash-header-icon-anim",
+    "paperdash-header-title-shadow",
     "paperdash-hidden-nav-tabs",
     "paperdash-nav-tab-order",
     "paperdash-sidebar-collapsed",
@@ -92,7 +95,10 @@
     "paperdash-musica-files-win"
   ]);
 
-  const isAppSettingKey = (key) => typeof key === "string" && !key.includes(":") && (APP_KEYS.has(key) || APP_PREFIXES.some((p) => key.startsWith(p)));
+  // Os macros de voz e os IDs deles têm parte própria no backup (voice_macros), e restaurar mescla em vez de gravar por cima
+  const VOICE_COMMANDS = "paperdash-voz-comandos", VOICE_ELEMENTS = "paperdash-voz-elementos";
+  const isMacroKey = (key) => key === VOICE_COMMANDS || key === VOICE_ELEMENTS;
+  const isAppSettingKey = (key) => typeof key === "string" && !key.includes(":") && !isMacroKey(key) && (APP_KEYS.has(key) || APP_PREFIXES.some((p) => key.startsWith(p)));
   const isRadialMenuKey = (key) => typeof key === "string" && !key.includes(":") && RADIAL_KEYS.has(key);
   const isModuleSettingKey = (key) => typeof key === "string" && !key.includes(":") && MODULE_KEYS.has(key);
 
@@ -112,8 +118,28 @@
     return changed;
   }
 
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  // Backups antigos traziam os macros como texto dentro de app_settings
+  function restoreMacros(voiceMacros, appSettings) {
+    const source = voiceMacros || (appSettings?.[VOICE_COMMANDS] || appSettings?.[VOICE_ELEMENTS]
+      ? { commands: appSettings[VOICE_COMMANDS], elements: appSettings[VOICE_ELEMENTS] } : null);
+    if (!source) return null;
+    try {
+      const result = window.PaperVoice?.restoreBackup(source);
+      if (!result) return null;
+      if (result.unreadable) return "Os macros de voz deste aparelho estão ilegíveis: os do backup não foram importados";
+      const { added, existing, disabled, ignored } = result;
+      const off = disabled ? ` (${count(disabled, "desativado", "desativados")} por frase repetida)` : "";
+      return `Macros de voz: ${count(added, "entrou", "entraram")}${off}, ${existing} já ${existing === 1 ? "existia" : "existiam"}${ignored ? `, ${count(ignored, "ignorado", "ignorados")} por erro no arquivo` : ""}`;
+    } catch (err) {
+      console.warn("Macros de voz do backup:", err);
+      return err?.name === "QuotaExceededError" ? "Os macros de voz do backup não couberam no navegador" : "Os macros de voz do backup não puderam ser restaurados";
+    }
+  }
+
   ProjectContent.register("biblioteca", {
-    keys: ["app_settings", "module_settings", "radial_menus", "menu_models", "added_fonts"],
+    keys: ["app_settings", "voice_macros", "module_settings", "radial_menus", "menu_models", "added_fonts"],
 
     async collect({ library }, payload) {
       if (!library) return null;
@@ -138,6 +164,11 @@
         payload.app_settings = appSettings;
         labels.push("configurações gerais");
       }
+      const macros = window.PaperVoice?.backupData();
+      if (macros) {
+        payload.voice_macros = macros;
+        labels.push("macros de voz");
+      }
       if (Object.keys(moduleSettings).length) {
         payload.module_settings = moduleSettings;
         labels.push("configurações dos módulos");
@@ -159,7 +190,7 @@
       return labels.length ? labels.join(", ") : null;
     },
 
-    async restore({ app_settings, module_settings, radial_menus, menu_models, added_fonts }) {
+    async restore({ app_settings, voice_macros, module_settings, radial_menus, menu_models, added_fonts }) {
       const done = [];
       // As fontes entram antes da escolha, que pode apontar para uma delas
       try {
@@ -182,6 +213,8 @@
         window.renderNavigation?.();
         window.renderAppSettingsOptions?.();
       }
+      const macros = restoreMacros(voice_macros, app_settings);
+      if (macros) done.push(macros);
       if (restoreGroup(module_settings, isModuleSettingKey)) {
         done.push("Configurações dos módulos restauradas");
         window.MusicPlayer?.loadPrefs?.();

@@ -40,6 +40,14 @@ html.dark :is(.pd-voice-menu, .pd-voice-win) {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.7), rgba(226, 232, 240, 0.55));
 }
 html.dark :is(.pd-voice-menu, .pd-voice-win)::before { background: linear-gradient(155deg, rgba(30, 42, 74, 0.56), rgba(15, 23, 42, 0.46) 55%, rgba(10, 15, 31, 0.54)); }
+/* Durante a abertura e o fechamento, o vidro passa para a própria janela para o blur acompanhar a opacidade sem salto no final */
+.pd-voice-win.is-animating {
+  -webkit-backdrop-filter: blur(10px) saturate(1.8) brightness(1.1); backdrop-filter: blur(10px) saturate(1.8) brightness(1.1);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.7), rgba(226, 232, 240, 0.55));
+  background-clip: padding-box;
+}
+html.dark .pd-voice-win.is-animating { background: linear-gradient(155deg, rgba(30, 42, 74, 0.56), rgba(15, 23, 42, 0.46) 55%, rgba(10, 15, 31, 0.54)); background-clip: padding-box; }
+.pd-voice-win.is-animating::before { display: none; }
 :is(.pd-voice-menu, .pd-voice-win)::after {
   content: ""; position: absolute; inset: 0; z-index: 8; pointer-events: none; border-radius: 19px;
   box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.25), inset -2px -3px 7px rgba(0, 0, 0, 0.18);
