@@ -71,11 +71,19 @@
   }
 
   // ---------- Armazenamento (IndexedDB + localStorage para pastas) ----------
+  // Só os caminhos: o registro inteiro leva os passos e a cópia do documento, e pode ser grande
+  const allPaths = async () => (await DB._tx("tutorials", "readonly", (s) => s.getAllKeys())) || [];
+  // Um registro por vez, para não pôr todos na memória
+  async function relocate(from, to) {
+    const record = await DB.getTutorial(from);
+    if (!record) return;
+    await DB.saveTutorial({ ...record, path: to, updated_at: new Date().toISOString() });
+    await DB.deleteTutorial(from);
+  }
   const api = {
     async list() {
       if (!DB?.available) return { folders: readFolders().sort(), files: [] };
-      const records = (await DB.getAllTutorials()) || [];
-      const files = records.map((r) => r.path).filter(Boolean).sort();
+      const files = (await allPaths()).filter(Boolean).sort();
       const folderSet = new Set(readFolders());
       for (const f of files) for (const a of ancestorsOf(f)) folderSet.add(a);
       return { folders: [...folderSet].sort(), files };
@@ -118,9 +126,9 @@
         }
 
         const folders = readFolders();
-        const records = (await DB.getAllTutorials()) || [];
+        const paths = await allPaths();
         const prefix = `${from}/`;
-        const targetConflict = folders.includes(to) || records.some((r) => r.path === to || r.path.startsWith(`${to}/`));
+        const targetConflict = folders.includes(to) || paths.some((p) => p === to || p.startsWith(`${to}/`));
         if (targetConflict) throw new Error("Já existe um item com esse nome no destino.");
 
         const nextFolders = folders.map((f) => (f === from ? to : f.startsWith(prefix) ? to + f.slice(from.length) : f));
@@ -128,11 +136,8 @@
         for (const a of ancestorsOf(to)) if (!nextFolders.includes(a)) nextFolders.push(a);
         writeFolders(nextFolders);
 
-        for (const rec of records) {
-          if (!rec.path.startsWith(prefix)) continue;
-          const nextPath = to + rec.path.slice(from.length);
-          await DB.saveTutorial({ ...rec, path: nextPath, updated_at: new Date().toISOString() });
-          await DB.deleteTutorial(rec.path);
+        for (const old of paths) {
+          if (old.startsWith(prefix)) await relocate(old, to + old.slice(from.length));
         }
         return;
       }
@@ -147,14 +152,13 @@
         const prefix = `${path}/`;
         const parent = dirOf(path);
         const folders = readFolders();
-        const records = (await DB.getAllTutorials()) || [];
-        const childRecords = records.filter((r) => r.path.startsWith(prefix));
+        const paths = await allPaths();
+        const children = paths.filter((p) => p.startsWith(prefix));
         const childFolders = folders.filter((f) => f.startsWith(prefix));
 
-        for (const rec of childRecords) {
-          const dest = join(parent, rec.path.slice(prefix.length));
-          if (records.some((r) => r.path === dest)) {
-            throw new Error(`"${baseOf(rec.path)}" já existe na pasta de cima; mova antes de excluir.`);
+        for (const old of children) {
+          if (paths.includes(join(parent, old.slice(prefix.length)))) {
+            throw new Error(`"${baseOf(old)}" já existe na pasta de cima; mova antes de excluir.`);
           }
         }
         for (const f of childFolders) {
@@ -164,11 +168,7 @@
           }
         }
 
-        for (const rec of childRecords) {
-          const dest = join(parent, rec.path.slice(prefix.length));
-          await DB.saveTutorial({ ...rec, path: dest, updated_at: new Date().toISOString() });
-          await DB.deleteTutorial(rec.path);
-        }
+        for (const old of children) await relocate(old, join(parent, old.slice(prefix.length)));
         const nextFolders = folders
           .filter((f) => f !== path)
           .map((f) => (f.startsWith(prefix) ? join(parent, f.slice(prefix.length)) : f));

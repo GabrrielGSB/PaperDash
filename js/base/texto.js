@@ -146,8 +146,11 @@ function getBoardMarkedInstance() {
   return _boardMarkedInstance;
 }
 
+// Textos já prontos, do menos ao mais usado. O limite é em letras (o texto e o HTML dele), e não em quantidade: cabem milhares de
+// textos curtos, e as versões de um texto longo sendo escrito, uma a cada tecla, não enchem a memória. 8 milhões são uns 16 MB
 const _mdRenderCache = new Map();
-const MD_RENDER_CACHE_MAX = 120;
+const MD_RENDER_CACHE_MAX = 8e6;
+let _mdRenderLetters = 0;
 
 function renderMarkdownRichText(text) {
   if (!text) return "";
@@ -206,11 +209,15 @@ function renderMarkdownRichText(text) {
     html = html.replace(`PDMATH${salt}Q${i}END`, () => rendered);
   }
 
-  if (_mdRenderCache.size >= MD_RENDER_CACHE_MAX) {
-    const oldestKey = _mdRenderCache.keys().next().value;
-    _mdRenderCache.delete(oldestKey);
-  }
+  if (!_mdRenderCache.size) _mdRenderLetters = 0;
   _mdRenderCache.set(str, html);
+  _mdRenderLetters += str.length + html.length;
+  // O último fica, mesmo que sozinho passe do limite
+  for (const [oldest, done] of _mdRenderCache) {
+    if (_mdRenderLetters <= MD_RENDER_CACHE_MAX || oldest === str) break;
+    _mdRenderCache.delete(oldest);
+    _mdRenderLetters -= oldest.length + done.length;
+  }
 
   return html;
 }

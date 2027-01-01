@@ -304,10 +304,24 @@ function ensureParams(){
       state.params[name] = {value:1, min:-5, max:5, playing:false, dir:1};
   });
 }
+/* x sempre é coordenada; y só nas superfícies (no 2D pode ser um parâmetro) */
+function isCoordinate(name){ return name==="x" || (name==="y" && state.mode==="3d"); }
 function envFor(x, y){
   var env = {x:x, y:y};
-  for (var k in state.params) env[k] = state.params[k].value;
+  for (var k in state.params)
+    if (!isCoordinate(k)) env[k] = state.params[k].value;
   return env;
+}
+/* a curva como função, com um ambiente só para todos os pontos. Vale para o desenho em andamento: os parâmetros são lidos agora */
+function curveFn(e){
+  var env=envFor(0,0), ast=e.ast;
+  /* no 2D, um parâmetro chamado y não é sobrescrito pela coordenada */
+  var fixedY=!isCoordinate("y") && Object.prototype.hasOwnProperty.call(state.params,"y");
+  return function(x,y){
+    env.x=x;
+    if (!fixedY) env.y=y===undefined?0:y;
+    return evalAst(ast,env);
+  };
 }
 
 /* ---------- painel de equações ---------- */
@@ -648,10 +662,10 @@ function render2d(c,W,H,interactive,o){
   var sampled={};
   visible.forEach(function(e){
     var segments=[], seg=[], colY={};
-    var prevY=null;
+    var prevY=null, f=curveFn(e);
     for (var Xp=0;Xp<=pw;Xp+=sampleStep){
       var x=invX(Xp);
-      var y=evalAst(e.ast,envFor(x,0));
+      var y=f(x);
       var Yp=isFinite(y)?py(y):NaN;
       if (!isFinite(Yp)){
         if (seg.length>1) segments.push(seg);
@@ -739,10 +753,10 @@ function render2d(c,W,H,interactive,o){
     if ((st.marker&&st.marker!=="none")||hasErr){
       var spacing=Math.max(10,(e.markerSpacing||64)*u);
       var mSize=Math.max(1.6,(e.markerSize||5)*u);
-      var prevMy=null;
+      var prevMy=null, mf=curveFn(e);
       for (var Mx=spacing*0.5;Mx<=pw;Mx+=spacing){
         var mx=invX(Mx);
-        var my=evalAst(e.ast,envFor(mx,0));
+        var my=mf(mx);
         if (!isFinite(my)){ prevMy=null; continue; }
         var My=py(my);
         if (!isFinite(My)||My<-mSize*2||My>ph+mSize*2){ prevMy=My; continue; }
@@ -768,8 +782,9 @@ function render2d(c,W,H,interactive,o){
         prevMy=My;
       }
     }
-    if (o.showNotable) notables=notables.concat(findNotables(e,d.x0,d.x1)
-      .map(function(p){ p.color=st.color; return p; }));
+    /* cópias: a cor é a deste desenho, e o ponto fixado é comparado por referência */
+    if (o.showNotable) notables=notables.concat(notablesOf(e,d.x0,d.x1,o.isExport)
+      .map(function(p){ return {x:p.x,y:p.y,kind:p.kind,color:st.color,exprId:p.exprId}; }));
   });
   if (interactive) state._notables=notables;
   if (o.showNotable) notables.forEach(function(p){
@@ -1019,10 +1034,23 @@ function render2d(c,W,H,interactive,o){
   }
   c.restore();
 }
+/* Raízes e extremos já calculados. Um resultado para a tela e outro para a exportação, que usa outro intervalo de x.
+   A curva excluída ou de um gráfico trocado sai daqui sozinha (WeakMap). */
+var notableCache=new WeakMap();
+function notablesOf(e,x0,x1,isExport){
+  var key=[e.text,x0,x1].concat((e.vars||[]).map(function(v){ return v+"="+(state.params[v]&&state.params[v].value); })).join("|");
+  var saved=notableCache.get(e)||{}, slot=isExport?"exp":"view";
+  if (!saved[slot]||saved[slot].key!==key){
+    saved[slot]={key:key,points:findNotables(e,x0,x1)};
+    notableCache.set(e,saved);
+  }
+  return saved[slot].points;
+}
+
 /* raízes e extremos no intervalo visível */
 function findNotables(e, x0, x1){
   var out = [], N = 720, dx = (x1-x0)/N;
-  function f(x){ return evalAst(e.ast, envFor(x,0)); }
+  var f=curveFn(e);
   var xs=[], ys=[];
   for (var i=0;i<=N;i++){ xs.push(x0+i*dx); ys.push(f(x0+i*dx)); }
   for (i=0;i<N;i++){
@@ -1103,12 +1131,12 @@ function render3d(c,W,H,o){
   var visible3=exprs().filter(function(e){return e.visible&&e.ast;});
   visible3.forEach(function(e,idx){
     var st=effectiveStyle(e,idx,o.paletteMode);
-    var pts=[], zmin=Infinity, zmax=-Infinity;
+    var pts=[], zmin=Infinity, zmax=-Infinity, f=curveFn(e);
     for (var j=0;j<=N;j++){
       pts.push([]);
       for (var i=0;i<=N;i++){
         var x=-R+2*R*i/N, y=-R+2*R*j/N;
-        var z=evalAst(e.ast,envFor(x,y));
+        var z=f(x,y);
         if (!isFinite(z)) z=NaN;
         else {
           z=Math.max(-9,Math.min(9,z));

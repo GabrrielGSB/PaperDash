@@ -884,7 +884,7 @@ function screenMesh(shape) {
   const leve = SCREEN === SCREENS.leve;
   const tolerance = Math.min(leve ? 2 : 0.5, Math.max(leve ? 0.04 : 0.01, diag * (leve ? 0.002 : 0.0005)));
   screenTol = { tolerance, angularTolerance: SCREEN.angularTolerance };
-  try { return facedMesh(shape); } catch (_) { forget(true); /* vai pelo caminho de sempre */ }
+  try { return facedMesh(shape); } catch (_) { forget(true); self.screenFallbacks = (self.screenFallbacks || 0) + 1; /* vai pelo caminho de sempre; os testes contam */ }
   return { mesh: shape.mesh(screenTol), edges: shape.meshEdges(screenTol) };
 }
 
@@ -898,19 +898,20 @@ function facedMesh(shape) {
     const all = other.every(Boolean), part = all ? shape : rc.makeCompound(faces.filter((_, i) => other[i]).map((f) => f.clone())), mesh = part.mesh(screenTol), sides = part.meshEdges(screenTol);
     if (!all) part.delete();
     lines = new Map(sides.edgeGroups.map((g) => [g.edgeId, sides.lines.slice(g.start * 3, (g.start + g.count) * 3)]));
-    const groups = new Map(mesh.faceGroups.map((g) => [g.faceId, g]));
+    const groups = new Map(mesh.faceGroups.map((g) => [`${g.faceId}@${bucket}`, g]));
     faces.forEach((face, i) => { if (other[i]) known[i] = keepFace(face, codes[i], cutOut(mesh, groups.get(codes[i]))); });
   }
   const table = new Map(); // aresta → o que se sabe dela, para esta peça
   for (const edge of edges) {
-    const code = hashOf(edge.wrapped), fresh = lines.get(code);
-    let kept = recall(store.edges, edge.wrapped, code);
+    // Como a face, a aresta guardada só vale na mesma tolerância
+    const code = hashOf(edge.wrapped), fresh = lines.get(code), slot = `${code}@${bucket}`;
+    let kept = recall(store.edges, edge.wrapped, slot);
     if (kept && fresh && !sameLine(kept.line, fresh)) throw new Error("borda");
-    if (!kept && fresh) kept = retain(store.edges, edge.wrapped, { line: Float32Array.from(fresh), weight: fresh.length }, code);
+    if (!kept && fresh) kept = retain(store.edges, edge.wrapped, { line: Float32Array.from(fresh), weight: fresh.length }, slot);
     // Aresta entre duas faces planas furadas: é reta, e bastam as pontas
     if (!kept) {
       if (edge.geomType !== "LINE") throw new Error("borda");
-      kept = retain(store.edges, edge.wrapped, { line: Float32Array.from([...edge.startPoint.toTuple(), ...edge.endPoint.toTuple()]), weight: 6 }, code);
+      kept = retain(store.edges, edge.wrapped, { line: Float32Array.from([...edge.startPoint.toTuple(), ...edge.endPoint.toTuple()]), weight: 6 }, slot);
     }
     if (table.has(code)) throw new Error("código repetido");
     table.set(code, kept.line);

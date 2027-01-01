@@ -554,6 +554,14 @@
     // A curva das medidas, dos cursores e do espectro: a selecionada ou a primeira à vista
     const primarySeries = () => state.series.find(s => s.id === state.selected && s.visible) || state.series.find(s => s.visible && !s.rightAxis) || state.series.find(s => s.visible);
 
+    // A conta passa pela curva inteira: só é refeita quando mudam os vetores ou o trecho medido, não a cada movimento do mouse.
+    // Quem troca o conteúdo dos vetores (loadPlot e o tempo real) apaga a conta guardada
+    let measured = null; // { x, y, a, b, st }
+    function statsOf(x, y, a, b) {
+      if (measured?.x !== x || measured.y !== y || measured.a !== a || measured.b !== b) measured = { x, y, a, b, st: U().computeSignalStats(x, y, a, b) };
+      return measured.st;
+    }
+
     function updateMetrics() {
       if (state.fftMode && state.fftResult) {
         const f = state.fftResult;
@@ -564,7 +572,7 @@
       if (!primary || !U() || state.logX) { metricsInfo.textContent = ""; return; }
       const xA = state.showCursors ? pxToX(PAD.left + Math.min(state.cursorA, state.cursorB) * plotW()) : state.xMin;
       const xB = state.showCursors ? pxToX(PAD.left + Math.max(state.cursorA, state.cursorB) * plotW()) : state.xMax;
-      const st = U().computeSignalStats(primary.x, primary.y, xA, xB);
+      const st = statsOf(primary.x, primary.y, xA, xB);
       if (!st.n) { metricsInfo.textContent = ""; return; }
       const freqTxt = st.crossingFreq ? ` · f≈${fmt(st.crossingFreq, "Hz")}` : "";
       metricsInfo.textContent = `${primary.label}: RMS=${fmt(st.rms, primary.unit)} · Méd=${fmt(st.mean, primary.unit)} · Vpp=${fmt(st.pkPk, primary.unit)}${freqTxt}`;
@@ -740,6 +748,7 @@
       const p = plots[idx];
       state.plotIdx = idx;
       state.plot = p || null;
+      measured = null;
       state.fftMode = false;
       state.fftResult = null;
       if (!p || p.kind === "op" || !p.xData || !p.xData.length) {
@@ -894,6 +903,7 @@
       state.result.plots[0] = plot;
       if (state.fftMode || !plot.xData.length) return; // o espectro fica no instante em que foi pedido
       state.plot = plot;
+      measured = null;
       // Curva pedida no meio da simulação: ela aparece quando o motor passa a guardá-la
       if (state.probes.some(p => !state.series.some(s => s.probe === p.key) && p.compute(plot))) loadPlot(0);
       for (const s of state.series) {

@@ -94,3 +94,35 @@ test("integração PaperDashTour.arquivos (all, current e open)", async () => {
   assert.ok(tree.files.includes("importado.json"));
   assert.ok(ctx.toasts.some((t) => t.kind === "success"));
 });
+
+test("listar, mover e excluir pastas não leem tutoriais que não mudam de lugar", async () => {
+  const { ctx } = loadTutorialsApp();
+  const { api, window: library } = ctx.PaperDashTutorials;
+  await api.send("folder", { path: "Vazia" });
+  for (const path of ["b.json", "Aulas/Intro/a.json", "Fora/c.json"]) await api.send("save", { path, data: sample(2) });
+
+  // Conta os registros inteiros lidos do banco
+  const db = vm.runInContext("DB", ctx);
+  const tx = db._tx;
+  let reads = 0;
+  db._tx = (name, mode, fn) => tx.call(db, name, mode, (store) => fn(name !== "tutorials" ? store : {
+    ...store,
+    getAll: () => { const all = store.getAll(); reads += all.length; return all; },
+    get: (id) => { const record = store.get(id); if (record) reads++; return record; }
+  }));
+
+  library.open = true;
+  await library.refresh();
+  const tree = await api.list();
+  assert.equal(reads, 0);
+  assert.deepEqual([...tree.folders], ["Aulas", "Aulas/Intro", "Fora", "Vazia"]);
+  assert.deepEqual([...tree.files], ["Aulas/Intro/a.json", "Fora/c.json", "b.json"]);
+  assert.deepEqual([...library.tree.files], [...tree.files]);
+
+  await api.send("move", { from: "Aulas", to: "Guia" });
+  assert.equal(reads, 1);
+  await api.send("delete", { path: "Guia/Intro" });
+  assert.equal(reads, 2);
+  assert.deepEqual([...(await api.list()).files], ["Fora/c.json", "Guia/a.json", "b.json"]);
+  assert.equal((await api.read("Guia/a.json")).steps.length, 2);
+});

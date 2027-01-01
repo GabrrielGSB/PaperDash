@@ -2,7 +2,7 @@
 // Fonte única de quais arquivos, abas e dados são de cada módulo (lida pela página, pelas boas-vindas e pelo sw.js).
 (function (root) {
   root.PAPERDASH_MODULE_MANIFEST = {
- "version": "1.18.41",
+ "version": "1.18.42",
  "tabs": [
   {
    "id": "visao-geral",
@@ -2008,7 +2008,7 @@
   "./js/base/navegacao.js": 33539,
   "./js/base/plataforma.js": 5619,
   "./js/base/projeto.js": 9168,
-  "./js/base/texto.js": 13352,
+  "./js/base/texto.js": 13868,
   "./js/componentes/arquivo-vinculado.js": 4789,
   "./js/componentes/cronometro.js": 10118,
   "./js/componentes/file-icons.js": 7713,
@@ -2083,7 +2083,7 @@
   "./js/modulos/tutoriais/tutorial-colors.js": 17157,
   "./js/modulos/tutoriais/tutorial-data.js": 53702,
   "./js/modulos/tutoriais/tutorial-engine.js": 64217,
-  "./js/modulos/tutoriais/tutorial-library.js": 18476,
+  "./js/modulos/tutoriais/tutorial-library.js": 18450,
   "./js/modulos/tutoriais/tutorial-timeline.js": 68813,
   "./vendor/katex/katex.min.css": 23336,
   "./vendor/katex/katex.min.js": 275414,
@@ -2437,7 +2437,7 @@
   "./js/modulos/spice/netlist/spice-netlist-editor.js": 12124,
   "./js/modulos/spice/netlist/spice-netlist-gen.js": 43715,
   "./js/modulos/spice/resultados/spice-report.js": 4514,
-  "./js/modulos/spice/resultados/spice-waveforms.js": 64591,
+  "./js/modulos/spice/resultados/spice-waveforms.js": 65126,
   "./js/modulos/spice/spice-json-io.js": 10596,
   "./js/modulos/spice/spice-studio-data.js": 3991,
   "./js/modulos/spice/spice-studio-html.js": 20584,
@@ -2539,7 +2539,7 @@
   "./js/modulos/model3d/motor/kernel-standard.js": 6052,
   "./js/modulos/model3d/motor/kernel-surface.js": 15583,
   "./js/modulos/model3d/motor/kernel-sweep.js": 13990,
-  "./js/modulos/model3d/motor/kernel-worker.js": 81311,
+  "./js/modulos/model3d/motor/kernel-worker.js": 81497,
   "./js/modulos/model3d/motor/mesh-core.js": 44920,
   "./js/modulos/model3d/motor/mesh-edit.js": 28964,
   "./js/modulos/model3d/motor/mesh-recognize.js": 27316,
@@ -2572,7 +2572,7 @@
   "./js/modulos/graficos/graficos-export-tools.js": 7088,
   "./js/modulos/graficos/graficos-expressions.js": 5567,
   "./js/modulos/graficos/graficos-numbers.js": 4436,
-  "./js/modulos/graficos/graficos-studio.js": 147890
+  "./js/modulos/graficos/graficos-studio.js": 149278
  }
 };
 })(typeof self !== "undefined" ? self : this);
