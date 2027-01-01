@@ -311,7 +311,9 @@
                   <input id="latex-studio-find-input" type="text" placeholder="Localizar..." value="${escHtml(s.findQuery)}"
                     oninput="LatexStudio.state.findQuery=this.value; LatexStudio.updateFindMatches();"
                     onkeydown="if(event.key==='Enter'){event.preventDefault();LatexStudio.stepFind(event.shiftKey?-1:1);}else if(event.key==='Escape'){LatexStudio.toggleFindBar(false);}" />
-                  <button type="button" class="latex-studio-btn${s.findRegex ? " on" : ""}" title="Expressão regular"
+                  <button type="button" class="latex-studio-btn latex-studio-icon-btn${s.findCase ? " on" : ""}" title="Diferenciar maiúsculas de minúsculas" aria-label="Diferenciar maiúsculas de minúsculas" aria-pressed="${s.findCase}"
+                    onclick="LatexStudio.state.findCase=!LatexStudio.state.findCase; this.classList.toggle('on',LatexStudio.state.findCase); this.setAttribute('aria-pressed',String(LatexStudio.state.findCase)); LatexStudio.updateFindMatches();">Aa</button>
+                  <button type="button" class="latex-studio-btn latex-studio-icon-btn${s.findRegex ? " on" : ""}" title="Expressão regular"
                     onclick="LatexStudio.state.findRegex=!LatexStudio.state.findRegex; this.classList.toggle('on',LatexStudio.state.findRegex); LatexStudio.updateFindMatches();">.*</button>
                   <span class="latex-studio-find-count" id="latex-studio-find-count">0/0</span>
                   <button type="button" class="latex-studio-btn" onclick="LatexStudio.stepFind(-1)" title="Anterior">▲</button>
@@ -331,7 +333,7 @@
                       oninput="LatexStudio.onEditorInput(this)"
                       onkeydown="LatexStudio.onEditorKeyDown(event, this)"
                       onkeyup="LatexStudio.updateCursorStats(this)"
-                      onclick="LatexStudio.updateCursorStats(this)"
+                      onclick="LatexStudio.closeAutocomplete(); LatexStudio.updateCursorStats(this)"
                       onscroll="LatexStudio.syncEditorScroll(this)">${escHtml(file?.content || "")}</textarea>
                     <div id="latex-studio-ac-menu" class="latex-studio-ac-menu hidden"></div>
                   </div>
@@ -462,6 +464,8 @@
       this.syncConfigSwitches();
       this.renderFileTabs();
       this.syncEditorVisuals();
+      this.closeAutocomplete();
+      if (s.findOpen) this.updateFindMatches();
       this.applySplit();
       this.renderInstantPreview(false);
       this.updateBridgeStatusUI();

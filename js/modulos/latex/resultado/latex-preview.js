@@ -79,7 +79,7 @@
 
     async compile() {
       const proj = this.getActiveProject();
-      if (!proj) return;
+      if (!proj || this.state.bridgeBusy) return;
       if (this.state.engine === "instant") {
         this.renderInstantPreview(true);
         this.state.logOpen = true;
@@ -102,6 +102,7 @@
           })
         });
         const data = await res.json();
+        if (this.getActiveProject() !== proj) return; // o projeto foi trocado enquanto compilava
         this.state.bridgeOnline = true;
         this.state.diagnostics = Array.isArray(data.diagnostics) ? data.diagnostics : [];
         this.state.rawLog = data.rawLog || "";
@@ -115,6 +116,7 @@
           if (typeof showToast === "function") showToast("Falha na compilação. Verifique o log.", "error");
         }
       } catch (_) {
+        if (this.getActiveProject() !== proj) return;
         this.state.bridgeOnline = false;
         this.state.rawLog = "Bridge local não conectada em " + this.state.bridgeUrl + ".\nExecute server/start_latex_bridge.sh ou .bat.";
         this.state.diagnostics = [{
@@ -239,9 +241,8 @@
     /* -------------------- RENDER INSTANTÂNEO (FOLHA A4) -------------------- */
     schedulePreview() {
       clearTimeout(this._previewTimer);
-      this._previewTimer = setTimeout(() => {
-        if (this.state.engine === "instant") this.renderInstantPreview(false);
-      }, 250);
+      // No motor PDF a folha está escondida, mas o sumário e as sugestões de \ref e \cite vêm da mesma leitura
+      this._previewTimer = setTimeout(() => this.renderInstantPreview(false), 250);
     },
 
     renderInstantPreview(forceDiag) {

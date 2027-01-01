@@ -43,7 +43,7 @@
             }
           };
           req.onsuccess = () => resolve(req.result);
-          req.onerror = () => resolve(null);
+          req.onerror = () => { this._dbPromise = null; resolve(null); }; // tenta de novo na próxima vez
         } catch (_) {
           resolve(null);
         }
@@ -53,31 +53,36 @@
 
     async getAllProjects() {
       const db = await this.openDB();
-      if (!db) return Array.from(this._memProjects.values());
-      return new Promise((resolve) => {
+      // Falha de leitura não é "nenhum projeto": quem chama precisa saber, para não começar do zero
+      if (!db) {
+        if (typeof indexedDB !== "undefined") throw new Error("Não foi possível abrir o banco do LaTeX.");
+        return Array.from(this._memProjects.values());
+      }
+      return new Promise((resolve, reject) => {
         try {
           const tx = db.transaction("projects", "readonly");
           const req = tx.objectStore("projects").getAll();
           req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
-          req.onerror = () => resolve([]);
-        } catch (_) {
-          resolve([]);
+          req.onerror = () => reject(req.error);
+        } catch (err) {
+          reject(err);
         }
       });
     },
 
     async saveProject(project) {
       if (project && typeof projectRef === "function" && projectRef()) project.paper_ref ||= projectRef();
-      if (!project || !project.id) return false;
+      // readOnly: o exemplo mostrado quando a leitura falhou
+      if (!project || !project.id || project.readOnly) return false;
       this._memProjects.set(project.id, JSON.parse(JSON.stringify(project)));
       const db = await this.openDB();
-      if (!db) return true;
+      if (!db) return typeof indexedDB === "undefined";
       return new Promise((resolve) => {
         try {
           const tx = db.transaction("projects", "readwrite");
           tx.objectStore("projects").put(project);
           tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
+          tx.onerror = tx.onabort = () => resolve(false);
         } catch (_) {
           resolve(false);
         }
@@ -93,7 +98,7 @@
           const tx = db.transaction("projects", "readwrite");
           tx.objectStore("projects").delete(id);
           tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
+          tx.onerror = tx.onabort = () => resolve(false);
         } catch (_) {
           resolve(false);
         }

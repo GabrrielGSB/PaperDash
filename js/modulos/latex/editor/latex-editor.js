@@ -126,6 +126,8 @@
     },
 
     onEditorKeyDown(e, ta) {
+      // O cursor saiu do lugar das sugestões: elas não valem mais
+      if (this._acItems.length && ta.selectionStart !== this._acRange?.[1]) this.closeAutocomplete();
       if (this._acItems.length) {
         if (e.key === "ArrowDown") { e.preventDefault(); this._acIndex = (this._acIndex + 1) % this._acItems.length; this.renderAutocompleteMenu(); return; }
         if (e.key === "ArrowUp") { e.preventDefault(); this._acIndex = (this._acIndex - 1 + this._acItems.length) % this._acItems.length; this.renderAutocompleteMenu(); return; }
@@ -143,9 +145,8 @@
         if (k === "f") { e.preventDefault(); this.toggleFindBar(true); return; }
         if (k === "s") {
           e.preventDefault();
-          StorageManager.saveProject(this.getActiveProject()).then(() => {
-            this.setSaveStatus("Salvo", false);
-            if (typeof showToast === "function") showToast("Projeto salvo.", "success");
+          this.saveNow().then((ok) => {
+            if (typeof showToast === "function") showToast(ok ? "Projeto salvo." : "Não foi possível salvar o projeto.", ok ? "success" : "error");
           });
           return;
         }
@@ -163,7 +164,9 @@
         const lineStart = ta.value.lastIndexOf("\n", pos - 1) + 1;
         const curLine = ta.value.slice(lineStart, pos);
         const bm = /\\begin\s*\{([a-zA-Z*]+)\}\s*$/.exec(curLine);
-        if (bm && !ta.value.slice(pos, pos + 60).includes(`\\end{${bm[1]}}`)) {
+        const name = bm?.[1].replace("*", "\\*");
+        const count = (edge) => (ta.value.match(new RegExp(`\\\\${edge}\\s*\\{${name}\\}`, "g")) || []).length;
+        if (bm && count("end") < count("begin")) {
           e.preventDefault();
           const insert = `\n  \n\\end{${bm[1]}}`;
           ta.setRangeText(insert, pos, ta.selectionEnd, "end");
@@ -175,9 +178,26 @@
 
       // Auto-fechamento de pares { } [ ] $ $
       const pairs = { "{": "}", "[": "]", "$": "$" };
-      if (!mod && !e.altKey && pairs[e.key] && ta.selectionStart === ta.selectionEnd) {
+      if (!mod && !e.altKey && ta.selectionStart === ta.selectionEnd) {
         const pos = ta.selectionStart;
-        if (e.key === "$" && ta.value[pos] === "$") return;
+        // \$, \{ e \[ são escritos como estão
+        if (/\\*$/.exec(ta.value.slice(0, pos))[0].length % 2) return;
+        // Digitar o fechamento que já está ali só passa por cima dele
+        if ("}]$".includes(e.key) && ta.value[pos] === e.key) {
+          const plain = ta.value.replace(/\\[\s\S]/g, "  ");
+          const count = (text, c) => text.split(c).length - 1;
+          const closing = e.key === "$"
+            ? count(plain.slice(0, pos), "$") % 2 === 1
+            : count(plain, e.key === "}" ? "{" : "[") <= count(plain, e.key);
+          if (closing) {
+            e.preventDefault();
+            ta.setSelectionRange(pos + 1, pos + 1);
+            this.closeAutocomplete();
+            this.updateCursorStats(ta);
+            return;
+          }
+        }
+        if (!pairs[e.key]) return;
         e.preventDefault();
         ta.setRangeText(e.key + pairs[e.key], pos, pos, "end");
         ta.setSelectionRange(pos + 1, pos + 1);
@@ -192,10 +212,14 @@
       const lineStart = val.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
       const nl = val.indexOf("\n", end);
       const blockEnd = nl === -1 ? val.length : nl;
-      const lines = val.slice(lineStart, blockEnd).split("\n").map(l =>
-        outdent ? l.replace(/^ {1,2}/, "") : "  " + l
-      ).join("\n");
+      const old = val.slice(lineStart, blockEnd);
+      const changed = old.split("\n").map(l => outdent ? l.replace(/^ {1,2}/, "") : "  " + l);
+      const lines = changed.join("\n");
       ta.setRangeText(lines, lineStart, blockEnd, "end");
+      // A seleção continua sobre o mesmo texto
+      const first = changed[0].length - old.split("\n")[0].length;
+      const from = Math.max(lineStart, start + first);
+      ta.setSelectionRange(from, start === end ? from : Math.max(from, end + lines.length - old.length));
       this.onEditorInput(ta);
     },
 
@@ -225,7 +249,7 @@
     updateAutocomplete(ta) {
       const pos = ta.selectionStart;
       const before = ta.value.slice(0, pos);
-      const citeM = /\\cite(?:p|t)?\s*\{([^},]*)$/.exec(before);
+      const citeM = /\\cite(?:p|t)?\s*(?:\[[^\]]*\]\s*){0,2}\{(?:[^{}]*,)?\s*([^{},]*)$/.exec(before);
       const refM = /\\(?:eq)?ref\s*\{([^}]*)$/.exec(before);
       const cmdM = /(\\[a-zA-Z]*)$/.exec(before);
 
@@ -278,6 +302,7 @@
       const ta = document.getElementById("latex-studio-textarea");
       if (!ta || !item || !this._acRange) return;
       const [s, e] = this._acRange;
+      if (ta.selectionStart !== e) { this.closeAutocomplete(); return; }
       ta.setRangeText(item, s, e, "end");
       const braceIdx = item.indexOf("{}");
       const pos = braceIdx >= 0 ? s + braceIdx + 1 : s + item.length;
@@ -306,6 +331,10 @@
       }
     },
 
+    findFlags(flags) {
+      return this.state.findCase ? flags : `${flags}i`;
+    },
+
     updateFindMatches() {
       const ta = document.getElementById("latex-studio-textarea");
       const countEl = document.getElementById("latex-studio-find-count");
@@ -318,8 +347,8 @@
       }
       try {
         const re = this.state.findRegex
-          ? new RegExp(q, "gi")
-          : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+          ? new RegExp(q, this.findFlags("g"))
+          : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), this.findFlags("g"));
         let m;
         while ((m = re.exec(ta.value)) !== null) {
           this.state.findMatches.push([m.index, m.index + m[0].length]);
@@ -346,23 +375,36 @@
 
     replaceMatch(all = false) {
       const ta = document.getElementById("latex-studio-textarea");
-      if (!ta || !this.state.findQuery) return;
+      const q = this.state.findQuery;
+      if (!ta || !q) return;
+      const replacement = this.state.replaceQuery || "";
+      // Na busca comum a troca entra como foi escrita ("$$" não vira "$"); na expressão regular, $1 vale
+      const value = this.state.findRegex ? replacement : () => replacement;
+      let re;
+      try {
+        re = new RegExp(this.state.findRegex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), this.findFlags(all ? "g" : "y"));
+      } catch (_) {
+        return; // regex inválida
+      }
       if (all) {
-        try {
-          const re = this.state.findRegex
-            ? new RegExp(this.state.findQuery, "gi")
-            : new RegExp(this.state.findQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-          ta.value = ta.value.replace(re, this.state.replaceQuery || "");
-          this.onEditorInput(ta);
-          this.updateFindMatches();
-        } catch (_) { /* regex inválida */ }
+        ta.value = ta.value.replace(re, value);
+        this.onEditorInput(ta);
+        this.updateFindMatches();
         return;
       }
       const pair = this.state.findMatches[this.state.findIndex];
       if (!pair) return;
-      ta.setRangeText(this.state.replaceQuery || "", pair[0], pair[1], "end");
+      re.lastIndex = pair[0];
+      const whole = ta.value.replace(re, value);
+      const inserted = whole.slice(pair[0], whole.length - (ta.value.length - pair[1]));
+      ta.setRangeText(inserted, pair[0], pair[1], "end");
       this.onEditorInput(ta);
       this.updateFindMatches();
+      // Segue para a ocorrência depois da que foi trocada
+      const next = this.state.findMatches.findIndex(([s]) => s >= pair[0] + inserted.length);
+      if (next > 0) this.state.findIndex = next;
+      const countEl = document.getElementById("latex-studio-find-count");
+      if (countEl && next > 0) countEl.textContent = `${next + 1}/${this.state.findMatches.length}`;
     },
 
     /* -------------------- SUMÁRIO & LOG -------------------- */

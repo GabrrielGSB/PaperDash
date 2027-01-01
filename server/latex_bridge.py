@@ -3,8 +3,10 @@
 PaperDash — LaTeX Compilation Bridge (motor PDF Real).
 Escuta apenas em 127.0.0.1:${LATEX_BRIDGE_PORT:-8766}.
 Suporta FastAPI + Uvicorn (preferido) e fallback HTTP stdlib (ThreadingHTTPServer).
-Seguranca: sem -shell-escape, diretorio temporario isolado, timeout rigoroso,
-validacao estrita de caminhos contra path traversal, headers CORS + PNA.
+Seguranca: so paginas deste computador (ou de PAPERDASH_ORIGINS), sem shell-escape, diretorio
+temporario isolado, timeout, caminhos validados e resultado descartado se o documento abrir um
+arquivo de fora do projeto. Nao alcanca o que o Lua (lualatex) e o xdvipdfmx (xelatex) leem
+por conta propria, nem o tectonic.
 """
 
 import base64
@@ -21,10 +23,10 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 
 try:
     from fastapi import FastAPI
-    from fastapi.middleware.cors import CORSMiddleware
     from pydantic import BaseModel
     import uvicorn
     HAS_FASTAPI = True
@@ -33,6 +35,7 @@ except ImportError:
 
 PORT = int(os.environ.get("LATEX_BRIDGE_PORT", "8766"))
 COMPILE_TIMEOUT_SEC = int(os.environ.get("LATEX_COMPILE_TIMEOUT", "30"))
+BIBER_EXTRA_SEC = 90  # o biber demora, sobretudo na primeira vez
 JOB_TTL_SEC = 600  # 10 min para consultas SyncTeX
 
 ALLOWED_ENGINES = ("pdflatex", "xelatex", "lualatex", "latexmk", "tectonic")
@@ -118,6 +121,113 @@ def safe_rel_path(raw: str) -> Optional[str]:
     if norm in ("", ".", "..") or norm.startswith("../") or "/../" in norm:
         return None
     return norm
+
+
+def allowed(headers: Dict[str, str]) -> bool:
+    """Só páginas deste computador, ou de PAPERDASH_ORIGINS (separadas por vírgula). O Host barra DNS rebinding."""
+    local = ("localhost", "127.0.0.1", "::1")
+    extra = [o.strip().rstrip("/").lower() for o in os.environ.get("PAPERDASH_ORIGINS", "").split(",") if o.strip()]
+    try:
+        if urlsplit("//" + headers.get("host", "")).hostname not in local:
+            return False
+        origin = headers.get("origin")
+        if origin is None:  # fora do navegador; um navegador sempre manda Origin ao pedir para outra porta
+            return headers.get("sec-fetch-site", "none") in ("none", "same-origin")
+        return origin.lower() in extra or (urlsplit(origin).scheme in ("http", "https") and urlsplit(origin).hostname in local)
+    except ValueError:
+        return False
+
+
+# ---------------------------------------------------------------- arquivos de fora do projeto
+
+_TEX_ROOTS: Optional[List[str]] = None
+
+
+def _real(path: str) -> str:
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _inside(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def tex_roots() -> List[str]:
+    """Pastas da instalacao TeX e de fontes do sistema: o que um documento pode ler alem do proprio projeto."""
+    global _TEX_ROOTS
+    if _TEX_ROOTS is not None:
+        return _TEX_ROOTS
+    found: List[str] = []
+
+    def ask(cmd: List[str]) -> str:
+        try:
+            return run_step(cmd, tempfile.gettempdir(), 20).stdout or ""
+        except Exception:
+            return ""
+
+    if shutil.which("initexmf"):  # MiKTeX
+        report = ask(["initexmf", "--report"])
+        found += re.findall(r"^(?:Root\d+|(?:User|Common)(?:Install|Data|Config)): (.+?)\s*$", report, re.M)
+    elif shutil.which("kpsewhich"):  # TeX Live
+        for name in ("TEXMFROOT", "TEXMFLOCAL", "TEXMFHOME", "TEXMFVAR", "TEXMFCONFIG", "TEXMFSYSVAR", "TEXMFSYSCONFIG"):
+            found.append(ask(["kpsewhich", f"-var-value={name}"]).strip())
+    if IS_WINDOWS:
+        found.append(os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
+        if os.environ.get("LOCALAPPDATA"):
+            found.append(os.path.join(os.environ["LOCALAPPDATA"], "Microsoft", "Windows", "Fonts"))
+    else:
+        found += ["/usr/share/texmf", "/usr/share/texlive", "/var/lib/texmf", "/etc/texmf", "/usr/share/fonts",
+                  "/usr/local/share/fonts", os.path.expanduser("~/.fonts"), "/Library/Fonts", "/System/Library/Fonts"]
+    roots = [_real(r) for r in found if r and os.path.isabs(r)]
+    if roots:
+        _TEX_ROOTS = roots
+    return roots
+
+
+def outside_read(workdir: str) -> Optional[str]:
+    """O primeiro arquivo de fora que o compilador abriu, segundo os registros do -recorder (e o temporario dele)."""
+    work = _real(workdir)
+    roots = [work] + tex_roots()
+    for name in os.listdir(workdir):
+        if not name.lower().endswith(".fls"):
+            continue
+        with open(os.path.join(workdir, name), "r", encoding="utf-8", errors="replace") as fp:
+            for line in fp:
+                if not line.startswith("INPUT "):
+                    continue
+                raw = line[6:].strip()
+                if raw.lower() in ("nul", "nul:", "/dev/null"):
+                    continue
+                path = _real(os.path.join(workdir, raw))
+                if not any(_inside(path, root) for root in roots):
+                    return raw
+    return None
+
+
+def outside_bib(workdir: str) -> Optional[str]:
+    """O bibtex e o biber leem o que o .aux e o .bcf mandam: nada de caminho absoluto nem com .."""
+    for folder, _, names in os.walk(workdir):
+        for name in names:
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in (".aux", ".bcf"):
+                continue
+            with open(os.path.join(folder, name), "r", encoding="utf-8", errors="replace") as fp:
+                text = fp.read()
+            if ext == ".aux":
+                refs = [r for group in re.findall(r"\\(?:bibdata|bibstyle|@input)\s*\{([^}]*)\}", text) for r in group.split(",")]
+            else:
+                refs = re.findall(r"<bcf:datasource[^>]*>([^<]*)</bcf:datasource>", text)
+            for ref in refs:
+                if ref.strip() and not safe_rel_path(ref.strip().strip('"')):
+                    return ref.strip()
+    return None
+
+
+def tex_env(engine: str) -> Dict[str, str]:
+    # TeX Live recusa caminhos de fora com estas variaveis; o MiKTeX, so em parte (por isso o -recorder)
+    env = dict(os.environ, openin_any="p", openout_any="p")
+    if engine != "lualatex":  # no MiKTeX a restricao impede o luaotfload de carregar
+        env["MIKTEX_ALLOWUNSAFEINPUTFILES"] = "f"
+    return env
 
 
 def cleanup_old_jobs() -> None:
@@ -230,7 +340,7 @@ def write_project_files(workdir: str, files: List[Dict[str, Any]]) -> Optional[s
     return None
 
 
-def run_step(cmd: List[str], cwd: str, timeout: float) -> subprocess.CompletedProcess:
+def run_step(cmd: List[str], cwd: str, timeout: float, env: Optional[Dict[str, str]] = None) -> subprocess.CompletedProcess:
     kwargs: Dict[str, Any] = {
         "cwd": cwd,
         "capture_output": True,
@@ -239,6 +349,7 @@ def run_step(cmd: List[str], cwd: str, timeout: float) -> subprocess.CompletedPr
         "errors": "replace",
         "stdin": subprocess.DEVNULL,
         "timeout": timeout,
+        "env": env,
     }
     if CREATE_NO_WINDOW:
         kwargs["creationflags"] = CREATE_NO_WINDOW
@@ -267,8 +378,11 @@ def handle_compile(payload: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     engine = req_engine if req_engine in ALLOWED_ENGINES else "pdflatex"
+    # O latexmk roda varias passagens sem conferir o que cada uma leu: as passagens sao feitas aqui
+    if engine == "latexmk":
+        engine = "pdflatex"
     if not shutil.which(engine):
-        for fallback in ALLOWED_ENGINES:
+        for fallback in [e for e in ALLOWED_ENGINES if e != "latexmk"]:
             if shutil.which(fallback):
                 engine = fallback
                 break
@@ -290,9 +404,11 @@ def handle_compile(payload: Dict[str, Any]) -> Dict[str, Any]:
     bib_tool = req_bib if req_bib in ALLOWED_BIB_TOOLS else "bibtex"
     workdir = tempfile.mkdtemp(prefix="paperdash_latex_")
     logs: List[str] = []
-    job_stem = os.path.splitext(entry)[0]
+    # O compilador grava na raiz do diretorio de trabalho, mesmo com o principal numa subpasta
+    job_stem = os.path.splitext(posixpath.basename(entry))[0]
     synctex_flag = "-synctex=1" if req_synctex else "-synctex=0"
     ok = False
+    limit = [float(COMPILE_TIMEOUT_SEC)]
 
     try:
         err = write_project_files(workdir, raw_files)
@@ -320,43 +436,64 @@ def handle_compile(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "rawLog": msg,
             }
 
-        remaining = lambda: max(1.0, COMPILE_TIMEOUT_SEC - (time.time() - t0))
+        tex_roots()  # fora do tempo da compilacao
+        t_run = time.time()
+        remaining = lambda: max(1.0, limit[0] - (time.time() - t_run))
+        env = tex_env(engine)
+
+        def blocked(path: str) -> Dict[str, Any]:
+            shutil.rmtree(workdir, ignore_errors=True)
+            msg = f"O documento tentou abrir um arquivo de fora do projeto ({path}). A compilacao foi descartada."
+            return {
+                "ok": False,
+                "pdfBase64": "",
+                "compileMs": int((time.time() - t0) * 1000),
+                "engineUsed": engine,
+                "diagnostics": [{"severity": "erro", "file": entry, "line": 1, "message": msg}],
+                "rawLog": msg,
+            }
 
         if engine == "tectonic":
-            cmd = [engine, "-X", "compile", entry, "--keep-logs"]
-            res = run_step(cmd, workdir, remaining())
-            logs.append(f"$ {' '.join(cmd)}\n{res.stdout}\n{res.stderr}")
-            ok = res.returncode == 0
-        elif engine == "latexmk":
-            cmd = [engine, "-pdf", "-interaction=nonstopmode", "-halt-on-error", synctex_flag, entry]
-            res = run_step(cmd, workdir, remaining())
+            cmd = [engine, "-X", "compile", entry, "--untrusted", "--keep-logs", "--outdir", "."]
+            res = run_step(cmd, workdir, remaining(), env)
             logs.append(f"$ {' '.join(cmd)}\n{res.stdout}\n{res.stderr}")
             ok = res.returncode == 0
         else:
-            cmd = [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error", synctex_flag, entry]
-            res1 = run_step(cmd, workdir, remaining())
-            logs.append(f"$ {' '.join(cmd)}\n{res1.stdout}\n{res1.stderr}")
+            cmd = [engine, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-no-shell-escape", "-recorder", synctex_flag, entry]
 
-            has_bib = any(str(f.get("path", "")).lower().endswith(".bib") for f in raw_files)
-            if res1.returncode == 0 and has_bib and bib_tool != "none" and shutil.which(bib_tool):
-                bcmd = [bib_tool, os.path.basename(job_stem)]
-                bres = run_step(bcmd, workdir, remaining())
-                logs.append(f"$ {' '.join(bcmd)}\n{bres.stdout}\n{bres.stderr}")
+            def tex_pass(label: str) -> Any:
+                res = run_step(cmd, workdir, remaining(), env)
+                logs.append(f"$ {' '.join(cmd)}{label}\n{res.stdout}\n{res.stderr}")
+                return res.returncode == 0, outside_read(workdir)
 
-            if res1.returncode == 0:
-                res2 = run_step(cmd, workdir, remaining())
-                logs.append(f"$ {' '.join(cmd)} (2)\n{res2.stdout}\n{res2.stderr}")
-                if res2.returncode == 0:
-                    res3 = run_step(cmd, workdir, remaining())
-                    logs.append(f"$ {' '.join(cmd)} (3)\n{res3.stdout}\n{res3.stderr}")
-                    ok = res3.returncode == 0
-                else:
-                    ok = False
-            else:
-                ok = False
+            ok, outside = tex_pass("")
+            if outside:
+                return blocked(outside)
 
-        pdf_path = os.path.join(workdir, *job_stem.split("/")) + ".pdf"
-        log_path = os.path.join(workdir, *job_stem.split("/")) + ".log"
+            if ok:
+                # O .bcf so existe com biblatex + biber, qualquer que seja o bibTool pedido
+                biblatex = os.path.isfile(os.path.join(workdir, job_stem + ".bcf"))
+                tool = "biber" if biblatex and bib_tool != "none" else bib_tool
+                has_bib = biblatex or any(str(f.get("path", "")).lower().endswith(".bib") for f in raw_files)
+                if has_bib and tool != "none" and shutil.which(tool):
+                    outside = outside_bib(workdir)
+                    if outside:
+                        return blocked(outside)
+                    if tool == "biber":
+                        limit[0] += BIBER_EXTRA_SEC
+                    bcmd = [tool, job_stem]
+                    bres = run_step(bcmd, workdir, remaining(), env)
+                    logs.append(f"$ {' '.join(bcmd)}\n{bres.stdout}\n{bres.stderr}")
+
+                for label in (" (2)", " (3)"):
+                    ok, outside = tex_pass(label)
+                    if outside:
+                        return blocked(outside)
+                    if not ok:
+                        break
+
+        pdf_path = os.path.join(workdir, job_stem + ".pdf")
+        log_path = os.path.join(workdir, job_stem + ".log")
         tex_log = ""
         if os.path.isfile(log_path):
             with open(log_path, "r", encoding="utf-8", errors="replace") as fp:
@@ -393,7 +530,7 @@ def handle_compile(payload: Dict[str, Any]) -> Dict[str, Any]:
         }
     except subprocess.TimeoutExpired:
         shutil.rmtree(workdir, ignore_errors=True)
-        msg = f"Tempo limite de compilacao excedido ({COMPILE_TIMEOUT_SEC}s)."
+        msg = f"Tempo limite de compilacao excedido ({int(limit[0])}s)."
         return {
             "ok": False,
             "pdfBase64": "",
@@ -472,30 +609,24 @@ def handle_synctex(payload: Dict[str, Any]) -> Dict[str, Any]:
 if HAS_FASTAPI:
     from fastapi import Response
     app = FastAPI(title="PaperDash LaTeX Bridge")
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["*"],
-    )
 
     @app.middleware("http")
-    async def add_pna_and_nocache_headers(request, call_next):
-        origin = request.headers.get("origin") or "*"
+    async def check_origin_and_add_headers(request, call_next):
+        origin = request.headers.get("origin")
+        if not allowed(request.headers):
+            return Response(status_code=403)
         if request.method == "OPTIONS":
             resp = Response(status_code=204)
-            resp.headers["Access-Control-Allow-Origin"] = origin
             resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
             resp.headers["Access-Control-Allow-Headers"] = request.headers.get("access-control-request-headers") or "*"
-            resp.headers["Access-Control-Allow-Private-Network"] = "true"
-            resp.headers["Cache-Control"] = "no-store"
-            return resp
-        response = await call_next(request)
-        response.headers.setdefault("Access-Control-Allow-Origin", origin)
-        response.headers["Access-Control-Allow-Private-Network"] = "true"
-        response.headers["Cache-Control"] = "no-store"
-        return response
+        else:
+            resp = await call_next(request)
+        if origin:
+            resp.headers["Access-Control-Allow-Origin"] = origin
+        resp.headers["Vary"] = "Origin"
+        resp.headers["Access-Control-Allow-Private-Network"] = "true"
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
 
     class ProjectFile(BaseModel):
         path: str
@@ -533,8 +664,27 @@ if HAS_FASTAPI:
 
 
 class _StdlibHandler(BaseHTTPRequestHandler):
+    def _headers(self) -> Dict[str, str]:
+        return {k.lower(): v for k, v in self.headers.items()}
+
+    def _refused(self) -> bool:
+        if allowed(self._headers()):
+            return False
+        # Esvazia o corpo sem usar: fechar com ele por ler derruba a resposta no Windows
+        try:
+            left = min(int(self.headers.get("Content-Length", "0")), 64 * 1024 * 1024)
+            while left > 0 and (chunk := self.rfile.read(min(left, 65536))):
+                left -= len(chunk)
+        except (ValueError, OSError):
+            pass
+        self.close_connection = True
+        self._send_json(403, {"ok": False, "error": "Origem nao permitida."})
+        return True
+
     def _send_cors(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
+        if self.headers.get("origin") and allowed(self._headers()):
+            self.send_header("Access-Control-Allow-Origin", self.headers["origin"])
+        self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "*")
         self.send_header("Access-Control-Allow-Private-Network", "true")
@@ -550,17 +700,23 @@ class _StdlibHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_OPTIONS(self) -> None:
+        if self._refused():
+            return
         self.send_response(204)
         self._send_cors()
         self.end_headers()
 
     def do_GET(self) -> None:
+        if self._refused():
+            return
         if self.path.split("?")[0] == "/health":
             self._send_json(200, build_health_payload())
             return
         self._send_json(404, {"ok": False, "error": "Endpoint nao encontrado."})
 
     def do_POST(self) -> None:
+        if self._refused():
+            return
         path = self.path.split("?")[0]
         try:
             length = int(self.headers.get("Content-Length", "0"))

@@ -310,6 +310,9 @@ html.dark .lsyn-brace { color: #64748b; }
 .latex-studio-paper p + p { text-indent: 20px; }
 .latex-studio-paper ul { list-style: disc; margin: 0 0 12px; padding-left: 28px; }
 .latex-studio-paper ol { list-style: decimal; margin: 0 0 12px; padding-left: 28px; }
+.latex-studio-paper .align-center p { text-align: center; text-indent: 0; }
+.latex-studio-paper .align-left p { text-align: left; text-indent: 0; }
+.latex-studio-paper .align-right p { text-align: right; text-indent: 0; }
 .latex-studio-paper .equation { position: relative; text-align: center; margin: 16px 0; padding: 2px 42px; overflow-x: auto; }
 .latex-studio-paper .eq-num { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 14px; }
 .latex-studio-paper .theorem { margin: 16px 0; }

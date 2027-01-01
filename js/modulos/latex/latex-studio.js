@@ -122,6 +122,16 @@ ${css}
 </style></head><body><article class="latex-studio-paper${dark ? " dark" : ""}">${body}</article></body></html>`;
   }
 
+  // O caminho, ou o primeiro "nome-2.ext" que ninguém usa no projeto
+  function freePath(project, path, exceptId) {
+    const taken = (p) => project.files.some(f => f.id !== exceptId && normalizePath(f.path) === p);
+    const ext = /\.[^./]+$/.exec(path)?.[0] || "";
+    let free = path;
+    for (let n = 2; taken(free); n++) free = `${path.slice(0, path.length - ext.length)}-${n}${ext}`;
+    return free;
+  }
+  root.LatexFiles.freePath = freePath;
+
   /* -------------------- OBJETO PRINCIPAL -------------------- */
   const prefs = StorageManager.loadPrefs();
 
@@ -146,6 +156,7 @@ ${css}
       findQuery: "",
       replaceQuery: "",
       findRegex: false,
+      findCase: false, // diferencia maiúsculas de minúsculas
       findMatches: [],
       findIndex: -1,
       bridgeOnline: false,
@@ -216,6 +227,7 @@ ${css}
       if (!proj) return;
       const ok = await StorageManager.saveProject(proj);
       this.setSaveStatus(ok ? "Salvo" : "Erro ao salvar", !ok);
+      return ok;
     },
 
     enterProject() {
@@ -230,17 +242,41 @@ ${css}
       this.explorer.selected = this.explorer.renaming = null;
     },
 
-    async ensureInit() {
-      if (this._initialized) return;
+    // Quem chamar enquanto ainda carrega espera a mesma carga
+    ensureInit() {
+      if (this._initialized) return this._loading || Promise.resolve();
       this._initialized = true;
-      let loaded = await StorageManager.getAllProjects();
-      if (typeof projectRecords === "function") loaded = await projectRecords(loaded, (p) => StorageManager.saveProject(p));
+      this._loading = this.loadProjects();
+      return this._loading;
+    },
+
+    async loadProjects() {
+      let loaded;
+      try {
+        loaded = await StorageManager.getAllProjects();
+        if (typeof projectRecords === "function") loaded = await projectRecords(loaded, (p) => StorageManager.saveProject(p));
+      } catch (err) {
+        console.warn("Projetos LaTeX:", err);
+        // Mostra um exemplo sem gravar nada e tenta ler de novo na próxima abertura
+        this.state.projects = [{ ...createProject("Artigo_SBC_2026", "sbc"), readOnly: true }];
+        this._initialized = false;
+        if (typeof showToast === "function") showToast("Não foi possível ler os projetos LaTeX. Nada foi apagado; recarregue antes de escrever.", "error");
+        return;
+      }
       if (loaded && loaded.length) {
         this.state.projects = loaded;
         // Corrige automaticamente projetos de exemplo ja salvos sem \newtheorem{theorem}
         for (const p of this.state.projects) {
           let patched = false;
+          // Dois arquivos com o mesmo caminho fariam o backup perder um deles
+          const paths = new Set();
           for (const f of (p.files || [])) {
+            const path = normalizePath(f.path);
+            if (paths.has(path)) {
+              f.path = freePath(p, path, f.id);
+              patched = true;
+            }
+            paths.add(normalizePath(f.path));
             if (
               f.kind === "tex" &&
               typeof f.content === "string" &&
@@ -427,10 +463,13 @@ ${css}
         return;
       }
       const chunks = [];
-      (paper.technical_vault || []).slice(0, 6).forEach(v => {
-        if (v.latex || v.formula || v.content) {
-          chunks.push(`% ${v.label || "Equação"}\n\\begin{equation}\n${v.latex || v.formula || v.content}\n\\end{equation}`);
-        }
+      const vault = (paper.technical_vault || []).filter(v => v.latex || v.formula || v.content);
+      vault.slice(0, 6).forEach(v => {
+        // O Cofre pode guardar a fórmula já com $$ ou \[ \], ou como um ambiente completo
+        const tex = String(v.latex || v.formula || v.content).trim()
+          .replace(/^(\$\$|\\\[|\\\(|\$)([\s\S]*?)(\$\$|\\\]|\\\)|\$)$/, "$2").trim();
+        const whole = /^\\begin\s*\{(equation|align|gather|multline)\*?\}/.test(tex);
+        chunks.push(`% ${v.label || "Equação"}\n${whole ? tex : `\\begin{equation}\n${tex}\n\\end{equation}`}`);
       });
       const equations = chunks.length;
       const glossary = glossaryList(paper.glossary, APP.currentUserState?.archived_glossary);
@@ -441,7 +480,7 @@ ${css}
       }
       this.insertSnippet("\n" + chunks.join("\n\n") + "\n");
       if (typeof showToast === "function") {
-        const parts = [equations && `${equations} equação(ões)`, glossary && `${glossary.count} definição(ões)`].filter(Boolean);
+        const parts = [equations && `${equations}${vault.length > equations ? ` de ${vault.length}` : ""} equação(ões)`, glossary && `${glossary.count} definição(ões)`].filter(Boolean);
         showToast(`Do artigo: ${parts.join(" e ")}.`, "success");
       }
     },

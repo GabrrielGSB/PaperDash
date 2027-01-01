@@ -43,7 +43,11 @@
     // Insere na linha indicada (ou no cursor), sem partir uma linha ao meio.
     insertImage(fileObj, offset) {
       const ta = document.getElementById("latex-studio-textarea");
-      if (!ta || !fileObj || !this.getActiveFile()) return;
+      if (!ta || fileObj?.kind !== "image" || !this.getActiveFile()) return;
+      if (this.getActiveFile().kind !== "tex") {
+        if (typeof showToast === "function") showToast("Abra um arquivo .tex para inserir a imagem.", "info");
+        return;
+      }
       const text = ta.value;
       let pos = offset ?? ta.selectionStart;
       const begin = text.indexOf("\\begin{document}");
@@ -72,7 +76,8 @@
       const proj = this.getActiveProject();
       const main = proj?.files.find(f => normalizePath(f.path) === normalizePath(proj.entrypoint));
       if (!main || /^[^%\n]*\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^}]*\bgraphicx\b/m.test(main.content)) return;
-      const cls = /^[^%\n]*\\documentclass[^\n]*\n/m.exec(main.content);
+      // As opções do \documentclass podem ocupar várias linhas
+      const cls = /^[^%\n]*\\documentclass\s*(?:\[[^\]]*\])?\s*\{[^}]*\}[^\n]*\n/m.exec(main.content);
       if (!cls) return;
       const at = cls.index + cls[0].length;
       const line = "\\usepackage{graphicx}\n";

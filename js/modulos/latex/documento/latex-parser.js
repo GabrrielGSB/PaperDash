@@ -4,6 +4,17 @@
   const { escHtml, normalizePath } = root.LatexFiles;
 
   /* -------------------- BIBTEX & PARSER ESTRUTURAL LATEX -------------------- */
+  // Posição da chave que fecha a que foi aberta antes de `from`; o fim do texto se faltar
+  function closingBrace(text, from) {
+    let depth = 1;
+    let i = from;
+    for (; i < text.length; i++) {
+      if (text[i] === "{") depth++;
+      else if (text[i] === "}" && --depth === 0) break;
+    }
+    return i;
+  }
+
   function parseBibTex(bibText) {
     const entries = {};
     const src = String(bibText || "");
@@ -12,19 +23,20 @@
     while ((m = re.exec(src)) !== null) {
       const type = m[1].toLowerCase();
       const key = m[2].trim();
-      let depth = 1;
-      let i = re.lastIndex;
-      while (i < src.length && depth > 0) {
-        if (src[i] === "{") depth++;
-        else if (src[i] === "}") depth--;
-        i++;
-      }
+      const i = closingBrace(src, re.lastIndex) + 1;
       const body = src.slice(re.lastIndex, i - 1);
       const fields = {};
-      const fieldRe = /([a-zA-Z_]+)\s*=\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|"([^"]*)"|([0-9a-zA-Z]+))/g;
+      const fieldRe = /([a-zA-Z_]+)\s*=\s*(?:(\{)|"([^"]*)"|([0-9a-zA-Z]+))/g;
       let fm;
       while ((fm = fieldRe.exec(body)) !== null) {
-        fields[fm[1].toLowerCase()] = (fm[2] ?? fm[3] ?? fm[4] ?? "").replace(/\s+/g, " ").trim();
+        let value = fm[3] ?? fm[4] ?? "";
+        if (fm[2]) {
+          // Entre chaves: vale até a que fecha a primeira, com quantas houver dentro
+          const end = closingBrace(body, fieldRe.lastIndex);
+          value = body.slice(fieldRe.lastIndex, end);
+          fieldRe.lastIndex = end + 1;
+        }
+        fields[fm[1].toLowerCase()] = value.replace(/\s+/g, " ").trim();
       }
       entries[key] = { key, type, ...fields };
       re.lastIndex = i;
@@ -32,13 +44,16 @@
     return entries;
   }
 
+  // Um par de chaves com até dois níveis dentro
+  const BRACES = "\\{((?:[^{}]|\\{(?:[^{}]|\\{[^{}]*\\})*\\})*)\\}";
+
   function extractMacros(preamble) {
+    const src = String(preamble || "");
     const macros = {};
-    const re = /\\(?:re)?newcommand\*?\s*\{\s*(\\[a-zA-Z]+)\s*\}(?:\[(\d+)\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
-    let m;
-    while ((m = re.exec(String(preamble || ""))) !== null) {
-      macros[m[1]] = m[3];
-    }
+    const re = new RegExp(`\\\\(?:re)?newcommand\\*?\\s*(?:\\{\\s*(\\\\[a-zA-Z]+)\\s*\\}|(\\\\[a-zA-Z]+))\\s*(?:\\[\\d+\\])?(?:\\s*\\[[^\\]]*\\])?\\s*${BRACES}`, "g");
+    for (const m of src.matchAll(re)) macros[m[1] || m[2]] = m[3];
+    const op = new RegExp(`\\\\DeclareMathOperator(\\*?)\\s*\\{?\\s*(\\\\[a-zA-Z]+)\\s*\\}?\\s*${BRACES}`, "g");
+    for (const m of src.matchAll(op)) macros[m[2]] = `\\operatorname${m[1]}{${m[3]}}`;
     return macros;
   }
 
@@ -66,42 +81,97 @@
     if (root.DOMPurify && typeof root.DOMPurify.sanitize === "function") {
       return root.DOMPurify.sanitize(html, {
         ADD_TAGS: ["figure", "figcaption", "math", "semantics", "mrow", "mi", "mo", "mn", "msup", "msub", "mfrac", "msqrt", "mover", "munder", "mtable", "mtr", "mtd", "mspace", "mtext", "annotation", "svg", "path", "line", "rect", "circle", "polyline", "polygon", "g"],
-        ADD_ATTR: ["data-lx-file", "data-lx-line", "data-lx-anchor", "data-lx-ref", "aria-hidden", "viewBox", "d", "fill", "stroke", "stroke-width", "x", "y", "width", "height", "cx", "cy", "r", "points", "xmlns", "encoding", "display"]
+        ADD_ATTR: ["data-lx-file", "data-lx-line", "data-lx-anchor", "data-lx-ref", "aria-hidden", "viewBox", "d", "fill", "stroke", "stroke-width", "x", "y", "width", "height", "cx", "cy", "r", "points", "xmlns", "encoding", "display", "target"]
       });
     }
     return html;
   }
 
+  // Esconde o que está em \verb, sem mudar as posições do texto
+  const maskVerb = (text) => text.replace(/\\verb\*?([^a-zA-Z\s*])[\s\S]*?\1/g, (verb) => " ".repeat(verb.length));
+
+  // Corta o comentário; o % dentro de \verb, \url e \href e o \% não são comentário
+  function stripComment(line) {
+    for (const m of line.matchAll(/\\verb\*?([^a-zA-Z\s*]).*?\1|\\(?:url|href)\s*\{[^{}]*\}|\\.|%/g)) {
+      if (m[0] === "%") return line.slice(0, m.index);
+    }
+    return line;
+  }
+
   // Título de seção no meio da linha também vale no LaTeX: cada um passa a ter a própria linha, com os
   // \label que o seguem, e o texto em volta continua no documento. Código (verbatim e \verb) não conta
-  const HEADING = /\\(?:section|subsection|subsubsection|paragraph)\*?\s*(?:\[[^\]]*\])?\s*\{(?:[^{}]|\{[^{}]*\})*\}(?:\s*\\label\s*\{[^}]+\})*/g;
+  const HEADING = /\\(?:chapter|section|subsection|subsubsection|paragraph)\*?\s*(?:\[[^\]]*\])?\s*\{(?:[^{}]|\{[^{}]*\})*\}(?:\s*\\label\s*\{[^}]+\})*/g;
+  const cutLine = (ln, cuts) => cuts.map((at, k) => ({ ...ln, text: ln.text.slice(at, cuts[k + 1]) })).filter((part) => part.text.trim());
+
   function splitHeadings(lines) {
-    let code = null; // ambiente de código aberto
     return lines.flatMap((ln) => {
-      if (!code) code = /\\begin\s*\{(verbatim|lstlisting)\}/.exec(ln.text)?.[1] || null;
-      if (code) {
-        if (new RegExp(`\\\\end\\s*\\{${code}\\}`).test(ln.text)) code = null;
-        return ln;
-      }
-      const text = ln.text.replace(/\\verb([^a-zA-Z\s])[\s\S]*?\1/g, (verb) => " ".repeat(verb.length));
+      if (ln.code) return ln;
+      const text = maskVerb(ln.text);
       const cuts = [0];
       for (const m of text.matchAll(HEADING)) {
         const before = text.slice(0, m.index).replace(/\\[\\{}]/g, "");
         const inside = before.split("{").length !== before.split("}").length; // argumento de outro comando
         if (!inside && text[m.index - 1] !== "\\") cuts.push(m.index, m.index + m[0].length);
       }
-      if (cuts.length === 1) return ln;
-      return cuts.map((at, k) => ({ ...ln, text: ln.text.slice(at, cuts[k + 1]) })).filter((part) => part.text.trim());
+      return cuts.length === 1 ? ln : cutLine(ln, cuts);
     });
   }
+
+  // Ambientes que formam um bloco, mesmo abertos no meio da linha; os de dentro de fórmulas ficam onde estão
+  const BLOCK_ENVS = new Set(["abstract", "equation", "equation*", "align", "align*", "gather", "gather*", "multline", "multline*", "itemize", "enumerate", "description", "quote", "quotation", "theorem", "lemma", "proposition", "definition", "corollary", "proof", "table", "table*", "figure", "figure*", "center", "flushleft", "flushright", "tabular", "tabular*", "tabularx"]);
+  const ARG_ENVS = new Set(["tabular", "tabular*", "tabularx"]);
+  const MATH_PARTS = new Set(["matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "array", "cases", "dcases", "aligned", "gathered", "split", "subarray"]);
+
+  // Cada \begin, \end, \item, \[ \] e $$ passa a começar (ou terminar) uma linha, para o texto em volta não se perder
+  function splitBlocks(lines) {
+    let dollars = false; // dentro de um $$
+    let inline = false; // dentro de um $: ali "$$" fecha uma fórmula e abre outra
+    return lines.flatMap((ln) => {
+      if (ln.code) return ln;
+      const text = ln.text;
+      if (!text.trim()) inline = false;
+      const masked = maskVerb(text).replace(/\\(?:url|href)\s*\{[^{}]*\}/g, (url) => " ".repeat(url.length)).replace(/\\\\|\\\$/g, "  ");
+      const cuts = new Set([0]);
+      for (const m of masked.matchAll(/\\\[|\\\]|\$\$|\$|\\item(?![a-zA-Z])|\\(begin|end)\s*\{([a-zA-Z]+\*?)\}/g)) {
+        const start = m.index, end = start + m[0].length;
+        if (m[0] === "\\[" || m[0] === "\\item") cuts.add(start);
+        else if (m[0] === "\\]") cuts.add(end);
+        else if (m[0] === "$") { if (!dollars) inline = !inline; }
+        else if (m[0] === "$$") { if (!inline) { cuts.add(dollars ? end : start); dollars = !dollars; } }
+        // Qualquer outro ambiente é um bloco, conhecido ou não: senão a linha do \end levaria o texto junto
+        else if (!MATH_PARTS.has(m[2]) || !masked.slice(0, start).trim()) {
+          let after = end;
+          if (m[1] === "begin") {
+            // No frame, o que vem entre chaves é o título: fica no texto
+            const args = ARG_ENVS.has(m[2]) || (!BLOCK_ENVS.has(m[2]) && m[2] !== "frame")
+              ? /(?:\[[^\]]*\])?(?:\{(?:[^{}]|\{[^{}]*\})*\})*/y
+              : /(?:\s*\[[^\]]*\])?/y;
+            args.lastIndex = end;
+            after = end + (args.exec(text)?.[0].length || 0);
+          }
+          cuts.add(start).add(after);
+        }
+      }
+      return cuts.size === 1 ? ln : cutLine(ln, [...cuts].sort((a, b) => a - b));
+    });
+  }
+
+  const ACCENTS = { "'": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u0303", '"': "\u0308" };
+  const MATH_ENVS = ["equation", "equation*", "align", "align*", "gather", "gather*", "multline", "multline*"];
+  const THEOREMS = { theorem: "Teorema", lemma: "Lema", proposition: "Proposição", definition: "Definição", corollary: "Corolário" };
+  const ALIGNS = { center: "align-center", flushleft: "align-left", flushright: "align-right" };
+  const LABEL = /\\label\s*\{([^}]+)\}/g;
+  // Comandos que não põem texto no lugar em que estão
+  const SILENT = /\\(?:bibliographystyle|bibliography|usepackage|nocite|title|author|date|thanks|[vh]space\*?)\s*(?:\[[^\]]*\])?\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|\\(?:tableofcontents|newpage|clearpage|noindent|centering|bigskip|medskip|smallskip|par)(?![a-zA-Z])\s*/g;
 
   function parseLatexProject(project) {
     const files = Array.isArray(project?.files) ? project.files : [];
     const byPath = new Map();
     files.forEach(f => byPath.set(normalizePath(f.path), f));
 
+    const cleanRef = (ref) => normalizePath(ref).replace(/^(?:\.\/)+/, "");
     const findTexFile = (rawRef) => {
-      const clean = normalizePath(rawRef);
+      const clean = cleanRef(rawRef);
       if (byPath.has(clean)) return byPath.get(clean);
       if (!clean.endsWith(".tex") && byPath.has(`${clean}.tex`)) return byPath.get(`${clean}.tex`);
       return null;
@@ -135,79 +205,115 @@
       }
       const nextStack = new Set(stack);
       nextStack.add(p);
-      const rawLines = String(file.content || "").replace(/\r\n/g, "\n").split("\n");
-      rawLines.forEach((rawLine, idx) => {
+      let code = null; // ambiente de código aberto
+      String(file.content || "").replace(/\r\n/g, "\n").split("\n").forEach((rawLine, idx) => {
         const lineNo = idx + 1;
-        // Remove comentário preservando \%
-        const noComment = rawLine.replace(/(^|[^\\])%.*$/, "$1");
-        const impMatch = /^\s*\\(?:input|include)\s*\{([^}]+)\}\s*$/.exec(noComment);
-        if (impMatch) {
-          const targetRef = impMatch[1].trim();
-          const targetFile = findTexFile(targetRef);
-          if (targetFile) {
-            expandFile(targetFile, nextStack);
-          } else {
-            diagnostics.push({
-              severity: "erro",
-              file: p,
-              line: lineNo,
-              message: `Arquivo não encontrado em \\input{${targetRef}}.`
-            });
+        const push = (text, raw = text, isCode = false) => expandedLines.push({ text, raw, file: p, line: lineNo, code: isCode });
+        // Texto fora de código: cada \input / \include entra no lugar em que está
+        const expandText = (text) => {
+          let at = 0;
+          for (const m of maskVerb(text).matchAll(/\\(?:input|include)\s*\{([^}]+)\}/g)) {
+            if (text.slice(at, m.index).trim()) push(text.slice(at, m.index), rawLine);
+            const targetRef = m[1].trim();
+            const targetFile = findTexFile(targetRef);
+            if (targetFile) expandFile(targetFile, nextStack);
+            else diagnostics.push({ severity: "erro", file: p, line: lineNo, message: `Arquivo não encontrado em \\input{${targetRef}}.` });
+            at = m.index + m[0].length;
           }
-          return;
-        }
-        expandedLines.push({ text: noComment, raw: rawLine, file: p, line: lineNo });
+          if (!at) push(text, rawLine);
+          else if (text.slice(at).trim()) push(text.slice(at), rawLine);
+        };
+
+        let rest = rawLine;
+        do {
+          if (code) {
+            const end = new RegExp(`\\\\end\\s*\\{${code}\\}`).exec(rest);
+            if (!end) { push(rest, rest, true); break; }
+            if (rest.slice(0, end.index).trim()) push(rest.slice(0, end.index), rest.slice(0, end.index), true);
+            push(end[0]);
+            code = null;
+            rest = rest.slice(end.index + end[0].length);
+          } else {
+            const clean = stripComment(rest);
+            const begin = /\\begin\s*\{(verbatim|lstlisting)\}(?:\[[^\]]*\])?/.exec(maskVerb(clean));
+            if (!begin) { expandText(clean); break; }
+            if (clean.slice(0, begin.index).trim()) expandText(clean.slice(0, begin.index));
+            push(begin[0]);
+            code = begin[1];
+            rest = rest.slice(begin.index + begin[0].length);
+          }
+        } while (rest.trim());
       });
     };
     expandFile(entryFile, new Set());
 
     // Separa preâmbulo e corpo
-    let beginDocIdx = expandedLines.findIndex(l => /\\begin\s*\{document\}/.test(l.text));
-    let endDocIdx = expandedLines.findIndex((l, i) => i > beginDocIdx && /\\end\s*\{document\}/.test(l.text));
-    const preambleText = beginDocIdx >= 0
-      ? expandedLines.slice(0, beginDocIdx).map(l => l.text).join("\n")
-      : "";
-    const bodyLines = splitHeadings(beginDocIdx >= 0
-      ? expandedLines.slice(beginDocIdx + 1, endDocIdx >= 0 ? endDocIdx : expandedLines.length)
-      : expandedLines);
+    const beginDocIdx = expandedLines.findIndex(l => !l.code && /\\begin\s*\{document\}/.test(l.text));
+    const endDocIdx = expandedLines.findIndex((l, i) => i >= beginDocIdx && !l.code && /\\end\s*\{document\}/.test(l.text));
+    let preambleText = "";
+    let body = expandedLines;
+    if (beginDocIdx >= 0) {
+      // O texto que divide a linha com o \begin{document} ou com o \end{document} também é do corpo
+      body = expandedLines.slice(beginDocIdx, endDocIdx >= 0 ? endDocIdx + 1 : expandedLines.length);
+      const first = body[0];
+      const [before, after] = first.text.split(/\\begin\s*\{document\}/);
+      preambleText = [...expandedLines.slice(0, beginDocIdx).map(l => l.text), before].join("\n");
+      body[0] = { ...first, text: after || "" };
+      if (endDocIdx >= 0) body[body.length - 1] = { ...body[body.length - 1], text: body[body.length - 1].text.split(/\\end\s*\{document\}/)[0] };
+    }
+    const bodyLines = splitBlocks(splitHeadings(body));
 
     const macros = extractMacros(preambleText);
+    const bodyText = bodyLines.filter(l => !l.code).map(l => l.text).join("\n");
     const getMeta = (cmd) => {
-      const m = new RegExp(`\\\\${cmd}\\s*\\{((?:[^{}]|\\{[^{}]*\\})*)\\}`).exec(preambleText);
+      const re = new RegExp(`\\\\${cmd}\\s*(?:\\[[^\\]]*\\])?\\s*${BRACES}`);
+      const m = re.exec(preambleText) || re.exec(bodyText);
       return m ? m[1].trim() : "";
     };
+    const today = new Date().toLocaleDateString("pt-BR");
     const docTitle = getMeta("title");
     const docAuthor = getMeta("author").replace(/\\and/g, " · ");
-    const docDate = getMeta("date").replace(/\\today/g, new Date().toLocaleDateString("pt-BR"));
+    const docDate = getMeta("date").replace(/\\today/g, today);
 
-    // 1a passada: coletar labels, numeração de seções, equações, figuras, tabelas
+    // 1a passada: numeração de seções e o número que cada \label recebe (o do ambiente em que está)
     const labels = {};
     const toc = [];
-    const counters = { sec: 0, sub: 0, subsub: 0, eq: 0, fig: 0, tab: 0, thm: 0 };
+    const counters = { chap: 0, sec: 0, sub: 0, subsub: 0, eq: 0, fig: 0, tab: 0, thm: 0 };
     const lineMeta = new Map();
+    const open = []; // ambientes numerados abertos
+    const hasChapter = bodyLines.some(l => !l.code && /^\s*\\chapter\b/.test(l.text));
     let curNum = "";
+    const counterOf = (env) => {
+      if (MATH_ENVS.includes(env)) return env.endsWith("*") ? null : "eq";
+      if (THEOREMS[env]) return "thm";
+      return { figure: "fig", "figure*": "fig", table: "tab", "table*": "tab" }[env] || null;
+    };
 
-    bodyLines.forEach((ln, idx) => {
+    bodyLines.forEach((ln) => {
+      if (ln.code) return;
       const t = ln.text;
-      const sm = /^\\(section|subsection|subsubsection|paragraph)(\*)?\s*(?:\[[^\]]*\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(t.trim());
+      const sm = /^\\(chapter|section|subsection|subsubsection|paragraph)(\*)?\s*(?:\[[^\]]*\])?\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(t.trim());
       if (sm) {
         const cmd = sm[1];
         const starred = !!sm[2];
         const rawTitle = sm[3].trim();
-        let level = 1;
+        const chap = counters.chap ? `${counters.chap}.` : "";
+        let level = 4;
         let num = "";
-        if (cmd === "section") {
+        if (cmd === "chapter") {
           level = 1;
-          if (!starred) { counters.sec++; counters.sub = 0; counters.subsub = 0; num = `${counters.sec}`; }
+          if (!starred) { counters.chap++; counters.sec = counters.sub = counters.subsub = 0; num = `${counters.chap}`; }
+        } else if (cmd === "section") {
+          level = 1;
+          if (!starred) { counters.sec++; counters.sub = 0; counters.subsub = 0; num = `${chap}${counters.sec}`; }
         } else if (cmd === "subsection") {
           level = 2;
-          if (!starred) { counters.sub++; counters.subsub = 0; num = `${counters.sec}.${counters.sub}`; }
+          if (!starred) { counters.sub++; counters.subsub = 0; num = `${chap}${counters.sec}.${counters.sub}`; }
         } else if (cmd === "subsubsection") {
           level = 3;
-          if (!starred) { counters.subsub++; num = `${counters.sec}.${counters.sub}.${counters.subsub}`; }
-        } else {
-          level = 4;
+          if (!starred) { counters.subsub++; num = `${chap}${counters.sec}.${counters.sub}.${counters.subsub}`; }
         }
+        if (hasChapter && cmd !== "chapter") level = Math.min(4, level + 1);
         curNum = num;
         const anchorId = `lx-sec-${toc.length + 1}`;
         toc.push({
@@ -218,20 +324,16 @@
           line: ln.line,
           anchorId
         });
-        lineMeta.set(idx, { kind: "heading", level, num, anchorId, title: rawTitle });
+        lineMeta.set(ln, { level, num, anchorId, title: rawTitle });
       }
-      const lm = /\\label\s*\{([^}]+)\}/g;
-      let lb;
-      while ((lb = lm.exec(t)) !== null) {
-        const key = lb[1].trim();
-        if (key.startsWith("eq:")) labels[key] = String(counters.eq + 1);
-        else if (key.startsWith("fig:")) labels[key] = String(counters.fig + 1);
-        else if (key.startsWith("tab:")) labels[key] = String(counters.tab + 1);
-        else labels[key] = curNum || "1";
+      for (const m of maskVerb(t).matchAll(/\\(begin|end)\s*\{([a-zA-Z]+\*?)\}|\\label\s*\{([^}]+)\}/g)) {
+        const [, edge, env, label] = m;
+        if (label) labels[label.trim()] = open.length ? open[open.length - 1].num : curNum || "1";
+        else if (edge === "begin") {
+          const kind = counterOf(env);
+          if (kind) open.push({ env, num: String(++counters[kind]) });
+        } else if (open.length && open[open.length - 1].env === env) open.pop();
       }
-      if (/\\begin\s*\{equation\}/.test(t)) counters.eq++;
-      if (/\\begin\s*\{figure\}/.test(t)) counters.fig++;
-      if (/\\begin\s*\{table\}/.test(t)) counters.tab++;
     });
 
     // Reset contadores para renderização real
@@ -241,7 +343,7 @@
     const citedOrder = [];
 
     const imageHtml = (rawPath, opts, alt, file, line) => {
-      const imgPath = normalizePath(String(rawPath).trim());
+      const imgPath = cleanRef(String(rawPath).trim());
       const images = files.filter(f => f.kind === "image");
       const stem = (p) => p.replace(/\.[^./]+$/, "");
       const img = images.find(f => normalizePath(f.path) === imgPath)
@@ -256,268 +358,351 @@
       return `<img src="${escHtml(img.content)}" alt="${escHtml(alt || imgPath)}"${style} />`;
     };
 
+    const anchors = (text) => [...maskVerb(text).matchAll(LABEL)].map(m => `<span id="lx-lbl-${escHtml(m[1].trim())}"></span>`).join("");
+
     const renderInline = (raw, file, line) => {
+      // O que já virou HTML fica guardado; um trecho guardado pode conter outro
       const slots = [];
       const put = (html) => { slots.push(html); return `\u0001${slots.length - 1}\u0002`; };
-      let s = String(raw || "");
+      const restore = (str) => str.replace(/\u0001(\d+)\u0002/g, (_, i) => restore(slots[Number(i)]));
+      const link = (url, html) => put(`<a href="${escHtml(url)}" target="_blank" rel="noopener">${html}</a>`);
 
-      // Remove \label{...}
-      s = s.replace(/\\label\s*\{[^}]+\}/g, "");
+      const inline = (source) => {
+        let s = String(source || "").replace(/\s*\n\s*/g, " ");
+        // \verb|...|, endereços e rótulos primeiro: o conteúdo deles não é comando
+        s = s.replace(/\\verb\*?([^a-zA-Z\s*])([\s\S]*?)\1/g, (_, _d, code) => put(`<code>${escHtml(code)}</code>`));
+        s = s.replace(/\\url\s*\{([^}]+)\}/g, (_, url) => link(url, escHtml(url)));
+        s = s.replace(/\\href\s*\{([^}]+)\}\s*\{((?:[^{}]|\{[^{}]*\})+)\}/g, (_, url, txt) => link(url, inline(txt)));
+        s = s.replace(SILENT, "");
+        s = s.replace(LABEL, (_, key) => put(`<span id="lx-lbl-${escHtml(key.trim())}"></span>`));
 
-      // Matemática inline \( ... \) e $...$
-      s = s.replace(/\\\(([\s\S]*?)\\\)/g, (_, tex) => put(renderMath(tex, false, macros)));
-      s = s.replace(/(^|[^\\])\$([^$\n]+)\$/g, (_, pre, tex) => pre + put(renderMath(tex, false, macros)));
-
-      s = s.replace(/\\includegraphics\s*(?:\[([^\]]*)\])?\s*\{([^}]+)\}/g, (_, opts, path) =>
-        put(imageHtml(path, opts, "", file, line))
-      );
-
-      // Notas de rodapé
-      s = s.replace(/\\footnote\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, (_, body) => {
-        footnotes.push(body.trim());
-        const n = footnotes.length;
-        return put(`<sup class="footnote-ref">[${n}]</sup>`);
-      });
-
-      // \verb|...|
-      s = s.replace(/\\verb([^a-zA-Z\s])([\s\S]*?)\1/g, (_, _d, code) => put(`<code>${escHtml(code)}</code>`));
-
-      // \cite{a,b}
-      s = s.replace(/\\cite(?:p|t)?\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g, (_, keysRaw) => {
-        const keys = keysRaw.split(",").map(k => k.trim()).filter(Boolean);
-        const parts = keys.map(k => {
-          if (!bibMap[k]) {
-            diagnostics.push({ severity: "aviso", file, line, message: `Citação indefinida: \\cite{${k}}` });
-            return `<span class="cite undef">[?]</span>`;
-          }
-          if (!citedSet.has(k)) {
-            citedSet.add(k);
-            citedOrder.push(k);
-          }
-          const idxNum = citedOrder.indexOf(k) + 1;
-          return `<a class="cite" href="#lx-bib-${escHtml(k)}">[${idxNum}]</a>`;
+        // Notas de rodapé
+        s = s.replace(new RegExp(`\\\\footnote\\s*${BRACES}`, "g"), (_, body) => {
+          const n = footnotes.push("");
+          footnotes[n - 1] = restore(inline(body.trim()));
+          return put(`<sup class="footnote-ref">[${n}]</sup>`);
         });
-        return put(parts.join(", "));
-      });
 
-      // \ref / \eqref
-      s = s.replace(/\\(eqref|ref)\s*\{([^}]+)\}/g, (_, kind, keyRaw) => {
-        const key = keyRaw.trim();
-        const val = labels[key];
-        if (!val) {
-          diagnostics.push({ severity: "aviso", file, line, message: `Referência indefinida: \\${kind}{${key}}` });
-          return put(`<span class="ref undef">??</span>`);
+        // Matemática inline \( ... \) e $...$ (o \$ não abre nem fecha fórmula)
+        s = s.replace(/\\\(([\s\S]*?)\\\)/g, (_, tex) => put(renderMath(tex, false, macros)));
+        s = s.replace(/(\\[\s\S])|\$((?:\\[\s\S]|[^$\\])+)\$/g, (_, escaped, tex) => escaped || put(renderMath(tex, false, macros)));
+
+        s = s.replace(/\\includegraphics\s*(?:\[([^\]]*)\])?\s*\{([^}]+)\}/g, (_, opts, path) =>
+          put(imageHtml(path, opts, "", file, line))
+        );
+
+        // \cite{a,b}
+        s = s.replace(/\\cite(?:p|t)?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/g, (_, keysRaw) => {
+          const keys = keysRaw.split(",").map(k => k.trim()).filter(Boolean);
+          const parts = keys.map(k => {
+            if (!bibMap[k]) {
+              diagnostics.push({ severity: "aviso", file, line, message: `Citação indefinida: \\cite{${k}}` });
+              return `<span class="cite undef">[?]</span>`;
+            }
+            if (!citedSet.has(k)) {
+              citedSet.add(k);
+              citedOrder.push(k);
+            }
+            const idxNum = citedOrder.indexOf(k) + 1;
+            return `<a class="cite" href="#lx-bib-${escHtml(k)}">[${idxNum}]</a>`;
+          });
+          return put(parts.join(", "));
+        });
+
+        // \ref / \eqref
+        s = s.replace(/\\(eqref|ref)\s*\{([^}]+)\}/g, (_, kind, keyRaw) => {
+          const key = keyRaw.trim();
+          const val = labels[key];
+          if (!val) {
+            diagnostics.push({ severity: "aviso", file, line, message: `Referência indefinida: \\${kind}{${key}}` });
+            return put(`<span class="ref undef">??</span>`);
+          }
+          const txt = kind === "eqref" ? `(${val})` : val;
+          return put(`<a class="ref" data-lx-ref="${escHtml(key)}" href="#lx-lbl-${escHtml(key)}">${escHtml(txt)}</a>`);
+        });
+
+        // Quebra de linha, caracteres escapados (\% \_ …), acentos e comandos sem argumento
+        s = s.replace(/\\\\\*?(?:\[[^\]]*\])?/g, () => put("<br>"));
+        s = s.replace(/\\textbackslash(?![a-zA-Z])(?:\{\})?/g, () => put("\\"))
+          .replace(/\\textasciitilde(?:\{\})?/g, () => put("~"))
+          .replace(/\\textasciicircum(?:\{\})?/g, () => put("^"))
+          .replace(/\\([%#_{}$&])/g, (_, c) => put(escHtml(c)));
+        s = s.replace(/\\(['`^~"])\s*(?:\{\s*(\\i|[a-zA-Z])\s*\}|(\\i|[a-zA-Z]))/g, (_, mark, a, b) => ((a || b).replace("\\i", "i") + ACCENTS[mark]).normalize("NFC"))
+          .replace(/\\c\s*\{\s*([a-zA-Z])\s*\}/g, (_, c) => `${c}\u0327`.normalize("NFC"));
+        s = s.replace(/\\newline(?![a-zA-Z])/g, () => put("<br>"))
+          .replace(/\\(?:ldots|dots)(?![a-zA-Z])(?:\{\})?/g, "…")
+          .replace(/\\(LaTeX|TeX)(?![a-zA-Z])(?:\{\})?/g, "$1")
+          .replace(/\\today(?![a-zA-Z])(?:\{\})?/g, today)
+          .replace(/\\[,;: ]/g, " ")
+          .replace(/``/g, "“").replace(/''/g, "”");
+
+        s = escHtml(s);
+
+        // Formatação inline simples; repete enquanto houver uma dentro da outra
+        for (let before = ""; before !== s;) {
+          before = s;
+          s = s.replace(/\\textbf\s*\{([^{}]*)\}/g, "<strong>$1</strong>")
+            .replace(/\\(?:textit|emph)\s*\{([^{}]*)\}/g, "<em>$1</em>")
+            .replace(/\\texttt\s*\{([^{}]*)\}/g, `<span class="texttt">$1</span>`)
+            .replace(/\\textsc\s*\{([^{}]*)\}/g, `<span class="textsc">$1</span>`)
+            .replace(/\\underline\s*\{([^{}]*)\}/g, "<u>$1</u>");
         }
-        const txt = kind === "eqref" ? `(${val})` : val;
-        return put(`<a class="ref" data-lx-ref="${escHtml(key)}" href="#lx-lbl-${escHtml(key)}">${escHtml(txt)}</a>`);
-      });
-
-      // \href{url}{texto} e \url{url}
-      s = s.replace(/\\href\s*\{([^}]+)\}\s*\{([^}]+)\}/g, (_, url, txt) =>
-        put(`<a href="${escHtml(url)}" target="_blank" rel="noopener">${escHtml(txt)}</a>`)
-      );
-      s = s.replace(/\\url\s*\{([^}]+)\}/g, (_, url) =>
-        put(`<a href="${escHtml(url)}" target="_blank" rel="noopener">${escHtml(url)}</a>`)
-      );
-
-      s = escHtml(s);
-
-      // Formatação inline simples
-      s = s.replace(/\\textbf\s*\{([^{}]*)\}/g, "<strong>$1</strong>");
-      s = s.replace(/\\(?:textit|emph)\s*\{([^{}]*)\}/g, "<em>$1</em>");
-      s = s.replace(/\\texttt\s*\{([^{}]*)\}/g, `<span class="texttt">$1</span>`);
-      s = s.replace(/\\textsc\s*\{([^{}]*)\}/g, `<span class="textsc">$1</span>`);
-      s = s.replace(/\\underline\s*\{([^{}]*)\}/g, "<u>$1</u>");
-      s = s.replace(/~/g, "&nbsp;");
-      s = s.replace(/---/g, "—").replace(/--/g, "–");
-      // Caracteres escapados (\% \_ …), depois da formatação para as chaves não a atrapalharem
-      s = s.replace(/\\textbackslash\{\}/g, "\\").replace(/\\textasciitilde\{\}/g, "~").replace(/\\textasciicircum\{\}/g, "^");
-      s = s.replace(/\\([%#_{}$]|&amp;)/g, "$1");
-      s = s.replace(/\u0001(\d+)\u0002/g, (_, i) => slots[Number(i)]);
-      return s;
+        s = s.replace(/~/g, "&nbsp;");
+        return s.replace(/---/g, "—").replace(/--/g, "–");
+      };
+      return restore(inline(raw));
     };
 
-    const htmlParts = [];
-    let i = 0;
+    const src = (ln) => `data-lx-file="${escHtml(ln.file)}" data-lx-line="${ln.line}"`;
+    const joined = (lines) => lines.map(x => x.text).join("\n");
+    // Conteúdo de um ambiente: só texto, ou parágrafos, fórmulas e outros ambientes
+    const content = (lines, ln) => {
+      let from = 0, to = lines.length;
+      while (from < to && !lines[from].text.trim()) from++;
+      while (to > from && !lines[to - 1].text.trim()) to--;
+      const part = lines.slice(from, to);
+      const blocks = part.some(x => x.code || !x.text.trim() || /^\s*(?:\\begin|\\\[|\$\$)/.test(x.text));
+      return { blocks, html: blocks ? renderBlocks(part).join("") : renderInline(joined(part).trim(), ln.file, ln.line) };
+    };
 
-    while (i < bodyLines.length) {
-      const ln = bodyLines[i];
-      const t = ln.text.trim();
-      if (!t) { i++; continue; }
-
-      if (/^\\maketitle\b/.test(t)) {
-        if (docTitle) htmlParts.push(`<h1 class="doc-title">${renderInline(docTitle, ln.file, ln.line)}</h1>`);
-        if (docAuthor) htmlParts.push(`<div class="doc-author">${renderInline(docAuthor, ln.file, ln.line)}</div>`);
-        if (docDate) htmlParts.push(`<div class="doc-date">${renderInline(docDate, ln.file, ln.line)}</div>`);
-        i++; continue;
+    const listHtml = (envName, envLines, start) => {
+      const items = [];
+      let depth = 0;
+      for (const x of envLines) {
+        const m = !depth && !x.code && /^\s*\\item(?![a-zA-Z])\s*(?:\[((?:[^\[\]]|\[[^\]]*\])*)\])?/.exec(x.text);
+        if (m) items.push({ term: m[1], at: x, lines: [{ ...x, text: x.text.slice(m[0].length) }] });
+        else if (items.length) items[items.length - 1].lines.push(x);
+        if (!x.code) depth += (x.text.match(/\\begin\s*\{/g) || []).length - (x.text.match(/\\end\s*\{/g) || []).length;
       }
+      const tag = envName === "enumerate" ? "ol" : "ul";
+      const plain = envName === "description" ? ' style="list-style:none"' : "";
+      return `<${tag}${plain} ${src(start)}>${items.map((item) => {
+        const term = item.term ? `<strong>${renderInline(item.term, item.at.file, item.at.line)}</strong> ` : "";
+        return `<li>${term}${content(item.lines, item.at).html}</li>`;
+      }).join("")}</${tag}>`;
+    };
 
-      if (/^\\(?:bibliographystyle|bibliography|tableofcontents|newpage|clearpage|centering|usepackage)\b/.test(t)) {
-        i++; continue;
+    // As linhas de um tabular (com o \begin e o \end) viram a tabela
+    const tabularHtml = (text, start) => {
+      const tabM = /\\begin\s*\{(tabular\*?|tabularx)\}\s*(?:\[[^\]]*\])?([\s\S]*?)\\end\s*\{\1\}/.exec(text);
+      if (!tabM) return "";
+      let body = tabM[2];
+      const arg = () => {
+        const m = /^\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(body);
+        if (m) body = body.slice(m[0].length);
+        return m ? m[1] : "";
+      };
+      if (tabM[1] !== "tabular") arg(); // a largura
+      const spec = arg().replace(/[@!<>]\{(?:[^{}]|\{[^{}]*\})*\}/g, "").match(/[lcrX]|[pmb]\{[^}]*\}/g) || [];
+      let pendingHline = false;
+      const trs = [];
+      body.split(/\\\\(?:\[[^\]]*\])?/).forEach((chunk) => {
+        let row = chunk.replace(/\\(?:toprule|bottomrule)(?![a-zA-Z])/g, "");
+        row = row.replace(/\\(?:hline|midrule)(?![a-zA-Z])|\\c(?:mid)?(?:line|rule)\s*(?:\([^)]*\))?\s*\{[^}]*\}/g, () => { pendingHline = true; return ""; }).trim();
+        if (!row) return;
+        const cells = row.split(/(?<!\\)&/).map((c, cIdx) => {
+          const align = spec[cIdx] === "c" ? "c" : (spec[cIdx] === "r" ? "r" : "");
+          const tag = trs.length ? "td" : "th";
+          return `<${tag}${align ? ` class="${align}"` : ""}>${renderInline(c.trim(), start.file, start.line)}</${tag}>`;
+        }).join("");
+        trs.push(`<tr${pendingHline ? ' class="hline"' : ""}>${cells}</tr>`);
+        pendingHline = false;
+      });
+      return trs.length ? `<table><thead>${trs[0]}</thead><tbody>${trs.slice(1).join("")}</tbody></table>` : "";
+    };
+
+    // O miolo de figure e table, na ordem em que foi escrito: imagens, tabelas, legendas e o texto em volta
+    const floatParts = (envText, start, label, number, figure) => {
+      const piece = (text) => {
+        const clean = text.replace(LABEL, "").replace(SILENT, "")
+          .replace(/\\(?:begin|end)\s*\{(?:center|flushleft|flushright|minipage|subfigure|threeparttable)\}(?:\[[^\]]*\])*(?:\{[^{}]*\})*/g, "")
+          .replace(/\\(?:hfill|quad|qquad|footnotesize|scriptsize|small|normalsize|large)(?![a-zA-Z])/g, "")
+          .trim().replace(/^\{([^{}]*)\}$/, "$1").trim();
+        if (!clean) return "";
+        const c = content(clean.split("\n").map(t => ({ ...start, text: t, raw: t })), start);
+        return c.blocks ? c.html : `<p>${c.html}</p>`;
+      };
+      const item = new RegExp(`\\\\begin\\s*\\{(tabular\\*?|tabularx)\\}[\\s\\S]*?\\\\end\\s*\\{\\1\\}|\\\\caption\\*?\\s*(?:\\[[^\\]]*\\])?\\s*${BRACES}|\\\\includegraphics\\s*(?:\\[([^\\]]*)\\])?\\s*\\{([^}]+)\\}`, "g");
+      let out = "", at = 0, captions = 0;
+      for (const m of envText.matchAll(item)) {
+        out += piece(envText.slice(at, m.index));
+        at = m.index + m[0].length;
+        const [all, tabular, caption, opts, path] = m;
+        if (tabular) out += tabularHtml(all, start);
+        else if (path) out += imageHtml(path, opts, "", start.file, start.line);
+        else {
+          const text = renderInline(caption.replace(LABEL, ""), start.file, start.line);
+          const head = captions++ ? "" : `<span class="cap-label">${label} ${number}:</span> `;
+          out += figure ? `<figcaption>${head}${text}</figcaption>` : `<div class="tab-caption">${head}${text}</div>`;
+        }
       }
+      return out + piece(envText.slice(at));
+    };
 
-      const hm = lineMeta.get(i);
-      if (hm && hm.kind === "heading") {
-        const tag = hm.level === 1 ? "h2" : (hm.level === 2 ? "h3" : "h4");
-        const numSpan = hm.num ? `<span class="sec-num">${escHtml(hm.num)}</span>` : "";
-        htmlParts.push(
-          `<${tag} id="${escHtml(hm.anchorId)}" data-lx-file="${escHtml(ln.file)}" data-lx-line="${ln.line}">${numSpan}${renderInline(hm.title, ln.file, ln.line)}</${tag}>`
-        );
-        i++; continue;
+    const envHtml = (envName, envOpt, envLines, start) => {
+      const text = joined(envLines);
+      const base = envName.replace(/\*$/, "");
+      const inner = (lines = envLines) => content(lines, start);
+      if (envName === "abstract") {
+        const c = inner();
+        return `<div class="abstract" ${src(start)}><h4>Resumo</h4>${c.blocks ? c.html : `<p>${c.html}</p>`}</div>`;
       }
+      if (MATH_ENVS.includes(envName)) {
+        const lm = /\\label\s*\{([^}]+)\}/.exec(text);
+        const eqLabel = lm ? lm[1].trim() : "";
+        const eqClean = text.replace(LABEL, "");
+        const eqNumHtml = envName.endsWith("*") ? "" : `<span class="eq-num">(${++rCounters.eq})</span>`;
+        const wrap = base === "align" ? "aligned" : (base === "gather" || base === "multline" ? "gathered" : "");
+        const wrapTex = wrap ? `\\begin{${wrap}}${eqClean}\\end{${wrap}}` : eqClean;
+        return `<div class="equation"${eqLabel ? ` id="lx-lbl-${escHtml(eqLabel)}"` : ""} ${src(start)}>${renderMath(wrapTex, true, macros)}${eqNumHtml}</div>`;
+      }
+      if (envName === "itemize" || envName === "enumerate" || envName === "description") return listHtml(envName, envLines, start);
+      if (envName === "quote" || envName === "quotation") {
+        const c = inner();
+        return `<blockquote ${src(start)}>${c.blocks ? c.html : `<p>${c.html}</p>`}</blockquote>`;
+      }
+      if (ALIGNS[envName]) return `<div class="${ALIGNS[envName]}" ${src(start)}>${renderBlocks(envLines).join("")}</div>`;
+      if (THEOREMS[envName]) {
+        const number = ++rCounters.thm;
+        const optHtml = envOpt ? ` (${renderInline(envOpt, start.file, start.line)})` : "";
+        const c = inner();
+        const tag = c.blocks ? "div" : "span";
+        return `<div class="theorem" ${src(start)}><span class="th-head">${THEOREMS[envName]} ${number}${optHtml}.</span> <${tag} class="th-body">${c.html}</${tag}></div>`;
+      }
+      if (envName === "proof") {
+        const head = envOpt ? renderInline(envOpt, start.file, start.line) : "Demonstração";
+        return `<div class="proof" ${src(start)}><span class="th-head">${head}.</span> ${inner().html} <span class="qed">□</span></div>`;
+      }
+      if (envName === "verbatim" || envName === "lstlisting") {
+        return `<pre class="verbatim" ${src(start)}>${escHtml(envLines.map(x => x.raw).join("\n"))}</pre>`;
+      }
+      if (ARG_ENVS.has(envName)) return null; // tabela solta: tratada por quem chamou, com o \begin
+      if (base === "table" || base === "figure") {
+        const figure = base === "figure";
+        const number = figure ? ++rCounters.fig : ++rCounters.tab;
+        const lblM = /\\label\s*\{([^}]+)\}/.exec(text);
+        const id = lblM ? ` id="lx-lbl-${escHtml(lblM[1].trim())}"` : "";
+        const parts = floatParts(text, start, figure ? "Figura" : "Tabela", number, figure);
+        return figure ? `<figure${id} ${src(start)}>${parts}</figure>` : `<div class="table-wrap"${id} ${src(start)}>${parts}</div>`;
+      }
+      return `<div class="unknown-env" ${src(start)}><div class="env-name">\\begin{${escHtml(envName)}} — renderização completa disponível no motor PDF Real</div><div>${inner().html}</div></div>`;
+    };
 
-      // Display math \[ ... \] ou $$ ... $$
-      if (/^\\\[/.test(t) || /^\$\$/.test(t)) {
-        const isBracket = /^\\\[/.test(t);
-        const endRe = isBracket ? /\\\]/ : /\$\$/;
-        const startLine = ln.line;
-        const buf = [t.replace(isBracket ? /^\\\[/ : /^\$\$/, "")];
-        if (!endRe.test(buf[0])) {
+    function renderBlocks(lines) {
+      const htmlParts = [];
+      let i = 0;
+
+      while (i < lines.length) {
+        const ln = lines[i];
+        const t = ln.text.trim();
+        if (!t) { i++; continue; }
+
+        if (/^\\maketitle\b/.test(t)) {
+          if (docTitle) htmlParts.push(`<h1 class="doc-title">${renderInline(docTitle, ln.file, ln.line)}</h1>`);
+          if (docAuthor) htmlParts.push(`<div class="doc-author">${renderInline(docAuthor, ln.file, ln.line)}</div>`);
+          if (docDate) htmlParts.push(`<div class="doc-date">${renderInline(docDate, ln.file, ln.line)}</div>`);
+          i++; continue;
+        }
+
+        if (!t.replace(SILENT, "").replace(/\\end\s*\{[a-zA-Z]+\*?\}/g, "").trim()) {
+          i++; continue;
+        }
+
+        const hm = lineMeta.get(ln);
+        if (hm) {
+          const tag = hm.level === 1 ? "h2" : (hm.level === 2 ? "h3" : "h4");
+          const numSpan = hm.num ? `<span class="sec-num">${escHtml(hm.num)}</span>` : "";
+          htmlParts.push(
+            `<${tag} id="${escHtml(hm.anchorId)}" ${src(ln)}>${numSpan}${renderInline(hm.title, ln.file, ln.line)}${anchors(ln.text)}</${tag}>`
+          );
+          i++; continue;
+        }
+
+        // Display math \[ ... \] ou $$ ... $$
+        if (/^\\\[/.test(t) || /^\$\$/.test(t)) {
+          const isBracket = /^\\\[/.test(t);
+          const endRe = isBracket ? /\\\]/ : /\$\$/;
+          const buf = [t.replace(isBracket ? /^\\\[/ : /^\$\$/, "")];
+          if (!endRe.test(buf[0])) {
+            i++;
+            while (i < lines.length && !endRe.test(lines[i].text)) {
+              buf.push(lines[i].text);
+              i++;
+            }
+            if (i < lines.length) buf.push(lines[i].text.replace(endRe, ""));
+          } else {
+            buf[0] = buf[0].replace(endRe, "");
+          }
+          htmlParts.push(`<div class="equation" ${src(ln)}>${renderMath(buf.join("\n").replace(LABEL, ""), true, macros)}</div>`);
+          i++; continue;
+        }
+
+        // Ambientes \begin{env} ... \end{env}
+        const envMatch = /^\\begin\s*\{([a-zA-Z]+\*?)\}(?:\s*\[([^\]]*)\])?/.exec(t);
+        if (envMatch) {
+          const envName = envMatch[1];
+          const envLines = [];
+          let depth = 1;
+          const escEnv = envName.replace(/\*/g, "\\*");
+          const openRe = new RegExp(`\\\\begin\\s*\\{${escEnv}\\}`);
+          const closeRe = new RegExp(`\\\\end\\s*\\{${escEnv}\\}`);
+          let endLine = null;
           i++;
-          while (i < bodyLines.length && !endRe.test(bodyLines[i].text)) {
-            buf.push(bodyLines[i].text);
+          while (i < lines.length) {
+            const cur = lines[i];
+            if (!cur.code && openRe.test(cur.text)) depth++;
+            if (!cur.code && closeRe.test(cur.text) && --depth === 0) { endLine = cur; break; }
+            envLines.push(cur);
             i++;
           }
-          if (i < bodyLines.length) buf.push(bodyLines[i].text.replace(endRe, ""));
-        } else {
-          buf[0] = buf[0].replace(endRe, "");
-        }
-        htmlParts.push(`<div class="equation" data-lx-file="${escHtml(ln.file)}" data-lx-line="${startLine}">${renderMath(buf.join("\n"), true, macros)}</div>`);
-        i++; continue;
-      }
-
-      // Ambientes \begin{env} ... \end{env}
-      const envMatch = /^\\begin\s*\{([a-zA-Z*]+)\}(?:\[([^\]]*)\])?/.exec(t);
-      if (envMatch) {
-        const envName = envMatch[1];
-        const envOpt = envMatch[2] || "";
-        const startFile = ln.file;
-        const startLine = ln.line;
-        const envLines = [];
-        let depth = 1;
-        const escEnv = envName.replace(/\*/g, "\\*");
-        const openRe = new RegExp(`\\\\begin\\s*\\{${escEnv}\\}`);
-        const closeRe = new RegExp(`\\\\end\\s*\\{${escEnv}\\}`);
-        i++;
-        while (i < bodyLines.length && depth > 0) {
-          const cur = bodyLines[i];
-          if (openRe.test(cur.text)) depth++;
-          if (closeRe.test(cur.text)) {
-            depth--;
-            if (depth === 0) break;
+          if (depth > 0) {
+            diagnostics.push({ severity: "erro", file: ln.file, line: ln.line, message: `Ambiente \\begin{${envName}} não fechado.` });
           }
-          envLines.push(cur);
+          const html = envHtml(envName, envMatch[2] || "", envLines, ln);
+          htmlParts.push(html ?? `<div class="table-wrap" ${src(ln)}>${tabularHtml(joined([ln, ...envLines, ...(endLine ? [endLine] : [])]), ln)}</div>`);
+          i++; continue;
+        }
+
+        // Parágrafo normal (junta linhas até linha em branco ou comando estrutural)
+        const pBuf = [ln.text];
+        i++;
+        while (i < lines.length && lines[i].text.trim() &&
+               !lineMeta.has(lines[i]) &&
+               !/^\\(begin|end|maketitle|bibliographystyle|bibliography|tableofcontents|newpage|clearpage|\[)/.test(lines[i].text.trim()) &&
+               !/^\$\$/.test(lines[i].text.trim())) {
+          pBuf.push(lines[i].text);
           i++;
         }
-        if (depth > 0) {
-          diagnostics.push({ severity: "erro", file: startFile, line: startLine, message: `Ambiente \\begin{${envName}} não fechado.` });
-        }
-        const envContent = envLines.map(x => x.text).join("\n");
-
-        if (envName === "abstract") {
-          htmlParts.push(`<div class="abstract" data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}"><h4>Resumo</h4><p>${renderInline(envContent, startFile, startLine)}</p></div>`);
-        } else if (["equation", "equation*", "align", "align*", "gather", "gather*"].includes(envName)) {
-          const numbered = !envName.endsWith("*");
-          let eqLabel = "";
-          const lm = /\\label\s*\{([^}]+)\}/.exec(envContent);
-          if (lm) eqLabel = lm[1].trim();
-          const eqClean = envContent.replace(/\\label\s*\{[^}]+\}/g, "");
-          let eqNumHtml = "";
-          if (numbered) {
-            rCounters.eq++;
-            eqNumHtml = `<span class="eq-num">(${rCounters.eq})</span>`;
-            if (eqLabel) labels[eqLabel] = String(rCounters.eq);
-          }
-          const wrapTex = envName.startsWith("align") ? `\\begin{aligned}${eqClean}\\end{aligned}` : eqClean;
-          htmlParts.push(`<div class="equation"${eqLabel ? ` id="lx-lbl-${escHtml(eqLabel)}"` : ""} data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}">${renderMath(wrapTex, true, macros)}${eqNumHtml}</div>`);
-        } else if (envName === "itemize" || envName === "enumerate") {
-          const tag = envName === "enumerate" ? "ol" : "ul";
-          const items = envContent.split(/\\item\b/).slice(1).map(it => `<li>${renderInline(it.trim(), startFile, startLine)}</li>`);
-          htmlParts.push(`<${tag} data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}">${items.join("")}</${tag}>`);
-        } else if (envName === "quote" || envName === "quotation") {
-          htmlParts.push(`<blockquote data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}"><p>${renderInline(envContent, startFile, startLine)}</p></blockquote>`);
-        } else if (["theorem", "lemma", "proposition", "definition", "corollary"].includes(envName)) {
-          rCounters.thm++;
-          const labelPt = { theorem: "Teorema", lemma: "Lema", proposition: "Proposição", definition: "Definição", corollary: "Corolário" }[envName] || envName;
-          const optHtml = envOpt ? ` (${escHtml(envOpt)})` : "";
-          htmlParts.push(`<div class="theorem" data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}"><span class="th-head">${labelPt} ${rCounters.thm}${optHtml}.</span> <span class="th-body">${renderInline(envContent, startFile, startLine)}</span></div>`);
-        } else if (envName === "proof") {
-          const head = envOpt ? escHtml(envOpt) : "Demonstração";
-          htmlParts.push(`<div class="proof" data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}"><span class="th-head">${head}.</span> ${renderInline(envContent, startFile, startLine)} <span class="qed">□</span></div>`);
-        } else if (envName === "verbatim" || envName === "lstlisting") {
-          const rawCode = envLines.map(x => x.raw).join("\n");
-          htmlParts.push(`<pre class="verbatim" data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}">${escHtml(rawCode)}</pre>`);
-        } else if (envName === "table") {
-          rCounters.tab++;
-          const capM = /\\caption\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(envContent);
-          const lblM = /\\label\s*\{([^}]+)\}/.exec(envContent);
-          if (lblM) labels[lblM[1].trim()] = String(rCounters.tab);
-          const tabM = /\\begin\s*\{tabular\}\s*(?:\{([^}]*)\})?([\s\S]*?)\\end\s*\{tabular\}/.exec(envContent);
-          let tabHtml = "";
-          if (tabM) {
-            const spec = (tabM[1] || "").replace(/\|/g, "");
-            const rowsRaw = tabM[2].split(/\\\\/).map(r => r.trim()).filter(Boolean);
-            let pendingHline = false;
-            const trs = [];
-            rowsRaw.forEach((row, rIdx) => {
-              if (/\\hline/.test(row)) {
-                pendingHline = true;
-                row = row.replace(/\\hline/g, "").trim();
-              }
-              if (!row) return;
-              const cells = row.split("&").map((c, cIdx) => {
-                const align = spec[cIdx] === "c" ? "c" : (spec[cIdx] === "r" ? "r" : "");
-                const tag = rIdx === 0 ? "th" : "td";
-                return `<${tag}${align ? ` class="${align}"` : ""}>${renderInline(c.trim(), startFile, startLine)}</${tag}>`;
-              }).join("");
-              trs.push(`<tr${pendingHline ? ' class="hline"' : ""}>${cells}</tr>`);
-              pendingHline = false;
-            });
-            if (trs.length) {
-              tabHtml = `<table><thead>${trs[0]}</thead><tbody>${trs.slice(1).join("")}</tbody></table>`;
-            }
-          }
-          const capHtml = capM ? `<div class="tab-caption"><span class="cap-label">Tabela ${rCounters.tab}:</span> ${renderInline(capM[1], startFile, startLine)}</div>` : "";
-          htmlParts.push(`<div class="table-wrap"${lblM ? ` id="lx-lbl-${escHtml(lblM[1].trim())}"` : ""} data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}">${capHtml}${tabHtml}</div>`);
-        } else if (envName === "figure") {
-          rCounters.fig++;
-          const capM = /\\caption\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(envContent);
-          const lblM = /\\label\s*\{([^}]+)\}/.exec(envContent);
-          const incM = /\\includegraphics\s*(?:\[([^\]]*)\])?\s*\{([^}]+)\}/.exec(envContent);
-          if (lblM) labels[lblM[1].trim()] = String(rCounters.fig);
-          const imgHtml = incM ? imageHtml(incM[2], incM[1], capM ? capM[1] : "", startFile, startLine) : "";
-          const capHtml = capM ? `<figcaption><span class="cap-label">Figura ${rCounters.fig}:</span> ${renderInline(capM[1], startFile, startLine)}</figcaption>` : "";
-          htmlParts.push(`<figure${lblM ? ` id="lx-lbl-${escHtml(lblM[1].trim())}"` : ""} data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}">${imgHtml}${capHtml}</figure>`);
-        } else {
-          htmlParts.push(`<div class="unknown-env" data-lx-file="${escHtml(startFile)}" data-lx-line="${startLine}"><div class="env-name">\\begin{${escHtml(envName)}} — renderização completa disponível no motor PDF Real</div><div>${renderInline(envContent, startFile, startLine)}</div></div>`);
-        }
-        i++; continue;
+        const html = renderInline(pBuf.join(" "), ln.file, ln.line);
+        const visible = html.replace(/<span id="lx-lbl-[^"]*"><\/span>/g, "").trim();
+        htmlParts.push(visible ? `<p ${src(ln)}>${html}</p>` : html);
       }
-
-      // Parágrafo normal (junta linhas até linha em branco ou comando estrutural)
-      const pStart = ln.line;
-      const pFile = ln.file;
-      const pBuf = [ln.text];
-      i++;
-      while (i < bodyLines.length && bodyLines[i].text.trim() &&
-             !lineMeta.has(i) &&
-             !/^\\(begin|end|maketitle|bibliographystyle|bibliography|tableofcontents|newpage|clearpage|\[)/.test(bodyLines[i].text.trim()) &&
-             !/^\$\$/.test(bodyLines[i].text.trim())) {
-        pBuf.push(bodyLines[i].text);
-        i++;
-      }
-      htmlParts.push(`<p data-lx-file="${escHtml(pFile)}" data-lx-line="${pStart}">${renderInline(pBuf.join(" "), pFile, pStart)}</p>`);
+      return htmlParts;
     }
+
+    const htmlParts = renderBlocks(bodyLines);
 
     // Referências citadas
     if (citedOrder.length) {
       const items = citedOrder.map((k, idx) => {
         const b = bibMap[k];
+        // Os campos do .bib também têm comandos e acentos; as chaves só protegem maiúsculas
+        const field = (value) => {
+          let text = String(value);
+          if (!text.includes("$")) {
+            text = text.replace(/\{\\(['`^~"])\{?([a-zA-Z])\}?\}/g, "\\$1$2").replace(/\\c\{([a-zA-Z])\}/g, (_, c) => `${c}\u0327`.normalize("NFC"));
+            for (let before = ""; before !== text;) { // uma camada de chaves por volta
+              before = text;
+              text = text.replace(/(?<!\\[a-zA-Z]+)\{([^{}\\]*)\}/g, "$1");
+            }
+          }
+          return renderInline(text, "referências", 1);
+        };
         const parts = [];
-        if (b.author) parts.push(escHtml(b.author) + ".");
-        if (b.title) parts.push(`<em>${escHtml(b.title)}</em>.`);
-        if (b.journal || b.booktitle || b.publisher) parts.push(escHtml(b.journal || b.booktitle || b.publisher) + ".");
-        if (b.year) parts.push(escHtml(b.year) + ".");
+        if (b.author) parts.push(field(b.author) + ".");
+        if (b.title) parts.push(`<em>${field(b.title)}</em>.`);
+        if (b.journal || b.booktitle || b.publisher) parts.push(field(b.journal || b.booktitle || b.publisher) + ".");
+        if (b.year) parts.push(field(b.year) + ".");
         return `<div class="ref-item" id="lx-bib-${escHtml(k)}">[${idx + 1}] ${parts.join(" ")}</div>`;
       }).join("");
       htmlParts.push(`<h2>Referências</h2><div class="references">${items}</div>`);
@@ -525,7 +710,7 @@
 
     // Notas de rodapé
     if (footnotes.length) {
-      htmlParts.push(`<div class="footnotes">${footnotes.map((fn, idx) => `<p>[${idx + 1}] ${escHtml(fn)}</p>`).join("")}</div>`);
+      htmlParts.push(`<div class="footnotes">${footnotes.map((fn, idx) => `<p>[${idx + 1}] ${fn}</p>`).join("")}</div>`);
     }
 
     htmlParts.push(`<div class="page-num">1</div>`);

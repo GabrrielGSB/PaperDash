@@ -42,6 +42,7 @@
         return "projetos LaTeX";
       } catch (err) {
         console.warn("Aviso ao ler os projetos LaTeX para backup:", err);
+        if (typeof showToast === "function") showToast("Este backup saiu sem os projetos LaTeX: não foi possível lê-los.", "error");
         return null;
       }
     },

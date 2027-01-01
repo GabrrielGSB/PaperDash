@@ -1,7 +1,28 @@
 /* Os arquivos do projeto na tela: as abas abertas e a janela de arquivos e pastas. */
 (function (root) {
   "use strict";
-  const { genId, escHtml, normalizePath, dirOf, baseOf, detectKind, exFolderSvg } = root.LatexFiles;
+  const { genId, escHtml, normalizePath, dirOf, baseOf, detectKind, exFolderSvg, freePath } = root.LatexFiles;
+
+  const toast = (message, type) => { if (typeof showToast === "function") showToast(message, type); };
+
+  // Leva a pasta (arquivos e subpastas) para outro caminho. Não junta com uma que já existe: arquivos se repetiriam
+  function moveDir(proj, oldDir, newDir) {
+    if (oldDir === newDir) return false;
+    const inside = (p, dir) => p === dir || p.startsWith(`${dir}/`);
+    const moved = (p) => newDir + p.slice(oldDir.length);
+    const others = [...proj.files.map(f => normalizePath(f.path)), ...(proj.emptyFolders || []).map(normalizePath)].filter(p => !inside(p, oldDir));
+    if (others.some(p => inside(p, newDir))) {
+      toast(`Já existe "${baseOf(newDir)}" nesta pasta.`, "warning");
+      return false;
+    }
+    if (inside(normalizePath(proj.entrypoint), oldDir)) proj.entrypoint = moved(normalizePath(proj.entrypoint));
+    proj.files.forEach(f => {
+      const p = normalizePath(f.path);
+      if (inside(p, oldDir)) f.path = moved(p);
+    });
+    proj.emptyFolders = (proj.emptyFolders || []).map(normalizePath).map(ef => inside(ef, oldDir) ? moved(ef) : ef);
+    return true;
+  }
 
   Object.assign(root.LatexStudio, {
     /* -------------------- ABAS DE ARQUIVOS -------------------- */
@@ -15,12 +36,7 @@
       proj.activeFileId = fileId;
       this.scheduleSave();
       this.renderFileTabs();
-      const ta = document.getElementById("latex-studio-textarea");
-      if (ta) {
-        ta.value = file.content || "";
-        ta.scrollTop = 0;
-        this.syncEditorVisuals();
-      }
+      this.showActiveFile();
       if (this.explorer.open) this.renderExplorer();
     },
 
@@ -34,13 +50,22 @@
       if (proj.activeFileId === fileId) {
         const nextId = proj.openFileIds[Math.max(0, idx - 1)] || null;
         proj.activeFileId = nextId || "";
-        const nextFile = proj.files.find(f => f.id === nextId);
-        const ta = document.getElementById("latex-studio-textarea");
-        if (ta) { ta.value = nextFile?.content || ""; this.syncEditorVisuals(); }
+        this.showActiveFile();
       }
       this.scheduleSave();
       this.renderFileTabs();
       if (this.explorer.open) this.renderExplorer();
+    },
+
+    // Põe o arquivo ativo no editor; o que foi calculado sobre o texto anterior não vale mais
+    showActiveFile() {
+      const ta = document.getElementById("latex-studio-textarea");
+      if (!ta) return;
+      ta.value = this.getActiveFile()?.content || "";
+      ta.scrollTop = 0;
+      this.closeAutocomplete();
+      this.syncEditorVisuals();
+      if (this.state.findOpen) this.updateFindMatches();
     },
 
     renderFileTabs() {
@@ -301,26 +326,15 @@
         const oldPath = normalizePath(f.path);
         const newPath = normalizePath(prefix + baseOf(oldPath));
         if (oldPath === newPath) return;
+        if (proj.files.some(x => x.id !== id && normalizePath(x.path) === newPath)) {
+          toast(`Já existe "${baseOf(newPath)}" nessa pasta.`, "warning");
+          return;
+        }
         f.path = newPath;
         if (normalizePath(proj.entrypoint) === oldPath) proj.entrypoint = newPath;
       } else {
         const oldDir = normalizePath(id);
-        const newDir = normalizePath(prefix + baseOf(oldDir));
-        if (oldDir === newDir) return;
-        proj.files.forEach(f => {
-          const p = normalizePath(f.path);
-          if (p.startsWith(`${oldDir}/`)) {
-            const np = `${newDir}/${p.slice(oldDir.length + 1)}`;
-            if (normalizePath(proj.entrypoint) === p) proj.entrypoint = np;
-            f.path = np;
-          }
-        });
-        proj.emptyFolders = (proj.emptyFolders || []).map(ef => {
-          const c = normalizePath(ef);
-          if (c === oldDir) return newDir;
-          if (c.startsWith(`${oldDir}/`)) return `${newDir}/${c.slice(oldDir.length + 1)}`;
-          return c;
-        });
+        if (!moveDir(proj, oldDir, normalizePath(prefix + baseOf(oldDir)))) return;
       }
       this.scheduleSave();
       this.renderExplorer();
@@ -356,7 +370,9 @@
         if (!f) { this.renderExplorer(); return; }
         const oldPath = normalizePath(f.path);
         const dir = dirOf(oldPath);
-        const newPath = normalizePath(dir ? `${dir}/${clean}` : clean);
+        let newPath = normalizePath(dir ? `${dir}/${clean}` : clean);
+        // Uma imagem continua imagem mesmo que o nome novo venha sem a extensão
+        if (f.kind === "image" && detectKind(newPath) !== "image") newPath += /\.[^./]+$/.exec(oldPath)?.[0] || ".png";
         if (proj.files.some(x => x.id !== id && normalizePath(x.path) === newPath)) {
           if (typeof showToast === "function") showToast(`Já existe "${clean}" nesta pasta.`, "warning");
           this.renderExplorer();
@@ -368,18 +384,7 @@
       } else {
         const oldDir = normalizePath(id);
         const parent = dirOf(oldDir);
-        const newDir = normalizePath(parent ? `${parent}/${clean}` : clean);
-        proj.files.forEach(f => {
-          const p = normalizePath(f.path);
-          if (p.startsWith(`${oldDir}/`)) {
-            const np = `${newDir}/${p.slice(oldDir.length + 1)}`;
-            if (normalizePath(proj.entrypoint) === p) proj.entrypoint = np;
-            f.path = np;
-          }
-        });
-        proj.emptyFolders = (proj.emptyFolders || []).map(ef =>
-          normalizePath(ef) === oldDir ? newDir : normalizePath(ef).replace(new RegExp(`^${oldDir}/`), `${newDir}/`)
-        );
+        moveDir(proj, oldDir, normalizePath(parent ? `${parent}/${clean}` : clean));
       }
       this.scheduleSave();
       this.renderExplorer();
@@ -436,14 +441,28 @@
     removeExplorerItem(kind, id) {
       const proj = this.getActiveProject();
       if (!proj) return;
+      const active = proj.activeFileId;
       if (kind === "file") {
         proj.files = proj.files.filter(f => f.id !== id);
-        proj.openFileIds = (proj.openFileIds || []).filter(x => x !== id);
-        if (proj.activeFileId === id) proj.activeFileId = proj.openFileIds[0] || proj.files[0]?.id || null;
       } else {
         const dir = normalizePath(id);
         proj.files = proj.files.filter(f => !normalizePath(f.path).startsWith(`${dir}/`));
         proj.emptyFolders = (proj.emptyFolders || []).filter(ef => ef !== dir && !ef.startsWith(`${dir}/`));
+      }
+      proj.openFileIds = (proj.openFileIds || []).filter(x => proj.files.some(f => f.id === x));
+      // O arquivo aberto saiu: o editor passa a outro, para o texto excluído não ir parar nele
+      if (active && !proj.files.some(f => f.id === active)) {
+        proj.activeFileId = proj.openFileIds[0] || proj.files.find(f => f.kind !== "image")?.id || "";
+        if (proj.activeFileId && !proj.openFileIds.includes(proj.activeFileId)) proj.openFileIds.push(proj.activeFileId);
+        this.showActiveFile();
+      }
+      if (!proj.files.some(f => normalizePath(f.path) === normalizePath(proj.entrypoint))) {
+        const texts = proj.files.filter(f => f.kind === "tex");
+        const main = texts.find(f => normalizePath(f.path) === "main.tex") || texts[0];
+        if (main) {
+          proj.entrypoint = normalizePath(main.path);
+          toast(`O arquivo principal agora é ${proj.entrypoint}.`, "info");
+        }
       }
       this.explorer.selected = null;
       this.explorer.renaming = null;
@@ -534,11 +553,21 @@
         reader.onerror = () => reject(reader.error);
         if (asUrl) reader.readAsDataURL(file); else reader.readAsText(file);
       });
+      // Texto em UTF-8 ou, nos arquivos antigos, em Windows-1252. null se não for um arquivo de texto
+      const readText = async (file) => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (/\.(pdf|zip|docx?|xlsx?|pptx?|odt)$/i.test(file.name) || bytes.includes(0)) return null;
+        try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch (_) { return new TextDecoder("windows-1252").decode(bytes); }
+      };
       const jobs = Array.from(fileList).map(async (file) => {
         try {
           const kind = detectKind(file.name);
           let name = file.name;
-          let content = await read(file, kind === "image");
+          let content = kind === "image" ? await read(file, true) : await readText(file);
+          if (content === null) {
+            toast(`"${file.name}" não é um arquivo de texto; não foi importado.`, "error");
+            return null;
+          }
           if (kind === "image") {
             // espaços, acentos e símbolos quebram o \includegraphics
             name = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "-");
@@ -547,11 +576,9 @@
               name = name.replace(/\.[^.]+$/, "") + ".png";
             }
           }
-          let path = normalizePath(prefix + name);
-          if (kind === "image") {
-            const m = /^(.*?)(\.[^./]+)$/.exec(path);
-            for (let n = 2; m && proj.files.some(x => normalizePath(x.path) === path); n++) path = `${m[1]}-${n}${m[2]}`;
-          }
+          const wanted = normalizePath(prefix + name);
+          const path = freePath(proj, wanted);
+          if (path !== wanted && kind !== "image") toast(`Já existia "${baseOf(wanted)}": o novo entrou como "${baseOf(path)}".`, "info");
           const fObj = { id: genId("f"), path, kind, content, updatedAt: Date.now() };
           proj.files.push(fObj);
           return fObj;
