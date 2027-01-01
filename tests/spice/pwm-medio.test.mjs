@@ -67,3 +67,41 @@ test("ESP32 LEDC 20 kHz com filtro: médio, duty novo atualiza, frequência baix
   assert.equal(b.sync.averaged.size, 0);
   b.close?.();
 });
+
+const RC9 = "Rf d9 f 1k\nCf f 0 1u"; // constante de 1 ms: assenta logo
+// No PWM rápido o pino fica em alto OCR + 1 dos 256 ciclos
+const alto = (ocr) => (ocr + 1) / 256;
+const arduino = () => board("pwm62k", { pins: { d9: "d9" }, circuit: RC9, maxStep: 1e-3, threads: 2, save: ["v(f)"] });
+
+test("Arduino médio: o ciclo ativo sai de períodos inteiros", async () => {
+  const b = await arduino();
+  await b.run(0.002);
+  assert.ok(Math.abs(b.sync.averaged.get("d9").duty - alto(63)) < 1e-9, `duty ${b.sync.averaged.get("d9").duty}`);
+  b.close?.();
+});
+
+test("Arduino médio: acompanha o ciclo novo e sai quando o programa desliga o PWM", async () => {
+  const b = await arduino();
+  await b.run(0.012);
+  b.sync.poke(0x88, 191); // OCR1AL: 75%
+  await b.run(0.03);
+  assert.ok(Math.abs(b.sync.averaged.get("d9")?.duty - alto(191)) < 1e-3, `duty ${b.sync.averaged.get("d9")?.duty}`);
+  assert.ok(Math.abs(b.curve("f").at(-1) - 5 * alto(191)) < 0.02, `saída ${b.curve("f").at(-1)} V`);
+  b.sync.poke(0x80, 0); // TCCR1A: desliga o PWM, e o pino fica em baixo
+  await b.run(0.05);
+  assert.equal(b.sync.averaged.size, 0);
+  assert.ok(Math.abs(b.curve("f").at(-1)) < 0.02, `saída ${b.curve("f").at(-1)} V`);
+  b.close?.();
+});
+
+test("ESP32 médio: sai quando o PWM é desligado", async () => {
+  const b = await esp("blink", { pins: { d2: "d2" }, circuit: FILTRO2, maxStep: 1e-3, threads: 2, save: ["v(f)"] });
+  await b.run(0.05);
+  b.sync.uno.setPwm(2, b.sync.uno.now, 32768, 20000);
+  await b.run(0.1);
+  assert.equal(b.sync.averaged.size, 1);
+  b.sync.uno.setPwm(2, b.sync.uno.now, 0, 0); // LEDC solto do pino
+  await b.run(0.15);
+  assert.equal(b.sync.averaged.size, 0);
+  b.close?.();
+});

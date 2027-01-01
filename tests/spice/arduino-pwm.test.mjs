@@ -57,3 +57,19 @@ test("o ngspice não gasta a simulação perguntando a hora", async () => {
   // Ele pergunta umas 20 vezes por ponto, e só uma em 64 chega ao sistema
   assert.ok(asked < (b.points - points), `${asked} vezes em ${b.points - points} pontos`);
 });
+
+test("PWM rápido: o pino fica em alto OCR + 1 passos do temporizador, e sempre em alto com OCR no topo", () => {
+  // Timer0 no modo rápido, saída no pino 6. divider: ciclos por passo; cs: os bits que o escolhem
+  const roda = (ocr, cs, divider) => { const u = new Uno(NOPS(), { wired: ["d6"] }); u.poke(0x2a, 0xff); u.poke(0x47, ocr); u.poke(0x44, 0x83); u.poke(0x45, cs); u.run(u.cpu.cycles + 600 * divider); u.edges.length = 0; u.run(u.cpu.cycles + 1500 * divider); return u; };
+  const altos = (u) => u.edges.flatMap((e, i) => (e.high && u.edges[i + 1] ? [u.edges[i + 1].c - e.c] : []));
+  for (const [cs, divider] of [[1, 1], [3, 64]]) for (const ocr of [63, 128, 191, 254]) {
+    const got = altos(roda(ocr, cs, divider));
+    assert.ok(got.length > 2, `OCR ${ocr} / ${divider}: ${got.length} pulsos`);
+    for (const c of got) assert.ok(Math.abs(c - (ocr + 1) * divider) <= 1, `OCR ${ocr} / ${divider}: ${c} ciclos em alto, no chip ${(ocr + 1) * divider}`);
+  }
+  for (const [cs, divider] of [[1, 1], [3, 64]]) {
+    const u = roda(255, cs, divider);
+    assert.equal(u.edges.length, 0, `OCR 255 / ${divider}: ${u.edges.length} bordas`);
+    assert.equal(u.pin("d6").high, true);
+  }
+});

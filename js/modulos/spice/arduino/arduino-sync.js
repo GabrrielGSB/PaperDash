@@ -78,7 +78,7 @@ export class ArduinoSync {
     // Pinos com ponta de prova ou medição que precisa da borda: nunca médios. Sem a lista, vale o que a tela
     // pediu guardar (save): quem guarda a curva do nó está olhando para ele
     this.probed = probed === undefined ? Object.keys(this.lower(pins)).filter((pin) => (circuit.save || []).includes(`v(${this.lower(pins)[pin]})`)) : probed;
-    this.averaged = new Map(); // pino → { hz, duty, base } em PWM médio agora
+    this.averaged = new Map(); // pino → { hz, duty, at, n, base } em PWM médio agora
     this.nodes = this.lower(pins);
     this.chip = this.family.chip(circuit.arduino.board);
     this.special(circuit.arduino);
@@ -429,7 +429,8 @@ export class ArduinoSync {
   }
   enterAverage(p, hz, duty) {
     const { uno } = this;
-    this.averaged.set(p, { hz, duty, base: uno.avgStats?.[p] ? { ...uno.avgStats[p] } : null, at: uno.cpu.cycles });
+    if (uno.avgStats) delete uno.avgStats[p]; // Arduino: a conta das bordas começa agora
+    this.averaged.set(p, { hz, duty, at: uno.cpu?.cycles, n: 0, base: null }); // base: a primeira subida vista
     uno.averaged.add(p);
     uno.avgVolts[p] = duty * this.family.vcc;
     uno.bump?.();
@@ -448,20 +449,11 @@ export class ArduinoSync {
     if (!this.averaged) return;
     for (const [p, a] of [...this.averaged]) {
       if (!this.canAverage(p) || uno.pin(p).mode !== "out") { this.exitAverage(p); continue; }
-      const info = uno.pwmInfo?.(p);
-      if (info) { // ESP32: frequência e duty exatos do LEDC
-        if (info.hz <= PWM_HZ || info.duty <= 0 || info.duty >= 1) { this.exitAverage(p); continue; }
+      if (uno.pwmInfo) { // ESP32: frequência e duty exatos do LEDC
+        const info = uno.pwmInfo(p);
+        if (!info || info.hz <= PWM_HZ || info.duty <= 0 || info.duty >= 1) { this.exitAverage(p); continue; } // sem info: o LEDC saiu do pino
         a.hz = info.hz; a.duty = info.duty;
-      } else if (uno.avgStats?.[p] && a.base) { // Arduino: a estatística das bordas suprimidas
-        const st = uno.avgStats[p], cycles = uno.cpu.cycles - a.at;
-        if (cycles > 4 * (this.family.clock / a.hz)) {
-          if (st.n - a.base.n < 2) { this.exitAverage(p); continue; } // parou de pulsar
-          if (st.rises - a.base.rises >= 2 && st.periodCycles > a.base.periodCycles) a.hz = this.family.clock / ((st.periodCycles - a.base.periodCycles) / (st.rises - a.base.rises));
-          a.duty = Math.min(1, Math.max(0, (st.highCycles - a.base.highCycles) / cycles));
-          if (a.hz <= PWM_HZ || a.duty <= 0.001 || a.duty >= 0.999) { this.exitAverage(p); continue; }
-          a.base = { ...st }; a.at = uno.cpu.cycles;
-        }
-      }
+      } else if (!this.measurePwm(p, a)) { this.exitAverage(p); continue; }
       const volts = a.duty * this.family.vcc;
       if (uno.avgVolts[p] !== volts) { uno.avgVolts[p] = volts; uno.bump?.(); }
     }
@@ -477,11 +469,31 @@ export class ArduinoSync {
       const periods = rises.slice(1).map((c, i) => c - rises[i]), period = periods.reduce((x, y) => x + y, 0) / periods.length;
       const hz = this.family.clock / period;
       if (hz <= PWM_HZ || periods.some((x) => Math.abs(x - period) > period * 0.1)) continue;
+      // Só períodos inteiros, da primeira subida à última: com meio período sobrando, 50% virava 51,6%
+      const first = edges.findIndex((e) => e.high), last = edges.findLastIndex((e) => e.high);
       let highCycles = 0;
-      for (let i = 0; i + 1 < edges.length; i++) if (edges[i].high) highCycles += edges[i + 1].c - edges[i].c;
-      const duty = highCycles / (edges.at(-1).c - edges[0].c);
+      for (let i = first; i < last; i++) if (edges[i].high) highCycles += edges[i + 1].c - edges[i].c;
+      const duty = highCycles / (edges[last].c - edges[first].c);
       if (duty > 0.02 && duty < 0.98 && this.filtersPwm(p, hz)) this.enterAverage(p, hz, duty);
     }
+  }
+
+  /* Arduino em PWM médio: relê a frequência e o ciclo ativo pelas bordas que não foram ao circuito (uno.avgStats),
+     sempre de uma subida a outra. Falso: parou de pulsar, ficou lento ou virou nível parado, e o pino volta ao fiel */
+  measurePwm(p, a) {
+    const { uno } = this, st = uno.avgStats[p], cycles = uno.cpu.cycles - a.at;
+    if (cycles < 0) { a.at = uno.cpu.cycles; a.n = st?.n || 0; a.base = null; return true; } // o trecho foi refeito
+    if (cycles <= 4 * (this.family.clock / a.hz)) return true;
+    if ((st?.n || 0) - a.n < 2) return false;
+    a.at = uno.cpu.cycles; a.n = st.n;
+    if (a.base && st.rises > a.base.rises) {
+      const span = st.lastRise - a.base.lastRise;
+      a.hz = this.family.clock / (span / (st.rises - a.base.rises));
+      a.duty = Math.min(1, Math.max(0, (st.highAtRise - a.base.highAtRise) / span));
+      if (a.hz <= PWM_HZ || a.duty <= 0.001 || a.duty >= 0.999) return false;
+    }
+    if (st.rises && (!a.base || st.rises > a.base.rises)) a.base = { ...st };
+    return true;
   }
 
   /* Avança dt segundos de circuito. Devolve { time, names, cols }, com os registradores acompanhados entre as curvas, e mais:

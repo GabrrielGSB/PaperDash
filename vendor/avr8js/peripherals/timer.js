@@ -389,6 +389,7 @@ export class AVRTimer {
        Quem muda um registrador antes disso acerta a conta (catchUp) e marca o evento de novo (reschedule) */
     get untilNext() {
         const { tcnt, TOP, ocrA, ocrB, ocrC, hasOCRC, timerMode } = this;
+        const atA = this.compareAt(ocrA), atB = this.compareAt(ocrB), atC = this.compareAt(ocrC);
         let steps;
         if (timerMode === PWMPhaseCorrect || timerMode === PWMPhaseFrequencyCorrect) {
             const up = this.countingUp, to = (value) => (up ? value - tcnt : tcnt - value);
@@ -402,14 +403,14 @@ export class AVRTimer {
         }
         else {
             steps = TOP + 1 - tcnt;
-            if (ocrA > tcnt && ocrA - tcnt < steps) {
-                steps = ocrA - tcnt;
+            if (atA > tcnt && atA - tcnt < steps) {
+                steps = atA - tcnt;
             }
-            if (ocrB > tcnt && ocrB - tcnt < steps) {
-                steps = ocrB - tcnt;
+            if (atB > tcnt && atB - tcnt < steps) {
+                steps = atB - tcnt;
             }
-            if (hasOCRC && ocrC > tcnt && ocrC - tcnt < steps) {
-                steps = ocrC - tcnt;
+            if (hasOCRC && atC > tcnt && atC - tcnt < steps) {
+                steps = atC - tcnt;
             }
             // Uma volta inteira cairia no mesmo valor, e count() não a veria. A folga é porque o evento chega alguns ciclos atrasado
             steps = Math.min(steps, TOP - 8);
@@ -562,25 +563,36 @@ export class AVRTimer {
         }
         return value & MAX;
     }
+    /* PaperDash: no PWM rápido, o chip só age um passo depois de o contador igualar o OCR: o pino fica em alto OCR + 1 passos,
+       e não OCR. TOP + 1 quer dizer "na volta a zero" (OCR no topo) */
+    compareAt(ocr) {
+        return this.timerMode === FastPWM && ocr <= this.TOP ? ocr + 1 : ocr;
+    }
+    /* PaperDash: com OCR no topo, o pino do PWM rápido não muda (a descida e a subida caem juntas). Só o modo de inverter
+       (compValue 1) age ali */
+    holds(compValue, ocr) {
+        return compValue > 1 && this.timerMode === FastPWM && ocr === this.TOP;
+    }
     timerUpdated(value, prevValue) {
-        const { ocrA, ocrB, ocrC, hasOCRC } = this;
+        const { hasOCRC } = this;
+        const ocrA = this.compareAt(this.ocrA), ocrB = this.compareAt(this.ocrB), ocrC = this.compareAt(this.ocrC);
         const overflow = prevValue > value;
         if (((prevValue < ocrA || overflow) && value >= ocrA) || (prevValue < ocrA && overflow)) {
             this.cpu.setInterruptFlag(this.OCFA);
-            if (this.compA) {
+            if (this.compA && !this.holds(this.compA, this.ocrA)) {
                 this.updateCompPin(this.compA, 'A');
             }
         }
         if (((prevValue < ocrB || overflow) && value >= ocrB) || (prevValue < ocrB && overflow)) {
             this.cpu.setInterruptFlag(this.OCFB);
-            if (this.compB) {
+            if (this.compB && !this.holds(this.compB, this.ocrB)) {
                 this.updateCompPin(this.compB, 'B');
             }
         }
         if (hasOCRC &&
             (((prevValue < ocrC || overflow) && value >= ocrC) || (prevValue < ocrC && overflow))) {
             this.cpu.setInterruptFlag(this.OCFC);
-            if (this.compC) {
+            if (this.compC && !this.holds(this.compC, this.ocrC)) {
                 this.updateCompPin(this.compC, 'C');
             }
         }

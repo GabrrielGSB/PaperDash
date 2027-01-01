@@ -129,7 +129,7 @@ export class Uno {
     this.received = 0;
     this.edges = [];           // { c: ciclo, pin, high, mode: "out" | "in" | "up" }
     this.averaged = new Set(); // pinos em PWM médio (arduino-sync): as bordas não vão ao circuito, só a estatística
-    this.avgStats = {};        // pino médio → { n, highCycles, lastC, lastHigh, rises, lastRise, periodCycles }
+    this.avgStats = {};        // pino médio → { n, highCycles, lastC, lastHigh, rises, lastRise, highAtRise: highCycles na última subida }
     this.avgVolts = {};        // pino médio → tensão média que o circuito vê
     this.maxEdges = Infinity;  // run() para quando houver tantas
     this.reads = [];           // conversões do ADC: { at: ciclo da amostragem, ch, code }
@@ -199,9 +199,9 @@ export class Uno {
       for (const g of this.gadgets) if (g.listens(name)) g.trigger(mode !== "in" && high, mode, name);
       if (!wired) { this.setLevel(name, held ?? mode === "up"); continue; }
       if (mode === "out" && this.averaged.has(name)) { // PWM médio: conta a borda, mas ela não vai ao ngspice
-        const a = this.avgStats[name] ||= { n: 0, highCycles: 0, lastC: cpu.cycles, lastHigh: high, rises: 0, lastRise: 0, periodCycles: 0 };
+        const a = this.avgStats[name] ||= { n: 0, highCycles: 0, lastC: cpu.cycles, lastHigh: high, rises: 0, lastRise: 0, highAtRise: 0 };
         if (a.lastHigh) a.highCycles += cpu.cycles - a.lastC;
-        if (high && !a.lastHigh) { if (a.lastRise) a.periodCycles += cpu.cycles - a.lastRise; a.rises++; a.lastRise = cpu.cycles; }
+        if (high && !a.lastHigh) { a.rises++; a.lastRise = cpu.cycles; a.highAtRise = a.highCycles; }
         a.n++; a.lastC = cpu.cycles; a.lastHigh = high;
         continue;
       }
