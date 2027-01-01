@@ -58,14 +58,14 @@ function buildVaultHTML() {
     const isHighlighted = APP.highlightVaultId === it.id;
 
     return `
-            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border ${isHighlighted ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-slate-200 dark:border-slate-800'} shadow-sm space-y-4">
+            <div data-vault-card="${escapeHtml(it.id)}" class="p-5 rounded-2xl bg-white dark:bg-slate-900 border ${isHighlighted ? 'border-brand-500 ring-2 ring-brand-500/20' : 'border-slate-200 dark:border-slate-800'} shadow-sm space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase shrink-0 ${kindColors[it.kind] || 'bg-slate-100'}">${kindLabels[it.kind] || it.kind}</span>
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase shrink-0 ${kindColors[it.kind] || 'bg-slate-100'}">${kindLabels[it.kind] || escapeHtml(it.kind)}</span>
                   <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">${escapeHtml(it.label)}</h3>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" onclick="openVaultEditModal('${escapeHtml(it.id)}')"
+                  <button type="button" onclick="openVaultEditModal('${escapeJsArg(it.id)}')"
                     title="Editar item do Cofre Técnico" aria-label="Editar ${escapeHtml(it.label || 'item')}"
                     class="p-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -73,17 +73,17 @@ function buildVaultHTML() {
                     </svg>
                   </button>
                   ${it.proof ? `
-                    <button onclick="openVaultProofModal('${escapeHtml(it.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
+                    <button onclick="openVaultProofModal('${escapeJsArg(it.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
                       <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                       <span>Ver Prova${Array.isArray(it.proof?.steps) && it.proof.steps.length ? ` (${it.proof.steps.length})` : ""}</span>
                     </button>
                   ` : `
-                    <button onclick="openVaultProofModal('${escapeHtml(it.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-brand-50 dark:bg-slate-800 dark:hover:bg-brand-950/50 text-slate-700 hover:text-brand-700 dark:text-slate-300 dark:hover:text-brand-300 border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-400 transition">
+                    <button onclick="openVaultProofModal('${escapeJsArg(it.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-brand-50 dark:bg-slate-800 dark:hover:bg-brand-950/50 text-slate-700 hover:text-brand-700 dark:text-slate-300 dark:hover:text-brand-300 border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-400 transition">
                       <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
                       <span>Adicionar Prova</span>
                     </button>
                   `}
-                  ${sec ? `<button onclick="jumpToSection('${escapeHtml(sec.id)}')" class="text-xs text-brand-600 dark:text-brand-400 hover:underline">${escapeHtml(sec.title)}</button>` : ""}
+                  ${sec ? `<button onclick="jumpToSection('${escapeJsArg(sec.id)}')" class="text-xs text-brand-600 dark:text-brand-400 hover:underline">${escapeHtml(sec.title)}</button>` : ""}
                 </div>
               </div>
 
@@ -96,7 +96,7 @@ function buildVaultHTML() {
               ${!hidden ? `
                 <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl w-fit">
                   ${[["both", "Ambos"], ["intuition", "Intuição"], ["formal", "Formalismo & Premissas"]].map(([m, lbl]) => `
-                    <button onclick="APP.vaultModes['${escapeHtml(it.id)}']='${m}'; renderActiveModule();" class="px-2.5 py-1 rounded-lg text-xs font-medium transition ${mode === m ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'}">${lbl}</button>
+                    <button onclick="APP.vaultModes['${escapeJsArg(it.id)}']='${m}'; renderActiveModule();" class="px-2.5 py-1 rounded-lg text-xs font-medium transition ${mode === m ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'}">${lbl}</button>
                   `).join("")}
                 </div>
 
@@ -123,7 +123,7 @@ function buildVaultHTML() {
       const g = (APP.currentPaper.glossary || []).find(x => x.id === gid);
       if (!g) return "";
       const label = g.kind === "symbol" ? renderLatexExpr(g.term, false) : escapeHtml(g.term);
-      return `<button onclick="showGlossaryPopover(event, '${escapeHtml(g.id)}')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 transition">${label}</button>`;
+      return `<button onclick="showGlossaryPopover(event, '${escapeJsArg(g.id)}')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 transition">${label}</button>`;
     }).join("")}
                 </div>
               ` : ""}
@@ -233,7 +233,7 @@ function openVaultProofModal(vaultId) {
         <textarea id="proof-prompt-preview" readonly rows="5"
           class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-3 font-mono text-xs text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-brand-500">${escapeHtml(promptText)}</textarea>
         <div class="flex flex-wrap items-center gap-2">
-          <button onclick="copyProofPrompt('${escapeHtml(item.id)}')"
+          <button onclick="copyProofPrompt('${escapeJsArg(item.id)}')"
             class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">
             Copiar prompt para IA
           </button>
@@ -274,7 +274,7 @@ function openVaultProofModal(vaultId) {
       const g = (APP.currentPaper?.glossary || []).find(x => x.id === gid);
       if (!g) return "";
       const label = g.kind === "symbol" ? renderLatexExpr(g.term, false) : escapeHtml(g.term);
-      return `<button onclick="showGlossaryPopover(event, '${escapeHtml(g.id)}')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 transition">${label}</button>`;
+      return `<button onclick="showGlossaryPopover(event, '${escapeJsArg(g.id)}')" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 transition">${label}</button>`;
     }).filter(Boolean).join("");
 
     bodyEl.innerHTML = `
@@ -361,7 +361,7 @@ function openVaultProofModal(vaultId) {
       class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
       Atualizar via Patch
     </button>
-    <button type="button" onclick="closeModal('vault-proof-modal'); openVaultEditModal('${escapeHtml(item.id)}', true)"
+    <button type="button" onclick="closeModal('vault-proof-modal'); openVaultEditModal('${escapeJsArg(item.id)}', true)"
       class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/60 dark:hover:bg-brand-900/60 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 transition">
       Editar Prova
     </button>
@@ -385,7 +385,7 @@ function renderVaultEditGlossaryList() {
     const active = APP.vaultEditSelectedGlossaryIds.has(g.id);
     const label = g.kind === "symbol" ? renderLatexExpr(g.term, false) : escapeHtml(g.term);
     return `
-      <button type="button" onclick="toggleVaultEditGlossary('${escapeHtml(g.id)}')"
+      <button type="button" onclick="toggleVaultEditGlossary('${escapeJsArg(g.id)}')"
         title="${escapeHtml(g.display || g.term || '')}"
         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border transition ${active
         ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
@@ -511,6 +511,17 @@ function removeVaultEditProofStep(idx) {
   renderVaultEditProofSteps();
 }
 
+// Um tipo que veio de fora e não está na lista vira mais uma opção, em vez de ser apagado ao salvar
+function setSelectValue(select, value) {
+  if (!Array.from(select.querySelectorAll("option")).some(o => o.value === value)) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = value;
+    select.appendChild(option);
+  }
+  select.value = value;
+}
+
 function openVaultEditModal(vaultId = null, focusProof = false) {
   const isNew = !vaultId;
   const item = isNew ? null : (APP.currentPaper?.technical_vault || []).find(v => v.id === vaultId);
@@ -528,7 +539,7 @@ function openVaultEditModal(vaultId = null, focusProof = false) {
   if (delBtn) delBtn.classList.toggle("hidden", isNew);
 
   const defaultKind = (isNew && APP.vaultKind && APP.vaultKind !== "all") ? APP.vaultKind : "equation";
-  document.getElementById("vault-edit-kind").value = isNew ? defaultKind : (item.kind || "equation");
+  setSelectValue(document.getElementById("vault-edit-kind"), isNew ? defaultKind : (item.kind || "equation"));
   document.getElementById("vault-edit-label").value = isNew ? "" : (item.label || "");
   document.getElementById("vault-edit-latex").value = isNew ? "" : (item.latex || "");
   document.getElementById("vault-edit-intuition").value = isNew ? "" : (item.intuition || "");
@@ -557,6 +568,7 @@ function openVaultEditModal(vaultId = null, focusProof = false) {
   document.getElementById("vault-edit-proof-notes").value = p.notes || "";
   APP.vaultEditProofSteps = Array.isArray(p.steps)
     ? p.steps.map(st => ({
+      ...st,
       title: st.title || "",
       justification: st.justification || "",
       explanation: st.explanation || "",
@@ -632,24 +644,26 @@ async function saveVaultEdit() {
     const pConclusion = document.getElementById("vault-edit-proof-conclusion").value.trim();
     const pNotes = document.getElementById("vault-edit-proof-notes").value.trim();
     const pSteps = (APP.vaultEditProofSteps || [])
-      .map((st, idx) => {
-        const out = { step_number: idx + 1 };
-        if (st.title?.trim()) out.title = st.title.trim();
-        if (st.justification?.trim()) out.justification = st.justification.trim();
-        if (st.explanation?.trim()) out.explanation = st.explanation.trim();
-        if (st.latex?.trim()) out.latex = st.latex.trim();
+      .map((st) => {
+        const out = { ...st };
+        delete out.step_number;
+        for (const key of ["title", "justification", "explanation", "latex"]) {
+          const value = String(st[key] ?? "").trim();
+          if (value) out[key] = value;
+          else delete out[key];
+        }
         return out;
       })
-      .filter(st => st.title || st.justification || st.explanation || st.latex);
+      .filter(st => Object.keys(st).length)
+      .map((st, idx) => ({ step_number: idx + 1, ...st }));
 
-    const proofObj = {};
-    if (pTitle) proofObj.title = pTitle;
-    if (pStatement) proofObj.statement = pStatement;
-    if (pStrategy) proofObj.strategy = pStrategy;
-    if (pAssumptions.length) proofObj.assumptions = pAssumptions;
-    if (pSteps.length) proofObj.steps = pSteps;
-    if (pConclusion) proofObj.conclusion = pConclusion;
-    if (pNotes) proofObj.notes = pNotes;
+    // Parte da prova que já existe: os campos que a janela não mostra continuam
+    const proofObj = isPlainObject(item.proof) ? { ...item.proof } : {};
+    const fields = { title: pTitle, statement: pStatement, strategy: pStrategy, assumptions: pAssumptions, steps: pSteps, conclusion: pConclusion, notes: pNotes };
+    for (const [key, value] of Object.entries(fields)) {
+      if (value.length) proofObj[key] = value;
+      else delete proofObj[key];
+    }
 
     if (Object.keys(proofObj).length) item.proof = proofObj;
     else delete item.proof;
@@ -657,19 +671,12 @@ async function saveVaultEdit() {
     delete item.proof;
   }
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao salvar edição do Cofre Técnico no IndexedDB:", err);
-      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
-    }
-  }
+  const saved = await persistPaper(APP.currentPaper);
 
   closeModal("vault-edit-modal");
   APP.editingVaultId = null;
   renderActiveModule();
-  showToast(isNew ? "Item adicionado ao Cofre Técnico." : "Item do Cofre Técnico atualizado.", "success");
+  if (saved) showToast(isNew ? "Item adicionado ao Cofre Técnico." : "Item do Cofre Técnico atualizado.", "success");
 }
 
 function promptDeleteEditingVaultItem() {
@@ -693,16 +700,10 @@ async function executeDeleteVaultItem(vaultId) {
   if (!APP.currentPaper || !Array.isArray(APP.currentPaper.technical_vault)) return;
   APP.currentPaper.technical_vault = APP.currentPaper.technical_vault.filter(v => v.id !== vaultId);
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao excluir item do Cofre Técnico no IndexedDB:", err);
-    }
-  }
+  const saved = await persistPaper(APP.currentPaper);
 
   closeModal("vault-edit-modal");
   APP.editingVaultId = null;
   renderActiveModule();
-  showToast("Item removido do Cofre Técnico.", "info");
+  if (saved) showToast("Item removido do Cofre Técnico.", "info");
 }

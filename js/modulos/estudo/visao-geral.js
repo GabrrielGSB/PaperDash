@@ -575,7 +575,7 @@ function buildOverviewHTML() {
             </div>
           </div>
           ${APP.editingMermaidKind === "argument"
-        ? `<textarea id="overview-mermaid-editor-argument" data-typing-rise="1" rows="8" spellcheck="false" placeholder="flowchart TD&#10;  A[&quot;Início&quot;] --> B[&quot;Fim&quot;]" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${escapeHtml(ov.argument_map_mermaid || "")}</textarea>`
+        ? `<textarea id="overview-mermaid-editor-argument" oninput="onOverviewMermaidInput('argument', this)" data-typing-rise="1" rows="8" spellcheck="false" placeholder="flowchart TD&#10;  A[&quot;Início&quot;] --> B[&quot;Fim&quot;]" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${escapeHtml(APP.mermaidDrafts?.[mermaidDraftKey("argument")] ?? ov.argument_map_mermaid ?? "")}</textarea>`
         : (APP.showMermaidCode
           ? `<pre class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono overflow-x-auto text-slate-700 dark:text-slate-300">${escapeHtml(ov.argument_map_mermaid)}</pre>`
           : `<div id="mermaid-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">Renderizando fluxograma...</div>`)
@@ -606,7 +606,7 @@ function buildOverviewHTML() {
             </div>
           </div>
           ${APP.editingMermaidKind === "prerequisites"
-        ? `<textarea id="overview-mermaid-editor-prerequisites" data-typing-rise="1" rows="8" spellcheck="false" placeholder="flowchart TD&#10;  P1[&quot;Base&quot;] --> P2[&quot;Conceito&quot;]" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${escapeHtml(ov.prerequisites_map_mermaid || "")}</textarea>`
+        ? `<textarea id="overview-mermaid-editor-prerequisites" oninput="onOverviewMermaidInput('prerequisites', this)" data-typing-rise="1" rows="8" spellcheck="false" placeholder="flowchart TD&#10;  P1[&quot;Base&quot;] --> P2[&quot;Conceito&quot;]" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand-500 leading-relaxed">${escapeHtml(APP.mermaidDrafts?.[mermaidDraftKey("prerequisites")] ?? ov.prerequisites_map_mermaid ?? "")}</textarea>`
         : (APP.showPrereqMermaidCode
           ? `<pre class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono overflow-x-auto text-slate-700 dark:text-slate-300">${escapeHtml(ov.prerequisites_map_mermaid)}</pre>`
           : `<div id="mermaid-prereq-target" class="min-h-[120px] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">Renderizando fluxograma...</div>`)
@@ -722,7 +722,15 @@ function startOverviewMermaidEdit(kind) {
   });
 }
 
+// O texto do mapa em edição sobrevive aos redesenhos, como o rascunho dos outros campos
+const mermaidDraftKey = (kind) => `${APP.currentPaper?.paper_id}:${kind}`;
+
+function onOverviewMermaidInput(kind, textarea) {
+  (APP.mermaidDrafts ||= {})[mermaidDraftKey(kind)] = textarea.value;
+}
+
 function cancelOverviewMermaidEdit() {
+  delete APP.mermaidDrafts?.[mermaidDraftKey(APP.editingMermaidKind)];
   APP.editingMermaidKind = null;
   renderActiveModule();
 }
@@ -738,20 +746,15 @@ async function saveOverviewMermaidEdit(kind) {
   }
   APP.currentPaper.overview = APP.currentPaper.overview || {};
   APP.currentPaper.overview[field] = val;
+  delete APP.mermaidDrafts?.[mermaidDraftKey(kind)];
   APP.editingMermaidKind = null;
   if (kind === "prerequisites") APP.showPrereqMermaidCode = false;
   else APP.showMermaidCode = false;
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao salvar diagrama no IndexedDB:", err);
-      showToast("Diagrama atualizado em memória (erro ao gravar no IndexedDB).", "info");
-    }
-  }
+  delete APP.currentPaper._isBlankProject;
+  const saved = await persistPaper(APP.currentPaper);
   renderActiveModule();
-  showToast(kind === "prerequisites" ? "Mapa de Pré-Requisitos salvo." : "Mapa do Argumento salvo.", "success");
+  if (saved) showToast(kind === "prerequisites" ? "Mapa de Pré-Requisitos salvo." : "Mapa do Argumento salvo.", "success");
 }
 
 function postRenderOverview() {

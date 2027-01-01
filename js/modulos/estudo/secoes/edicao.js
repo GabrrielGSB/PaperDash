@@ -118,17 +118,38 @@ async function saveSectionEdit() {
   sec.summary = summaryVal;
   sec.key_points = pointsVal;
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao salvar edição da seção no IndexedDB:", err);
-      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
-    }
-  }
+  const saved = await persistPaper(APP.currentPaper);
 
   closeModal("section-edit-modal");
   APP.editingSectionId = null;
   renderActiveModule();
-  showToast("Texto da seção atualizado.", "success");
+  if (saved) showToast("Texto da seção atualizado.", "success");
+  await askAboutLostHighlights(sec);
+}
+
+// Grifos cujo trecho sumiu do texto da seção. Ficam guardados (e voltam se o trecho voltar), a não ser que a pessoa apague
+async function askAboutLostHighlights(sec) {
+  const squeeze = (text) => String(text).replace(/\s+/g, "");
+  const visible = (markdown) => {
+    const box = document.createElement("div");
+    box.innerHTML = renderSectionText(markdown || "");
+    box.querySelectorAll(".katex-mathml").forEach(el => el.remove());
+    return squeeze(box.textContent);
+  };
+  const mine = (APP.currentUserState?.section_highlights || [])
+    .filter(hl => hl?.secId === sec.id && hl.text && (hl.scope === "summary" || String(hl.scope).startsWith("kp-")));
+  if (!mine.length) return;
+  const texts = [sec.summary, ...(sec.key_points || [])].map(visible);
+  const lost = mine.filter(hl => !texts.some(text => text.includes(squeeze(hl.text))));
+  if (!lost.length) return;
+  const quoted = lost.map(hl => `"${hl.text.length > 60 ? `${hl.text.slice(0, 60)}…` : hl.text}"`).join(", ");
+  const choice = await askChoice({
+    title: lost.length > 1 ? "Grifos sem o trecho" : "Grifo sem o trecho",
+    message: `O texto mudou e não tem mais ${quoted}. Se mantiver, o grifo fica oculto e volta quando o trecho voltar.`,
+    primary: lost.length > 1 ? "Apagar grifos" : "Apagar grifo",
+    cancel: "Manter"
+  });
+  if (choice !== "primary") return;
+  APP.currentUserState.section_highlights = APP.currentUserState.section_highlights.filter(hl => !lost.includes(hl));
+  await persistUserState(APP.currentUserState);
 }

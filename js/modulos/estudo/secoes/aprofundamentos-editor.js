@@ -62,15 +62,12 @@ function openDeepDiveEditModal(secId, ddId = null, defaultParentId = null) {
 
   clearInterval(APP._ddAutoSaveTimer);
   APP._ddDirtySinceOpen = false;
+  APP._ddSnapshot = { paperId: APP.currentPaper.paper_id, secId: sec.id, dives: JSON.stringify(sec.deep_dive || []) };
+  bindDeepDiveClose();
   APP._ddAutoSaveTimer = setInterval(() => {
     const modalEl = document.getElementById("deep-dive-edit-modal");
     if (!modalEl || modalEl.classList.contains("hidden")) {
-      clearInterval(APP._ddAutoSaveTimer);
-      APP._ddAutoSaveTimer = null;
-      if (APP._ddDirtySinceOpen) {
-        APP._ddDirtySinceOpen = false;
-        renderActiveModule();
-      }
+      finishDeepDiveEdit(); // fechada por fora (Esc): grava o fim do texto
       return;
     }
     saveDeepDiveEdit(true);
@@ -83,6 +80,44 @@ function openDeepDiveEditModal(secId, ddId = null, defaultParentId = null) {
       syncTypingRiseMirror(contentEl, true);
     }
   });
+}
+
+// O X guarda o que falta gravar; Cancelar volta ao que havia quando a janela abriu
+function bindDeepDiveClose() {
+  const modal = document.getElementById("deep-dive-edit-modal");
+  for (const button of modal?.querySelectorAll("button") || []) {
+    if (!String(button.getAttribute("onclick")).startsWith("closeModal(")) continue;
+    button.onclick = button.getAttribute("aria-label")
+      ? () => { closeModal("deep-dive-edit-modal"); finishDeepDiveEdit(); }
+      : cancelDeepDiveEdit;
+  }
+}
+
+async function finishDeepDiveEdit() {
+  if (!APP._ddAutoSaveTimer) return;
+  clearInterval(APP._ddAutoSaveTimer);
+  APP._ddAutoSaveTimer = null;
+  const changedBefore = APP._ddDirtySinceOpen;
+  APP._ddDirtySinceOpen = false;
+  if (APP._ddSnapshot?.paperId !== APP.currentPaper?.paper_id) return;
+  await saveDeepDiveEdit(true);
+  if (changedBefore || APP._ddDirtySinceOpen) renderActiveModule();
+  APP._ddDirtySinceOpen = false;
+}
+
+async function cancelDeepDiveEdit() {
+  clearInterval(APP._ddAutoSaveTimer);
+  APP._ddAutoSaveTimer = null;
+  APP._ddDirtySinceOpen = false;
+  closeModal("deep-dive-edit-modal");
+  const snapshot = APP._ddSnapshot;
+  const sec = (APP.currentPaper?.sections || []).find(s => s.id === snapshot?.secId);
+  APP.editingDeepDiveSecId = null;
+  APP.editingDeepDiveId = null;
+  if (!sec || snapshot.paperId !== APP.currentPaper.paper_id || JSON.stringify(sec.deep_dive || []) === snapshot.dives) return;
+  sec.deep_dive = JSON.parse(snapshot.dives);
+  await persistPaper(APP.currentPaper);
+  renderActiveModule();
 }
 
 function insertTextInDeepDiveEditor(snippet) {
@@ -193,14 +228,7 @@ async function saveDeepDiveEdit(isAutoSave = false) {
   }
   APP.openDeepDives[savedId] = true;
 
-  if (changed && DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao salvar aprofundamento no IndexedDB:", err);
-      if (!isAutoSave) showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
-    }
-  }
+  const saved = changed ? await persistPaper(APP.currentPaper) : true;
 
   if (isAutoSave) {
     if (changed) APP._ddDirtySinceOpen = true;
@@ -214,5 +242,5 @@ async function saveDeepDiveEdit(isAutoSave = false) {
   APP.editingDeepDiveSecId = null;
   APP.editingDeepDiveId = null;
   renderActiveModule();
-  showToast("Aprofundamento salvo.", "success");
+  if (saved) showToast("Aprofundamento salvo.", "success");
 }

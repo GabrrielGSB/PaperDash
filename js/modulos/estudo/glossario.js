@@ -25,9 +25,9 @@ async function toggleGlossaryArchive(id) {
     APP.glossaryShowArchived = false;
   }
 
-  await persistUserState(APP.currentUserState);
+  const saved = await persistUserState(APP.currentUserState);
   renderActiveModule();
-  showToast(wasArchived ? "Definição reativada no glossário." : "Definição arquivada.", "info");
+  if (saved) showToast(wasArchived ? "Definição reativada no glossário." : "Definição arquivada.", "info");
 }
 
 function toggleGlossaryArchivedView() {
@@ -105,7 +105,7 @@ function renderGlossaryGroupModalItems() {
         ? 'border-brand-400 bg-brand-50/70 dark:bg-brand-950/30 dark:border-brand-700'
         : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
         <input type="checkbox" ${checked ? "checked" : ""}
-          onchange="toggleGlossaryGroupModalItem('${escapeHtml(g.id)}', this.checked)"
+          onchange="toggleGlossaryGroupModalItem('${escapeJsArg(g.id)}', this.checked)"
           class="rounded border-slate-300 text-brand-600 focus:ring-brand-500" />
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
@@ -162,10 +162,10 @@ async function saveGlossaryGroupModal() {
   });
 
   APP.glossaryGroup = groupId;
-  await persistUserState(APP.currentUserState);
+  const saved = await persistUserState(APP.currentUserState);
   closeModal("glossary-group-modal");
   renderActiveModule();
-  showToast(isNew ? `Grupo "${name}" criado.` : `Grupo "${name}" atualizado.`, "success");
+  if (saved) showToast(isNew ? `Grupo "${name}" criado.` : `Grupo "${name}" atualizado.`, "success");
 }
 
 async function deleteEditingGlossaryGroup() {
@@ -179,10 +179,10 @@ async function deleteEditingGlossaryGroup() {
     else delete map[itemId];
   });
   if (APP.glossaryGroup === groupId) APP.glossaryGroup = "all";
-  await persistUserState(APP.currentUserState);
+  const saved = await persistUserState(APP.currentUserState);
   closeModal("glossary-group-modal");
   renderActiveModule();
-  showToast("Grupo removido.", "info");
+  if (saved) showToast("Grupo removido.", "info");
 }
 
 async function toggleGlossaryItemGroup(itemId, groupId) {
@@ -234,7 +234,7 @@ function renderGlossaryEditGroups() {
   listEl.innerHTML = groups.map(gr => {
     const active = APP.glossaryEditSelectedGroupIds.has(gr.id);
     return `
-      <button type="button" onclick="toggleGlossaryEditGroup('${escapeHtml(gr.id)}')"
+      <button type="button" onclick="toggleGlossaryEditGroup('${escapeJsArg(gr.id)}')"
         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium border transition ${active
         ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">
@@ -273,7 +273,7 @@ function openGlossaryEditModal(itemId = null) {
   if (delBtn) delBtn.classList.toggle("hidden", isNew);
 
   const defaultKind = (isNew && APP.glossaryKind && APP.glossaryKind !== "all") ? APP.glossaryKind : "concept";
-  document.getElementById("glossary-edit-kind").value = isNew ? defaultKind : (item.kind || "concept");
+  setSelectValue(document.getElementById("glossary-edit-kind"), isNew ? defaultKind : (item.kind || "concept"));
   document.getElementById("glossary-edit-term").value = isNew ? "" : (item.term || "");
   document.getElementById("glossary-edit-display").value = isNew ? "" : (item.display || "");
   document.getElementById("glossary-edit-meaning").value = isNew ? "" : (item.meaning || "");
@@ -350,7 +350,7 @@ function updateGlossaryEditPreview() {
       <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-sm text-slate-900 dark:text-white shrink-0">${termHtml}</span>
       <div class="min-w-0">
         <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(display.trim() || "—")}</div>
-        <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${kindBadge[kind] || 'bg-slate-100 text-slate-600'}">${kindLabels[kind] || kind}</span>
+        <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${kindBadge[kind] || 'bg-slate-100 text-slate-600'}">${kindLabels[kind] || escapeHtml(kind)}</span>
       </div>
     </div>
     ${meaning.trim()
@@ -408,20 +408,13 @@ async function saveGlossaryEdit() {
   if (nextGroupIds.length) APP.currentUserState.glossary_item_groups[item.id] = nextGroupIds;
   else delete APP.currentUserState.glossary_item_groups[item.id];
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao salvar edição do glossário no IndexedDB:", err);
-      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
-    }
-  }
-  await persistUserState(APP.currentUserState);
+  const saved = await persistPaper(APP.currentPaper);
+  const savedState = await persistUserState(APP.currentUserState);
 
   closeModal("glossary-edit-modal");
   APP.editingGlossaryId = null;
   renderActiveModule();
-  showToast(isNew ? "Item adicionado ao glossário." : "Item do glossário atualizado.", "success");
+  if (saved && savedState) showToast(isNew ? "Item adicionado ao glossário." : "Item do glossário atualizado.", "success");
 }
 
 function promptDeleteEditingGlossaryItem() {
@@ -446,24 +439,19 @@ async function executeDeleteGlossaryItem(itemId) {
   if (!APP.currentPaper || !Array.isArray(APP.currentPaper.glossary)) return;
   APP.currentPaper.glossary = APP.currentPaper.glossary.filter(g => g.id !== itemId);
 
+  let savedState = true;
   if (APP.currentUserState) {
     if (APP.currentUserState.archived_glossary) delete APP.currentUserState.archived_glossary[itemId];
     if (APP.currentUserState.glossary_item_groups) delete APP.currentUserState.glossary_item_groups[itemId];
-    await persistUserState(APP.currentUserState);
+    savedState = await persistUserState(APP.currentUserState);
   }
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao excluir item do glossário no IndexedDB:", err);
-    }
-  }
+  const saved = await persistPaper(APP.currentPaper);
 
   closeModal("glossary-edit-modal");
   APP.editingGlossaryId = null;
   renderActiveModule();
-  showToast("Item removido do glossário.", "info");
+  if (saved && savedState) showToast("Item removido do glossário.", "info");
 }
 
 function buildGlossaryCardsHTML() {
@@ -510,9 +498,9 @@ function buildGlossaryCardsHTML() {
               <div class="min-w-0">
                 <div class="text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(g.display || "")}</div>
                 <div class="flex flex-wrap items-center gap-1 mt-0.5">
-                  <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${kindBadge[g.kind] || 'bg-slate-100 text-slate-600'}">${kindLabels[g.kind] || g.kind}</span>
+                  <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${kindBadge[g.kind] || 'bg-slate-100 text-slate-600'}">${kindLabels[g.kind] || escapeHtml(g.kind)}</span>
                   ${itemGroups.map(gr => `
-                    <button type="button" onclick="setGlossaryGroupFilter('${escapeHtml(gr.id)}')"
+                    <button type="button" onclick="setGlossaryGroupFilter('${escapeJsArg(gr.id)}')"
                       class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/60 hover:bg-brand-100 dark:hover:bg-brand-900/60 transition">
                       ${escapeHtml(gr.name)}
                     </button>
@@ -521,7 +509,7 @@ function buildGlossaryCardsHTML() {
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0 relative">
-              <button type="button" onclick="openGlossaryEditModal('${escapeHtml(g.id)}')"
+              <button type="button" onclick="openGlossaryEditModal('${escapeJsArg(g.id)}')"
                 title="Editar item do glossário" aria-label="Editar ${escapeHtml(g.display || g.term || 'item')}"
                 class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -529,7 +517,7 @@ function buildGlossaryCardsHTML() {
                 </svg>
               </button>
               ${groups.length ? `
-                <button type="button" onclick="toggleGlossaryCardGroupMenu(event, '${escapeHtml(g.id)}')"
+                <button type="button" onclick="toggleGlossaryCardGroupMenu(event, '${escapeJsArg(g.id)}')"
                   title="Colocar em grupo" aria-label="Colocar em grupo"
                   class="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -543,7 +531,7 @@ function buildGlossaryCardsHTML() {
                   ${groups.map(gr => {
       const inGrp = itemGroupIds.includes(gr.id);
       return `
-                      <button type="button" onclick="toggleGlossaryItemGroup('${escapeHtml(g.id)}', '${escapeHtml(gr.id)}')"
+                      <button type="button" onclick="toggleGlossaryItemGroup('${escapeJsArg(g.id)}', '${escapeJsArg(gr.id)}')"
                         class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-xs text-left transition ${inGrp
           ? 'bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 font-semibold'
           : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
@@ -554,7 +542,7 @@ function buildGlossaryCardsHTML() {
     }).join("")}
                 </div>
               ` : ""}
-              <button type="button" onclick="toggleGlossaryArchive('${escapeHtml(g.id)}')"
+              <button type="button" onclick="toggleGlossaryArchive('${escapeJsArg(g.id)}')"
                 title="${archived ? 'Reativar definição' : 'Arquivar definição'}"
                 aria-label="${archived ? 'Reativar definição' : 'Arquivar definição'}"
                 class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition ${archived
@@ -571,7 +559,7 @@ function buildGlossaryCardsHTML() {
         ${g.first_seen ? `
           <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
             <span class="text-slate-500 dark:text-slate-400">Primeira aparição:</span>
-            <button onclick="jumpToSection('${escapeHtml(g.first_seen)}')" class="text-brand-600 dark:text-brand-400 hover:underline font-medium">
+            <button onclick="jumpToSection('${escapeJsArg(g.first_seen)}')" class="text-brand-600 dark:text-brand-400 hover:underline font-medium">
               ${escapeHtml(sec ? sec.title : g.first_seen)} →
             </button>
           </div>
@@ -675,12 +663,12 @@ function buildGlossaryHTML() {
               <div class="inline-flex items-center rounded-xl border overflow-hidden transition ${active
               ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
               : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'}">
-                <button type="button" onclick="setGlossaryGroupFilter('${escapeHtml(gr.id)}')"
+                <button type="button" onclick="setGlossaryGroupFilter('${escapeJsArg(gr.id)}')"
                   class="px-3 py-1.5 text-xs font-medium flex items-center gap-1.5">
                   <span>${escapeHtml(gr.name)}</span>
                   <span class="text-[10px] opacity-80">(${count})</span>
                 </button>
-                <button type="button" onclick="openGlossaryGroupModal('${escapeHtml(gr.id)}')"
+                <button type="button" onclick="openGlossaryGroupModal('${escapeJsArg(gr.id)}')"
                   title="Editar grupo" aria-label="Editar grupo ${escapeHtml(gr.name)}"
                   class="pr-2 pl-1 py-1.5 opacity-75 hover:opacity-100 transition">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

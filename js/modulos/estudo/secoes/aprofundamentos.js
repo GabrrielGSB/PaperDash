@@ -92,6 +92,7 @@ function renderSectionDeepDiveCard(sec, dd, siblings, ddIdx, byParent, depth = 0
   const canReorder = siblings.length > 1;
   const secIdEsc = escapeHtml(sec.id);
   const ddIdEsc = escapeHtml(dd.id);
+  const secIdJs = escapeJsArg(sec.id), ddIdJs = escapeJsArg(dd.id);
 
   let stackLayers = "";
   for (let k = stackCount; k >= 1; k--) {
@@ -101,40 +102,40 @@ function renderSectionDeepDiveCard(sec, dd, siblings, ddIdx, byParent, depth = 0
 
   const cardInner = `
     <div data-dd-card="${ddIdEsc}" style="position:relative; z-index:10;" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden transition"
-      ${canReorder ? `ondragover="onDeepDiveDragOver(event, '${secIdEsc}')" ondragleave="onDeepDiveDragLeave(event)" ondrop="onDeepDiveDrop(event, '${secIdEsc}', '${ddIdEsc}')"` : ""}>
+      ${canReorder ? `ondragover="onDeepDiveDragOver(event, '${secIdJs}')" ondragleave="onDeepDiveDragLeave(event)" ondrop="onDeepDiveDrop(event, '${secIdJs}', '${ddIdJs}')"` : ""}>
       <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-2"
-        ${canReorder ? `draggable="true" ondragstart="onDeepDiveDragStart(event, '${secIdEsc}', '${ddIdEsc}')" ondragend="onDeepDiveDragEnd()"` : ""}>
-        <button type="button" onclick="toggleDeepDiveOpen('${ddIdEsc}')" class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-800 dark:text-slate-200 py-0.5">
+        ${canReorder ? `draggable="true" ondragstart="onDeepDiveDragStart(event, '${secIdJs}', '${ddIdJs}')" ondragend="onDeepDiveDragEnd()"` : ""}>
+        <button type="button" onclick="toggleDeepDiveOpen('${ddIdJs}')" class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-800 dark:text-slate-200 py-0.5">
           <span class="truncate">${escapeHtml(dd.title)}</span>
         </button>
         <div class="flex items-center gap-1 shrink-0">
           ${canReorder ? `
-            <button type="button" onclick="moveSectionDeepDive('${secIdEsc}', '${ddIdEsc}', -1)" ${ddIdx === 0 ? "disabled" : ""} style="${ddIdx === 0 ? "opacity:0.3;pointer-events:none;" : ""}" title="Mover para cima" aria-label="Mover para cima"
+            <button type="button" onclick="moveSectionDeepDive('${secIdJs}', '${ddIdJs}', -1)" ${ddIdx === 0 ? "disabled" : ""} style="${ddIdx === 0 ? "opacity:0.3;pointer-events:none;" : ""}" title="Mover para cima" aria-label="Mover para cima"
               class="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>
             </button>
-            <button type="button" onclick="moveSectionDeepDive('${secIdEsc}', '${ddIdEsc}', 1)" ${ddIdx === siblings.length - 1 ? "disabled" : ""} style="${ddIdx === siblings.length - 1 ? "opacity:0.3;pointer-events:none;" : ""}" title="Mover para baixo" aria-label="Mover para baixo"
+            <button type="button" onclick="moveSectionDeepDive('${secIdJs}', '${ddIdJs}', 1)" ${ddIdx === siblings.length - 1 ? "disabled" : ""} style="${ddIdx === siblings.length - 1 ? "opacity:0.3;pointer-events:none;" : ""}" title="Mover para baixo" aria-label="Mover para baixo"
               class="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
             </button>
           ` : ""}
-          <button type="button" onclick="openDeepDiveEditModal('${secIdEsc}', '${ddIdEsc}')" title="Editar aprofundamento" aria-label="Editar aprofundamento"
+          <button type="button" onclick="openDeepDiveEditModal('${secIdJs}', '${ddIdJs}')" title="Editar aprofundamento" aria-label="Editar aprofundamento"
             class="p-1 rounded-md text-slate-500 hover:text-brand-600 dark:text-slate-400 dark:hover:text-brand-400 hover:bg-white dark:hover:bg-slate-800 transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
           </button>
-          <button type="button" onclick="deleteSectionDeepDive('${secIdEsc}', '${ddIdEsc}')" title="Excluir aprofundamento" aria-label="Excluir aprofundamento"
+          <button type="button" onclick="deleteSectionDeepDive('${secIdJs}', '${ddIdJs}')" title="Excluir aprofundamento" aria-label="Excluir aprofundamento"
             class="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-slate-800 transition">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
           </button>
           ${totalDescendants > 0 ? `
-            <button type="button" onclick="toggleDeepDiveOpen('${ddIdEsc}')"
+            <button type="button" onclick="toggleDeepDiveOpen('${ddIdJs}')"
               title="${totalDescendants} ${totalDescendants === 1 ? 'aprofundamento aninhado' : 'aprofundamentos aninhados'}"
               aria-label="${totalDescendants} filhos"
               class="px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none bg-brand-100 dark:bg-brand-950/80 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 hover:bg-brand-200/70 dark:hover:bg-brand-900/70 transition">
               +${totalDescendants}
             </button>
           ` : ""}
-          <button id="dd-toggle-btn-${ddIdEsc}" type="button" onclick="toggleDeepDiveOpen('${ddIdEsc}')" title="${ddOpen ? 'Recolher' : 'Expandir'}" aria-label="${ddOpen ? 'Recolher' : 'Expandir'}" aria-expanded="${ddOpen ? 'true' : 'false'}"
+          <button id="dd-toggle-btn-${ddIdEsc}" type="button" onclick="toggleDeepDiveOpen('${ddIdJs}')" title="${ddOpen ? 'Recolher' : 'Expandir'}" aria-label="${ddOpen ? 'Recolher' : 'Expandir'}" aria-expanded="${ddOpen ? 'true' : 'false'}"
             class="p-1 rounded-md text-brand-600 dark:text-brand-400 hover:bg-white dark:hover:bg-slate-800 transition">
             <svg id="dd-chevron-${ddIdEsc}" class="w-4 h-4 transition-transform duration-200" style="${ddOpen ? 'transform:rotate(180deg);' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
           </button>
@@ -146,7 +147,7 @@ function renderSectionDeepDiveCard(sec, dd, siblings, ddIdx, byParent, depth = 0
           ${childCount > 0 ? `
             <div class="px-4 pb-5 pt-3 bg-slate-50 dark:bg-slate-950 border-t border-slate-200/70 dark:border-slate-800 space-y-3">
               <div class="flex items-center justify-end gap-2 pl-1">
-                <button type="button" onclick="openDeepDiveEditModal('${secIdEsc}', null, '${ddIdEsc}')"
+                <button type="button" onclick="openDeepDiveEditModal('${secIdJs}', null, '${ddIdJs}')"
                   class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white dark:bg-slate-900 hover:bg-brand-50 dark:hover:bg-brand-950/60 text-slate-600 hover:text-brand-700 dark:text-slate-300 dark:hover:text-brand-300 border border-slate-200 dark:border-slate-700 transition">
                   + Novo
                 </button>
@@ -181,14 +182,7 @@ async function executeDeleteSectionDeepDive(secId, ddId, fromModal = false) {
   sec.deep_dive = sec.deep_dive.filter(d => !toRemove.has(d.id));
   toRemove.forEach(id => { delete APP.openDeepDives[id]; });
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao excluir aprofundamento no IndexedDB:", err);
-      showToast("Excluído em memória (erro ao gravar no IndexedDB).", "info");
-    }
-  }
+  const saved = await persistPaper(APP.currentPaper);
 
   if (fromModal) {
     closeModal("deep-dive-edit-modal");
@@ -196,7 +190,7 @@ async function executeDeleteSectionDeepDive(secId, ddId, fromModal = false) {
     APP.editingDeepDiveId = null;
   }
   renderActiveModule();
-  showToast(toRemove.size > 1 ? `Aprofundamento e ${toRemove.size - 1} filho(s) excluídos.` : "Aprofundamento excluído.", "info");
+  if (saved) showToast(toRemove.size > 1 ? `Aprofundamento e ${toRemove.size - 1} filho(s) excluídos.` : "Aprofundamento excluído.", "info");
 }
 
 function promptDeleteSectionDeepDive(secId, ddId, fromModal = false) {

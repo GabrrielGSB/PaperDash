@@ -98,7 +98,6 @@
         "resumo": "Anote resultados e críticas ao artigo.",
         "sobre": "O espaço para julgar o documento: o que ele diz ter alcançado e se as evidências sustentam isso.",
         "destaques": [
-          ["Comparações", "Tabelas que colocam métodos e resultados lado a lado."],
           ["Reprodutibilidade", "Selos mostram se há código ou dados disponíveis."],
           ["Avaliação crítica", "Registre se os experimentos e argumentos convencem."],
           ["Limitações mapeadas", "Os pontos fracos reunidos em um só lugar."]

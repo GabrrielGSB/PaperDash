@@ -1,6 +1,16 @@
 /* As seis abas de estudo no contrato dos módulos (ver js/modulos/_modelo/LEIA-ME.md). */
 
 /* ------------------------------ contrato dos módulos ------------------------------ */
+// Filtros, buscas e edição de mapa são de um documento: ao abrir outro, voltam ao começo
+function resetStudyFilters() {
+  const id = APP.currentPaper?.paper_id;
+  if (!id || id === APP.studyPaperId) return;
+  if (APP.studyPaperId) {
+    Object.assign(APP, { vaultSection: "all", vaultKind: "all", qaSection: "all", qaSearch: "", glossarySearch: "", glossaryKind: "all", glossaryGroup: "all", highlightVaultId: null, editingMermaidKind: null });
+  }
+  APP.studyPaperId = id;
+}
+
 window.StudyModules = {
   // Seção "Estudo" das Configurações gerais
   renderSettings(box) {
@@ -12,6 +22,7 @@ window.StudyModules = {
   },
 
   renderWorkspace(tab) {
+    resetStudyFilters();
     const main = document.getElementById("main-content");
     if (tab === "visao-geral" && isUntouchedProject(APP.currentPaper)) {
       main.innerHTML = buildEmptyStateHTML();

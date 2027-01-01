@@ -209,8 +209,8 @@ async function loadPaperById(paperId) {
     await DB.saveUserState(state);
   }
   await switchProjectScope(paperId);
-  APP.currentPaper = paper;
-  APP.currentUserState = state;
+  APP.currentPaper = normalizePaper(paper);
+  APP.currentUserState = normalizeUserState(state);
   loadStopwatchFromCurrentContext();
   localStorage.setItem("paperdash-last-paper", paperId);
   if (window.LibraryExplorer) LibraryExplorer.refresh();

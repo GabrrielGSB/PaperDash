@@ -47,9 +47,9 @@ async function toggleFlashcardArchive(id) {
     APP.fcShowArchived = false;
   }
 
-  await persistUserState(APP.currentUserState);
+  const saved = await persistUserState(APP.currentUserState);
   renderActiveModule();
-  showToast(wasArchived ? "Flashcard restaurado." : "Flashcard arquivado.", "info");
+  if (saved) showToast(wasArchived ? "Flashcard restaurado." : "Flashcard arquivado.", "info");
 }
 
 function toggleFlashcardsArchivedView() {
@@ -150,14 +150,14 @@ function buildFlashcardsSubtab() {
                     <span class="text-[11px] text-slate-500 dark:text-slate-400 mr-0.5">
                       ${p ? `Revisões: ${p.reviews} • Último: <strong class="capitalize">${escapeHtml(p.rating)}</strong>` : "Novo"}
                     </span>
-                    <button type="button" onclick="openFlashcardEditModal('${escapeHtml(c.id)}')"
+                    <button type="button" onclick="openFlashcardEditModal('${escapeJsArg(c.id)}')"
                       title="Editar flashcard" aria-label="Editar flashcard"
                       class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                       </svg>
                     </button>
-                    <button type="button" onclick="toggleFlashcardArchive('${escapeHtml(c.id)}')"
+                    <button type="button" onclick="toggleFlashcardArchive('${escapeJsArg(c.id)}')"
                       title="${archived ? 'Restaurar flashcard' : 'Arquivar flashcard'}"
                       aria-label="${archived ? 'Restaurar flashcard' : 'Arquivar flashcard'}"
                       class="p-1 rounded-lg transition ${archived ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-slate-800' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'}">
@@ -179,24 +179,24 @@ function buildFlashcardsSubtab() {
               <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
                 ${archived ? `
                   <div class="grid grid-cols-2 gap-2">
-                    <button type="button" onclick="toggleFlashcardArchive('${escapeHtml(c.id)}')"
+                    <button type="button" onclick="toggleFlashcardArchive('${escapeJsArg(c.id)}')"
                       class="py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">
                       Restaurar
                     </button>
-                    <button type="button" onclick="promptDeleteFlashcardPermanent('${escapeHtml(c.id)}')"
+                    <button type="button" onclick="promptDeleteFlashcardPermanent('${escapeJsArg(c.id)}')"
                       class="py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition">
                       Excluir
                     </button>
                   </div>
                 ` : (!revealed ? `
-                  <button onclick="APP.fcRevealed['${escapeHtml(c.id)}']=true; renderActiveModule();" class="w-full py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">
+                  <button onclick="APP.fcRevealed['${escapeJsArg(c.id)}']=true; renderActiveModule();" class="w-full py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 transition">
                     Revelar Resposta
                   </button>
                 ` : `
                   <div class="grid grid-cols-3 gap-2">
-                    <button onclick="rateFlashcard('${escapeHtml(c.id)}', 'errei')" class="py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition">Errei</button>
-                    <button onclick="rateFlashcard('${escapeHtml(c.id)}', 'quase')" class="py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition">Quase</button>
-                    <button onclick="rateFlashcard('${escapeHtml(c.id)}', 'dominei')" class="py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">Dominei</button>
+                    <button onclick="rateFlashcard('${escapeJsArg(c.id)}', 'errei')" class="py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition">Errei</button>
+                    <button onclick="rateFlashcard('${escapeJsArg(c.id)}', 'quase')" class="py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition">Quase</button>
+                    <button onclick="rateFlashcard('${escapeJsArg(c.id)}', 'dominei')" class="py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition">Dominei</button>
                   </div>
                 `)}
               </div>
@@ -239,7 +239,7 @@ function openFlashcardEditModal(fcId = null) {
   }
 
   const defaultLevel = (isNew && APP.fcLevel && APP.fcLevel !== "all") ? APP.fcLevel : "conceito";
-  document.getElementById("flashcard-edit-level").value = isNew ? defaultLevel : (card.level || "conceito");
+  setSelectValue(document.getElementById("flashcard-edit-level"), isNew ? defaultLevel : (card.level || "conceito"));
   document.getElementById("flashcard-edit-question").value = isNew ? "" : (card.question || "");
   document.getElementById("flashcard-edit-answer").value = isNew ? "" : (card.answer || "");
 
@@ -334,19 +334,12 @@ async function saveFlashcardEdit() {
   card.question = question;
   card.answer = answer;
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao salvar flashcard no IndexedDB:", err);
-      showToast("Alteração aplicada em memória (erro ao gravar no IndexedDB).", "info");
-    }
-  }
+  const saved = await persistPaper(APP.currentPaper);
 
   closeModal("flashcard-edit-modal");
   APP.editingFlashcardId = null;
   renderActiveModule();
-  showToast(isNew ? "Flashcard adicionado." : "Flashcard atualizado.", "success");
+  if (saved) showToast(isNew ? "Flashcard adicionado." : "Flashcard atualizado.", "success");
 }
 
 async function archiveEditingFlashcard() {
@@ -388,25 +381,17 @@ async function executeDeleteFlashcard(fcId) {
     delete APP.currentUserState.archived_flashcards[fcId];
     stateChanged = true;
   }
-  if (stateChanged) {
-    await persistUserState(APP.currentUserState);
-  }
+  const savedState = stateChanged ? await persistUserState(APP.currentUserState) : true;
   if (APP.fcShowArchived && getArchivedFlashcardsCount() === 0) {
     APP.fcShowArchived = false;
   }
 
-  if (DB.available) {
-    try {
-      await DB.savePaper(APP.currentPaper);
-    } catch (err) {
-      console.warn("Erro ao excluir flashcard no IndexedDB:", err);
-    }
-  }
+  const saved = await persistPaper(APP.currentPaper);
 
   closeModal("flashcard-edit-modal");
   APP.editingFlashcardId = null;
   renderActiveModule();
-  showToast("Flashcard excluído permanentemente.", "info");
+  if (saved && savedState) showToast("Flashcard excluído permanentemente.", "info");
 }
 
 function buildQaItemsHTML() {
@@ -427,8 +412,8 @@ function buildQaItemsHTML() {
     return `
       <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center gap-2">
-          ${sec ? `<button onclick="jumpToSection('${escapeHtml(sec.id)}')" class="px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-brand-600 transition">${escapeHtml(sec.title)}</button>` : ""}
-          ${vItem ? `<button onclick="jumpToVaultItem('${escapeHtml(vItem.id)}')" class="px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:underline">${escapeHtml(vItem.label)}</button>` : ""}
+          ${sec ? `<button onclick="jumpToSection('${escapeJsArg(sec.id)}')" class="px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-brand-600 transition">${escapeHtml(sec.title)}</button>` : ""}
+          ${vItem ? `<button onclick="jumpToVaultItem('${escapeJsArg(vItem.id)}')" class="px-2.5 py-0.5 rounded-lg text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:underline">${escapeHtml(vItem.label)}</button>` : ""}
         </div>
         <h4 class="text-sm font-bold text-slate-900 dark:text-white">${renderRichText(qa.question)}</h4>
         <p class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">${renderRichText(qa.answer)}</p>

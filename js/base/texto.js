@@ -10,6 +10,11 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+// Texto que entra entre aspas simples num onclick: o navegador desfaz o &#39; antes de executar, por isso a barra
+function escapeJsArg(str) {
+  return escapeHtml(String(str ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/[\u2028\u2029]/g, ""));
+}
+
 function renderLatexExpr(latex, displayMode = false) {
   if (!latex) return "";
   if (window.katex && typeof window.katex.renderToString === "function") {
@@ -25,40 +30,43 @@ function renderLatexExpr(latex, displayMode = false) {
   return `<span class="${cls}">${escapeHtml(latex)}</span>`;
 }
 
+// Fórmula entre $: o de abertura não tem espaço depois, o de fechamento não tem espaço antes nem algarismo depois,
+// e \$ é cifrão de verdade. Assim "R$ 5 e R$ 10" continua sendo dinheiro
+const DISPLAY_MATH = /(?<!\\)\$\$([\s\S]+?)\$\$/.source;
+const INLINE_MATH = /(?<![\\$])\$(?![\s$])((?:\\[^\n]|[^$\\\n])+?)(?<!\s)\$(?!\d)/.source;
+
 function renderRichText(text, enableGlossaryLinks = true) {
   if (!text) return "";
   const mathTokens = [];
-  let processed = String(text).replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+  let processed = String(text).replace(new RegExp(DISPLAY_MATH, "g"), (_, expr) => {
     const idx = mathTokens.length;
     mathTokens.push({ expr: expr.trim(), display: true });
     return `@@MATH_${idx}@@`;
   });
-  processed = processed.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+  processed = processed.replace(new RegExp(INLINE_MATH, "g"), (_, expr) => {
     const idx = mathTokens.length;
     mathTokens.push({ expr: expr.trim(), display: false });
     return `@@MATH_${idx}@@`;
   });
 
-  processed = escapeHtml(processed);
+  processed = escapeHtml(processed).replace(/\\\$/g, () => "$");
 
   if (enableGlossaryLinks && APP.currentPaper && Array.isArray(APP.currentPaper.glossary)) {
     const candidates = APP.currentPaper.glossary
       .filter(g => (g.kind === "acronym" || g.kind === "concept") && g.term && g.term.length >= 2)
       .sort((a, b) => b.term.length - a.term.length);
 
-    const termTokens = [];
-    candidates.forEach(item => {
-      const escapedTerm = item.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const regex = new RegExp(`(?<![\\wÀ-ÿ])(${escapedTerm})(?![\\wÀ-ÿ])`, "g");
-      processed = processed.replace(regex, (match) => {
-        const tIdx = termTokens.length;
-        termTokens.push(`<span class="glossary-term-inline" onclick="showGlossaryPopover(event, '${escapeHtml(item.id)}')">${match}</span>`);
-        return `@@TERM_${tIdx}@@`;
-      });
-    });
-    termTokens.forEach((html, i) => {
-      processed = processed.replace(`@@TERM_${i}@@`, html);
-    });
+    if (candidates.length) {
+      // Os termos são procurados no texto já escapado ("R&D" vira "R&amp;D"), numa passada só.
+      // Fórmulas guardadas e entidades como &amp; são puladas inteiras
+      const byText = new Map();
+      candidates.forEach(item => { if (!byText.has(escapeHtml(item.term))) byText.set(escapeHtml(item.term), item); });
+      const pattern = [...byText.keys()].map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+      const regex = new RegExp(`@@MATH_\\d+@@|(?<![\\wÀ-ÿ])(${pattern})(?![\\wÀ-ÿ])|&(?:amp|lt|gt|quot|#39);`, "g");
+      processed = processed.replace(regex, (match, term) => term
+        ? `<span class="glossary-term-inline" onclick="showGlossaryPopover(event, '${escapeJsArg(byText.get(term).id)}')">${term}</span>`
+        : match);
+    }
   }
 
   mathTokens.forEach((tok, i) => {
@@ -122,7 +130,8 @@ function getBoardMarkedInstance() {
   };
   renderer.image = (href, title, text) => {
     const rawHref = String(href || "").trim();
-    if (!/^(https?:|\/|pd-asset:\/\/)/i.test(rawHref)) {
+    // data:image é a imagem embutida no próprio texto; dentro de <img> ela não executa nada
+    if (!/^(https?:|\/|pd-asset:\/\/|data:image\/)/i.test(rawHref)) {
       return escapeHtml(text || rawHref);
     }
     const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
@@ -159,7 +168,7 @@ function renderMarkdownRichText(text) {
   const salt = Math.random().toString(36).slice(2, 8);
   const normalized = str.replace(/\r\n?/g, "\n");
   const protectedInput = normalized.replace(
-    /(```[\s\S]*?```|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g,
+    new RegExp(`(\`\`\`[\\s\\S]*?\`\`\`|\`[^\`\\n]+\`)|${DISPLAY_MATH}|${INLINE_MATH}`, "g"),
     (full, codeSpan, displayExpr, inlineExpr) => {
       if (codeSpan !== undefined) return codeSpan;
       const expr = (displayExpr !== undefined ? displayExpr : inlineExpr || "").trim();
@@ -275,7 +284,7 @@ function linkifyHtmlGlossaryTerms(html) {
         const sp = document.createElement("span");
         sp.className = "glossary-term-inline";
         sp.textContent = matched;
-        sp.setAttribute("onclick", `showGlossaryPopover(event, '${escapeHtml(item.id)}')`);
+        sp.setAttribute("onclick", `showGlossaryPopover(event, '${String(item.id).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/[\r\n\u2028\u2029]/g, "")}')`);
         frag.appendChild(sp);
       } else {
         frag.appendChild(document.createTextNode(matched));
@@ -310,7 +319,7 @@ async function renderMermaidDiagram(containerId, code) {
       window.mermaid.initialize({
         startOnLoad: false,
         theme: isDark ? "dark" : "default",
-        securityLevel: "loose",
+        securityLevel: "strict", // diagrama de outra pessoa não traz script nem link com código
         fontFamily: "var(--pd-font, Inter), sans-serif"
       });
       const uniqueId = "mmd_" + Date.now() + "_" + Math.floor(Math.random() * 1000);

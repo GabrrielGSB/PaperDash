@@ -88,7 +88,8 @@ function buildSectionsHTML() {
         </div>
       ` : ""}
       ${sections.map(sec => {
-    const st = APP.currentUserState?.section_status?.[sec.id] || "todo";
+    const stored = APP.currentUserState?.section_status?.[sec.id];
+    const st = Object.hasOwn(statusMap, stored) ? stored : "todo";
     const isOpen = APP.openSections[sec.id] !== false;
     const vaultCount = (APP.currentPaper.technical_vault || []).filter(v => v.section_ref === sec.id).length;
     const qaCount = (APP.currentPaper.qa_log || []).filter(q => q.section_ref === sec.id).length;
@@ -97,22 +98,22 @@ function buildSectionsHTML() {
     return `
           <div id="section-card-${escapeHtml(sec.id)}" class="section-card-floating rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700/70 overflow-hidden">
             <div id="section-header-${escapeHtml(sec.id)}" class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-b from-white via-slate-50/80 to-slate-100/50 dark:from-slate-800/60 dark:via-slate-800/40 dark:to-slate-900/40 border-slate-200/70 dark:border-slate-800 ${isOpen ? 'border-b' : ''}">
-              <button id="section-toggle-btn-${escapeHtml(sec.id)}" onclick="toggleSectionOpen('${escapeHtml(sec.id)}')" aria-expanded="${isOpen ? 'true' : 'false'}" class="flex items-center gap-2.5 text-left min-w-0 flex-1">
+              <button id="section-toggle-btn-${escapeHtml(sec.id)}" onclick="toggleSectionOpen('${escapeJsArg(sec.id)}')" aria-expanded="${isOpen ? 'true' : 'false'}" class="flex items-center gap-2.5 text-left min-w-0 flex-1">
                 <svg id="section-chevron-${escapeHtml(sec.id)}" class="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                 <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">${escapeHtml(sec.title)}</h3>
               </button>
 
               <div class="flex flex-wrap items-center gap-2">
                 ${sec.page ? `<button onclick="jumpToPdfPage(${Number(sec.page)})" title="Abrir página ${Number(sec.page)} no leitor de PDF" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-900/40 dark:hover:text-brand-300 transition">p. ${Number(sec.page)}</button>` : ""}
-                ${vaultCount ? `<button onclick="jumpToVaultBySection('${escapeHtml(sec.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition">${vaultCount} item(ns) técnico(s)</button>` : ""}
-                ${qaCount ? `<button onclick="jumpToQaBySection('${escapeHtml(sec.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 transition">${qaCount} dúvida(s)</button>` : ""}
+                ${vaultCount ? `<button onclick="jumpToVaultBySection('${escapeJsArg(sec.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition">${vaultCount} item(ns) técnico(s)</button>` : ""}
+                ${qaCount ? `<button onclick="jumpToQaBySection('${escapeJsArg(sec.id)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100 transition">${qaCount} dúvida(s)</button>` : ""}
 
-                <button onclick="openSectionEditModal('${escapeHtml(sec.id)}')" title="Editar texto da seção" aria-label="Editar texto da seção"
+                <button onclick="openSectionEditModal('${escapeJsArg(sec.id)}')" title="Editar texto da seção" aria-label="Editar texto da seção"
                   class="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 dark:bg-slate-800 dark:hover:bg-brand-950/50 text-slate-700 hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-300 border border-slate-200/80 dark:border-slate-700 transition">
                   <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                 </button>
 
-                <select onchange="updateSectionStatus('${escapeHtml(sec.id)}', this.value)" class="px-2.5 py-1 rounded-lg text-xs font-semibold border-0 outline-none cursor-pointer ${statusMap[st].cls}">
+                <select onchange="updateSectionStatus('${escapeJsArg(sec.id)}', this.value)" class="px-2.5 py-1 rounded-lg text-xs font-semibold border-0 outline-none cursor-pointer ${statusMap[st].cls}">
                   ${Object.entries(statusMap).map(([k, info]) => `<option value="${k}" ${st === k ? 'selected' : ''}>${info.label}</option>`).join("")}
                 </select>
               </div>
@@ -135,7 +136,7 @@ function buildSectionsHTML() {
                   <div class="space-y-2">
                     <div class="flex items-center justify-between gap-2">
                       <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Aprofundamentos (${deepDives.length})</span>
-                      <button type="button" onclick="openDeepDiveEditModal('${escapeHtml(sec.id)}', null)"
+                      <button type="button" onclick="openDeepDiveEditModal('${escapeJsArg(sec.id)}', null)"
                         class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-brand-50 dark:bg-slate-800 dark:hover:bg-brand-950/50 text-slate-700 hover:text-brand-700 dark:text-slate-200 dark:hover:text-brand-300 border border-slate-200/80 dark:border-slate-700 transition">
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
                         <span>Novo</span>
@@ -170,7 +171,7 @@ async function updateSectionStatus(secId, status) {
   const before = understoodPercent();
   APP.currentUserState.section_status[secId] = status;
   const after = understoodPercent();
-  await persistUserState(APP.currentUserState);
+  await persistUserState(APP.currentUserState); // se falhar, ela mesma avisa
   renderHeader();
   renderActiveModule();
   if (after !== before) showProgressRing(before, after);

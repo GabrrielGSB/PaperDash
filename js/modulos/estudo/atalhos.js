@@ -24,6 +24,10 @@ function jumpToVaultItem(vaultId) {
   APP.vaultSection = "all";
   APP.highlightVaultId = vaultId;
   switchTab("cofre");
+  setTimeout(() => {
+    const card = Array.from(document.querySelectorAll("[data-vault-card]")).find(el => el.dataset.vaultCard === vaultId);
+    card?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 220); // a troca de aba leva 140 ms para desenhar o Cofre
 }
 
 function jumpToQaBySection(secId) {
@@ -56,7 +60,7 @@ function showGlossaryPopover(event, glossaryId) {
 
   const footer = document.getElementById("pop-footer");
   footer.innerHTML = item.first_seen
-    ? `<span class="text-slate-500 dark:text-slate-400">Origem:</span><button onclick="hideGlossaryPopover(); jumpToSection('${escapeHtml(item.first_seen)}')" class="text-brand-600 dark:text-brand-400 font-semibold hover:underline">Ir para seção →</button>`
+    ? `<span class="text-slate-500 dark:text-slate-400">Origem:</span><button onclick="hideGlossaryPopover(); jumpToSection('${escapeJsArg(item.first_seen)}')" class="text-brand-600 dark:text-brand-400 font-semibold hover:underline">Ir para seção →</button>`
     : "";
 
   pop.classList.remove("hidden");

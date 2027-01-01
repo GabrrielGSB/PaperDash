@@ -49,6 +49,32 @@ function computeSecRangeOffsets(root, range) {
   return { start: minStart, end: maxEnd };
 }
 
+// Onde o grifo está agora. A posição guardada vale enquanto o texto ali for o mesmo; senão procura o trecho
+// no mesmo campo e nos outros pontos-chave da seção. Sem achar, não desenha (o grifo continua guardado)
+function locateSecHighlight(hl, scopes) {
+  const own = scopes.filter(el => el.dataset.secId === hl.secId);
+  const home = own.find(el => el.dataset.secHlScope === hl.scope);
+  const squeeze = (text) => String(text || "").replace(/\s+/g, "");
+  const wanted = squeeze(hl.text);
+  if (!wanted) return home ? { el: home, start: hl.start, end: hl.end } : null;
+  const textOf = (el) => getSecVisibleTextNodes(el).map(n => n.nodeValue).join("");
+  if (home && squeeze(textOf(home).slice(hl.start, hl.end)) === wanted) return { el: home, start: hl.start, end: hl.end };
+  const movable = (scope) => scope === "summary" || String(scope).startsWith("kp-");
+  const others = movable(hl.scope) ? own.filter(el => el !== home && movable(el.dataset.secHlScope)) : [];
+  for (const el of home ? [home, ...others] : others) {
+    const full = textOf(el);
+    const map = []; // posição no texto sem espaços → posição no texto
+    let flat = "";
+    for (let i = 0; i < full.length; i++) if (!/\s/.test(full[i])) { map.push(i); flat += full[i]; }
+    let best = -1;
+    for (let at = flat.indexOf(wanted); at >= 0; at = flat.indexOf(wanted, at + 1)) {
+      if (best < 0 || Math.abs(map[at] - hl.start) < Math.abs(map[best] - hl.start)) best = at;
+    }
+    if (best >= 0) return { el, start: map[best], end: map[best + wanted.length - 1] + 1 };
+  }
+  return null;
+}
+
 function applySectionHighlightsToDOM(root = document) {
   if (!root) return;
   const all = Array.isArray(APP.currentUserState?.section_highlights)
@@ -71,10 +97,19 @@ function applySectionHighlightsToDOM(root = document) {
     });
     scopeEl.normalize();
 
-    const key = `${scopeEl.dataset.secId}::${scopeEl.dataset.secHlScope}`;
-    const list = byKey.get(key);
-    if (!list || !list.length) return;
+  });
 
+  // Os trechos podem ter mudado de lugar: cada grifo é reencontrado pelo texto antes de ser desenhado
+  const scopes = Array.from(root.querySelectorAll("[data-sec-hl-scope][data-sec-id]"));
+  const placed = new Map();
+  byKey.forEach(list => list.forEach(hl => {
+    const spot = locateSecHighlight(hl, scopes);
+    if (!spot) return;
+    if (!placed.has(spot.el)) placed.set(spot.el, []);
+    placed.get(spot.el).push({ ...hl, start: spot.start, end: spot.end });
+  }));
+
+  placed.forEach((list, scopeEl) => {
     const sorted = [...list].sort((a, b) => (b.start || 0) - (a.start || 0));
     for (const hl of sorted) {
       const nodes = getSecVisibleTextNodes(scopeEl);
@@ -241,8 +276,8 @@ async function commitSectionHighlight(openComment = false, colorOverride = null)
   window.getSelection()?.removeAllRanges();
   renderSectionSelectionPopover();
   applySectionHighlightsToDOM(document.getElementById("main-content"));
-  await persistUserState(APP.currentUserState);
-  showToast("Trecho marcado.", "success");
+  const saved = await persistUserState(APP.currentUserState);
+  if (saved) showToast("Trecho marcado.", "success");
 }
 
 function renderSectionHighlightModalColors() {
@@ -292,10 +327,10 @@ async function saveSectionHighlightModal() {
     hl.color = colorVal;
     hl.comment = commentVal;
     APP.editingSecHighlightId = null;
-    await persistUserState(APP.currentUserState);
+    const saved = await persistUserState(APP.currentUserState);
     applySectionHighlightsToDOM(document.getElementById("main-content"));
     closeModal("sec-highlight-modal");
-    showToast("Marcação atualizada.", "success");
+    if (saved) showToast("Marcação atualizada.", "success");
     return;
   }
 
@@ -321,11 +356,11 @@ async function saveSectionHighlightModal() {
   APP.secHighlightColor = colorVal;
   APP.pendingSecSelection = null;
   window.getSelection()?.removeAllRanges();
-  await persistUserState(APP.currentUserState);
+  const saved = await persistUserState(APP.currentUserState);
   applySectionHighlightsToDOM(document.getElementById("main-content"));
   renderSectionSelectionPopover();
   closeModal("sec-highlight-modal");
-  showToast("Marcação e comentário salvos.", "success");
+  if (saved) showToast("Marcação e comentário salvos.", "success");
 }
 
 async function deleteEditingSectionHighlight() {
@@ -335,10 +370,10 @@ async function deleteEditingSectionHighlight() {
   if (idx < 0) return;
   list.splice(idx, 1);
   APP.editingSecHighlightId = null;
-  await persistUserState(APP.currentUserState);
+  const saved = await persistUserState(APP.currentUserState);
   applySectionHighlightsToDOM(document.getElementById("main-content"));
   closeModal("sec-highlight-modal");
-  showToast("Marcação removida.", "info");
+  if (saved) showToast("Marcação removida.", "info");
 }
 
 function bindSectionHighlightEvents() {

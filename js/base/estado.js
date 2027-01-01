@@ -105,7 +105,47 @@ function defaultUserState(paperId) {
   };
 }
 
+// Estado antigo ou incompleto: o que falta ou veio com outro tipo ganha o vazio, sem mexer no resto
+function normalizeUserState(state) {
+  for (const [key, empty] of Object.entries(defaultUserState(state.paper_id))) {
+    if (!empty || typeof empty !== "object") continue;
+    const value = state[key];
+    const fits = Array.isArray(empty) ? Array.isArray(value) : !!value && typeof value === "object" && !Array.isArray(value);
+    if (!fits) state[key] = empty;
+  }
+  return state;
+}
+
+// O aviso de falha sai uma vez só, até uma gravação dar certo: o cronômetro grava a cada poucos segundos
+let saveFailureWarned = false;
+
+function warnSaveFailure(error) {
+  console.warn(error);
+  if (!saveFailureWarned) showToast("Não foi possível gravar neste aparelho: a mudança vale só enquanto o app estiver aberto.", "error");
+  saveFailureWarned = true;
+}
+
+// As duas gravações dizem se deram certo, para quem chama não anunciar sucesso depois do aviso de erro
 async function persistUserState(state) {
-  if (!DB.available) return;
-  try { await DB.saveUserState(state); } catch (e) { console.warn(e); }
+  if (!DB.available) return true;
+  try {
+    await DB.saveUserState(state);
+    saveFailureWarned = false;
+    return true;
+  } catch (e) {
+    warnSaveFailure(e);
+    return false;
+  }
+}
+
+async function persistPaper(paper) {
+  if (!DB.available) return true;
+  try {
+    await DB.savePaper(paper);
+    saveFailureWarned = false;
+    return true;
+  } catch (e) {
+    warnSaveFailure(e);
+    return false;
+  }
 }
