@@ -43,11 +43,17 @@
 
     // Como salvar e abrir na pasta do computador (ver js/componentes/arquivos/disk-folders.js)
     arquivos: {
-      item: (d, path) => ({ path, name: `${DiskFolders.safeName(MarkdownStudio.stripMdExt(d.title))}.md`, data: d.content || "" }),
+      // Com imagem no texto, o item vem em uma promessa (a imagem vai embutida no arquivo)
+      item(d, path) {
+        const made = (data) => ({ path, name: `${DiskFolders.safeName(MarkdownStudio.stripMdExt(d.title))}.md`, data });
+        const text = MarkdownStudio.portableMarkdown(d.content);
+        return typeof text === "string" ? made(text) : text.then(made);
+      },
       current() { MarkdownStudio.saveNow(); return this.item(MarkdownStudio.getActiveDoc(), []); },
       all() {
         MarkdownStudio.saveNow();
-        return MarkdownStudio.state.docs.map(d => this.item(d, MarkdownStudio.getBreadcrumbs(d.folderId ?? d.parentId ?? null).slice(1).map(c => DiskFolders.safeName(c.name))));
+        const items = MarkdownStudio.state.docs.map(d => this.item(d, MarkdownStudio.getBreadcrumbs(d.folderId ?? d.parentId ?? null).slice(1).map(c => DiskFolders.safeName(c.name))));
+        return items.some(item => item.then) ? Promise.all(items) : items;
       },
       open: (file) => MarkdownStudio.handleImportFiles([file])
     },
@@ -61,20 +67,35 @@
       this.state = loadState();
       this._link = {};
       this._linkDialog?.();
-      this.explorer.cwd = "";
+      this.explorer.currentFolderId = null;
       this.explorer.selected = this.explorer.renaming = null;
     },
 
     saveNow() {
       clearTimeout(this._saveTimer);
       this._saveTimer = null;
+      if (this.state.locked) {
+        this.setSaveStatus("Erro ao salvar");
+        return;
+      }
       try {
         localStorage.setItem(storageKey(), JSON.stringify(this.state));
+        this._saveFailed = false;
         this.setSaveStatus("Salvo");
       } catch (err) {
         console.warn("Falha ao salvar MarkdownStudio:", err);
         this.setSaveStatus("Erro ao salvar");
+        // Avisa uma vez (a etiqueta nem existe no modo Preview) e tenta de novo até conseguir
+        if (!this._saveFailed && typeof showToast === "function") {
+          showToast("Não foi possível salvar o Markdown: sem espaço no navegador. Exporte o documento ou libere espaço.", "error");
+        }
+        this._saveFailed = true;
+        this._saveTimer = setTimeout(() => this.saveNow(), 5000);
       }
+    },
+
+    flushSave() {
+      if (this._saveTimer) this.saveNow();
     },
 
     scheduleSave() {
@@ -97,6 +118,25 @@
       doc.title = `${base || "Sem título"}.md`;
       doc.updatedAt = Date.now();
       this.scheduleSave();
+    },
+
+    // Ao sair do campo: nome que já existe na pasta ganha número
+    finishTitle() {
+      const doc = this.getActiveDoc();
+      if (!doc) return;
+      const name = this.stripMdExt(doc.title);
+      const others = this.getDocsInFolder(doc.parentId ?? null)
+        .filter(d => d !== doc)
+        .map(d => this.stripMdExt(d.title).toLowerCase());
+      if (others.includes(name.toLowerCase())) {
+        let n = 2;
+        while (others.includes(`${name} (${n})`.toLowerCase())) n++;
+        doc.title = `${name} (${n}).md`;
+        const input = document.getElementById("md-studio-title-input");
+        if (input) input.value = `${name} (${n})`;
+        this.saveNow();
+      }
+      if (this.explorer.open) this.renderExplorer();
     },
 
     setViewMode(mode) {
@@ -293,6 +333,8 @@
             active.isContentEditable
           );
           if (isEditable) return;
+          // Só com o foco solto ou no resultado: em botões e janelas o Tab continua andando
+          if (active && active !== document.body && !active.closest?.("#md-studio-preview")) return;
           ev.preventDefault();
           const nextMode = this.state.viewMode === "preview" ? "editor" : "preview";
           this.setViewMode(nextMode);
@@ -382,7 +424,7 @@
                 <div class="md-studio-title-wrap">
                   <input id="md-studio-title-input" type="text" value="${esc(this.stripMdExt(doc?.title || ""))}"
                     oninput="MarkdownStudio.updateActiveTitle(this.value)"
-                    onchange="if(MarkdownStudio.explorer.open) MarkdownStudio.renderExplorer();"
+                    onchange="MarkdownStudio.finishTitle()"
                     placeholder="Nome do arquivo..."
                     aria-label="Nome do arquivo"
                     class="w-44 sm:w-56 text-center px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-brand-500" />
@@ -729,4 +771,9 @@
 
   Object.assign(MarkdownStudio, window.MarkdownStudioParts);
   window.MarkdownStudio = MarkdownStudio;
+  // Fechar ou esconder a página grava o que ainda está esperando
+  window.addEventListener?.("pagehide", () => MarkdownStudio.flushSave());
+  document.addEventListener?.("visibilitychange", () => {
+    if (document.visibilityState === "hidden") MarkdownStudio.flushSave();
+  });
 })();

@@ -122,8 +122,22 @@
       this.renderExplorer();
     },
 
+    // Pergunta antes, na mesma janela de confirmação do app
     deleteItem(kind, id) {
-      window.PDFileFx.leave(document.getElementById("md-studio-ex-grid"), id, () => this.removeItem(kind, id));
+      const item = kind === "folder" ? this.getFolderById(id) : this.getDocById(id);
+      const text = document.getElementById("confirm-modal-text"), btn = document.getElementById("confirm-modal-btn");
+      if (!item || !text || !btn) return;
+      const state = this.state;
+      text.textContent = kind === "folder"
+        ? `Excluir a pasta "${item.name}" e tudo que está dentro dela? Isso não pode ser desfeito.`
+        : `Excluir o documento "${this.stripMdExt(item.title)}.md"? Isso não pode ser desfeito.`;
+      btn.onclick = () => {
+        closeModal("confirm-modal");
+        if (state !== this.state) return;
+        window.PDFileFx.leave(document.getElementById("md-studio-ex-grid"), id, () => this.removeItem(kind, id));
+      };
+      openModal("confirm-modal");
+      btn.focus();
     },
 
     removeItem(kind, id) {
@@ -231,6 +245,17 @@
       const arr = Array.from(files);
       const destFolderId = this.explorer.currentFolderId ?? null;
       let loaded = 0;
+      let failed = 0;
+      // Grava e mostra quando todos terminaram, com erro ou não
+      const finish = () => {
+        if (loaded + failed < arr.length) return;
+        if (loaded) {
+          this.saveNow();
+          this.renderWorkspace();
+          if (typeof showToast === "function") showToast(`${loaded} arquivo(s) Markdown importado(s).`, "success");
+        }
+        if (failed && typeof showToast === "function") showToast(`${failed} arquivo(s) não puderam ser lidos.`, "error");
+      };
       arr.forEach(file => {
         const reader = new FileReader();
         reader.onload = () => {
@@ -241,13 +266,11 @@
           this.state.docs.unshift(doc);
           this.state.activeDocId = doc.id;
           loaded++;
-          if (loaded === arr.length) {
-            this.saveNow();
-            this.renderWorkspace();
-            if (typeof showToast === "function") {
-              showToast(`${loaded} arquivo(s) Markdown importado(s).`, "success");
-            }
-          }
+          finish();
+        };
+        reader.onerror = () => {
+          failed++;
+          finish();
         };
         reader.readAsText(file);
       });

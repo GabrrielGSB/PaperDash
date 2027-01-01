@@ -2,6 +2,8 @@
 (function () {
   const { esc } = window.MarkdownStudioBase;
 
+  const ASSET = /pd-asset:\/\/([\w-]+)/g;
+
   function dataUrlToBytes(dataUrl) {
     const base64 = dataUrl.split(",")[1] || "";
     const bin = atob(base64);
@@ -105,11 +107,36 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
 
+    // As imagens do depósito, como texto embutido (data:), para o arquivo abrir fora do app. Avisa o que faltar
+    async loadImages(content) {
+      const images = new Map();
+      let missing = 0;
+      for (const id of new Set([...String(content || "").matchAll(ASSET)].map(m => m[1]))) {
+        let url = ImageStore.cache.get(id);
+        if (!url && DB.available) url = (await DB.getBoardAsset(id).catch(() => null))?.data_url;
+        if (url) images.set(id, url);
+        else missing++;
+      }
+      if (missing && typeof showToast === "function") {
+        showToast(`${missing} imagem(ns) não puderam ser lidas e ficaram de fora do arquivo.`, "warning");
+      }
+      return images;
+    },
+
+    // O texto para sair do app: devolve na hora se não há imagem, ou uma promessa
+    portableMarkdown(content) {
+      const text = content || "";
+      if (!text.includes("pd-asset://")) return text;
+      return this.loadImages(text).then(images => text.replace(ASSET, (full, id) => images.get(id) || full));
+    },
+
     exportMd() {
       const doc = this.getActiveDoc();
       if (!doc) return;
       const name = (doc.title || "documento.md").endsWith(".md") ? doc.title : `${doc.title}.md`;
-      this.downloadFile(name, doc.content || "", "text/markdown;charset=utf-8");
+      const save = (text) => this.downloadFile(name, text, "text/markdown;charset=utf-8");
+      const text = this.portableMarkdown(doc.content);
+      return typeof text === "string" ? save(text) : text.then(save);
     },
 
     exportHtml() {
@@ -141,13 +168,20 @@
     th { background: #f8fafc; }
     img { max-width: 100%; border-radius: 8px; }
     .md-studio-code-copy-btn { display: none; }
+    /* Fórmulas em MathML, que o navegador desenha sozinho e sem internet */
+    .katex-html { display: none; }
+    .katex { font-size: 1.1em; }
+    .katex-display { display: block; text-align: center; margin: 1em 0; }
   </style>
 </head>
 <body>
 ${rendered}
 </body>
 </html>`;
-      this.downloadFile(`${base}.html`, htmlDoc, "text/html;charset=utf-8");
+      const save = (html) => this.downloadFile(`${base}.html`, html, "text/html;charset=utf-8");
+      if (!String(doc.content || "").includes("pd-asset://")) return save(htmlDoc);
+      return this.loadImages(doc.content).then(images => save(htmlDoc.replace(/<img\b[^>]*\sdata-pd-asset="([\w-]+)"[^>]*>/g, (tag, id) =>
+        images.has(id) ? tag.replace(/\ssrc="[^"]*"/, "").replace("<img", () => `<img src="${images.get(id)}"`) : tag)));
     },
 
     copyMarkdown() {
@@ -161,7 +195,8 @@ ${rendered}
     copyHtml() {
       const pv = document.getElementById("md-studio-preview");
       if (!pv) return;
-      navigator.clipboard?.writeText(pv.innerHTML || "").then(() => {
+      const html = (pv.innerHTML || "").replace(/<button[^>]*md-studio-code-copy-btn[^>]*>[\s\S]*?<\/button>/g, "");
+      navigator.clipboard?.writeText(html).then(() => {
         if (typeof showToast === "function") showToast("HTML copiado!", "success");
       }).catch(() => {});
     },
@@ -210,7 +245,7 @@ ${rendered}
           window.mermaid.initialize({
             startOnLoad: false,
             theme: "default",
-            securityLevel: "loose",
+            securityLevel: "strict",
             flowchart: { htmlLabels: false }
           });
           for (const codeEl of mermaidCodes) {

@@ -9,25 +9,49 @@
       this.renderWorkspace();
     },
 
+    // Os mesmos títulos que aparecem no resultado, na mesma ordem: com #, com === ou ---, também em citação e em item de lista
     parseHeadings(text) {
-      const lines = (text || "").split("\n");
       const headings = [];
-      let inFence = false;
-      lines.forEach((line, idx) => {
+      const items = []; // recuo do conteúdo de cada item de lista aberto
+      let fence = null, math = false, para = null;
+      const add = (level, raw, line) => headings.push({ level, text: raw.replace(/[`*_~]/g, ""), line });
+      (text || "").split("\n").forEach((source, idx) => {
+        let line = source.replace(/^(?: {0,3}> ?)+/, "").replace(/^[ \t]+/, (space) => space.replace(/\t/g, "    "));
         const trimmed = line.trim();
-        if (/^(```|~~~)/.test(trimmed)) {
-          inFence = !inFence;
+        if (fence) {
+          if (trimmed.startsWith(fence) && !trimmed.replaceAll(fence[0], "")) fence = null;
           return;
         }
-        if (inFence) return;
-        const m = /^(#{1,6})\s+(.+?)\s*#*$/.exec(trimmed);
-        if (m) {
-          headings.push({
-            level: m[1].length,
-            text: m[2].replace(/[`*_~]/g, ""),
-            line: idx
-          });
+        if (math) {
+          if (trimmed.endsWith("$$")) math = false;
+          return;
         }
+        if (!trimmed) { para = null; return; }
+
+        // Tira o recuo e os marcadores das listas, para ler o que há dentro do item
+        const indent = line.length - line.trimStart().length;
+        while (items.length && indent < items[items.length - 1]) items.pop();
+        let base = items[items.length - 1] || 0;
+        line = line.slice(base);
+        const under = para && para.base === base && /^ {0,3}(=+|-+)[ \t]*$/.exec(line);
+        if (under) { add(under[1][0] === "=" ? 1 : 2, para.text, para.line); para = null; return; }
+        if (/^ {0,3}([-*_])[ \t]*(\1[ \t]*){2,}$/.test(line)) { para = null; return; }
+        for (let item; (item = /^ {0,3}(?:[-*+]|\d+[.)])(?:[ \t]{1,4}(?![ \t])|[ \t]|$)/.exec(line));) {
+          base += item[0].length;
+          items.push(base);
+          line = line.slice(item[0].length);
+          para = null;
+        }
+        if (!line.trim()) return;
+
+        if (!para && /^ {4}/.test(line)) return; // código recuado
+        const open = /^ {0,3}(```+|~~~+)/.exec(line);
+        if (open) { fence = open[1]; para = null; return; }
+        if (line.trim().startsWith("$$")) { math = !(line.trim().length > 3 && line.trim().endsWith("$$")); para = null; return; }
+        const atx = /^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+        if (atx) { add(atx[1].length, atx[2], idx); para = null; return; }
+        if (para) para.text += ` ${line.trim()}`;
+        else para = { text: line.trim(), line: idx, base };
       });
       return headings;
     },
@@ -150,7 +174,7 @@
         window.mermaid.initialize({
           startOnLoad: false,
           theme: isDark ? "dark" : "default",
-          securityLevel: "loose"
+          securityLevel: "strict"
         });
         const id = `md-mermaid-${++this._mermaidSeq}-${Date.now()}`;
         const { svg } = await window.mermaid.render(id, graphDef.trim());

@@ -18,16 +18,21 @@
       }
     },
 
-    handleImageUpload(file) {
+    // A imagem vai para o depósito do app e o texto guarda só o endereço curto (pd-asset://id)
+    async handleImageUpload(file) {
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = typeof reader.result === "string" ? reader.result : "";
-        if (!dataUrl) return;
-        const alt = (file.name || "imagem").replace(/\.[^.]+$/, "");
-        this.insertSnippet(`![${alt}](${dataUrl})`);
-      };
-      reader.readAsDataURL(file);
+      const state = this.state, docId = state.activeDocId;
+      try {
+        const { dataUrl } = await ImageStore.normalize(file);
+        const id = `md-img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        await ImageStore.save(id, dataUrl, /^data:([^;,]+)/.exec(dataUrl)?.[1] || "image/png");
+        if (state !== this.state || state.activeDocId !== docId) return;
+        const alt = (file.name || "imagem").replace(/\.[^.]+$/, "").replace(/[\[\]]/g, "");
+        this.insertSnippet(`![${alt}](pd-asset://${id})`);
+      } catch (err) {
+        console.warn("Aviso ao inserir imagem no Markdown:", err);
+        if (typeof showToast === "function") showToast("Não foi possível inserir a imagem.", "error");
+      }
     },
 
     openFindFromMenu() {
@@ -108,9 +113,18 @@
       if (!ta) return;
       if (!this.findMatches.length) this.updateFindMatches();
       if (!this.findMatches.length) return;
-      this.findIndex = (this.findIndex + dir + this.findMatches.length) % this.findMatches.length;
+      const length = this.findQuery.length;
+      const current = this.findMatches[this.findIndex];
+      // Se nenhuma ocorrência está marcada, o primeiro passo vai à mais próxima do cursor, sem pular
+      if (dir && !(ta.selectionStart === current && ta.selectionEnd === current + length)) {
+        const next = this.findMatches.findIndex(m => m >= ta.selectionStart);
+        const count = this.findMatches.length;
+        this.findIndex = dir > 0 ? Math.max(0, next) : ((next < 0 ? count : next) - 1 + count) % count;
+      } else {
+        this.findIndex = (this.findIndex + dir + this.findMatches.length) % this.findMatches.length;
+      }
       const start = this.findMatches[this.findIndex];
-      const end = start + this.findQuery.length;
+      const end = start + length;
       ta.focus();
       ta.setSelectionRange(start, end);
       this.scrollTextareaToOffset(ta, start);
@@ -131,7 +145,11 @@
       ta.setSelectionRange(start, start + rep.length);
       this.onTextareaValueChanged(ta, true);
       this.updateFindMatches();
-      if (this.findMatches.length) this.stepFind(0);
+      // Segue para a ocorrência depois do texto que acabou de entrar
+      if (this.findMatches.length) {
+        this.findIndex = Math.max(0, this.findMatches.findIndex(m => m >= start + rep.length));
+        this.stepFind(0);
+      }
     },
 
     replaceAllMatches() {
@@ -141,7 +159,8 @@
       const re = new RegExp(escaped, "gi");
       const count = (ta.value.match(re) || []).length;
       if (!count) return;
-      ta.value = ta.value.replace(re, this.replaceQuery ?? "");
+      const rep = this.replaceQuery ?? "";
+      ta.value = ta.value.replace(re, () => rep); // o texto novo entra como foi escrito, mesmo com "$"
       this.onTextareaValueChanged(ta, true);
       this.updateFindMatches();
       if (typeof showToast === "function") showToast(`${count} ocorrência(s) substituída(s).`, "success");
@@ -215,14 +234,33 @@
         return;
       }
 
+      const plain = !mod && !e.altKey && ta.selectionStart === ta.selectionEnd;
+      if (plain) {
+        const pos = ta.selectionStart;
+        // Digitar o fechamento que já está ali só passa por cima dele
+        if (e.key.length === 1 && ")]}*_`".includes(e.key) && ta.value[pos] === e.key) {
+          e.preventDefault();
+          ta.setSelectionRange(pos + 1, pos + 1);
+          this.updateCursorStats(ta);
+          return;
+        }
+        // Espaço logo depois do * ou _ de abertura (item de lista, conta, sublinhado solto): tira o par posto sozinho
+        const before = ta.value[pos - 1];
+        if (e.key === " " && (before === "*" || before === "_") && ta.value[pos] === before && ta.value[pos - 2] !== before) {
+          e.preventDefault();
+          ta.value = ta.value.slice(0, pos) + " " + ta.value.slice(pos + 1);
+          ta.setSelectionRange(pos + 1, pos + 1);
+          this.onTextareaValueChanged(ta, true);
+          return;
+        }
+      }
+
       // Auto-fechamento apenas quando NÃO há seleção (seleção já é tratada por typing-rise.js)
       if (!mod && !e.altKey && AUTO_PAIRS[e.key] && ta.selectionStart === ta.selectionEnd) {
         const pos = ta.selectionStart;
         const close = AUTO_PAIRS[e.key];
-        const nextChar = ta.value[pos];
-        if (nextChar === close && (e.key === "`" || e.key === "*" || e.key === "_")) {
-          return;
-        }
+        // Asterisco, sublinhado e crase só abrem par no começo de uma palavra
+        if ("*_`".includes(e.key) && pos && !/[\s([{]/.test(ta.value[pos - 1])) return;
         e.preventDefault();
         ta.value = ta.value.slice(0, pos) + e.key + close + ta.value.slice(pos);
         ta.setSelectionRange(pos + 1, pos + 1);
@@ -240,7 +278,7 @@
         return;
       }
 
-      const lineStart = val.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+      const lineStart = start ? val.lastIndexOf("\n", start - 1) + 1 : 0;
       const lineEndIdx = val.indexOf("\n", end);
       const blockEnd = lineEndIdx === -1 ? val.length : lineEndIdx;
       const block = val.slice(lineStart, blockEnd);
@@ -308,7 +346,7 @@
       const val = ta.value;
       const start = ta.selectionStart;
       const end = ta.selectionEnd;
-      const lineStart = val.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+      const lineStart = start ? val.lastIndexOf("\n", start - 1) + 1 : 0;
       const lineEndIdx = val.indexOf("\n", end);
       const blockEnd = lineEndIdx === -1 ? val.length : lineEndIdx;
       const lines = val.slice(lineStart, blockEnd).split("\n");

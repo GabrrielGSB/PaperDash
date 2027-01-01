@@ -82,10 +82,44 @@ console.log(saudacao("Pesquisador"));
 
   const storageKey = () => typeof projectKey === "function" ? projectKey(STORAGE_KEY) : STORAGE_KEY;
 
+  // Texto guardado que não se consegue ler fica em outra chave, para nunca ser gravado por cima
+  const damagedKey = (key) => `${key}:danificado`;
+
+  // Devolve false se não houve espaço para a cópia: aí quem chamou não pode gravar em cima
+  function keepDamaged(key, raw) {
+    try {
+      const base = damagedKey(key);
+      let target = base, n = 1;
+      while (localStorage.getItem(target) !== null && localStorage.getItem(target) !== raw) target = `${base}-${++n}`;
+      localStorage.setItem(target, raw);
+      return true;
+    } catch (err) {
+      console.warn("Aviso ao guardar a cópia dos documentos do Markdown:", err);
+      return false;
+    }
+  }
+
+  const isReadable = (raw) => {
+    try {
+      const value = JSON.parse(raw);
+      return !!value && typeof value === "object";
+    } catch (_) {
+      return false;
+    }
+  };
+
   function loadState() {
+    let locked = false;
     try {
       const raw = localStorage.getItem(storageKey());
-      if (raw) {
+      if (raw && !isReadable(raw)) {
+        locked = !keepDamaged(storageKey(), raw);
+        if (typeof showToast === "function") {
+          showToast(locked
+            ? "Os documentos do Markdown não puderam ser lidos. Nada será gravado, para não perder o que está guardado."
+            : "Os documentos do Markdown não puderam ser lidos. Uma cópia do original foi guardada e vai no backup.", "error");
+        }
+      } else if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.docs) && parsed.docs.length > 0) {
           const migratedWrap = parsed.wrapV2Applied ? !!parsed.wordWrap : true;
@@ -172,6 +206,7 @@ console.log(saudacao("Pesquisador"));
     const welcome = createDoc("Bem-vindo.md", DEFAULT_WELCOME_MD, geral.id);
     welcome.isPinned = true;
     return {
+      ...(locked ? { locked: true } : {}),
       docs: [welcome],
       folders: [geral],
       foldersV2Applied: true,
@@ -187,5 +222,5 @@ console.log(saudacao("Pesquisador"));
     };
   }
 
-  window.MarkdownStudioBase = { esc, createFolderObj, createDoc, storageKey, loadState };
+  window.MarkdownStudioBase = { esc, createFolderObj, createDoc, storageKey, loadState, damagedKey, keepDamaged, isReadable };
 })();
