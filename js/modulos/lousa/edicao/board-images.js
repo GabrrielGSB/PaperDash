@@ -32,16 +32,31 @@ Object.assign(BoardEditor, {
     this.pendingImageWorldPos = null;
     if (e.target) e.target.value = "";
     if (!files.length) return;
+    await this.insertImages(files, pos, f => f.name);
+  },
+
+  // O meio da tela, em coordenadas da Lousa
+  viewCenterWorld() {
+    const vp = document.getElementById("board-viewport");
+    if (!vp) return { x: 200, y: 160 };
+    const r = vp.getBoundingClientRect();
+    return this.screenToWorld(r.left + r.width / 2, r.top + r.height / 2);
+  },
+
+  // Várias de uma vez: cada uma um pouco adiante da anterior, todas na lousa em que foram pedidas
+  async insertImages(files, pos, nameOf) {
+    const boardId = this.board?.board_id, base = pos || (files.length > 1 ? this.viewCenterWorld() : null);
     for (let i = 0; i < files.length; i++) {
-      const offsetPos = pos ? { x: pos.x + i * 24, y: pos.y + i * 24 } : null;
-      await this.insertImageFromBlob(files[i], offsetPos, files[i].name);
+      await this.insertImageFromBlob(files[i], base && { x: base.x + i * 24, y: base.y + i * 24 }, nameOf(files[i]), boardId);
     }
   },
 
-  async insertImageFromBlob(blob, worldPos = null, fileName = "Imagem") {
+  async insertImageFromBlob(blob, worldPos = null, fileName = "Imagem", boardId = this.board?.board_id) {
     if (!this.board || !blob) return;
     try {
       const { dataUrl, width, height } = await ImageStore.normalize(blob);
+      // Trocaram de lousa enquanto a imagem carregava: ela não entra na outra
+      if (this.board?.board_id !== boardId) return showToast("A lousa mudou antes de a imagem carregar; insira-a de novo.", "info");
       const assetId = this.genId("img");
       this.assetCache.set(assetId, dataUrl);
       if (DB.available) {
@@ -53,16 +68,7 @@ Object.assign(BoardEditor, {
         }).catch(err => console.warn("Aviso ao salvar imagem no IndexedDB:", err));
       }
 
-      let target = worldPos;
-      if (!target) {
-        const vp = document.getElementById("board-viewport");
-        if (vp) {
-          const r = vp.getBoundingClientRect();
-          target = this.screenToWorld(r.left + r.width / 2, r.top + r.height / 2);
-        } else {
-          target = { x: 200, y: 160 };
-        }
-      }
+      const target = worldPos || this.viewCenterWorld();
 
       const aspectRatio = width / Math.max(1, height);
       const w = Math.round(Math.min(360, Math.max(140, width)));
@@ -117,9 +123,7 @@ Object.assign(BoardEditor, {
       return;
     }
     const wp = this.screenToWorld(e.clientX, e.clientY);
-    for (let i = 0; i < files.length; i++) {
-      await this.insertImageFromBlob(files[i], { x: wp.x + i * 24, y: wp.y + i * 24 }, files[i].name);
-    }
+    await this.insertImages(files, wp, f => f.name);
   },
 
   resetImageAspect(nodeId) {

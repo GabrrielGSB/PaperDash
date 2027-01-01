@@ -1053,8 +1053,7 @@ Object.assign(BoardEditor, {
       }
       this.touchItem("node", node);
       this.drawResizeGuides(it, node, zoom);
-      const followers = this.followBlocks([node.id]);
-      if (followers.length) this.paintItems(followers);
+      this.paintItems(this.followBlocks([node.id])); // mesmo sem setas: o contorno do grupo acompanha
       this.positionContextBar();
       return;
     }

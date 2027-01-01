@@ -1335,26 +1335,19 @@ Object.assign(BoardEditor, {
     this.renderRadialMenu();
   },
 
+  // O bloco é refeito a partir do dado: mexer só no estilo dele deixaria a tela diferente do guardado (no Desfazer, ficaria o novo)
+  repaintContextNode(node) {
+    this.staleLive("node", node.id);
+    if (this.editingNodeId !== node.id) return this.paintItems([["node", node]], { overlay: false });
+    const content = document.querySelector(`[data-node-id="${node.id}"] .board-node-content`); // escrevendo, o campo não é refeito
+    if (content && node.fontSize) content.style.fontSize = `${node.fontSize}px`;
+  },
+
   applyNodeFillOpacityUI(node, nextOpacity, captionHint = "role o mouse") {
     node.fillOpacity = nextOpacity;
     node.noFill = false;
     this.scheduleSave();
-    const pal = this.resolveNodePalette(node.color);
-    const el = document.querySelector(`[data-node-id="${node.id}"]`);
-    if (el) {
-      const svgShapes = el.querySelectorAll("[data-shape-svg-el]");
-      if (this.isSolidNode(node)) {
-        this.redrawSolid(node);
-      } else if (svgShapes.length) {
-        svgShapes.forEach(s => {
-          s.setAttribute("fill", pal.bg);
-          if (nextOpacity < 1) s.setAttribute("fill-opacity", nextOpacity.toFixed(2));
-          else s.removeAttribute("fill-opacity");
-        });
-      } else {
-        el.style.background = this.faceBackground(node, this.applyAlphaToCssColor(pal.bg, nextOpacity));
-      }
-    }
+    this.repaintContextNode(node);
     const pctText = `${Math.round((1 - nextOpacity) * 100)}%`;
     const label = `Transparência do fundo • ${pctText} (${captionHint})`;
     const btn = document.querySelector('#board-context-menu [data-item-id="shape-fill-opacity"]');
@@ -1631,8 +1624,7 @@ Object.assign(BoardEditor, {
     if (!nodes.length) return;
     nodes.forEach(node => {
       node.fontSize = nextSize;
-      const contentEl = document.querySelector(`[data-node-id="${node.id}"] .board-node-content`);
-      if (contentEl) contentEl.style.fontSize = `${nextSize}px`;
+      this.repaintContextNode(node);
     });
     this.scheduleSave();
     const fsText = `${nextSize}px`;
@@ -1676,11 +1668,11 @@ Object.assign(BoardEditor, {
   onNodeFontSizeWheel(e) {
     e.preventDefault();
     e.stopPropagation();
-    const nodes = this.getContextTextNodes();
-    if (!nodes.length) return;
+    const nodes = this.getContextTextNodes(), step = this.fontWheelStep(e);
+    if (!nodes.length || !step) return; // gesto que ainda não vale um passo: não iguala os tamanhos
     const primary = this.nodeById(this.contextNodeId) || nodes[0];
     const cur = typeof primary.fontSize === "number" ? primary.fontSize : 13;
-    const next = Math.min(72, Math.max(8, cur + this.fontWheelStep(e)));
+    const next = Math.min(72, Math.max(8, cur + step));
     if (nodes.every(n => (typeof n.fontSize === "number" ? n.fontSize : 13) === next)) return;
     const historyKey = nodes.map(n => n.id).join(",");
     if (this._nodeWheelHistoryId !== historyKey) {
@@ -1728,10 +1720,10 @@ Object.assign(BoardEditor, {
   onArrowWidthWheel(e) {
     e.preventDefault();
     e.stopPropagation();
-    const arrows = this.getContextArrows();
-    if (!arrows.length) return;
+    const arrows = this.getContextArrows(), step = this.fontWheelStep(e);
+    if (!arrows.length || !step) return; // gesto que ainda não vale um passo: não iguala as grossuras
     const primary = this.arrowById(this.contextArrowId) || arrows[0];
-    const cur = this.arrowWidth(primary), next = Math.min(24, Math.max(0.5, cur + this.fontWheelStep(e) * 0.5));
+    const cur = this.arrowWidth(primary), next = Math.min(24, Math.max(0.5, cur + step * 0.5));
     if (arrows.every(a => this.arrowWidth(a) === next)) return;
     const historyKey = arrows.map(a => a.id).join(",");
     if (this._nodeWheelHistoryId !== historyKey) {

@@ -659,7 +659,8 @@ Object.assign(BoardEditor, {
     }
   },
 
-  commitNodeEdit(nodeId) {
+  // Guarda no bloco o que está escrito, sem fechar o campo
+  storeNodeEdit(nodeId) {
     const ta = this.editingFullscreen
       ? document.getElementById("board-md-fs-textarea")
       : document.getElementById(`board-node-textarea-${nodeId}`);
@@ -676,6 +677,10 @@ Object.assign(BoardEditor, {
         this.scheduleSave();
       }
     }
+  },
+
+  commitNodeEdit(nodeId) {
+    this.storeNodeEdit(nodeId);
     this.editingNodeId = null;
     if (this._textSel) {
       this._textSel = null; // concluiu com a roda aberta: não há mais seleção para retomar

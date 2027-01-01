@@ -100,6 +100,11 @@ Object.assign(BoardEditor, {
 
 // O app vai para segundo plano ou está fechando: grava já. No celular, pode não haver outra chance
 if (typeof document !== "undefined") {
-  document.addEventListener("visibilitychange", () => { if (document.hidden) BoardEditor.flushBoardSave({ urgent: true }); });
-  window.addEventListener("pagehide", () => BoardEditor.flushBoardSave({ urgent: true }));
+  // O texto ainda aberto entra junto. O campo continua aberto: trocar de aba do navegador não encerra a escrita
+  const saveNow = () => {
+    if (BoardEditor.editingNodeId) BoardEditor.storeNodeEdit?.(BoardEditor.editingNodeId);
+    BoardEditor.flushBoardSave({ urgent: true });
+  };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });
+  window.addEventListener("pagehide", saveNow);
 }

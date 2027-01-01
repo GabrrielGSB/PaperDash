@@ -843,10 +843,8 @@ const BoardEditor = {
       const imgItems = items.filter(it => it.type?.startsWith("image/"));
       if (imgItems.length) {
         e.preventDefault();
-        for (let i = 0; i < imgItems.length; i++) {
-          const file = imgItems[i].getAsFile();
-          if (file) await this.insertImageFromBlob(file, null, file.name || "Imagem colada");
-        }
+        // Os arquivos são pegos já: depois de uma espera, o navegador esvazia a área de transferência
+        await this.insertImages(imgItems.map(it => it.getAsFile()).filter(Boolean), null, f => f.name || "Imagem colada");
         return;
       }
       if (this.clipboard && this.clipboard.totalCount > 0) {
