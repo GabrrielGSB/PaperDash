@@ -55,7 +55,7 @@ export function openApp({ stores = {}, local = {}, latex, manifest } = {}) {
   const ctx = vm.createContext({
     console: { ...console, warn: (...a) => warnings.push(a.map(String).join(" ")) }, localStorage, sessionStorage: localStorage, document: nothing(), navigator: { userAgent: "node", platform: "node" },
     location: { search: "", hash: "", href: "http://localhost/", protocol: "http:", hostname: "localhost" }, performance, URLSearchParams, URL, Blob, structuredClone, queueMicrotask, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
-    requestAnimationFrame: () => 0, cancelAnimationFrame() {}, atob, btoa, fetch: () => Promise.reject(new Error("sem rede")), addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
+    requestAnimationFrame: () => 0, cancelAnimationFrame() {}, atob, btoa, fetch: () => Promise.reject(new Error("sem rede")), addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), getComputedStyle: () => ({ getPropertyValue: () => "" }),
     indexedDB: fakeIndexedDB(latex), innerWidth: 1280, innerHeight: 800, Uint8Array, ArrayBuffer, Float32Array, Float64Array, Uint32Array, Uint16Array, Int32Array
   });
   ctx.document.baseURI = "http://localhost/";

@@ -58,7 +58,7 @@ PaperDash/
 │   ├── base/               o app sem nenhum módulo
 │   ├── componentes/        peças usadas por dois ou mais módulos
 │   └── modulos/            uma pasta por módulo
-├── ferramentas/            gerador do manifesto e o comando que roda os testes
+├── ferramentas/            gerador do manifesto, o comando que roda os testes e o que mede o desempenho
 ├── icons/                  ícones do app instalado
 ├── server/                 servidor local, compiladores e salas de colaboração (Python)
 ├── Skill/                  textos para uma IA gerar documentos que o app importa
@@ -302,6 +302,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 | Algo em PDF, LaTeX, Gráficos, Markdown, Quadro, Música ou Tutoriais | 7.24 |
 | Um teste | 7.25 |
 | Renomear, mover, dividir ou remover | 7.26 |
+| Uma medição de desempenho, **só se a pessoa pedir** | 7.27 |
 
 **Na dúvida entre módulo, componente e base**
 
@@ -746,6 +747,71 @@ Corrigiu um erro? Escreva antes o teste que falha por causa dele.
 
 **Remover:** confira quem usa, tire da ficha, do `index.html`, do CSS e dos testes, e rode o gerador. **Os dados da pessoa não são apagados junto**: avise e ofereça exportar. Antes de apagar um arquivo que você não criou, veja o que há nele e pergunte.
 
+### 7.27 Uma medição de desempenho
+
+> **Só quando a pessoa pedir expressamente, e só para aquele pedido.** Terminar uma função, ler esta receita ou ver um número ruim não é um pedido. Sem ele, não meça, não crie medidor, não acrescente ações e não ofereça a cada tarefa.
+
+`ferramentas/desempenho.mjs` mede o código de antes e o de agora lado a lado e diz se o módulo ganhou ou perdeu desempenho. O módulo precisa de um medidor, `tests/<pasta>/<módulo>.medida.mjs`. Os usos de cada opção estão no começo do comando; sem módulo, ele lista os que já têm medidor.
+
+**A pessoa pediu, e o módulo já tem medidor**
+
+1. O pedido veio junto com uma mudança? Rode `--antes` **antes de mexer no código**, e meça no fim. Veio depois? Meça direto: a comparação é com a última rodada.
+2. A mudança criou uma função que a pessoa vai usar muito? Acrescente a ação dela ao medidor, antes de medir.
+3. Meça: `node ferramentas/desempenho.mjs <módulo>` leva de 1 a 2 minutos; com `--completo`, de 3 a 5. Não rode testes nem outra medição ao mesmo tempo.
+4. Mostre o resultado à pessoa, com a pior ação. Sem veredito? O computador estava ocupado: meça de novo.
+5. **Piorou?** Pergunte: corrigir ou aceitar? Só use `--aceitar` com o aceite dela e o motivo que ela deu. `--aprovar`, que faz da rodada o novo piso, também é só quando ela mandar.
+
+**O módulo ainda não tem medidor**
+
+1. Copie `tests/quadro/quadro.medida.mjs` para a pasta de testes do módulo e troque o conteúdo. O nome do arquivo é o nome da pasta em `js/modulos/`.
+2. **Bancada:** use a dos testes do módulo (parte 10.15). Há mais de uma? A mais leve que abra o módulo: o tempo que ela gasta entra na conta. Leia o código dela e veja o que troca por uma função vazia ou desliga, como a gravação. O que é caro no app tem de rodar de verdade, por uma opção, ou ao menos ser contado.
+3. **Volumes:** pequeno (quem começa), médio (meses de uso), grande (o maior uso real) e extremo (dez vezes isso), na unidade que a pessoa entende. O conteúdo é sorteado com semente fixa, nunca um documento dela. Escreva um número de que você não tem certeza como proposta, e diga isso a ela.
+4. **Ações:** de 5 a 12. Abrir, as mais repetidas, as que mexem em tudo (buscar, desfazer) e as de que já se reclamou. Inclua ler o que está guardado e o tamanho gravado.
+5. **Cada ação roda centenas de vezes seguidas.** Por isso `voltar` deixa tudo como estava: o conteúdo, a seleção, o Desfazer, os relógios e o que ficou por gravar. Um gesto contínuo, como arrastar, começa em `antes` só quando `i` é 0 ou 1, e é solto em `fim`.
+6. `ciclo(m)` abre e fecha o módulo como o app, e `sobras(m)` conta os ouvintes, relógios e Workers ligados.
+7. **Veja se tudo funciona**, sem guardar nada. `falhas` tem de sair vazio:
+   `node ferramentas/desempenho/medir.mjs . tests/<pasta>/<módulo>.medida.mjs`
+8. **Prove que ele enxerga**, sem sujar o histórico: crie uma pasta temporária com uma cópia de `codigo/marco-zero_2026-12-31.tar.gz` dentro e aponte para ela a variável `PAPERDASH_DESEMPENHO`.
+   - Em uma cópia do projeto, deixe uma ação 50% mais lenta, com uma espera de metade do tempo dela. Escolha uma de mais de 1 ms: abaixo de 0,4 ms, a margem não acusa 50%. Meça e veja o "PIOROU".
+   - Desfaça e meça com **outra** pasta temporária, porque a rodada lenta viraria o ponto de comparação. Tudo tem de sair igual.
+9. Meça de verdade, com `--completo` e sem a variável. A primeira rodada de um módulo compara com o **marco zero**, a cópia do código de 31/12/2026.
+
+**O que vai no medidor**
+
+| Parte | O que é |
+|---|---|
+| `ficha.contagens` e `ficha.tamanhos` | Nome → unidade do que é contado. Nas contagens, uma a mais já é piora; nos tamanhos, a margem é de 2% |
+| `ficha.trocados`, `naoMede` e `naoSeAplica` | O que a bancada troca, o que só o navegador mostraria e os grupos que não valem para o módulo, com o motivo |
+| `ficha.vendor` | As pastas de `vendor/` que a bancada abre, como `["marked", "katex"]`. Sem isso, elas não vão para a cópia medida |
+| `ficha.minutos` | Opcional: quanto a medição e a `--completo` demoram, se for mais que o comum, como `["4 a 6", "de 8 a 12"]` |
+| `ficha.pastas` | O código do módulo, se não for só `js/modulos/<módulo>`. Ponha também os arquivos de outros módulos que ele usa: é por aqui que o `--conferir` sabe se o código mudou |
+| `preparar(volume, n)` | Abre o módulo com `n` itens e devolve a bancada, `m` |
+| `contas(m)` | Os totais contados até agora. O comando faz a diferença |
+| `id` | Nunca muda nem é reaproveitado: liga as rodadas antigas às novas |
+| `grupo` | `abrir`, `acoes`, `salvar`, `carregar` ou `tamanho` |
+| `tipo` | `gesto` (limite de 8 ms), `clique` e `salvar` (50), `abrir` (500) ou `grande` (2.000) |
+| `contar` | Quais contas valem nesta ação |
+| `antes`, `fazer`, `voltar`, `conferir`, `fim` | O preparo, **só o que a pessoa espera**, o conserto, a prova de que aconteceu e o encerramento, uma vez só. Recebem `(m, i)`: `i` é a vez, e 0 é a da contagem. Só `fazer` entra no tempo, e todas podem ser assíncronas |
+| `tamanhos` | Opcional: só nesses tamanhos, como `["medio", "grande"]`. Para uma ação demorada, que no pequeno só gastaria tempo |
+| `valor(m)` | No lugar de `fazer`, para um número pronto, como o tamanho gravado |
+| `sentido: "maior"` | Mais é melhor |
+
+**Como ler o resultado**
+
+| Aparece | Quer dizer |
+|---|---|
+| PIOROU | Perdeu em relação ao código anterior, e a perda se repetiu ao medir de novo |
+| ABAIXO | Igual ao anterior, mas pior que o piso: são pequenas perdas que se somaram |
+| no geral | A média de todas as ações. Até 5% é variação |
+| Cresce rápido demais | O tempo cresce mais que o dobro do que a quantidade cresceu |
+| Até onde vai | A maior quantidade em que nenhuma ação passou do limite de conforto. É aproximada: dobra a cada passo, e perto do limite pode variar um passo |
+
+- **Um "igual" não quer dizer que a tela está lisa.** O comando mede a conta em JavaScript, sem navegador: estilo, desenho, imagens e animações não aparecem.
+- As margens e os limites ficam em `ferramentas/desempenho/veredito.mjs`. Valem para todos os módulos, e mudá-los exige a pessoa.
+- As rodadas ficam fora do repositório, em `Análises/Desempenho/dados/`, ao lado da pasta do projeto. **Nunca apague nem edite uma rodada, nem a cópia do marco zero.**
+- A pessoa vê tudo em `Análises/Desempenho/Painel_de_Desempenho.html`, com duplo clique. Cada medição atualiza a página; `node ferramentas/desempenho.mjs --painel` faz isso sem medir. Ela abre do disco, sem servidor: nada de `import`, `fetch` ou Worker.
+- Módulo novo no app? Ponha o nome dele em `MODULOS`, em `ferramentas/desempenho/historico.mjs`.
+
 ---
 
 ## 8. Conferir antes de terminar
@@ -778,6 +844,7 @@ O terceiro comando roda só os testes daquela pasta (os da Lousa ficam em `tests
 - [ ] Tema claro, tema escuro e tela estreita
 - [ ] Nenhum texto de fora entra sem `escapeHtml()`
 - [ ] Testes passando
+- [ ] A pessoa pediu uma medição de desempenho? Feita, e o resultado mostrado a ela (7.27). Não pediu? Não meça
 - [ ] Este guia atualizado, se a estrutura mudou
 
 **No navegador:** o projeto tem a configuração `paperdash` em `.claude/launch.json`, na porta 8123. **É proibido testar ou conferir no navegador sem permissão explícita da pessoa**, nem em uma aba separada ou em segundo plano. Pedir uma mudança não é dar essa permissão, e a que foi dada vale só para aquele pedido, não para os seguintes. Sem ela, confira pelo código e pelos testes e diga, ao relatar, o que falta olhar na tela. Não pare um servidor que você não iniciou.
@@ -823,6 +890,17 @@ Correções
 - Tópicos pelo efeito para quem usa, em português e sem jargão. Linhas de até 72 letras.
 - No fim, as linhas de autoria que a sua ferramenta pedir.
 
+**Medição de desempenho.** Quem faz o commit confere, mas **nunca mede**. Se a pessoa não pediu medição para a mudança, siga sem cobrar nem sugerir. Se pediu, rode `node ferramentas/desempenho.mjs <módulo> --conferir`, que só lê:
+
+| O que ele diz | O que fazer |
+|---|---|
+| É do código que está na pasta, e nada piorou | Siga, e cite o ganho na proposta |
+| Há piora, já aceita | Siga, e cite a perda e o motivo na proposta |
+| Há piora sem aceite | Avise a pessoa. O commit só segue com o aceite e o motivo dela |
+| Não foi medido, ficou sem veredito ou o código mudou depois | Avise a pessoa e espere a resposta |
+
+Não sabe se houve pedido? Pergunte a quem fez a mudança ou à pessoa.
+
 **Confira o que vai no commit.** Fique de fora: `Planos/`, tutoriais de teste, arquivos temporários e mudanças que você não fez.
 
 ---
@@ -843,6 +921,11 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `CLAUDE.md` | Só inclui o `AGENTS.md`, porque o Claude Code procura por este nome |
 | `ferramentas/gerar_manifesto.py` | Lê as fichas, confere erros e escreve o manifesto. Guarda a versão do app |
 | `ferramentas/testar.mjs` | Roda os testes, quatro por vez, e mostra só o que falhou |
+| `ferramentas/desempenho.mjs` | Mede se um módulo ganhou ou perdeu desempenho, com o código de antes e o de agora lado a lado. **Só quando a pessoa pedir expressamente** |
+| `ferramentas/desempenho/medir.mjs` | Um lado de uma medição, em um processo só dele |
+| `ferramentas/desempenho/veredito.mjs` | As margens, os limites, o veredito de cada medida, o saldo do módulo e o que cresce rápido demais |
+| `ferramentas/desempenho/historico.mjs` | Guarda e lê as rodadas, os aceites, as referências aprovadas e as cópias do código, em `Análises/Desempenho/dados/`, fora do repositório. Também copia a página para lá |
+| `ferramentas/desempenho/painel/` | A página que mostra os resultados, aberta com duplo clique: `contas.js` (as contas e as frases), `leitura.js` (os arquivos de dados), `pecas.js`, `graficos.js`, `telas.js` e `estilo.css`. **Edite aqui**, e não a cópia |
 | `js/module-manifest.js` | Gerado. Lista de arquivos, abas, dados e tamanhos |
 | `.claude/launch.json` | Como iniciar o servidor local a partir do Claude Code |
 
@@ -1553,11 +1636,14 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `pdf/menu-circular.test.mjs` | O menu arrumado no editor: ordem, submenus, opções por tecla, itens novos e atalhos |
 | `pdf/pinca.test.mjs` | A pinça da espessura e o que ela não pode atrapalhar |
 | `pdf/barra-de-cores.test.mjs` | A curva da barra de cores conforme a posição |
+| `base/textos-prontos.test.mjs` | Os textos já transformados em HTML: muitos curtos são aproveitados, e um longo sendo escrito não enche a memória |
 | `base/pdfs.test.mjs` | Os PDFs guardados: o formato antigo, renomear e excluir |
 | `base/conversao.test.mjs` | Quem vem de antes da 1.15 não perde nada |
 | `base/modulos.test.mjs` | O contrato entre a ficha, o gerador e o app |
 | `js/caminhos.test.mjs` | Sintaxe, caminhos e nomes repetidos |
 | `js/dependencias.test.mjs` | Nenhum módulo usa outro sem declarar |
+| `js/desempenho-veredito.test.mjs` | As margens, o saldo, o histórico e as cópias do código da medição de desempenho |
+| `js/desempenho-painel.test.mjs` | A página de desempenho: as contas feitas à mão, as três telas em uma página de mentira, os vazios, os erros e texto com código |
 | `js/classes-do-tema-escuro.test.mjs` | Toda classe `dark:` do app existe em algum CSS |
 | `js/classes-utilitarias.test.mjs` | Toda classe utilitária do app tem regra em algum CSS |
 | `componentes/modelos-de-menu.test.mjs` | Modelos do menu circular: guardar, importar, backup e aplicar no editor |
@@ -1576,7 +1662,21 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `quadro/arquivo-vinculado.test.mjs` | A descrição do cartão vinculada a um arquivo `.md` |
 | `quadro/listas-cliques-e-menu.test.mjs` | Um e dois cliques nas listas, e o menu do botão direito delas |
 | `quadro/movimento-das-listas.test.mjs` | O espaço que se abre ao arrastar uma lista, desistir e a rolagem na borda |
-| `quadro/mesa.mjs` | Apoio: o Quadro no Node, com a janela do cartão e um mouse de mentira |
+| `quadro/mesa.mjs` | Apoio: o Quadro no Node, com a janela do cartão e um mouse de mentira. Com `desenho: true`, monta o HTML de verdade e conta o que foi refeito |
+| `quadro/quadro.medida.mjs` | Não é um teste: as ações do Quadro que `ferramentas/desempenho.mjs` mede |
+| `board/lousa.medida.mjs` | Não é um teste: as ações da Lousa que `ferramentas/desempenho.mjs` mede |
+| `markdown/markdown.medida.mjs` | Não é um teste: as ações do Markdown que `ferramentas/desempenho.mjs` mede, com as letras coloridas de verdade |
+| `latex/latex.medida.mjs` | Não é um teste: as ações do LaTeX que `ferramentas/desempenho.mjs` mede |
+| `storage/armazenamento.medida.mjs` | Não é um teste: a página Armazenamento, a busca e a procura de sobras, que `ferramentas/desempenho.mjs` mede |
+| `musica/musica.medida.mjs` | Não é um teste: o player, a ordem das faixas e o gerenciador da Música, que `ferramentas/desempenho.mjs` mede sem áudio nem YouTube |
+| `graficos/graficos.medida.mjs` | Não é um teste: o desenho das curvas e das superfícies, a exportação e a lista dos Gráficos, que `ferramentas/desempenho.mjs` mede |
+| `cpp/cpp-studio.medida.mjs` | Não é um teste: o editor, o depurador, o notebook e a saída do C/C++ Studio, que `ferramentas/desempenho.mjs` mede sem o servidor local |
+| `componentes/tutoriais.medida.mjs` | Não é um teste: a linha do tempo, a gravação, a reprodução e o gerenciador dos Tutoriais, que `ferramentas/desempenho.mjs` mede |
+| `base/base.medida.mjs` | Não é um teste: a abertura do app, a Biblioteca, o backup e os textos da tela, que `ferramentas/desempenho.mjs` mede |
+| `spice/spice.medida.mjs` | Não é um teste: as ações do SPICE Studio que `ferramentas/desempenho.mjs` mede, com o ngspice e os emuladores de Arduino e ESP32 de verdade |
+| `model3d/model3d.medida.mjs` | Não é um teste: as ações da Modelagem 3D que `ferramentas/desempenho.mjs` mede, com o motor de sólidos, o histórico, o esboço e a busca sob o mouse de verdade |
+| `estudo/estudo.medida.mjs` | Não é um teste: as ações das abas de estudo que `ferramentas/desempenho.mjs` mede, com os links do Glossário e os grifos ligados |
+| `pdf/pdf.medida.mjs` | Não é um teste: as ações do leitor de PDF que `ferramentas/desempenho.mjs` mede, com uma página de mentira própria |
 | `quadro/movimento.test.mjs` | A fresta de soltar, o deslize dos cartões e a queda na lista minimizada |
 | `board/animation.test.mjs` | Animações da Lousa |
 | `board/contas-cpp.test.mjs` | As contas dos blocos de C/C++: o valor da tela é o do programa (compila, se houver `g++`), e nenhum texto da lousa roda como código |
@@ -1676,6 +1776,7 @@ Não edite arquivos de `vendor/`. Exceção: `vendor/avr8js/cpu/instruction-tabl
 - Escreva para quem nunca viu o projeto: frases curtas, caminho completo e um exemplo real.
 - Não copie o que já está em outro documento. Os campos da ficha ficam no `LEIA-ME.md` do modelo.
 - Não cole trechos longos de código: eles envelhecem. Aponte o arquivo e o nome da função.
+- Medidor de desempenho novo: só a parte 10.15, e só quando a pessoa pediu a medição (7.27).
 - Uma receita só entra aqui depois de conferida no código. Encontrou um passo faltando? Acrescente.
 - Ao revisar tudo, atualize a data e a versão no começo.
 - O `AGENTS.md`, na raiz, é lido em toda conversa: mantenha-o curto. Mudou uma regra essencial ou o número de uma parte, ajuste-o também. O `CLAUDE.md` não tem texto próprio.

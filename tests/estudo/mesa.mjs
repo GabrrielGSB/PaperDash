@@ -37,6 +37,7 @@ export async function abrirEstudo({ papers = [papel()], states = [], abre = pape
   for (const file of ["vendor/katex/katex.min.js", "vendor/marked/marked.min.js", ...[...pagina.matchAll(/src="\.\/(js\/modulos\/estudo\/[^"]+)"/g)].map((m) => m[1]).filter((f) => !f.endsWith("atalhos.js"))]) script(file).runInContext(ctx);
   const seletor = vm.runInContext("typeof PDSelect === 'undefined' ? null : PDSelect", ctx);
   if (seletor) seletor.close = () => {};
+  const deVerdade = { ligarTermos: ctx.linkifyHtmlGlossaryTerms, mostrarGrifos: ctx.applySectionHighlightsToDOM }; // o medidor de desempenho as liga de novo
   Object.assign(ctx, {
     showToast: (text, kind) => avisos.push([text, kind]), showToastSequence: (list) => avisos.push([list.join("; "), "success"]), renderHeader() {}, renderNavigation() {}, loadBootModulesData: async () => {},
     renderActiveModule() { if (APP.currentPaper) ctx.StudyModules.renderWorkspace(APP.activeTab); }, switchTab(tab) { APP.activeTab = tab; ctx.renderActiveModule(); },
@@ -77,5 +78,5 @@ export async function abrirEstudo({ papers = [papel()], states = [], abre = pape
   const falhar = (sim = true) => { bons ||= [DB.savePaper, DB.saveUserState]; const ruim = async () => { throw new Error("sem espaço"); }; [DB.savePaper, DB.saveUserState] = sim ? [ruim, ruim] : bons; };
   responder(null);
   if (abre) await ctx.loadPaperById(abre);
-  return { ...app, html, el, aba, avisos, perguntas, agora, respirar, esperar, responder, perguntarDeVerdade, clicar, botaoDa, preencher, importar, falhar, guardado: async (id = "p1") => plain((await DB.getPaper(id)) || null), estado: async (id = "p1") => plain((await DB.getUserState(id)) || null), ids: () => [...(app.dump().stores.papers || [])].map((p) => p.paper_id) };
+  return { ...app, deVerdade, html, el, aba, avisos, perguntas, agora, respirar, esperar, responder, perguntarDeVerdade, clicar, botaoDa, preencher, importar, falhar, guardado: async (id = "p1") => plain((await DB.getPaper(id)) || null), estado: async (id = "p1") => plain((await DB.getUserState(id)) || null), ids: () => [...(app.dump().stores.papers || [])].map((p) => p.paper_id) };
 }

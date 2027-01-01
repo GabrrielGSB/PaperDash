@@ -46,30 +46,44 @@ export class El {
 for (const name of ["focus", "blur", "select", "setSelectionRange", "setAttribute", "removeAttribute", "insertAdjacentHTML", "scrollIntoView", "before", "after", "removeEventListener"]) El.prototype[name] = () => {};
 
 // abrirQuadro("a: x y(f g)", "b:"): lista a, com x e y; f e g agrupados em y
+// Para medir o desempenho, o primeiro argumento pode ser { registro, desenho: true }: o quadro vem pronto, e as funções que
+// montam o HTML das listas e da janela ficam as de verdade. `contas` diz quanto HTML, cartões, efeitos e gravações elas fizeram
 export function abrirQuadro(...rows) {
+  const { registro = null, desenho = false } = typeof rows[0] === "object" ? rows.shift() : {};
+  const contas = { html: 0, cartoes: 0, efeitos: 0, gravacoes: 0, contando: false };
   const campos = new Map(), avisos = [], doc = {}, win = {}, relogios = [];
   let pagina = new El();
-  const ouvir = (onde) => (type, fn) => (onde[type] ||= []).push(fn);
+  const ouvir = (onde) => (type, fn) => (onde[type] ||= []).push(fn), parar = (onde) => (type, fn) => { onde[type] = (onde[type] || []).filter((f) => f !== fn); };
   // Partes da tela que estes testes não usam: sem elas, o app segue adiante
   const FORA = /^(kb-lbl-(?!collapse)|kanban-(filters-host|files|settings|desc-fullscreen|archive|card-desc-body))|-link/;
-  const campo = (id) => { if (FORA.test(id)) return null; if (!campos.has(id)) campos.set(id, new El(/-modal$/.test(id) ? "hidden" : "")); return campos.get(id); };
+  const DESENHADO = /^kanban-(filters-host|archive)/;
+  // Ao medir, cada campo soma o HTML posto nele
+  const contado = (el) => { let html = ""; return Object.defineProperty(el, "innerHTML", { get: () => html, set: (v) => { html = String(v); contas.html += html.length; } }); };
+  const campo = (id) => {
+    if (FORA.test(id) && !(desenho && DESENHADO.test(id))) return null;
+    if (!campos.has(id)) { const el = new El(/-modal$/.test(id) ? "hidden" : ""); campos.set(id, desenho ? contado(el) : el); }
+    return campos.get(id);
+  };
+  // Quantos campos pedem o efeito de digitação na hora em que ele é montado: foi o que já deixou a janela do cartão lenta
+  const montarEfeito = () => { if (contas.contando) for (const el of campos.values()) contas.efeitos += (el.innerHTML.match(/data-typing-rise/g) || []).length; };
   class Dia extends Date { constructor(...args) { super(...(args.length ? args : [`${HOJE}T12:00:00`])); } static now() { return new Date(`${HOJE}T12:00:00`).getTime() + relogios.agora; } }
   relogios.agora = 0;
   const ctx = vm.createContext({
     console, Date: Dia, CSS: { escape: (s) => s }, innerWidth: 1000, innerHeight: 800, matchMedia: () => ({ matches: true }), requestAnimationFrame() {}, getComputedStyle: () => ({ rowGap: "20px", transform: "none" }),
     setTimeout: (fn, ms) => relogios.push({ fn, at: relogios.agora + ms }), clearTimeout: (id) => { if (relogios[id - 1]) relogios[id - 1].fn = null; },
     showToast: (text, kind) => avisos.push([text, kind]), openModal: (id) => campo(id).classList.remove("hidden"), closeModal: (id) => campo(id).classList.add("hidden"),
-    initTypingRiseMirrors() {}, renderRichText: String, renderMarkdownRichText: String, addEventListener: ouvir(win), removeEventListener() {},
+    initTypingRiseMirrors: montarEfeito, renderRichText: String, renderMarkdownRichText: String, addEventListener: ouvir(win), removeEventListener: parar(win),
     localStorage: { getItem: () => null, setItem() {} }, ProjectContent: { register() {} },
-    document: { body: new El(), documentElement: new El(), activeElement: null, addEventListener: ouvir(doc), removeEventListener() {}, createElement: () => new El(), getElementById: campo, querySelector: (q) => pagina.querySelector(q), querySelectorAll: (q) => pagina.querySelectorAll(q) },
-    APP: { kanbanMemory: {}, activeTab: "quadro", currentPaper: null }, DB: { available: false },
+    document: { body: new El(), documentElement: new El(), activeElement: null, addEventListener: ouvir(doc), removeEventListener: parar(doc), createElement: () => new El(), getElementById: campo, querySelector: (q) => pagina.querySelector(q), querySelectorAll: (q) => pagina.querySelectorAll(q) },
+    APP: { kanbanMemory: {}, activeTab: "quadro", currentPaper: null }, DB: desenho ? { available: true, saveKanban: async () => { contas.gravacoes++; } } : { available: false },
     escapeHtml: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))
   });
   ctx.window = ctx;
   for (const file of ["js/componentes/seletor-de-cor.js", "js/modulos/quadro/projeto.js", ...sheet.scripts.map((s) => `js/modulos/quadro/${s}`)]) vm.runInContext(readFileSync(new URL(file, root), "utf8"), ctx, { filename: file });
   const board = ctx.KanbanBoard;
+  if (desenho) { const um = board.buildCardHTML; board.buildCardHTML = function (...args) { contas.cartoes++; return um.apply(this, args); }; }
   // Fechar a janela, sem a animação
-  Object.assign(board, { renderBoardColumns() {}, renderWorkspace() {}, animateCardOpening() {}, closeCardWindow: () => campo("kanban-card-modal").classList.add("hidden"), checkCardLink() {} });
+  Object.assign(board, { ...(desenho ? {} : { renderBoardColumns() {}, renderWorkspace() {} }), animateCardOpening() {}, closeCardWindow: () => campo("kanban-card-modal").classList.add("hidden"), checkCardLink() {} });
 
   const lists = [], cards = [];
   for (const row of rows) {
@@ -80,7 +94,7 @@ export function abrirQuadro(...rows) {
       (kids || "").split(" ").filter(Boolean).forEach((kid, i) => cards.push({ id: kid, title: kid, listId: id, parentId: card, order: i }));
     });
   }
-  board.kanban = board.normalizeRecord({ labels: [{ id: "e1", name: "Lab", color: "amber" }, { id: "e2", name: "Prova", color: "rose" }], lists, cards }, "global");
+  board.kanban = board.normalizeRecord(registro || { labels: [{ id: "e1", name: "Lab", color: "amber" }, { id: "e2", name: "Prova", color: "rose" }], lists, cards }, "global");
   board.bindGlobalEvents();
 
   const mostrar = () => board.kanban.lists.map((l) => `${l.id}:${board.getListCards(l.id, false).map((c) => {
@@ -123,5 +137,7 @@ export function abrirQuadro(...rows) {
     for (const t of relogios) if (t.fn && t.at <= relogios.agora) { const { fn } = t; t.fn = null; fn(); }
   };
   const teclar = (key, extra) => { for (const fn of doc.keydown) fn({ key, target: new El(), preventDefault() {}, stopPropagation() {}, ...extra }); };
-  return { board, ctx, campo, avisos, mostrar, desenhar, arrastar, antesDe, sobre, noFim, esperar, teclar, cartao: (id) => board.kanban.cards.find((c) => c.id === id), listas: () => plain(board.kanban.lists.map((l) => l.title)) };
+  // O que ficou ligado na página e no relógio
+  const ligados = () => ({ ouvintes: [doc, win].flatMap((onde) => Object.values(onde)).flat().length, relogios: relogios.filter((t) => t.fn).length });
+  return { board, ctx, campo, avisos, contas, ligados, mostrar, desenhar, arrastar, antesDe, sobre, noFim, esperar, teclar, cartao: (id) => board.kanban.cards.find((c) => c.id === id), listas: () => plain(board.kanban.lists.map((l) => l.title)) };
 }

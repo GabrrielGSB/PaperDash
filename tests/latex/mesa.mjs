@@ -61,7 +61,7 @@ export function abrirLatex({ files = [arq("m", "main.tex")], projetos, falhas = 
   Object.assign(ctx, { projectRef: (id) => `paper:${id || "1"}`, projectRecords: async (list) => list });
   vm.runInContext(ler("vendor/katex/katex.min.js"), ctx);
   for (const file of [...ficha.abertura, ...ficha.scripts]) vm.runInContext(ler(`js/modulos/latex/${file}`), ctx, { filename: file });
-  const L = ctx.LatexStudio, ta = el("latex-studio-textarea");
+  const L = ctx.LatexStudio, ta = el("latex-studio-textarea"), montarTela = L.renderWorkspace.bind(L);
   L.renderWorkspace = async () => { await L.ensureInit(); ta.value = L.getActiveFile()?.content || ""; };
   if (!projetos) {
     Object.assign(L, { _initialized: true });
@@ -91,7 +91,7 @@ export function abrirLatex({ files = [arq("m", "main.tex")], projetos, falhas = 
   // Lê um corpo de documento; `pre` é o preâmbulo e `outros`, os demais arquivos
   const folha = (corpo, { pre = "", outros = [] } = {}) => L.parseLatexProject({ entrypoint: "main.tex", files: [arq("m", "main.tex", `${pre}\\begin{document}\n${corpo}\n\\end{document}`), ...outros] });
   return {
-    L, ctx, ta, el, avisos, baixados, prefs, dados, falhas, esperar, escrever, tecla, digitar, folha, backup: () => backup, status: () => el("latex-studio-save-status").textContent,
+    L, ctx, ta, el, avisos, baixados, prefs, dados, falhas, esperar, escrever, tecla, digitar, folha, montarTela, relogios: () => timers.filter((t) => t.fn).length, backup: () => backup, status: () => el("latex-studio-save-status").textContent,
     conteudos: () => Object.fromEntries(L.getActiveProject().files.map((f) => [f.path, f.content])), caminhos: () => plain(L.getActiveProject().files.map((f) => f.path)), importar: (name, data) => L.handleImportFiles([new File([data], name, { type: /png$/.test(name) ? "image/png" : "" })])
   };
 }

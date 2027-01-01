@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- O original fica em ferramentas/desempenho/painel/, no projeto. Esta cópia é refeita a cada medição: não a edite. -->
+<html lang="pt-BR" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaperDash · Desempenho</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2.500' stroke-linecap='round'%3E%3Cpath d='M4.500 18a9 9 0 1 1 15 0M12 14l4-5'/%3E%3C/svg%3E">
+<script>
+// Antes de desenhar, para a página não piscar na cor errada
+(function () {
+  var tema = null;
+  try { tema = localStorage.getItem("paperdash-painel-tema"); } catch (e) { /* sem armazenamento: segue o sistema */ }
+  if (tema !== "claro" && tema !== "escuro") tema = matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro";
+  document.documentElement.setAttribute("data-tema", tema);
+})();
+</script>
+<link rel="stylesheet" href="painel/estilo.css">
+</head>
+<body>
+<div id="pagina"></div>
+<noscript><p>Esta página precisa do JavaScript ligado para ler as medições.</p></noscript>
+<script src="painel/contas.js"></script>
+<script src="painel/leitura.js"></script>
+<script src="painel/pecas.js"></script>
+<script src="painel/graficos.js"></script>
+<script src="painel/telas.js"></script>
+</body>
+</html>

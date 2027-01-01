@@ -85,6 +85,6 @@ export function abrirMarkdown({ salvo, memoria = new Map(), projeto = "p1", extr
   return {
     M, ctx, ta, el, avisos, memoria, agora, baixados, naPagina, naJanela, esperar, escrever, tecla, digitar, montarTela, backup: () => backup,
     html: (text) => ctx.renderMarkdownRichText(text), guardado: (id = agora.projeto) => JSON.parse(memoria.get(`${CHAVE}:${id}`) || "null"),
-    confirmar: () => el("confirm-modal-btn").onclick(), titulos: () => plain(M.state.docs.map((d) => d.title))
+    confirmar: () => el("confirm-modal-btn").onclick(), titulos: () => plain(M.state.docs.map((d) => d.title)), relogios: () => timers.filter((t) => t.fn).length
   };
 }
