@@ -81,8 +81,12 @@ Object.assign(BoardEditor, {
 
   farArrow(brush, a) {
     const { ctx, zoom } = brush, sw = a.width || 2.5, long = (Math.abs(a.x2 - a.x1) + Math.abs(a.y2 - a.y1)) * zoom;
+    const noHead = !!(a.noHead || a.style === "line" || this.NO_HEAD_BLOCKS.has(this.nodeById(a.startBind?.nodeId)?.type) || this.NO_HEAD_BLOCKS.has(this.nodeById(a.endBind?.nodeId)?.type));
     const pts = long < 6 ? [[a.x1, a.y1], [a.x2, a.y2]] : a.style === "elbow" ? this.getElbowPoints(a) : a.style === "curved" ? this.getCurveGeometry(a).samples : [[a.x1, a.y1], [a.x2, a.y2]];
-    this.farLine(ctx, pts);
+    const inStart = long >= 6 ? this.boundArrowInsetPoint(a, "startBind", noHead) : null;
+    const inEnd = long >= 6 ? this.boundArrowInsetPoint(a, "endBind", noHead) : null;
+    const drawPts = (inStart || inEnd) ? [...(inStart ? [inStart] : []), ...pts, ...(inEnd ? [inEnd] : [])] : pts;
+    this.farLine(ctx, drawPts);
     ctx.lineCap = "butt";
     ctx.lineJoin = "round";
     if (brush.selection && this.isItemSelected("arrow", a.id)) this.farHalo(brush, Math.max(8, sw + 6));
@@ -92,7 +96,7 @@ Object.assign(BoardEditor, {
     if (dash) ctx.setLineDash([7 * sw / 2.5, 5 * sw / 2.5]);
     ctx.stroke();
     if (dash) ctx.setLineDash([]);
-    if (long > 12 && !a.noHead && a.style !== "line" && !this.NO_HEAD_BLOCKS.has(this.nodeById(a.startBind?.nodeId)?.type) && !this.NO_HEAD_BLOCKS.has(this.nodeById(a.endBind?.nodeId)?.type)) {
+    if (long > 12 && !noHead) {
       // A ponta, na direção do último trecho que tem comprimento
       let i = pts.length - 2;
       while (i > 0 && Math.hypot(pts[pts.length - 1][0] - pts[i][0], pts[pts.length - 1][1] - pts[i][1]) < 1) i--;

@@ -139,6 +139,7 @@ test("esconder e mostrar o ícone do link entra no Desfazer, vale no grupo e atu
   assert.deepEqual(B.board.nodes.slice(1).map((n) => !!n.link?.hideBadge), [false, false]);
   B.redo();
   assert.deepEqual(B.board.nodes.slice(1).map((n) => !!n.link?.hideBadge), [true, true]);
+  pick(B, "m"); // desfazer e refazer limpam a seleção
   B.runLinkAction("badge");
   assert.deepEqual(B.board.nodes.slice(1).map((n) => n.link?.hideBadge), [undefined, undefined]);
 });

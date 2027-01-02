@@ -135,15 +135,41 @@ Object.assign(BoardEditor, {
     if (had && had.stamp === this._depthStamp && had.board === this.board.board_id) return had.list;
     const layers = this.layers(), rank = new Map(layers.map((l, i) => [l.id, i])), rows = layers.map(() => []);
     for (const kind of ["node", "stroke", "cad", "arrow"]) for (const e of this.listIndex(kind).entries) if (e.x0 === e.x0) rows[rank.get(e.item.layer) || 0].push(e);
+    // Setas presas a blocos sem ordem manual pintam logo abaixo do bloco ligado (mesma regra do depthReader, em O(N))
+    const effZ = (e, layerIdx) => {
+      let z = e.item.z || 0;
+      if (e.kind !== "arrow" || e.item.manualOrder || !(e.item.startBind || e.item.endBind)) return z;
+      for (const bind of [e.item.startBind, e.item.endBind]) {
+        const n = bind?.nodeId && this.nodeById(bind.nodeId);
+        if (n && (rank.get(n.layer) || 0) === layerIdx) z = Math.min(z, (n.z || 0) - 0.5);
+      }
+      return z;
+    };
     const list = [];
-    for (const row of rows) {
+    for (let li = 0; li < rows.length; li++) {
+      const row = rows[li];
       let top = 0;
       for (const e of row) if (e.item.z > top) top = e.item.z;
-      if (top > row.length * 6 + 1000) { row.sort((a, b) => a.item.z - b.item.z); for (const e of row) list.push(e); continue; }
+      if (top > row.length * 6 + 1000) { row.sort((a, b) => effZ(a, li) - effZ(b, li)); for (const e of row) list.push(e); continue; }
       // As alturas são inteiros quase sem buraco: pôr cada um na sua casa é bem mais rápido que ordenar
-      const slots = new Array(Math.floor(top) + 1), extra = [];
-      for (const e of row) { const at = Math.floor(e.item.z) || 0; if (slots[at]) extra.push(e); else slots[at] = e; }
-      for (const e of slots) if (e) list.push(e);
+      const slots = new Array(Math.floor(top) + 1), under = new Map(), extra = [];
+      for (const e of row) {
+        const ez = effZ(e, li);
+        if (ez < (e.item.z || 0)) {
+          const at = Math.max(0, Math.ceil(ez));
+          let u = under.get(at);
+          if (!u) under.set(at, u = []);
+          u.push(e);
+          continue;
+        }
+        const at = Math.floor(ez) || 0;
+        if (slots[at]) extra.push(e); else slots[at] = e;
+      }
+      for (let i = 0; i < slots.length; i++) {
+        const u = under.get(i);
+        if (u) for (const e of u) list.push(e);
+        if (slots[i]) list.push(slots[i]);
+      }
       for (const e of extra) list.push(e);
     }
     this._order = { stamp: this._depthStamp, board: this.board.board_id, list, top: list.length ? list[list.length - 1].item.z : 0 };

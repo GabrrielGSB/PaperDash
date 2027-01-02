@@ -184,13 +184,50 @@ Object.assign(BoardEditor, {
     if (this.isSolidNode(node)) return this.getSolidAnchors(node);
     const pts = this.ANCHOR_POINTS[node.type];
     if (!pts) return [];
-    return pts.map(p => ({
-      nodeId: node.id,
-      rx: p.rx,
-      ry: p.ry,
-      x: Math.round(node.x + node.w * p.rx),
-      y: Math.round(node.y + node.h * p.ry)
-    }));
+    return pts.map(p => {
+      const [ax, ay] = this.nodeBindPoint(node, p.rx, p.ry);
+      return {
+        nodeId: node.id,
+        rx: p.rx,
+        ry: p.ry,
+        x: Math.round(ax),
+        y: Math.round(ay)
+      };
+    });
+  },
+
+  // Ponto exato de encaixe no espaço do bloco (nos cantos do retângulo arredondado, encosta na curva do border-radius)
+  nodeBindPoint(node, rx, ry) {
+    if (node?.type === "rect" && (rx === 0 || rx === 1) && (ry === 0 || ry === 1)) {
+      const r = Math.min(14, (Number(node.w) || 0) / 2, (Number(node.h) || 0) / 2);
+      const d = r * (1 - Math.SQRT1_2);
+      return [node.x + (rx === 0 ? d : node.w - d), node.y + (ry === 0 ? d : node.h - d)];
+    }
+    return [node.x + node.w * rx, node.y + node.h * ry];
+  },
+
+  // Ponto interno (atrás do bloco) para onde a extremidade presa da seta se estende sem deixar vão na borda
+  boundArrowInsetPoint(a, endKey, noHead = false) {
+    if (endKey === "endBind" && !noHead) return null;
+    const bind = a?.[endKey];
+    if (!bind?.nodeId || bind.portId) return null;
+    const n = this.nodeById(bind.nodeId);
+    if (!n) return null;
+    if (n.type === "frame" || n.type === "spice-symbol" || n.type === "image" || n.type === "custom-shape" || n.type?.startsWith("cpp") || this.isSolidNode?.(n)) return null;
+    if (n.type === "text" && (!n.color || n.color === "neutral")) return null;
+    const { noFill, fillOpacity } = this.getNodeShapeStyleProps ? this.getNodeShapeStyleProps(n) : { noFill: false, fillOpacity: 1 };
+    if (noFill || fillOpacity < 1) return null;
+    if (a.manualOrder) {
+      const depth = this._depth || this.depthReader?.();
+      if (depth && depth("arrow", a) >= depth("node", n)) return null;
+    }
+    const px = endKey === "startBind" ? a.x1 : a.x2;
+    const py = endKey === "startBind" ? a.y1 : a.y2;
+    const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+    const dx = cx - px, dy = cy - py, len = Math.hypot(dx, dy);
+    if (len < 1) return null;
+    const inset = Math.min(12, Math.min(n.w, n.h) * 0.25, len * 0.5);
+    return [Number((px + (dx / len) * inset).toFixed(1)), Number((py + (dy / len) * inset).toFixed(1))];
   },
 
 
@@ -257,7 +294,7 @@ Object.assign(BoardEditor, {
           at = [match.x, match.y];
         }
       }
-      at ||= this.fromNodeSpace(n.x + n.w * bind.rx, n.y + n.h * bind.ry, n).map(Math.round);
+      at ||= this.fromNodeSpace(...this.nodeBindPoint(n, bind.rx, bind.ry), n).map(Math.round);
       if (arr[x] === at[0] && arr[y] === at[1]) return false;
       arr[x] = at[0];
       arr[y] = at[1];
@@ -639,10 +676,13 @@ Object.assign(BoardEditor, {
           font-style="${tailG.hasText ? 'normal' : 'italic'}"
           style="font-family: var(--pd-font, system-ui, -apple-system, sans-serif)">${this._tailEdit?.id === a.id ? "" : escapeHtml(tailG.displayText)}</text>
       </g>` : "";
+    const inStart = this.boundArrowInsetPoint(a, "startBind", noHead);
+    const inEnd = this.boundArrowInsetPoint(a, "endBind", noHead);
     if (a.style === "elbow") {
       const pts = this.getElbowPoints(a);
       const fullPtsStr = pts.map(p => `${p[0]},${p[1]}`).join(" ");
-      const renderPtsStr = noHead ? fullPtsStr : this.getElbowRenderPointsStr(pts, sw);
+      const drawPts = [...(inStart ? [inStart] : []), ...pts, ...(inEnd ? [inEnd] : [])];
+      const renderPtsStr = noHead ? drawPts.map(p => `${p[0]},${p[1]}`).join(" ") : this.getElbowRenderPointsStr(drawPts, sw);
       const shape = str => a.rounded ? `path d="${this.roundedElbowPath(str.split(" ").map(p => p.split(",").map(Number)))}"` : `polyline points="${str}"`;
       const hasWaypoints = Array.isArray(a.waypoints) && a.waypoints.length > 0;
       const axis = a.elbowAxis || (Math.abs(a.y2 - a.y1) > Math.abs(a.x2 - a.x1) ? "v" : "h");
@@ -666,7 +706,9 @@ Object.assign(BoardEditor, {
     }
     if (a.style === "curved") {
       const g = this.getCurveGeometry(a, sw);
-      const curvePathD = noHead ? g.fullD : g.renderD;
+      let curvePathD = noHead ? g.fullD : g.renderD;
+      if (inStart) curvePathD = curvePathD.replace(/^M\s+[-\d.]+\s+[-\d.]+/, `M ${inStart[0]} ${inStart[1]} L ${a.x1} ${a.y1}`);
+      if (inEnd) curvePathD += ` L ${inEnd[0]} ${inEnd[1]}`;
       const curveHandlesHtml = g.handles.map(h => h.kind === "point"
         ? `<circle data-arrow-curvepoint="${h.idx}" data-arrow-id="${a.id}" cx="${h.x}" cy="${h.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`
         : `<circle data-arrow-curve="${a.id}" cx="${h.x}" cy="${h.y}" r="5.5" fill="#eff6ff" stroke="#2563eb" stroke-width="2" style="cursor:move; pointer-events:all;" />`
@@ -674,8 +716,8 @@ Object.assign(BoardEditor, {
       return `
         <g>
           <path data-arrow-id="${a.id}" d="${g.fullD}" fill="none" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
-          ${isSel ? `<path d="${curvePathD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
-          <path data-arrow-id="${a.id}" d="${curvePathD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
+          ${isSel ? `<path d="${curvePathD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linejoin="round" stroke-linecap="butt" pointer-events="none" />` : ""}
+          <path data-arrow-id="${a.id}" d="${curvePathD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
           ${showEndpoints ? lift(`
             <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
             ${curveHandlesHtml}
@@ -685,11 +727,12 @@ Object.assign(BoardEditor, {
         </g>`;
     }
     const rc = noHead ? { x2: a.x2, y2: a.y2 } : this.getArrowRenderEnd(a.x1, a.y1, a.x2, a.y2, sw);
+    const straightD = (inStart || inEnd) ? `M ${(inStart || [a.x1, a.y1]).join(" ")}${inStart ? ` L ${a.x1} ${a.y1}` : ""} L ${rc.x2} ${rc.y2}${inEnd ? ` L ${inEnd[0]} ${inEnd[1]}` : ""}` : null;
     return `
       <g>
         <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${a.x2}" y2="${a.y2}" stroke="transparent" stroke-width="${Math.max(18, sw + 12)}" style="cursor:move; pointer-events:stroke;" />
-        ${isSel ? `<line x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />` : ""}
-        <line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />
+        ${isSel ? (straightD ? `<path d="${straightD}" fill="none" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linejoin="round" stroke-linecap="butt" pointer-events="none" />` : `<line x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="#2563eb" stroke-opacity="0.3" stroke-width="${Math.max(8, sw + 6)}" stroke-linecap="butt" pointer-events="none" />`) : ""}
+        ${straightD ? `<path data-arrow-id="${a.id}" d="${straightD}" fill="none" stroke="${hex}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />` : `<line data-arrow-id="${a.id}" x1="${a.x1}" y1="${a.y1}" x2="${rc.x2}" y2="${rc.y2}" stroke="${hex}" stroke-width="${sw}" stroke-linecap="${cap}" ${isDashed ? `stroke-dasharray="${7 * dash} ${5 * dash}"` : ""} ${markerAttr} style="cursor:move; pointer-events:stroke;" />`}
         ${showEndpoints ? lift(`
           <circle data-arrow-endpoint="start" data-arrow-id="${a.id}" cx="${a.x1}" cy="${a.y1}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />
           <circle data-arrow-endpoint="end" data-arrow-id="${a.id}" cx="${a.x2}" cy="${a.y2}" r="6.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" style="cursor:grab; pointer-events:all;" />

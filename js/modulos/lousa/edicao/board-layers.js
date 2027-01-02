@@ -75,11 +75,11 @@ Object.assign(BoardEditor, {
     const own = item => 2 * ((rank.get(item.layer) || 0) * this.LAYER_SPAN + (item.z || 0));
     return (kind, item) => {
       let z = own(item);
-      if (kind !== "arrow" || !(item.startBind || item.endBind)) return z;
-      // A seta de um bloco de C/C++ fica logo abaixo dele, para não cobrir a porta de onde sai a próxima
+      if (kind !== "arrow" || !(item.startBind || item.endBind) || item.manualOrder) return z;
+      // Setas presas a blocos ficam logo abaixo deles por padrão (até serem reordenadas manualmente)
       for (const bind of [item.startBind, item.endBind]) {
         const n = bind?.nodeId && this.nodeById(bind.nodeId);
-        if (n?.type?.startsWith("cpp")) z = Math.min(z, own(n) - 1);
+        if (n) z = Math.min(z, own(n) - 1);
       }
       return z;
     };
@@ -144,6 +144,7 @@ Object.assign(BoardEditor, {
     if (at < 0) at = rest.length;
     rest.splice(at, 0, ...moved);
     if (this.board.layers?.length) moved.forEach(i => { i.layer = layerId; });
+    refs.forEach(r => { if (r.kind === "arrow") { const a = this.arrowById(r.id); if (a) a.manualOrder = true; } });
     rest.forEach((item, i) => { item.z = i + 1; });
   },
 

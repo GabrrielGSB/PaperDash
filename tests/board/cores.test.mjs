@@ -48,6 +48,8 @@ test("segurar uma cor no arco arma o × e clicar nela apaga da paleta (sem mudar
   rodarTimers();
   assert.equal(B._arcArmed, "green");
   assert.ok(btn.parentElement.classList.contains("is-armed"));
+  B.arcPressEnd({ pointerId: 1 });
+  assert.equal(B._arcArmed, "green", "soltar não desarma");
   // Segundo clique com ela armada apaga em vez de desarmar
   B.arcPressStart({ button: 0, pointerId: 2, clientX: 200, clientY: 200, currentTarget: btn }, 1);
   assert.equal(B._arcArmed, null);
@@ -59,24 +61,24 @@ test("segurar uma cor no arco arma o × e clicar nela apaga da paleta (sem mudar
 test("jogar a bolinha para fora do arco apaga; voltar para perto ou cancelar mantém", () => {
   const { B, btnDe, rodarTimers } = abrirCores();
   // Arrasta para longe e volta: não apaga
-  let btn = btnDe("blue");
-  B.arcPressStart({ button: 0, pointerId: 1, clientX: 160, clientY: 200, currentTarget: btn }, 0);
-  B.arcPressMove({ pointerId: 1, pointerType: "mouse", clientX: 160, clientY: 110 });
+  let btn = btnDe("blue"); // fica em (98, 200); solta sobre o lugar de outra, trocaria de posição com ela
+  B.arcPressStart({ button: 0, pointerId: 1, clientX: 98, clientY: 200, currentTarget: btn }, 0);
+  B.arcPressMove({ pointerId: 1, pointerType: "mouse", clientX: 98, clientY: 110 });
   assert.ok(btn.parentElement.classList.contains("is-ejecting"));
-  B.arcPressMove({ pointerId: 1, pointerType: "mouse", clientX: 160, clientY: 200 });
+  B.arcPressMove({ pointerId: 1, pointerType: "mouse", clientX: 98, clientY: 200 });
   assert.equal(btn.parentElement.classList.contains("is-ejecting"), false);
   B.arcPressEnd({ pointerId: 1 });
   rodarTimers();
-  assert.equal(B.elementColors.length, 4);
+  assert.deepEqual(plain(B.elementColors), ["blue", "green", "yellow", "rose"]);
 
   // Arrasta para fora e cancela: não apaga
   btn = btnDe("blue");
-  B.arcPressStart({ button: 0, pointerId: 2, clientX: 160, clientY: 200, currentTarget: btn }, 0);
-  B.arcPressMove({ pointerId: 2, pointerType: "mouse", clientX: 160, clientY: 80 });
+  B.arcPressStart({ button: 0, pointerId: 2, clientX: 98, clientY: 200, currentTarget: btn }, 0);
+  B.arcPressMove({ pointerId: 2, pointerType: "mouse", clientX: 98, clientY: 80 });
   assert.ok(btn.parentElement.classList.contains("is-ejecting"));
   B.arcPressEnd({ pointerId: 2 }, true);
   rodarTimers();
-  assert.equal(B.elementColors.length, 4);
+  assert.deepEqual(plain(B.elementColors), ["blue", "green", "yellow", "rose"]);
 
   // Arrasta para fora e solta: apaga
   btn = btnDe("yellow");
@@ -95,6 +97,7 @@ test("cores capturadas pelo conta-gotas também apagam ao segurar e ao jogar par
   B.capturedPressStart({ button: 0, pointerId: 1, clientX: 260, clientY: 200, currentTarget: b1 }, "#112233");
   rodarTimers();
   assert.equal(B._arcArmed, "#112233");
+  B.capturedPressEnd({ pointerId: 1 });
   B.capturedPressStart({ button: 0, pointerId: 2, clientX: 260, clientY: 200, currentTarget: b1 }, "#112233");
   rodarTimers();
   assert.deepEqual(esquecidas, ["#112233"]);

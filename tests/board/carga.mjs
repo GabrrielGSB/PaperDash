@@ -23,7 +23,7 @@ function traco(id, x, y, rnd, extra) {
 function misturada(n, { intercalada = false, empilhada = false } = {}) {
   const rnd = sorteio(), nn = Math.round(n * 0.6), na = Math.round(n * 0.2), ns = n - nn - na, side = Math.ceil(Math.sqrt(nn)), b = vazia();
   const place = (i) => (empilhada ? [(i % 40) * 6, (i % 37) * 5] : [(i % side) * 260, Math.floor(i / side) * 180]);
-  for (let i = 0; i < nn; i++) { const [x, y] = place(i); b.nodes.push({ id: `node_${i}`, type: TIPOS[i % 5], x, y, w: 200, h: 120, color: CORES[i % 5], text: `Elemento ${i}`, z: i + 1 }); }
+  for (let i = 0; i < nn; i++) { const [x, y] = place(i); b.nodes.push({ id: `node_${i}`, type: TIPOS[i % TIPOS.length], x, y, w: 200, h: 120, color: CORES[i % 5], text: `Elemento ${i}`, z: i + 1 }); }
   for (let i = 0; i < na; i++) {
     const from = b.nodes[(i * 3) % nn], to = b.nodes[(i * 3 + 1) % nn];
     b.arrows.push({ id: `arr_${i}`, x1: from.x + 200, y1: from.y + 60, x2: to.x, y2: to.y + 60, colorId: "ink", style: i % 2 ? "solid" : "elbow", width: 2.5, startBind: { nodeId: from.id, rx: 1, ry: 0.5 }, endBind: { nodeId: to.id, rx: 0, ry: 0.5 }, z: nn + i + 1 });

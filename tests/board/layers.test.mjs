@@ -228,3 +228,50 @@ test("conta-gotas: as capturadas entram entre as normais e o +, sem repetir, e p
   assert.equal(B.drawColorId, "#123456");
   assert.equal(B.strokeColors.length, before);
 });
+
+test("seta presa a bloco fica atrás dele por padrão, entra sob o preenchimento e aceita ordem manual", (t) => {
+  const n1 = node("n1", { x: 100, y: 100, w: 200, h: 80, type: "rect", color: "blue" });
+  const n2 = node("n2", { x: 450, y: 100, w: 200, h: 80, type: "rect", color: "green" });
+  const a1 = { id: "a1", x1: 296, y1: 104, x2: 454, y2: 104, colorId: "ink", style: "curved", width: 2.5, startBind: { nodeId: "n1", rx: 1, ry: 0 }, endBind: { nodeId: "n2", rx: 0, ry: 0 } };
+  const { B } = setup({ nodes: [n1, n2], arrows: [a1] });
+  t.after(() => B.resetHistory());
+
+  // 1. Profundidade padrão: atrás dos blocos ligados (perto e longe)
+  const depth = B.depthReader();
+  assert.ok(depth("arrow", a1) < depth("node", n1));
+  assert.ok(depth("arrow", a1) < depth("node", n2));
+  B._order = null;
+  const farIds = B.farOrder().map((e) => e.id);
+  assert.ok(farIds.indexOf("a1") < farIds.indexOf("n1"));
+
+  // 2. Canto arredondado do retângulo encosta na curva do border-radius (~4px para dentro)
+  const [bx, by] = B.nodeBindPoint(n1, 1, 0);
+  assert.ok(bx < n1.x + n1.w && bx > n1.x + n1.w - 6);
+  assert.ok(by > n1.y && by < n1.y + 6);
+
+  // 3. Origem entra atrás do bloco; ponta com cabeça não entra (fica visível); linha sem cabeça entra nas duas
+  const inStart = B.boundArrowInsetPoint(a1, "startBind", false);
+  assert.ok(Array.isArray(inStart) && inStart[0] < a1.x1 && inStart[1] > a1.y1);
+  assert.equal(B.boundArrowInsetPoint(a1, "endBind", false), null, "cabeça de seta não se esconde atrás do bloco");
+  assert.ok(Array.isArray(B.boundArrowInsetPoint(a1, "endBind", true)), "linha sem cabeça entra nas duas pontas");
+  const htmlCurva = B.arrowHTML(a1);
+  assert.ok(htmlCurva.includes(`M ${inStart[0]} ${inStart[1]} L ${a1.x1} ${a1.y1}`));
+
+  // 4. Bloco sem fundo ou transparente não recebe prolongamento interno
+  n1.noFill = true;
+  assert.equal(B.boundArrowInsetPoint(a1, "startBind", false), null);
+  n1.noFill = false;
+  n1.fillOpacity = 0.5;
+  assert.equal(B.boundArrowInsetPoint(a1, "startBind", false), null);
+  n1.fillOpacity = 1;
+
+  // 5. Trazer para a frente manualmente coloca a seta na frente e desativa o prolongamento interno; Desfazer reverte
+  B.selectedItems = [{ kind: "arrow", id: "a1" }];
+  B.arrangeSelected("front");
+  assert.equal(a1.manualOrder, true);
+  assert.ok(B.depthReader()("arrow", a1) > B.depthReader()("node", n1));
+  assert.equal(B.boundArrowInsetPoint(a1, "startBind", false), null);
+  B.undo();
+  assert.ok(!a1.manualOrder);
+  assert.ok(B.depthReader()("arrow", a1) < B.depthReader()("node", n1));
+});
