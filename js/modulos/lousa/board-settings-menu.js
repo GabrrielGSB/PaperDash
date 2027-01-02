@@ -135,6 +135,8 @@ Object.assign(BoardEditor, {
 
         ${this.measureOptionsHTML()}
 
+        ${this.linkBadgeOptionHTML()}
+
         <button type="button" role="switch" aria-checked="${this.rotateAlignEnabled}" onclick="BoardEditor.toggleRotateAlign()" class="opt-toggle">
           <b>Alinhar a rotação</b>
           <span>Ao girar, deixa um lado paralelo ao de um elemento bem próximo, na mesma linha. Shift gira livre.</span>

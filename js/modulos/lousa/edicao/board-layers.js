@@ -222,7 +222,9 @@ Object.assign(BoardEditor, {
   // A faixa "Ordem" no pé das janelas que o botão direito abre nos blocos de C/C++, subfluxos e formas próprias
   addOrderStrip() {
     const menu = document.body?.lastElementChild;
-    if (!menu?.id?.endsWith("-ctx-menu") || menu.querySelector(".board-order-strip") || !this.orderPick().free.length) return;
+    if (!menu?.id?.endsWith("-ctx-menu") || menu.querySelector(".board-order-strip:not(.board-link-strip)")) return;
+    this.addLinkStrip?.(menu);
+    if (!this.orderPick().free.length) return;
     const strip = document.createElement("div");
     strip.className = "board-order-strip";
     strip.setAttribute("role", "group");

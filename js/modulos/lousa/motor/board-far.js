@@ -15,7 +15,7 @@ Object.assign(BoardEditor, {
   FAR_NOW: 1500, // uma mudança que mexe com até tantos elementos é repintada na hora
   FAR_CELL: 16, // px do canvas: o quadradinho de farCull()
   // Quanto do centro de cada forma é cheio: a folga de cada lado, em partes do tamanho. Quem não está aqui não cobre ninguém
-  FAR_COVER: { rect: 0, postit: 0, ellipse: 0.15, pill: 0.15, diamond: 0.25, hexagon: 0.15, parallelogram: 0.17 },
+  FAR_COVER: { rect: 0, ellipse: 0.15, pill: 0.15, diamond: 0.25, hexagon: 0.15, parallelogram: 0.17 },
   _far: null, // { on, wanted, shown, spare, job, version, host }
 
   /* ---------- quando ---------- */

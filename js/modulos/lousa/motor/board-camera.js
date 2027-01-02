@@ -35,6 +35,7 @@ Object.assign(BoardEditor, {
     this.farPlace();
     this.renderZoomLabel();
     this.positionContextBar();
+    this.placeLinkBadges?.();
     window.CadSketch?.S?.view.hook?.();
     this.cameraMoved();
   },

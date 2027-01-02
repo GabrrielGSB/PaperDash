@@ -46,7 +46,7 @@
     "tool:draw": ["Desenha à mão livre.", ["Role o mouse sobre o ícone para mudar a grossura", "Dois cliques abrem os estilos e a cor", K("Shift") + " sobre o ícone troca pela borracha; no toque, arraste o ícone para fora do círculo", "No tablet, a caneta desenha e o dedo move a Lousa; para desenhar com o dedo, ligue a opção nas configurações", "Atalho: " + K("P")], "Desenho livre"],
     "tool:erase": ["Apaga o elemento ou o traço por onde passar.", ["Com o giz, apaga só o pedaço", "Divide o espaço com o desenho livre: " + K("Shift") + " sobre o ícone, ou arrastá-lo para fora do círculo no toque, volta para ele"], "Borracha"],
     "page:arrow": ["Desenha setas e retas.", ["Dois cliques abrem os tipos", "A ponta gruda nos blocos, no corpo de outra seta e nos ângulos retos; " + K("Shift") + " solta", "Atalho: " + K("A")], "Setas"],
-    "page:shapes": ["Post-its, formas planas e tridimensionais e fluxogramas.", ["Abre um submenu; arraste de lá para a Lousa"], "Formas"],
+    "page:shapes": ["Formas planas, tridimensionais e fluxogramas.", ["Abre um submenu; arraste de lá para a Lousa"], "Formas"],
     "page:flowchart": ["Mais formas, para fluxogramas.", ["Arraste de lá para a Lousa"], "Fluxograma"],
     "page:solids": ["Cubo, pirâmides, prismas, cilindro, cone, esfera e outras.", ["Clique numa delas ou arraste-a para a Lousa", "Com ela selecionada, clique numa aresta e digite a medida, em mm", K("Tab") + " passa para a próxima medida; também aceita conta, como 120/2 + 5"], "Formas tridimensionais"],
     "page:custom-shapes": ["As formas que você mesmo criou.", ["Botão direito numa delas: excluir"], "Minhas formas"],
@@ -102,6 +102,11 @@
     "shape-toggle-3d": ["Dá volume à forma, com espessura e sombra.", [], "Efeito 3D"],
     "match-size": ["Deixa todos os elementos selecionados com a mesma largura e altura do primeiro que você selecionou.", ["Não altera o conteúdo nem o estilo de dentro"], "Igualar dimensões"],
     "page:order": ["Muda quem fica por cima de quem, dentro da camada.", []],
+    "link:new": ["Liga este elemento a outra lousa.", ["Depois, dois cliques nele levam até ela"]],
+    "link:badge": ["Esconde ou mostra o ícone de link no canto do elemento.", ["Se a lousa de destino for renomeada ou apagada, o aviso em vermelho continua aparecendo"]],
+    "page:link": ["O link deste elemento para outra lousa.", []],
+    "arc-color:edit": ["Troca esta cor na paleta do arco.", ["Se o elemento selecionado estiver usando ela, também muda na hora"]],
+    "arc-color:delete": ["Remove esta cor da paleta do arco.", ["Os elementos que já usam a cor continuam com ela"]],
     "order:front": ["Põe na frente de tudo o que há na camada.", []],
     "order:forward": ["Passa por cima do próximo que o cobre.", []],
     "order:backward": ["Passa para baixo do próximo que ele cobre.", []],
@@ -111,7 +116,6 @@
     "frame-reset": ["Volta à medida do modelo.", [], "Tamanho original"],
     "frame-present": ["Apresenta em tela cheia todas as regiões deste tamanho, começando por esta.", ["As setas do teclado passam", K("Esc") + " encerra"]],
     /* formas */
-    "shape:postit": ["Um papel colorido para anotações.", [DRAG, "Clique duplo para escrever"]],
     "shape:text": ["Texto solto, que aceita Markdown e fórmulas.", [DRAG, "Clique duplo para escrever"]],
     /* desenho técnico */
     "cad:select": ["Escolhe, move e modifica os traços do desenho técnico.", ["Botão direito num traço: cotas e restrições", K("Shift+clique") + " junta outro traço"]],

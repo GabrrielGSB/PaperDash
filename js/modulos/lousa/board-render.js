@@ -94,7 +94,7 @@ Object.assign(BoardEditor, {
   nodeHTML(n) {
     const isSel = false, showHandles = false, handles = this.RESIZE_HANDLES;
     const isEditing = this.editingNodeId === n.id;
-    const pal = this.resolveNodePalette(n.color);
+    const pal = this.resolveNodePalette(n.color, n.colorTheme);
     const def = this.SHAPE_DEFS[n.type] || this.SHAPE_DEFS.rect;
 
     if (n.type === "cpp" || n.type.startsWith("cpp-")) {
@@ -169,9 +169,7 @@ Object.assign(BoardEditor, {
     let shapeBgSvg = "";
     let contentPadding = "p-3";
 
-    if (n.type === "postit") {
-      shapeStyles = `background:${pal.bg}; border:${noBorder ? "none" : `1.5px solid ${pal.border}`}; color:${pal.text}; border-radius:6px; box-shadow:0 8px 20px rgba(15,23,42,0.14);`;
-    } else if (n.type === "text") {
+    if (n.type === "text") {
       const isNeutral = n.color === "neutral";
       shapeStyles = `background:${isNeutral ? "transparent" : pal.bg}; border:${isNeutral || noBorder ? "none" : `1.5px solid ${pal.border}`}; color:${pal.text}; border-radius:10px;`;
     } else if (n.type === "ellipse") {
@@ -281,7 +279,7 @@ Object.assign(BoardEditor, {
         class="board-node ${n.effect3d ? "is-3d " : ""}${isSel ? "is-selected" : ""}">
         ${shapeBgSvg}
         ${isEditing ? `
-          <div class="relative z-10 board-inline-edit ${contentPadding} leading-relaxed${this.isHexColor(n.color) || (n.color === "yellow" && this.isDarkMode()) ? " is-paper" : ""}" data-node-editor-controls="1"
+          <div class="relative z-10 board-inline-edit ${contentPadding} leading-relaxed${this.isHexColor(n.color) || (this.isDarkMode() && (n.color === "yellow" || n.colorTheme === "light")) ? " is-paper" : ""}" data-node-editor-controls="1"
             onclick="if (event.target === this) this.querySelector('textarea').focus()"
             style="--node-ink:${pal.text}; align-items:stretch; justify-content:${justifyMap[valign] || "flex-start"}; text-align:${align === "justify" ? "left" : align}; font-size:${fontSize}px;">
             <textarea id="board-node-textarea-${n.id}" rows="1" data-typing-rise="1" data-typing-syntax="1" data-typing-md="${isMdNode ? "1" : "0"}"

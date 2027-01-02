@@ -206,7 +206,7 @@ Object.assign(BoardEditor, {
 
   closeRadialMenu() {
     if (this._textSel) this.endTextStyle();
-    this._strokeArmed = this._capturedArmed = null;
+    this._strokeArmed = this._capturedArmed = this._arcMenuColor = null;
     document.getElementById("board-saved-subflow-ctx-menu")?.remove();
     document.getElementById("board-custom-shape-ctx-menu")?.remove();
     const menu = document.getElementById("board-context-menu");
@@ -271,13 +271,15 @@ Object.assign(BoardEditor, {
   getDefaultRadialPageItems(page = "main") {
     let raw = [];
     if (page === "recent-colors") return this.recentColorItems();
+    if (page === "arc-color") return this.arcColorMenuItems();
+    if (page === "link") return this.linkPageItems();
     if (page === "order") {
       return this.ORDER_ACTIONS.map(a => ({ id: `order:${a.how}`, label: `${a.label} (${a.keys})`, disabled: !this.planArrange(a.how).length, icon: `<g stroke-linecap="round" stroke-linejoin="round">${a.icon}</g>` }));
     }
     if (page === "text-style") return this.textStyleItems();
     if (page === "node-image") {
       const node = this.nodeById(this.contextNodeId), item = (id, icon, label) => ({ id, label, icon: `<g stroke-linecap="round" stroke-linejoin="round">${this.CONTEXT_ICONS[icon]}</g>` });
-      return [item("image-cut", "cut", "Tirar fundo"), ...(this.hasOriginalImage(node) ? [item("image-restore", "restore", "Restaurar original")] : []), this.matchSizeMenuItem(), this.orderMenuItem()].filter(Boolean);
+      return [item("image-cut", "cut", "Tirar fundo"), ...(this.hasOriginalImage(node) ? [item("image-restore", "restore", "Restaurar original")] : []), this.matchSizeMenuItem(), this.linkMenuItem?.(), this.orderMenuItem()].filter(Boolean);
     }
     if (page === "draw") {
       raw = this.strokeColorItems();
@@ -323,7 +325,7 @@ Object.assign(BoardEditor, {
           icon: `<path stroke="none" d="M16 8l4-4v12l-4 4zM4 8l4-4h12l-4 4z" fill="currentColor" fill-opacity="0.32"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h12v12H4zM4 8l4-4h12v12l-4 4M16 8l4-4"/>`
         },
         this.matchSizeMenuItem(),
-        this.orderMenuItem(),
+        this.linkMenuItem?.(), this.orderMenuItem(),
         {
           id: "anim:open",
           label: "Animar",
@@ -549,7 +551,6 @@ Object.assign(BoardEditor, {
       ];
     } else if (page === "shapes") {
       raw = [
-        { id: "shape:postit", dragShape: "postit", label: "Post-it", icon: `<rect x="4" y="4" width="16" height="16" rx="2.5" fill="#fef08a" stroke="#ca8a04" stroke-width="1.8"/><path d="M14 20v-4a1 1 0 011-1h5" stroke="#ca8a04" stroke-width="1.5" fill="none"/>` },
         { id: "shape:rect", dragShape: "rect", label: "Retângulo", icon: `<rect x="3" y="5" width="18" height="14" rx="3"/>` },
         { id: "shape:ellipse", dragShape: "ellipse", label: "Elipse", icon: `<ellipse cx="12" cy="12" rx="8.5" ry="7"/>` },
         { id: "shape:diamond", dragShape: "diamond", label: "Losango", icon: `<polygon points="12,3 21,12 12,21 3,12"/>` },
@@ -702,12 +703,12 @@ Object.assign(BoardEditor, {
         { id: "page:frames", label: "Regiões e apresentação (arrastar)", icon: `<rect x="3" y="4" width="18" height="12" rx="1.500"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 16v3M8 20l4-1 4 1M7 12l3-3 2.500 2L17 7.500"/>` },
         { id: "page:code-blocks", label: "C/C++", icon: `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 9.5L5.5 12l3 2.5M15.5 9.5l3 2.5-3 2.5M13 8.5l-2 7"/>` },
         this.matchSizeMenuItem(),
-        this.orderMenuItem(),
+        this.linkMenuItem?.(), this.orderMenuItem(),
         { id: "undo", label: "Desfazer", disabled: !this.history.length, icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 14l-4-4m0 0l4-4m-4 4h11a4 4 0 010 8h-1"/>` },
         { id: "clear-board", label: "Limpar lousa", icon: `<path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>` }
       ].filter(Boolean);
     }
-    if (page === "node-text-edit" || page === "arrow-edit" || page === "frame-edit") raw = [...raw, this.matchSizeMenuItem(), this.orderMenuItem()].filter(Boolean);
+    if (page === "node-text-edit" || page === "arrow-edit" || page === "frame-edit") raw = [...raw, this.matchSizeMenuItem(), this.linkMenuItem?.(), this.orderMenuItem()].filter(Boolean);
     return raw;
   },
 
@@ -767,8 +768,9 @@ Object.assign(BoardEditor, {
     }
 
     // Num menu arrumado no editor antes de existirem Ordem ou Igualar dimensões, elas entram mesmo assim
-    const order = custom && page !== "order" && defaults.find(it => it.id === "page:order");
-    if (order && !raw.some(it => it.id === order.id)) raw = [...raw, order];
+    for (const extra of custom && page !== "order" ? defaults.filter(it => it.id === "page:order" || it.id === "page:link" || it.id === "link:new") : []) {
+      if (!raw.some(it => it.id === extra.id)) raw = [...raw, extra];
+    }
     const matchSize = custom && page !== "order" && defaults.find(it => it.id === "match-size");
     if (matchSize && !raw.some(it => it.id === matchSize.id)) raw = [...raw, matchSize];
     const fitText = custom && page === "node-text-edit" && defaults.find(it => it.id === "node-fit-text");
@@ -944,11 +946,15 @@ Object.assign(BoardEditor, {
       this.onStrokeColorItem(itemId);
       return;
     }
+    if (itemId === "arc-color:edit" || itemId === "arc-color:delete") {
+      this.runArcColorMenuAction(itemId.slice(10));
+      return;
+    }
     if (itemId.startsWith("tstyle:")) {
       this.onTextStyleItem(itemId);
       return;
     }
-    if (itemId === "hub" && this.contextMenuPage === "text-style") {
+    if (itemId === "hub" && (this.contextMenuPage === "text-style" || this.contextMenuPage === "arc-color")) {
       this.closeRadialMenu();
       return;
     }
@@ -977,6 +983,10 @@ Object.assign(BoardEditor, {
     if (itemId === "hub") {
       if (this.contextMenuPage === "recent-colors") {
         this.contextMenuPage = this._recentFrom || "main";
+        this.contextMenuHoverId = null;
+        this.renderRadialMenu();
+      } else if (this.contextMenuPage === "link") {
+        this.contextMenuPage = this._linkFrom || "main";
         this.contextMenuHoverId = null;
         this.renderRadialMenu();
       } else if (this.contextMenuPage === "order") {
@@ -1065,6 +1075,18 @@ Object.assign(BoardEditor, {
     }
     if (itemId === "shape-toggle-3d") {
       this.toggleContextNodeShapeProp("effect3d");
+      return;
+    }
+    if (itemId === "page:link") {
+      this._linkFrom = this.contextMenuPage;
+      this.contextMenuPage = "link";
+      this.contextMenuHoverId = null;
+      this.renderRadialMenu();
+      return;
+    }
+    if (itemId.startsWith("link:")) {
+      this.closeRadialMenu();
+      this.runLinkAction(itemId.slice(5));
       return;
     }
     if (itemId === "page:order") {
@@ -1424,7 +1446,7 @@ Object.assign(BoardEditor, {
       const w = Math.max(64, Math.min(MAX, Math.ceil(probe.offsetWidth + el.offsetWidth - el.clientWidth) + SLACK));
       const needed = Math.ceil(probe.offsetHeight + el.offsetHeight - el.clientHeight) + 1;
       probe.remove();
-      // A célula de texto fica da altura do texto; as formas e os post-its só crescem se faltar espaço
+      // A célula de texto fica da altura do texto; as formas só crescem se faltar espaço
       const h = Math.max(node.type === "text" ? 32 : node.h, needed);
       if (w === node.w && h === node.h) continue;
       if (w === MAX) hitMax = true;
@@ -1510,7 +1532,7 @@ Object.assign(BoardEditor, {
 
       // 3) Altura mínima exata na largura encontrada:
       //    - Com overflow:hidden (formas como retângulo, elipse, losango), basta não cortar o conteúdo interno.
-      //    - Com overflow:auto (texto, post-it, etc.), reduz até o limite exato em que não surge barra de rolagem.
+      //    - Com overflow:auto (texto, formas, etc.), reduz até o limite exato em que não surge barra de rolagem.
       let bestInnerH;
       if (isHiddenOverflow && inner) {
         bestInnerH = Math.max(minInnerH, Math.ceil(inner.offsetTop + Math.max(inner.offsetHeight, inner.scrollHeight)));

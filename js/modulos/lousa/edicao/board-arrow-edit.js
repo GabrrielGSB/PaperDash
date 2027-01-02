@@ -27,7 +27,7 @@ Object.assign(BoardEditor, {
     // Fica nas coordenadas da Lousa, então segue o zoom e o deslocamento
     const fit = () => {
       const g = this.getArrowTailLabelGeometry(arr);
-      host.style.cssText = `left:${g.minX}px; top:${g.minY}px; width:${g.boxW}px; height:${g.boxH}px; --tail-ink:${this.resolveStrokeHex(arr.colorId || "ink")};`;
+      host.style.cssText = `left:${g.minX}px; top:${g.minY}px; width:${g.boxW}px; height:${g.boxH}px; --tail-ink:${this.resolveStrokeHex(arr.colorId || "ink", arr.colorTheme)};`;
       this.renderSvgLayer();
       this.positionContextBar();
     };
@@ -106,6 +106,7 @@ Object.assign(BoardEditor, {
       x2: delayNode.x,
       y2: Math.round(delayNode.y + h * 0.58),
       colorId: arr.colorId || this.drawColorId || "ink",
+      ...(arr.colorTheme && { colorTheme: arr.colorTheme }),
       style: "elbow",
       elbowAxis: "h",
       elbowPos: 0.5,
@@ -121,6 +122,7 @@ Object.assign(BoardEditor, {
       x2: arr.x2,
       y2: arr.y2,
       colorId: arr.colorId || this.drawColorId || "ink",
+      ...(arr.colorTheme && { colorTheme: arr.colorTheme }),
       style: "elbow",
       elbowAxis: "h",
       elbowPos: 0.5,

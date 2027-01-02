@@ -14,7 +14,7 @@
         "resumo": "Desenhe e conecte ideias livremente.",
         "sobre": "Um quadro sem bordas para pensar desenhando. Cada documento tem a sua lousa.",
         "destaques": [
-          ["Blocos", "Post-its, formas, texto em Markdown e LaTeX e imagens."],
+          ["Blocos", "Formas, texto em Markdown e LaTeX e imagens."],
           ["Fluxogramas e setas", "Setas que grudam nas bordas e acompanham os blocos."],
           ["Blocos de C/C++", "Monte um programa em fluxograma e execute."],
           ["Desenho", "Traço livre e ferramentas de precisão no estilo CAD."],
@@ -47,6 +47,7 @@
     "edicao/board-drawing.js",
     "edicao/board-alignment.js",
     "edicao/board-measure.js",
+    "edicao/board-links.js",
     "edicao/board-images.js",
     "edicao/board-bg-cut.js",
     "edicao/board-bg-models.js",

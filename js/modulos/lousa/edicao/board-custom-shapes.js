@@ -410,15 +410,15 @@ Object.assign(BoardEditor, {
   },
 
 
-  buildCustomShapeSvg(elements, overrideColorKey = null, forIcon = false) {
+  buildCustomShapeSvg(elements, overrideColorKey = null, forIcon = false, overrideColorTheme = null) {
     if (!elements) return "";
     const baseW = Math.max(24, Number(elements.baseW) || 120);
     const baseH = Math.max(24, Number(elements.baseH) || 80);
     const useOverride = !!(overrideColorKey && overrideColorKey !== "neutral");
-    const overridePal = useOverride ? this.resolveNodePalette(overrideColorKey) : null;
+    const overridePal = useOverride ? this.resolveNodePalette(overrideColorKey, overrideColorTheme) : null;
 
     const nodesSvg = (elements.nodes || []).map(n => {
-      const pal = useOverride ? overridePal : this.resolveNodePalette(n.color || "neutral");
+      const pal = useOverride ? overridePal : this.resolveNodePalette(n.color || "neutral", n.colorTheme);
       const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(n);
       const fill = noFill ? "none" : pal.bg;
       const fillOp = (!noFill && fillOpacity < 1) ? ` fill-opacity="${fillOpacity.toFixed(2)}"` : "";
@@ -445,11 +445,10 @@ Object.assign(BoardEditor, {
         const size = this.solidDrawing(n);
         geom = `<g transform="translate(${x}, ${y}) scale(${(w / size.w).toFixed(4)}, ${(h / size.h).toFixed(4)})">${this.solidSvgBody(n, { fill, fillOpacity, stroke, dash, strokeWidth: sw })}</g>`;
       } else if (n.type === "custom-shape" && n.customElements) {
-        const inner = this.buildCustomShapeSvg(n.customElements, useOverride ? overrideColorKey : n.color, forIcon);
+        const inner = this.buildCustomShapeSvg(n.customElements, useOverride ? overrideColorKey : n.color, forIcon, useOverride ? overrideColorTheme : n.colorTheme);
         geom = `<g transform="translate(${x}, ${y}) scale(${(w / Math.max(1, n.customElements.baseW)).toFixed(4)}, ${(h / Math.max(1, n.customElements.baseH)).toFixed(4)})">${inner.replace(/^<svg[^>]*>|<\/svg>$/g, "")}</g>`;
       } else {
-        const r = n.type === "postit" ? 6 : 12;
-        geom = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"${fillOp} stroke="${stroke}" stroke-width="${sw}"${dash} vector-effect="non-scaling-stroke" />`;
+        geom = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${fill}"${fillOp} stroke="${stroke}" stroke-width="${sw}"${dash} vector-effect="non-scaling-stroke" />`;
       }
       const txt = (!forIcon && n.text && String(n.text).trim())
         ? `<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central" fill="${pal.text}" font-size="${n.fontSize || 13}" font-weight="600" style="font-family: var(--pd-font, system-ui, -apple-system, sans-serif)">${escapeHtml(String(n.text).trim().split("\n")[0])}</text>`
@@ -459,7 +458,7 @@ Object.assign(BoardEditor, {
     }).join("");
 
     const strokesSvg = (elements.strokes || []).map(s => {
-      const hex = useOverride ? overridePal.border : this.resolveStrokeHex(s.colorId);
+      const hex = useOverride ? overridePal.border : this.resolveStrokeHex(s.colorId, s.colorTheme);
       const d = this.buildSmoothPath(s.points || []);
       const sw = forIcon ? Math.max(Number(s.width) || 3, Math.max(baseW, baseH) / 14) : (s.width || 3);
       if (!forIcon) return this.penMarkup(s, hex);
@@ -467,7 +466,7 @@ Object.assign(BoardEditor, {
     }).join("");
 
     const arrowsSvg = (elements.arrows || []).map(a => {
-      const hex = useOverride ? overridePal.border : this.resolveStrokeHex(a.colorId || "ink");
+      const hex = useOverride ? overridePal.border : this.resolveStrokeHex(a.colorId || "ink", a.colorTheme);
       const sw = forIcon ? Math.max(Number(a.width) || 2.5, Math.max(baseW, baseH) / 16) : (a.width || 2.5);
       const dash = (a.dashed || a.style === "dashed") ? ' stroke-dasharray="7 5"' : "";
       if (a.style === "elbow") {
@@ -479,7 +478,7 @@ Object.assign(BoardEditor, {
     }).join("");
 
     const cadSvg = (elements.cadShapes || []).map(c => {
-      const hex = useOverride ? overridePal.border : this.resolveStrokeHex(c.colorId || "ink");
+      const hex = useOverride ? overridePal.border : this.resolveStrokeHex(c.colorId || "ink", c.colorTheme);
       const sw = forIcon ? Math.max(Number(c.width) || 2, Math.max(baseW, baseH) / 16) : (c.width || 2);
       return this.buildCadShapeSvgMarkup?.(c, { forBoard: false, overrideStrokeHex: hex, strokeWidthOverride: sw, forIcon }) || "";
     }).join("");

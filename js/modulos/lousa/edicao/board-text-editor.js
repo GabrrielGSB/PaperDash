@@ -49,7 +49,8 @@ Object.assign(BoardEditor, {
 
   beginNodeEdit(nodeId, force = false) {
     if (this.findItem("node", nodeId)?.type === "frame") return this.renameFrame(nodeId);
-    if (!force && Date.now() < (this._suppressNextNodeDblClickUntil || 0)) return;
+    if (this._jumping || this._linkPick) return;
+    if (!force && (Date.now() < (this._suppressNextNodeDblClickUntil || 0) || this.linkOf?.(this.nodeById(nodeId)))) return; // com link, dois cliques levam à outra lousa
     const node = this.nodeById(nodeId);
     if (node?.type === "cpp-group") {
       this.enterCppGroup(node.id);

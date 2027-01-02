@@ -425,5 +425,6 @@ Object.assign(BoardEditor, {
       for (const el of [...live.svg.children]) if (el !== live.defsEl && el !== live.overlayEl && el !== this.interaction?.liveLine) el.remove();
     }
     live.overlay = html;
+    this.refreshLinkBadges?.();
   }
 });

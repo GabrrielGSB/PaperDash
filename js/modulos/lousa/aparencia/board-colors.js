@@ -13,6 +13,7 @@ Object.assign(BoardEditor, {
   _arcScroll: 0,   // quantas cores já passaram para a esquerda
 
   ARC_VISIBLE: 5,
+  ARC_EJECT_DIST: 55, // distância fora da faixa do arco para apagar a cor ao soltar
   ARC: { step: 42, radius: 270, spread: 1.1, band: 40 }, // distância entre as cores, raio mínimo, abertura máxima (rad), espessura
 
   isHexColor(c) {
@@ -153,25 +154,58 @@ Object.assign(BoardEditor, {
     if (now.item[now.prop] !== now.of(color)) this.applyElementColor(color);
   },
 
-  // Tocar usa a cor; segurar meio segundo mostra o ×
+  // Tocar usa a cor; segurar meio segundo mostra o ×; arrastar para fora do arco também apaga
   capturedPressStart(e, hex) {
     if (e.button !== 0 || this._capturedPress) return;
     const el = e.currentTarget.parentElement;
-    if (this._arcArmed === hex) return this.disarmElementColor();
-    const press = this._capturedPress = { el, hex, x: e.clientX, y: e.clientY, armed: false };
+    if (this._arcArmed === hex) {
+      this.deleteCapturedColor(hex, el);
+      return;
+    }
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { }
+    const press = this._capturedPress = { pointerId: e.pointerId, el, hex, x: e.clientX, y: e.clientY, mode: "tap", eject: false };
     press.timer = setTimeout(() => {
-      press.armed = true;
+      press.mode = "armed";
       this._arcArmed = hex;
       el.classList.add("is-armed");
     }, 500);
   },
 
+  capturedPressMove(e) {
+    const press = this._capturedPress;
+    if (!press || press.pointerId !== e.pointerId) return;
+    if (press.mode !== "drag") {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return;
+      clearTimeout(press.timer);
+      this.disarmElementColor();
+      press.mode = "drag";
+      press.el.classList.add("is-dragging");
+    }
+    const arc = press.el.parentElement, box = arc.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+    press.el.style.left = `${x}px`;
+    press.el.style.top = `${y}px`;
+    press.eject = this.arcDistFromBand(x, y) > this.ARC_EJECT_DIST;
+    press.el.classList.toggle("is-ejecting", press.eject);
+  },
+
   capturedPressEnd(e, cancelled = false) {
     const press = this._capturedPress;
-    if (!press) return;
+    if (!press || (e.pointerId !== undefined && press.pointerId !== e.pointerId)) return;
     clearTimeout(press.timer);
     this._capturedPress = null;
-    if (!press.armed && !cancelled && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 8) this.applyElementColor(press.hex);
+    if (press.mode === "drag") {
+      press.el.classList.remove("is-dragging", "is-ejecting");
+      if (!cancelled && press.eject) this.deleteCapturedColor(press.hex, press.el);
+      else this.placeArcItems(press.el.parentElement);
+    } else if (press.mode === "tap" && !cancelled && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 8) {
+      this.applyElementColor(press.hex);
+    }
+  },
+
+  deleteCapturedColor(hex, el) {
+    this._arcArmed = null;
+    el?.classList.add("is-deleting");
+    setTimeout(() => this.forgetColor(hex), 180);
   },
 
   capturedKey(e, hex) {
@@ -266,8 +300,11 @@ Object.assign(BoardEditor, {
     const target = this.getColorTarget();
     if (!target) return;
     const { item, prop, none } = target, next = target.of(color);
+    const clearing = item[prop] === next || next === none;
     this.pushHistory();
-    item[prop] = item[prop] === next ? none : next; // tocar na cor que já está em uso a tira
+    item[prop] = clearing ? none : next; // tocar na cor que já está em uso a tira
+    if (clearing) delete item.colorTheme;
+    else item.colorTheme = this.currentColorTheme();
     this.scheduleSave();
     this.renderNodesAndSvg();
   },
@@ -339,15 +376,16 @@ Object.assign(BoardEditor, {
     if (color === "+") return `<button type="button" class="kanban-cover-btn is-custom${custom && !this.capturedColors().includes(custom) ? " is-active" : ""}" onclick="BoardEditor.addElementColor(this)" title="Adicionar uma cor" aria-label="Adicionar uma cor">${svg('<path d="M12 4v16m8-8H4"/>', 2.4)}</button>`;
     if (color === "dropper") return `<button type="button" class="kanban-cover-btn is-custom" onclick="BoardEditor.pickElementColor()" title="Conta-gotas: pegar uma cor da tela" aria-label="Conta-gotas: pegar uma cor da tela">${svg(ColorPicker.DROPPER, 1.9)}</button>`;
     const active = target.of(color) === current;
-    return `<button type="button" class="kanban-cover-btn${active ? " is-active" : ""}" style="background-color:${color};" title="${color} · segure para apagar" aria-label="Cor ${color}" aria-pressed="${active}"
-        onpointerdown="BoardEditor.capturedPressStart(event, '${color}')" onpointerup="BoardEditor.capturedPressEnd(event)" onpointercancel="BoardEditor.capturedPressEnd(event, true)"
-        onkeydown="BoardEditor.capturedKey(event, '${color}')" onclick="if (!event.detail) BoardEditor.applyElementColor('${color}')"></button>
-      <button type="button" class="kanban-cover-delete" onclick="BoardEditor.forgetColor('${color}')" title="Apagar cor" aria-label="Apagar cor ${color}" tabindex="${this._arcArmed === color ? 0 : -1}">${svg('<path d="M6 18L18 6M6 6l12 12"/>', 3)}</button>`;
+    return `<button type="button" class="kanban-cover-btn${active ? " is-active" : ""}" style="background-color:${color};" title="${color} · botão direito para editar ou excluir, segure ou jogue fora para apagar" aria-label="Cor ${color}" aria-pressed="${active}"
+        onpointerdown="BoardEditor.capturedPressStart(event, '${color}')" onpointermove="BoardEditor.capturedPressMove(event)"
+        onpointerup="BoardEditor.capturedPressEnd(event)" onpointercancel="BoardEditor.capturedPressEnd(event, true)"
+        oncontextmenu="BoardEditor.openArcColorMenu(event, { kind: 'captured', hex: '${color}' })"
+        onkeydown="BoardEditor.capturedKey(event, '${color}')" onclick="if (!event.detail) BoardEditor.applyElementColor('${color}')"></button>`;
   },
 
   renderColorArc() {
     const arc = document.getElementById("board-color-arc");
-    if (!arc || this._arcPress?.mode === "drag") return;
+    if (!arc || this._arcPress?.mode === "drag" || this._capturedPress?.mode === "drag") return;
     const target = this.getColorTarget();
     arc.hidden = !target;
     if (!target) {
@@ -372,13 +410,12 @@ Object.assign(BoardEditor, {
         const swatch = this.colorSwatch(color), label = this.COLORS[color]?.label || color, active = target.of(color) === current;
         return `<div class="kanban-cover-swatch-wrap${this._arcArmed === color ? " is-armed" : ""}" data-arc-color="${color}">
           <button type="button" class="kanban-cover-btn${active ? " is-active" : ""}" style="background-color:${swatch};"
-            title="${label}${active ? " (toque para tirar)" : ""} · arraste para mudar de lugar, segure para apagar" aria-label="${label}" aria-pressed="${active}"
+            title="${label}${active ? " (toque para tirar)" : ""} · botão direito para editar ou excluir, arraste para reordenar ou jogar fora" aria-label="${label}" aria-pressed="${active}"
             onpointerdown="BoardEditor.arcPressStart(event, ${i})" onpointermove="BoardEditor.arcPressMove(event)"
             onpointerup="BoardEditor.arcPressEnd(event)" onpointercancel="BoardEditor.arcPressEnd(event, true)"
+            oncontextmenu="BoardEditor.openArcColorMenu(event, { kind: 'element', color: '${color}' })"
+            onkeydown="BoardEditor.arcColorKey(event, ${i})"
             onclick="if (!event.detail) BoardEditor.applyElementColor(BoardEditor.elementColors[${i}])"></button>
-          <button type="button" class="kanban-cover-delete" onclick="BoardEditor.deleteElementColor(${i})" title="Apagar cor" aria-label="Apagar cor ${label}" tabindex="${this._arcArmed === color ? 0 : -1}">
-            <svg fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
         </div>`;
       }).join("")}
       ${this.arcTail().map((color, i) => `<div class="kanban-cover-swatch-wrap${this._arcArmed === color ? " is-armed" : ""}" data-arc-at="${i}">${this.arcTailHTML(color, target, current, custom)}</div>`).join("")}`;
@@ -408,8 +445,15 @@ Object.assign(BoardEditor, {
     return { below, barTop: below ? bottom + 12 : y + band / 2 + 8 };
   },
 
+  arcDistFromBand(x, y) {
+    const points = this.arcLayout(this.arcSlots() + this.arcTail().length, this._arcBelow).points;
+    return Math.min(...points.map(p => Math.hypot(p.x - x, p.y - y)));
+  },
+
   placeArcItems(arc, skip = null) {
-    const slots = this.arcSlots(), scrolls = this.elementColors.length > slots, tail = this.arcTail().length;
+    const order = this._arcPress?.visOrder || this._arcPress?.order || this.elementColors;
+    const slots = Math.min(order.length, this.ARC_VISIBLE), scrolls = order.length > slots, tail = this.arcTail().length;
+    const scroll = Math.max(0, Math.min(order.length - slots, this._arcScroll));
     const { r, at, rise, halfWidth } = this.arcLayout(slots + tail, this._arcBelow);
     const a = at(scrolls ? -0.2 : 0), b = at(slots + tail - 1); // rolando, sobra um espaço na ponta para o sinal de "tem mais"
     // O contorno da faixa, para a borda e para recortar o vidro (que é uma caixa comum com desfoque)
@@ -421,14 +465,13 @@ Object.assign(BoardEditor, {
     arc.querySelectorAll(":scope > svg path").forEach(path => path.setAttribute("d", outline(0, 0)));
     const glass = arc.querySelector(":scope > .glass"), left = halfWidth + w + 12, top = rise + w + 4;
     if (glass) glass.style.cssText = `left:${-left}px; top:${-top}px; width:${left * 2}px; height:${top * 2}px; clip-path:path("${outline(left, top)}");`;
-    const order = this._arcPress?.order || this.elementColors;
     arc.querySelectorAll(":scope > .kanban-cover-swatch-wrap").forEach(el => {
       if (el === skip) return;
       let t = slots + Number(el.dataset.arcAt || 0), out = 0;
       if (el.dataset.arcColor) {
         const i = order.indexOf(el.dataset.arcColor);
         if (i < 0) return;
-        t = i - this._arcScroll;
+        t = i - scroll;
         out = Math.max(0, -t, t - (slots - 1)); // quanto passou da janela: a primeira de fora vira um pontinho, as outras somem
         const inset = Math.min(1, out) * 0.5;
         t = t < 0 ? -inset : Math.min(t, slots - 1 + inset);
@@ -448,11 +491,11 @@ Object.assign(BoardEditor, {
     if (e.button !== 0 || this._arcPress) return;
     const el = e.currentTarget.parentElement, color = this.elementColors[index];
     if (this._arcArmed === color) {
-      this.disarmElementColor();
+      this.deleteElementColor(index);
       return;
     }
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { }
-    const press = this._arcPress = { pointerId: e.pointerId, el, color, x: e.clientX, y: e.clientY, mode: "tap", order: null };
+    const press = this._arcPress = { pointerId: e.pointerId, el, color, x: e.clientX, y: e.clientY, mode: "tap", order: null, visOrder: null, eject: false };
     press.timer = setTimeout(() => {
       press.mode = "armed";
       this._arcArmed = color;
@@ -488,41 +531,60 @@ Object.assign(BoardEditor, {
     const arc = press.el.parentElement, box = arc.getBoundingClientRect(), x = press.clientX - box.left, y = press.clientY - box.top;
     press.el.style.left = `${x}px`;
     press.el.style.top = `${y}px`;
-    const slots = this.arcLayout(this.arcSlots() + this.arcTail().length, this._arcBelow).points.slice(0, this.arcSlots());
-    const far = slots.map(p => Math.hypot(p.x - x, p.y - y)), slot = far.indexOf(Math.min(...far));
-    const from = press.order.indexOf(press.color), to = Math.min(press.order.length - 1, slot + Math.round(this._arcScroll));
-    if (to !== from) press.order.splice(to, 0, press.order.splice(from, 1)[0]);
-
-    // Parada numa ponta com mais cores escondidas daquele lado, a faixa vai rolando sozinha
-    const side = x <= slots[0].x ? -1 : x >= slots[slots.length - 1].x ? 1 : 0;
-    const more = side < 0 ? this._arcScroll > 0 : this._arcScroll < this.elementColors.length - slots.length;
+    const eject = this.arcDistFromBand(x, y) > this.ARC_EJECT_DIST;
+    press.eject = eject;
+    press.el.classList.toggle("is-ejecting", eject);
     clearTimeout(press.edge);
-    if (side && more) press.edge = setTimeout(() => {
-      this.moveArcBy(side, false);
-      this.dragArcColor(press);
-    }, 380);
+    if (eject) {
+      press.visOrder = press.order.filter(c => c !== press.color);
+    } else {
+      press.visOrder = null;
+      const slots = this.arcLayout(this.arcSlots() + this.arcTail().length, this._arcBelow).points.slice(0, this.arcSlots());
+      const far = slots.map(p => Math.hypot(p.x - x, p.y - y)), slot = far.indexOf(Math.min(...far));
+      const from = press.order.indexOf(press.color), to = Math.min(press.order.length - 1, slot + Math.round(this._arcScroll));
+      if (to !== from) press.order.splice(to, 0, press.order.splice(from, 1)[0]);
+
+      // Parada numa ponta com mais cores escondidas daquele lado, a faixa vai rolando sozinha
+      const side = x <= slots[0].x ? -1 : x >= slots[slots.length - 1].x ? 1 : 0;
+      const more = side < 0 ? this._arcScroll > 0 : this._arcScroll < this.elementColors.length - slots.length;
+      if (side && more) press.edge = setTimeout(() => {
+        this.moveArcBy(side, false);
+        this.dragArcColor(press);
+      }, 380);
+    }
     this.placeArcItems(arc, press.el);
   },
 
   arcPressEnd(e, cancelled = false) {
     const press = this._arcPress;
-    if (!press || press.pointerId !== e.pointerId) return;
+    if (!press || (e.pointerId !== undefined && press.pointerId !== e.pointerId)) return;
     clearTimeout(press.timer);
     clearTimeout(press.edge);
     this._arcPress = null;
     if (press.mode === "scroll") {
       this.moveArcBy(0, true);
     } else if (press.mode === "drag") {
+      press.el.classList.remove("is-dragging", "is-ejecting");
+      if (!cancelled && press.eject) {
+        this.deleteElementColor(this.elementColors.indexOf(press.color));
+        return;
+      }
       if (!cancelled) {
         this.elementColors = press.order;
         this.savePrefs();
       }
-      press.el.classList.remove("is-dragging");
       this.placeArcItems(press.el.parentElement); // desliza até o lugar
       setTimeout(() => { if (!this._arcPress) this.renderContextBar(); }, 200);
     } else if (press.mode === "tap" && !cancelled) {
       this.applyElementColor(press.color);
     }
+  },
+
+  arcColorKey(e, index) {
+    if (e.key !== "Delete" && e.key !== "Backspace") return;
+    e.preventDefault();
+    e.stopPropagation(); // o Delete da Lousa apagaria o elemento
+    this.deleteElementColor(index);
   },
 
   disarmElementColor() {
@@ -532,6 +594,7 @@ Object.assign(BoardEditor, {
 
   // Tira da paleta; os elementos que já usam a cor continuam com ela
   deleteElementColor(index) {
+    if (index < 0 || index >= this.elementColors.length) return;
     const color = this.elementColors[index];
     const el = document.querySelector(`#board-color-arc [data-arc-color="${color}"]`);
     this._arcArmed = null;
@@ -541,6 +604,71 @@ Object.assign(BoardEditor, {
       this.savePrefs();
       this.renderContextBar();
     }, 180);
+  },
+
+  /* ---------- menu do botão direito numa cor do arco (editar / excluir) ---------- */
+
+  _arcMenuColor: null,
+
+  openArcColorMenu(e, target) {
+    e.preventDefault();
+    e.stopPropagation();
+    this.disarmElementColor();
+    this._arcMenuColor = { ...target, anchorEl: e.currentTarget };
+    this.openRadialMenuAt(e.clientX, e.clientY, "arc-color");
+  },
+
+  arcColorMenuItems() {
+    return [
+      { id: "arc-color:edit", label: "Editar cor", icon: '<g stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></g>' },
+      { id: "arc-color:delete", label: "Excluir cor", icon: '<g stroke-linecap="round" stroke-linejoin="round"><path d="M6 18L18 6M6 6l12 12"/></g>' }
+    ];
+  },
+
+  runArcColorMenuAction(action) {
+    const info = this._arcMenuColor;
+    this.closeRadialMenu();
+    if (!info) return;
+    if (action === "delete") {
+      if (info.kind === "captured") this.deleteCapturedColor(info.hex, info.anchorEl?.parentElement);
+      else this.deleteElementColor(this.elementColors.indexOf(info.color));
+    } else if (action === "edit") {
+      this.editArcColor(info);
+    }
+  },
+
+  editArcColor(info) {
+    const initialHex = info.kind === "captured" ? info.hex : this.colorSwatch(info.color);
+    ColorPicker.open({
+      title: "Editar cor",
+      initialHex,
+      anchorEl: info.anchorEl,
+      onApply: (hex) => {
+        if (!this.isHexColor(hex)) return;
+        const norm = hex.toLowerCase();
+        const now = this.getColorTarget();
+        if (info.kind === "captured") {
+          if (!this.elementColors.some(c => c.toLowerCase() === norm)) this.elementColors.push(hex);
+          this.showArcColor(hex);
+          this.savePrefs();
+          if (now && String(now.item[now.prop] || "").toLowerCase() === info.hex.toLowerCase() && String(now.item[now.prop] || "").toLowerCase() !== norm) {
+            this.applyElementColor(hex);
+          } else {
+            this.renderColorArc();
+          }
+          return;
+        }
+        const idx = this.elementColors.indexOf(info.color);
+        if (idx < 0) return;
+        const other = this.elementColors.findIndex((c, i) => i !== idx && c.toLowerCase() === norm);
+        this.elementColors[idx] = hex;
+        if (other >= 0) this.elementColors.splice(other, 1);
+        this.savePrefs();
+        const oldVal = now && now.of(info.color);
+        if (now && now.item[now.prop] === oldVal && now.of(hex) !== oldVal) this.applyElementColor(hex);
+        else this.renderColorArc();
+      }
+    });
   }
 });
 
@@ -560,11 +688,13 @@ for (const type of ["pointerup", "pointercancel"]) document.addEventListener(typ
   if (BoardEditor._radialHoldUntil === Infinity) BoardEditor._radialHoldUntil = Date.now() + 80;
 }, true);
 
-// Delete apaga a cor capturada com o foco na roda; Esc desarma o ×
+// Delete apaga a cor capturada com o foco na roda; Esc desarma o × ou cancela o arraste no arco
 window.addEventListener?.("keydown", e => {
-  if (e.key === "Escape" && (BoardEditor._arcArmed || BoardEditor._capturedArmed)) {
+  if (e.key === "Escape" && (BoardEditor._arcArmed || BoardEditor._capturedArmed || BoardEditor._arcPress?.mode === "drag" || BoardEditor._capturedPress?.mode === "drag")) {
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (BoardEditor._arcPress?.mode === "drag") BoardEditor.arcPressEnd({ pointerId: BoardEditor._arcPress.pointerId }, true);
+    if (BoardEditor._capturedPress?.mode === "drag") BoardEditor.capturedPressEnd({ pointerId: BoardEditor._capturedPress.pointerId }, true);
     BoardEditor.disarmElementColor();
     if (BoardEditor._capturedArmed) { BoardEditor._capturedArmed = null; BoardEditor.renderRadialMenu(); }
     return;

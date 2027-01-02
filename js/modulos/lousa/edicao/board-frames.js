@@ -70,7 +70,7 @@
 
     renderFrameNodeHTML(n, isSel, handles, showHandles) {
       if (typeof n.text === "string" && /\bSlide\s+PowerPoint\b/i.test(n.text)) n.text = cleanFrameName(n.text);
-      const color = n.color && n.color !== "neutral" ? this.resolveNodePalette(n.color).border : "";
+      const color = n.color && n.color !== "neutral" ? this.resolveNodePalette(n.color, n.colorTheme).border : "";
       return `
         <div data-node-id="${n.id}" style="left:${n.x}px; top:${n.y}px; width:${n.w}px; height:${n.h}px;${color ? ` --frame:${escapeHtml(color)};` : ""}"
           class="board-node board-frame ${isSel ? "is-selected" : ""}">

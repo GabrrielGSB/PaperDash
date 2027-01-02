@@ -199,7 +199,7 @@ test("o item Ordem entra na roda com seleção, também num menu já arrumado, e
   B.selectedItems = [{ kind: "node", id: "a" }];
   assert.ok(ids("main").includes("page:order"));
   B._radialMenuConfigCache = { sections: { main: { items: ["tool:select"], maxItems: 1 } } };
-  assert.deepEqual(ids("main"), ["tool:select", "page:order"]);
+  assert.deepEqual(ids("main"), ["tool:select", "link:new", "page:order"]);
   assert.deepEqual(ids("order"), ["order:front", "order:forward", "order:back", "order:backward"]);
   assert.deepEqual(plain(B.getRadialMenuItems("order").map((i) => i.disabled)), [false, false, true, true]);
 });

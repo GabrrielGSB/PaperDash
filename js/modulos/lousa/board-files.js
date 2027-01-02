@@ -36,6 +36,7 @@
       const index = BoardIndex.read();
       if (!index.files.some(f => f.id === id) || (this.board?.board_id === id && index.current === id)) return;
       await this.leaveBoardFile();
+      if (!this._followingLink) this._linkTrail = []; // aberta pela janela de arquivos: o Voltar dos links não vale mais
       index.current = id;
       BoardIndex.write(index);
       await this.loadForCurrentContext();

@@ -566,9 +566,11 @@ Object.assign(BoardEditor, {
   },
 
   _createCadShapeObject(payload) {
+    const colorId = payload?.colorId || this.drawColorId || "ink";
     return {
       id: this.genId("cad"),
-      colorId: this.drawColorId || "ink",
+      colorId,
+      ...(colorId !== "ink" && { colorTheme: this.currentColorTheme() }),
       width: Math.max(1.5, Math.min(8, Number(this.drawWidth) || 2)),
       dashed: false,
       ...payload
@@ -580,7 +582,7 @@ Object.assign(BoardEditor, {
     const forBoard = !!opts.forBoard;
     const isSel = !!opts.isSelected;
     const forIcon = !!opts.forIcon;
-    const hex = opts.overrideStrokeHex || this.resolveStrokeHex(item.colorId || "ink");
+    const hex = opts.overrideStrokeHex || this.resolveStrokeHex(item.colorId || "ink", item.colorTheme);
     const baseSw = Number(item.width) || 2;
     const sw = opts.strokeWidthOverride || (forIcon ? Math.max(baseSw, 3) : baseSw);
     const dashAttr = item.dashed ? ' stroke-dasharray="7 5"' : "";

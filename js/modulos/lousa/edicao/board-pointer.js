@@ -25,6 +25,7 @@ Object.assign(BoardEditor, {
     // Duplo clique num desenho técnico abre as ferramentas dele, já com ele escolhido
     // (achado pela posição: o clique prende o ponteiro na Lousa, e o alvo do evento é ela, não o traço)
     if (this.activeTool !== "select" || e.target.closest("[data-node-id], button, input")) return;
+    if (this._jumping || this._linkPick || this.linkAt?.(e.clientX, e.clientY)) return; // com link, os dois cliques são dele
     const wp = this.screenToWorld(e.clientX, e.clientY), tol = 9 / (this.board.viewport.zoom || 1);
     const cad = this.visibleFromTop("cad", wp, tol).find(c => this.isPointNearCadShape(wp, c, tol));
     if (cad && this.cadLoop(cad)) {
@@ -231,7 +232,8 @@ Object.assign(BoardEditor, {
       !this.spaceHeld && !this.tempPanFromDoubleClick &&
       !hitSelectedHandle && !hitArrowEl && !hitStrokeEl && !hitCadEl && !hitNodeEl &&
       this.lastMouseClick && (Date.now() - this.lastMouseClick.time) <= 380 &&
-      Math.hypot(e.clientX - this.lastMouseClick.x, e.clientY - this.lastMouseClick.y) <= 10) {
+      Math.hypot(e.clientX - this.lastMouseClick.x, e.clientY - this.lastMouseClick.y) <= 10 &&
+      !this.linkAt?.(e.clientX, e.clientY)) { // perto de um elemento com link, o segundo clique é para segui-lo
       this.lastMouseClick = null;
       this.tempPanFromDoubleClick = true;
       tempPanArmedOnDown = true;
@@ -302,6 +304,7 @@ Object.assign(BoardEditor, {
         pointerId: e.pointerId,
         pointerType: e.pointerType,
         colorId: this.drawColorId,
+        colorTheme: this.currentColorTheme(),
         width: this.drawWidth,
         seed: this.drawPen === "chalk" ? Math.floor(Math.random() * 1e9) + 1 : 0,
         pen: this.drawPen === "pen" ? null : this.drawPen, // a caneta comum não é guardada no traço
@@ -367,6 +370,7 @@ Object.assign(BoardEditor, {
         mode: "create-arrow",
         pointerId: e.pointerId,
         colorId: this.drawColorId,
+        colorTheme: this.currentColorTheme(),
         arrowStyle: this.arrowStyle,
         noHead,
         elbowAxis: initAxis,
@@ -1145,6 +1149,7 @@ Object.assign(BoardEditor, {
     const stroke = {
       id: this.genId("stk"),
       colorId: it.colorId,
+      ...(it.colorId && it.colorId !== "ink" && { colorTheme: it.colorTheme || this.currentColorTheme() }),
       width: it.width,
       ...(it.pen && { pen: it.pen }),
       ...(it.seed && { seed: it.seed }),
@@ -1312,6 +1317,7 @@ Object.assign(BoardEditor, {
         this.openRadialByFinger(e);
         return;
       }
+      if (this.followLinkAt?.(e.clientX, e.clientY)) return this.closeRadialMenu();
       const wp = this.screenToWorld(e.clientX, e.clientY);
       const hitNode = this.findTopNodeAt(wp);
       const hitTailArrow = this.itemsNear("arrow", wp.x, wp.y, 4).find(a => {
@@ -1341,6 +1347,17 @@ Object.assign(BoardEditor, {
       if (e.button === 0 && movedDist <= 6 && (!it || !it.moved) && (this.activeTool === "select" || this.activeTool === "pan")) {
         if (this.lastMouseClick && (now - this.lastMouseClick.time) <= 380 && Math.hypot(e.clientX - this.lastMouseClick.x, e.clientY - this.lastMouseClick.y) <= 10) {
           this.lastMouseClick = null;
+          if (this.linkAt?.(e.clientX, e.clientY)) {
+            if (it?.mode === "move-selection") {
+              if (this.history.length) this.history.pop();
+              this.setAlignGuidesHtml("");
+            }
+            this.interaction = null;
+            this.updateViewportCursor();
+            this.closeRadialMenu();
+            this.followLinkAt(e.clientX, e.clientY);
+            return;
+          }
           const wp = this.screenToWorld(e.clientX, e.clientY);
           const hitTailArrow = this.itemsNear("arrow", wp.x, wp.y, 4).find(a => {
             const g = this.getArrowTailLabelGeometry(a);
@@ -1680,6 +1697,7 @@ Object.assign(BoardEditor, {
           x2: Math.round(it.x2),
           y2: Math.round(it.y2),
           colorId: it.colorId,
+          ...(it.colorId && it.colorId !== "ink" && { colorTheme: it.colorTheme || this.currentColorTheme() }),
           style: finalStyle,
           width: 2.5
         };

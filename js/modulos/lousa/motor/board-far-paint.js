@@ -20,8 +20,8 @@ Object.assign(BoardEditor, {
     return {
       ctx, zoom, dark, selection,
       hair: 0.7 / zoom, // a linha mais fina que ainda aparece
-      ink: (id) => { let v = inks.get(id); if (!v) inks.set(id, v = this.resolveStrokeHex(id || "ink")); return v; },
-      palette: (id) => { let v = palettes.get(id); if (!v) palettes.set(id, v = this.resolveNodePalette(id)); return v; }
+      ink: (id, theme) => { const k = theme ? `${id || "ink"}|${theme}` : (id || "ink"); let v = inks.get(k); if (!v) inks.set(k, v = this.resolveStrokeHex(id || "ink", theme)); return v; },
+      palette: (id, theme) => { const k = theme ? `${id || "neutral"}|${theme}` : (id || "neutral"); let v = palettes.get(k); if (!v) palettes.set(k, v = this.resolveNodePalette(id, theme)); return v; }
     };
   },
 
@@ -60,7 +60,7 @@ Object.assign(BoardEditor, {
     ctx.lineCap = s.pen === "marker" ? "butt" : "round";
     ctx.lineJoin = "round";
     if (brush.selection && this.isItemSelected("stroke", s.id)) this.farHalo(brush, w + 6);
-    ctx.strokeStyle = brush.ink(s.colorId);
+    ctx.strokeStyle = brush.ink(s.colorId, s.colorTheme);
     if (s.pen === "neon" && size > 14) { ctx.globalAlpha = 0.25; ctx.lineWidth = w * 4; ctx.stroke(); }
     ctx.globalAlpha = s.pen === "marker" ? 0.38 : s.pen === "chalk" ? 0.8 : s.pen === "pencil" ? 0.75 : 1;
     ctx.lineWidth = Math.max(brush.hair, w * (REACH[s.pen] || 1));
@@ -86,7 +86,7 @@ Object.assign(BoardEditor, {
     ctx.lineCap = "butt";
     ctx.lineJoin = "round";
     if (brush.selection && this.isItemSelected("arrow", a.id)) this.farHalo(brush, Math.max(8, sw + 6));
-    const color = brush.ink(a.colorId || "ink"), dash = (a.dashed || a.style === "dashed") && long > 16;
+    const color = brush.ink(a.colorId || "ink", a.colorTheme), dash = (a.dashed || a.style === "dashed") && long > 16;
     ctx.strokeStyle = color;
     ctx.lineWidth = Math.max(brush.hair, sw);
     if (dash) ctx.setLineDash([7 * sw / 2.5, 5 * sw / 2.5]);
@@ -132,7 +132,7 @@ Object.assign(BoardEditor, {
     }
     ctx.lineCap = ctx.lineJoin = "round";
     if (brush.selection && this.isItemSelected("cad", c.id)) this.farHalo(brush, sw + 6);
-    ctx.strokeStyle = brush.ink(c.colorId || "ink");
+    ctx.strokeStyle = brush.ink(c.colorId || "ink", c.colorTheme);
     ctx.lineWidth = Math.max(brush.hair, sw);
     const dash = loop?.centerline ? [16, 4, 3, 4] : loop?.construction ? [6, 5] : c.dashed ? [7, 5] : null;
     if (dash) ctx.setLineDash(dash);
@@ -157,12 +157,12 @@ Object.assign(BoardEditor, {
       return `<svg viewBox="${escapeHtml(n.viewBox || "-50 -50 100 100")}" style="color:${ink}"><g transform="rotate(${Number(n.rot) || 0}) scale(${n.flipX ? -1 : 1},${n.flipY ? -1 : 1})">${n.svgBody || ""}</g></svg>`;
     });
     else if (this.isSolidNode(n)) {
-      this.farSvg(brush, n, `f:${n.color}:${n.noFill}:${n.noBorder}:${n.dashedBorder}:${n.fillOpacity}:${JSON.stringify(n.dims)}`, "", () => this.solidSvg(n, this.solidStyle(n)));
+      this.farSvg(brush, n, `f:${n.color}:${n.colorTheme || ""}:${n.noFill}:${n.noBorder}:${n.dashedBorder}:${n.fillOpacity}:${JSON.stringify(n.dims)}`, "", () => this.solidSvg(n, this.solidStyle(n)));
       this.farNodeText(brush, n, 14);
-    } else if (type === "custom-shape") this.farSvg(brush, n, `c:${n.color}`, n.customElements, () => this.buildCustomShapeSvg(n.customElements, n.color || "neutral", false));
+    } else if (type === "custom-shape") this.farSvg(brush, n, `c:${n.color}:${n.colorTheme || ""}`, n.customElements, () => this.buildCustomShapeSvg(n.customElements, n.color || "neutral", false, n.colorTheme));
     else if (type.startsWith("cpp") || type === "spice-circuit" || type === "model3d") this.farCard(brush, n);
     else {
-      const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(n), pal = brush.palette(n.color), bare = type === "text" && n.color === "neutral";
+      const { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(n), pal = brush.palette(n.color, n.colorTheme), bare = type === "text" && n.color === "neutral";
       const small = size < 5, line = Math.max(brush.hair, 2);
       if (n.effect3d && size > 18 && !noFill) {
         this.farShape(ctx, type, x + this.DEPTH_3D * 0.7, y + this.DEPTH_3D * 0.7, w, h);
@@ -178,7 +178,7 @@ Object.assign(BoardEditor, {
       }
       if (!noBorder && !bare && !small) {
         ctx.strokeStyle = pal.border;
-        ctx.lineWidth = type === "postit" || type === "text" ? Math.max(brush.hair, 1.5) : line;
+        ctx.lineWidth = type === "text" ? Math.max(brush.hair, 1.5) : line;
         const dash = dashedBorder && size > 24;
         if (dash) ctx.setLineDash([6, 4]);
         ctx.stroke();
@@ -214,12 +214,12 @@ Object.assign(BoardEditor, {
       ctx.closePath();
       ctx.moveTo(x + w * 0.98, y + h * 0.16);
       ctx.ellipse(x + w / 2, y + h * 0.16, w * 0.48, h * 0.14, 0, 0, Math.PI);
-    } else this.farRound(ctx, x, y, w, h, type === "postit" ? 6 : type === "rect" ? 14 : 10);
+    } else this.farRound(ctx, x, y, w, h, type === "rect" ? 14 : 10);
   },
 
   farNodeText(brush, n, pad) {
     if (!n.text) return;
-    const { align, valign, fontSize } = this.getNodeTextProps(n), color = n.spiceLabel ? (brush.dark ? "#f8fafc" : "#0f172a") : brush.palette(n.color).text;
+    const { align, valign, fontSize } = this.getNodeTextProps(n), color = n.spiceLabel ? (brush.dark ? "#f8fafc" : "#0f172a") : brush.palette(n.color, n.colorTheme).text;
     this.farText(brush, { text: n.text, x: n.x + pad, y: n.y + pad, w: n.w - pad * 2, h: n.h - pad * 2, size: fontSize, color, align, valign });
   },
 

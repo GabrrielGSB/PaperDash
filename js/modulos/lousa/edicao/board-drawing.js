@@ -162,7 +162,7 @@ Object.assign(BoardEditor, {
     const { ctx, points, liveCanvas, panX, panY, zoom, dpr } = it;
     if (!ctx || !points || points.length < 2) return;
     if (it.pen) return this.drawLivePen(it);
-    const live = it.live ||= LiveInk.stroke({ points, color: this.resolveStrokeHex(it.colorId), line: it.width * zoom * dpr, sx: zoom * dpr, sy: zoom * dpr, ox: panX * dpr, oy: panY * dpr, clip: [0, 0, liveCanvas.width, liveCanvas.height] });
+    const live = it.live ||= LiveInk.stroke({ points, color: this.resolveStrokeHex(it.colorId, it.colorTheme), line: it.width * zoom * dpr, sx: zoom * dpr, sy: zoom * dpr, ox: panX * dpr, oy: panY * dpr, clip: [0, 0, liveCanvas.width, liveCanvas.height] });
     live.raw = it.raw;
     live.guess = it.guess || [];
     LiveInk.draw(ctx, live);

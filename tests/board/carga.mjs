@@ -10,7 +10,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
 const LOUSA = path.join(ROOT, "js", "modulos", "lousa");
 
 export const sorteio = (seed = 7) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const TIPOS = ["rect", "postit", "ellipse", "diamond", "text"], CORES = ["blue", "yellow", "violet", "green", "neutral"];
+const TIPOS = ["rect", "ellipse", "diamond", "text"], CORES = ["blue", "yellow", "violet", "green", "neutral"];
 const vazia = (extra) => ({ board_id: "carga", updated_at: "2026-12-28T00:00:00.000Z", viewport: { panX: 0, panY: 0, zoom: 1 }, nodes: [], arrows: [], strokes: [], cadShapes: [], animations: [], ...extra });
 
 function traco(id, x, y, rnd, extra) {

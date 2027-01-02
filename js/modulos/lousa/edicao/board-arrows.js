@@ -15,7 +15,6 @@ Object.assign(BoardEditor, {
       { rx: 0, ry: 0.5 }
     ];
     return {
-      postit: box,
       rect: box,
       text: box,
       image: box,
@@ -583,7 +582,7 @@ Object.assign(BoardEditor, {
 
   // `ink`: o desenho do traço, se não for o de sempre (motor/board-ink.js)
   strokeHTML(s, ink = null) {
-    const hex = this.resolveStrokeHex(s.colorId), isSel = this.isItemSelected("stroke", s.id), d = this.strokePath(s);
+    const hex = this.resolveStrokeHex(s.colorId, s.colorTheme), isSel = this.isItemSelected("stroke", s.id), d = this.strokePath(s);
     return `
         <g data-stroke-id="${s.id}" style="cursor:move; pointer-events:stroke;">
           <path d="${d}" fill="none" stroke="transparent" stroke-width="${Math.max(14, this.strokeReach(s) + 10)}" stroke-linecap="round" stroke-linejoin="round" />
@@ -614,8 +613,9 @@ Object.assign(BoardEditor, {
 
   // `lift` recebe as alças, se quem chama as quiser
   arrowHTML(a, lift = null) {
-    if (this.isHexColor(a.colorId)) (this._markerColors ||= new Set()).add(a.colorId);
-    const hex = this.resolveStrokeHex(a.colorId || "ink");
+    const hex = this.resolveStrokeHex(a.colorId || "ink", a.colorTheme);
+    const markerKey = (a.colorTheme || this.isHexColor(a.colorId)) ? hex : a.colorId;
+    if (this.isHexColor(markerKey)) (this._markerColors ||= new Set()).add(markerKey);
     const isSel = this.isItemSelected("arrow", a.id);
     const showEndpoints = !!lift;
     const sw = a.width || 2.5, dash = Math.max(1, sw / 2.5); // o pontilhado abre junto com a grossura
@@ -623,7 +623,7 @@ Object.assign(BoardEditor, {
     // Ligada a um bloco de código, a seta não tem ponta
     const isCppCodeId = nid => this.NO_HEAD_BLOCKS.has(nid && this.nodeById(nid)?.type);
     const noHead = !!(a.noHead || a.style === "line" || isCppCodeId(a.startBind?.nodeId) || isCppCodeId(a.endBind?.nodeId));
-    const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${this.arrowMarkerId(a.colorId)}${a.rounded ? "-round" : ""})"`;
+    const markerAttr = noHead ? "" : `marker-end="url(#board-arrow-${this.arrowMarkerId(markerKey)}${a.rounded ? "-round" : ""})"`;
     const cap = a.rounded ? "round" : "butt";
     const tailG = this.getArrowTailLabelGeometry(a);
     const tailBg = this.isDarkMode() ? "#0f172a" : "#ffffff";
@@ -749,6 +749,7 @@ Object.assign(BoardEditor, {
       mode: "create-arrow",
       pointerId: e.pointerId,
       colorId: this.drawColorId,
+      colorTheme: this.currentColorTheme(),
       arrowStyle: "elbow",
       elbowAxis: (anchor.rx === 0 || anchor.rx === 1) ? "h" : "v",
       noHead: true,

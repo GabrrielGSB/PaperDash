@@ -86,7 +86,7 @@
       if (kind === "cad") return "Desenho CAD";
       const txt = String(item?.text || "").replace(/\s+/g, " ").trim();
       if (txt) return txt.length > 24 ? `${txt.slice(0, 23)}…` : txt;
-      const names = { postit: "Post-it", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", image: "Imagem", frame: "Região" };
+      const names = { text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", image: "Imagem", frame: "Região" };
       return names[item?.type] || "Elemento";
     },
 

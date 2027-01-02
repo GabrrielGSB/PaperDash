@@ -375,7 +375,7 @@
     },
 
     solidStyle(node) {
-      const pal = this.resolveNodePalette(node.color), { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(node);
+      const pal = this.resolveNodePalette(node.color, node.colorTheme), { noFill, noBorder, dashedBorder, fillOpacity } = this.getNodeShapeStyleProps(node);
       return { fill: noFill ? "none" : pal.bg, fillOpacity, stroke: noBorder ? "none" : pal.border, dash: !noBorder && dashedBorder ? ' stroke-dasharray="6 4"' : "" };
     },
 

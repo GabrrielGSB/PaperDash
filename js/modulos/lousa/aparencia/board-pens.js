@@ -192,7 +192,7 @@ Object.assign(BoardEditor, {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, liveCanvas.width, liveCanvas.height);
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);
-    for (const l of this.penLayers(it, this.resolveStrokeHex(it.colorId), path)) {
+    for (const l of this.penLayers(it, this.resolveStrokeHex(it.colorId, it.colorTheme), path)) {
       ctx.globalAlpha = l.opacity ?? 1;
       ctx.strokeStyle = l.color;
       ctx.lineWidth = l.width;
@@ -237,7 +237,7 @@ Object.assign(BoardEditor, {
     const run = live.run.slice(first), before = first ? live.dense[first - 1] : pts[0];
     for (let i = run.length; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const tail = run.at(-1), sure = run[size - first]; // o comprimento com a previsão e sem ela
-    const color = this.resolveStrokeHex(it.colorId), edge = w * (it.pen === "nib" ? 0.3 : 0.15);
+    const color = this.resolveStrokeHex(it.colorId, it.colorTheme), edge = w * (it.pen === "nib" ? 0.3 : 0.15);
     const paint = (to, upTo) => {
       const left = [], right = [];
       for (let i = 0; i <= upTo; i++) {

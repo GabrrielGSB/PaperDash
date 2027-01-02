@@ -10,7 +10,7 @@ import { abrirTela } from "./tela.mjs";
 const T = abrirTela(), { B, por, arrastar, clicar, teclar, escolher, conferirTela, naTela, html } = T;
 test.after(T.fechar);
 const cena = () => ({
-  nodes: [bloco("a", 100, 100, { text: "um" }), bloco("b", 400, 100, { type: "ellipse", text: "dois" }), bloco("c", 100, 300, { type: "text", text: "# T" }), bloco("d", 400, 300, { type: "diamond" }), bloco("e", 700, 100, { type: "postit", text: "p" }), bloco("r", 60, 60, { type: "frame", w: 300, h: 400, text: "R", preset: "slide" })],
+  nodes: [bloco("a", 100, 100, { text: "um" }), bloco("b", 400, 100, { type: "ellipse", text: "dois" }), bloco("c", 100, 300, { type: "text", text: "# T" }), bloco("d", 400, 300, { type: "diamond" }), bloco("e", 700, 100, { type: "pill", text: "p" }), bloco("r", 60, 60, { type: "frame", w: 300, h: 400, text: "R", preset: "slide" })],
   arrows: [seta("s", 200, 130, 400, 130, { startBind: { nodeId: "a", rx: 1, ry: 0.5 }, endBind: { nodeId: "b", rx: 0, ry: 0.5 } }), seta("base", 100, 500, 300, 520, { style: "elbow" }), seta("presa", 200, 0, 200, 510, { endBind: { arrowId: "base", t: 0.5 } })],
   strokes: [{ id: "t", points: [[300, 300], [320, 340], [360, 300]], colorId: "ink", width: 3 }, { id: "giz", points: [[600, 500], [640, 540]], colorId: "red", width: 5, pen: "chalk", seed: 3 }],
   cadShapes: [{ id: "k", cadKind: "rect", x: 500, y: 300, w: 80, h: 50, colorId: "blue", width: 3 }]
@@ -154,8 +154,7 @@ test("250 ações sorteadas, com Desfazer e Refazer no meio", () => {
 
 for (const [nome, girar] of [["a transparência", () => B.onNodeFillOpacityWheel(roda({ shiftKey: true }))], ["o tamanho da letra", () => { for (let i = 0; i < 4; i++) { T.esperar(300); B.onNodeFontSizeWheel(roda()); } }]]) {
   test(`desfazer ${nome} mudada com a roda também muda a tela`, () => {
-    for (const type of ["rect", "diamond", "postit"]) {
-      if (type === "postit" && nome === "a transparência") continue;
+    for (const type of ["rect", "diamond", "pill"]) {
       por({ nodes: [bloco("b", 400, 100, { type, text: "x" })] });
       B.contextNodeId = "b";
       girar();

@@ -78,7 +78,7 @@ Object.assign(BoardEditor, {
 
   renderCustomShapeNodeHTML(n, isSel, handles, showHandles) {
     if (Array.isArray(n.innerNodes)) this.computeCppGroupPorts(n);
-    const svgHtml = this.buildCustomShapeSvg(n.customElements, n.color || "neutral", false);
+    const svgHtml = this.buildCustomShapeSvg(n.customElements, n.color || "neutral", false, n.colorTheme);
     const hasSubflow = Array.isArray(n.innerNodes) && n.innerNodes.length > 0;
     const showSubflowBadge = hasSubflow && n.hideSubflowName !== true;
     return `

@@ -147,7 +147,7 @@ Object.assign(BoardEditor, {
     const { ctx, liveCanvas, panX, panY, zoom, dpr, points } = it;
     const live = (it.chalk ||= (() => {
       const { canvas: base, ctx: brush } = this.inkBase(liveCanvas.width, liveCanvas.height);
-      const color = this.resolveStrokeHex(it.colorId), scale = new DOMMatrix().scale(this.CHALK_TILE / this.chalkGrain().N);
+      const color = this.resolveStrokeHex(it.colorId, it.colorTheme), scale = new DOMMatrix().scale(this.CHALK_TILE / this.chalkGrain().N);
       const paints = {};
       const strands = this.chalkStrands(it, 1e5).map(l => {
         if (!paints[l.kind]) { paints[l.kind] = ctx.createPattern(this.chalkTile(l.kind, color).canvas, "repeat"); paints[l.kind].setTransform(scale); }
@@ -261,7 +261,7 @@ Object.assign(BoardEditor, {
       else {
         g = document.createElementNS("http://www.w3.org/2000/svg", "g");
         g.dataset.key = key;
-        g.innerHTML = this.layersMarkup(this.smudgeLayers(s, this.resolveStrokeHex(s.colorId)));
+        g.innerHTML = this.layersMarkup(this.smudgeLayers(s, this.resolveStrokeHex(s.colorId, s.colorTheme)));
       }
       host.appendChild(g);
     });
@@ -297,14 +297,14 @@ Object.assign(BoardEditor, {
       history();
       const seed = () => Math.floor(Math.random() * 1e9);
       chalk.forEach(s => {
-        const stain = { id: this.genId("smg"), pen: "smudge", kind: "ghost", colorId: s.colorId, width: s.width, points: s.points, dir: (it.wipeDir || [0.94, -0.34]).map(v => Number(v.toFixed(2))), reach: it.wipeDir ? 44 : 14, level: 1, seed: seed() };
+        const stain = { id: this.genId("smg"), pen: "smudge", kind: "ghost", colorId: s.colorId, ...(s.colorTheme && { colorTheme: s.colorTheme }), width: s.width, points: s.points, dir: (it.wipeDir || [0.94, -0.34]).map(v => Number(v.toFixed(2))), reach: it.wipeDir ? 44 : 14, level: 1, seed: seed() };
         this.board.strokes.unshift(stain);
         this.noteChange("stroke", stain.id);
         it.wiped.add(stain.id);
       });
       // O apagador agora leva pó: a passada em si também marca, e dura mais quanto mais giz ele pegou
       if (!it.wipe) {
-        it.wipe = { id: this.genId("smg"), pen: "smudge", kind: "wipe", colorId: chalk[0].colorId, width: 42, points: [it.wipeFrom || at, at], level: 0.6, seed: seed() };
+        it.wipe = { id: this.genId("smg"), pen: "smudge", kind: "wipe", colorId: chalk[0].colorId, ...(chalk[0].colorTheme && { colorTheme: chalk[0].colorTheme }), width: 42, points: [it.wipeFrom || at, at], level: 0.6, seed: seed() };
         this.board.strokes.unshift(it.wipe);
         this.noteChange("stroke", it.wipe.id);
         it.wiped.add(it.wipe.id);

@@ -43,6 +43,7 @@ Object.assign(BoardEditor, {
       </div>
     </div>
     <div class="mt-3">${this.measureOptionsHTML("app-board-measure")}</div>
+    <div class="mt-3">${this.linkBadgeOptionHTML("app-board-link-badge")}</div>
   `;
   },
 

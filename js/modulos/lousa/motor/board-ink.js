@@ -16,7 +16,7 @@ Object.assign(BoardEditor, {
 
   // O traço como imagem. Até ela ficar pronta, aparece um risco liso
   inkHTML(s) {
-    const hex = this.resolveStrokeHex(s.colorId), w = Number(s.width) || 3;
+    const hex = this.resolveStrokeHex(s.colorId, s.colorTheme), w = Number(s.width) || 3;
     const plain = `<path class="board-ink-plain" d="${this.strokePath(s)}" fill="none" stroke="${hex}" stroke-opacity="0.75" stroke-width="${w * 1.8}" stroke-linejoin="round" />`;
     return `<div class="board-ink" data-ink="${hex} ${w} ${s.seed || ""}"><svg overflow="visible" width="1" height="1">${this.strokeHTML(s, plain)}</svg><canvas width="0" height="0"></canvas></div>`;
   },
@@ -59,7 +59,7 @@ Object.assign(BoardEditor, {
   },
 
   paintInk(ink) {
-    const { canvas, item: s, smudge } = ink, w = Number(s.width) || 3, color = this.resolveStrokeHex(s.colorId), want = this.inkScale();
+    const { canvas, item: s, smudge } = ink, w = Number(s.width) || 3, color = this.resolveStrokeHex(s.colorId, s.colorTheme), want = this.inkScale();
     const pad = smudge ? (s.kind === "wipe" ? w / 2 + 4 : w * 2.2 + (Number(s.reach) || 30) * 1.35) : w * 2.1 + 2;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of s.points) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }

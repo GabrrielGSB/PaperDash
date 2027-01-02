@@ -2,14 +2,6 @@
    este objeto, por assunto; o carregamento segue a ordem da ficha (modulo.json). */
 const BoardEditor = {
   SHAPE_DEFS: {
-    postit: {
-      label: "Post-it",
-      defaultW: 220,
-      defaultH: 170,
-      defaultColor: "yellow",
-      defaultText: "",
-      placeholder: "Post-it... ($E = mc^2$)"
-    },
     text: {
       label: "Texto / Markdown",
       defaultW: 240,
@@ -187,6 +179,7 @@ const BoardEditor = {
       this.snapEnabled = !!parsed.snapEnabled;
       this.helpButtonEnabled = parsed.helpButtonEnabled !== false;
       this.rightHelp = parsed.rightHelp !== false;
+      this.linkBadgeDefault = parsed.linkBadgeDefault !== false;
       this.writingSounds = parsed.writingSounds !== false;
       this.fingerDraws = !!parsed.fingerDraws;
       this.fingerHintShown = !!parsed.fingerHintShown;
@@ -225,6 +218,7 @@ const BoardEditor = {
         snapEnabled: this.snapEnabled,
         helpButtonEnabled: this.helpButtonEnabled,
         rightHelp: this.rightHelp,
+        linkBadgeDefault: this.linkBadgeDefault,
         writingSounds: this.writingSounds,
         fingerDraws: this.fingerDraws,
         fingerHintShown: this.fingerHintShown,
@@ -259,6 +253,9 @@ const BoardEditor = {
 
   // tutorial dos botões e do menu circular pelo botão direito (js/modulos/lousa/board-help.js)
   rightHelp: true,
+
+  // mostra o selo de link nos novos elementos ligados a outra lousa (edicao/board-links.js)
+  linkBadgeDefault: true,
 
   getBoardId() {
     return BoardIndex.read().current; // o arquivo aberto (board-files.js)
@@ -335,16 +332,24 @@ const BoardEditor = {
     return document.documentElement.classList.contains("dark") || !!this.backgroundOption().dark;
   },
 
-  resolveStrokeHex(colorId) {
-    if (this.isHexColor(colorId)) return colorId;
-    const entry = this.STROKE_COLORS.find(c => c.id === colorId) || this.STROKE_COLORS[0];
-    return this.isDarkMode() ? entry.dark : entry.light;
+  currentColorTheme() {
+    return this.isDarkMode() ? "dark" : "light";
   },
 
-  resolveNodePalette(colorKey) {
+  isDarkForTheme(colorTheme) {
+    return colorTheme === "dark" ? true : colorTheme === "light" ? false : this.isDarkMode();
+  },
+
+  resolveStrokeHex(colorId, colorTheme) {
+    if (this.isHexColor(colorId)) return colorId;
+    const entry = this.STROKE_COLORS.find(c => c.id === colorId) || this.STROKE_COLORS[0];
+    return this.isDarkForTheme(colorTheme) ? entry.dark : entry.light;
+  },
+
+  resolveNodePalette(colorKey, colorTheme) {
     if (this.isHexColor(colorKey)) return this.paletteFromHex(colorKey);
     const p = this.COLORS[colorKey] || this.COLORS.neutral;
-    const dark = this.isDarkMode();
+    const dark = this.isDarkForTheme(colorTheme);
     return {
       bg: dark ? p.darkBg : p.bg,
       border: dark ? p.darkBorder : p.border,
@@ -460,6 +465,11 @@ const BoardEditor = {
               ${zoomPct}%
             </button>
           </div>
+
+          <!-- Voltar de um link entre lousas (edicao/board-links.js) -->
+          <button type="button" id="board-back-fab" onclick="BoardEditor.goBackFromLink()" onpointerdown="event.stopPropagation()" ondblclick="event.stopPropagation()" title="Voltar" aria-label="Voltar">
+            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          </button>
 
           <!-- Ajuda: atalhos da Lousa -->
           <button type="button" id="board-help-fab" ${this.helpButtonEnabled ? "" : "hidden"} onclick="ShortcutsHelp.toggle('board', this)" onpointerdown="event.stopPropagation()"
@@ -786,6 +796,7 @@ const BoardEditor = {
         else this.groupSelected();
         return;
       }
+      if (this.linkKey?.(e)) return;
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && this.selectedItems.length > 1) {
         const selNodes = this.selectedItems
           .filter(s => s.kind === "node")

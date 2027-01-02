@@ -10,7 +10,7 @@ Object.assign(BoardEditor, {
 
   // Aplica o padrão a um bloco recém-criado (chamado por addPaletteElement)
   applyElementDefaults(node) {
-    if (!this.elementBorder && (this.isGeometricShapeNode(node) || node.type === "postit" || node.type === "text")) node.noBorder = true;
+    if (!this.elementBorder && (this.isGeometricShapeNode(node) || node.type === "text")) node.noBorder = true;
     if (this.elementEffect3d && this.isGeometricShapeNode(node) && !this.isSolidNode(node)) node.effect3d = true;
     return node;
   },
@@ -28,7 +28,7 @@ Object.assign(BoardEditor, {
 
   // A lateral da forma: a cor do contorno, mais escura
   sideColor3d(node) {
-    const int = parseInt(this.resolveNodePalette(node.color).border.slice(1), 16);
+    const int = parseInt(this.resolveNodePalette(node.color, node.colorTheme).border.slice(1), 16);
     return `rgb(${[16, 8, 0].map(shift => Math.round(((int >> shift) & 255) * 0.62)).join(", ")})`;
   },
 
@@ -110,7 +110,7 @@ Object.assign(BoardEditor, {
     }
   },
 
-  // Quem tem sombra além das formas 3D: os blocos (post-it, C++...) e, nos de C++, os conectores, as abas e os painéis do lado
+  // Quem tem sombra além das formas 3D: os blocos (C++...) e, nos de C++, os conectores, as abas e os painéis do lado
   SHADOWED: ".board-node, .cpp-port-dot, .cpp-includes-tab, .cpp-output-tab, .cpp-side-pop, .cpp-side-pop-left",
 
   // As outras sombras, com a exportação já na página: elas podem vir de uma classe. Primeiro lê todas, depois muda: misturar as
