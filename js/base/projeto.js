@@ -122,11 +122,50 @@ async function selectPaperFromLibrary(paperId) {
   await loadPaperById(paperId);
 }
 
+// Reaplica a visibilidade do cabeçalho, do cronômetro e da aba ativa conforme o projeto aberto
+function applyProjectBarsVisibility() {
+  if (typeof applyStopwatchVisibility === "function") applyStopwatchVisibility();
+  if (typeof applyHeaderActionsVisibility === "function") applyHeaderActionsVisibility();
+  if (typeof ensureVisibleActiveTab === "function") ensureVisibleActiveTab();
+  const modal = document.getElementById("app-settings-modal");
+  if (modal && !modal.classList.contains("hidden") && typeof renderAppSettingsOptions === "function") {
+    renderAppSettingsOptions();
+  }
+}
+
+// Leva a visibilidade das barras de um projeto em branco substituído por um JSON importado
+function copyProjectBarPrefs(fromState, toState) {
+  if (!fromState || !toState) return false;
+  let changed = false;
+  if (!Array.isArray(toState.hidden_nav_tabs) && Array.isArray(fromState.hidden_nav_tabs)) {
+    toState.hidden_nav_tabs = [...fromState.hidden_nav_tabs];
+    changed = true;
+  }
+  if (fromState.header_actions && typeof fromState.header_actions === "object" && !Array.isArray(fromState.header_actions)) {
+    const target = toState.header_actions && typeof toState.header_actions === "object" && !Array.isArray(toState.header_actions)
+      ? toState.header_actions
+      : {};
+    let copied = false;
+    for (const [k, v] of Object.entries(fromState.header_actions)) {
+      if (typeof v === "boolean" && typeof target[k] !== "boolean") {
+        target[k] = v;
+        copied = true;
+      }
+    }
+    if (copied) {
+      toState.header_actions = target;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 function setEmptyWorkspace() {
   APP.currentPaper = null;
   APP.currentUserState = null;
   localStorage.removeItem("paperdash-last-paper");
   loadBootModulesData();
+  applyProjectBarsVisibility();
   renderHeader();
   renderNavigation();
   renderActiveModule();
@@ -212,6 +251,7 @@ async function loadPaperById(paperId) {
   APP.currentPaper = normalizePaper(paper);
   APP.currentUserState = normalizeUserState(state);
   loadStopwatchFromCurrentContext();
+  applyProjectBarsVisibility();
   localStorage.setItem("paperdash-last-paper", paperId);
   if (window.LibraryExplorer) LibraryExplorer.refresh();
   await loadBootModulesData();

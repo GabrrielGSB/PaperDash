@@ -10,7 +10,27 @@ function isHeaderButtonShown(storageKey) {
   return saved === null ? !!window.PaperDashCopy?.active : saved !== "0";
 }
 
+// Visibilidade dos botões do cabeçalho por projeto (guardada em user_state.header_actions).
+// Quando a chave não foi definida no projeto, herda a preferência global do localStorage.
+function getProjectHeaderAction(key) {
+  const map = APP.currentUserState?.header_actions;
+  if (!map || typeof map !== "object" || Array.isArray(map)) return null;
+  return typeof map[key] === "boolean" ? map[key] : null;
+}
+
+function setProjectHeaderAction(key, shown) {
+  if (!APP.currentUserState) return false;
+  const prev = APP.currentUserState.header_actions;
+  const map = prev && typeof prev === "object" && !Array.isArray(prev) ? prev : {};
+  map[key] = !!shown;
+  APP.currentUserState.header_actions = map;
+  persistUserState(APP.currentUserState);
+  return true;
+}
+
 function isHeaderActionEnabled(key) {
+  const projectVal = getProjectHeaderAction(key);
+  if (projectVal !== null) return projectVal;
   if (key === "gdrive") {
     try {
       if (localStorage.getItem("paperdash-show-header-gdrive") === null && localStorage.getItem("paperdash-show-header-backup") === "1") {
@@ -117,9 +137,11 @@ function applyHeaderActionsVisibility() {
 
 function toggleHeaderActionVisibility(key) {
   const next = !isHeaderActionEnabled(key);
-  try {
-    localStorage.setItem(`paperdash-show-header-${key}`, next ? "1" : "0");
-  } catch (e) { }
+  if (!setProjectHeaderAction(key, next)) {
+    try {
+      localStorage.setItem(`paperdash-show-header-${key}`, next ? "1" : "0");
+    } catch (e) { }
+  }
   applyHeaderActionsVisibility();
   renderAppSettingsOptions();
 }

@@ -139,6 +139,7 @@ async function restoreBackupPayload(parsed, options = {}) {
     APP.currentPaper = parsed.paper_data;
     APP.currentUserState = parsed.user_state || defaultUserState(paperId);
     loadStopwatchFromCurrentContext();
+    applyProjectBarsVisibility();
     await loadBootModulesData();
     renderHeader();
     renderNavigation();

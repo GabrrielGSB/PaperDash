@@ -36,10 +36,30 @@ function getOrderedModules() {
   return order.map(id => byId.get(id)).filter(Boolean);
 }
 
+// Abas ocultas da barra lateral por projeto (user_state.hidden_nav_tabs).
+// Sem definição no projeto, herda a preferência global do localStorage.
+function saveHiddenNavTabs(hiddenList) {
+  const clean = Array.from(new Set(hiddenList));
+  if (APP.currentUserState) {
+    APP.currentUserState.hidden_nav_tabs = clean;
+    persistUserState(APP.currentUserState);
+    return;
+  }
+  try {
+    localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(clean));
+  } catch (e) { }
+}
+
 function getHiddenNavTabs() {
   try {
-    const raw = localStorage.getItem("paperdash-hidden-nav-tabs");
-    const parsed = raw ? JSON.parse(raw) : [];
+    const projectHidden = APP.currentUserState?.hidden_nav_tabs;
+    let parsed;
+    if (Array.isArray(projectHidden)) {
+      parsed = projectHidden;
+    } else {
+      const raw = localStorage.getItem("paperdash-hidden-nav-tabs");
+      parsed = raw ? JSON.parse(raw) : [];
+    }
     if (!Array.isArray(parsed)) return [];
     const validIds = new Set(MODULES.map(m => m.id));
     const hidden = parsed.filter(id => validIds.has(id));
@@ -54,12 +74,27 @@ function isNavTabHidden(tabId) {
   return getHiddenNavTabs().includes(tabId);
 }
 
+// Ao trocar de projeto, evita ficar em uma aba que está oculta na barra lateral dele
+function ensureVisibleActiveTab() {
+  const hidden = new Set(getHiddenNavTabs());
+  if (!hidden.size) return false;
+  const visible = getOrderedModules().filter(m => !hidden.has(m.id));
+  if (!visible.length) return false;
+  if (hidden.has(APP.lastStudyTab)) {
+    const fallbackStudy = visible.find(m => m.id !== "pdf") || visible[0];
+    if (fallbackStudy) APP.lastStudyTab = fallbackStudy.id;
+  }
+  if (hidden.has(APP.activeTab)) {
+    APP.activeTab = visible[0].id;
+    return true;
+  }
+  return false;
+}
+
 function focusOnlyNavTab(targetId) {
   if (!MODULES.some(m => m.id === targetId)) return;
   const hidden = MODULES.filter(m => m.id !== targetId).map(m => m.id);
-  try {
-    localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(hidden));
-  } catch (e) { }
+  saveHiddenNavTabs(hidden);
   if (targetId !== "pdf") APP.lastStudyTab = targetId;
   if (APP.activeTab !== targetId) {
     switchTab(targetId);
@@ -72,9 +107,7 @@ function focusOnlyNavTab(targetId) {
 }
 
 function showAllNavTabs() {
-  try {
-    localStorage.setItem("paperdash-hidden-nav-tabs", "[]");
-  } catch (e) { }
+  saveHiddenNavTabs([]);
   renderNavigation();
   renderAppSettingsOptions();
   showToast("Todos os menus laterais ativados.", "info");
@@ -94,9 +127,7 @@ function setHiddenNavTab(tabId, hide) {
     if (!hidden.has(tabId)) return false;
     hidden.delete(tabId);
   }
-  try {
-    localStorage.setItem("paperdash-hidden-nav-tabs", JSON.stringify(Array.from(hidden)));
-  } catch (e) { }
+  saveHiddenNavTabs(Array.from(hidden));
 
   const orderedModules = getOrderedModules();
   const visibleModules = orderedModules.filter(m => !hidden.has(m.id));

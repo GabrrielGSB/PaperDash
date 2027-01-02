@@ -130,13 +130,19 @@ function toggleTimerMode() {
 }
 
 function isStopwatchEnabled() {
+  const projectVal = typeof getProjectHeaderAction === "function" ? getProjectHeaderAction("stopwatch") : null;
+  if (projectVal !== null) return projectVal;
   return isHeaderButtonShown("paperdash-show-stopwatch");
 }
 
 function applyStopwatchVisibility() {
+  const shown = isStopwatchEnabled();
+  if (!shown && STOPWATCH_STATE.running) {
+    pauseStopwatch(true);
+  }
   const wrap = document.getElementById("header-stopwatch-wrap");
   if (!wrap) return;
-  wrap.classList.toggle("hidden", !isStopwatchEnabled());
+  wrap.classList.toggle("hidden", !shown);
 }
 
 function getStopwatchTotalSeconds() {
@@ -284,9 +290,12 @@ function loadStopwatchFromCurrentContext() {
 
 function toggleStopwatchVisibility() {
   const next = !isStopwatchEnabled();
-  try {
-    localStorage.setItem("paperdash-show-stopwatch", next ? "1" : "0");
-  } catch (e) { }
+  const savedInProject = typeof setProjectHeaderAction === "function" && setProjectHeaderAction("stopwatch", next);
+  if (!savedInProject) {
+    try {
+      localStorage.setItem("paperdash-show-stopwatch", next ? "1" : "0");
+    } catch (e) { }
+  }
   if (!next && STOPWATCH_STATE.running) {
     pauseStopwatch(true);
   }

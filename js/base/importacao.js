@@ -500,8 +500,12 @@ async function processImport() {
         ? APP.currentPaper.paper_id
         : null;
       if (DB.available) {
+        let blankState = null;
         if (blankId) {
           try {
+            blankState = APP.currentUserState?.paper_id === blankId
+              ? structuredClone(APP.currentUserState)
+              : await DB.getUserState(blankId);
             await moveProjectContent(blankId, parsed.paper_id);
             await DB.deletePaper(blankId);
             await DB.deleteUserState(blankId);
@@ -512,12 +516,19 @@ async function processImport() {
         await DB.savePaper(parsed);
         const existingState = await DB.getUserState(parsed.paper_id);
         if (!existingState) {
-          await DB.saveUserState(defaultUserState(parsed.paper_id));
+          const nextState = defaultUserState(parsed.paper_id);
+          copyProjectBarPrefs(blankState, nextState);
+          await DB.saveUserState(nextState);
+        } else if (copyProjectBarPrefs(blankState, existingState)) {
+          await DB.saveUserState(existingState);
         }
         await loadPaperById(parsed.paper_id);
       } else {
+        const prevState = blankId ? APP.currentUserState : null;
         APP.currentPaper = parsed;
         APP.currentUserState = defaultUserState(parsed.paper_id);
+        copyProjectBarPrefs(prevState, APP.currentUserState);
+        applyProjectBarsVisibility();
         renderHeader();
         renderNavigation();
         renderActiveModule();
