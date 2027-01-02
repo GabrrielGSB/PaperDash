@@ -330,45 +330,73 @@
     const crumbsEl = container.querySelector('[data-role="crumbs"]');
     const gridEl = container.querySelector('[data-role="grid"]');
 
-    const ctxMenu = document.createElement("div");
-    ctxMenu.className = "spice-ex-ctx hidden";
-    document.body.appendChild(ctxMenu);
-
     function closeCtxMenu() {
-      ctxMenu.classList.add("hidden");
-      ctxMenu.innerHTML = "";
+      root.MenuContexto?.fechar();
     }
 
-    function openCtxMenu(clientX, clientY, items) {
-      closeCtxMenu();
-      ctxMenu.innerHTML = items.map((it, idx) => (
-        it.sep
-          ? `<div class="spice-ex-ctx-sep"></div>`
-          : `<button type="button" class="spice-ex-ctx-btn${it.danger ? " is-danger" : ""}" data-idx="${idx}">${esc(it.label)}</button>`
-      )).join("");
-      ctxMenu.querySelectorAll(".spice-ex-ctx-btn").forEach(btn => {
-        btn.onclick = (ev) => {
-          ev.stopPropagation();
-          const it = items[Number(btn.dataset.idx)];
-          closeCtxMenu();
-          if (it?.onClick) it.onClick();
-        };
-      });
-      ctxMenu.classList.remove("hidden");
-      const mw = ctxMenu.offsetWidth || 180;
-      const mh = ctxMenu.offsetHeight || 120;
-      const winW = root.innerWidth || 1024;
-      const winH = root.innerHeight || 768;
-      ctxMenu.style.left = `${Math.max(8, Math.min(winW - mw - 8, Math.round(clientX)))}px`;
-      ctxMenu.style.top = `${Math.max(8, Math.min(winH - mh - 8, Math.round(clientY)))}px`;
+    // tile: o item sob o menu; sem ele, é a área vazia
+    function openCtxMenu(x, y, items, tile, teclado) {
+      root.MenuContexto.abrir({ ...root.MenuContexto.em(tile, { x, y }, crumbsEl, folderSvg()), itens: items, grade: gridEl, teclado });
     }
 
-    function onGlobalPointerDown(ev) {
-      if (!ctxMenu.classList.contains("hidden") && !ctxMenu.contains(ev.target)) {
-        closeCtxMenu();
-      }
+    function openItemMenu(kind, item, x, y, teclado) {
+      selected = { kind, id: item.id };
+      render();
+      const tile = [...gridEl.querySelectorAll(".spice-ex-tile")].find(t => t.dataset.kind === kind && t.dataset.id === item.id);
+      openCtxMenu(x, y, [
+        {
+          label: kind === "folder" ? "Abrir pasta" : "Abrir simulação",
+          curto: "Abrir",
+          icone: "abrir",
+          atalho: "",
+          onClick: () => {
+            if (kind === "folder") openFolder(item.id);
+            else onLoadExample(clone(item));
+          }
+        },
+        {
+          label: "Renomear",
+          icone: "renomear",
+          onClick: () => startRename(kind, item.id)
+        },
+        {
+          label: "Excluir",
+          icone: "excluir",
+          onClick: () => removeWithFx(kind, item.id, item.name)
+        }
+      ], tile, teclado);
     }
-    document.addEventListener("pointerdown", onGlobalPointerDown, true);
+
+    function openBgMenu(x, y, teclado) {
+      openCtxMenu(x, y, [
+        {
+          label: "Nova simulação",
+          curto: "Nova sim.",
+          icone: "novo",
+          onClick: () => onStartNewSimulation(currentFolderId)
+        },
+        {
+          label: "Nova pasta",
+          icone: "novaPasta",
+          onClick: () => {
+            const created = createFolder(currentFolderId, "Nova pasta");
+            if (created) {
+              selected = { kind: "folder", id: created.id };
+              renaming = { kind: "folder", id: created.id };
+              render();
+            }
+          }
+        }
+      ], null, teclado);
+    }
+
+    // O item do menu a partir do que está no armazenamento
+    function menuFor(sel, x, y, teclado) {
+      const fs = loadFS();
+      const item = sel && (sel.kind === "folder" ? fs.folders : fs.files).find(x2 => x2.id === sel.id);
+      if (item) openItemMenu(sel.kind, item, x, y, teclado);
+      else openBgMenu(x, y, teclado);
+    }
 
     function openFolder(folderId) {
       closeCtxMenu();
@@ -523,27 +551,7 @@
           tile.addEventListener("contextmenu", (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            selected = { kind, id: item.id };
-            render();
-            openCtxMenu(ev.clientX, ev.clientY, [
-              {
-                label: kind === "folder" ? "Abrir pasta" : "Abrir simulação",
-                onClick: () => {
-                  if (kind === "folder") openFolder(item.id);
-                  else onLoadExample(clone(item));
-                }
-              },
-              {
-                label: "Renomear",
-                onClick: () => startRename(kind, item.id)
-              },
-              { sep: true },
-              {
-                label: "Excluir",
-                danger: true,
-                onClick: () => removeWithFx(kind, item.id, item.name)
-              }
-            ]);
+            openItemMenu(kind, item, ev.clientX, ev.clientY);
           });
 
           tile.addEventListener("dragstart", (ev) => {
@@ -595,27 +603,17 @@
       if (ev.target.closest?.(".spice-ex-tile")) return;
       ev.preventDefault();
       ev.stopPropagation();
-      openCtxMenu(ev.clientX, ev.clientY, [
-        {
-          label: "Nova simulação",
-          onClick: () => onStartNewSimulation(currentFolderId)
-        },
-        {
-          label: "Nova pasta",
-          onClick: () => {
-            const created = createFolder(currentFolderId, "Nova pasta");
-            if (created) {
-              selected = { kind: "folder", id: created.id };
-              renaming = { kind: "folder", id: created.id };
-              render();
-            }
-          }
-        }
-      ]);
+      openBgMenu(ev.clientX, ev.clientY);
+    });
+    root.MenuContexto?.segurar(gridEl, {
+      alvoDe: (ev) => ev.target.closest(".spice-ex-tile"),
+      aoCompletar: (x, y, tile) => menuFor(tile && { kind: tile.dataset.kind, id: tile.dataset.id }, x, y)
     });
 
     shellEl.addEventListener("keydown", (ev) => {
       if (renaming) return;
+      const ponto = root.MenuContexto?.peloTeclado(ev, gridEl, gridEl.querySelector(".is-selected"));
+      if (ponto) return menuFor(gridEl.querySelector(".is-selected") ? selected : null, ponto.x, ponto.y, true);
       if (ev.key === "F2" && selected) {
         ev.preventDefault();
         startRename(selected.kind, selected.id);
@@ -654,8 +652,6 @@
       },
       destroy: () => {
         closeCtxMenu();
-        ctxMenu.remove();
-        document.removeEventListener("pointerdown", onGlobalPointerDown, true);
         container.innerHTML = "";
       }
     };

@@ -1,0 +1,91 @@
+/* Menu de contexto circular dos gerenciadores (js/componentes/menu-contexto.js). O anel, os itens e a legenda são os de
+   menu-circular.css; os setores, de radial-sectors.js. Aqui fica o que é diferente: o miolo com o item, o rótulo sob o ícone,
+   o item perigoso e o círculo de apertar e segurar. */
+.pd-ctx {
+  position: fixed; z-index: 1350; width: 224px; height: 224px; pointer-events: none;
+  opacity: 0; transform: scale(0.74); transform-origin: center; user-select: none; -webkit-user-select: none; touch-action: none;
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pd-ctx[data-open="true"] { opacity: 1; transform: scale(1); }
+.pd-ctx.is-closing { transition-duration: 0.15s; }
+.pd-ctx[data-open="true"] :is(.pdf-radial-ring, .pdf-radial-item) { pointer-events: auto; }
+
+/* Miolo: o item escolhido, sem botão */
+.pd-ctx .pd-ctx-hub {
+  flex-direction: column; align-items: center; justify-content: center; gap: 2px !important; padding: 6px; pointer-events: none;
+}
+.pd-ctx-hub-icon { width: 52px; height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.pd-ctx-hub-icon > * { width: 100%; height: 100%; display: block; object-fit: contain; filter: drop-shadow(0 3px 5px rgba(15, 23, 42, 0.3)); }
+.pd-ctx-hub-name {
+  max-width: 76px; font-size: 10px; font-weight: 700; line-height: 1.15; text-align: center; color: #334155; word-break: break-word;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+html.dark .pd-ctx-hub-name { color: #e2e8f0; }
+
+.pd-ctx .pd-ctx-item { flex-direction: column; gap: 1px; padding: 0; }
+.pd-ctx .pd-ctx-item > svg { width: 20px; height: 20px; flex-shrink: 0; }
+.pd-ctx-label { max-width: 58px; overflow: hidden; text-overflow: ellipsis; font-size: 9px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.pd-ctx .pd-ctx-item.is-danger { color: #dc2626; }
+html.dark .pd-ctx .pd-ctx-item.is-danger { color: #f87171; }
+.pd-ctx .pd-ctx-item.is-danger[data-hovered="true"] { color: #fff; }
+.pd-ctx .pd-ctx-item:focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
+html .pd-ctx.is-danger-on .radial-slice.is-on { fill: rgba(127, 29, 29, 0.78); stroke: #fca5a5; filter: drop-shadow(0 4px 8px rgba(153, 27, 27, 0.45)); }
+.pd-ctx.is-caption-above .pdf-radial-caption { top: auto; bottom: calc(100% + 10px); }
+.pd-ctx-key { margin-left: 6px; font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 10px; font-weight: 500; color: #a5b4fc; }
+
+/* Apertar e segurar: o tile "afunda" e o círculo ao redor do dedo enche em 1s; o menu só abre com ele cheio */
+.pd-ctx-hold { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.pd-ctx-hold input { user-select: text; -webkit-user-select: text; }
+.pd-ctx-pressing { animation: pd-press-sink 1s linear forwards; z-index: 2; }
+@keyframes pd-press-sink {
+  from { transform: scale(0.99); background-color: rgba(99, 102, 241, 0.05); }
+  to { transform: scale(0.94); background-color: rgba(99, 102, 241, 0.2); box-shadow: 0 0 0 1.5px rgba(99, 102, 241, 0.55), 0 10px 26px rgba(99, 102, 241, 0.35); }
+}
+.pd-press-ring {
+  position: fixed; z-index: 1340; width: 100px; height: 100px; transform: translate(-50%, -50%); pointer-events: none;
+  animation: pd-press-in 0.16s cubic-bezier(0.22, 1, 0.36, 1); transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.pd-press-ring::before {
+  content: ""; position: absolute; inset: -22px; border-radius: 9999px;
+  background: radial-gradient(closest-side, rgba(139, 92, 246, 0.34), rgba(99, 102, 241, 0.16) 55%, transparent 72%);
+  animation: pd-press-halo 1s linear forwards;
+}
+@keyframes pd-press-halo { from { opacity: 0.3; transform: scale(0.82); } to { opacity: 1; transform: scale(1.08); } }
+@keyframes pd-press-in { from { opacity: 0; transform: translate(-50%, -50%) scale(0.78); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.pd-press-ring.is-cancelling { animation: none; opacity: 0; transform: translate(-50%, -50%) scale(0.84); }
+.pd-press-ring > svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; animation: pd-press-glow 1s linear forwards; }
+@keyframes pd-press-glow {
+  from { filter: drop-shadow(0 0 2px rgba(99, 102, 241, 0.35)); }
+  to { filter: drop-shadow(0 0 7px rgba(139, 92, 246, 0.95)) drop-shadow(0 0 20px rgba(99, 102, 241, 0.6)); }
+}
+.pd-press-track { fill: none; stroke: rgba(100, 116, 139, 0.2); stroke-width: 9; }
+html.dark .pd-press-track { stroke: rgba(148, 163, 184, 0.16); }
+.pd-press-fill, .pd-press-blur {
+  fill: none; stroke-linecap: round; stroke-dasharray: var(--pd-ring, 251.33);
+  transform: rotate(-90deg); transform-origin: center; transform-box: view-box; animation: pd-press-fill 1s linear forwards;
+}
+.pd-press-blur { stroke: rgba(139, 92, 246, 0.75); stroke-width: 11; filter: blur(5px); }
+.pd-press-fill { stroke-width: 5.5; }
+@keyframes pd-press-fill { from { stroke-dashoffset: var(--pd-ring, 251.33); } to { stroke-dashoffset: 0; } }
+.pd-press-tip { transform-box: view-box; transform-origin: center; animation: pd-press-tip 1s linear forwards; }
+@keyframes pd-press-tip { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.pd-press-tip circle { fill: #ede9fe; filter: drop-shadow(0 0 5px #a78bfa) drop-shadow(0 0 13px rgba(139, 92, 246, 0.9)); }
+.pd-press-flash {
+  position: fixed; z-index: 1340; width: 88px; height: 88px; border-radius: 9999px; transform: translate(-50%, -50%); pointer-events: none;
+  border: 2px solid rgba(167, 139, 250, 0.95);
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.85), 0 0 44px rgba(99, 102, 241, 0.5), inset 0 0 18px rgba(139, 92, 246, 0.55);
+  animation: pd-press-flash 0.38s ease-out forwards;
+}
+@keyframes pd-press-flash {
+  from { opacity: 0.95; transform: translate(-50%, -50%) scale(0.92); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+}
+
+/* Menos movimento: sem escala, halo, ponta de luz nem clarão; o arco continua enchendo, que é o relógio do gesto */
+@media (prefers-reduced-motion: reduce) {
+  .pd-ctx, .pd-ctx[data-open="true"] { transform: none; transition: opacity 0.08s ease; }
+  .pd-ctx-pressing { animation: none; transform: scale(0.97); background-color: rgba(99, 102, 241, 0.14); }
+  .pd-press-ring, .pd-press-ring > svg { animation: none; }
+  .pd-press-ring > svg { filter: drop-shadow(0 0 6px rgba(139, 92, 246, 0.8)); }
+  .pd-press-ring::before, .pd-press-tip, .pd-press-flash { display: none; }
+}

@@ -115,45 +115,15 @@
     const searchInp = container.querySelector('[data-role="search"]');
     const gridEl = container.querySelector('[data-role="grid"]');
 
-    const ctxMenu = document.createElement("div");
-    ctxMenu.className = "spice-ex-ctx hidden";
-    document.body.appendChild(ctxMenu);
-
     function closeCtxMenu() {
-      ctxMenu.classList.add("hidden");
-      ctxMenu.innerHTML = "";
+      root.MenuContexto?.fechar();
     }
 
-    function openCtxMenu(clientX, clientY, items) {
-      closeCtxMenu();
-      ctxMenu.innerHTML = items.map((it, idx) => (
-        it.sep
-          ? `<div class="spice-ex-ctx-sep"></div>`
-          : `<button type="button" class="spice-ex-ctx-btn${it.danger ? " is-danger" : ""}" data-idx="${idx}" ${it.disabled ? "disabled" : ""}>${esc(it.label)}</button>`
-      )).join("");
-      ctxMenu.querySelectorAll(".spice-ex-ctx-btn").forEach(btn => {
-        btn.onclick = (ev) => {
-          ev.stopPropagation();
-          const it = items[Number(btn.dataset.idx)];
-          closeCtxMenu();
-          if (it?.onClick && !it.disabled) it.onClick();
-        };
-      });
-      ctxMenu.classList.remove("hidden");
-      const mw = ctxMenu.offsetWidth || 190;
-      const mh = ctxMenu.offsetHeight || 140;
-      const winW = root.innerWidth || 1024;
-      const winH = root.innerHeight || 768;
-      ctxMenu.style.left = `${Math.max(8, Math.min(winW - mw - 8, Math.round(clientX)))}px`;
-      ctxMenu.style.top = `${Math.max(8, Math.min(winH - mh - 8, Math.round(clientY)))}px`;
+    // id: o item sob o menu; sem ele, é a área vazia
+    function openCtxMenu(x, y, items, id, teclado) {
+      const tile = id && [...gridEl.querySelectorAll(".spice-ex-tile")].find(t => t.dataset.id === id);
+      root.MenuContexto.abrir({ ...root.MenuContexto.em(tile, { x, y }, crumbsEl, folderSvg()), itens: items, grade: gridEl, teclado });
     }
-
-    function onGlobalPointerDown(ev) {
-      if (!ctxMenu.classList.contains("hidden") && !ctxMenu.contains(ev.target)) {
-        closeCtxMenu();
-      }
-    }
-    document.addEventListener("pointerdown", onGlobalPointerDown, true);
 
     const unsub = onChange(() => {
       render();
@@ -226,6 +196,74 @@
     };
     searchInp.onkeydown = (ev) => ev.stopPropagation();
 
+    function openItemMenu(id, x, y, teclado) {
+      const item = findItem(id);
+      if (!item) return openBgMenu(x, y, teclado);
+      const bindings = resolveModelBindings(loadTree().items);
+      selectedId = item.id;
+      render();
+
+      if (item.type === "folder") {
+        openCtxMenu(x, y, [
+          { label: "Abrir pasta", curto: "Abrir", icone: "abrir", atalho: "", onClick: () => openFolder(item.id) },
+          { label: "Renomear", icone: "renomear", desativado: !!item.system, onClick: () => startRename(item.id) },
+          { label: "Excluir", icone: "excluir", desativado: !!item.system, onClick: () => removeWithFx(item.id) }
+        ], item.id, teclado);
+        return;
+      }
+
+      const pairInfo = item.type === "model_code"
+        ? bindings.byCodeId.get(item.id)
+        : bindings.byDesignId.get(item.id);
+      const pairTarget = item.type === "model_code" ? pairInfo?.design : pairInfo?.model;
+
+      openCtxMenu(x, y, [
+        {
+          label: "Abrir editor",
+          curto: "Editor", icone: "abrir", atalho: "",
+          onClick: () => {
+            if (item.type === "model_code") onOpenCodeEditor(clone(item));
+            else onOpenDesignEditor(clone(item));
+          }
+        },
+        {
+          label: "Ir para par vinculado",
+          curto: "Par", icone: "par",
+          desativado: !pairTarget,
+          onClick: () => {
+            if (pairTarget) {
+              openFolder(pairTarget.parentId);
+              selectedId = pairTarget.id;
+              render();
+            }
+          }
+        },
+        { label: "Renomear", icone: "renomear", onClick: () => startRename(item.id) },
+        {
+          label: "Duplicar",
+          icone: "duplicar",
+          onClick: () => {
+            const cp = duplicateItem(item.id);
+            if (cp) { selectedId = cp.id; render(); }
+          }
+        },
+        {
+          label: "Excluir",
+          icone: "excluir",
+          onClick: () => removeWithFx(item.id)
+        }
+      ], item.id, teclado);
+    }
+
+    function openBgMenu(x, y, teclado) {
+      openCtxMenu(x, y, [
+        { label: "Novo arquivo de modelo", curto: "Modelo", icone: "novo", onClick: () => handleCreateCode(currentFolderId) },
+        { label: "Novo arquivo de design", curto: "Design", icone: "design", onClick: () => handleCreateDesign(currentFolderId) },
+        { label: "Criar subcircuito do esquema", curto: "Do esquema", icone: "subcircuito", onClick: handleFromSchematic },
+        { label: "Nova pasta", icone: "novaPasta", onClick: () => handleCreateFolder(currentFolderId) }
+      ], null, teclado);
+    }
+
     function bindDropTarget(el, targetFolderId, allowMerge = false) {
       el.addEventListener("dragover", (ev) => {
         if (!draggingId) return;
@@ -257,14 +295,16 @@
         if (allowMerge && dragged.type === "folder" && targetFolderId) {
           openCtxMenu(ev.clientX, ev.clientY, [
             {
+              curto: "Mover", icone: "mover",
               label: `Mover "${dragged.name}" para dentro`,
               onClick: () => { moveItem(srcId, targetFolderId); selectedId = null; render(); }
             },
             {
+              curto: "Juntar", icone: "juntar",
               label: `Juntar pastas (mesclar conteúdo)`,
               onClick: () => { mergeFolders(srcId, targetFolderId, { removeSource: true }); selectedId = null; render(); }
             }
-          ]);
+          ], targetFolderId);
           return;
         }
         if (moveItem(srcId, targetFolderId)) {
@@ -407,63 +447,7 @@
           tile.addEventListener("contextmenu", (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            selectedId = item.id;
-            render();
-
-            if (item.type === "folder") {
-              openCtxMenu(ev.clientX, ev.clientY, [
-                { label: "Abrir pasta", onClick: () => openFolder(item.id) },
-                { label: "Renomear", disabled: !!item.system, onClick: () => startRename(item.id) },
-                { sep: true },
-                {
-                  label: "Excluir",
-                  danger: true,
-                  disabled: !!item.system,
-                  onClick: () => removeWithFx(item.id)
-                }
-              ]);
-              return;
-            }
-
-            const pairInfo = item.type === "model_code"
-              ? bindings.byCodeId.get(item.id)
-              : bindings.byDesignId.get(item.id);
-            const pairTarget = item.type === "model_code" ? pairInfo?.design : pairInfo?.model;
-
-            openCtxMenu(ev.clientX, ev.clientY, [
-              {
-                label: "Abrir editor",
-                onClick: () => {
-                  if (item.type === "model_code") onOpenCodeEditor(clone(item));
-                  else onOpenDesignEditor(clone(item));
-                }
-              },
-              {
-                label: "Ir para par vinculado",
-                disabled: !pairTarget,
-                onClick: () => {
-                  if (pairTarget) {
-                    openFolder(pairTarget.parentId);
-                    selectedId = pairTarget.id;
-                    render();
-                  }
-                }
-              },
-              { label: "Renomear", onClick: () => startRename(item.id) },
-              {
-                label: "Duplicar",
-                onClick: () => {
-                  const cp = duplicateItem(item.id);
-                  if (cp) { selectedId = cp.id; render(); }
-                }
-              },
-              { sep: true },
-              {
-                label: "Excluir",
-                danger: true,
-                onClick: () => removeWithFx(item.id)
-              }
-            ]);
+            openItemMenu(item.id, ev.clientX, ev.clientY);
           });
 
           if (!item.system) {
@@ -510,16 +494,17 @@
       if (ev.target.closest?.(".spice-ex-tile")) return;
       ev.preventDefault();
       ev.stopPropagation();
-      openCtxMenu(ev.clientX, ev.clientY, [
-        { label: "Novo arquivo de modelo", onClick: () => handleCreateCode(currentFolderId) },
-        { label: "Novo arquivo de design", onClick: () => handleCreateDesign(currentFolderId) },
-        { label: "Criar subcircuito do esquema", onClick: handleFromSchematic },
-        { label: "Nova pasta", onClick: () => handleCreateFolder(currentFolderId) }
-      ]);
+      openBgMenu(ev.clientX, ev.clientY);
+    });
+    root.MenuContexto?.segurar(gridEl, {
+      alvoDe: (ev) => ev.target.closest(".spice-ex-tile"),
+      aoCompletar: (x, y, tile) => tile ? openItemMenu(tile.dataset.id, x, y) : openBgMenu(x, y)
     });
 
     shellEl.addEventListener("keydown", (ev) => {
       if (renamingId) return;
+      const ponto = root.MenuContexto?.peloTeclado(ev, gridEl, gridEl.querySelector(".is-selected"));
+      if (ponto) return selectedId && gridEl.querySelector(".is-selected") ? openItemMenu(selectedId, ponto.x, ponto.y, true) : openBgMenu(ponto.x, ponto.y, true);
       if (ev.key === "F2" && selectedId) {
         ev.preventDefault();
         startRename(selectedId);
@@ -546,8 +531,6 @@
       destroy: () => {
         unsub();
         closeCtxMenu();
-        ctxMenu.remove();
-        document.removeEventListener("pointerdown", onGlobalPointerDown, true);
         container.innerHTML = "";
       }
     };

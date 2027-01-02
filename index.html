@@ -80,6 +80,7 @@
   <link rel="stylesheet" href="./css/componentes/pd-select.css" />
   <link rel="stylesheet" href="./css/componentes/seletor-de-cor.css" />
   <link rel="stylesheet" href="./css/componentes/menu-circular.css" />
+  <link rel="stylesheet" href="./css/componentes/menu-contexto.css" />
   <link rel="stylesheet" href="./css/componentes/arquivos.css" />
   <link rel="stylesheet" href="./css/componentes/modelos-de-menu.css" />
   <link rel="stylesheet" href="./css/componentes/backup-preview.css" />
@@ -857,6 +858,10 @@
           <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Menu superior</div>
           <div id="app-theme-options" class="space-y-2.5"></div>
         </div>
+        <button type="button" class="opt-action" onclick="closeModal('app-settings-modal'); switchTab('armazenamento', true)">
+          <b>Armazenamento</b>
+          <span>Espaço usado e o que está baixado neste aparelho</span>
+        </button>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Menu lateral esquerdo</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
@@ -872,10 +877,6 @@
             </svg></summary>
           <div id="app-font-options" class="space-y-2.5"></div>
         </details>
-        <button type="button" class="opt-action" onclick="closeModal('app-settings-modal'); switchTab('armazenamento', true)">
-          <b>Armazenamento</b>
-          <span>Espaço usado e o que está baixado neste aparelho</span>
-        </button>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Cronômetro e
               alarme</span><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -899,14 +900,6 @@
               <path d="M9 6l6 6-6 6" />
             </svg></summary>
           <div data-module-settings="lousa" class="space-y-2.5"></div>
-        </details>
-        <details class="pd-sec">
-          <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Estudo</span><svg fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"
-              aria-hidden="true">
-              <path d="M9 6l6 6-6 6" />
-            </svg></summary>
-          <div data-module-settings="estudo" class="space-y-2.5"></div>
         </details>
         <details class="pd-sec">
           <summary class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><span>Programação (C/C++ &
@@ -2145,6 +2138,7 @@
   <script defer src="./js/base/configuracoes.js"></script>
   <script defer src="./js/componentes/cronometro.js"></script>
   <script defer src="./js/componentes/janelas.js"></script>
+  <script defer src="./js/componentes/menu-contexto.js"></script>
   <script defer src="./js/componentes/arquivos/modelos-de-menu-dados.js"></script>
   <script defer src="./js/componentes/arquivos/modelos-de-menu.js"></script>
   <script defer src="./js/componentes/arquivos/fechar-com-esc.js"></script>

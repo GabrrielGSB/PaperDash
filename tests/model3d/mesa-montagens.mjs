@@ -33,6 +33,26 @@ export function abrir() {
     DB: { available: false, saveModel3d: async (m) => { banco.set(m.model_id, plain(m)); }, deleteModel3d: async (id) => { banco.delete(id); } }
   };
   ctx.window = ctx;
+  // O menu circular é do componente (js/componentes/menu-contexto.js): aqui ele só desenha os botões do que recebeu, na janela
+  let menu = null;
+  ctx.MenuContexto = {
+    em: () => ({}), segurar() {}, peloTeclado: () => null,
+    fechar() { menu?.remove(); menu = null; },
+    abrir({ itens, grade }) {
+      this.fechar();
+      const este = menu = new El("div");
+      menu.setAttribute("class", "menu-redondo");
+      for (const item of itens) {
+        const botao = new El("button");
+        botao.textContent = item.rotulo;
+        botao.disabled = !!item.desativado;
+        // Como no componente: um menu fechado não escolhe, nem o segundo clique de um duplo clique
+        botao.addEventListener("click", (e) => { e.stopPropagation(); if (menu !== este || e.detail > 1 || botao.disabled) return; this.fechar(); item.aoEscolher(); });
+        menu.append(botao);
+      }
+      grade.closest(".m3d-asm-win").append(menu);
+    }
+  };
   vm.createContext(ctx);
   for (const file of ["base/backup.js", "modulos/model3d/model3d-studio.js", "modulos/model3d/studio-models.js", "modulos/model3d/files-window.js", ...["montagem/assembly", "montagem/montagens", "montagem/montagens-tela", "pecas/tools", "historico/history"].map((f) => `modulos/model3d/${f}.js`)]) {
     const source = code(file);

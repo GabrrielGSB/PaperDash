@@ -47,8 +47,6 @@
     renaming: null,
     dragging: null,
     el: null,
-    ctxOpenedAt: 0,
-    suppressClickUntil: 0,
     handle: null,
     entries: [],
     seen: null,
@@ -377,25 +375,22 @@
       openModal("confirm-modal");
     },
 
-    openItemMenu(kind, id, x, y) {
-      this.selected = { kind, id };
-      this.render();
-      this.openCtx(x, y, [
-        { label: kind === "folder" ? "Abrir" : /\.pdf$/i.test(id) ? "Abrir no Leitor" : "Restaurar", onClick: () => this.openItem(kind, id) },
-        { label: "Renomear", onClick: () => { this.renaming = { kind, id }; this.render(); } },
-        { sep: true },
-        { label: "Excluir", danger: true, onClick: () => this.deleteItem(kind, id) }
-      ]);
+    itemMenu(kind, id) {
+      const pdf = /\.pdf$/i.test(id);
+      return [
+        { label: kind === "folder" ? "Abrir" : pdf ? "Abrir no Leitor" : "Restaurar", curto: kind !== "folder" && pdf ? "Abrir" : undefined, icone: "abrir", onClick: () => this.openItem(kind, id) },
+        { label: "Renomear", icone: "renomear", onClick: () => { this.renaming = { kind, id }; this.render(); } },
+        { label: "Excluir", icone: "excluir", onClick: () => this.deleteItem(kind, id) }
+      ];
     },
 
     bgMenu() {
       return [
-        { label: "Nova pasta", onClick: () => this.createFolder() },
-        { sep: true },
-        { label: "Baixar backup (.json)", onClick: () => this.downloadCurrent() },
-        ...(APP.currentPaper ? [{ label: "Salvar documento atual aqui", onClick: () => this.saveCurrent() }] : []),
-        { label: "Salvar toda a biblioteca aqui", onClick: () => this.saveAll() },
-        { label: "Atualizar", onClick: () => this.refresh() }
+        { label: "Nova pasta", icone: "novaPasta", onClick: () => this.createFolder() },
+        { label: "Baixar backup (.json)", curto: "Baixar", icone: "baixar", onClick: () => this.downloadCurrent() },
+        ...(APP.currentPaper ? [{ label: "Salvar documento atual aqui", curto: "Salvar atual", icone: "salvar", onClick: () => this.saveCurrent() }] : []),
+        { label: "Salvar toda a biblioteca aqui", curto: "Salvar tudo", icone: "salvarTodos", onClick: () => this.saveAll() },
+        { label: "Atualizar", icone: "atualizar", onClick: () => this.refresh() }
       ];
     },
 
@@ -489,7 +484,6 @@
               <div class="latex-studio-ex-foot"><span id="folder-ex-count"></span><span>Duplo clique abre · botão direito: opções · arraste para mover</span></div>
             </div>
           </div>
-          <div class="latex-studio-ex-ctx" id="folder-ex-ctx" role="menu"></div>
         </div>`;
       this.el = body;
       this.rootName = this.handle.name;

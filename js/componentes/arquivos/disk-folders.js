@@ -175,10 +175,7 @@
   const views = {};
   const viewOf = (id) => (views[id] ||= { id, tab: "app", cwd: "", selected: null, renaming: null, items: [], hidden: 0, state: "", seq: 0, dragged: null });
   const live = (v) => v.panel?.isConnected;
-  const menu = document.createElement("div");
-  menu.className = "md-studio-ex-ctx disk-ctx";
-  menu.setAttribute("role", "menu");
-  const closeMenu = () => menu.classList.remove("open");
+  const closeMenu = () => root.MenuContexto?.fechar();
 
   const DiskFolders = {
     kindOf: jsonKind,
@@ -453,23 +450,19 @@
       }, "Não foi possível excluir."));
     },
 
-    openMenu(v, x, y, key) {
+    openMenu(v, x, y, key, teclado) {
       const M = filesOf(v.id), id = key?.slice(key.indexOf(":") + 1), file = key?.startsWith("file:");
-      const entries = key
-        ? [[file ? "Abrir uma cópia" : "Abrir", () => this.openItem(v, key)], ["Renomear", () => { v.renaming = key; this.paint(v); }],
-          ...(file ? [["Criar cópia", () => this.duplicate(v, id)]] : []), ["Excluir do computador", () => this.remove(v, key), true]]
-        : [[`Salvar aqui: ${M.one} em uso`, () => this.save(v, false)], [`Salvar aqui: ${M.many}`, () => this.save(v, true)],
-          ["Nova pasta", () => this.createFolder(v)], ["Atualizar", () => this.refresh(v)]];
-      if (!menu.isConnected) document.body.append(menu);
-      menu.innerHTML = entries.map(([label, , danger], i) => `<button type="button" class="md-studio-ex-ctx-btn${danger ? " is-danger" : ""}" data-i="${i}" role="menuitem">${esc(label)}</button>`).join("");
-      menu.querySelectorAll("button").forEach(b => b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        closeMenu();
-        entries[+b.dataset.i][1]();
-      }));
-      menu.classList.add("open");
-      menu.style.left = `${Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 8))}px`;
-      menu.style.top = `${Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 8))}px`;
+      const tile = key && [...v.panel.querySelectorAll(".md-studio-ex-tile")].find((t) => t.dataset.key === key);
+      const items = key
+        ? [{ rotulo: file ? "Abrir uma cópia" : "Abrir", curto: "Abrir", icone: "abrir", aoEscolher: () => this.openItem(v, key) },
+          { rotulo: "Renomear", icone: "renomear", aoEscolher: () => { v.renaming = key; this.paint(v); } },
+          ...(file ? [{ rotulo: "Criar cópia", curto: "Cópia", icone: "duplicar", aoEscolher: () => this.duplicate(v, id) }] : []),
+          { rotulo: "Excluir do computador", curto: "Excluir", icone: "excluir", aoEscolher: () => this.remove(v, key) }]
+        : [{ rotulo: `Salvar aqui: ${M.one} em uso`, curto: "Salvar aqui", icone: "salvar", aoEscolher: () => this.save(v, false) },
+          { rotulo: `Salvar aqui: ${M.many}`, curto: "Salvar tudo", icone: "salvarTodos", aoEscolher: () => this.save(v, true) },
+          { rotulo: "Nova pasta", icone: "novaPasta", aoEscolher: () => this.createFolder(v) },
+          { rotulo: "Atualizar", icone: "atualizar", aoEscolher: () => this.refresh(v) }];
+      root.MenuContexto.abrir({ ...root.MenuContexto.em(tile, { x, y }, v.panel.querySelector(".md-studio-ex-crumbs"), folderArt), itens: items, grade: v.panel, teclado });
     },
 
     // Nada daqui chega ao gerenciador do módulo, que escuta a mesma janela
@@ -505,9 +498,17 @@
         select(tileKey(e));
         this.openMenu(v, e.clientX, e.clientY, tileKey(e));
       });
+      root.MenuContexto?.segurar(el, {
+        // Só na grade: os botões do alto não têm menu
+        alvoDe: (e) => !this.busy && !v.state && e.target.closest(".md-studio-ex-grid") ? e.target.closest(".md-studio-ex-tile") : false,
+        aoCompletar: (x, y, tile) => { const key = tile?.dataset.key || null; select(key); this.openMenu(v, x, y, key); }
+      });
       el.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") e.stopPropagation(); // Esc continua fechando a janela do módulo
         if (e.target.closest("input")) return e.stopPropagation();
+        const grid = el.querySelector(".md-studio-ex-grid");
+        const ponto = grid && !this.busy && !v.state && root.MenuContexto?.peloTeclado(e, grid, grid.querySelector(".is-selected"));
+        if (ponto) return this.openMenu(v, ponto.x, ponto.y, grid.querySelector(".is-selected") ? v.selected : null, true);
         if (this.busy || !v.selected || e.target.closest("button")) return;
         if (e.key === "Delete") this.remove(v, v.selected);
         else if (e.key === "F2") { v.renaming = v.selected; this.paint(v); }
@@ -545,8 +546,6 @@
       el.addEventListener("dragend", (e) => { e.stopPropagation(); v.dragged = null; clear(); });
     }
   };
-
-  document.addEventListener("pointerdown", (e) => { if (!menu.contains(e.target)) closeMenu(); }, true);
 
   root.DiskFolders = DiskFolders;
 })(window);

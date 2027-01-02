@@ -34,34 +34,23 @@
     },
 
     closeExplorerCtxMenu() {
-      const ctx = document.getElementById("md-studio-ex-ctx");
-      if (!ctx) return;
-      ctx.classList.remove("open");
-      ctx.innerHTML = "";
+      window.MenuContexto?.fechar();
     },
 
-    openExplorerCtxMenu(x, y, items) {
-      const ctx = document.getElementById("md-studio-ex-ctx");
-      if (!ctx) return;
-      ctx.innerHTML = items.map((it, idx) => (
-        it.sep
-          ? `<div class="md-studio-ex-ctx-sep"></div>`
-          : `<button type="button" class="md-studio-ex-ctx-btn${it.danger ? " is-danger" : ""}" data-idx="${idx}" role="menuitem">${esc(it.label)}</button>`
-      )).join("");
-      ctx.querySelectorAll(".md-studio-ex-ctx-btn").forEach(btn => {
-        btn.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          const it = items[Number(btn.dataset.idx)];
-          this.closeExplorerCtxMenu();
-          if (it && typeof it.onClick === "function") it.onClick();
-        });
+    // tile: o item sob o menu; sem ele, é a área vazia
+    openExplorerCtxMenu(x, y, items, tile, teclado) {
+      MenuContexto.abrir({
+        ...MenuContexto.em(tile, { x, y }, document.getElementById("md-studio-ex-crumbs"), explorerFolderSvg()),
+        itens: items, grade: document.getElementById("md-studio-ex-grid"), teclado
       });
-      ctx.classList.add("open");
-      this.explorer.ctxOpenedAt = Date.now();
-      const w = ctx.offsetWidth || 180;
-      const h = ctx.offsetHeight || 120;
-      ctx.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(x)))}px`;
-      ctx.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, Math.round(y)))}px`;
+    },
+
+    openExplorerBgMenu(x, y, teclado) {
+      this.openExplorerCtxMenu(x, y, [
+        { label: "Novo documento", curto: "Novo doc.", icone: "novo", onClick: () => this.createNewDoc() },
+        { label: "Nova pasta", icone: "novaPasta", onClick: () => this.createNewFolder() },
+        { label: "Importar .md…", curto: "Importar", icone: "importar", onClick: () => this.triggerImport() }
+      ], null, teclado);
     },
 
     navigateExplorer(folderId) {
@@ -177,26 +166,35 @@
       });
     },
 
-    openExplorerItemMenu(kind, id, x, y) {
+    openExplorerItemMenu(kind, id, x, y, teclado) {
       this.explorer.selected = { kind, id };
       this.renderExplorer();
+      // Os itens do vínculo vêm de markdown-vinculo.js só com o nome e a ação
+      const linkLook = {
+        "Vincular a um arquivo…": { icone: "vincular", curto: "Vincular" },
+        "Atualizar agora": { icone: "atualizar", curto: "Atualizar" },
+        "Desvincular": { icone: "desvincular" }
+      };
+      const tile = [...document.querySelectorAll("#md-studio-ex-grid .md-studio-ex-tile")].find(t => t.dataset.kind === kind && t.dataset.id === id);
       this.openExplorerCtxMenu(x, y, [
         {
           label: kind === "folder" ? "Abrir pasta" : "Abrir documento",
+          curto: "Abrir",
+          icone: "abrir",
           onClick: () => this.openExplorerItem(kind, id)
         },
         {
           label: "Renomear",
+          icone: "renomear",
           onClick: () => this.startExplorerRename(kind, id)
         },
-        ...(kind === "doc" ? this.linkMenuItems(this.getDocById(id)) : []),
-        { sep: true },
+        ...(kind === "doc" ? this.linkMenuItems(this.getDocById(id)).map(it => ({ ...it, ...linkLook[it.label] })) : []),
         {
           label: "Excluir",
-          danger: true,
+          icone: "excluir",
           onClick: () => this.deleteItem(kind, id)
         }
-      ]);
+      ], tile, teclado);
     },
 
     bindExplorerTile(tile) {
@@ -227,7 +225,6 @@
 
       tile.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        if (Date.now() < this.explorer.suppressClickUntil) return;
         this.closeExplorerCtxMenu();
         this.explorer.selected = { kind, id };
         this.renderExplorer();
@@ -244,30 +241,7 @@
       tile.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        if (Date.now() - this.explorer.ctxOpenedAt < 600) return;
         this.openExplorerItemMenu(kind, id, ev.clientX, ev.clientY);
-      });
-
-      let touchTimer = null;
-      let tx = 0;
-      let ty = 0;
-      tile.addEventListener("pointerdown", (ev) => {
-        if (ev.pointerType === "mouse") return;
-        tx = ev.clientX;
-        ty = ev.clientY;
-        clearTimeout(touchTimer);
-        touchTimer = setTimeout(() => {
-          this.explorer.suppressClickUntil = Date.now() + 600;
-          this.openExplorerItemMenu(kind, id, tx, ty);
-        }, 550);
-      });
-      ["pointerup", "pointercancel", "pointerleave"].forEach(evName => {
-        tile.addEventListener(evName, () => clearTimeout(touchTimer));
-      });
-      tile.addEventListener("pointermove", (ev) => {
-        if (Math.abs(ev.clientX - tx) > 10 || Math.abs(ev.clientY - ty) > 10) {
-          clearTimeout(touchTimer);
-        }
       });
 
       tile.addEventListener("dragstart", (ev) => {
@@ -402,12 +376,11 @@
         if (ev.target.closest(".md-studio-ex-tile")) return;
         ev.preventDefault();
         ev.stopPropagation();
-        this.openExplorerCtxMenu(ev.clientX, ev.clientY, [
-          { label: "Novo documento", onClick: () => this.createNewDoc() },
-          { label: "Nova pasta", onClick: () => this.createNewFolder() },
-          { sep: true },
-          { label: "Importar .md…", onClick: () => this.triggerImport() }
-        ]);
+        this.openExplorerBgMenu(ev.clientX, ev.clientY);
+      });
+      window.MenuContexto?.segurar(grid, {
+        alvoDe: (ev) => ev.target.closest(".md-studio-ex-tile"),
+        aoCompletar: (x, y, tile) => tile ? this.openExplorerItemMenu(tile.dataset.kind, tile.dataset.id, x, y) : this.openExplorerBgMenu(x, y)
       });
 
       // Atalhos de teclado do gerenciador
@@ -415,6 +388,9 @@
         if (this.explorer.renaming) return;
         if (ev.target.closest("button, input")) return;
         const sel = this.explorer.selected;
+        const grade = document.getElementById("md-studio-ex-grid");
+        const ponto = window.MenuContexto?.peloTeclado(ev, grade, grade.querySelector(".is-selected"));
+        if (ponto) return sel && grade.querySelector(".is-selected") ? this.openExplorerItemMenu(sel.kind, sel.id, ponto.x, ponto.y, true) : this.openExplorerBgMenu(ponto.x, ponto.y, true);
         if (ev.key === "F2" && sel) {
           ev.preventDefault();
           this.startExplorerRename(sel.kind, sel.id);

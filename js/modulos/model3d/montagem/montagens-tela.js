@@ -100,13 +100,14 @@
       el.innerHTML = `<div class="md-studio-files-head">
           <span class="md-studio-files-title">${svg(PATH.cubes)}<span>Montagens</span><span class="files-win-module">Modelagem 3D</span></span>
           <button type="button" class="md-studio-files-close" data-asm="close" title="Fechar janela" aria-label="Fechar janela">✕</button>
-        </div><div class="m3d-asm-body"></div><div class="md-studio-ex-ctx" role="menu"></div>`;
+        </div><div class="m3d-asm-body"></div>`;
       this.root.appendChild(el);
       this.asmWin = { el, view: "list", draft: null };
       this.bindAssemblies(el);
       this.renderAssemblies();
     },
     closeAssemblies() {
+      window.MenuContexto?.fechar();
       this.asmWin?.el.remove();
       this.asmWin = null;
     },
@@ -121,7 +122,6 @@
       const win = this.asmWin;
       if (!win?.el.isConnected) return;
       const body = win.el.querySelector(".m3d-asm-body");
-      win.el.querySelector(".md-studio-ex-ctx").classList.remove("open");
       const changed = body.dataset.view !== win.view;
       body.dataset.view = win.view;
       body.className = `m3d-asm-body is-${win.view}${changed ? " enter" : ""}`;
@@ -308,29 +308,37 @@
       this.asmWin.picked.clear();
       this.renderAssemblies();
     },
-    draftMenu(x, y, key, moving) {
-      const win = this.asmWin, menu = win.el.querySelector(".md-studio-ex-ctx");
+    // Menu circular da janela; "Mover para…" abre outro com os destinos. stays: a opção abre um menu, e não muda a seleção
+    winMenu(win, x, y, key, items, teclado) {
+      const grid = win.el.querySelector(".md-studio-ex-grid");
+      const tile = key && [...win.el.querySelectorAll(".md-studio-ex-tile")].find((t) => t.dataset.key === key);
+      window.MenuContexto.abrir({ ...window.MenuContexto.em(tile, { x, y }, win.el.querySelector(".md-studio-ex-crumbs"), FOLDER_ART), itens: items, grade: grid, teclado });
+    },
+    // Destinos de "Mover para…": o círculo leva até 8; com mais, o último item passa para os seguintes
+    destinations(list, move, from = 0) {
+      const many = list.length > 8, page = many ? list.slice(from, from + 7) : list;
+      const items = page.map((f) => ({ rotulo: f.name, icone: "mover", aoEscolher: () => move(f.id) }));
+      return { items, next: many ? (from + 7 < list.length ? from + 7 : 0) : null };
+    },
+    draftMenu(x, y, key, moving, teclado, from = 0) {
+      const win = this.asmWin;
       if (key && !win.picked.has(key)) win.picked = new Set([key]);
       const keys = [...win.picked].filter((k) => k !== "main");
-      const items = moving
-        ? [{ id: null, name: win.draft.title }, ...win.draft.folders].filter((f) => keys.every((k) => this.canMoveInto(k, f.id))).map((f) => [f.name, () => this.draftMove(keys, f.id)])
-        : key
-          ? [["Renomear", () => { win.renaming = key; this.renderAssemblies(); }],
-            ...(keys.length ? [["Mover para…", () => this.draftMenu(x, y, key, true), false, true], ["Tirar", () => this.draftRemove(keys), true]] : [])]
-          : [["Nova subpeça", () => this.draftAdd(false)], ["Nova pasta", () => this.draftAdd(true)]];
-      menu.innerHTML = items.map(([label, , danger], i) => `<button type="button" class="md-studio-ex-ctx-btn${danger ? " is-danger" : ""}" data-i="${i}" role="menuitem">${esc(label)}</button>`).join("");
-      menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this.commitDraftName();
-        const [, run, , stays] = items[+b.dataset.i];
-        if (!stays) menu.classList.remove("open");
-        run();
-      }));
-      menu.classList.add("open");
-      menu.style.left = menu.style.top = "0px";
-      const origin = menu.getBoundingClientRect();
-      menu.style.left = `${Math.min(x, window.innerWidth - origin.width - 8) - origin.left}px`;
-      menu.style.top = `${Math.min(y, window.innerHeight - origin.height - 8) - origin.top}px`;
+      const act = (rotulo, icone, run, extra) => ({ rotulo, icone, ...extra, aoEscolher: () => { this.commitDraftName(); run(); } });
+      let items;
+      if (moving) {
+        const list = [{ id: null, name: win.draft.title }, ...win.draft.folders].filter((f) => keys.every((k) => this.canMoveInto(k, f.id)));
+        const dest = this.destinations(list, (id) => { this.commitDraftName(); this.draftMove(keys, id); }, from);
+        items = dest.items;
+        if (dest.next !== null) items.push(act("Mais pastas", "mais", () => this.draftMenu(x, y, key, true, teclado, dest.next), { curto: "Mais" }));
+      } else if (key) {
+        items = [act("Renomear", "renomear", () => { win.renaming = key; this.renderAssemblies(); }),
+          ...(keys.length ? [act("Mover para…", "mover", () => this.draftMenu(x, y, key, true, teclado), { curto: "Mover" }),
+            act("Tirar", "tirar", () => this.draftRemove(keys), { perigo: true, atalho: "Del" })] : [])];
+      } else {
+        items = [act("Nova subpeça", "novo", () => this.draftAdd(false), { curto: "Subpeça" }), act("Nova pasta", "novaPasta", () => this.draftAdd(true))];
+      }
+      this.winMenu(win, x, y, key, items, teclado);
     },
     finishAssembly() {
       const win = this.asmWin;
@@ -349,9 +357,8 @@
     },
 
     bindAssemblies(el) {
-      const menu = () => el.querySelector(".md-studio-ex-ctx");
       const win = () => this.asmWin;
-      let dragged = null, held = null;
+      let dragged = null;
       const act = {
         close: () => this.leaveDraft(() => this.closeAssemblies()),
         cancel: () => this.leaveDraft(() => { Object.assign(win(), { view: "list", draft: null, busy: false }); this.renderAssemblies(); }),
@@ -373,7 +380,7 @@
       };
       el.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (!e.target.closest(".md-studio-ex-ctx")) menu().classList.remove("open");
+        window.MenuContexto?.fechar();
         const button = e.target.closest("[data-asm]"), crumb = e.target.closest("[data-crumb]"), tile = e.target.closest(".md-studio-ex-tile");
         if (e.target.closest("button")) this.commitDraftName();
         if (button) return act[button.dataset.asm]?.(button);
@@ -406,19 +413,19 @@
         this.draftMenu(e.clientX, e.clientY, e.target.closest(".md-studio-ex-tile")?.dataset.key || null);
         mark();
       });
-      // Toque longo: o menu, onde o navegador não manda o "contextmenu"
-      el.addEventListener("pointerdown", (e) => {
-        const tile = e.pointerType === "touch" && e.target.closest(".md-studio-ex-tile");
-        clearTimeout(held);
-        if (tile) held = setTimeout(() => { this.draftMenu(e.clientX, e.clientY, tile.dataset.key); mark(); }, 550);
+      // Toque longo (dedo ou caneta): o círculo enche e abre o menu do item ou da área vazia
+      window.MenuContexto?.segurar(el, {
+        alvoDe: (e) => win().view === "draft" && e.target.closest(".md-studio-ex-grid") && !e.target.closest("button") ? e.target.closest(".md-studio-ex-tile") : false,
+        aoCompletar: (x, y, tile) => { this.draftMenu(x, y, tile?.dataset.key || null); mark(); }
       });
-      for (const type of ["pointerup", "pointercancel", "pointermove"]) el.addEventListener(type, (e) => { if (type !== "pointermove" || Math.abs(e.movementX) + Math.abs(e.movementY) > 4) clearTimeout(held); });
       el.addEventListener("keydown", (e) => {
         e.stopPropagation();
         const w = win(), typing = e.target.closest("input");
+        const grid = w.view === "draft" && !typing && el.querySelector(".md-studio-ex-grid");
+        const point = grid && window.MenuContexto?.peloTeclado(e, grid, e.target.closest(".md-studio-ex-tile") || el.querySelector(".md-studio-ex-tile.is-selected"));
+        if (point) return this.draftMenu(point.x, point.y, e.target.closest(".md-studio-ex-tile")?.dataset.key || [...w.picked][0] || null, false, true);
         if (e.key === "Escape") {
-          if (menu().classList.contains("open")) menu().classList.remove("open");
-          else if (w.view === "list") this.closeAssemblies();
+          if (w.view === "list") this.closeAssemblies();
           else if (!e.target.classList.contains("md-studio-ex-rename-inp")) act.cancel();
         } else if (w.view === "name" && e.key === "Enter" && typing) this.startDraft();
         else if (w.view === "draft" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) this.finishAssembly();
@@ -495,13 +502,14 @@
       el.innerHTML = `<div class="md-studio-files-head">
           <span class="md-studio-files-title">${svg(PATH.cubes)}<span>Subpeças</span><span class="files-win-module">Modelagem 3D</span></span>
           <button type="button" class="md-studio-files-close" data-p="close" title="Fechar janela" aria-label="Fechar janela">✕</button>
-        </div><div class="m3d-asm-body"></div><div class="md-studio-ex-ctx" role="menu"></div>`;
+        </div><div class="m3d-asm-body"></div>`;
       this.root.appendChild(el);
       this.partsWin = { el, mainId: this.model.model_id, folder: null, picked: new Set(), renaming: null, adding: false, search: "", drawing: false };
       this.bindParts(el);
       this.renderParts();
     },
     closeParts() {
+      if (this.partsWin) window.MenuContexto?.fechar();
       this.partsWin?.el.remove();
       this.partsWin = null;
     },
@@ -538,7 +546,7 @@
       return `<div class="md-studio-ex-tile${win.picked.has(key) ? " is-selected" : ""}${key === "main" ? " is-open" : ""}${kind}" data-key="${key}" tabindex="0" draggable="${!win.adding && key !== "main" && win.renaming !== key}" title="${esc(title)}">
         <div class="md-studio-ex-icon">${icon}</div>${badges}${label}${state ? `<small class="m3d-asm-state">${state}</small>` : ""}</div>`;
     },
-    // O que há escolhido, já com o que se pode fazer: serve ao rodapé e ao menu do botão direito
+    // O que há escolhido, já com o que se pode fazer: serve ao menu do botão direito (e ao rodapé ao adicionar existente)
     partsActions() {
       const win = this.partsWin, main = this.model, keys = [...win.picked], ids = (kind) => keys.filter((k) => k.startsWith(`${kind}:`)).map((k) => k.slice(kind.length + 1));
       const parts = ids("part"), folders = ids("folder"), others = ids("other");
@@ -559,13 +567,14 @@
     },
     partsFoot() {
       const win = this.partsWin, { list, count } = this.partsActions();
-      const buttons = list.map(([act, label, how = {}]) => `<button type="button" class="m3d-btn${how.main ? " on" : ""}${how.danger ? " danger" : ""}" data-p="${act}"${how.off ? ' disabled title="Modele a subpeça antes de trazer"' : ""}>${label === "Mover para…" ? "Mover" : label}</button>`).join("");
-      if (win.adding) return `${buttons}`;
-      if (!count) {
-        const main = this.model;
-        return `<span>${many(this.partsOf(main.model_id).length, "subpeça", "subpeças")} · ${many(this.assemblyFolders(main).length, "pasta", "pastas")}</span><span class="md-studio-ex-hint">Duplo clique abre · botão direito: opções · arraste para mover</span>`;
+      if (win.adding) {
+        return list.map(([act, label, how = {}]) => `<button type="button" class="m3d-btn${how.main ? " on" : ""}${how.danger ? " danger" : ""}" data-p="${act}"${how.off ? ' disabled title="Modele a subpeça antes de trazer"' : ""}>${label === "Mover para…" ? "Mover" : label}</button>`).join("");
       }
-      return `${count > 1 ? `<span>${count} selecionadas</span>` : ""}${buttons}`;
+      const main = this.model;
+      const summary = count > 1
+        ? `${count} selecionadas`
+        : `${many(this.partsOf(main.model_id).length, "subpeça", "subpeças")} · ${many(this.assemblyFolders(main).length, "pasta", "pastas")}`;
+      return `<span>${summary}</span><span class="md-studio-ex-hint">Duplo clique abre · botão direito: opções · arraste para mover</span>`;
     },
 
     renderParts() {
@@ -740,34 +749,38 @@
       window.Model3DFiles?.render();
       this.renderParts();
     },
-    partsMenu(x, y, moving) {
-      const win = this.partsWin, menu = win.el.querySelector(".md-studio-ex-ctx");
-      const keys = [...win.picked];
-      // Pasta não entra nela mesma nem no que há dentro dela
-      const folders = moving ? this.assemblyFolders(this.model) : [], inside = (f) => !!f && (keys.includes(`folder:${f.id}`) || inside(folders.find((i) => i.id === f.parentId)));
-      const items = moving
-        ? [{ id: null, name: this.model.name }, ...folders].filter((f) => !inside(f)).map((f) => [f.name, () => this.moveInAssembly(keys, f.id)])
-        : keys.length
-          ? this.partsActions().list.map(([act, label, how = {}]) => [label, act === "move" ? () => this.partsMenu(x, y, true) : () => this.partsAct(act), how, act === "move"])
-          : win.adding ? [["‹ Voltar", () => this.partsAct("back")]] : [["Nova subpeça", () => this.partsAct("newpart")], ["Nova pasta", () => this.partsAct("newsub")], ["Adicionar existente", () => this.partsAct("existing")]];
-      menu.innerHTML = items.map(([label, , how = {}], i) => `<button type="button" class="md-studio-ex-ctx-btn${how.danger ? " is-danger" : ""}" data-i="${i}" role="menuitem"${how.off ? " disabled" : ""}>${esc(label)}</button>`).join("");
-      menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this.commitPartName();
-        const [, run, , stays] = items[+b.dataset.i];
-        if (!stays) menu.classList.remove("open");
-        run();
-      }));
-      menu.classList.add("open");
-      menu.style.left = menu.style.top = "0px";
-      const origin = menu.getBoundingClientRect();
-      menu.style.left = `${Math.min(x, window.innerWidth - origin.width - 8) - origin.left}px`;
-      menu.style.top = `${Math.min(y, window.innerHeight - origin.height - 8) - origin.top}px`;
+    partsMenu(x, y, moving, teclado, key, from = 0) {
+      const win = this.partsWin, keys = [...win.picked];
+      const act = (rotulo, icone, run, extra) => ({ rotulo, icone, ...extra, aoEscolher: () => { this.commitPartName(); run(); } });
+      // Como cada ação da seleção aparece no círculo
+      const look = {
+        bring: { icone: "inserir", curto: "Trazer" }, open: { icone: "abrir" }, rename: { icone: "renomear" }, move: { icone: "mover", curto: "Mover" },
+        take: { icone: "tirar", atalho: "Del" }, drop: { icone: "excluir" }, clear: { icone: "limpar" }, back: { icone: "voltar" }, adopt: { icone: "adicionar" }
+      };
+      let items;
+      if (moving) {
+        // Pasta não entra nela mesma nem no que há dentro dela
+        const folders = this.assemblyFolders(this.model), inside = (f) => !!f && (keys.includes(`folder:${f.id}`) || inside(folders.find((i) => i.id === f.parentId)));
+        const list = [{ id: null, name: this.model.name }, ...folders].filter((f) => !inside(f));
+        const dest = this.destinations(list, (id) => { this.commitPartName(); this.moveInAssembly(keys, id); }, from);
+        items = dest.items;
+        if (dest.next !== null) items.push(act("Mais pastas", "mais", () => this.partsMenu(x, y, true, teclado, key, dest.next), { curto: "Mais" }));
+      } else if (keys.length) {
+        items = this.partsActions().list.map(([name, label, how = {}]) => act(label.replace("‹ ", ""), look[name].icone,
+          name === "move" ? () => this.partsMenu(x, y, true, teclado, key) : () => this.partsAct(name),
+          { curto: look[name].curto, atalho: look[name].atalho, perigo: how.danger, desativado: how.off }));
+      } else if (win.adding) {
+        items = [act("Voltar", "voltar", () => this.partsAct("back"))];
+      } else {
+        items = [act("Nova subpeça", "novo", () => this.partsAct("newpart"), { curto: "Subpeça" }), act("Nova pasta", "novaPasta", () => this.partsAct("newsub")),
+          act("Adicionar existente", "adicionar", () => this.partsAct("existing"), { curto: "Existente" })];
+      }
+      this.winMenu(win, x, y, key, items, teclado);
     },
 
     bindParts(el) {
-      const win = () => this.partsWin, menu = () => el.querySelector(".md-studio-ex-ctx");
-      let dragged = null, held = null;
+      const win = () => this.partsWin;
+      let dragged = null;
       // Um arquivo só se escolhe junto de outros arquivos e pastas; o principal não entra em grupo
       const pick = (key, e) => {
         const picked = win().picked;
@@ -786,7 +799,7 @@
       };
       el.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (!e.target.closest(".md-studio-ex-ctx")) menu().classList.remove("open");
+        window.MenuContexto?.fechar();
         const button = e.target.closest("[data-p]"), crumb = e.target.closest("[data-crumb]"), tile = e.target.closest(".md-studio-ex-tile");
         // Como no rascunho: o nome que estava sendo digitado vale antes do que o botão faz
         if (e.target.closest("button")) this.commitPartName();
@@ -811,11 +824,11 @@
         win().search = e.target.value;
         this.renderParts();
       });
-      const context = (x, y, key) => {
+      const context = (x, y, key, teclado) => {
         if (!key || key === "main") win().picked.clear();
         else if (!win().picked.has(key)) win().picked = new Set([key]);
         this.markParts();
-        this.partsMenu(x, y);
+        this.partsMenu(x, y, false, teclado, key);
       };
       el.addEventListener("contextmenu", (e) => {
         if (e.target.closest("input")) return;
@@ -823,13 +836,11 @@
         e.stopPropagation();
         context(e.clientX, e.clientY, e.target.closest(".md-studio-ex-tile")?.dataset.key);
       });
-      // Toque longo: o menu, onde o navegador não manda o "contextmenu"
-      el.addEventListener("pointerdown", (e) => {
-        const tile = e.pointerType === "touch" && e.target.closest(".md-studio-ex-tile");
-        clearTimeout(held);
-        if (tile) held = setTimeout(() => context(e.clientX, e.clientY, tile.dataset.key), 550);
+      // Toque longo (dedo ou caneta): o círculo enche e abre o menu do item ou da área vazia
+      window.MenuContexto?.segurar(el, {
+        alvoDe: (e) => e.target.closest(".md-studio-ex-grid") && !e.target.closest("button, input") ? e.target.closest(".md-studio-ex-tile") : false,
+        aoCompletar: (x, y, tile) => context(x, y, tile?.dataset.key)
       });
-      for (const type of ["pointerup", "pointercancel", "pointermove"]) el.addEventListener(type, (e) => { if (type !== "pointermove" || Math.abs(e.movementX) + Math.abs(e.movementY) > 4) clearTimeout(held); });
       el.addEventListener("keydown", (e) => {
         e.stopPropagation();
         if (e.target.closest("input")) {
@@ -837,9 +848,11 @@
           return;
         }
         const w = win(), tile = e.target.closest(".md-studio-ex-tile"), key = tile?.dataset.key;
+        const grid = el.querySelector(".md-studio-ex-grid");
+        const point = grid && window.MenuContexto?.peloTeclado(e, grid, tile || el.querySelector(".md-studio-ex-tile.is-selected"));
+        if (point) return context(point.x, point.y, key || [...w.picked][0], true);
         if (e.key === "Escape") {
-          if (menu().classList.contains("open")) menu().classList.remove("open");
-          else if (w.picked.size) { w.picked.clear(); this.markParts(); }
+          if (w.picked.size) { w.picked.clear(); this.markParts(); }
           else if (w.adding) this.partsAct("back");
           else this.closeParts();
         } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { if (key && !w.picked.has(key)) pick(key, {}); this.partsAct(w.adding ? "adopt" : "bring"); }

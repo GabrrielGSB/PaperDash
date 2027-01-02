@@ -33,8 +33,6 @@
     selected: null,
     renaming: null,
     dragging: null,
-    ctxOpenedAt: 0,
-    suppressClickUntil: 0,
     papers: [],
     seen: null, // itens já desenhados, para animar só os que surgem
     pendingFolder: null, // pasta que deve receber o próximo documento criado/importado daqui
@@ -81,8 +79,7 @@
               <span class="latex-studio-ex-hint">Duplo clique abre · botão direito: opções · arraste para mover</span>
             </div>
           </div>
-        </section>
-        <div class="latex-studio-ex-ctx" id="library-ex-ctx" role="menu"></div>`;
+        </section>`;
       document.body.appendChild(el);
       this.el = el;
       this.bindWindow();
@@ -252,7 +249,6 @@
 
       tile.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        if (Date.now() < this.suppressClickUntil) return;
         this.closeCtx();
         this.selected = { kind, id };
         // marca sem redesenhar, para o duplo clique chegar ao mesmo elemento
@@ -265,22 +261,7 @@
       tile.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        if (Date.now() - this.ctxOpenedAt < 600) return;
         this.openItemMenu(kind, id, ev.clientX, ev.clientY);
-      });
-      let touchTimer = null, tx = 0, ty = 0;
-      tile.addEventListener("pointerdown", (ev) => {
-        if (ev.pointerType === "mouse") return;
-        tx = ev.clientX; ty = ev.clientY;
-        clearTimeout(touchTimer);
-        touchTimer = setTimeout(() => {
-          this.suppressClickUntil = Date.now() + 600;
-          this.openItemMenu(kind, id, tx, ty);
-        }, 550);
-      });
-      ["pointerup", "pointercancel", "pointerleave"].forEach(n => tile.addEventListener(n, () => clearTimeout(touchTimer)));
-      tile.addEventListener("pointermove", (ev) => {
-        if (Math.abs(ev.clientX - tx) > 10 || Math.abs(ev.clientY - ty) > 10) clearTimeout(touchTimer);
       });
       tile.addEventListener("dragstart", (ev) => {
         this.dragging = { kind, id };
@@ -406,48 +387,42 @@
       showToast("Pasta excluída. Os documentos dela foram para a pasta de cima.", "info");
     },
 
-    openCtx(x, y, items) {
-      const ctx = this.$("ctx");
-      ctx.innerHTML = items.map((it, i) => it.sep
-        ? `<div class="latex-studio-ex-ctx-sep"></div>`
-        : `<button type="button" class="latex-studio-ex-ctx-btn${it.danger ? " is-danger" : ""}" data-ctx-idx="${i}">${esc(it.label)}</button>`
-      ).join("");
-      ctx.querySelectorAll("[data-ctx-idx]").forEach(btn => btn.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        const it = items[Number(btn.dataset.ctxIdx)];
-        this.closeCtx();
-        it.onClick();
-      }));
-      ctx.classList.add("open");
-      this.ctxOpenedAt = Date.now();
-      ctx.style.left = `${Math.max(8, Math.min(window.innerWidth - ctx.offsetWidth - 8, Math.round(x)))}px`;
-      ctx.style.top = `${Math.max(8, Math.min(window.innerHeight - ctx.offsetHeight - 8, Math.round(y)))}px`;
-    },
-
     closeCtx() {
-      const ctx = this.$("ctx");
-      if (ctx) { ctx.classList.remove("open"); ctx.innerHTML = ""; }
+      root.MenuContexto?.fechar();
     },
 
-    openItemMenu(kind, id, x, y) {
+    // Quem herda (Backup em pasta e Tutoriais) troca os itens aqui e em bgMenu
+    itemMenu(kind, id) {
+      return [
+        { label: "Abrir", icone: "abrir", onClick: () => this.openItem(kind, id) },
+        { label: "Renomear", icone: "renomear", onClick: () => { this.renaming = { kind, id }; this.render(); } },
+        { label: "Excluir", icone: "excluir", onClick: () => this.deleteItem(kind, id) }
+      ];
+    },
+
+    openItemMenu(kind, id, x, y, teclado) {
       this.selected = { kind, id };
       this.render();
-      this.openCtx(x, y, [
-        { label: "Abrir", onClick: () => this.openItem(kind, id) },
-        { label: "Renomear", onClick: () => { this.renaming = { kind, id }; this.render(); } },
-        { sep: true },
-        { label: "Excluir", danger: true, onClick: () => this.deleteItem(kind, id) }
-      ]);
+      const tile = [...this.$("grid").querySelectorAll(".latex-studio-ex-tile")].find(t => t.dataset.kind === kind && t.dataset.id === id);
+      this.openRound(x, y, this.itemMenu(kind, id), tile, teclado);
+    },
+
+    openBgMenu(x, y, teclado) {
+      this.openRound(x, y, this.bgMenu(), null, teclado);
+    },
+
+    openRound(x, y, items, tile, teclado) {
+      MenuContexto.abrir({ ...MenuContexto.em(tile, { x, y }, this.$("crumbs"), this.folderSvg()), itens: items, grade: this.$("grid"), teclado });
     },
 
     bgMenu() {
       return [
-        { label: "Novo documento em branco", onClick: () => this.createDocument() },
-        { label: "Nova pasta", onClick: () => this.createFolder() },
+        { label: "Novo documento em branco", curto: "Novo doc.", icone: "novo", onClick: () => this.createDocument() },
+        { label: "Nova pasta", icone: "novaPasta", onClick: () => this.createFolder() },
         { sep: true },
-        { label: "Importar JSON…", onClick: () => this.importDocument() },
-        { label: "Abrir Tutorial", onClick: () => { this.pendingFolder = this.cwd; loadTutorial(); } },
-        { label: "Backup e arquivos", onClick: () => FolderSync.open() }
+        { label: "Importar JSON…", curto: "Importar", icone: "importar", onClick: () => this.importDocument() },
+        { label: "Abrir Tutorial", curto: "Tutorial", icone: "tutorial", onClick: () => { this.pendingFolder = this.cwd; loadTutorial(); } },
+        { label: "Backup e arquivos", curto: "Backup", icone: "backup", onClick: () => FolderSync.open() }
       ];
     },
 
@@ -489,18 +464,18 @@
       grid.addEventListener("contextmenu", (ev) => {
         if (ev.target.closest(".latex-studio-ex-tile")) return;
         ev.preventDefault();
-        this.openCtx(ev.clientX, ev.clientY, this.bgMenu());
+        this.openBgMenu(ev.clientX, ev.clientY);
       });
-      if (!Object.prototype.hasOwnProperty.call(this, "outsideBound")) {
-        this.outsideBound = true;
-        document.addEventListener("pointerdown", (ev) => {
-          if (!ev.target.closest?.(`#${this.prefix}-ctx`)) this.closeCtx();
-        });
-      }
+      root.MenuContexto?.segurar(grid, {
+        alvoDe: (ev) => ev.target.closest(".latex-studio-ex-tile"),
+        aoCompletar: (x, y, tile) => tile ? this.openItemMenu(tile.dataset.kind, tile.dataset.id, x, y) : this.openBgMenu(x, y)
+      });
 
       this.$("shell").addEventListener("keydown", (ev) => {
         if (this.renaming || ev.target.closest("button, input")) return;
         const sel = this.selected;
+        const ponto = root.MenuContexto?.peloTeclado(ev, grid, grid.querySelector(".is-selected"));
+        if (ponto) return sel && grid.querySelector(".is-selected") ? this.openItemMenu(sel.kind, sel.id, ponto.x, ponto.y, true) : this.openBgMenu(ponto.x, ponto.y, true);
         if (ev.key === "F2" && sel) { this.renaming = sel; this.render(); }
         else if (ev.key === "Delete" && sel) this.deleteItem(sel.kind, sel.id);
         else if (ev.key === "Enter" && sel) this.openItem(sel.kind, sel.id);

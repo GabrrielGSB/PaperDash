@@ -319,25 +319,6 @@ html.dark .spice-ex-rename-inp { background: #09090b; color: #f4f4f5; border-col
   grid-column: 1 / -1; padding: 36px 16px; text-align: center;
   font-size: 12px; color: #64748b; user-select: none;
 }
-.spice-ex-ctx {
-  position: fixed; z-index: 1300; min-width: 168px; padding: 5px;
-  border-radius: 10px; border: 1px solid #cbd5e1;
-  background: #ffffff; color: #0f172a;
-  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.24);
-  display: flex; flex-direction: column; gap: 2px;
-}
-.spice-ex-ctx.hidden { display: none; }
-html.dark .spice-ex-ctx { background: #18181b; color: #f4f4f5; border-color: #3f3f46; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55); }
-.spice-ex-ctx-btn {
-  width: 100%; text-align: left; border: 0; border-radius: 7px;
-  background: transparent; color: inherit; padding: 6px 10px; font-size: 12px; cursor: pointer;
-}
-.spice-ex-ctx-btn:hover { background: #f1f5f9; }
-html.dark .spice-ex-ctx-btn:hover { background: #27272a; }
-.spice-ex-ctx-btn.is-danger { color: #dc2626; }
-html.dark .spice-ex-ctx-btn.is-danger { color: #f87171; }
-.spice-ex-ctx-sep { height: 1px; background: #e2e8f0; margin: 3px 4px; }
-html.dark .spice-ex-ctx-sep { background: #27272a; }
 
 /* Gerenciador de Modelos & Designs CAD */
 .spice-models-win { top: 88px; left: 72px; width: 700px; height: 480px; min-width: 360px; min-height: 280px; }

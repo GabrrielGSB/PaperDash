@@ -25,7 +25,6 @@
     e.stopImmediatePropagation();
     // A confirmação de exclusão fica por cima do gerenciador: é ela que fecha
     if (isShown(document.getElementById("confirm-modal"))) return closeModal("confirm-modal");
-    document.querySelectorAll('[class*="-ex-ctx"].open').forEach((menu) => menu.classList.remove("open"));
     manager.querySelector(CLOSE)?.click();
   }, true);
 })(window);

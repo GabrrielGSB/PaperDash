@@ -113,8 +113,6 @@
       if (this._globalListenersAttached) return;
       this._globalListenersAttached = true;
       document.addEventListener("pointerdown", (ev) => {
-        const ctx = document.getElementById("latex-studio-ex-ctx");
-        if (ctx && ctx.classList.contains("open") && !ctx.contains(ev.target)) this.closeExplorerCtx();
         const dock = document.getElementById("latex-studio-view-dock");
         if (dock && !dock.contains(ev.target)) {
           dock.querySelectorAll("[data-lx-view]").forEach(b => b.classList.remove("revealed", "closed"));
@@ -452,7 +450,6 @@
               </div>
             </div>
           </section>
-          <div id="latex-studio-ex-ctx" class="latex-studio-ex-ctx" role="menu"></div>
           <input id="latex-studio-import-input" type="file" multiple accept=".tex,.bib,.sty,.cls,.png,.jpg,.jpeg,.webp,.svg,.gif,.json" hidden onchange="LatexStudio.handleImportFiles(this.files); this.value='';" />
         </div>
       `;

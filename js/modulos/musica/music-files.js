@@ -85,7 +85,6 @@
               <span class="md-studio-ex-hint">Duplo clique toca ou abre · solte áudios ou links aqui · botão direito: opções</span>
             </div>
           </div>
-          <div class="md-studio-ex-ctx" role="menu"></div>
         </section>`);
       this.el = document.getElementById("music-files-win");
       for (const [k, v] of Object.entries(this.geometry)) this.el.style[k] = `${v}px`;
@@ -344,30 +343,25 @@
       return `${track.name.replace(/[<>:"/\\|?*\u0000-\u001F]/g, " ").trim().slice(0, 120) || "audio"}.${ext}`;
     },
 
-    closeMenu() { this.el?.querySelector(":scope > .md-studio-ex-ctx")?.classList.remove("open"); },
+    closeMenu() { window.MenuContexto?.fechar(); },
 
-    openMenu(x, y, key) {
-      const menu = this.el.querySelector(":scope > .md-studio-ex-ctx"), [kind, id] = this.split(key || ":");
-      const rename = ["Renomear", () => { this.renaming = key; this.render(); }], erase = ["Excluir", () => this.remove(key), true];
+    openMenu(x, y, key, teclado) {
+      const grid = this.el.querySelector(".md-studio-ex-grid"), tile = key && [...grid.querySelectorAll(".md-studio-ex-tile")].find((t) => t.dataset.key === key);
+      const [kind, id] = this.split(key || ":");
+      const open = { rotulo: "Abrir", icone: "abrir", aoEscolher: () => this.openItem(key) };
+      const play = { rotulo: "Tocar", icone: "tocar", atalho: "Enter", aoEscolher: () => this.openItem(key) };
+      const rename = { rotulo: "Renomear", icone: "renomear", aoEscolher: () => { this.renaming = key; this.render(); } };
+      const erase = { rotulo: "Excluir", icone: "excluir", aoEscolher: () => this.remove(key) };
       const items = {
-        folder: [["Abrir", () => this.openItem(key)], rename, erase],
-        list: [["Abrir", () => this.openItem(key)], ["Tocar", () => MusicPlayer.playTrack(id)], rename, erase],
-        video: [["Tocar", () => this.openItem(key)], rename, erase],
-        audio: [["Tocar", () => this.openItem(key)], rename, ["Baixar", () => this.download(id)], erase],
-        item: [["Tocar", () => this.openItem(key)]]
-      }[kind] || [["Importar áudios", () => this.el.querySelector(".music-fx-import").click()], ["Adicionar link do YouTube", () => this.showLinkRow(true)], ["Nova pasta", () => this.newFolder()]];
-      menu.innerHTML = items.map(([label, , danger], i) =>
-        `<button type="button" class="md-studio-ex-ctx-btn${danger ? " is-danger" : ""}" data-i="${i}" role="menuitem">${label}</button>`).join("");
-      menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-        this.closeMenu();
-        items[+b.dataset.i][1]();
-      }));
-      menu.classList.add("open");
-      // A janela pode criar um bloco de referência próprio para "fixed": corrige pela posição real
-      menu.style.left = menu.style.top = "0px";
-      const origin = menu.getBoundingClientRect();
-      menu.style.left = `${Math.min(x, window.innerWidth - origin.width - 8) - origin.left}px`;
-      menu.style.top = `${Math.min(y, window.innerHeight - origin.height - 8) - origin.top}px`;
+        folder: [open, rename, erase],
+        list: [open, { rotulo: "Tocar", icone: "tocar", aoEscolher: () => MusicPlayer.playTrack(id) }, rename, erase],
+        video: [play, rename, erase],
+        audio: [play, rename, { rotulo: "Baixar", icone: "baixar", aoEscolher: () => this.download(id) }, erase],
+        item: [play]
+      }[kind] || [{ rotulo: "Importar áudios", curto: "Importar", icone: "importar", aoEscolher: () => this.el.querySelector(".music-fx-import").click() },
+        { rotulo: "Adicionar link do YouTube", curto: "YouTube", icone: "link", aoEscolher: () => this.showLinkRow(true) },
+        { rotulo: "Nova pasta", icone: "novaPasta", aoEscolher: () => this.newFolder() }];
+      MenuContexto.abrir({ ...MenuContexto.em(tile, { x, y }, this.el.querySelector(".md-studio-ex-crumbs")), itens: items, grade: grid, teclado });
     },
 
     bind() {
@@ -409,10 +403,16 @@
         this.select(key);
         this.openMenu(e.clientX, e.clientY, key);
       });
+      window.MenuContexto?.segurar(grid, {
+        alvoDe: (e) => e.target.closest(".md-studio-ex-tile"),
+        aoCompletar: (x, y, tile) => { const key = tile?.dataset.key || null; this.select(key); this.openMenu(x, y, key); }
+      });
       // Teclas dentro da janela não acionam os atalhos do módulo que está por trás
       win.addEventListener("keydown", (e) => {
         e.stopPropagation();
         if (e.key === "Escape" && !e.target.closest(".md-studio-ex-rename-inp")) return form.contains(e.target) ? this.showLinkRow(false) : this.toggle(false);
+        const ponto = shell.contains(e.target) && window.MenuContexto?.peloTeclado(e, grid, grid.querySelector(".is-selected"));
+        if (ponto) return this.openMenu(ponto.x, ponto.y, grid.querySelector(".is-selected") ? this.selected : null, true);
         if (e.target.closest("input") || !shell.contains(e.target) || !this.selected) return;
         if (e.key === "Delete") this.remove(this.selected);
         else if (e.key === "F2" && !this.selected.startsWith("item:")) { this.renaming = this.selected; this.render(); }
@@ -501,11 +501,6 @@
       }).observe(win);
     }
   };
-
-  // Clique fora do menu do botão direito fecha o menu
-  document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest?.(".md-studio-ex-ctx")) Files.closeMenu();
-  }, true);
 
   // Como salvar e abrir na pasta do computador (ver js/componentes/arquivos/disk-folders.js)
   // Só os áudios: links e playlists do YouTube não são arquivos

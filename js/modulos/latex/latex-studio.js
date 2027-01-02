@@ -177,8 +177,6 @@ ${css}
       selected: null,   // { kind: "folder"|"file", id }
       renaming: null,   // { kind: "folder"|"file", id }
       dragging: null,
-      ctxOpenedAt: 0,
-      suppressClickUntil: 0,
       winStyle: null
     },
     _initialized: false,

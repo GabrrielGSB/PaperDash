@@ -194,7 +194,6 @@
               <span class="md-studio-ex-hint">Duplo clique mostra a prévia · botão direito: opções · arraste para mover</span>
             </div>
           </div>
-          <div class="md-studio-ex-ctx" role="menu"></div>
         </section>`;
       this.el = box.firstElementChild;
       document.body.appendChild(this.el);
@@ -405,29 +404,23 @@
       this.render();
     },
 
-    closeMenu() { this.el?.querySelector(".md-studio-ex-ctx")?.classList.remove("open"); },
+    closeMenu() { root.MenuContexto?.fechar(); },
 
-    openMenu(x, y, key) {
-      const menu = this.el.querySelector(".md-studio-ex-ctx");
+    openMenu(x, y, key, teclado) {
+      const grid = this.el.querySelector(".md-studio-ex-grid"), tile = key && [...grid.querySelectorAll(".md-studio-ex-tile")].find((t) => t.dataset.key === key);
       const [kind, id] = key ? this.split(key) : [];
-      const rename = () => { this.renaming = key; this.render(); };
-      const model = [["Ver", async () => { const m = this.modelFor(id); if (m) await preview([m], ""); }], ["Aplicar", async () => { const m = this.modelFor(id); if (m) await this.apply(m); }]];
-      const items = !key ? [["Salvar menu atual", () => this.saveCurrent()], ["Nova pasta", () => this.createFolder()], ["Importar", () => this.el.querySelector(".mm-import").click()]]
-        : kind === "folder" ? [["Abrir", () => this.enter(id)], ["Renomear", rename], ["Exportar pasta", () => this.exportKey(key)], ["Excluir", () => this.remove(key), true]]
-        : id === DEFAULT_ID ? [...model, ["Duplicar", () => this.duplicate(id)], ["Exportar", () => this.exportKey(key)]]
-        : [...model, ["Renomear", rename], ["Duplicar", () => this.duplicate(id)], ["Exportar", () => this.exportKey(key)], ["Excluir", () => this.remove(key), true]];
-      menu.innerHTML = items.map(([label, , danger], i) =>
-        `${danger ? '<div class="md-studio-ex-ctx-sep"></div>' : ""}<button type="button" class="md-studio-ex-ctx-btn${danger ? " is-danger" : ""}" data-i="${i}" role="menuitem">${label}</button>`).join("");
-      menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-        this.closeMenu();
-        items[+b.dataset.i][1]();
-      }));
-      menu.classList.add("open");
-      // A janela pode criar um bloco de referência próprio para "fixed": corrige pela posição real
-      menu.style.left = menu.style.top = "0px";
-      const origin = menu.getBoundingClientRect();
-      menu.style.left = `${Math.min(x, window.innerWidth - origin.width - 8) - origin.left}px`;
-      menu.style.top = `${Math.min(y, window.innerHeight - origin.height - 8) - origin.top}px`;
+      const rename = { rotulo: "Renomear", icone: "renomear", aoEscolher: () => { this.renaming = key; this.render(); } };
+      const erase = { rotulo: "Excluir", icone: "excluir", aoEscolher: () => this.remove(key) };
+      const copy = { rotulo: "Duplicar", icone: "duplicar", aoEscolher: () => this.duplicate(id) };
+      const out = { rotulo: "Exportar", icone: "exportar", aoEscolher: () => this.exportKey(key) };
+      const model = [{ rotulo: "Ver", icone: "ver", atalho: "Enter", aoEscolher: async () => { const m = this.modelFor(id); if (m) await preview([m], ""); } },
+        { rotulo: "Aplicar", icone: "aplicar", aoEscolher: async () => { const m = this.modelFor(id); if (m) await this.apply(m); } }];
+      const items = !key ? [{ rotulo: "Salvar menu atual", curto: "Salvar atual", icone: "salvar", aoEscolher: () => this.saveCurrent() }, { rotulo: "Nova pasta", icone: "novaPasta", aoEscolher: () => this.createFolder() },
+          { rotulo: "Importar", icone: "importar", aoEscolher: () => this.el.querySelector(".mm-import").click() }]
+        : kind === "folder" ? [{ rotulo: "Abrir", icone: "abrir", aoEscolher: () => this.enter(id) }, rename, { ...out, rotulo: "Exportar pasta", curto: "Exportar" }, erase]
+        : id === DEFAULT_ID ? [...model, copy, out]
+        : [...model, rename, copy, out, erase];
+      root.MenuContexto.abrir({ ...root.MenuContexto.em(tile, { x, y }, this.el.querySelector(".md-studio-ex-crumbs"), folderArt), itens: items, grade: grid, teclado });
     },
 
     bind() {
@@ -439,7 +432,7 @@
         e.stopPropagation();
         const fx = e.target.closest("[data-fx]")?.dataset.fx;
         const crumb = e.target.closest("[data-folder]"), tile = e.target.closest(".md-studio-ex-tile");
-        if (!e.target.closest(".md-studio-ex-ctx")) this.closeMenu();
+        this.closeMenu();
         if (fx === "close") this.close();
         else if (fx === "save") this.saveCurrent();
         else if (fx === "import") win.querySelector(".mm-import").click();
@@ -466,9 +459,15 @@
         this.select(key);
         this.openMenu(e.clientX, e.clientY, key);
       });
+      root.MenuContexto?.segurar(grid, {
+        alvoDe: (e) => e.target.closest(".md-studio-ex-tile"),
+        aoCompletar: (x, y, tile) => { const key = tile?.dataset.key || null; this.select(key); this.openMenu(x, y, key); }
+      });
       win.addEventListener("keydown", (e) => {
         e.stopPropagation();
         if (e.target.closest("input")) return;
+        const ponto = root.MenuContexto?.peloTeclado(e, grid, grid.querySelector(".is-selected"));
+        if (ponto) return this.openMenu(ponto.x, ponto.y, grid.querySelector(".is-selected") ? this.selected : null, true);
         if (e.key === "Escape") this.close();
         else if (!this.selected) return;
         else if (e.key === "Delete") this.remove(this.selected);
@@ -522,10 +521,6 @@
         win.style.top = `${Math.round(Math.max(0, Math.min(window.innerHeight - 40, e.clientY - grab.dy)))}px`;
       });
       head.addEventListener("lostpointercapture", () => { grab = null; });
-
-      document.addEventListener("pointerdown", (e) => {
-        if (!e.target.closest?.("#radial-models-win .md-studio-ex-ctx")) this.closeMenu();
-      }, true);
     }
   };
 

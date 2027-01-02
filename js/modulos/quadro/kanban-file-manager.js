@@ -185,7 +185,6 @@
               <span class="md-studio-ex-hint">Duplo clique abre · botão direito: opções · arraste para mover</span>
             </div>
           </div>
-          <div class="md-studio-ex-ctx" role="menu"></div>
         </section>`);
       this.el = root.lastElementChild;
       for (const [k, v] of Object.entries(this.geometry)) this.el.style[k] = `${v}px`;
@@ -364,28 +363,18 @@
       this.render();
     },
 
-    closeMenu() { this.el?.querySelector(".md-studio-ex-ctx")?.classList.remove("open"); },
+    closeMenu() { window.MenuContexto?.fechar(); },
 
-    openMenu(x, y, key) {
-      const menu = this.el.querySelector(".md-studio-ex-ctx");
+    openMenu(x, y, key, teclado) {
+      const grid = this.el.querySelector(".md-studio-ex-grid"), tile = key && [...grid.querySelectorAll(".md-studio-ex-tile")].find((t) => t.dataset.key === key);
       const id = key?.startsWith("quadro:") ? key.slice(7) : null;
       const items = key
-        ? [["Abrir", () => this.openItem(key)], ["Renomear", () => { this.renaming = key; this.render(); }],
-          ...(id ? [["Criar cópia", async () => { await KanbanBoard.duplicateKanbanFile(id); this.render(); }], ["Baixar JSON", () => KanbanBoard.downloadKanbanFile(id)]] : []),
-          ["Excluir", () => this.remove(key), true]]
-        : [["Novo quadro", () => this.create("quadro")], ["Nova pasta", () => this.create("folder")]];
-      menu.innerHTML = items.map(([label, , danger], i) =>
-        `<button type="button" class="md-studio-ex-ctx-btn${danger ? " is-danger" : ""}" data-i="${i}" role="menuitem">${label}</button>`).join("");
-      menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-        this.closeMenu();
-        items[+b.dataset.i][1]();
-      }));
-      menu.classList.add("open");
-      // A janela pode criar um bloco de referência próprio para "fixed": corrige pela posição real
-      menu.style.left = menu.style.top = "0px";
-      const origin = menu.getBoundingClientRect();
-      menu.style.left = `${Math.min(x, window.innerWidth - origin.width - 8) - origin.left}px`;
-      menu.style.top = `${Math.min(y, window.innerHeight - origin.height - 8) - origin.top}px`;
+        ? [{ rotulo: "Abrir", icone: "abrir", aoEscolher: () => this.openItem(key) }, { rotulo: "Renomear", icone: "renomear", aoEscolher: () => { this.renaming = key; this.render(); } },
+          ...(id ? [{ rotulo: "Criar cópia", curto: "Cópia", icone: "duplicar", aoEscolher: async () => { await KanbanBoard.duplicateKanbanFile(id); this.render(); } },
+            { rotulo: "Baixar JSON", curto: "Baixar", icone: "baixar", aoEscolher: () => KanbanBoard.downloadKanbanFile(id) }] : []),
+          { rotulo: "Excluir", icone: "excluir", aoEscolher: () => this.remove(key) }]
+        : [{ rotulo: "Novo quadro", icone: "novo", aoEscolher: () => this.create("quadro") }, { rotulo: "Nova pasta", icone: "novaPasta", aoEscolher: () => this.create("folder") }];
+      MenuContexto.abrir({ ...MenuContexto.em(tile, { x, y }, this.el.querySelector(".md-studio-ex-crumbs"), folderArt), itens: items, grade: grid, teclado });
     },
 
     async importFiles(files) {
@@ -415,7 +404,7 @@
         e.stopPropagation();
         const fx = e.target.closest("[data-fx]")?.dataset.fx;
         const crumb = e.target.closest("[data-folder]"), tile = e.target.closest(".md-studio-ex-tile");
-        if (!e.target.closest(".md-studio-ex-ctx")) this.closeMenu();
+        this.closeMenu();
         if (fx === "close") this.toggle(false);
         else if (fx === "import") win.querySelector(".kanban-fx-import").click();
         else if (fx === "new") this.create("quadro");
@@ -441,10 +430,16 @@
         this.select(key);
         this.openMenu(e.clientX, e.clientY, key);
       });
+      window.MenuContexto?.segurar(grid, {
+        alvoDe: (e) => e.target.closest(".md-studio-ex-tile"),
+        aoCompletar: (x, y, tile) => { const key = tile?.dataset.key || null; this.select(key); this.openMenu(x, y, key); }
+      });
       // Teclas dentro da janela não mexem nas listas e nos cartões
       win.addEventListener("keydown", (e) => {
         e.stopPropagation();
         if (e.target.closest("input")) return;
+        const ponto = window.MenuContexto?.peloTeclado(e, grid, grid.querySelector(".is-selected"));
+        if (ponto) return this.openMenu(ponto.x, ponto.y, grid.querySelector(".is-selected") ? this.selected : null, true);
         if (e.key === "Escape") this.toggle(false);
         else if (!this.selected) return;
         else if (e.key === "Delete") this.remove(this.selected);
@@ -516,11 +511,6 @@
       }).observe(win);
     }
   };
-
-  // Clique fora do menu do botão direito fecha o menu
-  document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest?.(".md-studio-ex-ctx")) Files.closeMenu();
-  }, true);
 
   window.KanbanFiles = Files;
 })();

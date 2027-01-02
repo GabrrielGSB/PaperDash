@@ -251,7 +251,6 @@
 
       tile.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        if (Date.now() < this.explorer.suppressClickUntil) return;
         this.closeExplorerCtx();
         this.explorer.selected = { kind, id };
         this.renderExplorer();
@@ -263,22 +262,7 @@
       tile.addEventListener("contextmenu", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        if (Date.now() - this.explorer.ctxOpenedAt < 600) return;
         this.openExplorerItemMenu(kind, id, ev.clientX, ev.clientY);
-      });
-      let touchTimer = null, tx = 0, ty = 0;
-      tile.addEventListener("pointerdown", (ev) => {
-        if (ev.pointerType === "mouse") return;
-        tx = ev.clientX; ty = ev.clientY;
-        clearTimeout(touchTimer);
-        touchTimer = setTimeout(() => {
-          this.explorer.suppressClickUntil = Date.now() + 600;
-          this.openExplorerItemMenu(kind, id, tx, ty);
-        }, 550);
-      });
-      ["pointerup", "pointercancel", "pointerleave"].forEach(n => tile.addEventListener(n, () => clearTimeout(touchTimer)));
-      tile.addEventListener("pointermove", (ev) => {
-        if (Math.abs(ev.clientX - tx) > 10 || Math.abs(ev.clientY - ty) > 10) clearTimeout(touchTimer);
       });
       tile.addEventListener("dragstart", (ev) => {
         this.explorer.dragging = { kind, id };
@@ -483,55 +467,50 @@
       this.renderInstantPreview(false);
     },
 
-    openExplorerCtx(x, y, items) {
-      const ctx = document.getElementById("latex-studio-ex-ctx");
-      if (!ctx) return;
-      ctx.innerHTML = items.map((it, idx) =>
-        it.sep ? `<div class="latex-studio-ex-ctx-sep"></div>` :
-        `<button type="button" class="latex-studio-ex-ctx-btn${it.danger ? " is-danger" : ""}" data-ctx-idx="${idx}">${escHtml(it.label)}</button>`
-      ).join("");
-      ctx.querySelectorAll("[data-ctx-idx]").forEach(btn => {
-        btn.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          const it = items[Number(btn.dataset.ctxIdx)];
-          this.closeExplorerCtx();
-          if (it?.onClick) it.onClick();
-        });
+    // tile: o item sob o menu; sem ele, é a área vazia
+    openExplorerCtx(x, y, items, tile, teclado) {
+      MenuContexto.abrir({
+        ...MenuContexto.em(tile, { x, y }, document.getElementById("latex-studio-ex-crumbs"), exFolderSvg()),
+        itens: items, grade: document.getElementById("latex-studio-ex-grid"), teclado
       });
-      ctx.classList.add("open");
-      this.explorer.ctxOpenedAt = Date.now();
-      const w = ctx.offsetWidth || 200, h = ctx.offsetHeight || 120;
-      ctx.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(x)))}px`;
-      ctx.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, Math.round(y)))}px`;
+    },
+
+    openExplorerBgMenu(x, y, teclado) {
+      this.openExplorerCtx(x, y, [
+        { label: "Novo arquivo .tex", curto: ".tex", icone: "novo", onClick: () => this.createFile("tex") },
+        { label: "Novo arquivo .bib", curto: ".bib", icone: "bib", onClick: () => this.createFile("bib") },
+        { label: "Nova pasta", icone: "novaPasta", onClick: () => this.createFolder() },
+        { label: "Importar arquivo…", curto: "Importar", icone: "importar", onClick: () => document.getElementById("latex-studio-import-input")?.click() }
+      ], null, teclado);
     },
 
     closeExplorerCtx() {
-      const ctx = document.getElementById("latex-studio-ex-ctx");
-      if (ctx) { ctx.classList.remove("open"); ctx.innerHTML = ""; }
+      window.MenuContexto?.fechar();
     },
 
-    openExplorerItemMenu(kind, id, x, y) {
+    openExplorerItemMenu(kind, id, x, y, teclado) {
       this.explorer.selected = { kind, id };
       this.renderExplorer();
       const proj = this.getActiveProject();
       const file = kind === "file" ? proj?.files.find(f => f.id === id) : null;
       const items = [
-        { label: "Abrir", onClick: () => this.openExplorerItem(kind, id) },
-        { label: "Renomear", onClick: () => { this.explorer.renaming = { kind, id }; this.renderExplorer(); } }
+        { label: "Abrir", icone: "abrir", onClick: () => this.openExplorerItem(kind, id) },
+        { label: "Renomear", icone: "renomear", onClick: () => { this.explorer.renaming = { kind, id }; this.renderExplorer(); } }
       ];
       if (file && file.kind === "image") {
-        items[0] = { label: "Inserir no texto", onClick: () => this.insertImage(file) };
-        items.push({ label: "Copiar \\includegraphics", onClick: () => {
+        items[0] = { label: "Inserir no texto", curto: "Inserir", icone: "inserir", atalho: "Enter", onClick: () => this.insertImage(file) };
+        items.push({ label: "Copiar \\includegraphics", curto: "Copiar", icone: "copiar", onClick: () => {
           navigator.clipboard?.writeText(`\\includegraphics[width=0.7\\textwidth]{${normalizePath(file.path)}}`).then(() => {
             if (typeof showToast === "function") showToast("Código copiado.", "success");
           }).catch(() => {});
         } });
       }
       if (file && file.kind === "tex") {
-        items.push({ label: "Definir como principal", onClick: () => this.setEntrypoint(id) });
+        items.push({ label: "Definir como principal", curto: "Principal", icone: "principal", onClick: () => this.setEntrypoint(id) });
       }
-      items.push({ sep: true }, { label: "Excluir", danger: true, onClick: () => this.deleteExplorerItem(kind, id) });
-      this.openExplorerCtx(x, y, items);
+      items.push({ label: "Excluir", icone: "excluir", onClick: () => this.deleteExplorerItem(kind, id) });
+      const tile = [...document.querySelectorAll("#latex-studio-ex-grid .latex-studio-ex-tile")].find(t => t.dataset.kind === kind && t.dataset.id === id);
+      this.openExplorerCtx(x, y, items, tile, teclado);
     },
 
     // `folder` indefinido = pasta atual do gerenciador. Resolve com os arquivos criados.
@@ -637,18 +616,19 @@
       grid.addEventListener("contextmenu", (ev) => {
         if (ev.target.closest(".latex-studio-ex-tile")) return;
         ev.preventDefault();
-        this.openExplorerCtx(ev.clientX, ev.clientY, [
-          { label: "Novo arquivo .tex", onClick: () => this.createFile("tex") },
-          { label: "Novo arquivo .bib", onClick: () => this.createFile("bib") },
-          { label: "Nova pasta", onClick: () => this.createFolder() },
-          { sep: true },
-          { label: "Importar arquivo…", onClick: () => document.getElementById("latex-studio-import-input")?.click() }
-        ]);
+        this.openExplorerBgMenu(ev.clientX, ev.clientY);
+      });
+      window.MenuContexto?.segurar(grid, {
+        alvoDe: (ev) => ev.target.closest(".latex-studio-ex-tile"),
+        aoCompletar: (x, y, tile) => tile ? this.openExplorerItemMenu(tile.dataset.kind, tile.dataset.id, x, y) : this.openExplorerBgMenu(x, y)
       });
 
       shell.addEventListener("keydown", (ev) => {
         if (this.explorer.renaming || ev.target.closest("button, input")) return;
         const sel = this.explorer.selected;
+        const grade = document.getElementById("latex-studio-ex-grid");
+        const ponto = window.MenuContexto?.peloTeclado(ev, grade, grade.querySelector(".is-selected"));
+        if (ponto) return sel && grade.querySelector(".is-selected") ? this.openExplorerItemMenu(sel.kind, sel.id, ponto.x, ponto.y, true) : this.openExplorerBgMenu(ponto.x, ponto.y, true);
         if (ev.key === "F2" && sel) { ev.preventDefault(); this.explorer.renaming = sel; this.renderExplorer(); }
         else if (ev.key === "Delete" && sel) { ev.preventDefault(); this.deleteExplorerItem(sel.kind, sel.id); }
         else if (ev.key === "Enter" && sel) { ev.preventDefault(); this.openExplorerItem(sel.kind, sel.id); }

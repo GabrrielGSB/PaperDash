@@ -186,7 +186,7 @@
     rootName: "Tutoriais",
     fileWords: ["tutorial", "tutoriais"],
     open: false, cwd: "", selected: null, renaming: null, dragging: null, seen: null, el: null,
-    ctxOpenedAt: 0, suppressClickUntil: 0,
+   
     tree: { folders: [], files: [] },
 
     mount() {
@@ -221,8 +221,7 @@
               <span class="latex-studio-ex-hint">Duplo clique assiste · botão direito: opções · arraste para mover</span>
             </div>
           </div>
-        </section>
-        <div class="latex-studio-ex-ctx" id="tour-ex-ctx" role="menu"></div>`;
+        </section>`;
       document.body.appendChild(el);
       this.el = el;
       this.bindWindow();
@@ -349,24 +348,20 @@
       openModal("confirm-modal");
     },
 
-    openItemMenu(kind, id, x, y) {
-      this.selected = { kind, id };
-      this.render();
-      this.openCtx(x, y, [
-        { label: kind === "file" ? "Assistir" : "Abrir", onClick: () => this.openItem(kind, id) },
-        ...(kind === "file" ? [{ label: "Editar", onClick: () => this.edit(id) }] : []),
-        { label: "Renomear", onClick: () => { this.renaming = { kind, id }; this.render(); } },
-        { sep: true },
-        { label: "Excluir", danger: true, onClick: () => this.deleteItem(kind, id) },
-      ]);
+    itemMenu(kind, id) {
+      return [
+        { label: kind === "file" ? "Assistir" : "Abrir", icone: kind === "file" ? "tocar" : "abrir", atalho: "Enter", onClick: () => this.openItem(kind, id) },
+        ...(kind === "file" ? [{ label: "Editar", icone: "editar", onClick: () => this.edit(id) }] : []),
+        { label: "Renomear", icone: "renomear", onClick: () => { this.renaming = { kind, id }; this.render(); } },
+        { label: "Excluir", icone: "excluir", onClick: () => this.deleteItem(kind, id) },
+      ];
     },
 
     bgMenu() {
       return [
-        { label: "Novo tutorial", onClick: () => this.createDocument() },
-        { label: "Nova pasta", onClick: () => this.createFolder() },
-        { sep: true },
-        { label: "Importar tutorial…", onClick: () => this.importDocument() },
+        { label: "Novo tutorial", curto: "Novo", icone: "novo", onClick: () => this.createDocument() },
+        { label: "Nova pasta", icone: "novaPasta", onClick: () => this.createFolder() },
+        { label: "Importar tutorial…", curto: "Importar", icone: "importar", onClick: () => this.importDocument() },
       ];
     },
   });

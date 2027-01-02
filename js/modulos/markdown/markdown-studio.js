@@ -20,8 +20,6 @@
       selected: null,   // { kind: "folder"|"doc", id }
       renaming: null,   // { kind: "folder"|"doc", id }
       dragging: null,   // { kind: "folder"|"doc", id }
-      ctxOpenedAt: 0,
-      suppressClickUntil: 0,
       winStyle: null    // { left, top, width, height }
     },
     _lastViewPointerType: "mouse",
@@ -290,10 +288,6 @@
       if (this._globalListenersAttached) return;
       this._globalListenersAttached = true;
       document.addEventListener("pointerdown", (ev) => {
-        const ctx = document.getElementById("md-studio-ex-ctx");
-        if (ctx && ctx.classList.contains("open") && !ctx.contains(ev.target)) {
-          this.closeExplorerCtxMenu();
-        }
         const dock = document.getElementById("md-studio-view-dock");
         if (dock && !dock.contains(ev.target)) {
           dock.querySelectorAll("[data-view]").forEach(b => b.classList.remove("revealed", "closed"));
@@ -713,7 +707,6 @@
               </div>
             </div>
           </section>
-          <div id="md-studio-ex-ctx" class="md-studio-ex-ctx" role="menu"></div>
           <div id="md-studio-link-panel" class="md-studio-link-panel" role="dialog" aria-label="Arquivo vinculado" hidden></div>
 
           <!-- Inputs ocultos para importação -->

@@ -2,7 +2,7 @@
    vidro transparente, um setor por ícone que se eleva inteiro e um feixe de neon fosco indo do centro à borda.
    Só decora o menu já desenhado; o destaque segue o atributo data-hovered de cada botão. */
 (() => {
-  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu, #board-radial-editor-ring, #pdt-color-menu, #kanban-list-radial";
+  const MENUS = "#pdf-context-menu, #board-context-menu, #m3d-context-menu, .spice-radial-menu, #board-radial-editor-ring, #pdt-color-menu, #kanban-list-radial, #pd-ctx-menu";
   const NS = "http://www.w3.org/2000/svg";
   const INNER = 47, OUTER = 111, LIFT = 9;
   const ICON = 78 + LIFT, HALO = 20; // distância do ícone erguido e raio da luz em volta dele

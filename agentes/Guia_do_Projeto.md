@@ -246,6 +246,7 @@ No padrão A, o objeto é um só: **dois membros com o mesmo nome se sobrescreve
 | Vincular um arquivo do computador e reler quando mudar (só Chrome e Edge) | `LinkedFile.pick`, `.read`, `.allow`, `.unlink` e `.hash` | `js/componentes/arquivo-vinculado.js` |
 | Lista de opções no visual do app | `initCustomSelects(raiz)` | `js/componentes/pd-select.js` |
 | Editor de menu circular | `RadialMenuEditor.open({ ... })` | `js/componentes/radial-editor.js` |
+| Menu de contexto circular de um gerenciador de arquivos, com o apertar e segurar (toque e caneta) | `MenuContexto.abrir({ centro, miolo, itens })`, `.em(tile, ponto, caminho)`, `.segurar(grade, { alvoDe, aoCompletar })`, `.peloTeclado` e `.fechar()` | `js/componentes/menu-contexto.js` |
 | Mostrar um traço enquanto é feito, em um canvas | `LiveInk.stroke`, `.draw` e `.ahead` | `js/componentes/traco-ao-vivo.js` |
 | Microfone para ditar em um campo | Um botão com `data-voice-btn` e `data-voice-target="<id do campo>"`, sem `onclick` (`PaperVoice`) | `js/componentes/voz.js` |
 | Gravar e repetir o que a pessoa faz na tela | `PaperGestures.record`, `.begin`, `.find`, `.perform` e `.end` | `js/componentes/gestos.js` |
@@ -966,6 +967,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `arquivos/modelos-de-menu-dados.js` | Modelos do menu circular: o que fica guardado, exportar, importar e backup |
 | `arquivos/modelos-de-menu.js` | Janela dos modelos dentro do editor, com prévia. Todo editor ganha o botão; um módulo novo informa `moduleId` e entra em `MODULES` (no arquivo de dados) |
 | `radial-sectors.js` | O visual dos menus circulares, os atalhos e a reordenação |
+| `menu-contexto.js` | O menu de botão direito dos gerenciadores de arquivos, circular e centrado no item (`MenuContexto`), e o círculo de apertar e segurar |
 | `traco-ao-vivo.js` | O traço enquanto é feito, na Lousa e no PDF (`LiveInk`): refaz só a ponta a cada quadro e prevê aonde a caneta vai |
 | `seletor-de-cor.js` | A janelinha de escolher cor (`ColorPicker`), o conta-gotas e as cores capturadas (`paperdash-cores-recentes`): aparecem antes do "+" e se apagam segurando |
 | `fontes.js` | A fonte do texto (`PDFonts`): a geral, a de cada módulo e as adicionadas (banco `PaperDashFontes`; escolha em `paperdash-fontes`) |
@@ -1569,6 +1571,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `componentes/seletor-de-cor.css` | Seletor de cor |
 | `componentes/fontes.css` | Aplicação da fonte escolhida e os seletores dela |
 | `componentes/menu-circular.css` | Menus circulares e o editor deles |
+| `componentes/menu-contexto.css` | O que o menu dos gerenciadores tem de diferente: miolo com o item, rótulos, item perigoso e o círculo de segurar |
 | `componentes/arquivos.css` | Gerenciadores de arquivos e backup |
 | `componentes/modelos-de-menu.css` | Botão, prévia e perguntas dos modelos de menu |
 | `componentes/backup-preview.css` | Janela de revisão do backup antes de baixar ou salvar em pasta |
@@ -1650,6 +1653,9 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `js/classes-do-tema-escuro.test.mjs` | Toda classe `dark:` do app existe em algum CSS |
 | `js/classes-utilitarias.test.mjs` | Toda classe utilitária do app tem regra em algum CSS |
 | `componentes/modelos-de-menu.test.mjs` | Modelos do menu circular: guardar, importar, backup e aplicar no editor |
+| `componentes/menu-pagina.mjs` | Apoio: o menu de contexto circular no Node, com a ordem dos eventos do navegador e um relógio |
+| `componentes/menu-contexto.test.mjs` | Menu circular dos gerenciadores: abrir, escolher, fechar, apertar e segurar, e o teclado |
+| `componentes/menu-gerenciadores.test.mjs` | As opções do menu circular em cada janela de arquivos, e a ação que cada uma chama |
 | `storage/test_manifest.py` | O manifesto está em dia |
 | `storage/sobras.test.mjs` | Só é apagado o que é sobra |
 | `quadro/arquivos.test.mjs` | Os arquivos do Quadro, com backup e importação |
@@ -1734,6 +1740,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `model3d/historico-incremental.test.mjs` | O modelo refeito aos poucos pelo histórico é igual ao refeito do começo |
 | `model3d/indice-da-malha.test.mjs` | A busca sob o mouse acha o mesmo que o three.js, olhando poucos triângulos |
 | `model3d/kernel-holes.test.mjs` e `kernel-threads.test.mjs` | Furos e roscas no motor de verdade |
+| `model3d/botao-direito.test.mjs` | No 3D o botão direito não abre o menu do navegador |
 | `model3d/montagens.test.mjs` | Montagens: criar, ligar, tirar, atualizar e importar sem perder a ligação |
 | `model3d/passos-em-sequencia.test.mjs` | Uma peça feita passo a passo é igual à calculada do começo, no motor de verdade |
 | `model3d/mesa-montagens.mjs` | Apoio: as montagens com o histórico e o gerenciador de verdade e a página em árvore, sem o motor |

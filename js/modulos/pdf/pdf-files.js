@@ -131,7 +131,6 @@
               <span class="md-studio-ex-hint">Duplo clique abre · solte PDFs aqui · botão direito: opções</span>
             </div>
           </div>
-          <div class="md-studio-ex-ctx" role="menu"></div>
         </section>`);
       this.el = document.getElementById("pdf-files-win");
       window.PDFonts?.scope(this.el, "pdf");
@@ -342,27 +341,21 @@
       return PDFViewer.exportWithMarks(record);
     },
 
-    closeMenu() { this.el?.querySelector(":scope > .md-studio-ex-ctx")?.classList.remove("open"); },
+    closeMenu() { window.MenuContexto?.fechar(); },
 
-    openMenu(x, y, key) {
-      const menu = this.el.querySelector(":scope > .md-studio-ex-ctx"), [kind, id] = this.split(key || ":");
-      const rename = ["Renomear", () => { this.renaming = key; this.render(); }], erase = ["Excluir", () => this.remove(key), true];
+    openMenu(x, y, key, teclado) {
+      const grid = this.el.querySelector(".md-studio-ex-grid"), tile = key && [...grid.querySelectorAll(".md-studio-ex-tile")].find((t) => t.dataset.key === key);
+      const [kind, id] = this.split(key || ":");
+      const open = { rotulo: "Abrir", icone: "abrir", aoEscolher: () => this.openItem(key) };
+      const rename = { rotulo: "Renomear", icone: "renomear", aoEscolher: () => { this.renaming = key; this.render(); } };
+      const erase = { rotulo: "Excluir", icone: "excluir", aoEscolher: () => this.remove(key) };
       const items = {
-        folder: [["Abrir", () => this.openItem(key)], rename, erase],
-        file: [["Abrir", () => this.openItem(key)], rename, ["Baixar", () => this.download(id)], ["Baixar com marcações", () => this.exportMarks(id)], erase]
-      }[kind] || [["Carregar PDFs", () => this.el.querySelector(".pdf-fx-import").click()], ["Nova pasta", () => this.newFolder()]];
-      menu.innerHTML = items.map(([label, , danger], i) =>
-        `<button type="button" class="md-studio-ex-ctx-btn${danger ? " is-danger" : ""}" data-i="${i}" role="menuitem">${label}</button>`).join("");
-      menu.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-        this.closeMenu();
-        items[+b.dataset.i][1]();
-      }));
-      menu.classList.add("open");
-      // A janela pode criar um bloco de referência próprio para "fixed": corrige pela posição real
-      menu.style.left = menu.style.top = "0px";
-      const origin = menu.getBoundingClientRect();
-      menu.style.left = `${Math.min(x, window.innerWidth - origin.width - 8) - origin.left}px`;
-      menu.style.top = `${Math.min(y, window.innerHeight - origin.height - 8) - origin.top}px`;
+        folder: [open, rename, erase],
+        file: [open, rename, { rotulo: "Baixar", icone: "baixar", aoEscolher: () => this.download(id) },
+          { rotulo: "Baixar com marcações", curto: "Baixar+", icone: "baixarMarcas", aoEscolher: () => this.exportMarks(id) }, erase]
+      }[kind] || [{ rotulo: "Carregar PDFs", curto: "Carregar", icone: "importar", aoEscolher: () => this.el.querySelector(".pdf-fx-import").click() },
+        { rotulo: "Nova pasta", icone: "novaPasta", aoEscolher: () => this.newFolder() }];
+      MenuContexto.abrir({ ...MenuContexto.em(tile, { x, y }, this.el.querySelector(".md-studio-ex-crumbs"), folderArt), itens: items, grade: grid, teclado });
     },
 
     bind() {
@@ -395,10 +388,16 @@
         this.select(key);
         this.openMenu(e.clientX, e.clientY, key);
       });
+      window.MenuContexto?.segurar(grid, {
+        alvoDe: (e) => e.target.closest(".md-studio-ex-tile"),
+        aoCompletar: (x, y, tile) => { const key = tile?.dataset.key || null; this.select(key); this.openMenu(x, y, key); }
+      });
       // Teclas dentro da janela não acionam os atalhos do leitor
       win.addEventListener("keydown", (e) => {
         e.stopPropagation();
         if (e.key === "Escape" && !e.target.closest(".md-studio-ex-rename-inp")) return this.toggle(false);
+        const ponto = shell.contains(e.target) && window.MenuContexto?.peloTeclado(e, grid, grid.querySelector(".is-selected"));
+        if (ponto) return this.openMenu(ponto.x, ponto.y, grid.querySelector(".is-selected") ? this.selected : null, true);
         if (e.target.closest("input") || !shell.contains(e.target) || !this.selected) return;
         if (e.key === "Delete") this.remove(this.selected);
         else if (e.key === "F2") { this.renaming = this.selected; this.render(); }
@@ -474,11 +473,6 @@
       }).observe(win);
     }
   };
-
-  // Clique fora do menu do botão direito fecha o menu
-  document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest?.(".md-studio-ex-ctx")) Files.closeMenu();
-  }, true);
 
   window.PdfFiles = Files;
 })();

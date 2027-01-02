@@ -7,10 +7,12 @@ import { abrir, caixa, plain } from "./mesa-montagens.mjs";
 const limpo = (texto) => texto.replace(/\s+/g, " ").trim();
 const mau = '<img src="x" onerror="alert(1)">';
 
-// A janela Subpeças: escolher uma peça na grade e usar o rodapé
+// A janela Subpeças: escolher uma peça na grade e usar o menu do botão direito (ou o rodapé em "Adicionar existente")
 const peca = (a, nome) => `.m3d-parts-win [data-key="part:${a.modelo(nome).model_id}"]`;
 const rodape = (acao) => `.m3d-parts-win .md-studio-ex-foot [data-p="${acao}"]`;
-const usar = async (a, nome, acao) => { await a.clicar(peca(a, nome)); await a.clicar(rodape(acao)); };
+const abrirMenu = (a, seletor) => a.mandar(seletor, "contextmenu", { clientX: 80, clientY: 80 });
+const itemMenu = (a, rotulo) => a.$$(".m3d-parts-win .menu-redondo button").find((b) => limpo(b.textContent) === rotulo || limpo(b.textContent).startsWith(`${rotulo} `));
+const usar = async (a, nome, rotulo) => { abrirMenu(a, peca(a, nome)); await a.clicar(itemMenu(a, rotulo)); };
 const nomear = (a, nome) => { const campo = ".m3d-parts-win .md-studio-ex-rename-inp"; if (nome !== undefined) a.$(campo).value = nome; a.mandar(campo, "keydown", { key: "Enter" }); };
 
 /* ---------- criar ---------- */
@@ -159,7 +161,7 @@ test("escolher algo no menu do rascunho com um nome aberto também guarda o nome
   studio.renderAssemblies();
   a.digitar(".md-studio-ex-rename-inp", "Garra");
   studio.draftMenu(0, 0, outra);
-  await a.clicar(a.$$(".md-studio-ex-ctx button").find((b) => b.textContent === "Renomear"));
+  await a.clicar(a.$$(".menu-redondo button").find((b) => b.textContent === "Renomear"));
   assert.deepEqual([a.nomes(), a.win.renaming], [["Garra", "Subpeça 2"], outra]);
 });
 
@@ -183,9 +185,11 @@ test("trazer: vinculada, ao lado do que já existe, com as malhas, e a vazia nã
   a.modelo("B").meshes = { m1: new ArrayBuffer(2) };
   studio.openParts();
   await a.clicar(peca(a, "Vazia"));
-  assert.equal(a.$(rodape("bring")).disabled, true);
-  await usar(a, "A", "bring");
-  await usar(a, "B", "bring");
+  assert.equal(a.$$(".m3d-parts-win .md-studio-ex-foot button").length, 0, "rodapé não mostra botões ao selecionar subpeça");
+  abrirMenu(a, peca(a, "Vazia"));
+  assert.equal(itemMenu(a, "Trazer").disabled, true);
+  await usar(a, "A", "Trazer");
+  await usar(a, "B", "Trazer");
   const [x, y] = main.features;
   assert.deepEqual([x.source.model, y.source.model], [a.modelo("A").model_id, a.modelo("B").model_id]);
   assert.ok(y.position[0] - 5 >= x.position[0] + 5, "uma ao lado da outra");
@@ -201,14 +205,19 @@ test("as selecionadas vêm todas num passo só, e dois cliques rápidos trazem u
   await a.clicar(peca(a, "A"));
   await a.clicar(peca(a, "B"), { ctrlKey: true });
   assert.match(a.$(".m3d-parts-win .md-studio-ex-foot").textContent, /2 selecionadas/);
-  await a.clicar(rodape("bring"));
+  assert.equal(a.$$(".m3d-parts-win .md-studio-ex-foot button").length, 0, "rodapé não mostra botões na seleção múltipla");
+  abrirMenu(a, peca(a, "B"));
+  await a.clicar(itemMenu(a, "Trazer"));
   assert.deepEqual([main.features.length, studio.undoStack.length], [2, 1]);
-  await a.clicar(rodape("clear"));
-  await a.clicar(peca(a, "A"));
-  const trazer = () => a.$(rodape("bring"));
-  a.mandar(trazer(), "click");
-  a.mandar(trazer(), "click");
+  abrirMenu(a, peca(a, "B"));
+  await a.clicar(itemMenu(a, "Limpar"));
+  abrirMenu(a, peca(a, "A"));
+  const trazer = () => itemMenu(a, "Trazer");
+  const botao = trazer();
+  a.mandar(botao, "click");
+  a.mandar(botao, "click", { detail: 2 });
   await a.respirar();
+  abrirMenu(a, peca(a, "A"));
   a.mandar(trazer(), "click", { detail: 2 });
   await a.respirar();
   assert.equal(main.features.length, 3);
@@ -271,7 +280,7 @@ test("tirar: Só desligar guarda o arquivo, Apagar o apaga, Cancelar não muda; 
     await studio.bringParts([base.model_id]);
     main.features = [{ ...caixa(), id: "u", type: "group", children: main.features }];
     studio.openParts();
-    await usar(a, "Base", "take");
+    await usar(a, "Base", "Tirar");
     assert.match(a.$(".m3d-asm-ask").textContent, /aparece 1 vez/);
     await a.clicar(botao ? `.m3d-asm-ask ${botao}` : a.$$(".m3d-asm-ask button").at(-1));
     await a.passar();
@@ -319,7 +328,7 @@ async function comPastas() {
   const tile = (nome) => `${JANELA} [data-key="${nome === "Robô" ? "main" : chave(nome)}"]`;
   const ve = () => a.$$(`${JANELA} .md-studio-ex-label`).map((e) => e.textContent), caminho = () => a.$$(`${JANELA} [data-crumb]`).map((e) => e.textContent);
   const entrar = async (nome) => { a.mandar(tile(nome), "dblclick"); await a.passar(); };
-  const menu = () => a.$$(`${JANELA} .md-studio-ex-ctx button`), direito = (nome) => a.mandar(nome ? tile(nome) : `${JANELA} .md-studio-ex-grid`, "contextmenu", { clientX: 5, clientY: 5 });
+  const menu = () => a.$$(`${JANELA} .menu-redondo button`), direito = (nome) => a.mandar(nome ? tile(nome) : `${JANELA} .md-studio-ex-grid`, "contextmenu", { clientX: 5, clientY: 5 });
   const escolher = async (texto) => { const b = menu().find((x) => x.textContent === texto); assert.ok(b, `não há "${texto}" no menu`); await a.clicar(b); };
   const tecla = async (nome, key, extra) => { a.mandar(nome ? tile(nome) : `${JANELA} .md-studio-ex-grid`, "keydown", { key, ...extra }); await a.passar(); };
   // Como no navegador: apertar o botão tira o foco do campo, e o clique só chega se o botão ainda está na tela
@@ -453,7 +462,7 @@ test("clicar num botão com um nome aberto guarda o nome e faz o que o botão fa
 test("com um nome aberto, o caminho, o menu e o ✕ guardam o nome e agem no primeiro clique", async () => {
   for (const [onde, agir, quer] of [
     ["caminho", (a) => a.apertar(`${JANELA} [data-crumb]`), (a) => a.ve().includes("Mão")],
-    ["menu", async (a) => { a.direito("Dedos"); await a.apertar(`${JANELA} .md-studio-ex-ctx button`); }, (a) => a.ve().join() === "Dedo"],
+    ["menu", async (a) => { a.direito("Dedos"); await a.apertar(`${JANELA} .menu-redondo button`); }, (a) => a.ve().join() === "Dedo"],
     ["fechar", (a) => a.apertar(`${JANELA} [data-p="close"]`), (a) => a.studio.partsWin === null]
   ]) {
     const a = await comPastas();
@@ -707,7 +716,7 @@ test("excluir uma pasta da montagem: vazia sai direto; com subpeça pergunta, e 
     studio.openModel(id);
     await studio.bringParts([dedo.model_id]);
     studio.openParts();
-    const excluir = async (nome) => { await a.clicar(`.m3d-parts-win [data-key="folder:${pasta(nome).id}"]`); await a.clicar('.m3d-parts-win .md-studio-ex-foot [data-p="drop"]'); };
+    const excluir = async (nome) => { await a.clicar(`.m3d-parts-win [data-key="folder:${pasta(nome).id}"]`); assert.equal(a.$$(".m3d-parts-win .md-studio-ex-foot button").length, 0, "rodapé não mostra botões ao selecionar pasta"); abrirMenu(a, `.m3d-parts-win [data-key="folder:${pasta(nome).id}"]`); await a.clicar(itemMenu(a, "Excluir")); };
     await excluir("Vazia");
     assert.deepEqual([pasta("Vazia"), a.$(".m3d-asm-ask")], [undefined, null]);
     await excluir("Mão");

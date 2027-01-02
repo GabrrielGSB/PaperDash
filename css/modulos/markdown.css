@@ -1195,8 +1195,7 @@ html.dark .md-studio-link-badge { background: #131e33; border-color: #26354d; }
   body.md-studio-printing #md-studio-resizer,
   body.md-studio-printing #md-studio-preview-pane > :first-child,
   body.md-studio-printing .md-studio-code-copy-btn,
-  body.md-studio-printing .md-studio-files-win,
-  body.md-studio-printing .md-studio-ex-ctx {
+  body.md-studio-printing .md-studio-files-win {
     display: none !important;
   }
 

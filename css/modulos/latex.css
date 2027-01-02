@@ -433,12 +433,6 @@ html.dark .lsyn-brace { color: #64748b; }
 .latex-studio-paper p img { max-width: 100%; display: inline-block; vertical-align: middle; }
 .latex-studio-ex-empty { grid-column: 1 / -1; padding: 36px 16px; text-align: center; font-size: 12px; color: var(--lx-text-4); }
 .latex-studio-ex-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--lx-border-soft); background: var(--lx-panel); font-size: 11px; color: var(--lx-text-4); flex-shrink: 0; }
-.latex-studio-ex-ctx { position: fixed; z-index: 90; min-width: 196px; padding: 5px; display: none; flex-direction: column; gap: 2px; border-radius: 11px; border: 1px solid var(--lx-border); background: var(--lx-panel); color: var(--lx-text-2); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
-.latex-studio-ex-ctx.open { display: flex; }
-.latex-studio-ex-ctx-btn { width: 100%; text-align: left; border-radius: 7px; padding: 6px 10px; font-size: 12px; min-height: 30px; }
-.latex-studio-ex-ctx-btn:hover { background: var(--lx-border-soft); color: var(--lx-text); }
-.latex-studio-ex-ctx-btn.is-danger { color: var(--lx-err); }
-.latex-studio-ex-ctx-sep { height: 1px; background: var(--lx-border-soft); margin: 3px 4px; }
 
 @media (max-width: 900px) {
   .latex-studio-split { flex-direction: column; gap: 10px; }
@@ -467,7 +461,6 @@ html.dark .lsyn-brace { color: #64748b; }
   body.latex-studio-printing .latex-studio-toolbar,
   body.latex-studio-printing .latex-studio-toc,
   body.latex-studio-printing .latex-studio-files-win,
-  body.latex-studio-printing .latex-studio-ex-ctx,
   body.latex-studio-printing .latex-studio-log-drawer,
   body.latex-studio-printing #latex-studio-editor-pane,
   body.latex-studio-printing #latex-studio-resizer,
