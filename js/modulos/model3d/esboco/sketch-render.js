@@ -2,7 +2,7 @@
 // Completa o window.Model3DStudio.
 (() => {
   const {
-    round, num, dist, kindOf, sameRef, POLYGONS, SLOTS, SPLINES, lone, cornerCut, arcByCenter, arcTangent, whole, ellipsePoints, pointsOf, GLYPHS,
+    round, num, dist, kindOf, sameRef, LINES, POLYGONS, SLOTS, SPLINES, lone, cornerCut, arcByCenter, arcTangent, whole, ellipsePoints, pointsOf, GLYPHS,
     pointAtRef,
   } = window.SketchBase;
 
@@ -201,6 +201,8 @@
         if (d.circular) out += dot(d.center);
       } else if (d?.type === "mirror") {
         out += poly([d.a, d.b], "loop picked");
+      } else if (d?.type === "divide") {
+        out += (d.points || []).map((p) => dot(p, "node picked")).join("");
       } else if (d?.type === "fillet" || d?.type === "chamfer") {
         const size = c ? this.cornerSize(d, c) : 0;
         // Com o valor digitado, o ponteiro já está no lugar exato: sem arredondar pelo passo
@@ -330,6 +332,7 @@
           out += poly(Array.from({ length: 33 }, (_, i) => this.geo.pointAt(hit.curve, from + ((to - from) * i) / 32)), "loop picked");
         }
       }
+      if (s.lineGuide && d && c && LINES.includes(s.tool)) out += this.lineAngleGuide(s.lineGuide, at);
       if (s.snapMark && c && s.tool !== "select" && dist(c, s.snapMark.p) < 0.001) out += this.snapGlyph(s.snapMark, at);
       if (definition && s.loops.some((l) => !l.word)) {
         const box = s.layer.getBoundingClientRect();
@@ -338,6 +341,68 @@
       }
       s.layer.innerHTML = out + this.drawCotas(at);
       this.drawCoords();
+    },
+
+    // Caixa envolvente [minU, maxU, minV, maxV] de todos os contornos do esboço
+    sketchBounds(loops = this.sketch?.loops) {
+      if (!loops?.length) return null;
+      let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+      for (const loop of loops) {
+        for (const [u, v] of this.outline(loop)) {
+          if (u < minU) minU = u;
+          if (u > maxU) maxU = u;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+      }
+      return Number.isFinite(minU) ? { minU, maxU, minV, maxV } : null;
+    },
+
+    // Ajusta a câmera automaticamente se o esboço ultrapassar a área visível da tela (ignora durante arraste)
+    fitSketchToView(opts) {
+      const s = this.sketch;
+      if (!s || s.drag || !this.view?.fitPlaneBox) return false;
+      const bounds = this.sketchBounds(s.loops);
+      if (!bounds) return false;
+      return !!this.view.fitPlaneBox(s.plane, bounds, opts);
+    },
+
+    // Arco de ângulo ao vivo (ou quadradinho de 90°) entre a reta desenhada e a reta de referência
+    lineAngleGuide(g, at) {
+      const toPt = (p) => at(p).split(",").map(Number);
+      const v = toPt(g.vertex);
+      const p1 = toPt([g.vertex[0] + g.r1[0], g.vertex[1] + g.r1[1]]);
+      const p2 = toPt([g.vertex[0] + g.r2[0], g.vertex[1] + g.r2[1]]);
+      const n1 = Math.hypot(p1[0] - v[0], p1[1] - v[1]);
+      const n2 = Math.hypot(p2[0] - v[0], p2[1] - v[1]);
+      if (n1 < 1e-4 || n2 < 1e-4) return "";
+      const u1 = [(p1[0] - v[0]) / n1, (p1[1] - v[1]) / n1];
+      const u2 = [(p2[0] - v[0]) / n2, (p2[1] - v[1]) / n2];
+      const label = `${String(g.angle).replace(".", ",")}°`;
+      if (g.perp) {
+        const sz = 12;
+        const a = [v[0] + u1[0] * sz, v[1] + u1[1] * sz];
+        const b = [v[0] + (u1[0] + u2[0]) * sz, v[1] + (u1[1] + u2[1]) * sz];
+        const e = [v[0] + u2[0] * sz, v[1] + u2[1] * sz];
+        const bx = u1[0] + u2[0], by = u1[1] + u2[1], bl = Math.hypot(bx, by) || 1;
+        const lx = v[0] + (bx / bl) * 28, ly = v[1] + (by / bl) * 28;
+        return `<polyline class="angle-guide perp" points="${a[0].toFixed(1)},${a[1].toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)} ${e[0].toFixed(1)},${e[1].toFixed(1)}"/>`
+          + `<text class="angle-guide-label perp" text-anchor="middle" dominant-baseline="central" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${label}</text>`;
+      }
+      const R = 24;
+      const a1 = Math.atan2(u1[1], u1[0]), a2 = Math.atan2(u2[1], u2[0]);
+      let da = a2 - a1;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      const aMid = a1 + da / 2;
+      const lx = v[0] + Math.cos(aMid) * (R + 14), ly = v[1] + Math.sin(aMid) * (R + 14);
+      let arc = "";
+      if (Math.abs(da) > 0.03) {
+        const sx = v[0] + Math.cos(a1) * R, sy = v[1] + Math.sin(a1) * R;
+        const ex = v[0] + Math.cos(a1 + da) * R, ey = v[1] + Math.sin(a1 + da) * R;
+        arc = `<path class="angle-guide" d="M${sx.toFixed(1)} ${sy.toFixed(1)} A${R} ${R} 0 0 ${da >= 0 ? 1 : 0} ${ex.toFixed(1)} ${ey.toFixed(1)}"/>`;
+      }
+      return `${arc}<text class="angle-guide-label" text-anchor="middle" dominant-baseline="central" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}">${label}</text>`;
     },
 
     // X e Y do que está escolhido, no canto inferior direito: o ponto, o meio da reta, o centro do

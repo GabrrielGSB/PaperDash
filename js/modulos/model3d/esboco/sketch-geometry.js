@@ -353,9 +353,410 @@
   // Só os contornos fechados viram sólido
   const closedOnly = (loops, constraints) => rebuild(loops, constraints, new Set(loops.flatMap((l, i) => (l.open ? [i] : []))), []);
 
+  /* ---------------- regiões fechadas (decomposição planar 2D) ---------------- */
+  const arc3Points = (from, via, to, steps = 32) => {
+    const [ax, ay] = from, [bx, by] = via, [cx, cy] = to;
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if (Math.abs(d) < 1e-6) return [from, to];
+    const sq = [ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy];
+    const ux = (sq[0] * (by - cy) + sq[1] * (cy - ay) + sq[2] * (ay - by)) / d;
+    const uy = (sq[0] * (cx - bx) + sq[1] * (ax - cx) + sq[2] * (bx - ax)) / d;
+    const turn = (p) => Math.atan2(p[1] - uy, p[0] - ux);
+    const full = Math.PI * 2, mod = (v) => ((v % full) + full) % full;
+    const start = turn(from);
+    let sweep = mod(turn(to) - start);
+    if (mod(turn(via) - start) > sweep) sweep -= full;
+    const r = Math.hypot(ax - ux, ay - uy);
+    return Array.from({ length: steps + 1 }, (_, i) => [ux + r * Math.cos(start + (sweep * i) / steps), uy + r * Math.sin(start + (sweep * i) / steps)]);
+  };
+
+  const loopSegments = (loop) => {
+    if (!loop || loop.construction) return [];
+    const pts = [];
+    if (loop.type === "rect") {
+      const c = pointsOf(loop);
+      pts.push(...c, c[0]);
+    } else if (loop.type === "circle") {
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        pts.push([loop.cx + loop.r * Math.cos(a), loop.cy + loop.r * Math.sin(a)]);
+      }
+    } else if (loop.type === "ellipse") {
+      pts.push(...ellipsePoints(loop, 48));
+    } else if (loop.type === "path" && loop.start && loop.segments?.length) {
+      pts.push(loop.start);
+      for (const s of loop.segments) {
+        const from = pts.at(-1);
+        if (s.pts && globalThis.splinePoints) pts.push(...globalThis.splinePoints(from, s, 24).slice(1));
+        else if (s.via) pts.push(...arc3Points(from, s.via, s.to, 24).slice(1));
+        else pts.push(s.to);
+      }
+    }
+    const segs = [];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      if (dist(pts[i], pts[i + 1]) > 1e-4) segs.push([pts[i], pts[i + 1]]);
+    }
+    return segs;
+  };
+
+  const signedArea = (poly) => {
+    let sum = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+      sum += ax * by - bx * ay;
+    }
+    return sum / 2;
+  };
+
+  const pointInPoly = ([x, y], poly) => {
+    let odd = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) odd = !odd;
+    }
+    return odd;
+  };
+
+  // Um ponto garantidamente no interior de um polígono simples (para testar contenção entre faces)
+  const interiorPoint = (poly) => {
+    const n = poly.length;
+    if (n < 3) return poly[0] || [0, 0];
+    // Tenta primeiro o centro médio (funciona para todos os convexos)
+    const mean = [poly.reduce((s, p) => s + p[0], 0) / n, poly.reduce((s, p) => s + p[1], 0) / n];
+    if (pointInPoly(mean, poly)) return mean;
+    // Para côncavos: tenta uma orelha (triângulo formado por 3 vértices consecutivos)
+    for (let i = 0; i < n; i++) {
+      const a = poly[(i + n - 1) % n], b = poly[i], c = poly[(i + 1) % n];
+      const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+      if (cross <= 1e-6) continue;
+      const mid = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
+      if (pointInPoly(mid, poly)) return mid;
+    }
+    return mean;
+  };
+
+  // Remove vértices colineares intermediários mantendo o polígono limpo
+  const simplifyPoly = (poly) => {
+    if (poly.length <= 3) return poly;
+    let pts = poly;
+    for (let pass = 0; pass < 2; pass++) {
+      const out = [];
+      const n = pts.length;
+      for (let i = 0; i < n; i++) {
+        const a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n];
+        const abx = b[0] - a[0], aby = b[1] - a[1], bcx = c[0] - b[0], bcy = c[1] - b[1];
+        const la = Math.hypot(abx, aby), lc = Math.hypot(bcx, bcy);
+        if (la < 1e-5 || lc < 1e-5) continue;
+        const sin = Math.abs(abx * bcy - aby * bcx) / (la * lc);
+        const dot = (abx * bcx + aby * bcy) / (la * lc);
+        if (sin < 1e-4 && dot > 0) continue;
+        out.push(b);
+      }
+      pts = out.length >= 3 ? out : pts;
+    }
+    return pts;
+  };
+
+  const polyToLoop = (poly) => {
+    const clean = simplifyPoly(poly).map(([u, v]) => [round(u), round(v)]);
+    return {
+      type: "path",
+      start: clean[0],
+      segments: [...clean.slice(1), clean[0]].map((to) => ({ to })),
+    };
+  };
+
+  // Encontra todas as áreas fechadas elementares formadas pelos contornos e linhas de um esboço
+  const extractRegions = (loops) => {
+    const source = (loops || []).filter((l) => l && !l.construction);
+    if (!source.length) return [];
+
+    // 1. Coleta segmentos e caixas
+    const raw = [];
+    source.forEach((loop, loopIndex) => {
+      for (const [a, b] of loopSegments(loop)) {
+        raw.push({
+          a, b, loopIndex,
+          minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]),
+          minY: Math.min(a[1], b[1]), maxY: Math.max(a[1], b[1]),
+        });
+      }
+    });
+    if (raw.length < 2) return [];
+
+    // 2. Interseções entre todos os pares de segmentos
+    const splits = raw.map(() => [0, 1]);
+    const touchedLoop = new Set();
+    const EPS = 1e-6;
+    for (let i = 0; i < raw.length; i++) {
+      const s1 = raw[i];
+      const dx1 = s1.b[0] - s1.a[0], dy1 = s1.b[1] - s1.a[1];
+      const len1sq = dx1 * dx1 + dy1 * dy1;
+      for (let j = i + 1; j < raw.length; j++) {
+        const s2 = raw[j];
+        if (s1.maxX < s2.minX - 1e-4 || s2.maxX < s1.minX - 1e-4 || s1.maxY < s2.minY - 1e-4 || s2.maxY < s1.minY - 1e-4) continue;
+        const dx2 = s2.b[0] - s2.a[0], dy2 = s2.b[1] - s2.a[1];
+        const denom = dx1 * dy2 - dy1 * dx2;
+        const rx = s2.a[0] - s1.a[0], ry = s2.a[1] - s1.a[1];
+        if (Math.abs(denom) > 1e-9) {
+          const t = (rx * dy2 - ry * dx2) / denom;
+          const u = (rx * dy1 - ry * dx1) / denom;
+          if (t >= -EPS && t <= 1 + EPS && u >= -EPS && u <= 1 + EPS) {
+            const ct = Math.max(0, Math.min(1, t)), cu = Math.max(0, Math.min(1, u));
+            if (ct > 1e-5 && ct < 1 - 1e-5) splits[i].push(ct);
+            if (cu > 1e-5 && cu < 1 - 1e-5) splits[j].push(cu);
+            if (s1.loopIndex !== s2.loopIndex) { touchedLoop.add(s1.loopIndex); touchedLoop.add(s2.loopIndex); }
+          }
+        } else if (Math.abs(rx * dy1 - ry * dx1) < 1e-4 * Math.sqrt(len1sq)) {
+          // Colineares: projeta as pontas de cada segmento no outro
+          const len2sq = dx2 * dx2 + dy2 * dy2;
+          let overlapped = false;
+          for (const pt of [s2.a, s2.b]) {
+            const t = ((pt[0] - s1.a[0]) * dx1 + (pt[1] - s1.a[1]) * dy1) / len1sq;
+            if (t > 1e-5 && t < 1 - 1e-5) { splits[i].push(t); overlapped = true; }
+          }
+          for (const pt of [s1.a, s1.b]) {
+            const u = ((pt[0] - s2.a[0]) * dx2 + (pt[1] - s2.a[1]) * dy2) / len2sq;
+            if (u > 1e-5 && u < 1 - 1e-5) { splits[j].push(u); overlapped = true; }
+          }
+          if (overlapped && s1.loopIndex !== s2.loopIndex) { touchedLoop.add(s1.loopIndex); touchedLoop.add(s2.loopIndex); }
+        }
+      }
+    }
+
+    // 3. Grafo planar com snapping de vértices (1 µm) e deduplicação de arestas
+    const vMap = new Map();
+    const verts = [];
+    const vertId = ([x, y]) => {
+      const k = `${Math.round(x * 1000)},${Math.round(y * 1000)}`;
+      let id = vMap.get(k);
+      if (id === undefined) {
+        id = verts.length;
+        vMap.set(k, id);
+        verts.push([Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
+      }
+      return id;
+    };
+
+    const edgeSet = new Set();
+    const adj = new Map();
+    const edgeLoop = new Map();
+    const addEdge = (u, v, loopIndex) => {
+      if (u === v) return;
+      const key = u < v ? `${u}:${v}` : `${v}:${u}`;
+      if (edgeSet.has(key)) {
+        if (edgeLoop.get(key) !== loopIndex) edgeLoop.set(key, -1);
+        return;
+      }
+      edgeSet.add(key);
+      edgeLoop.set(key, loopIndex);
+      if (!adj.has(u)) adj.set(u, new Set());
+      if (!adj.has(v)) adj.set(v, new Set());
+      adj.get(u).add(v);
+      adj.get(v).add(u);
+    };
+
+    raw.forEach((s, i) => {
+      const ts = splits[i].sort((a, b) => a - b);
+      const clean = [ts[0]];
+      for (const t of ts) if (t - clean.at(-1) > 1e-5) clean.push(t);
+      const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1];
+      for (let k = 0; k + 1 < clean.length; k++) {
+        const t0 = clean[k], t1 = clean[k + 1];
+        const p0 = [s.a[0] + dx * t0, s.a[1] + dy * t0];
+        const p1 = [s.a[0] + dx * t1, s.a[1] + dy * t1];
+        if (dist(p0, p1) > 1e-3) addEdge(vertId(p0), vertId(p1), s.loopIndex);
+      }
+    });
+
+    // 4. Poda iterativa de pontas soltas (vértices de grau < 2)
+    let pruned = true;
+    while (pruned) {
+      pruned = false;
+      for (const [u, neighbors] of adj) {
+        if (neighbors.size < 2) {
+          for (const v of neighbors) adj.get(v)?.delete(u);
+          adj.delete(u);
+          pruned = true;
+        }
+      }
+    }
+
+    // 5. Extração das faces elementares CCW por meias-arestas
+    const sortedNeighbors = new Map();
+    for (const [u, neighbors] of adj) {
+      if (neighbors.size < 2) continue;
+      const [ux, uy] = verts[u];
+      const list = [...neighbors].sort((a, b) => Math.atan2(verts[a][1] - uy, verts[a][0] - ux) - Math.atan2(verts[b][1] - uy, verts[b][0] - ux));
+      sortedNeighbors.set(u, list);
+    }
+
+    const visited = new Set();
+    const faces = [];
+    for (const [u, neighbors] of sortedNeighbors) {
+      for (const v of neighbors) {
+        const startKey = `${u}->${v}`;
+        if (visited.has(startKey)) continue;
+        const cycleVerts = [];
+        const loopIndexes = new Set();
+        let currU = u, currV = v;
+        let guard = 0;
+        let ok = true;
+        while (guard++ < 10000) {
+          const hk = `${currU}->${currV}`;
+          if (visited.has(hk)) { ok = false; break; }
+          visited.add(hk);
+          cycleVerts.push(currU);
+          const ek = currU < currV ? `${currU}:${currV}` : `${currV}:${currU}`;
+          loopIndexes.add(edgeLoop.get(ek));
+          const list = sortedNeighbors.get(currV);
+          if (!list || list.length < 2) { ok = false; break; }
+          const backIdx = list.indexOf(currU);
+          if (backIdx < 0) { ok = false; break; }
+          const nextV = list[(backIdx - 1 + list.length) % list.length];
+          currU = currV;
+          currV = nextV;
+          if (currU === u && currV === v) break;
+        }
+        if (!ok || cycleVerts.length < 3 || currU !== u || currV !== v) continue;
+        const poly = cycleVerts.map((id) => verts[id]);
+        const area = signedArea(poly);
+        if (area <= 1e-3) continue; // descarta a face externa (área negativa)
+        // Se toda a face veio de um único loop fechado intacto (sem interseções), guarda o loop nativo
+        let nativeLoop = null;
+        if (loopIndexes.size === 1) {
+          const [onlyIdx] = loopIndexes;
+          if (onlyIdx >= 0 && !touchedLoop.has(onlyIdx) && !source[onlyIdx].open) nativeLoop = clone(source[onlyIdx]);
+        }
+        faces.push({ verts: cycleVerts, poly, area, probe: interiorPoint(poly), nativeLoop });
+      }
+    }
+    if (!faces.length) return [];
+
+    // 6. Hierarquia de contenção: atribui filhos diretos como furos (ex.: círculo dentro de retângulo)
+    faces.sort((a, b) => b.area - a.area);
+    const parent = faces.map(() => -1);
+    for (let i = 0; i < faces.length; i++) {
+      let bestParent = -1;
+      for (let j = 0; j < i; j++) {
+        if (faces[j].area <= faces[i].area + 1e-3) continue;
+        if (pointInPoly(faces[i].probe, faces[j].poly)) bestParent = j; // como está ordenado da maior para menor, o último que contém é o menor pai
+      }
+      parent[i] = bestParent;
+    }
+
+    const regions = faces.map((face, i) => {
+      const holeFaces = faces.filter((_, child) => parent[child] === i);
+      const holes = holeFaces.map((hf) => ({ verts: [...hf.verts].reverse(), poly: [...hf.poly].reverse(), nativeLoop: hf.nativeLoop }));
+      const netArea = face.area - holeFaces.reduce((s, hf) => s + hf.area, 0);
+      return {
+        id: i,
+        outer: face.poly,
+        outerVerts: face.verts,
+        outerNative: face.nativeLoop,
+        holes: holes.map((h) => h.poly),
+        holeVerts: holes.map((h) => h.verts),
+        holeNatives: holes.map((h) => h.nativeLoop),
+        area: netArea,
+        verts,
+      };
+    });
+    return regions;
+  };
+
+  // Une as regiões selecionadas cancelando arestas compartilhadas entre regiões vizinhas (sem costura interna)
+  const combineRegions = (regions, indices) => {
+    const picked = [...new Set(indices)].map((i) => regions[i]).filter(Boolean);
+    if (!picked.length) return [];
+
+    // Caso rápido: 1 única região com contornos nativos intactos
+    if (picked.length === 1) {
+      const r = picked[0];
+      const out = [r.outerNative ? clone(r.outerNative) : polyToLoop(r.outer)];
+      r.holes.forEach((h, i) => out.push(r.holeNatives[i] ? clone(r.holeNatives[i]) : polyToLoop(h)));
+      return out;
+    }
+
+    // Mapeia meias-arestas dirigidas; pares opostos (u->v e v->u) se cancelam!
+    const verts = picked[0].verts;
+    const directed = new Set();
+    const nativeByCycle = new Map();
+    const cycleKey = (ids) => {
+      const min = Math.min(...ids);
+      const pos = ids.indexOf(min);
+      const rotated = [...ids.slice(pos), ...ids.slice(0, pos)];
+      return rotated.join(",");
+    };
+    const addCycle = (ids, native) => {
+      if (native) nativeByCycle.set(cycleKey(ids), native);
+      for (let i = 0; i < ids.length; i++) {
+        const u = ids[i], v = ids[(i + 1) % ids.length];
+        const rev = `${v}->${u}`;
+        if (directed.has(rev)) directed.delete(rev);
+        else directed.add(`${u}->${v}`);
+      }
+    };
+
+    for (const r of picked) {
+      addCycle(r.outerVerts, r.outerNative);
+      r.holeVerts.forEach((hv, i) => addCycle(hv, r.holeNatives[i]));
+    }
+
+    // Reconstrói ciclos a partir das meias-arestas restantes
+    const outgoing = new Map();
+    for (const edge of directed) {
+      const [u, v] = edge.split("->").map(Number);
+      if (!outgoing.has(u)) outgoing.set(u, []);
+      outgoing.get(u).push(v);
+    }
+
+    const used = new Set();
+    const loops = [];
+    for (const [u, nexts] of outgoing) {
+      for (const v of nexts) {
+        const start = `${u}->${v}`;
+        if (used.has(start)) continue;
+        const ids = [];
+        let currU = u, currV = v, guard = 0;
+        while (guard++ < 10000) {
+          const k = `${currU}->${currV}`;
+          if (used.has(k)) break;
+          used.add(k);
+          ids.push(currU);
+          const choices = (outgoing.get(currV) || []).filter((w) => !used.has(`${currV}->${w}`));
+          if (!choices.length) {
+            if (currV === u) break;
+            break;
+          }
+          // Se houver bifurcação (vértice tocando por um canto), escolhe o giro mais à direita/esquerda consistente
+          let nextW = choices[0];
+          if (choices.length > 1) {
+            const [px, py] = verts[currU], [cx, cy] = verts[currV];
+            const back = Math.atan2(py - cy, px - cx);
+            const full = Math.PI * 2;
+            nextW = choices.reduce((best, w) => {
+              const a = ((Math.atan2(verts[w][1] - cy, verts[w][0] - cx) - back) % full + full) % full;
+              const ba = ((Math.atan2(verts[best][1] - cy, verts[best][0] - cx) - back) % full + full) % full;
+              return a < ba ? w : best;
+            });
+          }
+          currU = currV;
+          currV = nextW;
+          if (currU === u && currV === v) break;
+        }
+        if (ids.length < 3) continue;
+        const native = nativeByCycle.get(cycleKey(ids));
+        if (native) loops.push(clone(native));
+        else loops.push(polyToLoop(ids.map((id) => verts[id])));
+      }
+    }
+    return loops;
+  };
+
   window.SketchBase = {
     clone, round, num, dist, kindOf, sameRef, withoutExtraPoints, onElement, asPath, baseTool, POLYGONS, LINES, SLOTS, SPLINES, lone, TOOL_HINTS,
     cornerCut, regularPolygon, slotShape, TURN, angleFrom, onCircle, arcByCenter, arcTangent, lineOf, offset, tangentTwo, tangentThree, whole, ellipseAt,
     ellipsePoints, pointsOf, boxOf, marks, shifted, chainOf, endOf, reversed, meets, LOCK, GLYPHS, pointAtRef, rebuild, projected, joined, closedOnly,
+    extractRegions, combineRegions,
   };
 })();

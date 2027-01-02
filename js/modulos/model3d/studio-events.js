@@ -1,6 +1,24 @@
 // Cliques e teclas da página que o estúdio 3D escuta: fechar menus e os atalhos.
 // Vem depois dos outros studio-*.js, que têm as funções chamadas aqui.
 
+// Botão direito: no 3D só abre o menu do app. No Windows o "contextmenu" vem depois de soltar o botão, quando um menu ou uma
+// janela nossa já pode estar sob o cursor; por isso vale onde ele foi apertado. Em campo de texto fica o menu do navegador
+(() => {
+  const FIELD = "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=color], [type=file])";
+  const APP_CHROME = "#app-header, #desktop-sidebar, #mobile-nav, #app-settings-modal";
+  const isField = (el) => !!(el.isContentEditable || el.closest?.(FIELD));
+  const ours = (el) => APP.activeTab === "model3d" && !el.closest?.(APP_CHROME);
+  let pressed = null; // "field" ou "studio": onde o botão direito foi apertado
+  window.addEventListener("pointerdown", (e) => {
+    pressed = e.button === 2 && ours(e.target) ? (isField(e.target) ? "field" : "studio") : null;
+  }, true);
+  window.addEventListener("contextmenu", (e) => {
+    const from = pressed;
+    pressed = null;
+    if (from !== "field" && (from === "studio" || (ours(e.target) && !isField(e.target)))) e.preventDefault();
+  }, true);
+})();
+
 // Clique fora ou Esc fecha a lista de exportação
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest(".m3d-export")) window.Model3DStudio.toggleExportMenu(false);

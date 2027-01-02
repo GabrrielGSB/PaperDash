@@ -2,9 +2,42 @@
 // Completa o window.Model3DStudio.
 (() => {
   const {
-    clone, round, dist, sameRef, withoutExtraPoints, onElement, asPath, SPLINES, lone, onCircle, whole, ellipsePoints, pointsOf, shifted, chainOf,
+    clone, round, dist, sameRef, withoutExtraPoints, onElement, asPath, LINES, SPLINES, lone, onCircle, whole, ellipsePoints, pointsOf, shifted, chainOf,
     pointAtRef, rebuild,
   } = window.SketchBase;
+
+  // Pé da perpendicular de `from` sobre o segmento reto [a, b], se cair dentro do segmento
+  const perpFoot = (from, a, b) => {
+    const vx = b[0] - a[0], vy = b[1] - a[1], len2 = vx * vx + vy * vy;
+    if (len2 < 1e-12) return null;
+    const t = ((from[0] - a[0]) * vx + (from[1] - a[1]) * vy) / len2;
+    if (t < -1e-4 || t > 1 + 1e-4) return null;
+    const tc = Math.max(0, Math.min(1, t));
+    const foot = [round(a[0] + vx * tc), round(a[1] + vy * tc)];
+    return dist(from, foot) > 0.001 ? foot : null;
+  };
+
+  // Monta os dados de guia de ângulo entre a reta desenhada (from -> to) e a reta alvo (target)
+  const buildLineGuide = (from, to, target, perp, vertex = to) => {
+    const other = vertex === to ? from : to;
+    const dx1 = other[0] - vertex[0], dy1 = other[1] - vertex[1];
+    const len1 = Math.hypot(dx1, dy1);
+    const dx2 = target.b[0] - target.a[0], dy2 = target.b[1] - target.a[1];
+    const len2 = Math.hypot(dx2, dy2);
+    if (len1 < 1e-6 || len2 < 1e-6) return null;
+    const r1 = [dx1 / len1, dy1 / len1];
+    const u = [dx2 / len2, dy2 / len2];
+    const dot = r1[0] * u[0] + r1[1] * u[1];
+    let r2 = u;
+    if (Math.abs(dot) < 1e-4) {
+      r2 = dist(vertex, target.b) >= dist(vertex, target.a) ? u : [-u[0], -u[1]];
+    } else if (dot < 0) {
+      r2 = [-u[0], -u[1]];
+    }
+    const cosA = Math.min(1, Math.max(0, r1[0] * r2[0] + r1[1] * r2[1]));
+    const angle = perp ? 90 : Math.round((Math.acos(cosA) * 180 / Math.PI) * 10) / 10;
+    return { vertex: [...vertex], r1, r2, angle, perp: !!perp, ref: target.ref };
+  };
 
   Object.assign(window.Model3DStudio, {
     /* ---------------- desenho com o mouse ---------------- */
@@ -16,38 +49,108 @@
       const off = (p) => { const q = this.view.planeScreen(s.plane, p); return Math.hypot(q[0] - e.clientX, q[1] - e.clientY); };
       const near = (p) => off(p) < 10;
       s.snapMark = null;
+      s.lineGuide = null;
       const special = this.snapTargets().filter((t) => !(s.drag && s.drag.skip?.(t.p)));
       const existing = [...s.loops.flatMap(pointsOf), ...(s.draft?.type === "path" ? pointsOf(s.draft) : []), ...(SPLINES.includes(s.draft?.type) || s.draft?.type === "conic" ? s.draft.pts : []), ...(this.flat ? [] : [[0, 0]])]
         .filter((p) => !(s.drag && s.drag.skip?.(p)));
-      // Desenhando, Shift desliga o ímã: nada de pontas, centros, contornos ou alinhamento (a grade vale)
+      // Desenhando, Shift desliga toda atração magnética (pontos, curvas, perpendicular, alinhamento e grade)
       const drawing = !["select", "trim", "extend", "break", "offset", "mirror", "fillet", "chamfer"].includes(s.tool);
-      if (drawing && e.shiftKey) return raw.map((v) => round(this.snap ? Math.round(v / this.snap) * this.snap : v));
+      if (drawing && e.shiftKey) return raw.map(round);
+      const lineFrom = LINES.includes(s.tool) && s.draft?.type === "path" ? (s.draft.segments.at(-1)?.to || s.draft.start) : null;
+      const startLine = lineFrom ? s.draft.startLine || null : null;
+      const overLine = lineFrom ? this.nearestStraight(raw, [e.clientX, e.clientY]) : null;
+      const overFoot = overLine && !(startLine && sameRef(overLine.ref, startLine.ref)) ? perpFoot(lineFrom, overLine.a, overLine.b) : null;
       // O ponto mais perto do ponteiro, a menos de 10 px (no empate vale o especial, que tem símbolo)
       let hit = null, best = 10;
       for (const p of [...special.map((t) => t.p), ...existing]) {
         const d = off(p);
         if (d < best) { best = d; hit = p; }
       }
+      // Atração magnética perpendicular quando a ponta desliza sobre outra reta (vence se estiver perto do pé perpendicular)
+      if (overFoot && off(overFoot) < 12 && (!hit || off(overFoot) <= best + 2 || dist(hit, overFoot) < 0.001)) {
+        s.snapMark = { kind: "perp", p: overFoot };
+        s.lineGuide = buildLineGuide(lineFrom, overFoot, overLine, true, overFoot);
+        return [...overFoot];
+      }
       if (hit) {
         s.snapMark = special.find((t) => dist(t.p, hit) < 0.001) || null;
+        if (lineFrom && dist(lineFrom, hit) > 0.001) {
+          if (overLine && !(startLine && sameRef(overLine.ref, startLine.ref)) && dist(hit, overLine.p) < 0.05) {
+            const g = buildLineGuide(lineFrom, hit, overLine, false, hit);
+            if (g) {
+              const isPerp = Math.abs(g.angle - 90) < 0.05;
+              s.lineGuide = isPerp ? { ...g, angle: 90, perp: true } : g;
+              if (isPerp) s.snapMark = { kind: "perp", p: [...hit] };
+            }
+          } else if (startLine) {
+            const g = buildLineGuide(lineFrom, hit, startLine, false, lineFrom);
+            if (g && g.angle > 0.05) {
+              const isPerp = Math.abs(g.angle - 90) < 0.05;
+              s.lineGuide = isPerp ? { ...g, angle: 90, perp: true } : g;
+              if (isPerp) s.snapMark = { kind: "perp", p: [...hit] };
+            }
+          }
+        }
         return [...hit];
+      }
+      // Deslizando sobre uma reta existente ao desenhar outra reta: mostra o ângulo ao vivo
+      if (overLine && !(startLine && sameRef(overLine.ref, startLine.ref))) {
+        if (dist(lineFrom, overLine.p) > 0.001) {
+          s.lineGuide = buildLineGuide(lineFrom, overLine.p, overLine, false, overLine.p);
+        }
+        return [...overLine.p];
       }
       // Ao desenhar (e ao arrastar um ponto solto) o ponteiro gruda sobre as linhas e curvas já desenhadas
       if (drawing || (s.drag && lone(s.drag.original))) {
         const onCurve = this.nearestOnSketch(raw, [e.clientX, e.clientY]);
-        if (onCurve) return onCurve;
+        if (onCurve) {
+          if (startLine && dist(lineFrom, onCurve) > 0.001) {
+            const g = buildLineGuide(lineFrom, onCurve, startLine, false, lineFrom);
+            if (g && g.angle > 0.05) s.lineGuide = g;
+          }
+          return onCurve;
+        }
+      }
+      // Partindo de uma reta existente: atração magnética em 90° ao sair perpendicularmente dela
+      if (startLine && dist(lineFrom, raw) > 0.001) {
+        const dx = startLine.b[0] - startLine.a[0], dy = startLine.b[1] - startLine.a[1];
+        const len = Math.hypot(dx, dy);
+        if (len > 1e-6) {
+          const ux = dx / len, uy = dy / len;
+          const nx = -uy, ny = ux;
+          const wx = raw[0] - lineFrom[0], wy = raw[1] - lineFrom[1];
+          const wLen = Math.hypot(wx, wy);
+          const projN = wx * nx + wy * ny;
+          const perpPt = [round(lineFrom[0] + nx * projN), round(lineFrom[1] + ny * projN)];
+          const cosA = Math.min(1, Math.abs(wx * ux + wy * uy) / wLen);
+          const rawAngle = Math.acos(cosA) * 180 / Math.PI;
+          if (Math.abs(projN) > 0.001 && (off(perpPt) < 12 || Math.abs(90 - rawAngle) <= 3.5)) {
+            s.snapMark = { kind: "perp", p: perpPt };
+            s.lineGuide = buildLineGuide(lineFrom, perpPt, startLine, true, lineFrom);
+            return perpPt;
+          }
+        }
       }
       const step = this.snap;
       const point = raw.map((v) => round(step ? Math.round(v / step) * step : v));
       const last = s.draft?.type === "path" ? (s.draft.segments.at(-1)?.to || s.draft.start) : null;
+      let chosen = point;
       if (last) {
         for (const i of [0, 1]) {
           const aligned = [...point];
           aligned[i] = last[i];
-          if (near(aligned)) return aligned;
+          if (near(aligned)) { chosen = aligned; break; }
         }
       }
-      return point;
+      if (startLine && dist(lineFrom, chosen) > 0.001) {
+        const g = buildLineGuide(lineFrom, chosen, startLine, false, lineFrom);
+        if (g && g.angle > 0.05) {
+          const isPerp = Math.abs(g.angle - 90) < 0.05;
+          s.lineGuide = isPerp ? { ...g, angle: 90, perp: true } : g;
+          if (isPerp) s.snapMark = { kind: "perp", p: [...chosen] };
+        }
+      }
+      return chosen;
     },
 
     // Pontos especiais do desenho, que atraem o ponteiro e têm símbolo próprio: centros, quadrantes
@@ -98,8 +201,40 @@
       const shape = kind === "center" ? `<circle cx="${x}" cy="${y}" r="8"/><path d="M${x - 12} ${y}h24M${x} ${y - 12}v24"/>`
         : kind === "quadrant" ? `<path d="M${x} ${y - 9}l9 9-9 9-9-9z"/>`
         : kind === "mid" ? `<path d="M${x} ${y - 9}l9 15h-18z"/>`
+        : kind === "perp" ? `<path d="M${x - 8} ${y + 6}h16M${x} ${y + 6}v-14"/>`
         : `<path d="M${x - 7} ${y - 7}l14 14M${x + 7} ${y - 7}l-14 14M${x - 10} ${y}h20M${x} ${y - 10}v20"/>`;
       return `<g class="snap-mark">${shape}</g>`;
+    },
+
+    // Segmento reto mais próximo sob o ponteiro (para deslizar sobre retas, mostrar ângulo e travar perpendicular)
+    nearestStraight(raw, at) {
+      const s = this.sketch;
+      let best = null, range = 10;
+      const offer = (ref, a, b) => {
+        const vx = b[0] - a[0], vy = b[1] - a[1], len2 = vx * vx + vy * vy;
+        if (len2 < 1e-12) return;
+        const t = Math.max(0, Math.min(1, ((raw[0] - a[0]) * vx + (raw[1] - a[1]) * vy) / len2));
+        const p = [a[0] + vx * t, a[1] + vy * t];
+        const d = dist(this.view.planeScreen(s.plane, p), at);
+        if (d < range) {
+          range = d;
+          best = { ref, a: [...a], b: [...b], p: [round(p[0]), round(p[1])], dist: d };
+        }
+      };
+      s.loops.forEach((loop, loopIdx) => {
+        if (loop.word) return;
+        if (loop.type === "rect") {
+          const pts = this.outline(loop);
+          for (let k = 0; k < 4; k++) offer({ loop: loopIdx, segment: k }, pts[k], pts[k + 1]);
+        } else if (loop.type === "path") {
+          let from = loop.start;
+          loop.segments.forEach((g, segIdx) => {
+            if (!g.via && !g.pts) offer({ loop: loopIdx, segment: segIdx }, from, g.to);
+            from = g.to;
+          });
+        }
+      });
+      return best;
     },
 
     // Lugar mais próximo sobre alguma linha ou curva, se estiver sob o ponteiro (retas, círculos e

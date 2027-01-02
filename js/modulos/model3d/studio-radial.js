@@ -41,18 +41,28 @@ Object.assign(window.Model3DStudio, {
     menu.id = "m3d-context-menu";
     menu.className = "fixed z-50 touch-none";
     menu.setAttribute("data-open", "false");
+    const activeList = [].concat(active);
+    const SLOT_KEYS = { Shift: "Shift", Control: "Ctrl", Alt: "Alt" };
+    const variantsOf = (id) => (items.variants || (page === "part" || page === "multi" || page === "element" ? null : this.TOOL_VARIANTS))?.[id];
+    const slotSpots = [];
     const itemsHtml = layout.list.map(({ item: [mode, label, path] }, i) => {
       const angle = -Math.PI / 2 + i * (Math.PI * 2 / layout.list.length);
       const at = (r) => [(Math.cos(angle) * r).toFixed(2), (Math.sin(angle) * r).toFixed(2)];
       const [rx, ry] = at(78), [rxh, ryh] = at(86);
-      return `<button type="button" class="pdf-radial-item" data-item-id="${mode}" data-label="${label}" data-active="${[].concat(active).includes(mode)}" data-hovered="false"
+      const vars = variantsOf(mode);
+      if (vars) {
+        const keys = Object.keys(vars);
+        slotSpots.push({ id: mode, angle, keys, vars, dots: keys.map((k) => (activeList.includes(vars[k][0]) ? "is-active" : "")) });
+      }
+      return `<button type="button" class="pdf-radial-item" data-item-id="${mode}" data-label="${label}" data-active="${activeList.includes(mode)}" data-hovered="false"
         ${disabled ? "disabled" : ""} title="${label}" aria-label="${label}" style="--rx:${rx}px; --ry:${ry}px; --rx-hover:${rxh}px; --ry-hover:${ryh}px;">
         ${this.radialInner(path)}
       </button>`;
     }).join("");
+    const slotDotsHtml = window.radialSlotDots ? window.radialSlotDots(slotSpots) : "";
     const hubLabel = sub ? "Voltar" : "Fechar menu";
     const hubStyle = next ? ' style="width:34px; height:34px;"' : "";
-    menu.innerHTML = `<div class="pdf-radial-ring"></div>${itemsHtml}
+    menu.innerHTML = `<div class="pdf-radial-ring"></div>${itemsHtml}${slotDotsHtml}
       <div class="pdf-radial-hub"${next ? ' style="gap:6px;"' : ""}>
         <button type="button" class="pdf-radial-hub-btn" data-item-id="hub" data-label="${hubLabel}" data-hovered="false" title="${hubLabel}" aria-label="${hubLabel}"${hubStyle}>
           ${sub ? `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M15.5 19l-7-7 7-7v14z"/></svg>`
@@ -68,11 +78,34 @@ Object.assign(window.Model3DStudio, {
     menu.style.left = `${Math.round(clamp(x, window.innerWidth) - half)}px`;
     menu.style.top = `${Math.round(clamp(y, window.innerHeight) - half)}px`;
 
-    // Shift ou Ctrl sobre um botão com variantes troca o botão enquanto a tecla estiver apertada
+    // Shift, Ctrl ou Alt sobre um botão com variantes troca o botão enquanto a tecla estiver apertada
     let hovered = null, over = null, worn = null, wornKey = null;
-    // Um menu pode trazer as próprias variantes (items.variants); sem elas, valem as das ferramentas
-    const variant = (id, key) => (items.variants || this.TOOL_VARIANTS)?.[id]?.[key];
+    // Um menu pode trazer as próprias variantes (items.variants); sem elas, valem as das ferramentas do esboço
+    const variant = (id, key) => variantsOf(id)?.[key];
     const keyOf = (e) => (e.shiftKey ? "Shift" : e.ctrlKey ? "Control" : e.altKey ? "Alt" : null);
+    const dotGroups = [...menu.querySelectorAll(":scope > .radial-slot-dots > g")];
+    const syncSlotDots = () => {
+      slotSpots.forEach((spot, si) => {
+        const g = dotGroups[si];
+        if (!g) return;
+        const circles = g.querySelectorAll("circle");
+        spot.keys.forEach((k, ki) => {
+          const c = circles[ki];
+          if (!c) return;
+          const isOn = worn?.dataset.itemId === spot.id && wornKey === k;
+          const isActive = !isOn && activeList.includes(spot.vars[k][0]);
+          c.setAttribute("class", isOn ? "is-on" : isActive ? "is-active" : "");
+        });
+      });
+    };
+    const slotCaption = (btn) => {
+      if (!btn) return "";
+      const base = btn.dataset.label || "";
+      if (worn === btn) return base;
+      const vars = variantsOf(btn.dataset.itemId);
+      if (!vars) return base;
+      return [base, ...Object.entries(vars).map(([k, v]) => `${SLOT_KEYS[k] || k}: ${v[1]}`)].join(" · ");
+    };
     const wear = (key) => {
       const next = over && variant(over.dataset.itemId, key) ? over : null;
       if (next === worn && (!next || key === wornKey)) return;
@@ -80,6 +113,7 @@ Object.assign(window.Model3DStudio, {
       worn = next;
       wornKey = next && key;
       if (worn) this.swapRadialItem(menu, worn, variant(worn.dataset.itemId, key));
+      syncSlotDots();
       if (over) hover(over);
     };
     this.radialKeys = new AbortController();
@@ -96,7 +130,7 @@ Object.assign(window.Model3DStudio, {
       hovered = btn?.dataset.itemId || null;
       menu.querySelectorAll("[data-item-id]").forEach((b) => b.setAttribute("data-hovered", String(b === btn)));
       const cap = menu.querySelector(".pdf-radial-caption");
-      cap.textContent = btn?.dataset.label || "";
+      cap.textContent = slotCaption(btn);
       cap.setAttribute("data-visible", String(!!btn));
     };
     const choose = (id, key) => {

@@ -1,7 +1,7 @@
 // Do esboço ao sólido: extrudar, revolucionar, guardar o desenho e refazer as peças quando um parâmetro muda.
 // Completa o window.Model3DStudio.
 (() => {
-  const { clone, round, num, boxOf, shifted, rebuild, closedOnly } = window.SketchBase;
+  const { clone, round, num, boxOf, shifted, rebuild, closedOnly, extractRegions, combineRegions } = window.SketchBase;
 
   Object.assign(window.Model3DStudio, {
     /* ---------------- extrudar e revolucionar (pelo menu circular) ---------------- */
@@ -239,14 +239,25 @@
     async finishSketch(type) {
       const s = this.sketch;
       if (!s.loops.length) return showToast("Desenhe um contorno fechado primeiro.", "info");
-      if (s.edit && s.kind !== "sketch" && s.loops.some((l) => l.open && !l.construction)) return showToast("Feche o contorno antes de salvar o sólido.", "warning");
       // Linha de centro reta, deitada ou em pé: num sólido novo por revolução, ela vira o eixo
       if (type === "revolve" && s.ask && !(s.edit && s.kind !== "sketch")) this.centerOnAxis(s);
       const guides = s.loops.filter((l) => l.construction);
-      let [loops, constraints] = closedOnly(...rebuild(clone(s.loops), s.constraints, new Set(s.loops.flatMap((l, i) => (l.construction ? [i] : []))), []));
-      if (!loops.length) return showToast("O contorno está aberto: feche-o para virar sólido.", "warning");
-      const [[u0, u1], [v0, v1]] = boxOf(loops);
-      if (type === "extrude" && s.ask) return this.startExtrude(loops, [[u0, u1], [v0, v1]]);
+      const nonGuides = s.loops.filter((l) => !l.construction);
+      const regions = s.selectedLoops ? [] : extractRegions(nonGuides);
+      let loops, constraints;
+      if (s.selectedLoops?.length) {
+        loops = clone(s.selectedLoops);
+        constraints = [];
+      } else {
+        [loops, constraints] = closedOnly(...rebuild(clone(s.loops), s.constraints, new Set(s.loops.flatMap((l, i) => (l.construction ? [i] : []))), []));
+        if (regions.length && (!loops.length || s.loops.some((l) => l.open && !l.construction))) {
+          loops = combineRegions(regions, regions.map((_, i) => i));
+          constraints = [];
+        }
+      }
+      if (!loops.length && !regions.length) return showToast("Nenhuma área fechada encontrada no esboço.", "warning");
+      const [[u0, u1], [v0, v1]] = boxOf(loops.length ? loops : combineRegions(regions, [0]));
+      if (type === "extrude" && s.ask) return this.startExtrude(loops, [[u0, u1], [v0, v1]], regions);
       if (type === "revolve" && s.ask) return this.startRevolve(loops, [[u0, u1], [v0, v1]]);
       // Extrudar um esboço salvo cria um sólido novo; o esboço fica guardado (e oculto)
       const source = s.kind === "sketch" ? s.edit[0] : null;
@@ -319,10 +330,10 @@
         params, position: position.map(round), rotation: rotation || s.plane.rotation, visible: true,
       };
       const onFace = s.onFace;
-      if (source && !s.extrude?.to) feature.from = this.sourceOf([source]);
+      if (source && !s.extrude?.to && !s.keepSourceVisible) feature.from = this.sourceOf([source]);
       this.closeSketch();
-      // Esconder o esboço usado faz parte do mesmo passo, para o desfazer devolvê-lo
-      const hideSource = (list) => { const used = list.find((f) => f.id === source); if (used) used.visible = false; };
+      // Esconder o esboço usado faz parte do mesmo passo, para o desfazer devolvê-lo (mantém visível se sobraram áreas não extrudadas)
+      const hideSource = (list) => { if (s.keepSourceVisible) return; const used = list.find((f) => f.id === source); if (used) used.visible = false; };
       const host = onFace && this.model.features.find((f) => f.id === onFace);
       if (host && type === "extrude" && params.dir < 0) {
         // Corte: a extrusão vira um furo agrupado com a peça onde foi desenhada

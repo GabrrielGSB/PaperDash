@@ -24,6 +24,7 @@
       if (remember) this.keep();
       s.loops = next;
       s.constraints = constraints;
+      if (remember) this.fitSketchToView?.();
       return true;
     },
 

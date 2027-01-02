@@ -171,6 +171,7 @@
         this.setSketchSelection([]);
         this.renderSketchBar();
         this.drawSketch();
+        this.fitSketchToView?.();
       });
       this.view.el.appendChild(form);
       requestAnimationFrame(() => text.focus());

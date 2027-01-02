@@ -176,7 +176,7 @@
       this.setTool(null);
       this.selection = [];
       this.childPath = null;
-      this.view.lookAtPlane(this.sketch.plane);
+      this.view.lookAtPlane(this.sketch.plane, this.sketchBounds?.(this.sketch.loops));
       this.mountSketch();
       this.refresh();
     },
@@ -192,6 +192,7 @@
       this.sketch = null;
       s.layer?.remove();
       this.view.el.querySelector(".m3d-len-input")?.remove();
+      this.view.el.querySelector(".m3d-divide-pop")?.remove();
       this.view.el.querySelector("canvas").style.cursor = "";
       s.bar?.remove();
       s.coords?.remove();

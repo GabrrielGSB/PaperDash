@@ -46,6 +46,11 @@ html.dark .m3d { --m3d-panel: #0f172a; --m3d-border: #1e293b; --m3d-text: #cbd5e
 .m3d-sketch .dim-arrow { fill: #38bdf8; }
 .m3d-sketch text.cota { pointer-events: auto; cursor: move; fill: #7dd3fc; user-select: none; }
 .m3d-len-input { position: absolute; z-index: 4; width: 80px; text-align: center; transform: translate(-50%, -50%); }
+.m3d-divide-pop { position: absolute; z-index: 5; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 12px; background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(148, 163, 184, 0.25); color: #e2e8f0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); backdrop-filter: blur(10px); }
+.m3d-divide-pop label { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+.m3d-divide-pop input[type="number"] { width: 58px; text-align: center; }
+.m3d-divide-pop .m3d-divide-ends { cursor: pointer; user-select: none; }
+html:not(.dark) .m3d-divide-pop { background: rgba(255, 255, 255, 0.94); border-color: rgba(15, 23, 42, 0.14); color: #0f172a; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14); }
 .m3d-sketch .node { fill: #0f172a; stroke: #38bdf8; stroke-width: 2; }
 .m3d-sketch .node.lone { fill: #38bdf8; stroke: #ffffff; }
 .m3d-sketch .node.picked { fill: #f59e0b; }
@@ -87,6 +92,12 @@ html.dark .m3d { --m3d-panel: #0f172a; --m3d-border: #1e293b; --m3d-text: #cbd5e
 .m3d-revolve .profile { stroke: #f59e0b; stroke-width: 2.5; }
 .m3d-revolve .turn { stroke: #facc15; stroke-width: 2.5; stroke-dasharray: 7 4; }
 .m3d-revolve .turn-head { fill: #facc15; }
+.m3d-extrude-regions { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: hidden; }
+.m3d-extrude-regions .m3d-ext-reg { pointer-events: all; cursor: pointer; fill: rgba(56, 189, 248, 0.14); stroke: #38bdf8; stroke-width: 1.5; transition: fill 0.15s ease, stroke 0.15s ease; }
+.m3d-extrude-regions .m3d-ext-reg:hover { fill: rgba(250, 204, 21, 0.28); stroke: #facc15; stroke-width: 2.2; }
+.m3d-extrude-regions .m3d-ext-reg.on { fill: rgba(99, 102, 241, 0.34); stroke: #6366f1; stroke-width: 2.4; }
+.m3d-extrude-regions .m3d-ext-reg.on:hover { fill: rgba(99, 102, 241, 0.44); stroke: #818cf8; }
+@media (prefers-reduced-motion: reduce) { .m3d-extrude-regions .m3d-ext-reg { transition: none; } }
 .m3d-value p { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 4px; text-align: center; color: #fda4af; white-space: nowrap; }
 .m3d-value p[hidden] { display: none; }
 .m3d-measure { position: absolute; z-index: 2; transform: translate(-50%, -50%); padding: 2px 7px; border-radius: 7px; border: 1px solid #fb923c; background: var(--m3d-panel); color: inherit; font-size: 11px; font-weight: 700; white-space: nowrap; }
@@ -449,6 +460,10 @@ html.dark .m3d-color-reset { color: #a5b4fc; }
 .m3d-pattern { left: 12px; top: 12px; }
 .m3d-pattern button { justify-content: center; font-size: 12px; font-weight: 700; }
 .m3d-sketch .snap-mark { fill: none; stroke: #f59e0b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.m3d-sketch .angle-guide { fill: none; stroke: #38bdf8; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.m3d-sketch .angle-guide.perp { stroke: #f59e0b; stroke-width: 1.8; }
+.m3d-sketch text.angle-guide-label { fill: #7dd3fc; font-size: 11px; pointer-events: none; }
+.m3d-sketch text.angle-guide-label.perp { fill: #fbbf24; }
 .m3d-cut { position: absolute; z-index: 25; right: 14px; bottom: 64px; padding: 0; border: 0; background: none; cursor: pointer; touch-action: none; opacity: 0.9; }
 .m3d-cut[hidden] { display: none; }
 .m3d-cut:hover { opacity: 1; }

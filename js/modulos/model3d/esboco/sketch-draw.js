@@ -15,6 +15,7 @@
       this.sketch.loops.push(loop);
       this.sketch.draft = null;
       this.renderSketchBar();
+      this.fitSketchToView?.();
     },
 
     sketchDown(e) {
@@ -230,6 +231,7 @@
           this.keep();
           s.loops = [...s.loops, { type: "path", open: true, start: [...p], segments: [] }];
           this.renderSketchBar();
+          this.fitSketchToView?.();
         }
       } else if (s.tool === "conic") {
         if (!d) s.draft = { type: s.tool, pts: [p] };
@@ -314,7 +316,10 @@
         if (shape) this.addLoop(shape);
       } else if (!d) {
         if (s.tool === "arc") showToast("Clique no início, no fim e num ponto do meio do arco.", "info");
-        s.draft = { type: "path", start: p, segments: [] };
+        const startLine = LINES.includes(s.tool) && e && !e.shiftKey
+          ? this.nearestStraight(p, [e.clientX, e.clientY])
+          : null;
+        s.draft = { type: "path", start: p, segments: [], ...(startLine && { startLine }) };
       } else {
         // Linha: ponto A e ponto B. Arco: início, fim e um ponto do meio
         if (LINES.includes(s.tool)) {
@@ -519,6 +524,7 @@
 
     addSegment(segment) {
       const s = this.sketch;
+      const autoPerp = LINES.includes(s.tool) && s.lineGuide?.perp && s.lineGuide.ref ? clone(s.lineGuide.ref) : null;
       const draft = { start: s.draft.start, segments: [segment] };
       // Linha de construção só emenda com construção; cada linha de centro fica sozinha
       const guide = s.tool === "lineguide";
@@ -526,26 +532,54 @@
         && !l.centerline && !!l.construction === guide && (meets(l.start, p) || meets(endOf(l), p))));
       const a = touching(draft.start);
       let start = draft.start, segments = draft.segments;
+      let headLen = 0, headRev = false;
       if (a >= 0) {
         let head = chainOf(s.loops[a], a);
-        if (!meets(endOf(head), draft.start)) head = reversed(head);
+        if (!meets(endOf(head), draft.start)) { head = reversed(head); headRev = true; }
+        headLen = head.segments.length;
         start = head.start;
         segments = [...head.segments, ...segments];
       }
       // As duas pontas no mesmo desenho: o trecho novo já o fecha
       const b = meets(start, segment.to) ? -1 : touching(segment.to, a);
+      let tailLen = 0, tailRev = false;
       if (b >= 0) {
         let tail = chainOf(s.loops[b], b);
-        if (!meets(tail.start, segment.to)) tail = reversed(tail);
+        if (!meets(tail.start, segment.to)) { tail = reversed(tail); tailRev = true; }
+        tailLen = tail.segments.length;
         segments = [...segments, ...tail.segments];
       }
       this.keep();
       [s.loops, s.constraints] = rebuild(s.loops, s.constraints, new Set([a, b]), [{ start, segments }]);
       if (guide || s.tool === "linecenter") Object.assign(s.loops.at(-1), { construction: true }, s.tool === "linecenter" && { centerline: true });
+      if (autoPerp) {
+        const newLoop = s.loops.length - 1;
+        const newRef = { loop: newLoop, segment: headLen };
+        let targetRef = null;
+        if (autoPerp.loop === a) {
+          targetRef = { loop: newLoop, segment: headRev ? headLen - 1 - autoPerp.segment : autoPerp.segment };
+        } else if (autoPerp.loop === b) {
+          targetRef = { loop: newLoop, segment: headLen + 1 + (tailRev ? tailLen - 1 - autoPerp.segment : autoPerp.segment) };
+        } else {
+          const removed = [a, b].filter((i) => i >= 0 && i < autoPerp.loop).length;
+          targetRef = { loop: autoPerp.loop - removed, segment: autoPerp.segment };
+        }
+        if (targetRef && s.loops[targetRef.loop] && !sameRef(targetRef, newRef)) {
+          if (s.loops[targetRef.loop].type === "rect") {
+            s.loops[targetRef.loop] = asPath(s.loops[targetRef.loop]);
+            s.constraints.push(...["horizontal", "vertical", "horizontal", "vertical"].map((t, seg) => ({ type: t, refs: [{ loop: targetRef.loop, segment: seg }] })));
+          }
+          const dup = s.constraints.some((c) => c.type === "perpendicular" && c.refs.length === 2
+            && c.refs.some((r) => sameRef(r, targetRef)) && c.refs.some((r) => sameRef(r, newRef)));
+          if (!dup) s.constraints.push({ type: "perpendicular", refs: [targetRef, newRef] });
+        }
+      }
       s.draft = null;
+      s.lineGuide = null;
       s.picked = s.extra = s.hover = null;
       s.multi = [];
       this.renderSketchBar();
+      this.fitSketchToView?.();
     },
   });
 })();

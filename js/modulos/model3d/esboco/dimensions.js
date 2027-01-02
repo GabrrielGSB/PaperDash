@@ -70,6 +70,12 @@
   const DIM = "M4 6v12M20 6v12M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3";
   const TRASH = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13";
   const PIN = "M12 10v10M6 20h12M12 4a3 3 0 1 0 0 6a3 3 0 1 0 0-6";
+  const DIVIDE = "M3 17C7 9 17 9 21 17M6.6 12.2a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0zM10.6 11a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0zM14.6 12.2a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0z";
+  const LINE_KINDS = {
+    normal: ["type-normal", "Trocar para linha normal", "M6.800 17.200L17.200 6.800M2.500 19a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0zM16.500 5a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0z"],
+    construction: ["type-construction", "Trocar para construção", "M4 20l3-3M10 14l4-4M17 7l3-3"],
+    centerline: ["type-centerline", "Trocar para linha de centro", "M3 21l7-7M12 12l.01 0M14 10l7-7"],
+  };
   // Restrições entre dois elementos: nome e ícone no menu circular
   const PAIRS = {
     smooth: ["Suavidade (G2)", "M3 18c6 0 4-12 9-12s3 12 9 12"],
@@ -280,23 +286,31 @@
       this.drawSketch();
       const found = (dim) => s.constraints.findIndex((c) => c.type === dim && c.refs[0].loop === ref.loop);
       const has = RADII.map((dim) => s.constraints[found(dim)]);
+      const kindChoice = this.lineKindChoice(s.loops[ref.loop]);
       const items = [
         ...RADII.map((dim, k) => (has[k]
           ? [`undim-${dim}`, `Apagar cota do ${has[k].diameter ? "diâmetro" : "raio"} ${k + 1}`, "M4 6v12M20 6v12M9 9l6 6M15 9l-6 6"]
           : [`dim-${dim}`, `Cotar raio ${k + 1}`, DIM])),
         ["gap", "Cotar distância até…", GAP],
         this.anchorItem(ref),
+        ["divide", "Dividir com pontos", DIVIDE],
+        kindChoice.item,
         ["erase", "Apagar", TRASH],
       ];
       const angles = { Control: ["dimaxis", "Cotar ângulo com os eixos X e Y", ANGLE_AXES], Alt: ["dimpick", "Cotar ângulo com uma reta", ANGLE_PICK] };
-      items.variants = Object.fromEntries(RADII.map((dim, k) => [items[k][0], {
-        // Shift troca entre raio e diâmetro: com a cota de diâmetro já posta, oferece a de raio
-        Shift: has[k]?.diameter ? [`dim-${dim}`, `Cotar raio ${k + 1}`, DIM] : [`dia-${dim}`, `Cotar diâmetro ${k + 1}`, DIAMETER],
-        ...angles,
-      }]));
+      items.variants = {
+        ...Object.fromEntries(RADII.map((dim, k) => [items[k][0], {
+          // Shift troca entre raio e diâmetro: com a cota de diâmetro já posta, oferece a de raio
+          Shift: has[k]?.diameter ? [`dim-${dim}`, `Cotar raio ${k + 1}`, DIM] : [`dia-${dim}`, `Cotar diâmetro ${k + 1}`, DIAMETER],
+          ...angles,
+        }])),
+        [kindChoice.item[0]]: { Shift: kindChoice.shift },
+      };
       this.openRadial(x, y, items, (id) => {
         if (this.sketch !== s) return;
         s.picked = ref;
+        if (id.startsWith("type-")) return this.setLoopKind(ref, id.slice(5));
+        if (id === "divide") return this.startDivide(ref, x, y);
         if (id === "erase") return this.eraseSketchPick();
         if (id === "anchor") return this.toggleFixed(ref);
         if (id === "gap") return this.startGapPick(ref);
@@ -533,7 +547,7 @@
       if (s.loops[ref.loop]?.type === "ellipse") return this.openEllipseMenu(ref, x, y);
       const first = s.picked, second = s.extra; // o par escolhido antes do clique
       const type = this.measureType(ref);
-      // Spline não tem cota: o menu dela só apaga
+      // Spline não tem cota de comprimento: restrições ficam no submenu Restrições
       if (s.loops[ref.loop]?.segments?.[ref.segment]?.pts) {
         const both = first && second && [first, second].some((r) => r.loop === ref.loop && r.segment === ref.segment) ? [first, second] : null;
         s.picked = ref;
@@ -542,20 +556,35 @@
         if (both) [s.picked, s.extra] = both;
         this.renderSketchBar();
         this.drawSketch();
-        const offers = [
+        const activeSmooth = s.constraints.flatMap((c, i) => (c.type === "smooth" && c.refs.some((r) => r.loop === ref.loop && r.segment === ref.segment) ? [[`un:${i}`, "Tirar suavidade", `${PAIRS.smooth[1]}M4 4l16 16`]] : []));
+        const constraintItems = [
           ...(both && this.canSmooth(...both) ? [["smooth", ...PAIRS.smooth]] : []),
-          ...s.constraints.flatMap((c, i) => (c.type === "smooth" && c.refs.some((r) => r.loop === ref.loop && r.segment === ref.segment) ? [[`un:${i}`, "Tirar suavidade", `${PAIRS.smooth[1]}M4 4l16 16`]] : [])),
+          ...activeSmooth,
+          this.anchorItem(ref),
         ];
-        return this.openRadial(x, y, [["gap", "Cotar distância até…", GAP], ...offers, this.anchorItem(ref), ["erase", "Apagar", TRASH]], (id) => {
+        const hasConstraint = activeSmooth.length > 0 || this.fixedIndex(ref) >= 0;
+        const kindChoice = this.lineKindChoice(s.loops[ref.loop]);
+        const splineItems = [["gap", "Cotar distância até…", GAP], ["constraints", "Restrições", LOCK], ["divide", "Dividir com pontos", DIVIDE], kindChoice.item, ["erase", "Apagar", TRASH]];
+        splineItems.variants = { [kindChoice.item[0]]: { Shift: kindChoice.shift } };
+        const onChoose = (id) => {
           if (this.sketch !== s) return;
+          if (id === "constraints") return openConstraints();
           if (id.startsWith("un:")) return this.removeConstraint(Number(id.slice(3)));
           if (id === "smooth") { [s.picked, s.extra] = both; return this.addConstraint(id); }
           if (id === "anchor") return this.toggleFixed(ref);
           s.picked = ref;
           s.extra = null;
+          if (id.startsWith("type-")) return this.setLoopKind(ref, id.slice(5));
+          if (id === "divide") return this.startDivide(ref, x, y);
           if (id === "gap") return this.startGapPick(ref);
           this.eraseSketchPick();
-        }, null);
+        };
+        const openMain = () => {
+          if (both) [s.picked, s.extra] = both;
+          this.openRadial(x, y, splineItems, onChoose, hasConstraint ? "constraints" : null);
+        };
+        const openConstraints = () => this.openRadial(x, y, constraintItems, onChoose, null, false, undefined, { back: openMain });
+        return openMain();
       }
       if (!type) return this.openSketchMenu(x, y);
       s.anglePick = null;
@@ -576,15 +605,21 @@
         : r.segment === undefined || ref.segment === undefined || r.segment === ref.segment));
       const held = (kind) => s.constraints.findIndex((c) => c.type === kind && holds(c));
       const dimmed = index >= 0 && !!s.constraints[index].dim;
-      const items = [
-        ["fix", `${index >= 0 ? "Soltar" : "Fixar"} ${NAMES[type]}`, index >= 0 ? UNLOCK : LOCK],
+      const kindChoice = this.lineKindChoice(s.loops[ref.loop]);
+      const mainItems = [
         dimmed ? ["undim", "Apagar cota", "M4 6v12M20 6v12M9 9l6 6M15 9l-6 6"] : ["dim", `Cotar ${NAMES[type]}`, DIM],
-        ...(type === "length" ? [["horizontal", `${held("horizontal") >= 0 ? "Soltar " : ""}Horizontal`, "M3 12h18M3 8v8M21 8v8"], ["vertical", `${held("vertical") >= 0 ? "Soltar " : ""}Vertical`, "M12 3v18M8 3h8M8 21h8"]] : []),
         ["gap", "Cotar distância até…", GAP],
-        this.anchorItem(ref),
+        ["constraints", "Restrições", LOCK],
+        ["divide", "Dividir com pontos", DIVIDE],
+        kindChoice.item,
         ["erase", "Apagar", TRASH],
       ];
-      if (pair && pair.every((r) => r.point === undefined) && this.canSmooth(...pair) && held("smooth") < 0) items.push(["smooth", ...PAIRS.smooth]);
+      const constraintItems = [
+        ["fix", `${index >= 0 ? "Soltar" : "Fixar"} ${NAMES[type]}`, index >= 0 ? UNLOCK : LOCK],
+        ...(type === "length" ? [["horizontal", `${held("horizontal") >= 0 ? "Soltar " : ""}Horizontal`, "M3 12h18M3 8v8M21 8v8"], ["vertical", `${held("vertical") >= 0 ? "Soltar " : ""}Vertical`, "M12 3v18M8 3h8M8 21h8"]] : []),
+        this.anchorItem(ref),
+      ];
+      if (pair && pair.every((r) => r.point === undefined) && this.canSmooth(...pair) && held("smooth") < 0) constraintItems.push(["smooth", ...PAIRS.smooth]);
       if (pair) {
         const kinds = pair.map((r) => (r.point === undefined ? this.measureType(r) : null));
         const circles = pair.filter((r) => s.loops[r.loop].type === "circle").length;
@@ -594,27 +629,29 @@
           : circles === 2 ? ["tangent", "equal", "concentric"]
           : kinds.every(round_) ? ["concentric"]
           : kinds.includes("length") && kinds.some(round_) ? ["tangent"] : [];
-        items.push(...offer.filter((kind) => kind === "coincident" || kind === "midpoint" || held(kind) < 0).map((kind) => [kind, PAIRS[kind][0], PAIRS[kind][1]]));
+        constraintItems.push(...offer.filter((kind) => kind === "coincident" || kind === "midpoint" || held(kind) < 0).map((kind) => [kind, PAIRS[kind][0], PAIRS[kind][1]]));
       }
-      s.constraints.forEach((c, i) => {
-        if (PAIRS[c.type] && holds(c)) items.push([`un:${i}`, `Tirar ${PAIRS[c.type][0].toLowerCase()}`, `${PAIRS[c.type][1]}M4 4l16 16`]);
-      });
+      const activePairs = s.constraints.flatMap((c, i) => (PAIRS[c.type] && holds(c) ? [[`un:${i}`, `Tirar ${PAIRS[c.type][0].toLowerCase()}`, `${PAIRS[c.type][1]}M4 4l16 16`]] : []));
+      constraintItems.push(...activePairs);
       // Arco: além da profundidade, dá para fixar o raio
       const radius = type === "depth" ? s.constraints.findIndex((c) => c.type === "radius" && c.refs[0].loop === ref.loop && c.refs[0].segment === ref.segment) : -1;
-      if (type === "depth") items.push(["fixr", `${radius >= 0 ? "Soltar" : "Fixar"} raio`, radius >= 0 ? UNLOCK : LOCK]);
+      if (type === "depth") constraintItems.push(["fixr", `${radius >= 0 ? "Soltar" : "Fixar"} raio`, radius >= 0 ? UNLOCK : LOCK]);
+      const hasConstraint = index >= 0 || radius >= 0 || this.fixedIndex(ref) >= 0 || (type === "length" && (held("horizontal") >= 0 || held("vertical") >= 0)) || activePairs.length > 0;
       // Numa reta, Shift e Ctrl trocam a cota de comprimento pelas de ângulo
       if (type === "length") {
         const angles = { Shift: ["dimaxis", "Cotar ângulo com os eixos X e Y", ANGLE_AXES], Control: ["dimlinks", "Cotar ângulo com as retas ligadas", ANGLE_LINKS], Alt: ["dimpick", "Cotar ângulo com outra reta", ANGLE_PICK] };
-        items.variants = { dim: angles, undim: angles };
+        mainItems.variants = { dim: angles, undim: angles };
       }
       // Num círculo, Shift troca a cota de diâmetro pela de raio (e a de raio, de volta)
       if (s.loops[ref.loop].type === "circle") {
         const asRadius = index >= 0 && s.constraints[index].showRadius;
         const other = asRadius ? ["dimd", "Cotar diâmetro", DIAMETER] : ["dimr", "Cotar raio", DIM];
-        items.variants = { [items[1][0]]: { Shift: other } };
+        mainItems.variants = { [mainItems[0][0]]: { Shift: other } };
       }
-      this.openRadial(x, y, items, (id) => {
+      mainItems.variants = { ...(mainItems.variants || {}), [kindChoice.item[0]]: { Shift: kindChoice.shift } };
+      const onChoose = (id) => {
         if (this.sketch !== s) return;
+        if (id === "constraints") return openConstraints();
         if (id.startsWith("un:")) return this.removeConstraint(Number(id.slice(3)));
         if (PAIRS[id]) {
           [s.picked, s.extra] = pair;
@@ -625,6 +662,8 @@
         }
         s.picked = ref;
         s.extra = null;
+        if (id.startsWith("type-")) return this.setLoopKind(ref, id.slice(5));
+        if (id === "divide") return this.startDivide(ref, x, y);
         if (id === "dimr" || id === "dimd") return this.addCota(ref, type, x, y, id === "dimr");
         if (id === "gap") return this.startGapPick(ref);
         if (id === "anchor") return this.toggleFixed(ref);
@@ -637,7 +676,186 @@
         if (id === "undim") return this.removeConstraint(index);
         if (id === "fix") return this.addConstraint(type);
         this.addCota(ref, type, x, y);
-      }, index >= 0 ? "fix" : null);
+      };
+      const openMain = () => {
+        if (pair) [s.picked, s.extra] = pair;
+        this.openRadial(x, y, mainItems, onChoose, hasConstraint ? "constraints" : null);
+      };
+      const openConstraints = () => this.openRadial(x, y, constraintItems, onChoose, index >= 0 ? "fix" : null, false, undefined, { back: openMain });
+      openMain();
+    },
+
+    // Devolve o botão principal e a variante Shift com os outros dois tipos de traço (normal, construção ou linha de centro)
+    lineKindChoice(loop) {
+      const current = loop?.centerline ? "centerline" : loop?.construction ? "construction" : "normal";
+      const [primary, alt] = current === "normal" ? ["construction", "centerline"]
+        : current === "construction" ? ["normal", "centerline"]
+        : ["normal", "construction"];
+      return { item: LINE_KINDS[primary], shift: LINE_KINDS[alt] };
+    },
+
+    // Troca o tipo do contorno/traço entre normal, construção e linha de centro (em 1 passo do histórico)
+    setLoopKind(ref, kind) {
+      const s = this.sketch;
+      const loop = s?.loops?.[ref?.loop];
+      if (!loop) return;
+      const current = loop.centerline ? "centerline" : loop.construction ? "construction" : "normal";
+      if (current === kind) return;
+      this.keep();
+      if (kind === "normal") { delete loop.construction; delete loop.centerline; }
+      else if (kind === "construction") { loop.construction = true; delete loop.centerline; }
+      else if (kind === "centerline") { loop.construction = true; loop.centerline = true; }
+      this.renderSketchBar();
+      this.drawSketch();
+    },
+
+    // Calcula `count` pontos igualmente espaçados por comprimento real ao longo de reta, arco, spline, círculo ou elipse
+    dividePoints(ref, count, includeEnds = false) {
+      const s = this.sketch;
+      const loop = s?.loops?.[ref?.loop];
+      const n = Math.max(1, Math.min(200, Math.floor(Number(count) || 0)));
+      if (!loop || !(n >= 1)) return { points: [], closed: false };
+      const openFractions = () => (includeEnds
+        ? (n === 1 ? [0.5] : Array.from({ length: n }, (_, i) => i / (n - 1)))
+        : Array.from({ length: n }, (_, i) => (i + 1) / (n + 1)));
+      const sampleByLength = (pts, fracs) => {
+        if (pts.length < 2) return [];
+        const cum = [0];
+        for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+        const total = cum.at(-1);
+        if (!(total > 1e-6)) return [];
+        return fracs.map((t) => {
+          const target = Math.max(0, Math.min(1, t)) * total;
+          let lo = 0, hi = cum.length - 1;
+          while (lo + 1 < hi) {
+            const m = (lo + hi) >> 1;
+            if (cum[m] <= target) lo = m;
+            else hi = m;
+          }
+          const span = cum[hi] - cum[lo] || 1;
+          const k = (target - cum[lo]) / span;
+          return [round(pts[lo][0] + (pts[hi][0] - pts[lo][0]) * k), round(pts[lo][1] + (pts[hi][1] - pts[lo][1]) * k)];
+        });
+      };
+      if (loop.type === "circle") {
+        const points = Array.from({ length: n }, (_, i) => {
+          const a = (i / n) * Math.PI * 2;
+          return [round(loop.cx + loop.r * Math.cos(a)), round(loop.cy + loop.r * Math.sin(a))];
+        });
+        return { points, closed: true };
+      }
+      if (loop.type === "ellipse") {
+        const ang = (loop.angle * Math.PI) / 180;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const steps = 512;
+        const pts = Array.from({ length: steps + 1 }, (_, i) => {
+          const t = (i / steps) * Math.PI * 2;
+          const x = loop.rx * Math.cos(t), y = loop.ry * Math.sin(t);
+          return [loop.cx + x * ca - y * sa, loop.cy + x * sa + y * ca];
+        });
+        return { points: sampleByLength(pts, Array.from({ length: n }, (_, i) => i / n)), closed: true };
+      }
+      const fracs = openFractions();
+      if (loop.type === "rect") {
+        const corners = [[loop.x, loop.y], [loop.x + loop.w, loop.y], [loop.x + loop.w, loop.y + loop.h], [loop.x, loop.y + loop.h]];
+        const a = corners[ref.segment ?? 0], b = corners[((ref.segment ?? 0) + 1) % 4];
+        return { points: fracs.map((t) => [round(a[0] + (b[0] - a[0]) * t), round(a[1] + (b[1] - a[1]) * t)]), closed: false };
+      }
+      if (loop.type === "path" && loop.segments?.[ref.segment]) {
+        const g = loop.segments[ref.segment];
+        const a = ref.segment ? loop.segments[ref.segment - 1].to : loop.start;
+        const b = g.to;
+        if (g.pts && globalThis.splinePoints) {
+          return { points: sampleByLength(globalThis.splinePoints(a, g, 256), fracs), closed: false };
+        }
+        if (g.via) {
+          const center = arcCenter(a, g.via, b);
+          if (center) {
+            const full = Math.PI * 2, mod = (v) => ((v % full) + full) % full;
+            const turn = (p) => Math.atan2(p[1] - center[1], p[0] - center[0]);
+            const start = turn(a);
+            let sweep = mod(turn(b) - start);
+            if (mod(turn(g.via) - start) > sweep) sweep -= full;
+            const r = dist(center, a);
+            return { points: fracs.map((t) => [round(center[0] + r * Math.cos(start + sweep * t)), round(center[1] + r * Math.sin(start + sweep * t))]), closed: false };
+          }
+        }
+        return { points: fracs.map((t) => [round(a[0] + (b[0] - a[0]) * t), round(a[1] + (b[1] - a[1]) * t)]), closed: false };
+      }
+      return { points: [], closed: false };
+    },
+
+    // Cria todos os pontos igualmente espaçados em um passo só do histórico (Ctrl+Z desfaz tudo junto)
+    applyDivide(ref, count, includeEnds = false) {
+      const s = this.sketch;
+      if (!s) return 0;
+      const { points } = this.dividePoints(ref, count, includeEnds);
+      if (!points.length) return 0;
+      this.keep();
+      s.loops = [...s.loops, ...points.map((p) => ({ type: "path", open: true, start: [...p], segments: [] }))];
+      if (s.draft?.type === "divide") s.draft = null;
+      this.renderSketchBar();
+      this.drawSketch();
+      return points.length;
+    },
+
+    // Caixinha flutuante perto do cursor com prévia ao vivo dos pontos antes de confirmar
+    startDivide(ref, x, y) {
+      const s = this.sketch;
+      if (!s) return;
+      this.view.el.querySelector(".m3d-len-input")?.remove();
+      this.view.el.querySelector(".m3d-divide-pop")?.remove();
+      const initial = this.dividePoints(ref, 3, false);
+      if (!initial.points.length) return;
+      const pop = document.createElement("div");
+      pop.className = "m3d-divide-pop";
+      pop.innerHTML = `<label><span>Pontos</span><input class="m3d-field" type="number" min="1" max="200" step="1" value="3" aria-label="Número de pontos"></label>`
+        + `${initial.closed ? "" : '<label class="m3d-divide-ends"><input type="checkbox"> Pontas</label>'}`
+        + `<button type="button" class="m3d-btn on" data-ok title="Criar pontos (Enter)">✓</button>`
+        + `<button type="button" class="m3d-btn" data-no title="Cancelar (Esc)">✕</button>`;
+      const r = this.view.el.getBoundingClientRect();
+      const left = Math.max(96, Math.min(r.width - 96, x - r.left));
+      const top = Math.max(36, Math.min(r.height - 36, y - r.top));
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+      const input = pop.querySelector('input[type="number"]');
+      const endsBox = pop.querySelector('input[type="checkbox"]');
+      const readCount = () => Math.max(1, Math.min(200, Math.floor(Number(input.value) || 0)));
+      const preview = () => {
+        if (this.sketch !== s) return;
+        const n = readCount();
+        const { points } = this.dividePoints(ref, n, !!endsBox?.checked);
+        s.draft = { type: "divide", points };
+        this.drawSketch();
+      };
+      const close = (apply) => {
+        pop.remove();
+        if (this.sketch !== s) return;
+        if (apply) this.applyDivide(ref, readCount(), !!endsBox?.checked);
+        else {
+          if (s.draft?.type === "divide") s.draft = null;
+          this.drawSketch();
+        }
+      };
+      for (const type of ["pointerdown", "pointerup", "click", "contextmenu"]) pop.addEventListener(type, (e) => e.stopPropagation());
+      input.addEventListener("input", preview);
+      endsBox?.addEventListener("change", preview);
+      pop.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const delta = (e.deltaY || e.deltaX) < 0 ? 1 : -1;
+        input.value = String(Math.max(1, Math.min(200, readCount() + delta)));
+        preview();
+      }, { passive: false });
+      pop.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); close(true); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(false); }
+      });
+      pop.querySelector("[data-ok]").addEventListener("click", () => close(true));
+      pop.querySelector("[data-no]").addEventListener("click", () => close(false));
+      this.view.el.appendChild(pop);
+      preview();
+      requestAnimationFrame(() => { input.focus(); input.select(); });
     },
 
     // Milímetros por pixel no plano do esboço, para a cota nascer a uma distância boa de ver

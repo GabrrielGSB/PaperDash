@@ -147,7 +147,80 @@ function dotTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-export function createHover({ scene, camera, canvas, parts, ray, render, busy, front = (list) => list[0] }) {
+// Folga de profundidade para um esboço colado numa face vencer a face mesmo em ângulo raso,
+// sem atravessar um sólido até um esboço que está na face oposta.
+export function sketchWinsDepth(sketchDist, solidDist) {
+  if (!Number.isFinite(sketchDist) || sketchDist < 0) return false;
+  if (!Number.isFinite(solidDist)) return true;
+  return sketchDist <= solidDist + Math.max(0.25, solidDist * 0.005);
+}
+
+// Acha o esboço visível sob o ponteiro: pontos e linhas por distância em pixels, e área fechada por raio.
+export function pickSketchAt({ sketches, ray, camera, rect, clientX, clientY, solidDist = Infinity }) {
+  if (!sketches) return null;
+  const project = (world) => {
+    const s = world.clone().project(camera);
+    if (!Number.isFinite(s.x) || !Number.isFinite(s.y) || s.z < -1 || s.z > 1) return null;
+    return [rect.left + ((s.x + 1) / 2) * rect.width, rect.top + ((1 - s.y) / 2) * rect.height];
+  };
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3();
+  let winner = null;
+  for (const line of sketches) {
+    if (!line?.visible || !line.userData?.id) continue;
+    line.updateMatrixWorld();
+    let best = null;
+    const consider = (distance, kind) => {
+      if (!sketchWinsDepth(distance, solidDist)) return;
+      if (!best || (best.kind === "fill" && kind !== "fill") || (best.kind === kind && distance < best.distance) || (best.kind !== "fill" && kind !== "fill" && distance < best.distance)) {
+        best = { line, id: line.userData.id, distance, kind };
+      }
+    };
+    // Pontos soltos do esboço
+    const dots = line.children[1];
+    const dotPos = dots?.visible !== false ? dots?.geometry?.attributes?.position : null;
+    if (dotPos?.count) {
+      for (let i = 0; i < dotPos.count; i++) {
+        p.fromBufferAttribute(dotPos, i).applyMatrix4(dots.matrixWorld);
+        const s = project(p);
+        if (!s) continue;
+        if (Math.hypot(s[0] - clientX, s[1] - clientY) <= VERTEX_PX) consider(camera.position.distanceTo(p), "point");
+      }
+    }
+    // Linhas (bordas e esboços abertos) com tolerância em pixels na tela
+    const segPos = line.geometry?.attributes?.position;
+    if (segPos?.count >= 2) {
+      for (let i = 0; i + 1 < segPos.count; i += 2) {
+        a.fromBufferAttribute(segPos, i).applyMatrix4(line.matrixWorld);
+        b.fromBufferAttribute(segPos, i + 1).applyMatrix4(line.matrixWorld);
+        const sa = project(a), sb = project(b);
+        if (!sa || !sb) continue;
+        const dx = sb[0] - sa[0], dy = sb[1] - sa[1], len2 = dx * dx + dy * dy;
+        const t = len2 ? Math.max(0, Math.min(1, ((clientX - sa[0]) * dx + (clientY - sa[1]) * dy) / len2)) : 0;
+        if (Math.hypot(sa[0] + t * dx - clientX, sa[1] + t * dy - clientY) <= EDGE_PX) {
+          p.copy(a).lerp(b, t);
+          consider(camera.position.distanceTo(p), "line");
+        }
+      }
+    }
+    // Área interna de contornos fechados
+    const fill = line.children[0];
+    if (!best && fill?.visible !== false && fill?.geometry?.attributes?.position?.count) {
+      const hit = ray.intersectObject(fill, false)[0];
+      if (hit) consider(hit.distance, "fill");
+    }
+    if (!best) continue;
+    if (!winner) { winner = best; continue; }
+    if (Math.abs(best.distance - winner.distance) < 0.2) {
+      if (winner.kind === "fill" && best.kind !== "fill") winner = best;
+      else if (best.kind === winner.kind && best.distance < winner.distance) winner = best;
+    } else if (best.distance < winner.distance) {
+      winner = best;
+    }
+  }
+  return winner;
+}
+
+export function createHover({ scene, camera, canvas, parts, sketches = null, ray, render, busy, front = (list) => list[0] }) {
   const group = new THREE.Group();
   group.renderOrder = 10;
   const marks = new THREE.Group(); // o que já foi escolhido para um acabamento
@@ -427,9 +500,46 @@ export function createHover({ scene, camera, canvas, parts, ray, render, busy, f
 
   const cornerRef = (mesh, point) => ({ key: `v${point.toArray().map((v) => v.toFixed(2)).join(",")}`, at: relative(mesh, point), corner: true, point });
 
+  // Esboço sob o ponteiro (só fora de ferramentas que pedem face/aresta de um sólido)
+  const sketchAt = (e, solidHit) => {
+    if (!sketches || mode) return null;
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    const solid = solidHit === undefined ? front(ray.intersectObjects(visibleParts(), false)) : solidHit;
+    return pickSketchAt({ sketches: sketches.values(), ray, camera, rect: r, clientX: e.clientX, clientY: e.clientY, solidDist: solid?.distance ?? Infinity });
+  };
+
+  const highlightSketch = (line) => {
+    line.updateMatrixWorld();
+    const segPos = line.geometry?.attributes?.position;
+    if (segPos?.count >= 2) {
+      const pts = [];
+      for (let i = 0; i < segPos.count; i++) pts.push(at(line, segPos, i));
+      if (pts.length <= 600) thickEdge(pts, HOT, group);
+      else add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: HOT, depthTest: false })), 13, group);
+    }
+    const fill = line.children[0];
+    if (fill?.visible !== false && fill?.geometry?.attributes?.position?.count) {
+      const mesh = new THREE.Mesh(
+        fill.geometry.clone(),
+        new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+      );
+      mesh.applyMatrix4(fill.matrixWorld);
+      add(mesh, 11, group);
+    }
+    const dotObj = line.children[1];
+    const dotPos = dotObj?.visible !== false ? dotObj?.geometry?.attributes?.position : null;
+    if (dotPos?.count) {
+      const pts = [];
+      for (let i = 0; i < dotPos.count; i++) pts.push(at(dotObj, dotPos, i));
+      dots(pts, HOT, 12, 13, group);
+    }
+  };
+
   // Ponto e direção para encostar. Num vértice ou aresta há mais de uma face: vale a mais voltada
   // para cima entre as que a câmera vê (empilhar é o caso comum)
   const pickAt = (e) => {
+    if (sketchAt(e)) return null;
     const found = find(e);
     if (!found) return null;
     const { mesh, hit, vertex, edge } = found;
@@ -461,6 +571,16 @@ export function createHover({ scene, camera, canvas, parts, ray, render, busy, f
 
   const update = (e) => {
     if (e.pointerType === "touch" || e.buttons || busy()) return clear();
+    const sk = sketchAt(e);
+    if (sk) {
+      const key = ["sketch", sk.line.uuid, sk.line.geometry.uuid, camera.position.toArray().map((v) => v.toFixed(1))].join("|");
+      if (key === shown) return;
+      clear();
+      shown = key;
+      highlightSketch(sk.line);
+      render();
+      return;
+    }
     const found = find(e);
     if (!found) return clear();
     const { mesh, hit, vertex, edge, face, topo } = found;
@@ -600,6 +720,7 @@ export function createHover({ scene, camera, canvas, parts, ray, render, busy, f
     clear,
     placeAt,
     pickAt,
+    sketchAt,
     arrowFor,
     restore,
     setMode(value) {

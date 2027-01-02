@@ -41,20 +41,27 @@
       return params;
     },
 
-    // Sai do desenho para mostrar a prévia; `loops` são os contornos fechados que vão virar sólido
-    startExtrude(loops, [[u0, u1], [v0, v1]]) {
-      const s = this.sketch;
-      const center = [(u0 + u1) / 2, (v0 + v1) / 2];
+    // Centraliza um conjunto de contornos em torno de `center` para a prévia da extrusão
+    centerExtrudeLoops(loops, center) {
       const move = ([u, v]) => [round(u - center[0]), round(v - center[1])];
-      const flat = loops.map((l) => (l.type === "circle" || l.type === "ellipse" ? { ...l, cx: round(l.cx - center[0]), cy: round(l.cy - center[1]) }
+      return loops.map((l) => (l.type === "circle" || l.type === "ellipse" ? { ...l, cx: round(l.cx - center[0]), cy: round(l.cy - center[1]) }
         : l.type === "rect" ? { ...l, x: round(l.x - center[0]), y: round(l.y - center[1]) }
         : { ...l, start: move(l.start), segments: l.segments.map((g) => ({ ...g, to: move(g.to), ...(g.via && { via: move(g.via) }), ...(g.pts && { pts: g.pts.map(move) }) })) }));
+    },
+
+    // Sai do desenho para mostrar a prévia; `loops` são os contornos fechados e `regions` as áreas selecionáveis
+    startExtrude(loops, [[u0, u1], [v0, v1]], regions = []) {
+      const s = this.sketch;
+      const multi = regions.length > 1;
+      const center = [(u0 + u1) / 2, (v0 + v1) / 2];
+      const flat = multi ? [] : this.centerExtrudeLoops(loops, center);
       const reopen = !!s.layer; // veio do desenho aberto: cancelar volta para ele
       const { layer, bar, coords, listeners, drag, ...data } = s;
       this.closeSketch();
       const o = data.extrude || {};
       const e = this.extruding = {
-        data, reopen, center, loops: flat, value: read(s.h) || 10, busy: false, dirty: false,
+        data, reopen, center, loops: flat, regions, selected: new Set(regions.length === 1 ? [0] : []),
+        value: read(s.h) || 10, busy: false, dirty: false,
         mode: o.mode || "one", h2: o.h2 || 10, taper: o.taper || 0, to: o.to || null,
       };
       const at = (w) => this.view.offsetPoint(data.plane, [center[0], center[1], w]);
@@ -102,12 +109,83 @@
         else this.cancelExtrude(true);
       }, { capture: true, signal });
 
+      if (multi) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "m3d-extrude-regions");
+        this.view.el.appendChild(svg);
+        e.svg = svg;
+        svg.addEventListener("pointerdown", (ev) => {
+          const path = ev.target.closest("[data-region]");
+          if (!path || ev.button !== 0 || e.picking) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          const idx = Number(path.dataset.region);
+          if (ev.ctrlKey || ev.metaKey) {
+            if (e.selected.has(idx)) e.selected.delete(idx);
+            else e.selected.add(idx);
+          } else {
+            e.selected = new Set([idx]);
+          }
+          this.syncExtrudeSelection();
+        }, { signal });
+        this.view.setFrameHook(() => this.drawExtrudeRegions());
+      }
+
       this.view.tiltFrom(data.plane, e.point);
-      this.showHint("Arraste a seta, use a roda do mouse ou digite o valor · Enter aplica · Esc cancela");
-      this.setExtrude({});
+      if (multi) {
+        this.syncExtrudeSelection();
+      } else {
+        this.showHint("Arraste a seta, use a roda do mouse ou digite o valor · Enter aplica · Esc cancela");
+        this.setExtrude({});
+      }
       const input = box.querySelector("input");
       input.focus();
       input.select();
+    },
+
+    // Desenha as áreas fechadas clicáveis sobre o plano do esboço
+    drawExtrudeRegions() {
+      const e = this.extruding;
+      if (!e?.svg) return;
+      e.svg.style.display = e.picking ? "none" : "";
+      if (e.picking) return;
+      const r = this.view.el.getBoundingClientRect();
+      const ringPath = (pts) => {
+        if (!pts?.length) return "";
+        return `M${pts.map((p) => { const q = this.view.planeScreen(e.data.plane, p); return `${(q[0] - r.left).toFixed(1)},${(q[1] - r.top).toFixed(1)}`; }).join("L")}Z`;
+      };
+      e.svg.innerHTML = e.regions.map((reg, i) => {
+        const d = [ringPath(reg.outer), ...reg.holes.map(ringPath)].join(" ");
+        return `<path class="m3d-ext-reg${e.selected.has(i) ? " on" : ""}" data-region="${i}" fill-rule="evenodd" d="${d}"/>`;
+      }).join("");
+    },
+
+    // Recalcula contornos, centro, seta e prévia conforme as áreas selecionadas
+    syncExtrudeSelection() {
+      const e = this.extruding;
+      if (!e) return;
+      const okBtn = e.box.querySelector("[data-ok]");
+      this.drawExtrudeRegions();
+      if (!e.selected.size) {
+        e.loops = [];
+        if (okBtn) okBtn.disabled = true;
+        this.view.setArrow(null);
+        this.view.setGhost(null);
+        this.showHint("Clique em uma área fechada para extrudar · Ctrl + clique para selecionar várias · Esc cancela");
+        return;
+      }
+      const { combineRegions, boxOf } = window.SketchBase;
+      const chosen = combineRegions(e.regions, [...e.selected]);
+      const [[u0, u1], [v0, v1]] = boxOf(chosen);
+      e.center = [(u0 + u1) / 2, (v0 + v1) / 2];
+      e.loops = this.centerExtrudeLoops(chosen, e.center);
+      const at = (w) => this.view.offsetPoint(e.data.plane, [e.center[0], e.center[1], w]);
+      e.point = at(0);
+      e.normal = at(1).map((v, i) => v - e.point[i]);
+      if (okBtn) okBtn.disabled = false;
+      const count = e.selected.size;
+      this.showHint(`${count} ${count === 1 ? "área selecionada" : "áreas selecionadas"} · Ctrl + clique para somar/remover · Enter aplica · Esc cancela`);
+      this.setExtrude({});
     },
 
     setExtrudeValue(value) {
@@ -187,7 +265,7 @@
     // Um cálculo por vez; o que mudar no meio do caminho entra no seguinte
     async previewExtrude() {
       const e = this.extruding;
-      if (!e) return;
+      if (!e || !e.loops.length) return;
       if (e.busy) { e.dirty = true; return; }
       e.busy = true;
       const value = e.value;
@@ -213,8 +291,18 @@
     applyExtrude() {
       const e = this.extruding;
       if (!e) return;
+      if (e.regions?.length > 1 && !e.selected.size) return showToast("Selecione ao menos uma área fechada.", "info");
+      const selectedLoops = e.regions?.length > 1 ? this.sketchLoops(e) : null;
+      const keepSourceVisible = e.regions?.length > 1 && e.selected.size < e.regions.length;
       this.cancelExtrude();
-      this.sketch = { ...e.data, h: e.value, extrude: { mode: e.mode, h2: e.h2, taper: e.taper, to: e.to }, ask: false };
+      this.sketch = {
+        ...e.data,
+        ...(selectedLoops && { selectedLoops }),
+        ...(keepSourceVisible && { keepSourceVisible: true }),
+        h: e.value,
+        extrude: { mode: e.mode, h2: e.h2, taper: e.taper, to: e.to },
+        ask: false,
+      };
       this.finishSketch("extrude");
     },
 
@@ -224,6 +312,8 @@
       this.extruding = null;
       e.listeners.abort();
       e.picking?.remove();
+      e.svg?.remove();
+      if (e.svg) this.view.setFrameHook(null);
       e.box.remove();
       this.view.setArrow(null);
       this.view.setGhost(null);

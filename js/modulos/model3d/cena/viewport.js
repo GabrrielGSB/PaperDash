@@ -188,6 +188,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
   const controls = new OrbitControls(camera, renderer.domElement);
   let cameraTimer = 0;
+  let planeAnimId = 0;
+  controls.addEventListener("start", () => { planeAnimId++; });
   controls.addEventListener("change", () => {
     render();
     // Câmera parada: hora de refinar o detalhe das peças que ficaram perto
@@ -369,16 +371,12 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   disc.getContext("2d").fillStyle = "#fff";
   disc.getContext("2d").fill();
   const discTexture = new THREE.CanvasTexture(disc);
-  const sketchAt = () => {
-    ray.params.Line.threshold = 1.5;
-    // recursivo: a área fechada (filha das linhas) também vale
-    return ray.intersectObjects([...sketches.values()].filter((l) => l.visible), true)[0];
-  };
   // O esboço ganha quando está na frente do sólido (ou desenhado sobre a face dele)
   const partAt = (e) => {
-    const solid = hitAt(e), sketch = sketchAt();
-    const hit = sketch && (!solid || sketch.distance <= solid.distance + 0.01) ? sketch : solid;
-    return hit?.object.userData.id || null;
+    const solid = hitAt(e);
+    const sketch = hover?.sketchAt(e, solid);
+    if (sketch) return sketch.id;
+    return solid?.object.userData.id || null;
   };
   // Ponto clicado (peça ou chão), com a face e o vértice vizinho para a régua
   const pointAt = (e) => {
@@ -420,7 +418,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     if (e.pointerType === "touch" && still(e)) onContext(partAt(e), e.clientX, e.clientY);
   });
 
-  const hover = createHover({ scene, camera, canvas: renderer.domElement, parts, ray, render, front, busy: () => !!boxSelect?.active() || dragging || !!(gizmo?.enabled && gizmo.axis) || !!arrow?.active() });
+  const hover = createHover({ scene, camera, canvas: renderer.domElement, parts, sketches, ray, render, front, busy: () => !!boxSelect?.active() || dragging || !!(gizmo?.enabled && gizmo.axis) || !!arrow?.active() });
   boxSelect = createBoxSelect({
     camera, el, canvas: renderer.domElement, enabled: canBox, onBox,
     objects: () => [...parts.children, ...sketches.values()].filter((o) => o.visible && o.userData.id),
@@ -1042,22 +1040,87 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height];
     },
 
-    // Vira a câmera de frente para o plano
-    lookAtPlane(plane) {
+    // Vira a câmera de frente para o plano (e já afasta se um esboço existente passar da vista padrão)
+    lookAtPlane(plane, bounds) {
       const f = frame(plane);
-      const distance = Math.max(90, camera.position.distanceTo(controls.target) * 0.8);
-      const end = f.origin.clone().addScaledVector(f.z, distance).addScaledVector(f.y, -distance * 0.002);
+      const r = renderer.domElement.getBoundingClientRect();
+      let goalTarget = f.origin.clone();
+      let distance = Math.max(90, camera.position.distanceTo(controls.target) * 0.8);
+      if (bounds && Number.isFinite(bounds.minU) && Number.isFinite(bounds.maxU) && Number.isFinite(bounds.minV) && Number.isFinite(bounds.maxV)) {
+        const cu = (bounds.minU + bounds.maxU) / 2, cv = (bounds.minV + bounds.maxV) / 2;
+        const spanU = Math.max(10, bounds.maxU - bounds.minU), spanV = Math.max(10, bounds.maxV - bounds.minV);
+        const vFov = THREE.MathUtils.degToRad(camera.fov);
+        const tanV = Math.tan(vFov / 2) || 0.4;
+        const tanH = tanV * (camera.aspect || (r.width / (r.height || 1)) || 1);
+        const needed = Math.max((spanV * 1.28 * 0.5) / tanV, (spanU * 1.28 * 0.5) / tanH);
+        if (needed > distance) {
+          distance = needed;
+          goalTarget = f.origin.clone().addScaledVector(f.x, cu).addScaledVector(f.y, cv);
+        }
+      }
+      if (camera.far < distance * 4) { camera.far = distance * 4; camera.updateProjectionMatrix(); }
+      const end = goalTarget.clone().addScaledVector(f.z, distance).addScaledVector(f.y, -distance * 0.002);
       const from = camera.position.clone(), target = controls.target.clone();
+      const animId = ++planeAnimId;
       const begin = performance.now();
       const step = (now) => {
+        if (animId !== planeAnimId) return;
         const t = Math.min(1, (now - begin) / 300);
         camera.position.lerpVectors(from, end, t);
-        controls.target.lerpVectors(target, f.origin, t);
+        controls.target.lerpVectors(target, goalTarget, t);
         controls.update();
         render();
         if (t < 1) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
+    },
+
+    // Ajusta a câmera automaticamente quando uma caixa no plano do esboço ultrapassa a área visível da tela
+    fitPlaneBox(plane, bounds, { margin = 32, padding = 1.28, force = false } = {}) {
+      if (!bounds || !Number.isFinite(bounds.minU) || !Number.isFinite(bounds.maxU) || !Number.isFinite(bounds.minV) || !Number.isFinite(bounds.maxV)) return false;
+      const r = renderer.domElement.getBoundingClientRect();
+      if (r.width < 10 || r.height < 10) return false;
+      const f = frame(plane);
+      const { minU, maxU, minV, maxV } = bounds;
+      const marginX = Math.min(margin, r.width * 0.2);
+      const marginY = Math.min(margin, r.height * 0.2);
+      const corners = [[minU, minV], [maxU, minV], [maxU, maxV], [minU, maxV]];
+      const outside = force || corners.some(([u, v]) => {
+        const p = f.origin.clone().addScaledVector(f.x, u).addScaledVector(f.y, v).project(camera);
+        if (p.z < -1 || p.z > 1) return true;
+        const sx = ((p.x + 1) / 2) * r.width;
+        const sy = ((1 - p.y) / 2) * r.height;
+        return sx < marginX || sx > r.width - marginX || sy < marginY || sy > r.height - marginY;
+      });
+      if (!outside) return false;
+      const cu = (minU + maxU) / 2, cv = (minV + maxV) / 2;
+      const goalTarget = f.origin.clone().addScaledVector(f.x, cu).addScaledVector(f.y, cv);
+      const spanU = Math.max(10, maxU - minU), spanV = Math.max(10, maxV - minV);
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const tanV = Math.tan(vFov / 2) || 0.4;
+      const tanH = tanV * (camera.aspect || (r.width / r.height) || 1);
+      const distance = Math.max(90, (spanV * padding * 0.5) / tanV, (spanU * padding * 0.5) / tanH);
+      if (camera.far < distance * 4) { camera.far = distance * 4; camera.updateProjectionMatrix(); }
+      const currentVec = camera.position.clone().sub(controls.target);
+      const curDir = currentVec.length() > 1e-4 ? currentVec.normalize() : f.z.clone();
+      const side = curDir.dot(f.z) < 0 ? -1 : 1;
+      const viewDir = Math.abs(curDir.dot(f.z)) >= 0.35 ? curDir : f.z.clone().multiplyScalar(side);
+      const end = goalTarget.clone().addScaledVector(viewDir, distance);
+      const from = camera.position.clone(), target = controls.target.clone();
+      const animId = ++planeAnimId;
+      const begin = performance.now();
+      const step = (now) => {
+        if (animId !== planeAnimId) return;
+        const t = Math.min(1, (now - begin) / 280);
+        const ease = 1 - (1 - t) * (1 - t);
+        camera.position.lerpVectors(from, end, ease);
+        controls.target.lerpVectors(target, goalTarget, ease);
+        controls.update();
+        render();
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      return true;
     },
 
     hasGizmo: !!gizmo,
