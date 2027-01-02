@@ -47,6 +47,7 @@ async function projectRecords(all, save, ref = projectRef()) {
 async function switchProjectScope(paperId) {
   const next = paperId || null;
   if ((APP.scopeId || null) === next) return;
+  if (typeof rememberProjectTab === "function") await rememberProjectTab();
   await leaveProjectModules();
   await window.AutoBackup?.beforeSwitch(); // última cópia do que sai, se o salvamento automático estiver ligado
   APP.scopeId = next;
@@ -118,14 +119,16 @@ function openLibraryModal() {
 }
 
 async function selectPaperFromLibrary(paperId) {
+  if (typeof rememberProjectTab === "function") await rememberProjectTab();
   if (APP.activeTab === "pdf") APP.activeTab = "visao-geral";
   await loadPaperById(paperId);
 }
 
-// Reaplica a visibilidade do cabeçalho, do cronômetro e da aba ativa conforme o projeto aberto
+// Reaplica a visibilidade do cabeçalho, do cronômetro e o último módulo aberto conforme o projeto
 function applyProjectBarsVisibility() {
   if (typeof applyStopwatchVisibility === "function") applyStopwatchVisibility();
   if (typeof applyHeaderActionsVisibility === "function") applyHeaderActionsVisibility();
+  if (typeof restoreProjectTab === "function") restoreProjectTab();
   if (typeof ensureVisibleActiveTab === "function") ensureVisibleActiveTab();
   const modal = document.getElementById("app-settings-modal");
   if (modal && !modal.classList.contains("hidden") && typeof renderAppSettingsOptions === "function") {
@@ -133,10 +136,14 @@ function applyProjectBarsVisibility() {
   }
 }
 
-// Leva a visibilidade das barras de um projeto em branco substituído por um JSON importado
+// Leva a visibilidade das barras e o último módulo de um projeto em branco substituído por um JSON importado
 function copyProjectBarPrefs(fromState, toState) {
   if (!fromState || !toState) return false;
   let changed = false;
+  if (!toState.last_tab && typeof fromState.last_tab === "string" && fromState.last_tab !== "armazenamento") {
+    toState.last_tab = fromState.last_tab;
+    changed = true;
+  }
   if (!Array.isArray(toState.hidden_nav_tabs) && Array.isArray(fromState.hidden_nav_tabs)) {
     toState.hidden_nav_tabs = [...fromState.hidden_nav_tabs];
     changed = true;

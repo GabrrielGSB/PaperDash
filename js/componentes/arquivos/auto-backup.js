@@ -8,7 +8,61 @@
   // O intervalo e o registro valem só neste aparelho, como a pasta: não vão no backup
   const KEY = "paperdash-backup-auto";
   const LOG = "paperdash-backup-auto-registro";
+  const SHORTCUT_KEY = "paperdash-backup-shortcut";
   const OPTIONS = [0, 1, 5, 10, 30];
+  const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
+
+  function keyLabel(code, key) {
+    if (code === "Space" || key === " ") return "Espaço";
+    if (code?.startsWith("Key")) return code.slice(3).toUpperCase();
+    if (code?.startsWith("Digit")) return code.slice(5);
+    if (key && key.length === 1) return key.toUpperCase();
+    return key || code || "";
+  }
+
+  function formatShortcut(sc) {
+    const parts = [];
+    if (sc.ctrl) parts.push("Ctrl");
+    if (sc.alt) parts.push("Alt");
+    if (sc.shift) parts.push("Shift");
+    if (sc.meta) parts.push("Cmd");
+    parts.push(keyLabel(sc.code, sc.key));
+    return parts.filter(Boolean).join("+");
+  }
+
+  function isReservedShortcut(sc) {
+    const k = (sc.key || "").toLowerCase();
+    const onlyCtrlOrMeta = (sc.ctrl || sc.meta) && !sc.alt;
+    if (onlyCtrlOrMeta && !sc.shift && (k === "t" || k === "w" || k === "n")) return true;
+    if (!sc.ctrl && !sc.alt && !sc.shift && !sc.meta && k === "f5") return true;
+    if (sc.alt && sc.shift && !sc.ctrl && !sc.meta && (k === "g" || k === "p")) return true;
+    return false;
+  }
+
+  function shortcutFromEvent(event) {
+    if (!event?.key || MODIFIER_KEYS.has(event.key)) return null;
+    const sc = {
+      code: event.code || "",
+      key: event.key,
+      ctrl: !!event.ctrlKey,
+      alt: !!event.altKey,
+      shift: !!event.shiftKey,
+      meta: !!event.metaKey
+    };
+    sc.label = formatShortcut(sc);
+    return sc;
+  }
+
+  function matchesShortcut(event, sc) {
+    if (!event || !sc || event.repeat) return false;
+    if (!!event.ctrlKey !== !!sc.ctrl || !!event.altKey !== !!sc.alt || !!event.shiftKey !== !!sc.shift || !!event.metaKey !== !!sc.meta) return false;
+    if (sc.code && event.code) return event.code === sc.code;
+    return !!sc.key && !!event.key && event.key.toLowerCase() === sc.key.toLowerCase();
+  }
+
+  function isTextTarget(target) {
+    return !!target?.closest?.("input, textarea, select, [contenteditable=''], [contenteditable='true']");
+  }
 
   const read = () => { try { return JSON.parse(localStorage.getItem(LOG)) || {}; } catch (_) { return {}; } };
 
@@ -38,6 +92,8 @@
     queue: Promise.resolve(),
     warned: "",
     failKey: "",
+    assigning: false,
+    shortcutBox: null,
 
     minutes() {
       const value = Number(localStorage.getItem(KEY));
@@ -275,6 +331,158 @@
       return this.run();
     },
 
+    /* ---------- atalho de teclado para salvar na pasta ---------- */
+    shortcut() {
+      try {
+        const raw = localStorage.getItem(SHORTCUT_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || (!parsed.code && !parsed.key)) return null;
+        return { ...parsed, label: parsed.label || formatShortcut(parsed) };
+      } catch (_) {
+        return null;
+      }
+    },
+
+    setShortcut(sc) {
+      try {
+        if (!sc) localStorage.removeItem(SHORTCUT_KEY);
+        else localStorage.setItem(SHORTCUT_KEY, JSON.stringify({ ...sc, label: sc.label || formatShortcut(sc) }));
+      } catch (_) {}
+      this.assigning = false;
+      this.paintShortcut();
+    },
+
+    toggleAssignShortcut() {
+      this.assigning = !this.assigning;
+      this.paintShortcut();
+    },
+
+    clearShortcut() {
+      this.setShortcut(null);
+      showToast("Atalho de backup removido.", "info");
+    },
+
+    // Salva a cópia já existente na pasta sob demanda, mesmo com o salvamento automático por tempo desligado
+    saveByShortcut() {
+      return this.enqueue(async () => {
+        if (root.FolderSync?.busy) {
+          showToast("Já há um backup em andamento.", "info");
+          return;
+        }
+        const paper = root.APP?.currentPaper;
+        if (paper && root.APP?.scopeId !== paper.paper_id) return;
+        try {
+          const state = await this.save(paper, { force: false });
+          this.state = state;
+          if (state.kind !== "conflict") this.confirming = false;
+          this.mark(state);
+          this.paint();
+          switch (state.kind) {
+            case "saved":
+              showToast(state.wrote ? `Salvo na pasta "${state.folder}".` : "Backup na pasta já está atualizado.", state.wrote ? "success" : "info");
+              break;
+            case "unsupported":
+              showToast("Este navegador não dá acesso a pastas. Use o Chrome ou o Edge.", "warning");
+              break;
+            case "nofolder":
+              showToast("Nenhuma pasta de backup escolhida.", "info");
+              break;
+            case "locked":
+              showToast(`Falta permissão para gravar em "${state.folder}". Libere em Configurações › Backup.`, "warning");
+              break;
+            case "nopaper":
+              showToast("Nenhum documento aberto para salvar.", "info");
+              break;
+            case "absent":
+              showToast(`Este projeto ainda não tem cópia em "${state.folder}". Salve-o uma vez na pasta primeiro.`, "info");
+              break;
+            case "conflict":
+              showToast(`A cópia "${state.file}" na pasta mudou fora daqui. Resolva em Configurações › Backup.`, "warning");
+              break;
+            case "unreadable":
+              showToast(`A cópia "${state.file}" na pasta está ilegível.`, "warning");
+              break;
+            case "error":
+              showToast(`Não consegui salvar na pasta: ${state.reason || "erro desconhecido"}.`, "error");
+              break;
+          }
+          return state;
+        } catch (err) {
+          this.failed(paper, err);
+          return null;
+        }
+      });
+    },
+
+    handleCaptureKeydown(event) {
+      if (!this.assigning) return false;
+      const modal = document.getElementById("app-settings-modal");
+      if (modal && modal.classList?.contains?.("hidden")) {
+        this.assigning = false;
+        return false;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation?.();
+        this.assigning = false;
+        this.paintShortcut();
+        return true;
+      }
+      const sc = shortcutFromEvent(event);
+      if (!sc) return false;
+      event.preventDefault();
+      event.stopImmediatePropagation?.();
+      if (isReservedShortcut(sc)) {
+        showToast("Esse atalho é reservado. Escolha outro.", "info");
+        return true;
+      }
+      this.setShortcut(sc);
+      showToast(`Atalho de backup definido: ${sc.label}.`, "success");
+      return true;
+    },
+
+    handleShortcutKeydown(event) {
+      if (this.assigning || event.defaultPrevented) return false;
+      const sc = this.shortcut();
+      if (!sc || !matchesShortcut(event, sc)) return false;
+      // Tecla única fora de F1–F12 não interrompe quem está digitando
+      const hasMod = sc.ctrl || sc.alt || sc.meta;
+      const isFnKey = /^F\d{1,2}$/i.test(sc.key || "");
+      if (!hasMod && !isFnKey && isTextTarget(event.target)) return false;
+      event.preventDefault();
+      this.saveByShortcut();
+      return true;
+    },
+
+    renderShortcutSettings(box) {
+      this.shortcutBox = box;
+      this.assigning = false;
+      this.paintShortcut();
+    },
+
+    paintShortcut() {
+      const box = this.shortcutBox;
+      if (!box) return;
+      const sc = this.shortcut();
+      const active = this.assigning;
+      const btnCls = active
+        ? "px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 border border-brand-500 transition"
+        : "px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition";
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Atalho para salvar na pasta</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Atual: <strong class="font-mono text-slate-700 dark:text-slate-200">${escapeHtml(sc ? sc.label : "Nenhum")}</strong></div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="AutoBackup.toggleAssignShortcut()" class="${btnCls}">${active ? "Aperte o atalho… Esc cancela" : "Atribuir"}</button>
+            ${sc && !active ? `<button type="button" onclick="AutoBackup.clearShortcut()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Limpar</button>` : ""}
+          </div>
+        </div>
+      `;
+    },
+
     /* ---------- a parte da tela (Configurações › Backup) ---------- */
     renderSettings(box) {
       this.box = box;
@@ -313,7 +521,6 @@
       const { kind, icon, text, buttons = [] } = this.status();
       const html = `
         <div class="pd-auto-title" id="pd-auto-title">Salvamento automático</div>
-        <div class="pd-auto-desc">Grava o documento atual na pasta escolhida, de tempos em tempos.</div>
         <div class="pd-auto-seg" role="radiogroup" aria-labelledby="pd-auto-title">
           ${OPTIONS.map((n) => `<button type="button" role="radio" data-min="${n}" aria-checked="${n === chosen}" tabindex="${n === chosen ? 0 : -1}" ${supported ? "" : "disabled"}>${n ? `${n} min` : "Desligado"}</button>`).join("")}
         </div>
@@ -344,5 +551,7 @@
   };
 
   root.AutoBackup = AutoBackup;
+  root.addEventListener?.("keydown", (e) => AutoBackup.handleCaptureKeydown(e), true);
+  root.addEventListener?.("keydown", (e) => AutoBackup.handleShortcutKeydown(e), false);
   root.setInterval?.(() => AutoBackup.tick(), 15000);
 })(window);

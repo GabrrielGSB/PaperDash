@@ -38,7 +38,7 @@ function load(tree, { minutes = 5, granted = true } = {}) {
     async write(dir, name, text) { env.writes++; dir.tree[name] = text; }
   };
   const ctx = vm.createContext({
-    localStorage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, String(v)) },
+    localStorage: { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, String(v)), removeItem: (k) => void memory.delete(k) },
     crypto, TextEncoder, console: { warn() {} },
     FolderSync,
     APP: { currentPaper: paper, scopeId: "p1" },
@@ -243,4 +243,62 @@ test("substituir não vale para outro documento, e outro paper_id com o mesmo no
   await auto.run();
   assert.equal(auto.state.kind, "absent");
   assert.equal(env.writes, 0);
+});
+
+test("atalho salva na pasta mesmo com o temporizador desligado e avisa o resultado", async () => {
+  const { auto, env, tree } = await known({ minutes: 0 });
+  await auto.saveByShortcut();
+  assert.equal(env.writes, 1);
+  assert.equal(noteIn(tree["Meu.json"]), "v1");
+  assert.equal(env.flashes.at(-1), "is-autosaved");
+  assert.match(env.toasts.at(-1), /Salvo na pasta/);
+
+  // Sem mudança nova, não regrava e informa que já está atualizado
+  await auto.saveByShortcut();
+  assert.equal(env.writes, 1);
+  assert.match(env.toasts.at(-1), /já está atualizado/);
+});
+
+test("atalho não cria cópia quando o projeto ainda não está na pasta e avisa", async () => {
+  const { auto, env } = load({ "Outro.json": backup("v1", "p2") }, { minutes: 0 });
+  await auto.saveByShortcut();
+  assert.equal(env.writes, 0);
+  assert.equal(auto.state.kind, "absent");
+  assert.match(env.toasts.at(-1), /ainda não tem cópia/);
+});
+
+test("captura, bloqueio de atalho reservado, limpeza e disparo via keydown", async () => {
+  const { auto, env } = await known({ minutes: 0 });
+  const keyEvent = (overrides = {}) => {
+    const ev = { key: "s", code: "KeyS", ctrlKey: true, altKey: false, shiftKey: false, metaKey: false, repeat: false, defaultPrevented: false, target: { closest: () => null }, preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() {}, ...overrides };
+    return ev;
+  };
+
+  auto.toggleAssignShortcut();
+  assert.equal(auto.assigning, true);
+  // Ctrl+T é reservado do navegador e não é aceito
+  auto.handleCaptureKeydown(keyEvent({ key: "t", code: "KeyT", ctrlKey: true }));
+  assert.equal(auto.shortcut(), null);
+  assert.equal(auto.assigning, true);
+
+  // Ctrl+S é aceito
+  auto.handleCaptureKeydown(keyEvent({ key: "s", code: "KeyS", ctrlKey: true }));
+  assert.equal(auto.assigning, false);
+  assert.equal(auto.shortcut().label, "Ctrl+S");
+
+  // Respeita quando um editor da aba já tratou o evento (defaultPrevented)
+  const handled = keyEvent({ defaultPrevented: true });
+  assert.equal(auto.handleShortcutKeydown(handled), false);
+  assert.equal(env.writes, 0);
+
+  // Dispara normalmente e bloqueia o "Salvar página" do navegador
+  const press = keyEvent();
+  assert.equal(auto.handleShortcutKeydown(press), true);
+  assert.equal(press.defaultPrevented, true);
+  await auto.queue;
+  assert.equal(env.writes, 1);
+
+  // Limpar remove o atalho
+  auto.clearShortcut();
+  assert.equal(auto.shortcut(), null);
 });

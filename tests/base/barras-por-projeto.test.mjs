@@ -153,3 +153,80 @@ test("copyProjectBarPrefs transfere visibilidade das barras de um projeto em bra
   assert.equal(to.header_actions.radial, true);
   assert.equal(to.header_actions.music, true);
 });
+
+test("ao trocar de projeto e voltar, reabre exatamente no último módulo aberto nele (inclusive PDF)", async () => {
+  const { ctx, APP } = openApp({
+    stores: { papers: [paper("p1"), paper("p2")] }
+  });
+
+  await ctx.loadPaperById("p1");
+  ctx.switchTab("quadro");
+  assert.equal(APP.activeTab, "quadro");
+
+  await ctx.selectPaperFromLibrary("p2");
+  ctx.switchTab("pdf");
+  assert.equal(APP.activeTab, "pdf");
+
+  // Voltar para p1 reabre em quadro
+  await ctx.selectPaperFromLibrary("p1");
+  assert.equal(APP.activeTab, "quadro");
+
+  // Voltar para p2 reabre em pdf
+  await ctx.selectPaperFromLibrary("p2");
+  assert.equal(APP.activeTab, "pdf");
+});
+
+test("abrir a tela de Armazenamento não sobrescreve o último módulo salvo do projeto", async () => {
+  const { ctx, APP } = openApp({
+    stores: { papers: [paper("p1"), paper("p2")] }
+  });
+
+  await ctx.loadPaperById("p1");
+  ctx.switchTab("lousa");
+  ctx.switchTab("armazenamento", true);
+  assert.equal(APP.activeTab, "armazenamento");
+
+  await ctx.loadPaperById("p2");
+  await ctx.loadPaperById("p1");
+  assert.equal(APP.activeTab, "lousa");
+});
+
+test("quando o último módulo salvo está oculto ou não baixado, abre na primeira aba visível disponível", async () => {
+  const { ctx, APP } = openApp({
+    stores: {
+      papers: [paper("p1"), paper("p2")],
+      user_states: [
+        { paper_id: "p1", last_tab: "lousa", hidden_nav_tabs: ["lousa"] },
+        { paper_id: "p2", last_tab: "quadro" }
+      ]
+    }
+  });
+
+  await ctx.loadPaperById("p1");
+  assert.notEqual(APP.activeTab, "lousa");
+  assert.equal(ctx.isNavTabHidden(APP.activeTab), false);
+
+  const origCanOpen = ctx.ModuleState.canOpen;
+  ctx.ModuleState.canOpen = (id) => id !== "quadro";
+  try {
+    await ctx.loadPaperById("p2");
+    assert.notEqual(APP.activeTab, "quadro");
+  } finally {
+    ctx.ModuleState.canOpen = origCanOpen;
+  }
+});
+
+test("backup e restauração preservam o último módulo aberto do projeto", async () => {
+  const { ctx } = openApp({
+    stores: { papers: [paper("p1")] }
+  });
+  await ctx.loadPaperById("p1");
+  ctx.switchTab("quadro");
+
+  const { payload } = await ctx.buildPaperBackupPayload(ctx.APP.currentPaper, { library: false });
+  assert.equal(payload.user_state.last_tab, "quadro");
+
+  const target = openApp();
+  await target.ctx.restoreBackupPayload(payload);
+  assert.equal(target.APP.activeTab, "quadro");
+});

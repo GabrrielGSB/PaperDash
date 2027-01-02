@@ -234,11 +234,41 @@ function placeNavGlider(nav, from = null) {
 // Módulo aberto, para voltar a ele ao recarregar: primeiro o desta aba do navegador; numa aba nova, o último usado
 const LAST_TAB_KEY = "paperdash-last-tab";
 
+// Guarda o último módulo de trabalho aberto no projeto (ignora a tela oculta de Armazenamento)
+function rememberProjectTab(tabId = APP.activeTab) {
+  if (!APP.currentUserState || !tabId || tabId === "armazenamento") return;
+  if (!MODULES.some(m => m.id === tabId)) return;
+  if (APP.currentUserState.last_tab === tabId) return;
+  APP.currentUserState.last_tab = tabId;
+  return persistUserState(APP.currentUserState);
+}
+
+// Restaura o último módulo aberto neste projeto, com fallback se estiver oculto ou não baixado
+function restoreProjectTab() {
+  const saved = APP.currentUserState?.last_tab;
+  if (typeof saved !== "string" || !saved || saved === "armazenamento") return false;
+  const valid = getOrderedModules().some(m => m.id === saved);
+  const canOpen = typeof ModuleState === "undefined" || ModuleState.canOpen(saved);
+  if (valid && canOpen && !isNavTabHidden(saved)) {
+    APP.activeTab = saved;
+    if (saved !== "pdf") APP.lastStudyTab = saved;
+    return true;
+  }
+  const fallback = getOrderedModules().find(m => !isNavTabHidden(m.id) && (typeof ModuleState === "undefined" || ModuleState.canOpen(m.id)));
+  if (fallback) {
+    APP.activeTab = fallback.id;
+    if (fallback.id !== "pdf") APP.lastStudyTab = fallback.id;
+    return true;
+  }
+  return false;
+}
+
 function rememberActiveTab() {
   try {
     sessionStorage.setItem(LAST_TAB_KEY, APP.activeTab);
     localStorage.setItem(LAST_TAB_KEY, APP.activeTab);
   } catch (_) { /* sem armazenamento, a página abre no primeiro módulo */ }
+  rememberProjectTab(APP.activeTab);
 }
 
 function restoreActiveTab() {
@@ -727,6 +757,7 @@ function switchTab(tabId, evenHidden = false) {
   if (prevTab) APP.tabScrollPositions[prevTab] = window.scrollY || window.pageYOffset || 0;
   if (tabId !== "pdf" && tabId !== "armazenamento") APP.lastStudyTab = tabId;
   APP.activeTab = tabId;
+  rememberProjectTab(tabId);
   hideGlossaryPopover();
   if (typeof clearSectionPendingSelection === "function") clearSectionPendingSelection();
   renderNavigation();

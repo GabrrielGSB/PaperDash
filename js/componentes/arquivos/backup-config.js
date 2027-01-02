@@ -22,6 +22,7 @@
     "paperdash-programming-os",
     "paperdash-timer-mode",
     "paperdash-backup-inspector",
+    "paperdash-backup-shortcut",
     "paperdash-visao-geral-hidden",
     "paperdash-visao-geral-layout",
     "paperdash-secoes-balao"

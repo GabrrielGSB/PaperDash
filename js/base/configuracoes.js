@@ -109,7 +109,7 @@ window.addEventListener("resize", placeSettingsModal);
 // Esc fecha as Configurações sem chegar ao módulo que está atrás; com uma lista ou uma janela de ajuda aberta, fecha só ela
 window.addEventListener("keydown", (e) => {
   const modal = document.getElementById("app-settings-modal");
-  if (e.key !== "Escape" || !modal || modal.classList.contains("hidden") || modal.dataset.closing === "1" || PDSelect.activeSelect || document.querySelector(".pd-btn-help")) return;
+  if (e.key !== "Escape" || !modal || modal.classList.contains("hidden") || modal.dataset.closing === "1" || PDSelect.activeSelect || document.querySelector(".pd-btn-help") || window.AutoBackup?.assigning) return;
   if (window.ColorPicker?.isOpen) {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -440,20 +440,10 @@ function renderAppSettingsOptions() {
         <b>Revisar conteúdo antes de salvar</b>
         <span>Mostra o tamanho, a origem e o papel de cada estrutura e permite escolher o que vai no backup ao baixar ou salvar em pasta.</span>
       </button>` : ""}
-      <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <div class="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">Backup e arquivos</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            Baixe backups (.json) ou salve e restaure em uma pasta do computador
-          </div>
-        </div>
-        <button type="button" onclick="closeModal('app-settings-modal'); if (typeof FolderSync !== 'undefined') FolderSync.open();"
-          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm shrink-0 transition">
-          Abrir
-        </button>
-      </div>
       <div id="app-backup-auto" class="pd-auto p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50"></div>
+      <div id="app-backup-shortcut" class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50"></div>
     `;
     window.AutoBackup?.renderSettings(document.getElementById("app-backup-auto"));
+    window.AutoBackup?.renderShortcutSettings?.(document.getElementById("app-backup-shortcut"));
   }
 }
