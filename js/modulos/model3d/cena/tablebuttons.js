@@ -1,6 +1,108 @@
-// Botões 2D deitados na mesa de trabalho. Clique no botão: faz a ação; arraste: muda de lugar;
+// Mesa de trabalho dinâmica e botões 2D deitados na mesa. Clique no botão: faz a ação; arraste: muda de lugar;
 // puxe o quadradinho do canto: muda o tamanho. Posição e tamanho ficam guardados.
 import * as THREE from "../../../../vendor/three/three.module.js";
+
+export const MIN_TABLE_SIZE = 200;
+export const BASE_STEP = 10;
+export const BASE_FAR = 5000;
+export const FRONT_BUTTON_GAP = 12;
+export const MARGIN_RATIO = 0.4;
+export const MIN_MARGIN_CELLS = 4;
+export const MAX_DIVISIONS = 60;
+
+// Escolhe um passo limpo na série 10, 20, 50, 100, 200, 500... mantendo a grade legível (até 60 divisões).
+export function chooseGridStep(size) {
+  if (!Number.isFinite(size) || size <= MIN_TABLE_SIZE) return BASE_STEP;
+  let decade = 10;
+  const bases = [1, 2, 5];
+  while (decade < 1e12) {
+    for (const mult of bases) {
+      const step = decade * mult;
+      if (size / step <= MAX_DIVISIONS) return step;
+    }
+    decade *= 10;
+  }
+  return decade;
+}
+
+// Acumula uma caixa [minX, maxX, minY, maxY, minZ, maxZ] em `acc`, ignorando valores não finitos.
+export function expandBoundsXY(acc, minX, maxX, minY, maxY, minZ = 0, maxZ = 0) {
+  if (![minX, maxX, minY, maxY].every(Number.isFinite)) return acc;
+  const z0 = Number.isFinite(minZ) ? minZ : 0;
+  const z1 = Number.isFinite(maxZ) ? maxZ : 0;
+  if (!acc) {
+    return {
+      minX: Math.min(minX, maxX),
+      maxX: Math.max(minX, maxX),
+      minY: Math.min(minY, maxY),
+      maxY: Math.max(minY, maxY),
+      minZ: Math.min(z0, z1),
+      maxZ: Math.max(z0, z1),
+    };
+  }
+  acc.minX = Math.min(acc.minX, minX, maxX);
+  acc.maxX = Math.max(acc.maxX, minX, maxX);
+  acc.minY = Math.min(acc.minY, minY, maxY);
+  acc.maxY = Math.max(acc.maxY, minY, maxY);
+  acc.minZ = Math.min(acc.minZ, z0, z1);
+  acc.maxZ = Math.max(acc.maxZ, z0, z1);
+  return acc;
+}
+
+// Calcula tamanho, divisões, passo, alcance da câmera e posição da borda frontal para a mesa de trabalho.
+export function computeWorkplane(bounds) {
+  const minHalf = MIN_TABLE_SIZE / 2;
+  const valid = bounds && [bounds.minX, bounds.maxX, bounds.minY, bounds.maxY].every(Number.isFinite);
+  if (!valid) {
+    return {
+      size: MIN_TABLE_SIZE,
+      halfSize: minHalf,
+      divisions: MIN_TABLE_SIZE / BASE_STEP,
+      step: BASE_STEP,
+      far: BASE_FAR,
+      frontEdge: -minHalf,
+      buttonY: -(minHalf + FRONT_BUTTON_GAP),
+    };
+  }
+
+  const reach = Math.max(
+    Math.abs(bounds.minX),
+    Math.abs(bounds.maxX),
+    Math.abs(bounds.minY),
+    Math.abs(bounds.maxY),
+  );
+  const maxAbsZ = Math.max(
+    Number.isFinite(bounds.minZ) ? Math.abs(bounds.minZ) : 0,
+    Number.isFinite(bounds.maxZ) ? Math.abs(bounds.maxZ) : 0,
+  );
+
+  // Calcula passo e metade da mesa até estabilizar (garantindo divisões pares e folga mínima de 4 quadrados).
+  let step = BASE_STEP;
+  let halfSize = minHalf;
+  for (let i = 0; i < 4; i++) {
+    const halfNeeded = Math.max(minHalf, reach * (1 + MARGIN_RATIO), reach + MIN_MARGIN_CELLS * step);
+    const chunk = step * 2;
+    halfSize = Math.max(minHalf, Math.ceil(halfNeeded / chunk) * chunk);
+    const nextStep = chooseGridStep(halfSize * 2);
+    if (nextStep === step) break;
+    step = nextStep;
+  }
+
+  const size = halfSize * 2;
+  const divisions = Math.round(size / step);
+  const farNeeded = Math.max(size * 6, maxAbsZ * 8);
+  const far = farNeeded <= BASE_FAR ? BASE_FAR : Math.ceil(farNeeded / 1000) * 1000;
+
+  return {
+    size,
+    halfSize,
+    divisions,
+    step,
+    far,
+    frontEdge: -halfSize,
+    buttonY: -(halfSize + FRONT_BUTTON_GAP),
+  };
+}
 
 const KEY = "paperdash-model3d-table-buttons";
 
@@ -34,6 +136,30 @@ export function showTutorial(room, e, title, text, items) {
 
 /* O que cada botão da mesa tem de próprio: onde nasce, o desenho do ícone (256×256) e o tutorial */
 const BUTTONS = {
+  assembly: {
+    home: { x: -56, y: -112, size: 18 },
+    // Três cubos: o de cima é o principal
+    face(g) {
+      g.fillStyle = "#4f46e5";
+      g.beginPath();
+      g.roundRect(8, 8, 240, 240, 52);
+      g.fill();
+      g.lineWidth = 14;
+      g.lineCap = g.lineJoin = "round";
+      g.strokeStyle = "#ffffff";
+      g.stroke(new Path2D("M84 112l44 24v48l-44 24-44-24v-48zM40 136l44 24 44-24M84 160v48M172 112l44 24v48l-44 24-44-24v-48zM128 136l44 24 44-24M172 160v48"));
+      g.strokeStyle = "#fbbf24";
+      g.stroke(new Path2D("M128 40l44 24v48l-44 24-44-24V64zM84 64l44 24 44-24M128 88v48"));
+    },
+    title: "Montagens",
+    text: "Junta um modelo principal e suas subpeças numa pasta só, e acompanha as mudanças delas.",
+    tips: [
+      "<kbd>Clique</kbd> abre as montagens",
+      "<kbd>+ Iniciar nova montagem</kbd> cria a pasta e as subpeças",
+      "No modelo principal, o painel <kbd>Subpeças</kbd> traz as peças",
+      "Mudou a subpeça? A montagem atualiza sozinha",
+    ],
+  },
   time: {
     home: { x: -28, y: -112, size: 18 },
     // Relógio com o triângulo de tocar
@@ -111,6 +237,7 @@ export function createTableButtons({ id, scene, camera, el, canvas, parts, rende
   const stored = () => {
     try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; }
   };
+  let dragLimit = 200;
   const state = { ...spec.home, ...stored()[id] };
 
   const draw = () => {
@@ -225,8 +352,8 @@ export function createTableButtons({ id, scene, camera, el, canvas, parts, rende
       state.x = drag.left + state.size / 2;
       state.y = drag.top - state.size / 2;
     } else {
-      state.x = Math.min(200, Math.max(-200, at.x + drag.dx));
-      state.y = Math.min(200, Math.max(-200, at.y + drag.dy));
+      state.x = Math.min(dragLimit, Math.max(-dragLimit, at.x + drag.dx));
+      state.y = Math.min(dragLimit, Math.max(-dragLimit, at.y + drag.dy));
     }
     place();
   }, true);
@@ -247,6 +374,12 @@ export function createTableButtons({ id, scene, camera, el, canvas, parts, rende
   el.addEventListener("pointercancel", (e) => end(e, false), true);
   el.addEventListener("pointerleave", () => { if (!drag) hover(null); });
 
+  // Amplia apenas o limite de arraste manual quando a mesa cresce; os botões ficam fixos na posição deles
+  const setTableHalfSize = (halfSize) => {
+    if (!Number.isFinite(halfSize) || halfSize <= 0) return;
+    dragLimit = Math.max(200, halfSize + 100);
+  };
+
   // Onde o botão está na tela (para uma janela surgir dele)
   const rect = () => {
     const area = canvas.getBoundingClientRect(), half = state.size / 2;
@@ -258,5 +391,5 @@ export function createTableButtons({ id, scene, camera, el, canvas, parts, rende
     return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
   };
 
-  return { group, rect };
+  return { group, rect, setTableHalfSize };
 }

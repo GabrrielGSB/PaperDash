@@ -62,12 +62,18 @@ Object.assign(window.Model3DStudio, {
     const copy = structuredClone(src);
     copy.model_id = this.uid("m");
     delete copy.versions; // as versões são do arquivo original
+    delete copy.detachedFrom;
+    delete copy.assembly; // a cópia de uma montagem não leva as subpeças; a de uma subpeça é mais uma da mesma montagem
     copy.name = this.freeName(`${src.name} (cópia)`);
     this.models.push(copy);
     this.persist(copy);
+    return copy.model_id;
   },
 
   deleteModel(id) {
+    // Subpeça excluída: as cópias dela na montagem ficam, sem vínculo
+    const gone = this.models.find((m) => m.model_id === id), main = gone && this.parentOf?.(gone);
+    if (main) this.unlinkUses(main, id);
     clearTimeout(this.saveTimers[id]);
     this.models = this.models.filter((m) => m.model_id !== id);
     DB.deleteModel3d(id).catch(() => showToast("Não foi possível excluir o modelo.", "error"));

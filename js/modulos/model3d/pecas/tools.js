@@ -546,10 +546,15 @@
         }
         if (!this.images.some((i) => i.id === meta.id)) this.images.push({ ...meta, folder_id: folderFor(meta.folder_id) });
       }
-      let last = null;
+      let last = null, mainId = null;
+      const ids = new Map(), added = [];
       for (const source of sources) {
         const model = decodeBackupBinary(source);
+        const was = model.model_id;
         model.model_id = this.uid("m");
+        ids.set(was, model.model_id);
+        added.push(model);
+        if (model.assembly) mainId = model.model_id;
         model.name = this.freeName(model.name || file.name.replace(/\.json$/i, ""));
         model.folder_id = folderFor(model.folder_id);
         delete model.paper_ref;
@@ -557,8 +562,9 @@
         this.persist(model);
         last = model.model_id;
       }
+      this.relinkImported?.(added, ids);
       this.saveImages();
-      if (last) this.openModel(last);
+      if (last) this.openModel(mainId || last);
       if (sources.length > 1 || folders.size) showToast(`${sources.length} modelo(s) importado(s)${folders.size ? `, em ${folders.size} pasta(s)` : ""}.`, "success");
       return last;
     },

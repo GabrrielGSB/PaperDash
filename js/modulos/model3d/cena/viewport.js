@@ -8,7 +8,7 @@ import { createArrow } from "./arrow.js";
 import { createMeasures } from "./measures.js";
 import { createBoxSelect } from "./boxselect.js";
 import { createRefImages } from "./refimages.js";
-import { createTableButtons, showTutorial } from "./tablebuttons.js";
+import { createTableButtons, showTutorial, computeWorkplane, expandBoundsXY } from "./tablebuttons.js";
 import { createFormCage } from "./formcage.js";
 import { createBatch, createLooks } from "./looks.js";
 
@@ -36,10 +36,20 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
   camera.up.set(0, 0, 1);
   camera.position.set(90, -110, 80);
 
-  const grid = new THREE.GridHelper(200, 20, 0x6366f1, 0x334155);
-  grid.rotation.x = Math.PI / 2;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.45;
+  let workplane = computeWorkplane(null);
+  let gridVisible = true;
+  let workplaneDirty = false;
+  let activeSketchBounds = null;
+  let syncWorkplane = null;
+  const makeGrid = (size, divisions) => {
+    const g = new THREE.GridHelper(size, divisions, 0x6366f1, 0x334155);
+    g.rotation.x = Math.PI / 2;
+    g.material.transparent = true;
+    g.material.opacity = 0.45;
+    g.visible = gridVisible;
+    return g;
+  };
+  let grid = makeGrid(workplane.size, workplane.divisions);
   const axes = new THREE.AxesHelper(20);
   const originPlanes = {};
   scene.add(grid, axes, new THREE.HemisphereLight(0xffffff, 0x334155, 2.1));
@@ -74,6 +84,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
+      syncWorkplane?.();
       ruler?.update();
       arrow?.update();
       measures?.update();
@@ -108,7 +119,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       followers.forEach((place) => place());
     });
   };
-  for (const id of ["center", "params", "time"]) {
+  for (const id of ["assembly", "center", "params", "time"]) {
     tables[id] = createTableButtons({ id, scene, camera, el, canvas: renderer.domElement, parts, render, enabled: () => tableOn(id), onPress: (name, shift) => onTableButton?.(name, shift) });
   }
 
@@ -236,7 +247,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       });
       render();
     };
-    gizmo.addEventListener("objectChange", () => { if (gizmo.object === pivot && groupStart) moveGroup(); });
+    gizmo.addEventListener("objectChange", () => { if (gizmo.object === pivot && groupStart) moveGroup(); workplaneDirty = true; });
     gizmo.addEventListener("dragging-changed", (e) => {
       dragging = !!e.value;
       controls.enabled = !e.value;
@@ -645,9 +656,79 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
     preview = null;
   };
 
+  const tmpBox = new THREE.Box3();
+  const includeObjectBounds = (acc, obj) => {
+    if (!obj?.visible) return acc;
+    const g = obj.geometry;
+    if (!g?.attributes?.position?.count) return acc;
+    if (!g.boundingBox) g.computeBoundingBox();
+    if (!g.boundingBox || g.boundingBox.isEmpty()) return acc;
+    obj.updateMatrix();
+    tmpBox.copy(g.boundingBox).applyMatrix4(obj.matrix);
+    return expandBoundsXY(acc, tmpBox.min.x, tmpBox.max.x, tmpBox.min.y, tmpBox.max.y, tmpBox.min.z, tmpBox.max.z);
+  };
+  syncWorkplane = () => {
+    if (!workplaneDirty) return;
+    workplaneDirty = false;
+    let bounds = null;
+    for (const mesh of meshes.values()) bounds = includeObjectBounds(bounds, mesh);
+    for (const line of sketches.values()) bounds = includeObjectBounds(bounds, line);
+    if (preview?.mesh) bounds = includeObjectBounds(bounds, preview.mesh);
+    if (ghost) bounds = includeObjectBounds(bounds, ghost);
+    if (activeSketchBounds) {
+      bounds = expandBoundsXY(
+        bounds,
+        activeSketchBounds.minX, activeSketchBounds.maxX,
+        activeSketchBounds.minY, activeSketchBounds.maxY,
+        activeSketchBounds.minZ, activeSketchBounds.maxZ,
+      );
+    }
+    const next = computeWorkplane(bounds);
+    if (next.size !== workplane.size || next.divisions !== workplane.divisions) {
+      scene.remove(grid);
+      grid.geometry.dispose();
+      (Array.isArray(grid.material) ? grid.material : [grid.material]).forEach((m) => m.dispose());
+      grid = makeGrid(next.size, next.divisions);
+      scene.add(grid);
+    }
+    if (next.far !== camera.far) {
+      camera.far = next.far;
+      camera.updateProjectionMatrix();
+    }
+    if (next.halfSize !== workplane.halfSize) {
+      for (const table of Object.values(tables)) table.setTableHalfSize?.(next.halfSize);
+    }
+    workplane = next;
+  };
+
   return {
     ...looks.api,
     el,
+    workplaneInfo: () => ({ ...workplane }),
+    setActiveSketchBounds(plane, uvBounds) {
+      let next = null;
+      if (plane && uvBounds && [uvBounds.minU, uvBounds.maxU, uvBounds.minV, uvBounds.maxV].every(Number.isFinite)) {
+        const f = frame(plane);
+        const corners = [
+          [uvBounds.minU, uvBounds.minV],
+          [uvBounds.maxU, uvBounds.minV],
+          [uvBounds.maxU, uvBounds.maxV],
+          [uvBounds.minU, uvBounds.maxV],
+        ];
+        for (const [u, v] of corners) {
+          const p = f.origin.clone().addScaledVector(f.x, u).addScaledVector(f.y, v);
+          next = expandBoundsXY(next, p.x, p.x, p.y, p.y, p.z, p.z);
+        }
+      }
+      const prev = activeSketchBounds;
+      const same = (!prev && !next) || (prev && next
+        && Math.abs(prev.minX - next.minX) < 0.5 && Math.abs(prev.maxX - next.maxX) < 0.5
+        && Math.abs(prev.minY - next.minY) < 0.5 && Math.abs(prev.maxY - next.maxY) < 0.5);
+      if (same) return;
+      activeSketchBounds = next;
+      workplaneDirty = true;
+      render();
+    },
     tableRect: (id) => (tables[id]?.group.visible ? tables[id].rect() : null),
     showTutorial: (e, title, text, items) => showTutorial(el, e, title, text, items),
     lost: () => lost,
@@ -700,6 +781,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         scene.add(mesh);
       }
       seeThrough();
+      workplaneDirty = true;
       render();
     },
     setFrameHook(fn) { frameHook = fn; render(); },
@@ -722,6 +804,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         ghost.rotation.set(...rotation.map(THREE.MathUtils.degToRad));
         scene.add(ghost);
       }
+      workplaneDirty = true;
       render();
     },
 
@@ -1080,6 +1163,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       }
       dots.geometry.dispose();
       dots.geometry = new THREE.BufferGeometry().setFromPoints(loose.map(([u, v]) => new THREE.Vector3(u, v, 0.1)));
+      workplaneDirty = true;
       render();
     },
     // Plano, eixo ou ponto de construção (`type` null apaga). Ficam junto dos esboços: clicam e somem igual
@@ -1090,6 +1174,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
           scene.remove(line);
           for (const part of [line, ...line.children]) { part.geometry.dispose(); part.material.dispose(); }
           sketches.delete(id);
+          workplaneDirty = true;
           render();
         }
         return;
@@ -1114,6 +1199,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       fill.geometry = type === "plane" ? new THREE.PlaneGeometry(size, size) : new THREE.BufferGeometry();
       dots.geometry.dispose();
       dots.geometry = new THREE.BufferGeometry().setFromPoints(type === "point" ? [new THREE.Vector3()] : []);
+      workplaneDirty = true;
       render();
     },
 
@@ -1130,7 +1216,8 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
 
     // Origem: grade, eixos e os planos XY, XZ e YZ, ligados e desligados pela lista de peças
     setOrigin(flags = {}) {
-      grid.visible = flags.grid !== false;
+      gridVisible = flags.grid !== false;
+      grid.visible = gridVisible;
       axes.visible = flags.axes !== false;
       const rotations = { xy: [0, 0, 0], xz: [Math.PI / 2, 0, 0], yz: [Math.PI / 2, Math.PI / 2, 0] };
       for (const [key, rotation] of Object.entries(rotations)) {
@@ -1372,6 +1459,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       Object.assign(mesh.userData, { faceGroups: data.faceGroups, edgeGroups: data.edgeGroups, imported: data.imported });
       mesh.children[0].geometry = entry.lines;
       if (mesh.userData.outline) mesh.userData.outline.geometry = entry.geo;
+      workplaneDirty = true;
       render();
     },
 
@@ -1418,6 +1506,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         line.children[0].material.color.copy(line.material.color);
         line.children[1].material.color.copy(line.material.color);
         line.children[0].material.opacity = selected ? 0.22 : 0.1;
+        workplaneDirty = true;
         return render();
       }
       const mesh = meshes.get(feature.id);
@@ -1448,6 +1537,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         mesh.userData.opacity = m.opacity;
         mesh.userData.base = mesh.position.clone();
         entering.delete(feature.id);
+        workplaneDirty = true;
         render();
         return;
       }
@@ -1480,6 +1570,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       } else if (entering.delete(feature.id) && mesh.visible && !noMotion()) {
         fade(mesh, 320, (t) => [1 - 0.4 * (1 - t) ** 3, 1 - (1 - t) ** 2]);
       }
+      workplaneDirty = true;
       render();
     },
 
@@ -1527,6 +1618,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
       hover.clear();
       if (gizmo?.object === mesh) gizmo.detach();
       meshes.delete(id);
+      workplaneDirty = true;
       if (mesh.userData.electronicVisual) {
         parts.remove(mesh);
         mesh.userData.electronicVisual.traverse((o) => {
@@ -1595,6 +1687,7 @@ export async function createViewport({ onPick, onTransform, onContext, onRuler, 
         mesh.material.dispose();
         meshes.delete(id);
       }
+      workplaneDirty = true;
       render();
     },
   };

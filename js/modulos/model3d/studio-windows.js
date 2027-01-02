@@ -2,7 +2,9 @@
 // Completa o window.Model3DStudio.
 Object.assign(window.Model3DStudio, {
   // Botões deitados na mesa: cada um se liga ou desliga nas configurações (guardam-se os desligados)
-  TABLE_BUTTONS: [["intersect", "Interseção (no esboço)", "Traz o corte das peças pelo plano (I)",
+  TABLE_BUTTONS: [["assembly", "Montagens", "Modelo principal e subpeças",
+    '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M84 112l44 24v48l-44 24-44-24v-48zM40 136l44 24 44-24M84 160v48M172 112l44 24v48l-44 24-44-24v-48zM128 136l44 24 44-24M172 160v48"/><path d="M128 40l44 24v48l-44 24-44-24V64zM84 64l44 24 44-24M128 88v48" stroke="#fbbf24"/></g></svg>'],
+    ["intersect", "Interseção (no esboço)", "Traz o corte das peças pelo plano (I)",
     '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M128 40l68 38v34M128 40L60 78v34M60 148v30l68 38 68-38v-30"/><path d="M32 130h192" stroke="#fbbf24" stroke-width="20"/></g></svg>'],
     ["center", "Centralizar peças", "Junta as peças no meio da mesa",
     '<svg width="30" height="30" viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="52" fill="#4f46e5"/><path fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M128 36v46M106 62l22 22 22-22M128 220v-46M106 194l22-22 22 22M36 128h46M62 106l22 22-22 22M220 128h-46M194 106l-22 22 22 22"/><circle cx="128" cy="128" r="17" fill="#fff"/></svg>'],

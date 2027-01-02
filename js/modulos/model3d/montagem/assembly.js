@@ -62,6 +62,8 @@
     // Chamado no fim de cada refresh
     toolRefreshed() {
       this.checkLinked?.();
+      this.drawParentPill?.();
+      this.renderParts?.();
       this.toolPanel?.def.refreshed?.call(this);
       this.renderTool();
     },
@@ -482,11 +484,36 @@
     sourceMark(source, group) {
       return { model: source.model_id, name: source.name, stamp: stampOf(this, source), center: [...group.position], map: Object.fromEntries(visibleParts(this, source).map((f, i) => [f.id, group.children[i].id])) };
     },
-    sourceState(f) {
-      const source = this.models.find((m) => m.model_id === f.source.model);
-      return !source || source === this.model ? "gone" : !visibleParts(this, source).length ? "empty" : stampOf(this, source) === f.source.stamp ? "same" : "changed";
+    // `model` tem dentro dele, direta ou indiretamente, uma peça vinda de `id`
+    containsModel(model, id, seen = new Set()) {
+      if (seen.has(model)) return false;
+      seen.add(model);
+      return holders(model.features).some((f) => {
+        if (f.source.model === id) return true;
+        const next = this.models.find((m) => m.model_id === f.source.model);
+        return !!next && this.containsModel(next, id, seen);
+      });
     },
-    updateLinked(ids) {
+    // Pôr `source` dentro de `host` não pode fechar um círculo, nem pôr a montagem dentro da própria subpeça
+    canInsert(source, host = this.model) {
+      return source !== host && host.partOf !== source.model_id && !this.containsModel(source, host.model_id);
+    },
+    // `stamps`: o carimbo guardado serve para a tela, que é redesenhada a toda hora; quem atualiza calcula de novo
+    sourceState(f, host = this.model, stamps) {
+      const source = this.models.find((m) => m.model_id === f.source.model);
+      if (!source || source === host) return "gone";
+      if (!visibleParts(this, source).length) return "empty";
+      let kept = stamps?.get(source);
+      if (!kept || kept.at !== source.updated_at || kept.features !== source.features) {
+        kept = { at: source.updated_at, features: source.features, stamp: stampOf(this, source), loops: new Map() };
+        stamps?.set(source, kept);
+      }
+      if (kept.stamp === f.source.stamp) return "same";
+      let loop = kept.loops.get(host.model_id);
+      if (loop === undefined) kept.loops.set(host.model_id, (loop = this.containsModel(source, host.model_id)));
+      return loop ? "loop" : "changed";
+    },
+    updateLinked(ids, quiet) {
       let done = 0;
       this.noted("Atualizar componente", "component", (list) => {
         for (const f of holders(list)) {
@@ -503,7 +530,8 @@
           done++;
         }
       });
-      showToast(done ? `${done === 1 ? "Componente atualizado" : `${done} componentes atualizados`} com o modelo de origem.` : "Os componentes já estão iguais ao modelo de origem.", "info");
+      if (!quiet) showToast(done ? `${done === 1 ? "Componente atualizado" : `${done} componentes atualizados`} com o modelo de origem.` : "Os componentes já estão iguais ao modelo de origem.", "info");
+      return done;
     },
     sourceAction(id, action) {
       const f = holders(this.model.features).find((i) => i.id === id);
@@ -515,16 +543,21 @@
     sourceHTML(f) {
       return holders([f]).map((c) => {
         const state = this.sourceState(c), b = (action, label) => `<button type="button" class="m3d-btn" data-relation="${c.id}" data-do="${action}">${label}</button>`;
-        const note = { gone: "O modelo de origem não existe mais.", empty: "O modelo de origem está sem peças à vista.", same: "Igual ao original.", changed: "<b>O original mudou.</b>" }[state];
+        const note = { loop: "O original contém este modelo: não dá para atualizar.", gone: "O modelo de origem não existe mais.", empty: "O modelo de origem está sem peças à vista.", same: "Igual ao original.", changed: "<b>O original mudou.</b>" }[state];
         return `<h4>Componente vinculado</h4><p>Vem de “${esc(this.models.find((m) => m.model_id === c.source.model)?.name || c.source.name)}”. ${note}</p>
           <div class="m3d-actions">${state === "changed" ? b("update", "Atualizar") : ""}${state === "gone" ? "" : b("original", "Abrir original")}${b("unlink", "Desvincular")}</div>`;
       }).join("");
     },
     // Ao abrir um modelo com componentes desatualizados: um aviso só
     checkLinked() {
-      if (this.linkedChecked === this.model.model_id) return;
+      // Atualização que esperava um esboço ou ferramenta terminar: só ela é tentada de novo, sem repetir os avisos
+      if (this.linkedChecked === this.model.model_id) return this.partsPending ? this.updateParts?.() : undefined;
       this.linkedChecked = this.model.model_id;
-      const old = holders(this.model.features).filter((f) => this.sourceState(f) === "changed");
+      this.partsPending = false;
+      // Numa montagem as subpeças se atualizam sozinhas (montagens.js); o que veio de outro modelo continua só avisando
+      const own = new Set(this.model.assembly ? this.partsOf(this.model.model_id).map((m) => m.model_id) : []);
+      if (own.size) this.updateParts();
+      const old = holders(this.model.features).filter((f) => !own.has(f.source.model) && this.sourceState(f) === "changed");
       if (old.length) showToast(`${old.length === 1 ? `“${old[0].name}” mudou` : `${old.length} componentes mudaram`} no modelo de origem. Atualize pelas Propriedades da peça.`, "info");
     },
   });

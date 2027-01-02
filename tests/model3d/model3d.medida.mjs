@@ -1,7 +1,7 @@
 // Medição de desempenho da Modelagem 3D. Não é um teste: roda com  node ferramentas/desempenho.mjs model3d
 // Só quando a pessoa pedir expressamente: agentes/Guia_do_Projeto.md, receita 7.27
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { serialize } from "node:v8";
 import vm from "node:vm";
@@ -9,17 +9,18 @@ import vm from "node:vm";
 export const ficha = {
   modulo: "model3d", nome: "Modelagem 3D",
   vendor: ["replicad", "planegcs", "three"],
-  minutos: ["4 a 6", "de 8 a 12"], // o motor de sólidos é demorado
+  minutos: ["5 a 8", "de 10 a 14"], // o motor de sólidos é demorado
   volumes: {
     passos: { unidade: "furos em uma peça", pequeno: 5, medio: 12, grande: 30, extremo: 380 },
     pecas: { unidade: "peças no modelo", pequeno: 10, medio: 25, grande: 80, extremo: 2000 },
     lados: { unidade: "lados no esboço", pequeno: 8, medio: 24, grande: 80, extremo: 400 },
-    triangulos: { unidade: "triângulos na peça", pequeno: 2000, medio: 20000, grande: 200000, extremo: 2000000 }
+    triangulos: { unidade: "triângulos na peça", pequeno: 2000, medio: 20000, grande: 200000, extremo: 2000000 },
+    subpecas: { unidade: "subpeças na montagem", pequeno: 5, medio: 15, grande: 50, extremo: 400 }
   },
   contagens: { gravacoes: "gravações", triangulos: "triângulos na tela", linhas: "linhas no desenho" },
   tamanhos: { bytes: "bytes" },
-  trocados: ["refresh", "setTool", "closeSketch", "cancelOperation", "IndexedDB", "a linha de trabalho do motor (Worker)"],
-  naoMede: ["o giro da cena e o desenho na tela", "a lista de peças e a linha do tempo desenhadas", "a memória do motor de sólidos", "a abertura do motor", "as juntas", "a animação", "a simulação de esforço", "as formas livres", "as peças importadas", "a colaboração"],
+  trocados: ["refresh", "setTool", "closeSketch", "cancelOperation", "IndexedDB", "a linha de trabalho do motor (Worker)", "a janela do painel Subpeças"],
+  naoMede: ["o giro da cena e o desenho na tela", "a lista de peças e a linha do tempo desenhadas", "a memória do motor de sólidos", "a abertura do motor", "as miniaturas das montagens", "as juntas", "a animação", "a simulação de esforço", "as formas livres", "as peças importadas", "a colaboração"],
   naoSeAplica: {}
 };
 
@@ -87,6 +88,45 @@ function abrirEstudio(contas) {
   return { context, studio, gravarJa() { const lista = [...relogios.values()]; relogios.clear(); return Promise.all(lista.map((f) => f())); }, relogios };
 }
 
+/* ---- uma montagem: cada subpeça é uma placa com 8 furos e aparece duas vezes ---- */
+const placa = (i, x = 60) => { let f = caixa(`b${i}`, x, 40, 6); for (let k = 0; k < 8; k++) f = furo(f, `t${i}_${k}`, 0.1 + k * 0.1, 0.5); return [f]; };
+// Uma função de um arquivo que é módulo, e por isso não abre aqui inteiro
+function trecho(arquivo, nome) {
+  const fonte = readFileSync(new URL(pasta + arquivo, import.meta.url), "utf8"), at = fonte.search(new RegExp(`^ +${nome}\\(`, "m"));
+  assert.ok(at >= 0, `não há ${nome}() em ${arquivo}`);
+  const recuo = /^ +/.exec(fonte.slice(at))[0];
+  return fonte.slice(at, fonte.indexOf(`\n${recuo}},`, at) + recuo.length + 3);
+}
+// Os dados são montados à mão: assim o código de antes das Montagens abre o mesmo modelo, e só as ações novas ficam sem comparação
+function montar(m, n) {
+  const { context, studio } = m;
+  for (const arquivo of ["montagem/assembly.js", "montagem/montagens.js", "montagem/montagens-tela.js"]) { const url = new URL(pasta + arquivo, import.meta.url); if (existsSync(url)) vm.runInContext(readFileSync(url, "utf8"), context); }
+  vm.runInContext(`{ const round = (v) => Math.round(v * 1000) / 1000 || 0; Object.assign(Model3DStudio, { ${trecho("montagem/joints.js", "componentOf")} ${trecho("pecas/tools.js", "groupOf")} }); }`, context);
+  let id = 0;
+  Object.assign(studio, {
+    uid: (prefixo) => `${prefixo}_${String(++id).padStart(7, "0")}`, unpinned: (f) => f, root: null, painel: null,
+    openTool(_, painel) { this.painel = painel; },
+    // O que o redesenho da tela faz pelas montagens
+    refresh() { this.checkLinked(); if (this.painel) this.desenhado = this.painel.html.call(this); }
+  });
+  const principal = studio.model = Object.assign(studio.newModel("Robô"), { assembly: { created_at: "2027-01-01T00:00:00.000Z" } });
+  m.partes = Array.from({ length: n }, (_, i) => Object.assign(studio.newModel(`Peça ${i}`), { partOf: principal.model_id, features: placa(i), updated_at: `0_${i}` }));
+  studio.models = [principal, ...m.partes];
+  studio.linkedChecked = principal.model_id;
+  studio.resetHistory();
+  for (const parte of m.partes) studio.change((lista) => { for (let k = 0; k < 2; k++) { const g = studio.componentOf(parte, "component"); g.source = studio.sourceMark(parte, g); g.name = `${parte.name} ${k}`; lista.push(g); } });
+  studio.openParts?.();
+  m.painel = studio.painel;
+  studio.painel = null;
+  m.vez = 0;
+}
+// O arquivo de cada subpeça muda (a largura da placa), como quem foi lá e voltou
+const LARGURA = 60;
+function mudarSubpecas(m, quantas, largura) { m.vez++; for (let i = 0; i < quantas; i++) Object.assign(m.partes[i], { features: placa(i, largura), updated_at: `${m.vez}_${i}` }); }
+function atualizar(m) { m.studio.updateParts(); const lista = [...m.relogios.values()]; m.relogios.clear(); for (const f of lista) f(); }
+function desatualizar(m, quantas) { desfazer(m); mudarSubpecas(m, quantas, LARGURA); }
+const mudadas = (m) => m.studio.model.features.filter((f) => { let no = f; while (no.children) no = no.children[0]; return no.params.x !== LARGURA; }).length;
+
 export async function preparar(volume, n) {
   partes ||= await carregar();
   const contas = { gravacoes: 0, triangulos: 0, linhas: 0 }, m = { ...partes, volume, n, contas, contando: false };
@@ -104,6 +144,12 @@ export async function preparar(volume, n) {
     limpar(m);
     m.peca = JSON.parse(JSON.stringify(studio.model.features[0]));
     m.todas = JSON.parse(JSON.stringify(studio.model.features));
+  }
+  if (volume === "subpecas") {
+    Object.assign(m, abrirEstudio(contas));
+    montar(m, n);
+    m.passos = m.studio.timeline().steps.length;
+    limpar(m);
   }
   if (volume === "lados") Object.assign(m, contorno(n));
   if (volume === "triangulos") {
@@ -298,5 +344,32 @@ export const acoes = [
     antes(m, i) { m.onde = ponteiro(m, i).map((v, k) => (k ? ((1 - v) / 2) * 800 : ((v + 1) / 2) * 1280)); },
     fazer(m) { m.vertice = m.sob.nearestVertex(m.malha.geometry, m.tela, { left: 0, top: 0, width: 1280, height: 800 }, ...m.onde, 40); },
     conferir: (m) => assert.ok(m.vertice >= 0)
-  }
+  },
+  /* as montagens: modelo principal e subpeças */
+  // Antes das outras: desfazer separa trechos que o arquivo compartilhava, e o tamanho muda
+  {
+    id: "tamanho-montagem", nome: "Tamanho da montagem gravada", grupo: "tamanho", volume: "subpecas",
+    valor: (m) => ({ bytes: serialize({ ...m.studio.model, updated_at: "" }).byteLength })
+  },
+  {
+    id: "abrir-montagens", nome: "Abrir a janela de montagens", grupo: "abrir", volume: "subpecas", tipo: "clique",
+    antes(m) { m.studio.stamps = new WeakMap(); }, // como na primeira vez
+    fazer(m) { m.cartoes = m.studio.assemblyCards(); },
+    conferir: (m) => assert.ok(m.cartoes.includes(`${m.n} de ${m.n} `))
+  },
+  {
+    id: "mover-na-montagem", nome: "Mover uma peça com o painel Subpeças aberto", grupo: "acoes", volume: "subpecas", tipo: "clique",
+    antes(m) { assert.ok(m.painel, "não há painel Subpeças"); m.studio.painel = m.painel; },
+    fazer: (m, i) => m.studio.change((lista) => { lista[1].position = [0, 0, i + 1]; }),
+    voltar(m) { m.studio.painel = null; desfazer(m); },
+    conferir(m) { assert.equal(m.studio.timeline().steps.length, m.passos + 1); assert.equal(m.studio.desenhado.split("na montagem ×2").length - 1, m.n); }
+  },
+  // A montagem se atualiza sozinha depois de abrir: o limite é o de abrir
+  ...[["atualizar-subpeca", "Atualizar uma subpeça que mudou", () => 1], ["atualizar-subpecas", "Atualizar todas as subpeças de uma vez", (m) => m.n]].map(([id, nome, quantas]) => ({
+    id, nome, grupo: "carregar", volume: "subpecas", tipo: "abrir",
+    antes: (m, i) => mudarSubpecas(m, quantas(m), LARGURA + 1 + (i % 1000) / 100),
+    fazer: atualizar,
+    voltar: (m) => desatualizar(m, quantas(m)),
+    conferir(m) { assert.equal(mudadas(m), quantas(m) * 2); assert.equal(m.studio.timeline().steps.length, m.passos + 1); }
+  }))
 ];

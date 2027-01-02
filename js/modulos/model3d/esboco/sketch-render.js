@@ -84,11 +84,30 @@
       const at = (p) => { const q = this.view.planeScreen(s.plane, p); return `${(q[0] - r.left).toFixed(1)},${(q[1] - r.top).toFixed(1)}`; };
       const poly = (points, cls) => `<polyline class="${cls}" points="${points.map(at).join(" ")}"/>`;
       const dot = (p, cls = "node") => { const [x, y] = at(p).split(","); return `<circle class="${cls}" cx="${x}" cy="${y}" r="4"/>`; };
-      let out = poly([[-200, 0], [200, 0]], s.axis === "x" ? "axis main" : "axis") + poly([[0, -200], [0, 200]], s.axis === "y" ? "axis main" : "axis");
+      let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+      const track = (points) => {
+        if (!points) return;
+        for (const p of points) {
+          if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+          if (p[0] < minU) minU = p[0];
+          if (p[0] > maxU) maxU = p[0];
+          if (p[1] < minV) minV = p[1];
+          if (p[1] > maxV) maxV = p[1];
+        }
+      };
+      const loopLines = s.loops.map((loop) => {
+        const pts = this.outline(loop);
+        track(pts);
+        return pts;
+      });
+      if (s.draft && s.cursor) track([s.cursor]);
+      this.view.setActiveSketchBounds?.(s.plane, Number.isFinite(minU) ? { minU, maxU, minV, maxV } : null);
+      const axisReach = Math.max(200, this.view.workplaneInfo?.().halfSize || 200);
+      let out = poly([[-axisReach, 0], [axisReach, 0]], s.axis === "x" ? "axis main" : "axis") + poly([[0, -axisReach], [0, axisReach]], s.axis === "y" ? "axis main" : "axis");
       s.loops.forEach((loop, i) => {
         const picked = s.picked?.loop === i;
         const style = `loop${loop.construction ? " construction" : ""}${loop.centerline ? " centerline" : ""}`;
-        out += poly(this.outline(loop), picked && s.picked.segment === undefined && s.picked.point === undefined ? `${style} picked` : style);
+        out += poly(loopLines[i], picked && s.picked.segment === undefined && s.picked.point === undefined ? `${style} picked` : style);
         for (const ref of [s.extra?.loop === i ? s.extra : null, loop.type !== "path" && picked ? s.picked : null]) {
           if (!ref) continue;
           const line = this.outline(loop);

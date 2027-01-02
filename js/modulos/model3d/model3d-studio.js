@@ -118,8 +118,10 @@ window.Model3DStudio = {
     if (saved.animations) return void to.push(JSON.stringify({ animations: this.swapAnimations(saved.animations) }));
     to.push(JSON.stringify([this.model.features, this.model.joints || [], this.lineRef?.()]));
     const [features, joints, line] = saved;
+    const before = this.model.features;
     Object.assign(this.model, { features, joints });
     this.restoreLine?.(line);
+    this.syncParts?.(before);
     this.selection = this.selection.filter((id) => this.model.features.some((f) => f.id === id));
     this.save();
     this.refresh();

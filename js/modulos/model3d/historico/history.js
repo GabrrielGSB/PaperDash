@@ -676,6 +676,9 @@
       const copy = clone(this.model);
       delete copy.versions;
       delete copy.timeline;
+      // Como na cópia do gerenciador: não vira uma segunda montagem
+      delete copy.assembly;
+      delete copy.detachedFrom;
       Object.assign(copy, clone(version.data), { model_id: this.uid("m"), name: this.freeName(`${this.model.name} (V${version.n})`) });
       this.models.push(copy);
       this.persist(copy);

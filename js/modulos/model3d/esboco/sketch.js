@@ -197,6 +197,7 @@
       s.coords?.remove();
       s.listeners?.abort();
       this.view.setFrameHook(null);
+      this.view.setActiveSketchBounds?.(null);
       this.showHint();
     },
 

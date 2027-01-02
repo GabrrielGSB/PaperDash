@@ -98,8 +98,11 @@
       this.el.querySelector(".md-studio-ex-grid").innerHTML = items.length ? items.map((it) => {
         const key = `${it.kind}:${it.id}`;
         const isOpen = it.kind === "model" && it.id === studio.model?.model_id;
-        return `<div class="md-studio-ex-tile${this.selected === key ? " is-selected" : ""}${isOpen ? " is-open" : ""}" data-key="${key}" draggable="${this.renaming !== key}" title="${esc(it.name)}">
-          <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : it.kind === "image" ? this.imageThumb(it.id) : FileIcons.svg("model3d")}</div>
+        // Numa montagem, o principal e as subpeças têm ícone próprio
+        const model = it.kind === "model" && studio.models.find((m) => m.model_id === it.id);
+        const role = model && (model.assembly ? ["Montagem: ", studio.ASSEMBLY_ICON] : studio.parentOf?.(model) ? ["Subpeça: ", studio.PART_ICON] : null);
+        return `<div class="md-studio-ex-tile${this.selected === key ? " is-selected" : ""}${isOpen ? " is-open" : ""}" data-key="${key}" draggable="${this.renaming !== key}" title="${role?.[0] || ""}${esc(it.name)}">
+          <div class="md-studio-ex-icon">${it.kind === "folder" ? folderArt : it.kind === "image" ? this.imageThumb(it.id) : role?.[1] || FileIcons.svg("model3d")}</div>
           ${this.renaming === key
             ? `<input type="text" class="md-studio-ex-rename-inp" value="${esc(it.name)}" aria-label="Novo nome">`
             : `<div class="md-studio-ex-label">${esc(it.name)}</div>`}
@@ -210,12 +213,17 @@
         const erase = () => this.vanish(key, () => this.removeFolder(id, ids));
         if (!inside && !pictures) return erase(); // vazia: não há o que perder
         const what = [inside && `${inside} ${inside === 1 ? "modelo" : "modelos"}`, pictures && `${pictures} ${pictures === 1 ? "imagem" : "imagens"}`].filter(Boolean).join(" e ");
-        return this.confirm(`Excluir a pasta "${folder.name}" e tudo que está dentro dela (${what})? Isso não pode ser desfeito.`, erase);
+        // Subpeças daqui usadas numa montagem que fica
+        const used = studio.models.filter((m) => { const main = ids.has(m.folder_id) && studio.parentOf?.(m); return main && !ids.has(main.folder_id) && studio.usesOf(main, m.model_id).length; }).length;
+        const note = used ? ` ${used === 1 ? "1 é uma subpeça em uso" : `${used} são subpeças em uso`} numa montagem; as cópias ficam lá, sem vínculo.` : "";
+        return this.confirm(`Excluir a pasta "${folder.name}" e tudo que está dentro dela (${what})?${note} Isso não pode ser desfeito.`, erase);
       }
       if (kind === "image") return studio.confirmDeleteImage(id);
       const model = studio.models.find((m) => m.model_id === id);
       if (!model) return;
-      this.confirm(`Excluir o modelo "${model.name}"? Isso não pode ser desfeito.`, () => this.vanish(key, () => {
+      const main = studio.parentOf?.(model), uses = main ? studio.usesOf(main, id).length : 0;
+      const used = uses ? ` Ele aparece ${uses} ${uses === 1 ? "vez" : "vezes"} na montagem "${main.name}"; as cópias ficam lá, sem vínculo.` : "";
+      this.confirm(`Excluir o modelo "${model.name}"?${used} Isso não pode ser desfeito.`, () => this.vanish(key, () => {
         studio.deleteModel(id);
         this.render();
       }));

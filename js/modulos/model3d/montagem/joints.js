@@ -342,7 +342,7 @@ Object.assign(window.Model3DStudio, {
 
   /* ---------------- montagem: outro modelo como componente ---------------- */
   otherModels() {
-    return this.models.filter((m) => m !== this.model && m.features.some((f) => !this.isFlat(f) && f.visible !== false));
+    return this.models.filter((m) => m !== this.model && (this.canInsert?.(m) ?? true) && m.features.some((f) => !this.isFlat(f) && f.visible !== false));
   },
 
   // O modelo inteiro como uma peça só (grupo), com cópias das peças visíveis
@@ -408,7 +408,7 @@ Object.assign(window.Model3DStudio, {
 
   insertComponent(modelId, linked) {
     const source = this.models.find((m) => m.model_id === modelId);
-    if (!source?.features.some((f) => !this.isFlat(f) && f.visible !== false)) return;
+    if (!source?.features.some((f) => !this.isFlat(f) && f.visible !== false) || !(this.canInsert?.(source) ?? true)) return;
     // Arquivos STL importados acompanham as peças
     if (source.meshes) this.model.meshes = { ...source.meshes, ...this.model.meshes };
     const group = this.componentOf(source, linked ? "component" : "group");

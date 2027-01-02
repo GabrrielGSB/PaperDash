@@ -47,6 +47,7 @@ Object.assign(window.Model3DStudio, {
                 <button type="button" role="menuitem" data-act="radial-editor"><b>Editar o menu circular</b><span>Escolher e ordenar os ícones</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="true" data-act="branching" class="opt-toggle"><b>Ramificação do histórico</b><span>Mudar um passo antigo abre outro ramo</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="${this.cotasOn()}" data-act="showcotas" class="opt-toggle"><b>Mostrar cotas ao selecionar</b><span>Comprimento das linhas selecionadas no esboço</span></button>
+                <button type="button" role="menuitemcheckbox" aria-checked="${this.assemblyNoticeOn()}" data-act="assembly-notice" class="opt-toggle"><b>Avisar subpeças atualizadas</b><span>Mostra um aviso quando a montagem atualiza uma subpeça sozinha</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="${this.parallelOn()}" data-act="parallel" class="opt-toggle"><b>Processamento paralelo</b><span>Calcula as peças ao mesmo tempo, usando mais núcleos e memória</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked="${this.simplifiedOn()}" data-act="simplified" class="opt-toggle"><b>Modo simplificado</b><span>Rosca vira furo liso e a malha sai grossa, para montagem pesada</span></button>
                 <button type="button" role="menuitem" data-act="times"><b>Tempo por passo</b><span>Quanto cada passo demora para regenerar</span></button>
@@ -132,7 +133,7 @@ Object.assign(window.Model3DStudio, {
         onRuler: (origin) => this.placeRuler(origin),
         onRulerMenu: (x, y) => this.openRulerMenu(x, y),
         canBox: () => !this.tool && !this.sketch && !this.operating,
-        onTableButton: (name, shift) => { if (name === "center") this.centerParts(shift); else if (name === "params") { this.paramsFrom = null; this.toggleParameters(); } else if (name === "time") this.toggleAnimation(); },
+        onTableButton: (name, shift) => { if (name === "assembly") this.openAssemblies(); else if (name === "center") this.centerParts(shift); else if (name === "params") { this.paramsFrom = null; this.toggleParameters(); } else if (name === "time") this.toggleAnimation(); },
         onImage: (event) => this.onImageEvent(event), onCamera: () => this.refineDetail?.(),
         onBox: (ids, additive, drag) => this.boxSelect(ids, additive, drag),
         onDimension: (...args) => this.editDimension(...args),
@@ -217,6 +218,7 @@ Object.assign(window.Model3DStudio, {
       else if (d.act === "help") this.toggleHelpMenu();
       else if (d.act === "branching") this.toggleBranching();
       else if (d.act === "showcotas") this.toggleShowCotas();
+      else if (d.act === "assembly-notice") this.toggleAssemblyNotice();
       else if (d.act === "parallel") this.toggleParallel();
       else if (d.act === "simplified") this.toggleSimplified();
       else if (d.act === "times") this.openTimes();
