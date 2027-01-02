@@ -17,7 +17,7 @@ import { availableParallelism, cpus, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { COMMIT_DO_MARCO_ZERO, abrirHistorico, agoraIso, copiarCodigo, copiarPainel, copiarVendor, extrairCodigo, extrairDoCommit, idDaRodada, marcas, pastaDados, versaoDoCodigo } from "./desempenho/historico.mjs";
-import { FORMATO, PARES, REGUA_MAXIMA, comparar, confirmar, maisPertoDoLimite, marcarCrescimento, parMaisPerturbado, pioras, pioresDeTempo, pisoNovo, resultado, saldo, variacaoDaRegua } from "./desempenho/veredito.mjs";
+import { FORMATO, PARES, REGUA_MAXIMA, comparar, confirmar, igualar, maisPertoDoLimite, marcarCrescimento, mudancasDeTempo, parMaisPerturbado, pioras, pisoNovo, resultado, saldo, variacaoDaRegua } from "./desempenho/veredito.mjs";
 
 const RAIZ = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, ""), MEDIR = fileURLToPath(new URL("desempenho/medir.mjs", import.meta.url));
 const TAMANHOS = ["pequeno", "medio"], REFAZER = 5, TRAVA = join(tmpdir(), "paperdash-desempenho.trava");
@@ -139,6 +139,10 @@ async function medir(modulo, { completo = false, contra = null } = {}) {
     }
     for (const pasta of Object.values(lados)) cpSync(join(RAIZ, "tests"), join(pasta, "tests"), { recursive: true }); // o mesmo medidor nos dois lados
     const marca = marcas(lados.agora, pastas, modulo), doAnterior = anterior && marcas(lados.anterior, pastas, modulo);
+    // As bibliotecas entram na conta: com outra versão delas, o mesmo código pode mudar de velocidade
+    const conteudo = (pasta) => { const { modulo: doModulo, base } = marcas(pasta, [...pastas, ...bibliotecas.map((b) => `vendor/${b}`)], modulo); return doModulo + base; };
+    const iguais = Object.keys(lados).filter((lado) => lado !== "agora" && conteudo(lados[lado]) === conteudo(lados.agora));
+    if (mesmo && iguais.includes("anterior")) iguais.push("referencia");
 
     const maquina = lerMaquina();
     if (maquina.energia.startsWith("bateria")) avisos.push("Medido na bateria: o processador pode estar mais lento que na tomada.");
@@ -152,9 +156,10 @@ async function medir(modulo, { completo = false, contra = null } = {}) {
     const falhas = Object.entries(leituras.agora[0].falhas);
     if (falhas.length) throw new Recado(`Uma ação não funcionou no código atual, e nada foi guardado:\n${falhas.map(([k, e]) => `  ${k}: ${e}`).join("\n")}`);
     const juntar = (l) => (mesmo ? { ...l, referencia: l.anterior } : l), medidas = comparar(ficha, acoes, juntar(leituras));
-    const lentas = pioresDeTempo(medidas);
-    if (qualidade.regua <= REGUA_MAXIMA && lentas.length) {
-      const so = [...new Set(lentas.map((m) => `${m.acao}/${m.tamanho}`))], segunda = await medirPares(lados, medidor, { tamanhos, so }, "Conferindo o que piorou");
+    for (const lado of iguais) igualar(medidas, lado);
+    const mudaram = mudancasDeTempo(medidas);
+    if (qualidade.regua <= REGUA_MAXIMA && mudaram.length) {
+      const so = [...new Set(mudaram.map((m) => `${m.acao}/${m.tamanho}`))], segunda = await medirPares(lados, medidor, { tamanhos, so }, "Conferindo o que mudou");
       confirmar(medidas, comparar(ficha, acoes, juntar(segunda.leituras)));
       qualidade.regua = Math.max(qualidade.regua, segunda.regua);
       qualidade.refeitos += segunda.refeitos;
@@ -168,7 +173,7 @@ async function medir(modulo, { completo = false, contra = null } = {}) {
     const rodada = {
       formato: FORMATO, id: idDaRodada(quando, modulo), modulo, nome: ficha.nome, quando, nivel: 1, completo, ...(anterior ? {} : { marcoZero: true }),
       codigo: { ...codigo, marca, ...(ok ? { copia } : {}) }, maquina, qualidade: { ...qualidade, ok },
-      lados: { anterior: anterior && { rodada: anterior.rodada || null, antes: !!anterior.antes, marcoZero: !!anterior.marcoZero, mesmoCodigo: doAnterior.modulo === marca.modulo && doAnterior.base === marca.base }, referencia: referencia && { rodada: referencia.rodada, marcoZero: !!referencia.marcoZero, quando: referencia.quando } },
+      lados: { anterior: anterior && { rodada: anterior.rodada || null, antes: !!anterior.antes, marcoZero: !!anterior.marcoZero, mesmoCodigo: iguais.includes("anterior") }, referencia: referencia && { rodada: referencia.rodada, marcoZero: !!referencia.marcoZero, quando: referencia.quando } },
       saldo: { anterior: saldo(medidas, "anterior"), marcoZero: daReferencia === null ? 1 : daReferencia * referencia.indice, incluiNaoMedidas: !!anterior?.antes && !!ultima && ultima.codigo.marca.modulo !== doAnterior.modulo },
       medidas: medidas.map(({ tipo, ...m }) => ({ ...m, tipo })), ateOndeVai: ateOnde, naoMede: ficha.naoMede, avisos
     };
@@ -196,14 +201,14 @@ function mostrar(r, comparadaCom, mudouCss) {
   console.log([FRASES[fim], ...partes].join(" · "));
   if (!r.qualidade.ok) console.log(`O computador estava ocupado: a conta fixa variou ${Math.round(r.qualidade.regua * 100)}%. Feche o que estiver pesado e meça de novo.`);
   else {
-    if (r.lados.anterior?.mesmoCodigo) console.log("O código do módulo e da base é o mesmo dos dois lados: as diferenças são só variação.");
+    if (r.lados.anterior?.mesmoCodigo) console.log("O código é o mesmo dos dois lados: as diferenças são só variação, e contam como igual.");
     for (const m of r.medidas.filter((x) => x.veredito.anterior === "piorou")) linha("PIOROU", m, "anterior");
     for (const m of r.medidas.filter((x) => x.veredito.anterior !== "piorou" && x.veredito.referencia === "piorou")) linha("ABAIXO", m, "referencia");
     for (const m of r.medidas.filter((x) => x.veredito.anterior === "melhorou")) linha("melhor", m, "anterior");
     const iguais = r.medidas.filter((m) => m.veredito.anterior === "igual").length, novas = r.medidas.filter((m) => m.veredito.anterior === "nao-comparavel");
     if (iguais) console.log(`igual   ${iguais} medidas`);
     if (novas.length && comparadaCom) console.log(`nova    ${[...new Set(novas.map((m) => m.nome))].join(", ")}: não existia no código anterior`);
-    if (r.medidas.some((m) => m.confirmado === false)) console.log("Uma piora apareceu e não se repetiu ao medir de novo: contou como igual.");
+    if (r.medidas.some((m) => m.confirmado === false)) console.log("Uma diferença apareceu e não se repetiu ao medir de novo: contou como igual.");
     if (r.medidas.some((m) => m.veredito.anterior !== "piorou" && m.veredito.referencia === "piorou")) console.log("ABAIXO: perdeu em relação à referência, mesmo igual à rodada anterior.");
     if (pisoNovo(r.medidas)) console.log(`Novo piso disponível. Só se a pessoa aprovar: node ferramentas/desempenho.mjs ${r.modulo} --aprovar ${r.id} "motivo"`);
   }

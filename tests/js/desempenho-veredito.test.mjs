@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { comparar, confirmar, julgar, maisPertoDoLimite, marcarCrescimento, meio, parMaisPerturbado, pisoNovo, resultado, saldo, variacaoDaRegua } from "../../ferramentas/desempenho/veredito.mjs";
+import { comparar, confirmar, igualar, julgar, maisPertoDoLimite, marcarCrescimento, meio, parMaisPerturbado, pisoNovo, resultado, saldo, variacaoDaRegua } from "../../ferramentas/desempenho/veredito.mjs";
 import { abrirHistorico, agoraIso, desembrulhar, extrairCodigo, idDaRodada, marcas } from "../../ferramentas/desempenho/historico.mjs";
 
 const sete = (v) => Array(7).fill(v);
@@ -77,6 +77,22 @@ test("a piora que não se repete vira igual, e a que se repete fica confirmada",
   const rodar = (abrir, mover) => comparar(ficha, acoes, { agora: leituras(sete({ "abrir/medio/tempo": abrir, "mover/medio/tempo": mover })), anterior: leituras(sete({ "abrir/medio/tempo": 10, "mover/medio/tempo": 10 })) });
   const medidas = confirmar(rodar(15, 15), rodar(10, 16));
   assert.deepEqual(medidas.map((m) => [m.veredito.anterior, m.confirmado]), [["igual", false], ["piorou", true]]);
+});
+
+test("o ganho também precisa se repetir, e no mesmo sentido", () => {
+  const rodar = (abrir, mover) => comparar(ficha, acoes, { agora: leituras(sete({ "abrir/medio/tempo": abrir, "mover/medio/tempo": mover })), anterior: leituras(sete({ "abrir/medio/tempo": 10, "mover/medio/tempo": 10 })) });
+  const some = confirmar(rodar(7, 7), rodar(10, 15));
+  assert.deepEqual(some.map((m) => [m.veredito.anterior, m.confirmado]), [["igual", false], ["igual", false]]);
+  assert.equal(resultado(some), "igual");
+  assert.equal(resultado(confirmar(rodar(7, 10), rodar(6, 10))), "ganhou");
+});
+
+test("com o mesmo código, nada melhora nem piora; o outro lado continua valendo", () => {
+  const lado = (tempo, gravacoes) => leituras(sete({ "mover/medio/tempo": tempo, "mover/medio/gravacoes": gravacoes }));
+  const medidas = comparar(ficha, acoes, { agora: leituras(sete({ "mover/medio/tempo": 7, "mover/medio/gravacoes": 1, "abrir/medio/tempo": 5 })), anterior: lado(10, 1), referencia: lado(20, 2) });
+  igualar(medidas, "anterior");
+  assert.deepEqual(medidas.map((m) => m.veredito), [{ anterior: "igual", referencia: "melhorou" }, { anterior: "igual", referencia: "melhorou" }, { anterior: "nao-comparavel", referencia: "nao-comparavel" }]);
+  assert.equal(resultado(igualar(medidas, "referencia")), "igual");
 });
 
 test("o saldo é a média geométrica, e respeita o sentido", () => {

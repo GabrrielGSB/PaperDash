@@ -80,17 +80,23 @@ export function comparar(ficha, acoes, leituras) {
   });
 }
 
-export const pioresDeTempo = (medidas) => medidas.filter((m) => m.tipo === "tempo" && Object.values(m.veredito).includes("piorou"));
+// O código é o mesmo naquele lado: qualquer diferença é só variação
+export function igualar(medidas, lado) {
+  for (const m of medidas) if (m.veredito[lado] !== "nao-comparavel") m.veredito[lado] = "igual";
+  return medidas;
+}
 
-// A segunda medição só das que pioraram: a piora que não se repete vira "igual"
+export const mudancasDeTempo = (medidas) => medidas.filter((m) => m.tipo === "tempo" && Object.values(m.veredito).some((v) => v === "piorou" || v === "melhorou"));
+
+// A segunda medição só das que mudaram: a piora ou o ganho que não se repete vira "igual"
 export function confirmar(medidas, segunda) {
   const nova = new Map(segunda.map((m) => [`${m.acao}/${m.tamanho}/${m.medida}`, m]));
-  for (const m of pioresDeTempo(medidas)) {
+  for (const m of mudancasDeTempo(medidas)) {
     const outra = nova.get(`${m.acao}/${m.tamanho}/${m.medida}`);
     m.confirmado = false;
     for (const lado of ["anterior", "referencia"]) {
-      if (m.veredito[lado] !== "piorou") continue;
-      if (outra?.veredito[lado] === "piorou") m.confirmado = true;
+      if (m.veredito[lado] !== "piorou" && m.veredito[lado] !== "melhorou") continue;
+      if (outra?.veredito[lado] === m.veredito[lado]) m.confirmado = true;
       else m.veredito[lado] = "igual";
     }
   }

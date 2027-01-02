@@ -766,7 +766,7 @@ Corrigiu um erro? Escreva antes o teste que falha por causa dele.
 1. Copie `tests/quadro/quadro.medida.mjs` para a pasta de testes do módulo e troque o conteúdo. O nome do arquivo é o nome da pasta em `js/modulos/`.
 2. **Bancada:** use a dos testes do módulo (parte 10.15). Há mais de uma? A mais leve que abra o módulo: o tempo que ela gasta entra na conta. Leia o código dela e veja o que troca por uma função vazia ou desliga, como a gravação. O que é caro no app tem de rodar de verdade, por uma opção, ou ao menos ser contado.
 3. **Volumes:** pequeno (quem começa), médio (meses de uso), grande (o maior uso real) e extremo (dez vezes isso), na unidade que a pessoa entende. O conteúdo é sorteado com semente fixa, nunca um documento dela. Escreva um número de que você não tem certeza como proposta, e diga isso a ela.
-4. **Ações:** de 5 a 12. Abrir, as mais repetidas, as que mexem em tudo (buscar, desfazer) e as de que já se reclamou. Inclua ler o que está guardado e o tamanho gravado.
+4. **Ações:** de 5 a 12. Abrir, as mais repetidas, as que mexem em tudo (buscar, desfazer) e as de que já se reclamou. Inclua ler o que está guardado e o tamanho gravado, este antes das outras do volume: uma ação desfeita pode mudar o tamanho do arquivo.
 5. **Cada ação roda centenas de vezes seguidas.** Por isso `voltar` deixa tudo como estava: o conteúdo, a seleção, o Desfazer, os relógios e o que ficou por gravar. Um gesto contínuo, como arrastar, começa em `antes` só quando `i` é 0 ou 1, e é solto em `fim`.
 6. `ciclo(m)` abre e fecha o módulo como o app, e `sobras(m)` conta os ouvintes, relógios e Workers ligados.
 7. **Veja se tudo funciona**, sem guardar nada. `falhas` tem de sair vazio:
@@ -800,7 +800,7 @@ Corrigiu um erro? Escreva antes o teste que falha por causa dele.
 
 | Aparece | Quer dizer |
 |---|---|
-| PIOROU | Perdeu em relação ao código anterior, e a perda se repetiu ao medir de novo |
+| PIOROU ou melhor | Mudou em relação ao código anterior, e a mudança se repetiu ao medir de novo. Com o mesmo código dos dois lados, tudo sai igual |
 | ABAIXO | Igual ao anterior, mas pior que o piso: são pequenas perdas que se somaram |
 | no geral | A média de todas as ações. Até 5% é variação |
 | Cresce rápido demais | O tempo cresce mais que o dobro do que a quantidade cresceu |
@@ -1072,6 +1072,7 @@ Os nomes são relativos à pasta do título. Todo módulo tem também um `modulo
 | `board-drawing.js` | Desenho livre e borracha |
 | `board-alignment.js` | Encaixe na grade e linhas de alinhamento ao mover |
 | `board-resize-guides.js` | Linhas de alinhamento ao redimensionar |
+| `board-links.js` | Links entre lousas: guardar no elemento, a janelinha, escolher o ponto, o selo, saltar e voltar |
 | `board-measure.js` | Com Alt segurado, as distâncias do que está selecionado |
 | `board-images.js` | Imagens: escolher, colar, soltar e carregar |
 | `board-image-hold.js` | Segurar a tela por 2 s: menu com a imagem copiada e a galeria |
@@ -1491,6 +1492,8 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `historico/parametric.js` | Refazer, editar e reordenar passos |
 | `historico/steppreview.js` | O cartão que mostra um passo |
 | `montagem/assembly.js` | Grupos, vínculos, interferência, lista de materiais e peças padrão |
+| `montagem/montagens.js` | Modelo principal e subpeças: criar, ligar, tirar, atualizar sozinho e religar ao importar |
+| `montagem/montagens-tela.js` | Janela de montagens, criação em rascunho, janela "Subpeças" e botão para o principal |
 | `montagem/joints.js` | Juntas entre as peças |
 | `montagem/joints-solve.js` | As contas das juntas |
 | `montagem/contact.js` | Diz se duas peças se atravessam |
@@ -1663,6 +1666,9 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `quadro/listas-cliques-e-menu.test.mjs` | Um e dois cliques nas listas, e o menu do botão direito delas |
 | `quadro/movimento-das-listas.test.mjs` | O espaço que se abre ao arrastar uma lista, desistir e a rolagem na borda |
 | `quadro/mesa.mjs` | Apoio: o Quadro no Node, com a janela do cartão e um mouse de mentira. Com `desenho: true`, monta o HTML de verdade e conta o que foi refeito |
+| `quadro/tela.mjs` | Apoio: o Quadro de `mesa.mjs` com a página em árvore, para clicar em painéis, janelas e avisos |
+| `quadro/automacoes.test.mjs` | Automações: o que cada regra muda no cartão, desfazer, backup e arquivo |
+| `quadro/automacoes-tela.test.mjs` | Automações: o painel, a janela da regra, o aviso com Desfazer, a gravação e as regras estragadas |
 | `quadro/quadro.medida.mjs` | Não é um teste: as ações do Quadro que `ferramentas/desempenho.mjs` mede |
 | `board/lousa.medida.mjs` | Não é um teste: as ações da Lousa que `ferramentas/desempenho.mjs` mede |
 | `markdown/markdown.medida.mjs` | Não é um teste: as ações do Markdown que `ferramentas/desempenho.mjs` mede, com as letras coloridas de verdade |
@@ -1674,7 +1680,7 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `componentes/tutoriais.medida.mjs` | Não é um teste: a linha do tempo, a gravação, a reprodução e o gerenciador dos Tutoriais, que `ferramentas/desempenho.mjs` mede |
 | `base/base.medida.mjs` | Não é um teste: a abertura do app, a Biblioteca, o backup e os textos da tela, que `ferramentas/desempenho.mjs` mede |
 | `spice/spice.medida.mjs` | Não é um teste: as ações do SPICE Studio que `ferramentas/desempenho.mjs` mede, com o ngspice e os emuladores de Arduino e ESP32 de verdade |
-| `model3d/model3d.medida.mjs` | Não é um teste: as ações da Modelagem 3D que `ferramentas/desempenho.mjs` mede, com o motor de sólidos, o histórico, o esboço e a busca sob o mouse de verdade |
+| `model3d/model3d.medida.mjs` | Não é um teste: as ações da Modelagem 3D que `ferramentas/desempenho.mjs` mede, com o motor de sólidos, o histórico, o esboço, a busca sob o mouse e as montagens de verdade |
 | `estudo/estudo.medida.mjs` | Não é um teste: as ações das abas de estudo que `ferramentas/desempenho.mjs` mede, com os links do Glossário e os grifos ligados |
 | `pdf/pdf.medida.mjs` | Não é um teste: as ações do leitor de PDF que `ferramentas/desempenho.mjs` mede, com uma página de mentira própria |
 | `quadro/movimento.test.mjs` | A fresta de soltar, o deslize dos cartões e a queda na lista minimizada |
@@ -1703,6 +1709,8 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `board/mesa.mjs` | Apoio: um mouse e um teclado de mentira na Lousa, e `umPasso()`, que confere o Desfazer e o Refazer |
 | `board/tela.mjs` | Apoio: a mesa com uma página que guarda o HTML, e `conferirTela()`, que compara a tela com os dados |
 | `board/navegador.mjs` | Apoio: abre o app em um Edge ou Chrome à parte para medir o ritmo e conferir a tela |
+| `board/links.test.mjs` | Links entre lousas: o que fica guardado no elemento, achar pelo nome, ir e voltar |
+| `board/links-tela.test.mjs` | Links entre lousas na tela: seguir, voltar, a janelinha, escolher o ponto, quebrado e repetido, subfluxos e arquivos |
 | `base/banco-falso.mjs` | Apoio: um IndexedDB na memória, com transações |
 | `estudo/mesa.mjs` | Apoio: o app com as abas de estudo no Node, a página do `index.html`, um relógio e cliques que executam o que está no botão |
 | `estudo/importacao.test.mjs` | Importar documento novo, repetido, patch e malformado, as barras das fórmulas e o backup |
@@ -1726,7 +1734,10 @@ O documento é a lista de formas e parâmetros; a malha na tela é só o desenho
 | `model3d/historico-incremental.test.mjs` | O modelo refeito aos poucos pelo histórico é igual ao refeito do começo |
 | `model3d/indice-da-malha.test.mjs` | A busca sob o mouse acha o mesmo que o three.js, olhando poucos triângulos |
 | `model3d/kernel-holes.test.mjs` e `kernel-threads.test.mjs` | Furos e roscas no motor de verdade |
+| `model3d/montagens.test.mjs` | Montagens: criar, ligar, tirar, atualizar e importar sem perder a ligação |
 | `model3d/passos-em-sequencia.test.mjs` | Uma peça feita passo a passo é igual à calculada do começo, no motor de verdade |
+| `model3d/mesa-montagens.mjs` | Apoio: as montagens com o histórico e o gerenciador de verdade e a página em árvore, sem o motor |
+| `model3d/montagens-tela.test.mjs` | Montagens: criar, o painel Subpeças, atualizar sozinha, tirar, desfazer, excluir, copiar e importar |
 | `spice/arduino-*.test.mjs` | O Arduino: emulador, janelas e cada peça |
 | `spice/test_arduino_bridge.py` | A ponte de compilação |
 | `spice/digital-*.test.mjs` | Modelos e circuitos digitais |
