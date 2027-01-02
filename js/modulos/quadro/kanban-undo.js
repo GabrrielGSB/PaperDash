@@ -23,8 +23,14 @@ Object.assign(KanbanBoard, {
       })),
       archived: archived.flatMap((item, index) => (item.list.id === archivedId ? [{ index, item }] : []))
     };
-    this._deletions.push(JSON.parse(JSON.stringify(entry)));
-    if (this._deletions.length > this.UNDO_MAX) this._deletions.shift();
+    this.pushUndo(JSON.parse(JSON.stringify(entry)));
+  },
+
+  // Exclusões e automações dividem a ordem do Ctrl+Z, mas cada uma tem o seu limite: mover muito não apaga uma exclusão
+  pushUndo(entry) {
+    this._deletions.push(entry);
+    const same = this._deletions.filter(e => !!e.automation === !!entry.automation);
+    if (same.length > this.UNDO_MAX) this._deletions.splice(this._deletions.indexOf(same[0]), 1);
   },
 
   forgetDeletions() {
@@ -47,7 +53,8 @@ Object.assign(KanbanBoard, {
   },
 
   // Devolve a frase do aviso, ou "" se não há mais onde pôr o que saiu
-  bringBack({ lists, listCards, groups, cards, archived }) {
+  bringBack({ automation, lists, listCards, groups, cards, archived }) {
+    if (automation) return this.restoreAutomation(automation) ? "Automação desfeita." : "";
     const names = (items, one, many) => (items.length === 1 ? `${one} "${items[0]}" de volta.` : `${items.length} ${many} de volta.`);
     if (archived.length) {
       archived.forEach(({ index, item }) => this.kanban.archived.splice(index, 0, item));

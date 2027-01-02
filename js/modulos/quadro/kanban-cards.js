@@ -238,6 +238,7 @@ Object.assign(KanbanBoard, {
   moveCardToPosition(cardId, targetListId, targetIndex, prevListId = null) {
     const card = this.kanban.cards.find(c => c.id === cardId);
     if (!card) return;
+    const places = this.cardPlaces();
     const sourceListId = prevListId || card.listId;
     const oldParentId = card.parentId;
     if (oldParentId) {
@@ -260,6 +261,7 @@ Object.assign(KanbanBoard, {
 
     if (oldParentId) this.reindexChildren(oldParentId);
     if (sourceListId !== targetListId) this.reindexList(sourceListId);
+    this.runAutomations(places);
   },
 
   groupCards(draggedId, targetId) {
@@ -273,6 +275,7 @@ Object.assign(KanbanBoard, {
     const targetRoot = target.parentId || target.id;
     if (draggedRoot === targetRoot) return;
 
+    const places = this.cardPlaces();
     const draggedChildren = this.getGroupChildren(dragged.id);
     const targetChildren = this.getGroupChildren(target.id);
     const oldDraggedParentId = dragged.parentId;
@@ -293,6 +296,7 @@ Object.assign(KanbanBoard, {
       if (oldDraggedParentId) this.reindexChildren(oldDraggedParentId);
       if (oldDraggedListId !== targetListId) this.reindexList(oldDraggedListId);
       this._justFormedGroupId = target.id;
+      this.runAutomations(places);
       this.scheduleSave();
       this.renderBoardColumns();
       return;
@@ -336,6 +340,7 @@ Object.assign(KanbanBoard, {
     if (oldDraggedListId !== targetListId) this.reindexList(oldDraggedListId);
 
     this._justFormedGroupId = dragged.id;
+    this.runAutomations(places);
     this.scheduleSave();
     this.renderBoardColumns();
   }

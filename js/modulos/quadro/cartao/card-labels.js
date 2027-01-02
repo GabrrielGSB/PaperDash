@@ -322,7 +322,7 @@ Object.assign(KanbanBoard, {
     if (dropped.length) {
       // Os arquivados e os excluídos que o Ctrl+Z devolve também contam
       const used = new Set(this.kanban.cards.flatMap(c => c.labelIds || []));
-      const kept = JSON.stringify([this.kanban.archived, this._deletions]);
+      const kept = JSON.stringify([this.kanban.archived, this._deletions, this.kanban.automations]);
       const gone = new Set(dropped.map(l => l.id).filter(id => !used.has(id) && !kept.includes(JSON.stringify(id))));
       this.kanban.labels = this.kanban.labels.filter(l => !gone.has(l.id));
       if (gone.has(this.filterLabelId)) this.filterLabelId = "all";
@@ -359,6 +359,7 @@ Object.assign(KanbanBoard, {
         c.labelIds = c.labelIds.filter(id => id !== labelId);
       }
     }
+    this.dropAutomationLabel?.(labelId);
     this.scheduleSave();
     this.renderModalLabelsPicker();
     if (this.openLabelBoardId !== null) this.syncOtherLabelsPanel();

@@ -121,7 +121,7 @@ window.KanbanIndex = KanbanIndex;
 // Até a versão 1.15.10 todo quadro nascia com estas quatro listas: vazias, não contam como conteúdo
 function isKanbanUsed(record) {
   const lists = record?.lists || [], first = ["A Fazer", "Estudando", "Revisar", "Concluído"];
-  return !!record?.cards?.length || (lists.length > 0 && (lists.length !== 4 || lists.some((l, i) => l.title !== first[i]))) || !!record?.listGroups?.length || !!record?.archived?.length;
+  return !!record?.cards?.length || (lists.length > 0 && (lists.length !== 4 || lists.some((l, i) => l.title !== first[i]))) || !!record?.listGroups?.length || !!record?.archived?.length || !!record?.automations?.length;
 }
 
 // O backup vem de fora, e ids e cores vão para dentro do HTML: o que não cabe lá é trocado. O resto fica como veio
@@ -160,6 +160,14 @@ function safeBackupBoard(source) {
   items(board.lists).forEach(fixList);
   items(board.listGroups).forEach(fixGroup);
   items(board.cards).forEach(fixCard);
+  items(board.automations).forEach(r => {
+    rename(r, "id", "aut");
+    rename(r, "from", "lst");
+    rename(r, "to", "lst");
+    const actions = r.actions || {};
+    if (actions.color && !safe(actions.color)) delete actions.color;
+    for (const key of ["removeLabels", "addLabels"]) if (Array.isArray(actions[key])) actions[key] = actions[key].map(id => renamed(id, "lbl"));
+  });
   items(board.archived).forEach(a => {
     if (a.list) fixList(a.list);
     if (a.group) fixGroup(a.group);
@@ -179,6 +187,7 @@ function kanbanFromBackup(source, kanbanId) {
     cards: list("cards"),
     ...(Array.isArray(kanban.listGroups) ? { listGroups: kanban.listGroups } : {}),
     ...(Array.isArray(kanban.archived) ? { archived: kanban.archived } : {}),
+    ...(Array.isArray(kanban.automations) ? { automations: kanban.automations } : {}),
     ...(Array.isArray(kanban.coverPalette) ? { coverPalette: kanban.coverPalette } : {})
   };
 }

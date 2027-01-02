@@ -202,6 +202,7 @@ const KanbanBoard = {
       lists: [],
       listGroups: [],
       archived: [],
+      automations: [],
       cards: []
     };
   },
@@ -261,6 +262,7 @@ const KanbanBoard = {
       lists: Array.isArray(rec.lists) && rec.lists.length ? rec.lists : def.lists,
       listGroups: rec.listGroups,
       archived: this.cleanArchive(rec.archived),
+      automations: this.cleanAutomations(rec.automations),
       cards
     });
   },
@@ -300,6 +302,7 @@ const KanbanBoard = {
     this.selectedCardIds = new Set();
     this.listFilters = {};
     this.closeListFilterMenu();
+    this.closeAutomationToast?.();
     if (APP.activeTab === "quadro") {
       this.renderWorkspace();
     }
@@ -313,6 +316,7 @@ const KanbanBoard = {
 
   scheduleSave() {
     if (!this.kanban) return;
+    this.refreshAutomationNames?.();
     this.kanban.updated_at = new Date().toISOString();
     APP.kanbanMemory[this.kanban.kanban_id] = this.kanban;
     if (!DB.available) return;

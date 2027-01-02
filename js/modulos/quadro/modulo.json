@@ -41,6 +41,8 @@
     "kanban-list-radial.js",
     "kanban-menu-config.js",
     "kanban-cards.js",
+    "kanban-automations.js",
+    "kanban-automation-view.js",
     "kanban-card-select.js",
     "kanban-motion.js",
     "kanban-list-keys.js",

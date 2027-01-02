@@ -119,8 +119,15 @@ Object.assign(KanbanBoard, {
       return { archivedAt: a.archivedAt, index: a.index, list: own, cards: cards.filter(c => c.listId === own.id), group: groups.find(g => g.id === own.groupId) || null };
     });
 
+    // Regra de uma lista que não veio no arquivo não tem a quem se ligar
+    const labelsOf = (value) => (Array.isArray(value) ? value.map(labelIds.of).filter(Boolean) : value);
+    const automations = this.cleanAutomations(board.automations)
+      .filter(r => listIds.of(r.from) && listIds.of(r.to))
+      .map(r => ({ ...r, id: safeId(r.id) ? r.id : this.genId("aut"), from: listIds.of(r.from), to: listIds.of(r.to), actions: { ...r.actions, removeLabels: labelsOf(r.actions.removeLabels), addLabels: labelsOf(r.actions.addLabels) } }));
+
     return this.normalizeRecord({
       updated_at: new Date().toISOString(),
+      automations,
       ...(palette.length ? { coverPalette: palette } : {}),
       labels: rawLabels.map((l, i) => ({ id: labelIds.own[i], name: text(l.name) || "Etiqueta", color: color(l.color) || "indigo" })),
       lists: kept,
@@ -206,6 +213,12 @@ Object.assign(KanbanBoard, {
     mine.lists.push(...board.lists.map(listOf));
     mine.cards.push(...board.cards.map(cardOf));
     mine.archived.push(...stored.map(a => ({ ...a, index: a.index + shift, list: listOf(a.list), cards: a.cards.map(cardOf), group: a.group && groupOf(a.group) })));
+    mine.automations.push(...board.automations.filter(r => listIds.has(r.from) && listIds.has(r.to)).map(r => {
+      const actions = { ...r.actions };
+      if (Array.isArray(actions.removeLabels)) actions.removeLabels = actions.removeLabels.map(id => labelIds.get(id)).filter(Boolean);
+      if (actions.addLabels) actions.addLabels = actions.addLabels.map(id => labelIds.get(id)).filter(Boolean);
+      return { ...r, id: this.genId("aut"), from: listIds.get(r.from), to: listIds.get(r.to), actions };
+    }));
     this.tidyListGroups();
   },
 

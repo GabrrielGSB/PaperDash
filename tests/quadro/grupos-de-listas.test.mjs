@@ -490,7 +490,7 @@ test("de um backup geral, só o quadro é aproveitado", () => {
   const read = to.readBoardFiles("\uFEFF" + JSON.stringify(backup)).files[0].board;
   same(read.lists, from.kanban.lists);
   assert.equal(read.kanban_id, "global", "entra no quadro aberto, não no documento do backup");
-  assert.deepEqual(Object.keys(read).sort().join(), "archived,cards,coverPalette,kanban_id,labels,listGroups,lists,updated_at");
+  assert.deepEqual(Object.keys(read).sort().join(), "archived,automations,cards,coverPalette,kanban_id,labels,listGroups,lists,updated_at");
 });
 
 test("juntar mantém o que havia e aproveita as etiquetas iguais", () => {

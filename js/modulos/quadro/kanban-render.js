@@ -143,6 +143,7 @@ Object.assign(KanbanBoard, {
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
+            ${this.buildAutomationButtonHTML()}
             ${this.buildArchiveButtonHTML()}
             <button type="button" onclick="KanbanBoard.chooseBoardFile()" title="Importar quadro (.json)" aria-label="Importar quadro (.json)" class="kanban-filter-btn">
               <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
@@ -228,6 +229,7 @@ Object.assign(KanbanBoard, {
       prevListScrollTops.set(host.dataset.kanbanCardsHost, host.scrollTop);
     });
     scroll.innerHTML = this.buildColumnsHTML();
+    this.syncAutomationButton?.(); // lista excluída, arquivada ou renomeada muda o estado das regras
     scroll.scrollLeft = prevScrollLeft;
     scroll.querySelectorAll("[data-kanban-cards-host]").forEach(host => {
       const top = prevListScrollTops.get(host.dataset.kanbanCardsHost);
